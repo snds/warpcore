@@ -30,15 +30,27 @@ pnpm --filter @warpcore/web dev                           # app on http://localh
 `WARPCORE_DEV_NO_AUTH=1` skips the Access check and is refused unless the API listens on
 loopback only.
 
-`pnpm check` runs typecheck, tests, and build — the same steps as CI.
+`pnpm check` runs the same steps as CI: typecheck, token lint, tests, build, the DSA ratchet,
+and axe. axe drives the Chrome already on the machine (Edge on Windows) and downloads nothing;
+set `A11Y_BROWSER` to use another Playwright channel.
 
 ## Deploy on Unraid
 
+Unraid has no `docker compose` by default. Install the Compose Manager Plus plugin from the
+Apps tab to get it.
+
 1. In Cloudflare Zero Trust, create a self-hosted Access application for the Warpcore
    hostname. Note the team name and the Application Audience (AUD) tag.
-2. Copy `deploy/.env.example` to `deploy/.env` and fill it in.
-3. `docker compose -f deploy/compose.yaml up -d --build`
-4. Point the Cloudflare Tunnel's public hostname at `http://<unraid-ip>:8090`.
+2. Clone the repo to `/mnt/user/appdata/warpcore/src`. `/root` is wiped at boot, so keep the
+   deploy key under `/mnt/user/appdata/warpcore/` and point git at it with `core.sshCommand`.
+   If GitHub's port 22 is blocked, clone from `ssh://git@ssh.github.com:443/snds/warpcore.git`.
+3. Copy `deploy/.env.example` to `deploy/.env`, fill it in, and `chmod 600` it.
+   `CF_ACCESS_TEAM` is only the part before `.cloudflareaccess.com`.
+4. `docker compose -f deploy/compose.yaml up -d --build`
+5. Point the Cloudflare Tunnel's public hostname at `http://<unraid-ip>:8090`.
+
+To update, run `git pull` in the clone and repeat step 4. To restart the stack, run
+`docker compose -f deploy/compose.yaml restart`; the Docker tab restarts one container at a time.
 
 ## Design system
 
