@@ -1,0 +1,32 @@
+# Warpcore on Unraid. Only `web` is published; Cloudflare Tunnel points at it.
+# Fill deploy/.env from deploy/.env.example first.
+name: warpcore
+services:
+  web:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: web }
+    ports: ["${WARPCORE_WEB_PORT:-8090}:8080"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  api:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: api }
+    environment:
+      CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:?set CF_ACCESS_TEAM in deploy/.env}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set CF_ACCESS_AUD in deploy/.env}
+      DATABASE_URL: postgres://warpcore:${POSTGRES_PASSWORD}@db:5432/warpcore
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Not used by W0 code yet; W1 adds the schema. Running it now proves the volume path.
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: warpcore
+      POSTGRES_DB: warpcore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes: ["${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U warpcore"]
+      interval: 10s
+    restart: unless-stopped

@@ -1,0 +1,13 @@
+@import "@unicron/ui/styles";
+@import "./app-extension.css";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  /* Clear the phone's notch and home bar when installed to the home screen. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}

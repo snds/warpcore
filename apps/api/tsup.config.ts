@@ -1,0 +1,13 @@
+import { defineConfig } from "tsup";
+
+// One ESM file for Node 22. The contracts package ships as TypeScript source,
+// so it is bundled in; other dependencies stay in node_modules.
+export default defineConfig({
+  entry: ["src/server.ts"],
+  format: ["esm"],
+  target: "node22",
+  outDir: "dist",
+  clean: true,
+  splitting: false,
+  noExternal: ["@warpcore/contracts"],
+});
