@@ -12,8 +12,13 @@ jobs:
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm lint:tokens
       - run: pnpm test
       - run: pnpm build
+      # Fails when correct-use violations grow beyond .dsa/baseline.json.
+      - run: pnpm ds:ratchet
+      # axe on every layout, in the runner's own Chrome.
+      - run: pnpm a11y
   images:
     runs-on: ubuntu-latest
     needs: check

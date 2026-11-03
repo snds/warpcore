@@ -6,3 +6,8 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+# dsa output: reports are regenerated; only the ratchet baseline is tracked.
+.dsa/*
+!.dsa/baseline.json
+test-results/
+playwright-report/
