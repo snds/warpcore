@@ -1,0 +1,51 @@
+import { index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import type { ToolCall } from "@warpcore/contracts";
+
+export const partition = pgEnum("partition", ["personal", "work"]);
+export const messageRole = pgEnum("message_role", ["system", "user", "assistant", "tool"]);
+
+/** A conversation. Its canvas joins it in W2. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Access's subject id for the viewer who owns it. Every query filters on this. */
+    ownerSub: text("owner_sub").notNull(),
+    title: text("title"),
+    projectTag: text("project_tag"),
+    partition: partition("partition").notNull().default("personal"),
+    /** The newest message's `seq`. Incrementing it is what orders a session's messages. */
+    lastSeq: integer("last_seq").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc())],
+);
+
+/** One turn, including tool calls and their results. */
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** 1, 2, 3… within the session. A device that was away asks for what came after the last it saw. */
+    seq: integer("seq").notNull(),
+    role: messageRole("role").notNull(),
+    content: text("content").notNull(),
+    toolCalls: jsonb("tool_calls").$type<ToolCall[]>(),
+    toolCallId: text("tool_call_id"),
+    /** The task alias asked for, such as `code-deep`. */
+    alias: text("alias"),
+    /** The physical model that answered. */
+    model: text("model"),
+    /** How the gateway routed it. Free text until the gateway's states are known (inf-04). */
+    routing: text("routing"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("messages_session_seq").on(t.sessionId, t.seq)],
+);

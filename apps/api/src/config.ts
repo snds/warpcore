@@ -15,6 +15,7 @@ const Env = z
     CF_ACCESS_AUD: z.string().min(1).optional(),
     /** "1" skips the Access check. Only honoured when HOST is a loopback address. */
     WARPCORE_DEV_NO_AUTH: z.enum(["0", "1"]).default("0"),
+    DATABASE_URL: z.string().min(1),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -30,6 +31,7 @@ export type Config = {
   port: number;
   host: string;
   access: { team: string; aud: string } | { devNoAuth: true };
+  databaseUrl: string;
 };
 
 export function loadConfig(source: Record<string, string | undefined> = process.env): Config {
@@ -37,6 +39,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   return {
     port: env.PORT,
     host: env.HOST,
+    databaseUrl: env.DATABASE_URL,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

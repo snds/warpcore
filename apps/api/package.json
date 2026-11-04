@@ -8,17 +8,22 @@
     "build": "tsup",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.6",
     "@warpcore/contracts": "workspace:*",
+    "drizzle-orm": "0.45.4",
     "hono": "^4.10.4",
     "jose": "^6.1.0",
+    "postgres": "3.4.9",
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.10",
     "@types/node": "^22.18.12",
+    "drizzle-kit": "0.31.11",
     "tsup": "^8.5.0",
     "tsx": "^4.20.6",
     "typescript": "~5.9.3",

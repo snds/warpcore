@@ -24,7 +24,7 @@ services:
       db: { condition: service_healthy }
     restart: always
 
-  # Not used by W0 code yet; W1 adds the schema. Running it now proves the volume path.
+  # The API brings the schema up to date each time it starts.
   db:
     image: postgres:17-alpine
     environment:

@@ -3,6 +3,7 @@ import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import { createApp } from "./app";
 import { ACCESS_HEADER, createAccessVerifier } from "./access";
 import { loadConfig } from "./config";
+import type { SessionStore } from "./sessions/store";
 
 const team = "example";
 const aud = "test-aud";
@@ -30,7 +31,7 @@ beforeAll(async () => {
   otherKey = other.privateKey;
   const jwk = { ...(await exportJWK(good.publicKey)), kid: "k1", alg: "RS256" };
   const verify = createAccessVerifier({ team, aud, keys: createLocalJWKSet({ keys: [jwk] }) });
-  app = createApp({ verify });
+  app = createApp({ verify }, {} as SessionStore);
 });
 
 const me = (headers: Record<string, string> = {}) => app.request("/api/me", { headers });
@@ -78,14 +79,18 @@ describe("Access check", () => {
 
 describe("config", () => {
   it("refuses to start without Access settings", () => {
-    expect(() => loadConfig({})).toThrow();
+    expect(() => loadConfig({ DATABASE_URL: "postgres://x" })).toThrow(/CF_ACCESS/);
+  });
+
+  it("refuses to start without a database", () => {
+    expect(() => loadConfig({ WARPCORE_DEV_NO_AUTH: "1" })).toThrow(/DATABASE_URL/);
   });
 
   it("refuses dev mode on a non-loopback host", () => {
-    expect(() => loadConfig({ WARPCORE_DEV_NO_AUTH: "1", HOST: "0.0.0.0" })).toThrow();
+    expect(() => loadConfig({ WARPCORE_DEV_NO_AUTH: "1", HOST: "0.0.0.0", DATABASE_URL: "postgres://x" })).toThrow();
   });
 
   it("allows dev mode on localhost", () => {
-    expect(loadConfig({ WARPCORE_DEV_NO_AUTH: "1" }).access).toEqual({ devNoAuth: true });
+    expect(loadConfig({ WARPCORE_DEV_NO_AUTH: "1", DATABASE_URL: "postgres://x" }).access).toEqual({ devNoAuth: true });
   });
 });

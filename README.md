@@ -23,12 +23,15 @@ Needs Node 22 and pnpm 10 (`corepack enable`).
 
 ```sh
 pnpm install
+export DATABASE_URL=postgres://warpcore:warpcore@127.0.0.1:5432/warpcore   # any local Postgres 17
 WARPCORE_DEV_NO_AUTH=1 pnpm --filter @warpcore/api dev   # API on 127.0.0.1:8787
 pnpm --filter @warpcore/web dev                           # app on http://localhost:5190
 ```
 
 `WARPCORE_DEV_NO_AUTH=1` skips the Access check and is refused unless the API listens on
-loopback only.
+loopback only. The API brings the database schema up to date when it starts. After changing
+`apps/api/src/db/schema.ts`, run `pnpm --filter @warpcore/api db:generate` and commit the migration.
+Tests run against an in-process Postgres (PGlite), so they need no database.
 
 `pnpm check` runs the same steps as CI: typecheck, token lint, tests, build, the DSA ratchet,
 and axe. axe drives the Chrome already on the machine (Edge on Windows) and downloads nothing;

@@ -13,6 +13,7 @@ RUN corepack enable
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787
 COPY --from=build /src/apps/api/package.json ./package.json
 COPY --from=build /src/apps/api/dist ./dist
+COPY --from=build /src/apps/api/drizzle ./drizzle
 # Contracts are bundled in, so drop the workspace link before installing.
 RUN sed -i '/@warpcore\/contracts/d' package.json && npm install --omit=dev --no-package-lock
 USER node
