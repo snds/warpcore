@@ -6,7 +6,11 @@ name: warpcore
 services:
   web:
     build: { context: .., dockerfile: deploy/Dockerfile, target: web }
-    ports: ["${WARPCORE_WEB_PORT:-8090}:8080"]
+    # Never on the LAN, so Cloudflare Access can't be bypassed. cloudflared reaches the bridge
+    # address from Docker's default network; loopback is for health checks on the server.
+    ports:
+      - "127.0.0.1:${WARPCORE_WEB_PORT:-8090}:8080"
+      - "${WARPCORE_BRIDGE_IP:-172.17.0.1}:${WARPCORE_WEB_PORT:-8090}:8080"
     depends_on: [api]
     restart: always
 
