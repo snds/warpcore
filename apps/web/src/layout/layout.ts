@@ -6,6 +6,9 @@
 export const SLOTS = ["conversation", "canvas", "tasks"] as const;
 export type Slot = (typeof SLOTS)[number];
 
+/** The narrowest a slot gets when it shares the screen. Two fit an iPad in landscape. */
+export const SLOT_MIN_SIZE = "320px";
+
 /** Minimum widths in CSS pixels. Order matters: widest first. */
 export const BREAKPOINTS = [
   { name: "ultrawide", minWidth: 2560 },

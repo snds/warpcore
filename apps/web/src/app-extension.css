@@ -11,7 +11,6 @@
   --surface-slot: var(--background);
 
   /* Component knobs for Warpcore-only components */
-  --c-slot-border: var(--border);
   --c-shell-bar-height: 3rem;
   --c-phone-tabbar-height: 3.5rem;
 }

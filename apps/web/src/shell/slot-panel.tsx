@@ -15,7 +15,7 @@ export function SlotPanel({ slot }: { slot: Slot }) {
     <section
       aria-label={SLOT_LABEL[slot]}
       data-slot={slot}
-      className="flex min-w-0 flex-1 flex-col border-[var(--c-slot-border)] bg-surface-slot not-last:border-r"
+      className="flex h-full min-w-0 flex-1 flex-col bg-surface-slot"
     >
       <h2 className="sr-only">{SLOT_LABEL[slot]}</h2>
       <Empty className="flex-1">

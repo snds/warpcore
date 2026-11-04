@@ -5,6 +5,7 @@ import { SLOTS, SLOT_LABEL, navigationFor, visibleSlots, type Slot } from "../la
 import { useViewport } from "../layout/use-viewport";
 import { useTheme, type Theme } from "../theme";
 import { SlotPanel } from "./slot-panel";
+import { SlotPanes } from "./slot-panes";
 
 const NEXT_THEME: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
 const THEME_ICON = { system: "contrast", light: "light_mode", dark: "dark_mode" } as const;
@@ -76,9 +77,12 @@ export function Shell() {
       </header>
 
       <main className="flex min-h-0 flex-1">
-        {slots.map((s) => (
-          <SlotPanel key={s} slot={s} />
-        ))}
+        {slots.length > 1 ? (
+          // Nothing hovers on touch, so a tablet draws a grip to show the line moves.
+          <SlotPanes slots={slots} withGrip={breakpoint === "tablet"} />
+        ) : (
+          <SlotPanel slot={slots[0]!} />
+        )}
       </main>
 
       {nav === "bottom-tabs" && (
