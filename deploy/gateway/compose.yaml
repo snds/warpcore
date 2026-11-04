@@ -1,0 +1,46 @@
+# The LiteLLM gateway on Unraid, as its own stack, because it holds the provider keys. Fill
+# deploy/gateway/.env from .env.example first.
+# No port is published: Warpcore's API reaches it over Warpcore's Docker network.
+#
+# Pinned by digest, and upgraded only on purpose. LiteLLM had two malicious releases in 2026, both
+# through floating tags. Before changing the digest, read the release notes and verify the image:
+#   cosign verify --key <cosign.pub from the release notes' pinned commit> ghcr.io/berriai/litellm@<digest>
+name: warpcore-gateway
+services:
+  gateway:
+    # v1.106.6
+    image: ghcr.io/berriai/litellm@${LITELLM_DIGEST:?set LITELLM_DIGEST in deploy/gateway/.env}
+    command: ["--config", "/app/litellm.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in deploy/gateway/.env}
+      DATABASE_URL: postgres://litellm:${GATEWAY_POSTGRES_PASSWORD}@gateway-db:5432/litellm
+      # Tailscale address of the desktop's model server. Empty until it's set up.
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://desktop.invalid:11434}
+      # Set by hand on the server, and never anywhere else.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LITELLM_LOG: ERROR
+      # Stops a start-up download of the price map: the pinned image's own copy is used.
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      NO_DOCS: "True"
+    volumes: ["./litellm.yaml:/app/litellm.yaml:ro"]
+    depends_on:
+      gateway-db: { condition: service_healthy }
+    networks: [default, warpcore]
+    restart: always
+
+  gateway-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_DB: litellm
+      POSTGRES_PASSWORD: ${GATEWAY_POSTGRES_PASSWORD:?set GATEWAY_POSTGRES_PASSWORD in deploy/gateway/.env}
+    volumes: ["${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/gateway-postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 10s
+    restart: always
+
+networks:
+  warpcore:
+    name: warpcore_default
+    external: true
