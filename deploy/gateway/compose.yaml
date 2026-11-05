@@ -14,8 +14,7 @@ services:
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in deploy/gateway/.env}
       DATABASE_URL: postgres://litellm:${GATEWAY_POSTGRES_PASSWORD}@gateway-db:5432/litellm
-      # Tailscale address of the desktop's model server. Empty until it's set up.
-      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://desktop.invalid:11434}
+      OLLAMA_API_BASE: http://desktop-proxy:11434
       # Set by hand on the server, and never anywhere else.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       LITELLM_LOG: ERROR
@@ -27,7 +26,16 @@ services:
       - ./caps.json:/app/caps.json:ro
     depends_on:
       gateway-db: { condition: service_healthy }
+      desktop-proxy: { condition: service_started }
     networks: [default, warpcore]
+    restart: always
+
+  desktop-proxy:
+    image: nginx:1.27-alpine
+    environment:
+      # Tailscale address of the desktop's model server.
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:?set OLLAMA_API_BASE in deploy/gateway/.env}
+    volumes: ["./desktop-proxy.conf.template:/etc/nginx/templates/default.conf.template:ro"]
     restart: always
 
   gateway-db:
