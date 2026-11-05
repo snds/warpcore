@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import {
   Button,
   Empty,
@@ -23,7 +23,7 @@ import { StreamingText } from "./streaming-text";
 
 const UNTITLED = "Untitled conversation";
 
-function Notice({ icon, title, description }: { icon: ComponentProps<typeof Icon>["name"]; title: string; description: string }) {
+function Notice({ icon, title, description, children }: { icon: ComponentProps<typeof Icon>["name"]; title: string; description: string; children?: ReactNode }) {
   return (
     <Empty>
       <EmptyHeader>
@@ -33,9 +33,16 @@ function Notice({ icon, title, description }: { icon: ComponentProps<typeof Icon
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
+      {children}
     </Empty>
   );
 }
+
+/**
+ * Installed to a home screen, the app has no browser controls to reload with. Reloading is also the
+ * way back from an expired sign-in: Cloudflare Access only answers a whole-page request with its form.
+ */
+const reload = () => window.location.reload();
 
 /** Quiet until today's spend nears the cap. */
 function SpendLabel() {
@@ -209,8 +216,24 @@ export function Conversation() {
   wasLive.current = Boolean(live);
 
   if (status === "loading") return <Notice icon="forum" title="Conversation" description="Loading." />;
-  if (status === "signed-out") return <Notice icon="lock" title="Conversation" description="Sign in through Cloudflare Access to see your conversations." />;
-  if (status === "failed") return <Notice icon="cloud_off" title="Conversation" description="Your conversations couldn't be loaded. Check your connection and reload." />;
+  if (status === "signed-out") {
+    return (
+      <Notice icon="lock" title="Conversation" description="Sign in through Cloudflare Access to see your conversations.">
+        <Button variant="outline" onClick={reload}>
+          Sign in
+        </Button>
+      </Notice>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <Notice icon="cloud_off" title="Conversation" description="Your conversations couldn't be loaded. Check your connection, or you may need to sign in again.">
+        <Button variant="outline" onClick={reload}>
+          Reload
+        </Button>
+      </Notice>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

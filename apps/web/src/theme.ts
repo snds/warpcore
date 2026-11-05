@@ -13,12 +13,25 @@ function stored(): Theme {
   return "system";
 }
 
+/**
+ * Keeps the browser's own bar, and a phone's status bar, the colour of the app's header. The tags in
+ * index.html follow the system's theme, which the app's toggle can overrule.
+ */
+function matchBrowserChrome() {
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--surface-chrome").trim();
+  if (!color) return;
+  for (const tag of document.querySelectorAll('meta[name="theme-color"]')) tag.setAttribute("content", color);
+}
+
 /** Unicron themes by the `dark` class on <html> (docs/05-consuming.md §4). */
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(stored);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && mq.matches));
+    const apply = () => {
+      document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && mq.matches));
+      matchBrowserChrome();
+    };
     apply();
     mq.addEventListener("change", apply);
     try {
