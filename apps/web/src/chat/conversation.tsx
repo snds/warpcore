@@ -25,17 +25,15 @@ const UNTITLED = "Untitled conversation";
 
 function Notice({ icon, title, description }: { icon: ComponentProps<typeof Icon>["name"]; title: string; description: string }) {
   return (
-    <div className="flex min-h-0 flex-1 *:flex-1">
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Icon name={icon} />
-          </EmptyMedia>
-          <EmptyTitle>{title}</EmptyTitle>
-          <EmptyDescription>{description}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    </div>
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Icon name={icon} />
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }
 

@@ -130,6 +130,7 @@ const pickAlias = async (page: Page, alias: string) => {
   await page.getByRole("button", { name: /^Alias:/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${alias}`) }).click();
   await expect(page.getByRole("button", { name: `Alias: ${alias}. Change alias.` })).toBeVisible();
+  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
 };
 
 for (const viewport of VIEWPORTS) {
@@ -173,7 +174,7 @@ test.describe("laptop", () => {
     await expect(page.getByText("A question")).toBeVisible();
     await expect(page.getByText("the answer")).toHaveJSProperty("tagName", "STRONG");
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
-    await expect(page.getByText("Fallback")).toBeVisible();
+    await expect(page.getByText("Fallback", { exact: true })).toBeVisible();
   });
 
   test("shows the physical model on hover", async ({ page }) => {
@@ -220,7 +221,13 @@ test.describe("laptop", () => {
 });
 
 test.describe("phone", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a tap shows the physical model, since nothing hovers on touch", async ({ page }) => {
+    await open(page, { messages: EARLIER });
+    await page.getByRole("button", { name: /Answered by code-deep/ }).first().tap();
+    await expect(page.getByText("qwen3-coder:30b")).toBeVisible();
+  });
 
   test("a long code block scrolls inside itself, not the page", async ({ page }) => {
     await open(page, { messages: EARLIER });

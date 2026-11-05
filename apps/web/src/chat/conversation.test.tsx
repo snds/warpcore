@@ -239,7 +239,8 @@ describe("provenance", () => {
     fakeApi();
     show();
     fireEvent.click(await screen.findByRole("button", { name: /Alias: draft/ }));
-    expect(await screen.findByText("qwen3.6:35b, or claude-haiku-5-5 when that can't answer")).toBeVisible();
+    expect(await screen.findByText("qwen3.6:35b")).toBeVisible();
+    expect(screen.getByText("Fallback: claude-haiku-5-5")).toBeVisible();
     fireEvent.click(screen.getByText("The strongest model"));
     await screen.findByRole("button", { name: /Alias: frontier/ });
     expect(localStorage.getItem("warpcore.alias")).toBe("frontier");

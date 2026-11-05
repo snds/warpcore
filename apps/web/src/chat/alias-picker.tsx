@@ -46,11 +46,8 @@ export function AliasPicker({ aliases, value, onChange }: { aliases: AliasInfo[]
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-medium">{alias.alias}</span>
                     <span className="text-xs text-muted-foreground">{alias.description}</span>
-                    <span className="text-xs break-all text-muted-foreground">
-                      {alias.model === alias.fallback
-                        ? modelName(alias.model)
-                        : `${modelName(alias.model)}, or ${modelName(alias.fallback)} when that can't answer`}
-                    </span>
+                    <span className="text-xs text-muted-foreground">{modelName(alias.model)}</span>
+                    {alias.model !== alias.fallback && <span className="text-xs text-muted-foreground">Fallback: {modelName(alias.fallback)}</span>}
                   </span>
                 </CommandItem>
               ))}
