@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { AliasInfo } from "@warpcore/contracts";
 import { z } from "zod";
 
 /**
@@ -19,6 +21,8 @@ const Env = z
     GATEWAY_URL: z.string().url().optional(),
     /** JSON, alias to key. Written to deploy/.env by deploy/gateway/issue-keys.sh. */
     GATEWAY_KEYS: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /** deploy/gateway/aliases.json, generated from the workspace registry. */
+    GATEWAY_ALIASES_FILE: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -36,10 +40,18 @@ export type Config = {
   access: { team: string; aud: string } | { devNoAuth: true };
   databaseUrl: string;
   /** Null until a gateway is connected: everything but replies still works. */
-  gateway: { url: string; keys: Record<string, string> } | null;
+  gateway: { url: string; keys: Record<string, string>; aliases: AliasInfo[] } | null;
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
+const AliasFile = z.record(z.string().min(1), AliasInfo.omit({ alias: true }));
+
+/** Only the aliases there's a key for: anything else couldn't answer. */
+function readAliases(path: string, keys: Record<string, string>, read: (path: string) => string): AliasInfo[] {
+  return Object.entries(AliasFile.parse(JSON.parse(read(path))))
+    .filter(([alias]) => alias in keys)
+    .map(([alias, info]) => ({ alias, ...info }));
+}
 
 /** Never quotes the value in its error, because the value is keys. */
 function parseGatewayKeys(raw: string): Record<string, string> {
@@ -50,13 +62,20 @@ function parseGatewayKeys(raw: string): Record<string, string> {
   }
 }
 
-export function loadConfig(source: Record<string, string | undefined> = process.env): Config {
+export function loadConfig(
+  source: Record<string, string | undefined> = process.env,
+  read: (path: string) => string = (path) => readFileSync(path, "utf8"),
+): Config {
   const env = Env.parse(source);
+  const keys = env.GATEWAY_KEYS ? parseGatewayKeys(env.GATEWAY_KEYS) : null;
   return {
     port: env.PORT,
     host: env.HOST,
     databaseUrl: env.DATABASE_URL,
-    gateway: env.GATEWAY_URL && env.GATEWAY_KEYS ? { url: env.GATEWAY_URL, keys: parseGatewayKeys(env.GATEWAY_KEYS) } : null,
+    gateway:
+      env.GATEWAY_URL && keys && env.GATEWAY_ALIASES_FILE
+        ? { url: env.GATEWAY_URL, keys, aliases: readAliases(env.GATEWAY_ALIASES_FILE, keys, read) }
+        : null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

@@ -116,6 +116,19 @@ export type MessagesQuery = z.infer<typeof MessagesQuery>;
 export const StartReplyRequest = z.object({ alias: storableText(100) });
 export type StartReplyRequest = z.infer<typeof StartReplyRequest>;
 
+/** What can be asked for: a task, what normally answers it, and what answers when that can't. */
+export const AliasInfo = z.object({
+  alias: z.string(),
+  description: z.string(),
+  model: z.string(),
+  fallback: z.string(),
+});
+export type AliasInfo = z.infer<typeof AliasInfo>;
+
+/** GET /api/aliases. Empty until a gateway is connected. */
+export const AliasesResponse = z.object({ aliases: z.array(AliasInfo) });
+export type AliasesResponse = z.infer<typeof AliasesResponse>;
+
 /** A reply being generated. It runs on the server, whether or not a device is listening. */
 export const Reply = z.object({
   id: z.string().uuid(),

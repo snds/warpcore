@@ -128,11 +128,12 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     available: () => gateway !== null,
 
     async start(ownerSub: string, sessionId: string, alias: string): Promise<StartResult> {
-      if (!gateway?.aliases().includes(alias)) return { refused: "unknown_alias" };
+      if (!gateway?.aliases().some((a) => a.alias === alias)) return { refused: "unknown_alias" };
       const session = await store.get(ownerSub, sessionId);
       if (!session) return { refused: "not_found" };
       const messages = await store.messages(ownerSub, sessionId, { after: Math.max(0, session.lastSeq - CONTEXT_TURNS) });
-      if (messages?.at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
+      // Partial replies don't count, so a reply that was cut off or stopped can simply be tried again.
+      if (messages?.filter((m) => m.status === "complete").at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
       // Nothing awaits between this check and registering the reply, so two devices can't both start.
       if (activeBySession.has(sessionId)) return { refused: "conflict" };
 
@@ -148,7 +149,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
       };
       replies.set(reply.id, reply);
       activeBySession.set(sessionId, reply);
-      void run(reply, contextFor(messages));
+      void run(reply, contextFor(messages!));
       return { reply: publicReply(reply) };
     },
 

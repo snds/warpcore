@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Icon, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
 import { MeResponse } from "@warpcore/contracts";
+import { ConversationProvider } from "../chat/conversation-state";
 import { SLOTS, SLOT_LABEL, navigationFor, visibleSlots, type Slot } from "../layout/layout";
 import { useViewport } from "../layout/use-viewport";
 import { useTheme, type Theme } from "../theme";
@@ -77,12 +78,15 @@ export function Shell() {
       </header>
 
       <main className="flex min-h-0 flex-1">
-        {slots.length > 1 ? (
-          // Nothing hovers on touch, so a tablet draws a grip to show the line moves.
-          <SlotPanes slots={slots} withGrip={breakpoint === "tablet"} />
-        ) : (
-          <SlotPanel slot={slots[0]!} />
-        )}
+        {/* Above the slots, so changing layout never interrupts a reply. */}
+        <ConversationProvider>
+          {slots.length > 1 ? (
+            // Nothing hovers on touch, so a tablet draws a grip to show the line moves.
+            <SlotPanes slots={slots} withGrip={breakpoint === "tablet"} />
+          ) : (
+            <SlotPanel slot={slots[0]!} />
+          )}
+        </ConversationProvider>
       </main>
 
       {nav === "bottom-tabs" && (

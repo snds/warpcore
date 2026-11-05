@@ -1,0 +1,228 @@
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import {
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Icon,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
+  Textarea,
+} from "@unicron/ui";
+import { AliasPicker } from "./alias-picker";
+import { useConversation, type LiveReply } from "./conversation-state";
+import { MessageBubble, ProvenanceLabel } from "./message-bubble";
+import { usd } from "./provenance";
+import { StreamingText } from "./streaming-text";
+
+const UNTITLED = "Untitled conversation";
+
+function Notice({ icon, title, description }: { icon: ComponentProps<typeof Icon>["name"]; title: string; description: string }) {
+  return (
+    <div className="flex min-h-0 flex-1 *:flex-1">
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Icon name={icon} />
+          </EmptyMedia>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{description}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    </div>
+  );
+}
+
+/** Quiet until today's spend nears the cap. */
+function SpendLabel() {
+  const { messages, spend } = useConversation();
+  const sessionCost = useMemo(() => messages.reduce((sum, m) => sum + Number(m.costUsd ?? 0), 0), [messages]);
+  if (spend?.warning) {
+    return (
+      <span className="shrink-0 rounded-md bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground">
+        {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
+      </span>
+    );
+  }
+  return <span className="shrink-0 text-xs text-muted-foreground">{usd(sessionCost)}</span>;
+}
+
+function ConversationHeader() {
+  const { sessions, session, open, startNew } = useConversation();
+  // Base UI shows the value itself in the closed trigger unless it has the labels.
+  const items = sessions.map((s) => ({ value: s.id, label: s.title ?? UNTITLED }));
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+      <div className="min-w-0 flex-1 *:w-full">
+        <Select items={items} value={session?.id ?? null} onValueChange={(id: unknown) => typeof id === "string" && void open(id)}>
+          <SelectTrigger aria-label="Conversation" size="sm">
+            <SelectValue placeholder="New conversation" />
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <SpendLabel />
+      <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
+        <Icon name="add" />
+      </Button>
+    </div>
+  );
+}
+
+function LiveMessage({ live }: { live: LiveReply }) {
+  const waiting = live.text === "";
+  return (
+    <div className="flex flex-col gap-1">
+      {!waiting && <StreamingText text={live.text} streaming />}
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        {live.route && <ProvenanceLabel alias={live.route.alias} model={live.route.model} routing={live.route.routing} inputTokens={null} outputTokens={null} costUsd={null} />}
+        {waiting && (
+          <span className="flex items-center gap-1">
+            <Spinner />
+            {live.route ? "Thinking" : `Waiting for ${live.reply.alias}`}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MessageList() {
+  const { messages, live, notice, canRetry, retry, session } = useConversation();
+  const list = useRef<HTMLDivElement>(null);
+  // Follows the newest text unless the reader has scrolled up to something else.
+  const pinned = useRef(true);
+
+  useLayoutEffect(() => {
+    if (pinned.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [messages, live, notice]);
+
+  useLayoutEffect(() => {
+    pinned.current = true;
+  }, [session?.id]);
+
+  if (messages.length === 0 && !live && !notice) {
+    return <Notice icon="forum" title="Start a conversation" description="Choose an alias below and send a message. It runs on your own models first." />;
+  }
+
+  return (
+    // Scrolls by itself, so a keyboard has to be able to reach it.
+    <div
+      ref={list}
+      tabIndex={0}
+      role="group"
+      aria-label="Messages"
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+      }}
+    >
+      {messages.map((message) => (
+        <MessageBubble key={message.id} message={message} />
+      ))}
+      {live && <LiveMessage live={live} />}
+      {(notice || canRetry) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {notice && (
+            <p role="alert" className="text-destructive">
+              {notice}
+            </p>
+          )}
+          {canRetry && (
+            <Button variant="outline" size="sm" onClick={() => void retry()}>
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Composer() {
+  const { aliases, alias, setAlias, draft, setDraft, send, stop, live } = useConversation();
+  // On a touch keyboard, Return makes a new line and the button sends.
+  const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (enterSends && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void send();
+    }
+  };
+
+  return (
+    <form
+      className="flex shrink-0 flex-col gap-2 border-t p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
+      {/* The box grows with its text. A long draft scrolls here rather than pushing the messages away. */}
+      <div className="max-h-[var(--c-composer-max-height)] overflow-y-auto p-0.5">
+        <Textarea
+          aria-label="Message"
+          placeholder="Message"
+          rows={2}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <AliasPicker aliases={aliases} value={alias} onChange={setAlias} />
+        {live ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => void stop()}>
+            <Icon name="stop" data-icon="inline-start" />
+            Stop
+          </Button>
+        ) : (
+          <Button type="submit" size="sm" disabled={!draft.trim() || !alias}>
+            <Icon name="send" data-icon="inline-start" />
+            Send
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function Conversation() {
+  const { status, aliases, live } = useConversation();
+  // Announces the end of a reply, rather than reading out every token as it arrives.
+  const announcement = useRef("");
+  const wasLive = useRef(false);
+  if (wasLive.current && !live) announcement.current = "Reply finished.";
+  else if (live) announcement.current = "";
+  wasLive.current = Boolean(live);
+
+  if (status === "loading") return <Notice icon="forum" title="Conversation" description="Loading." />;
+  if (status === "signed-out") return <Notice icon="lock" title="Conversation" description="Sign in through Cloudflare Access to see your conversations." />;
+  if (status === "failed") return <Notice icon="cloud_off" title="Conversation" description="Your conversations couldn't be loaded. Check your connection and reload." />;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ConversationHeader />
+      <MessageList />
+      {aliases.length === 0 && <p className="px-3 text-xs text-muted-foreground">No models are connected yet.</p>}
+      <Composer />
+      <p className="sr-only" aria-live="polite">
+        {announcement.current}
+      </p>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { ApiError, HealthResponse, MeResponse } from "@warpcore/contracts";
+import type { AliasesResponse, ApiError, HealthResponse, MeResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import type { Gateway } from "./gateway";
 import { createReplies } from "./sessions/replies";
@@ -20,6 +20,8 @@ export function createApp(auth: { verify: AccessVerifier } | { devNoAuth: true }
 
   app.get("/me", (c) => c.json<MeResponse>({ identity: c.get("identity") }));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
+
+  app.get("/aliases", (c) => c.json<AliasesResponse>({ aliases: gateway?.aliases() ?? [] }));
 
   app.get("/spend", async (c) => {
     const spend = (await gateway?.spend()) ?? null;

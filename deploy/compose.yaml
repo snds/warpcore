@@ -23,6 +23,8 @@ services:
       # The gateway stack (deploy/gateway) joins this network. Replies are off until keys are issued.
       GATEWAY_URL: http://gateway:4000
       GATEWAY_KEYS: ${GATEWAY_KEYS:-}
+      GATEWAY_ALIASES_FILE: /app/aliases.json
+    volumes: ["./gateway/aliases.json:/app/aliases.json:ro"]
     depends_on:
       db: { condition: service_healthy }
     restart: always

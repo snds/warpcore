@@ -16,7 +16,10 @@
     "@unicron/ui": "https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.17.0/unicron-ui-0.17.0.tgz",
     "@warpcore/contracts": "workspace:*",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

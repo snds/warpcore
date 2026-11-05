@@ -19,6 +19,7 @@ const store = createSessionStore(db);
 const ALICE = "alice";
 const BOB = "bob";
 const SPEND: Spend = { todayUsd: 1, capUsd: 10, warning: false };
+const info = (alias: string) => ({ alias, description: alias, model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" });
 
 /** A gateway the test feeds by hand, so a reply can be held open partway through. */
 function fakeGateway(route: { model: string; routing: "primary" | "fallback" } = { model: "ollama_chat/qwen3.6:35b", routing: "primary" }) {
@@ -26,7 +27,7 @@ function fakeGateway(route: { model: string; routing: "primary" | "fallback" } =
   let wake = () => {};
   const received: ChatMessage[][] = [];
   const gateway: Gateway = {
-    aliases: () => ["draft", "frontier"],
+    aliases: () => [info("draft"), info("frontier")],
     spend: async () => SPEND,
     stream: async (_alias, messages, signal) => {
       received.push(messages);
@@ -232,15 +233,23 @@ describe("failure", () => {
     fake.feed({ text: "half" }, new GatewayError("gateway_error"));
     const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
     expect(frames.at(-1)!.event).toMatchObject({ type: "error", code: "gateway_error", partial: { content: "half", status: "interrupted" } });
-    // The partial reply is newest, so a retry needs the person's turn to answer: they send it again.
-    await call(ALICE, `/sessions/${session.id}/messages`, { content: "again" });
+    // The partial reply doesn't count as an answer, and isn't given to the model.
     await startReply(session.id);
+    await expect.poll(() => fake.received.length).toBe(2);
+    expect(fake.received[1]).toEqual([{ role: "user", content: "hello" }]);
     fake.feed("end");
+  });
+
+  it("lists the aliases there are", async () => {
+    const fake = fakeGateway();
+    const { call } = setup(fake.gateway);
+    expect(await (await call(ALICE, "/aliases")).json()).toEqual({ aliases: [info("draft"), info("frontier")] });
+    expect(await (await setup(null).call(ALICE, "/aliases")).json()).toEqual({ aliases: [] });
   });
 
   it("says when the budget is spent, with nothing stored and nothing leaked", async () => {
     const gateway: Gateway = {
-      aliases: () => ["draft"],
+      aliases: () => [info("draft")],
       spend: async () => null,
       stream: async () => {
         throw new GatewayError("budget_exceeded");
@@ -258,7 +267,7 @@ describe("failure", () => {
 
   it("doesn't pass on what an unexpected error says", async () => {
     const gateway: Gateway = {
-      aliases: () => ["draft"],
+      aliases: () => [info("draft")],
       spend: async () => null,
       stream: async () => {
         throw new Error("failed on: my private message");

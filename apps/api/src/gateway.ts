@@ -1,4 +1,4 @@
-import type { Spend } from "@warpcore/contracts";
+import type { AliasInfo, Spend } from "@warpcore/contracts";
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 export type Usage = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
@@ -6,7 +6,7 @@ export type GatewayChunk = { text: string } | { usage: Usage };
 export type GatewayStream = { model: string; routing: "primary" | "fallback"; chunks: AsyncIterable<GatewayChunk> };
 
 export type Gateway = {
-  aliases: () => string[];
+  aliases: () => AliasInfo[];
   stream: (alias: string, messages: ChatMessage[], signal: AbortSignal) => Promise<GatewayStream>;
   spend: () => Promise<Spend | null>;
 };
@@ -69,11 +69,14 @@ async function* parse(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayC
 }
 
 /** LiteLLM, through keys that each reach one alias and carry that alias's daily cap. */
-export function createGateway(config: { url: string; keys: Record<string, string> }, fetchFn: typeof fetch = fetch): Gateway {
+export function createGateway(
+  config: { url: string; keys: Record<string, string>; aliases?: AliasInfo[] },
+  fetchFn: typeof fetch = fetch,
+): Gateway {
   const authorized = (key: string) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" });
 
   return {
-    aliases: () => Object.keys(config.keys),
+    aliases: () => config.aliases ?? [],
 
     async stream(alias, messages, signal) {
       const key = config.keys[alias];
