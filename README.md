@@ -57,6 +57,25 @@ Apps tab to get it.
 To update, run `git pull` in the clone and repeat step 4. To restart the stack, run
 `docker compose -f deploy/compose.yaml restart`; the Docker tab restarts one container at a time.
 
+## Model gateway
+
+LiteLLM runs on Unraid as its own stack and sends requests to Ollama on the desktop, with Claude as
+the fallback. Both machines are on Tailscale. Ollama listens only on the desktop's Tailscale address,
+and the gateway publishes no port. `litellm.yaml` and `caps.json` are generated from the workspace's
+`model-gateway.json`.
+
+On the desktop, install Tailscale and Ollama, pull the models, then run
+`deploy/desktop/install-startup.ps1`, which replaces Ollama's tray app at login with
+`start-ollama.ps1`.
+
+On the server:
+
+1. Copy `deploy/gateway/.env.example` to `deploy/gateway/.env`, fill it in, and `chmod 600` it.
+2. `docker compose -f deploy/gateway/compose.yaml up -d`
+3. `sh deploy/gateway/issue-keys.sh` stores one key per alias in `deploy/.env`. Each key can call
+   only its alias, up to that alias's daily cap, and a team holds the overall daily cap. Budgets
+   reset at midnight UTC.
+
 ## Design system
 
 UI comes from Unicron (`@unicron/ui`, `@unicron/tokens`), installed from its GitHub release

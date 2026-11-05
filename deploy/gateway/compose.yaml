@@ -22,7 +22,9 @@ services:
       # Stops a start-up download of the price map: the pinned image's own copy is used.
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
       NO_DOCS: "True"
-    volumes: ["./litellm.yaml:/app/litellm.yaml:ro"]
+    volumes:
+      - ./litellm.yaml:/app/litellm.yaml:ro
+      - ./caps.json:/app/caps.json:ro
     depends_on:
       gateway-db: { condition: service_healthy }
     networks: [default, warpcore]
