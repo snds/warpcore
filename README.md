@@ -61,8 +61,9 @@ To update, run `git pull` in the clone and repeat step 4. To restart the stack, 
 
 LiteLLM runs on Unraid as its own stack and sends requests to Ollama on the desktop, with Claude as
 the fallback. Both machines are on Tailscale. Ollama listens only on the desktop's Tailscale address,
-and the gateway publishes no port. `litellm.yaml` and `caps.json` are generated from the workspace's
-`model-gateway.json`.
+and the gateway publishes no port. A small nginx proxy limits connecting to the desktop to 3 seconds,
+so an alias falls back quickly when the desktop is off. `litellm.yaml` and `caps.json` are generated
+from the workspace's `model-gateway.json`.
 
 On the desktop, install Tailscale and Ollama, pull the models, then run
 `deploy/desktop/install-startup.ps1`, which replaces Ollama's tray app at login with
