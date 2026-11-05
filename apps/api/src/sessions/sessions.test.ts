@@ -65,6 +65,8 @@ describe("sessions", () => {
   it("lists the most recently active first", async () => {
     const first = await newSession();
     const second = await newSession();
+    // PGlite's clock can give both writes the same time, and the tie then falls to the random ids.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await store.append(ALICE, first.id, { role: "user", content: "back to this one" });
 
     const body = (await (await call(ALICE, "")).json()) as { sessions: Session[] };
