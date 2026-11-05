@@ -7,6 +7,7 @@ import { messages, sessions } from "../db/schema";
 export type NewMessage = {
   role: Message["role"];
   content: string;
+  status?: Message["status"];
   toolCalls?: ToolCall[] | null;
   toolCallId?: string | null;
   alias?: string | null;
@@ -33,6 +34,7 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
   seq: row.seq,
   role: row.role,
   content: row.content,
+  status: row.status,
   toolCalls: row.toolCalls,
   toolCallId: row.toolCallId,
   alias: row.alias,

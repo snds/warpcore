@@ -26,7 +26,7 @@ export type MeResponse = z.infer<typeof MeResponse>;
 /** Every error the API returns has this shape, so the app can show one kind of message. */
 export const ApiError = z.object({
   error: z.object({
-    code: z.enum(["unauthenticated", "forbidden", "not_found", "invalid_request", "internal"]),
+    code: z.enum(["unauthenticated", "forbidden", "not_found", "invalid_request", "conflict", "gateway_unavailable", "internal"]),
     message: z.string(),
   }),
 });
@@ -79,6 +79,8 @@ export const Message = z.object({
   seq: z.number().int().positive(),
   role: z.enum(["system", "user", "assistant", "tool"]),
   content: z.string(),
+  /** Anything but `complete` is a partial reply: shown, but never sent back to a model as context. */
+  status: z.enum(["complete", "interrupted", "cancelled"]),
   toolCalls: z.array(ToolCall).nullable(),
   toolCallId: z.string().nullable(),
   alias: z.string().nullable(),
@@ -109,3 +111,56 @@ export const MessagesQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
 export type MessagesQuery = z.infer<typeof MessagesQuery>;
+
+/** POST /api/sessions/:id/replies. Answers the session's newest message. */
+export const StartReplyRequest = z.object({ alias: storableText(100) });
+export type StartReplyRequest = z.infer<typeof StartReplyRequest>;
+
+/** A reply being generated. It runs on the server, whether or not a device is listening. */
+export const Reply = z.object({
+  id: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  alias: z.string(),
+  state: z.enum(["running", "done", "failed", "cancelled"]),
+});
+export type Reply = z.infer<typeof Reply>;
+
+/** GET /api/spend. Today's gateway spend against the overall daily cap. */
+export const Spend = z.object({
+  todayUsd: z.number().nonnegative(),
+  capUsd: z.number().nonnegative(),
+  /** At 80% of the cap. At 100% the gateway refuses requests. */
+  warning: z.boolean(),
+});
+export type Spend = z.infer<typeof Spend>;
+
+/**
+ * One event of a reply, sent over SSE from GET /api/sessions/:id/replies/:replyId/events. Each has a
+ * numeric SSE id, and a device that reconnects gets everything after the last id it saw. `done` and
+ * `error` are always last.
+ */
+export const ReplyEvent = z.discriminatedUnion("type", [
+  /** The alias asked for, what's answering, and whether that's its fallback. Comes before any text. */
+  z.object({ type: z.literal("routing"), alias: z.string(), model: z.string(), routing: z.enum(["primary", "fallback"]) }),
+  z.object({ type: z.literal("token"), text: z.string() }),
+  z.object({ type: z.literal("tool_call"), call: ToolCall }),
+  z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),
+  /** `spend` is null if the gateway couldn't say, and can lag the newest reply by up to a minute. */
+  z.object({
+    type: z.literal("cost"),
+    inputTokens: z.number().int().nonnegative().nullable(),
+    outputTokens: z.number().int().nonnegative().nullable(),
+    costUsd: z.string().nullable(),
+    spend: Spend.nullable(),
+  }),
+  /** The stored message, or null if the reply was cancelled before any text. */
+  z.object({ type: z.literal("done"), message: Message.nullable() }),
+  /** `partial` is what was stored of the text so far. */
+  z.object({
+    type: z.literal("error"),
+    code: z.enum(["budget_exceeded", "gateway_error", "internal"]),
+    message: z.string(),
+    partial: Message.nullable(),
+  }),
+]);
+export type ReplyEvent = z.infer<typeof ReplyEvent>;

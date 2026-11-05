@@ -16,6 +16,9 @@ const Env = z
     /** "1" skips the Access check. Only honoured when HOST is a loopback address. */
     WARPCORE_DEV_NO_AUTH: z.enum(["0", "1"]).default("0"),
     DATABASE_URL: z.string().min(1),
+    GATEWAY_URL: z.string().url().optional(),
+    /** JSON, alias to key. Written to deploy/.env by deploy/gateway/issue-keys.sh. */
+    GATEWAY_KEYS: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -32,7 +35,20 @@ export type Config = {
   host: string;
   access: { team: string; aud: string } | { devNoAuth: true };
   databaseUrl: string;
+  /** Null until a gateway is connected: everything but replies still works. */
+  gateway: { url: string; keys: Record<string, string> } | null;
 };
+
+const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
+
+/** Never quotes the value in its error, because the value is keys. */
+function parseGatewayKeys(raw: string): Record<string, string> {
+  try {
+    return GatewayKeys.parse(JSON.parse(raw));
+  } catch {
+    throw new Error("GATEWAY_KEYS must be a JSON object of alias to key");
+  }
+}
 
 export function loadConfig(source: Record<string, string | undefined> = process.env): Config {
   const env = Env.parse(source);
@@ -40,6 +56,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     port: env.PORT,
     host: env.HOST,
     databaseUrl: env.DATABASE_URL,
+    gateway: env.GATEWAY_URL && env.GATEWAY_KEYS ? { url: env.GATEWAY_URL, keys: parseGatewayKeys(env.GATEWAY_KEYS) } : null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

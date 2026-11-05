@@ -1,0 +1,126 @@
+import type { Spend } from "@warpcore/contracts";
+
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+export type Usage = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
+export type GatewayChunk = { text: string } | { usage: Usage };
+export type GatewayStream = { model: string; routing: "primary" | "fallback"; chunks: AsyncIterable<GatewayChunk> };
+
+export type Gateway = {
+  aliases: () => string[];
+  stream: (alias: string, messages: ChatMessage[], signal: AbortSignal) => Promise<GatewayStream>;
+  spend: () => Promise<Spend | null>;
+};
+
+/** Failures carry a code and never the gateway's own text, which can quote a person's messages. */
+export class GatewayError extends Error {
+  override name = "GatewayError";
+  constructor(readonly code: "budget_exceeded" | "gateway_error") {
+    super(code);
+  }
+}
+
+/** Covers even a long reply, and bounds what one can cost. Reasoning counts towards it. */
+const MAX_REPLY_TOKENS = 16_000;
+const SPEND_TIMEOUT_MS = 3_000;
+const WARN_AT = 0.8;
+
+type RawChunk = {
+  error?: { type?: string };
+  choices?: { delta?: { content?: string | null } }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
+};
+
+const toError = async (response: Response) => {
+  const body = (await response.json().catch(() => null)) as RawChunk | null;
+  return new GatewayError(body?.error?.type === "budget_exceeded" ? "budget_exceeded" : "gateway_error");
+};
+
+/** The gateway's stream, without its framing. Ending without `[DONE]` means it was cut off. */
+async function* parse(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayChunk> {
+  const decoder = new TextDecoder();
+  const reader = body.getReader();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop()!;
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return;
+      const chunk = JSON.parse(data) as RawChunk;
+      if (chunk.error) throw new GatewayError(chunk.error.type === "budget_exceeded" ? "budget_exceeded" : "gateway_error");
+      const content = chunk.choices?.[0]?.delta?.content;
+      if (content) yield { text: content };
+      if (chunk.usage) {
+        yield {
+          usage: {
+            inputTokens: chunk.usage.prompt_tokens ?? null,
+            outputTokens: chunk.usage.completion_tokens ?? null,
+            costUsd: chunk.usage.cost ?? null,
+          },
+        };
+      }
+    }
+  }
+  throw new GatewayError("gateway_error");
+}
+
+/** LiteLLM, through keys that each reach one alias and carry that alias's daily cap. */
+export function createGateway(config: { url: string; keys: Record<string, string> }, fetchFn: typeof fetch = fetch): Gateway {
+  const authorized = (key: string) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" });
+
+  return {
+    aliases: () => Object.keys(config.keys),
+
+    async stream(alias, messages, signal) {
+      const key = config.keys[alias];
+      if (!key) throw new GatewayError("gateway_error");
+      const response = await fetchFn(`${config.url}/v1/chat/completions`, {
+        method: "POST",
+        headers: authorized(key),
+        signal,
+        body: JSON.stringify({
+          model: alias,
+          messages,
+          stream: true,
+          stream_options: { include_usage: true },
+          max_tokens: MAX_REPLY_TOKENS,
+        }),
+      });
+      if (!response.ok || !response.body) throw await toError(response);
+      return {
+        model: response.headers.get("x-litellm-model-name") ?? alias,
+        routing: Number(response.headers.get("x-litellm-attempted-fallbacks") ?? 0) > 0 ? "fallback" : "primary",
+        chunks: parse(response.body),
+      };
+    },
+
+    /** All the keys share a team, which holds the overall cap, so any key can read it. */
+    async spend() {
+      const key = Object.values(config.keys)[0];
+      if (!key) return null;
+      const read = (path: string) =>
+        fetchFn(`${config.url}${path}`, { headers: authorized(key), signal: AbortSignal.timeout(SPEND_TIMEOUT_MS) }).then((r) => {
+          if (!r.ok) throw new GatewayError("gateway_error");
+          return r.json() as Promise<Record<string, unknown>>;
+        });
+      try {
+        const keyInfo = (await read("/key/info")) as { info?: { team_id?: string } };
+        const teamId = keyInfo.info?.team_id;
+        if (!teamId) return null;
+        const team = (await read(`/team/info?team_id=${encodeURIComponent(teamId)}`)) as {
+          team_info?: { spend?: number; max_budget?: number };
+        };
+        const capUsd = team.team_info?.max_budget;
+        if (typeof capUsd !== "number") return null;
+        const todayUsd = team.team_info?.spend ?? 0;
+        return { todayUsd, capUsd, warning: todayUsd >= capUsd * WARN_AT };
+      } catch {
+        return null;
+      }
+    },
+  };
+}

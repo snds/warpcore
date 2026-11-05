@@ -4,6 +4,7 @@ import { createApp } from "./app";
 import { createAccessVerifier } from "./access";
 import { loadConfig } from "./config";
 import { connect } from "./db/client";
+import { createGateway } from "./gateway";
 import { createSessionStore } from "./sessions/store";
 
 const config = loadConfig();
@@ -12,6 +13,7 @@ const db = await connect(config.databaseUrl, fileURLToPath(new URL("../drizzle",
 const app = createApp(
   "devNoAuth" in config.access ? { devNoAuth: true } : { verify: createAccessVerifier(config.access) },
   createSessionStore(db),
+  config.gateway && createGateway(config.gateway),
 );
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

@@ -1,0 +1,399 @@
+import { resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Message, Reply, ReplyEvent, Session, Spend } from "@warpcore/contracts";
+import { ACCESS_HEADER } from "../access";
+import { createApp } from "../app";
+import type { Db } from "../db/client";
+import { GatewayError, type ChatMessage, type Gateway, type GatewayChunk } from "../gateway";
+import { contextFor } from "./replies";
+import { createSessionStore } from "./store";
+
+const client = new PGlite();
+const db = drizzle(client) as unknown as Db;
+const store = createSessionStore(db);
+
+const ALICE = "alice";
+const BOB = "bob";
+const SPEND: Spend = { todayUsd: 1, capUsd: 10, warning: false };
+
+/** A gateway the test feeds by hand, so a reply can be held open partway through. */
+function fakeGateway(route: { model: string; routing: "primary" | "fallback" } = { model: "ollama_chat/qwen3.6:35b", routing: "primary" }) {
+  const queue: (GatewayChunk | Error | "end")[] = [];
+  let wake = () => {};
+  const received: ChatMessage[][] = [];
+  const gateway: Gateway = {
+    aliases: () => ["draft", "frontier"],
+    spend: async () => SPEND,
+    stream: async (_alias, messages, signal) => {
+      received.push(messages);
+      return {
+        ...route,
+        chunks: (async function* () {
+          for (;;) {
+            if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+            const next = queue.shift();
+            if (next === "end") return;
+            if (next instanceof Error) throw next;
+            if (next) yield next;
+            else
+              await new Promise<void>((r) => {
+                wake = r;
+                signal.addEventListener("abort", () => r(), { once: true });
+              });
+          }
+        })(),
+      };
+    },
+  };
+  return {
+    gateway,
+    received,
+    feed: (...items: (GatewayChunk | Error | "end")[]) => {
+      queue.push(...items);
+      wake();
+    },
+  };
+}
+
+function setup(gateway: Gateway | null) {
+  const app = createApp({ verify: async (sub) => ({ email: `${sub}@example.com`, sub }) }, store, gateway);
+  const call = async (viewer: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+    app.request(`/api${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { "content-type": "application/json", [ACCESS_HEADER]: viewer, ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const newSession = async (viewer = ALICE) => {
+    const session = Session.parse(((await (await call(viewer, "/sessions", {})).json()) as { session: unknown }).session);
+    await call(viewer, `/sessions/${session.id}/messages`, { content: "hello" });
+    return session;
+  };
+  const startReply = async (sessionId: string, viewer = ALICE, alias = "draft") => {
+    const response = await call(viewer, `/sessions/${sessionId}/replies`, { alias });
+    expect(response.status).toBe(202);
+    return Reply.parse(((await response.json()) as { reply: unknown }).reply);
+  };
+  return { call, newSession, startReply };
+}
+
+type Frame = { id: number; event: ReplyEvent };
+
+/** Reads SSE frames until `count` have arrived or the stream ends, then hangs up, as a dropped phone does. */
+async function read(response: Response, count = Infinity): Promise<Frame[]> {
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  const frames: Frame[] = [];
+  let buffer = "";
+  while (frames.length < count) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop()!;
+    for (const part of parts) {
+      const id = /^id: ?(\d+)$/m.exec(part)?.[1];
+      const data = /^data: ?(.*)$/m.exec(part)?.[1];
+      if (id && data) frames.push({ id: Number(id), event: ReplyEvent.parse(JSON.parse(data)) });
+    }
+  }
+  await reader.cancel();
+  return frames;
+}
+
+const text = (frames: Frame[]) => frames.flatMap((f) => (f.event.type === "token" ? [f.event.text] : [])).join("");
+const COMPLETE: (GatewayChunk | "end")[] = [{ text: "hi " }, { text: "there" }, { usage: { inputTokens: 5, outputTokens: 2, costUsd: 0.0123456 } }, "end"];
+
+beforeAll(async () => {
+  await migrate(drizzle(client), { migrationsFolder: resolve(import.meta.dirname, "../../drizzle") });
+}, 60_000);
+
+beforeEach(async () => {
+  await db.execute(sql`truncate sessions cascade`);
+});
+
+afterAll(() => client.close());
+
+describe("a reply", () => {
+  it("streams routing, text, cost and done, in order, and stores the message", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed(...COMPLETE);
+
+    const response = await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    expect(response.headers.get("cache-control")).toContain("no-transform");
+    const frames = await read(response);
+
+    expect(frames.map((f) => f.event.type)).toEqual(["routing", "token", "token", "cost", "done"]);
+    expect(frames.map((f) => f.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(frames[0]!.event).toEqual({ type: "routing", alias: "draft", model: "ollama_chat/qwen3.6:35b", routing: "primary" });
+    expect(frames[3]!.event).toEqual({ type: "cost", inputTokens: 5, outputTokens: 2, costUsd: "0.012346", spend: SPEND });
+
+    const stored = (((await (await call(ALICE, `/sessions/${session.id}/messages?after=1`)).json()) as { messages: unknown[] }).messages).map((m) => Message.parse(m));
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      role: "assistant",
+      content: "hi there",
+      status: "complete",
+      alias: "draft",
+      model: "ollama_chat/qwen3.6:35b",
+      routing: "primary",
+      inputTokens: 5,
+      outputTokens: 2,
+      costUsd: "0.012346",
+    });
+  });
+
+  it("records the fallback, and no cost as zero for a model that reports none", async () => {
+    const fake = fakeGateway({ model: "anthropic/claude-haiku-5-5", routing: "fallback" });
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed({ text: "ok" }, { usage: { inputTokens: 1, outputTokens: 1, costUsd: null } }, "end");
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    expect(frames.at(-1)!.event).toMatchObject({ type: "done", message: { routing: "fallback", model: "anthropic/claude-haiku-5-5", costUsd: "0.000000" } });
+  });
+
+  it("gives the model the conversation, without partial replies", async () => {
+    const fake = fakeGateway();
+    const { newSession, startReply, call } = setup(fake.gateway);
+    const session = await newSession();
+    await store.append(ALICE, session.id, { role: "assistant", content: "half a thou", status: "interrupted" });
+    await call(ALICE, `/sessions/${session.id}/messages`, { content: "again" });
+    await startReply(session.id);
+    await expect.poll(() => fake.received.length).toBe(1);
+    expect(fake.received[0]).toEqual([
+      { role: "user", content: "hello" },
+      { role: "user", content: "again" },
+    ]);
+    fake.feed("end");
+  });
+});
+
+describe("reconnecting", () => {
+  it("loses nothing and repeats nothing, with Last-Event-ID", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    const url = `/sessions/${session.id}/replies/${reply.id}/events`;
+
+    fake.feed({ text: "one " }, { text: "two " });
+    const before = await read(await call(ALICE, url), 2); // routing and "one", then the phone drops
+
+    // Text arrives while nobody is connected.
+    fake.feed({ text: "three " });
+    fake.feed({ text: "four" }, { usage: { inputTokens: 1, outputTokens: 4, costUsd: 0 } }, "end");
+    await expect.poll(() => call(ALICE, `/sessions/${session.id}/replies/active`).then((r) => r.json())).toEqual({ reply: null });
+
+    const after = await read(await call(ALICE, url, undefined, { "last-event-id": String(before.at(-1)!.id) }));
+    expect(text([...before, ...after])).toBe("one two three four");
+    expect([...before, ...after].map((f) => f.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(after.at(-1)!.event.type).toBe("done");
+  });
+
+  it("resumes with `after` too, for a stream reopened later", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed(...COMPLETE);
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events?after=3`));
+    expect(frames.map((f) => f.id)).toEqual([4, 5]);
+  });
+
+  it("lets a second device follow from the start while it runs", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    expect(await (await call(ALICE, `/sessions/${session.id}/replies/active`)).json()).toEqual({ reply });
+    const url = `/sessions/${session.id}/replies/${reply.id}/events`;
+    const [phone, desktop] = await Promise.all([call(ALICE, url), call(ALICE, url)]);
+    fake.feed(...COMPLETE);
+    const [a, b] = await Promise.all([read(phone), read(desktop)]);
+    expect(a).toEqual(b);
+    expect(text(a)).toBe("hi there");
+  });
+});
+
+describe("failure", () => {
+  it("keeps the text so far when a stream is cut off, and allows a retry", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed({ text: "half" }, new GatewayError("gateway_error"));
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    expect(frames.at(-1)!.event).toMatchObject({ type: "error", code: "gateway_error", partial: { content: "half", status: "interrupted" } });
+    // The partial reply is newest, so a retry needs the person's turn to answer: they send it again.
+    await call(ALICE, `/sessions/${session.id}/messages`, { content: "again" });
+    await startReply(session.id);
+    fake.feed("end");
+  });
+
+  it("says when the budget is spent, with nothing stored and nothing leaked", async () => {
+    const gateway: Gateway = {
+      aliases: () => ["draft"],
+      spend: async () => null,
+      stream: async () => {
+        throw new GatewayError("budget_exceeded");
+      },
+    };
+    const { call, newSession, startReply } = setup(gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    expect(frames).toHaveLength(1);
+    expect(frames[0]!.event).toMatchObject({ type: "error", code: "budget_exceeded", partial: null });
+    const stored = (await (await call(ALICE, `/sessions/${session.id}/messages?after=1`)).json()) as { messages: unknown[] };
+    expect(stored.messages).toEqual([]);
+  });
+
+  it("doesn't pass on what an unexpected error says", async () => {
+    const gateway: Gateway = {
+      aliases: () => ["draft"],
+      spend: async () => null,
+      stream: async () => {
+        throw new Error("failed on: my private message");
+      },
+    };
+    const { call, newSession, startReply } = setup(gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    const body = await (await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`)).text();
+    expect(body).toContain('"gateway_error"');
+    expect(body).not.toContain("private");
+  });
+});
+
+describe("cancelling", () => {
+  it("stops the reply and stores what there was", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed({ text: "some" });
+    const response = await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`);
+    await expect.poll(() => call(ALICE, `/sessions/${session.id}/replies/active`).then((r) => r.status)).toBe(200);
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/cancel`, {})).status).toBe(200);
+    const frames = await read(response);
+    expect(frames.at(-1)!.event).toMatchObject({ type: "done", message: { content: "some", status: "cancelled" } });
+  });
+
+  it("stores nothing if no text had come", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/cancel`, {});
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    expect(frames.at(-1)!.event).toEqual({ type: "done", message: null });
+  });
+});
+
+describe("what's allowed", () => {
+  it("refuses a second reply while one is running, then allows it", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    const second = await call(ALICE, `/sessions/${session.id}/replies`, { alias: "draft" });
+    expect(second.status).toBe(409);
+    fake.feed(...COMPLETE);
+    await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    await call(ALICE, `/sessions/${session.id}/messages`, { content: "more" });
+    expect((await call(ALICE, `/sessions/${session.id}/replies`, { alias: "draft" })).status).toBe(202);
+    fake.feed("end");
+  });
+
+  it("refuses when the newest message isn't a person's", async () => {
+    const fake = fakeGateway();
+    const { call, newSession } = setup(fake.gateway);
+    const session = await newSession();
+    await store.append(ALICE, session.id, { role: "assistant", content: "already answered" });
+    expect((await call(ALICE, `/sessions/${session.id}/replies`, { alias: "draft" })).status).toBe(400);
+  });
+
+  it("refuses an alias with no key, and a body with no alias", async () => {
+    const fake = fakeGateway();
+    const { call, newSession } = setup(fake.gateway);
+    const session = await newSession();
+    expect((await call(ALICE, `/sessions/${session.id}/replies`, { alias: "draft-fallback" })).status).toBe(400);
+    expect((await call(ALICE, `/sessions/${session.id}/replies`, {})).status).toBe(400);
+  });
+
+  it("answers 503 with no gateway connected, and the rest of the API still works", async () => {
+    const { call, newSession } = setup(null);
+    const session = await newSession();
+    expect((await call(ALICE, `/sessions/${session.id}/replies`, { alias: "draft" })).status).toBe(503);
+    expect((await call(ALICE, "/spend")).status).toBe(503);
+  });
+
+  it("makes another person's session and reply look like they don't exist", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    const base = `/sessions/${session.id}/replies`;
+
+    expect((await call(BOB, base, { alias: "draft" })).status).toBe(404);
+    expect((await call(BOB, `${base}/${reply.id}/events`)).status).toBe(404);
+    expect((await call(BOB, `${base}/${reply.id}/cancel`, {})).status).toBe(404);
+    expect(await (await call(BOB, `${base}/active`)).json()).toEqual({ reply: null });
+
+    // Right reply, wrong session: also nothing.
+    const other = await newSession();
+    expect((await call(ALICE, `/sessions/${other.id}/replies/${reply.id}/events`)).status).toBe(404);
+    fake.feed("end");
+  });
+
+  it("requires sign-in", async () => {
+    const fake = fakeGateway();
+    const app = createApp({ verify: async () => { throw new Error("no token"); } }, store, fake.gateway);
+    expect((await app.request("/api/spend")).status).toBe(401);
+    expect((await app.request("/api/sessions/x/replies/active")).status).toBe(401);
+  });
+});
+
+describe("contextFor", () => {
+  const message = (seq: number, content: string, role: Message["role"] = "user", status: Message["status"] = "complete"): Message => ({
+    id: "00000000-0000-4000-8000-000000000000",
+    sessionId: "00000000-0000-4000-8000-000000000000",
+    seq,
+    role,
+    content,
+    status,
+    toolCalls: null,
+    toolCallId: null,
+    alias: null,
+    model: null,
+    routing: null,
+    inputTokens: null,
+    outputTokens: null,
+    costUsd: null,
+    createdAt: new Date(0).toISOString(),
+  });
+
+  it("drops the oldest turns past the budget, keeping order", () => {
+    const big = "x".repeat(60_000);
+    expect(contextFor([message(1, "a" + big), message(2, "b" + big), message(3, "c")]).map((m) => m.content[0])).toEqual(["b", "c"]);
+  });
+
+  it("keeps the newest turn however long it is", () => {
+    const huge = "x".repeat(150_000);
+    expect(contextFor([message(1, "old"), message(2, huge)]).map((m) => m.content.length)).toEqual([150_000]);
+  });
+
+  it("leaves out partial replies and tool turns", () => {
+    const context = contextFor([message(1, "q"), message(2, "half", "assistant", "interrupted"), message(3, "stopped", "assistant", "cancelled"), message(4, "tool", "tool"), message(5, "q2")]);
+    expect(context.map((m) => m.content)).toEqual(["q", "q2"]);
+  });
+});

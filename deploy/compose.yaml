@@ -20,6 +20,9 @@ services:
       CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:?set CF_ACCESS_TEAM in deploy/.env}
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set CF_ACCESS_AUD in deploy/.env}
       DATABASE_URL: postgres://warpcore:${POSTGRES_PASSWORD}@db:5432/warpcore
+      # The gateway stack (deploy/gateway) joins this network. Replies are off until keys are issued.
+      GATEWAY_URL: http://gateway:4000
+      GATEWAY_KEYS: ${GATEWAY_KEYS:-}
     depends_on:
       db: { condition: service_healthy }
     restart: always

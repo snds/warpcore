@@ -1,10 +1,16 @@
 import { Hono, type Context } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { CreateSessionRequest, MessagesQuery, SendMessageRequest, type ApiError } from "@warpcore/contracts";
+import { CreateSessionRequest, MessagesQuery, SendMessageRequest, StartReplyRequest, type ApiError } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
+import type { Replies } from "./replies";
 import type { SessionStore } from "./store";
 
 const SessionId = z.string().uuid();
+const EventId = z.coerce.number().int().nonnegative();
+
+/** Often enough to outlast Cloudflare's idle limit while a cold model loads. */
+const HEARTBEAT_MS = 15_000;
 
 const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "No such session." } }, 404);
 const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { code: "invalid_request", message } }, 400);
@@ -12,7 +18,7 @@ const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { cod
 /** Never parses a body it can't read: bad JSON gets the same answer as a bad shape. */
 const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
 
-export function sessionRoutes(store: SessionStore) {
+export function sessionRoutes(store: SessionStore, replies: Replies) {
   const app = new Hono<{ Variables: AccessVariables }>();
 
   app.get("/", async (c) => c.json({ sessions: await store.list(c.get("identity").sub) }));
@@ -47,6 +53,79 @@ export function sessionRoutes(store: SessionStore) {
     if (!body.success) return invalid(c, "That message can't be sent. It needs text, within the size limit.");
     const message = await store.append(c.get("identity").sub, id.data, { role: "user", content: body.data.content, alias: body.data.alias ?? null });
     return message ? c.json({ message }, 201) : notFound(c);
+  });
+
+  /** Starts answering the session's newest message. Follow it at the events route below. */
+  app.post("/:id/replies", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    if (!replies.available()) {
+      return c.json<ApiError>({ error: { code: "gateway_unavailable", message: "No model gateway is connected." } }, 503);
+    }
+    const body = StartReplyRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "A reply needs an alias.");
+    const result = await replies.start(c.get("identity").sub, id.data, body.data.alias);
+    if ("reply" in result) return c.json({ reply: result.reply }, 202);
+    switch (result.refused) {
+      case "not_found":
+        return notFound(c);
+      case "unknown_alias":
+        return invalid(c, "There's no such alias.");
+      case "nothing_to_answer":
+        return invalid(c, "The newest message in this session isn't from a person.");
+      case "conflict":
+        return c.json<ApiError>({ error: { code: "conflict", message: "This session already has a reply in progress." } }, 409);
+    }
+  });
+
+  /** How a device that opens a session finds out a reply is already underway. */
+  app.get("/:id/replies/active", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    return c.json({ reply: replies.active(c.get("identity").sub, id.data) });
+  });
+
+  app.post("/:id/replies/:replyId/cancel", (c) => {
+    const reply = replies.cancel(c.get("identity").sub, c.req.param("id"), c.req.param("replyId"));
+    return reply ? c.json({ reply }) : notFound(c);
+  });
+
+  /**
+   * SSE. Resumes after `Last-Event-ID`, which a browser's EventSource sends by itself, or `after`, for
+   * a device reopening the stream later. A 404 means the reply finished a while ago or the API has
+   * restarted, and its message, if there is one, is in `/messages`.
+   */
+  app.get("/:id/replies/:replyId/events", (c) => {
+    const reply = replies.follow(c.get("identity").sub, c.req.param("id"), c.req.param("replyId"));
+    if (!reply) return notFound(c);
+    const lastSeen = EventId.safeParse(c.req.header("last-event-id") ?? 0);
+    const after = EventId.safeParse(c.req.query("after") ?? 0);
+    if (!lastSeen.success || !after.success) return invalid(c, "`after` must be a whole number.");
+
+    const response = streamSSE(c, async (stream) => {
+      let wait: { stop: () => void } | null = null;
+      stream.onAbort(() => wait?.stop());
+
+      let sent = Math.max(lastSeen.data, after.data);
+      while (!stream.aborted) {
+        for (const event of reply.eventsAfter(sent)) {
+          sent += 1;
+          await stream.writeSSE({ id: String(sent), data: JSON.stringify(event) });
+        }
+        // More may have come while those were being written. Nothing would wake a wait for those.
+        if (reply.eventsAfter(sent).length > 0) continue;
+        if (reply.finished()) return;
+        const next = reply.waitForChange(HEARTBEAT_MS);
+        wait = next;
+        await next.changed;
+        if (reply.eventsAfter(sent).length === 0 && !reply.finished() && !stream.aborted) await stream.write(": heartbeat\n\n");
+      }
+    });
+    // `no-transform` keeps Cloudflare from compressing, which would hold events back. These go on
+    // afterwards because streamSSE sets its own Cache-Control.
+    response.headers.set("Cache-Control", "no-cache, no-transform");
+    response.headers.set("X-Accel-Buffering", "no");
+    return response;
   });
 
   return app;

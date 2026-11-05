@@ -1,0 +1,194 @@
+import { randomUUID } from "node:crypto";
+import type { Message, Reply, ReplyEvent } from "@warpcore/contracts";
+import { GatewayError, type ChatMessage, type Gateway, type Usage } from "../gateway";
+import type { SessionStore } from "./store";
+
+/** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
+const KEEP_FINISHED_MS = 10 * 60 * 1000;
+/** Newest turns that fit. The model's own limit is lower for local models, which drop the oldest text quietly. */
+const CONTEXT_CHARS = 100_000;
+const CONTEXT_TURNS = 200;
+
+const FAILURE_TEXT = {
+  budget_exceeded: "Today's spend cap has been reached, so this reply was stopped. It resets at midnight UTC.",
+  gateway_error: "The model stopped responding. Try again, and it will use its fallback if it's still down.",
+  internal: "Something went wrong on the server.",
+} as const;
+
+type Running = Reply & {
+  ownerSub: string;
+  events: ReplyEvent[];
+  waiting: Set<() => void>;
+  abort: AbortController;
+};
+
+export type StartResult = { reply: Reply } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" };
+
+const publicReply = ({ id, sessionId, alias, state }: Running): Reply => ({ id, sessionId, alias, state });
+
+/** What a model is given: finished turns only, newest first until the budget runs out, oldest first in the result. */
+export function contextFor(messages: Message[]): ChatMessage[] {
+  const context: ChatMessage[] = [];
+  let chars = 0;
+  for (const message of [...messages].reverse()) {
+    if (message.status !== "complete" || message.role === "tool") continue;
+    chars += message.content.length;
+    if (chars > CONTEXT_CHARS && context.length > 0) break;
+    context.unshift({ role: message.role, content: message.content });
+  }
+  return context;
+}
+
+/**
+ * Replies in progress. Each runs on its own, so a device that drops changes nothing: the events keep
+ * collecting and it picks them up when it's back. They're held in memory, so restarting the API loses
+ * a reply in progress, though never a finished message; the person's turn stays and they can retry.
+ */
+export function createReplies(store: SessionStore, gateway: Gateway | null) {
+  const replies = new Map<string, Running>();
+  const activeBySession = new Map<string, Running>();
+
+  const emit = (reply: Running, event: ReplyEvent) => {
+    reply.events.push(event);
+    for (const wake of reply.waiting) wake();
+  };
+
+  const finish = (reply: Running, state: Reply["state"], last: ReplyEvent) => {
+    reply.state = state;
+    activeBySession.delete(reply.sessionId);
+    emit(reply, last);
+    setTimeout(() => replies.delete(reply.id), KEEP_FINISHED_MS).unref();
+  };
+
+  async function run(reply: Running, history: ChatMessage[]) {
+    let content = "";
+    let usage: Usage | null = null;
+    let route: { model: string; routing: string } | null = null;
+
+    const save = (status: Message["status"]) =>
+      store.append(reply.ownerSub, reply.sessionId, {
+        role: "assistant",
+        content,
+        status,
+        alias: reply.alias,
+        model: route?.model ?? null,
+        routing: route?.routing ?? null,
+        inputTokens: usage?.inputTokens ?? null,
+        outputTokens: usage?.outputTokens ?? null,
+        // Local models report no cost because they have none.
+        costUsd: usage ? (usage.costUsd ?? 0).toFixed(6) : null,
+      });
+
+    try {
+      const stream = await gateway!.stream(reply.alias, history, reply.abort.signal);
+      route = { model: stream.model, routing: stream.routing };
+      emit(reply, { type: "routing", alias: reply.alias, model: stream.model, routing: stream.routing });
+      for await (const chunk of stream.chunks) {
+        if ("text" in chunk) {
+          content += chunk.text;
+          emit(reply, { type: "token", text: chunk.text });
+        } else {
+          usage = chunk.usage;
+        }
+      }
+      const message = await save("complete");
+      const spend = await gateway!.spend();
+      emit(reply, {
+        type: "cost",
+        inputTokens: message?.inputTokens ?? null,
+        outputTokens: message?.outputTokens ?? null,
+        costUsd: message?.costUsd ?? null,
+        spend,
+      });
+      finish(reply, "done", { type: "done", message });
+    } catch (err) {
+      try {
+        if (reply.abort.signal.aborted) {
+          finish(reply, "cancelled", { type: "done", message: content ? await save("cancelled") : null });
+          return;
+        }
+        // A reply cut off mid-stream can't be resumed. The text so far is kept for the reader.
+        const partial = content ? await save("interrupted") : null;
+        const code = err instanceof GatewayError ? err.code : "gateway_error";
+        console.error(`reply failed: ${err instanceof Error ? err.name : "unknown"}`);
+        finish(reply, "failed", { type: "error", code, message: FAILURE_TEXT[code], partial });
+      } catch (saveErr) {
+        console.error(`reply not saved: ${saveErr instanceof Error ? saveErr.name : "unknown"}`);
+        finish(reply, "failed", { type: "error", code: "internal", message: FAILURE_TEXT.internal, partial: null });
+      }
+    }
+  }
+
+  const find = (ownerSub: string, sessionId: string, replyId: string) => {
+    const reply = replies.get(replyId);
+    return reply && reply.ownerSub === ownerSub && reply.sessionId === sessionId ? reply : null;
+  };
+
+  return {
+    available: () => gateway !== null,
+
+    async start(ownerSub: string, sessionId: string, alias: string): Promise<StartResult> {
+      if (!gateway?.aliases().includes(alias)) return { refused: "unknown_alias" };
+      const session = await store.get(ownerSub, sessionId);
+      if (!session) return { refused: "not_found" };
+      const messages = await store.messages(ownerSub, sessionId, { after: Math.max(0, session.lastSeq - CONTEXT_TURNS) });
+      if (messages?.at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
+      // Nothing awaits between this check and registering the reply, so two devices can't both start.
+      if (activeBySession.has(sessionId)) return { refused: "conflict" };
+
+      const reply: Running = {
+        id: randomUUID(),
+        sessionId,
+        alias,
+        state: "running",
+        ownerSub,
+        events: [],
+        waiting: new Set(),
+        abort: new AbortController(),
+      };
+      replies.set(reply.id, reply);
+      activeBySession.set(sessionId, reply);
+      void run(reply, contextFor(messages));
+      return { reply: publicReply(reply) };
+    },
+
+    active(ownerSub: string, sessionId: string): Reply | null {
+      const reply = activeBySession.get(sessionId);
+      return reply?.ownerSub === ownerSub ? publicReply(reply) : null;
+    },
+
+    cancel(ownerSub: string, sessionId: string, replyId: string): Reply | null {
+      const reply = find(ownerSub, sessionId, replyId);
+      if (!reply) return null;
+      if (reply.state === "running") reply.abort.abort();
+      return publicReply(reply);
+    },
+
+    /** The reply's events after `after`, how to wait for more, and whether more can come. */
+    follow(ownerSub: string, sessionId: string, replyId: string) {
+      const reply = find(ownerSub, sessionId, replyId);
+      if (!reply) return null;
+      return {
+        eventsAfter: (after: number) => reply.events.slice(after),
+        finished: () => reply.state !== "running",
+        /** Resolves on the next event, or after `ms`, or as soon as `stop` is called. */
+        waitForChange(ms: number) {
+          let stop = () => {};
+          const changed = new Promise<void>((resolve) => {
+            const timer = setTimeout(done, ms);
+            function done() {
+              clearTimeout(timer);
+              reply!.waiting.delete(done);
+              resolve();
+            }
+            reply!.waiting.add(done);
+            stop = done;
+          });
+          return { changed, stop };
+        },
+      };
+    },
+  };
+}
+
+export type Replies = ReturnType<typeof createReplies>;

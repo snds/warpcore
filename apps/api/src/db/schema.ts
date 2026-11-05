@@ -3,6 +3,7 @@ import type { ToolCall } from "@warpcore/contracts";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
 export const messageRole = pgEnum("message_role", ["system", "user", "assistant", "tool"]);
+export const messageStatus = pgEnum("message_status", ["complete", "interrupted", "cancelled"]);
 
 /** A conversation. Its canvas joins it in W2. */
 export const sessions = pgTable(
@@ -34,13 +35,15 @@ export const messages = pgTable(
     seq: integer("seq").notNull(),
     role: messageRole("role").notNull(),
     content: text("content").notNull(),
+    /** A partial reply is kept for the reader, and left out of what later replies are given. */
+    status: messageStatus("status").notNull().default("complete"),
     toolCalls: jsonb("tool_calls").$type<ToolCall[]>(),
     toolCallId: text("tool_call_id"),
     /** The task alias asked for, such as `code-deep`. */
     alias: text("alias"),
     /** The physical model that answered. */
     model: text("model"),
-    /** How the gateway routed it. Free text until the gateway's states are known (inf-04). */
+    /** How the gateway routed it: `primary` or `fallback`. */
     routing: text("routing"),
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
