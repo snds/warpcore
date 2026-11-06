@@ -90,6 +90,23 @@ function ConversationHeader() {
   );
 }
 
+/** A conversation that moved on on another device, when opening it would have interrupted this one. */
+function ElsewhereBar() {
+  const { elsewhere, open, dismissElsewhere } = useConversation();
+  if (!elsewhere) return null;
+  return (
+    <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted px-3 py-2 text-sm">
+      <p className="min-w-0 flex-1 truncate">New activity in {elsewhere.title ?? UNTITLED}</p>
+      <Button variant="ghost" size="sm" onClick={dismissElsewhere}>
+        Not now
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => void open(elsewhere.id)}>
+        Open
+      </Button>
+    </div>
+  );
+}
+
 function LiveMessage({ live }: { live: LiveReply }) {
   const waiting = live.text === "";
   return (
@@ -271,6 +288,7 @@ export function Conversation() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ConversationHeader />
+      <ElsewhereBar />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
         <MessageList />

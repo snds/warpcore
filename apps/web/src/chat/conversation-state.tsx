@@ -9,6 +9,10 @@ const ALIAS_KEY = "warpcore.alias";
 const TITLE_LENGTH = 60;
 /** How often streamed text reaches the screen. Parsing markdown for every token would be wasted work. */
 const PAINT_MS = 50;
+/** How often an open window looks for what other devices have done. */
+const CHECK_MS = 15_000;
+/** Returning fires several events at once: visible, focus, pageshow. One look is enough. */
+const RETURN_THROTTLE_MS = 2_000;
 
 const readAlias = () => {
   try {
@@ -46,6 +50,9 @@ export type ConversationState = {
   notice: string | null;
   /** The notice is about an expired sign-in, which a reload puts right. */
   signInNeeded: boolean;
+  /** A conversation that moved on elsewhere, offered rather than opened because something's in the way here. */
+  elsewhere: Session | null;
+  dismissElsewhere: () => void;
   /** The newest finished message is a person's, with nothing answering it. */
   canRetry: boolean;
   setDraft: (draft: string) => void;
@@ -87,9 +94,19 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     return route.kind === "session" ? readDraft(route.id) : route.kind === "new" ? readDraft(NEW_DRAFT) : "";
   });
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
+  const [elsewhere, setElsewhere] = useState<Session | null>(null);
 
   const unfollow = useRef<(() => void) | null>(null);
   const openedId = useRef<string | null>(null);
+  /** The newest conversation as last seen, by the server's own clock, so a phone's clock can't confuse this. */
+  const seenNewest = useRef<{ id: string; updatedAt: string } | null>(null);
+  const typed = useRef(draft);
+  typed.current = draft;
+
+  const remember = useCallback((list: Session[]) => {
+    setSessions(list);
+    seenNewest.current = list[0] ? { id: list[0].id, updatedAt: list[0].updatedAt } : null;
+  }, []);
 
   const setNotice = useCallback((message: string | null) => setFailure(message ? { message, signIn: false } : null), []);
   const fail = useCallback((err: unknown) => setFailure({ message: wordsFor(err), signIn: err instanceof ApiFailure && err.status === 401 }), []);
@@ -126,11 +143,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       };
       const finish = (message: Message | null) => {
         clearTimeout(paint);
+        // Nothing's being followed now. Left set, it read as "still following" and stopped every later refresh.
+        unfollow.current = null;
         setLive(null);
         if (message) {
           setMessages((current) => (current.some((m) => m.id === message.id) ? current : [...current, message]));
         }
-        void api.sessions().then(setSessions, () => {});
+        void api.sessions().then(remember, () => {});
       };
 
       const stop = followReply({
@@ -161,6 +180,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         // It finished while this device was away, or the API restarted. What's stored is the truth.
         onLost: () => {
           clearTimeout(paint);
+          unfollow.current = null;
           setLive(null);
           void reload(reply.sessionId).catch(() => {});
         },
@@ -170,7 +190,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         stop();
       };
     },
-    [reload, setNotice, stopFollowing],
+    [reload, remember, setNotice, stopFollowing],
   );
 
   const showNew = useCallback(() => {
@@ -180,6 +200,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setMessages([]);
     setNotice(null);
+    setElsewhere(null);
     setDraftState(readDraft(NEW_DRAFT));
   }, [setNotice, stopFollowing]);
 
@@ -189,6 +210,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setLive(null);
       setNotice(null);
       openedId.current = sessionId;
+      setElsewhere(null);
       setDraftState(readDraft(sessionId));
       try {
         await reload(sessionId);
@@ -238,7 +260,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       try {
         const [list, available] = await Promise.all([api.sessions(), api.aliases()]);
         if (cancelled) return;
-        setSessions(list);
+        remember(list);
         setAliases(available);
         const remembered = readAlias();
         setAliasState(available.find((a) => a.alias === remembered)?.alias ?? available[0]?.alias ?? null);
@@ -264,21 +286,76 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", onPop);
   }, [sessions, showRoute]);
 
-  // Coming back to the page, another device may have moved the conversation on.
-  useEffect(() => {
-    const onVisible = () => {
+  /**
+   * Catches up with what other devices did. `returned` is someone coming back to the app: a phone may
+   * have frozen it, killing any connection without saying so. Otherwise it's the regular look.
+   */
+  const catchUp = useCallback(
+    async (returned: boolean) => {
+      // Mid-reply, on a screen in view, the stream is already the news.
+      if (!returned && unfollow.current) return;
+      const list = await api.sessions();
+      const newest = list[0];
+      const previous = seenNewest.current;
+      const movedOn = Boolean(newest && newest.id !== openedId.current && (newest.id !== previous?.id || newest.updatedAt !== previous.updatedAt));
+      remember(list);
+
+      if (movedOn && newest) {
+        // Coming back to something that moved on elsewhere: go there, unless that would interrupt
+        // something. Back returns to where they were.
+        if (returned && !typed.current.trim() && !unfollow.current) {
+          goTo(sessionPath(newest.id), "push");
+          await show(newest.id);
+          return;
+        }
+        setElsewhere(newest);
+      }
+
       const id = openedId.current;
-      if (document.visibilityState !== "visible" || !id || unfollow.current) return;
-      void (async () => {
-        await reload(id);
-        const running = await api.activeReply(id);
-        if (running && openedId.current === id) follow(running);
-        setSessions(await api.sessions());
-      })().catch(() => {});
+      if (!id) return;
+      await reload(id);
+      const running = await api.activeReply(id);
+      if (openedId.current !== id) return;
+      if (running) {
+        // Following again replays what's been said, so a connection that died in the background costs nothing.
+        if (returned || !unfollow.current) follow(running);
+      } else if (unfollow.current) {
+        // It finished while this device wasn't listening. What was just loaded is the truth.
+        stopFollowing();
+        setLive(null);
+      }
+    },
+    [follow, reload, remember, show, stopFollowing],
+  );
+
+  useEffect(() => {
+    let last = 0;
+    const onReturn = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - last < RETURN_THROTTLE_MS) return;
+      last = now;
+      void catchUp(true).catch((err: unknown) => {
+        // Offline is normal here, and the next look will do. An expired sign-in needs saying.
+        if (err instanceof ApiFailure && err.status === 401) fail(err);
+      });
     };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [follow, reload]);
+    // A frozen home-screen app doesn't always report coming back the same way, so listen for all of them.
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("pageshow", onReturn);
+    window.addEventListener("focus", onReturn);
+    window.addEventListener("online", onReturn);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void catchUp(false).catch(() => {});
+    }, CHECK_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("pageshow", onReturn);
+      window.removeEventListener("focus", onReturn);
+      window.removeEventListener("online", onReturn);
+      clearInterval(timer);
+    };
+  }, [catchUp, fail]);
 
   const startReply = useCallback(
     async (sessionId: string, chosen: string) => {
@@ -315,13 +392,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       clearDraftIfUnchanged(draftKey, typed);
       setMessages((list) => [...list, message]);
       await startReply(current.id, alias);
-      setSessions(await api.sessions());
+      remember(await api.sessions());
     } catch (err) {
       // A message that never reached the server goes back in the box. One that did is on screen, with Try again.
       if (!sent) setDraftState((now) => now || readDraft(draftKey) || typed);
       fail(err);
     }
-  }, [alias, draft, fail, live, session, setNotice, startReply]);
+  }, [alias, draft, fail, live, remember, session, setNotice, startReply]);
 
   const retry = useCallback(async () => {
     if (!session || !alias || live) return;
@@ -355,13 +432,15 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setAliases(await api.aliases().catch(() => aliases));
   }, [aliases]);
 
+  const dismissElsewhere = useCallback(() => setElsewhere(null), []);
+
   const canRetry = !live && messages.filter((m) => m.status === "complete").at(-1)?.role === "user";
 
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases }),
-    [status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases }),
+    [status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
