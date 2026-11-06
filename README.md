@@ -66,8 +66,16 @@ so an alias falls back quickly when the desktop is off. `litellm.yaml` and `caps
 from the workspace's `model-gateway.json`.
 
 On the desktop, install Tailscale and Ollama, pull the models, then run
-`deploy/desktop/install-startup.ps1`, which replaces Ollama's tray app at login with
-`start-ollama.ps1`.
+`deploy/desktop/install-startup.ps1` yourself, in place of Ollama's tray app. It adds a scheduled
+task that starts `start-ollama.ps1` at login and checks every 5 minutes that it's still there. That
+script restarts the server if it stops, and records each start and stop in
+`%LOCALAPPDATA%\Ollama\warpcore-supervisor.log`. To stop or restart it, use `restart-ollama.ps1`. A
+server started directly from an agent's or a tool's shell dies when that session ends.
+
+The app is behind Cloudflare Access, but iOS fetches a home-screen icon without a sign-in, so
+`apple-touch-icon.png`, `favicon.png` and `icons/*` need an Access application with a Bypass policy.
+Without it, iOS draws a letter as the icon. iOS never updates an installed icon: delete it and add
+the app again.
 
 On the server:
 
