@@ -5,34 +5,16 @@
     "verifyUrl": "https://openrouter.ai/api/v1/key",
     "deployments": [
       {
-        "alias": "draft",
+        "alias": "general",
         "model": "openrouter/qwen/qwen3.6-35b-a3b",
         "inputCostPerToken": 1e-07,
         "outputCostPerToken": 9e-07
       },
       {
-        "alias": "code-fast",
+        "alias": "coding",
         "model": "openrouter/qwen/qwen3-coder-30b-a3b-instruct",
         "inputCostPerToken": 1.5e-07,
         "outputCostPerToken": 6e-07
-      },
-      {
-        "alias": "code-deep",
-        "model": "openrouter/qwen/qwen3-coder-30b-a3b-instruct",
-        "inputCostPerToken": 1.5e-07,
-        "outputCostPerToken": 6e-07
-      },
-      {
-        "alias": "reason",
-        "model": "openrouter/qwen/qwen3.6-35b-a3b",
-        "inputCostPerToken": 1e-07,
-        "outputCostPerToken": 9e-07
-      },
-      {
-        "alias": "vision-qa",
-        "model": "openrouter/qwen/qwen3.6-35b-a3b",
-        "inputCostPerToken": 1e-07,
-        "outputCostPerToken": 9e-07
       }
     ]
   },
@@ -42,31 +24,13 @@
     "verifyUrl": "https://api.deepinfra.com/v1/openai/models",
     "deployments": [
       {
-        "alias": "draft",
+        "alias": "general",
         "model": "deepinfra/Qwen/Qwen3.6-35B-A3B",
         "inputCostPerToken": 1e-07,
         "outputCostPerToken": 9.5e-07
       },
       {
-        "alias": "code-fast",
-        "model": "deepinfra/Qwen/Qwen3.6-35B-A3B",
-        "inputCostPerToken": 1e-07,
-        "outputCostPerToken": 9.5e-07
-      },
-      {
-        "alias": "code-deep",
-        "model": "deepinfra/Qwen/Qwen3.6-35B-A3B",
-        "inputCostPerToken": 1e-07,
-        "outputCostPerToken": 9.5e-07
-      },
-      {
-        "alias": "reason",
-        "model": "deepinfra/Qwen/Qwen3.6-35B-A3B",
-        "inputCostPerToken": 1e-07,
-        "outputCostPerToken": 9.5e-07
-      },
-      {
-        "alias": "vision-qa",
+        "alias": "coding",
         "model": "deepinfra/Qwen/Qwen3.6-35B-A3B",
         "inputCostPerToken": 1e-07,
         "outputCostPerToken": 9.5e-07

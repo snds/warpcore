@@ -48,16 +48,16 @@ const message = (seq: number, over: object) => ({
 });
 
 const ALIASES = [
-  { alias: "draft", description: "Everyday questions and first drafts", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" },
-  { alias: "code-deep", description: "Harder coding problems", model: "ollama_chat/qwen3-coder:30b", fallback: "anthropic/claude-sonnet-5-5" },
-  { alias: "frontier", description: "The strongest model, billed per token", model: "anthropic/claude-opus-5-5", fallback: "anthropic/claude-opus-5-5" },
+  { alias: "general", description: "Everyday questions and first drafts", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" },
+  { alias: "coding", description: "Harder coding problems", model: "ollama_chat/qwen3-coder:30b", fallback: "anthropic/claude-sonnet-5-5" },
+  { alias: "strongest", description: "The strongest model, billed per token", model: "anthropic/claude-opus-5-5", fallback: "anthropic/claude-opus-5-5" },
 ];
 
 const sse = (events: object[]) => events.map((e, i) => `id: ${i + 1}\ndata: ${JSON.stringify(e)}\n\n`).join("");
 
 const FINISHED = message(5, {
   content: "Here's **the answer**.",
-  alias: "code-deep",
+  alias: "coding",
   model: "anthropic/claude-sonnet-5-5",
   routing: "fallback",
   inputTokens: 12,
@@ -66,18 +66,18 @@ const FINISHED = message(5, {
 });
 
 const EARLIER = [
-  message(1, { role: "user", content: "How do I write this?", alias: "code-deep" }),
+  message(1, { role: "user", content: "How do I write this?", alias: "coding" }),
   message(2, {
     content: `Like this:\n\n${LONG_CODE}\n\n- one\n- two\n\n[a link](https://example.com) and \`inline code\`\n\n| a | b |\n|---|---|\n| 1 | 2 |`,
-    alias: "code-deep",
+    alias: "coding",
     model: "ollama_chat/qwen3-coder:30b",
     routing: "primary",
     inputTokens: 10,
     outputTokens: 20,
     costUsd: "0.000000",
   }),
-  message(3, { role: "user", content: "And then?", alias: "draft" }),
-  message(4, { content: "half a thou", status: "interrupted", alias: "code-deep", model: "anthropic/claude-sonnet-5-5", routing: "fallback" }),
+  message(3, { role: "user", content: "And then?", alias: "general" }),
+  message(4, { content: "half a thou", status: "interrupted", alias: "coding", model: "anthropic/claude-sonnet-5-5", routing: "fallback" }),
 ];
 
 async function open(page: Page, opts: { theme?: (typeof THEMES)[number]; messages?: object[]; warning?: boolean } = {}) {
@@ -92,19 +92,19 @@ async function open(page: Page, opts: { theme?: (typeof THEMES)[number]; message
   await page.route(`**/api/sessions/${SESSION_ID}`, (r) => r.fulfill({ json: { session: session() } }));
   await page.route(`**/api/sessions/${SESSION_ID}/messages*`, (r) =>
     r.request().method() === "POST"
-      ? r.fulfill({ status: 201, json: { message: message(3, { role: "user", content: r.request().postDataJSON().content, alias: "code-deep" }) } })
+      ? r.fulfill({ status: 201, json: { message: message(3, { role: "user", content: r.request().postDataJSON().content, alias: "coding" }) } })
       : r.fulfill({ json: { messages } }),
   );
   await page.route(`**/api/sessions/${SESSION_ID}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
   await page.route(`**/api/sessions/${SESSION_ID}/replies`, (r) =>
-    r.fulfill({ status: 202, json: { reply: { id: REPLY_ID, sessionId: SESSION_ID, alias: "code-deep", state: "running" } } }),
+    r.fulfill({ status: 202, json: { reply: { id: REPLY_ID, sessionId: SESSION_ID, alias: "coding", state: "running" } } }),
   );
   await page.route(`**/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events*`, (r) =>
     r.fulfill({
       status: 200,
       headers: { "content-type": "text/event-stream" },
       body: sse([
-        { type: "routing", alias: "code-deep", model: "anthropic/claude-sonnet-5-5", routing: "fallback" },
+        { type: "routing", alias: "coding", model: "anthropic/claude-sonnet-5-5", routing: "fallback" },
         { type: "token", text: "Here's " },
         { type: "token", text: "**the answer**." },
         { type: "cost", inputTokens: 12, outputTokens: 5, costUsd: "0.001200", spend: { todayUsd: 1, capUsd: 10, warning: false } },
@@ -148,13 +148,13 @@ for (const viewport of VIEWPORTS) {
       test("the alias picker has no blocking violations", async ({ page }) => {
         await open(page, { theme, messages: EARLIER });
         await page.getByRole("button", { name: /^Alias:/ }).click();
-        await expect(page.getByRole("option", { name: /^frontier/ })).toBeVisible();
+        await expect(page.getByRole("option", { name: /^Strongest/ })).toBeVisible();
         await expectNoBlockingViolations(page);
       });
 
       test("the details of a reply have no blocking violations", async ({ page }) => {
         await open(page, { theme, messages: EARLIER });
-        await page.getByRole("button", { name: /Answered by code-deep/ }).first().click();
+        await page.getByRole("button", { name: /Answered by Coding/ }).first().click();
         await expect(page.getByText("qwen3-coder:30b")).toBeVisible();
         await expectNoBlockingViolations(page);
       });
@@ -167,7 +167,7 @@ test.describe("laptop", () => {
 
   test("sends a message and shows the reply with its provenance", async ({ page }) => {
     await open(page);
-    await pickAlias(page, "code-deep");
+    await pickAlias(page, "Coding");
     await page.getByRole("textbox", { name: "Message" }).fill("A question");
     await page.keyboard.press("Enter");
 
@@ -179,7 +179,7 @@ test.describe("laptop", () => {
 
   test("shows the physical model on hover", async ({ page }) => {
     await open(page, { messages: EARLIER });
-    await page.getByRole("button", { name: /Answered by code-deep/ }).first().hover();
+    await page.getByRole("button", { name: /Answered by Coding/ }).first().hover();
     await expect(page.getByText("qwen3-coder:30b")).toBeVisible();
   });
 
@@ -191,7 +191,7 @@ test.describe("laptop", () => {
     await page.keyboard.type("strongest");
     await expect(page.getByRole("option")).toHaveCount(1);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "Alias: frontier. Change alias." })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Alias: Strongest. Change alias." })).toBeFocused();
   });
 
   test("offers Try again after a reply that was cut off", async ({ page }) => {
@@ -224,7 +224,7 @@ test.describe("phone", () => {
 
   test("a tap shows the physical model, since nothing hovers on touch", async ({ page }) => {
     await open(page, { messages: EARLIER });
-    await page.getByRole("button", { name: /Answered by code-deep/ }).first().tap();
+    await page.getByRole("button", { name: /Answered by Coding/ }).first().tap();
     await expect(page.getByText("qwen3-coder:30b")).toBeVisible();
   });
 
@@ -251,7 +251,7 @@ test.describe("phone", () => {
   test("the alias picker fits the screen", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: /^Alias:/ }).click();
-    await expect(page.getByRole("option", { name: /^frontier/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /^Strongest/ })).toBeVisible();
     const box = await page.locator('[data-slot="popover-content"]').boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(390);

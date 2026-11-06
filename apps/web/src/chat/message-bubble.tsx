@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { aliasLabel } from "./auto-alias";
 import { Badge, Button, Popover, PopoverContent, PopoverTrigger } from "@unicron/ui";
 import type { Message } from "@warpcore/contracts";
 import { modelName, usd } from "./provenance";
@@ -23,9 +24,9 @@ export function ProvenanceLabel({ alias, model, routing, inputTokens, outputToke
       <Popover>
         <PopoverTrigger
           openOnHover
-          render={<Button variant="ghost" size="xs" aria-label={`Answered by ${alias}. Show details.`} />}
+          render={<Button variant="ghost" size="xs" aria-label={`Answered by ${aliasLabel(alias)}. Show details.`} />}
         >
-          {alias}
+          {aliasLabel(alias)}
         </PopoverTrigger>
         <PopoverContent align="start">
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">

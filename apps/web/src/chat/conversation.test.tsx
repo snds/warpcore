@@ -113,7 +113,7 @@ const source = () => FakeSource.opened.at(-1)!;
 
 async function startReplying() {
   show();
-  await screen.findByRole("button", { name: /Alias: draft/ });
+  await screen.findByRole("button", { name: /^Alias:/ });
   type("hello");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
@@ -161,7 +161,7 @@ describe("sending", () => {
 
     source().emit({ type: "done", message: message({ content: "Hi **there**", alias: "draft", model: ROUTING.model, routing: "primary", costUsd: "0.000000" }) });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
-    expect(screen.getByRole("button", { name: /Answered by draft/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Answered by General/ })).toBeVisible();
     expect(screen.queryByText("Fallback")).toBeNull();
     expect(source().readyState).toBe(2);
   });
@@ -169,7 +169,7 @@ describe("sending", () => {
   it("sends with Enter, and leaves Shift+Enter for a new line", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("button", { name: /Alias: draft/ });
+    await screen.findByRole("button", { name: /^Alias:/ });
     type("hello");
     const box = screen.getByRole("textbox", { name: "Message" });
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
@@ -181,7 +181,7 @@ describe("sending", () => {
   it("does nothing with an empty message", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("button", { name: /Alias: draft/ });
+    await screen.findByRole("button", { name: /^Alias:/ });
     type("   ");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
@@ -192,7 +192,7 @@ describe("sending", () => {
   it("puts the words back when the message never reached the server", async () => {
     fakeApi({ "POST /api/sessions": { status: 500, body: { error: { message: "Something went wrong on the server." } } } });
     show();
-    await screen.findByRole("button", { name: /Alias: draft/ });
+    await screen.findByRole("button", { name: /^Alias:/ });
     type("keep me");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByRole("alert");
@@ -210,7 +210,7 @@ describe("provenance", () => {
       },
     });
     show();
-    const trigger = await screen.findByRole("button", { name: /Answered by code-deep/ });
+    const trigger = await screen.findByRole("button", { name: /Answered by Coding/ });
     expect(screen.getByText("Fallback")).toBeVisible();
     fireEvent.click(trigger);
     expect(await screen.findByText("claude-sonnet-5-5")).toBeVisible();
@@ -240,23 +240,23 @@ describe("provenance", () => {
   it("offers aliases with their models, and remembers the choice", async () => {
     fakeApi();
     show();
-    fireEvent.click(await screen.findByRole("button", { name: /Alias: draft/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Alias:/ }));
     expect(await screen.findByText("qwen3.6:35b")).toBeVisible();
     expect(screen.getByText("Fallback: claude-haiku-5-5")).toBeVisible();
     fireEvent.click(screen.getByText("The strongest model"));
-    await screen.findByRole("button", { name: /Alias: frontier/ });
-    expect(localStorage.getItem("warpcore.alias")).toBe("frontier");
+    await screen.findByRole("button", { name: /Alias: Strongest/ });
+    expect(localStorage.getItem("warpcore.aliasChoice")).toBe("frontier");
     cleanup();
     fakeApi();
     show();
-    await screen.findByRole("button", { name: /Alias: frontier/ });
+    await screen.findByRole("button", { name: /Alias: Strongest/ });
   });
 
   it("forgets a remembered alias that no longer exists", async () => {
-    localStorage.setItem("warpcore.alias", "retired");
+    localStorage.setItem("warpcore.aliasChoice", "retired");
     fakeApi();
     show();
-    await screen.findByRole("button", { name: /Alias: draft/ });
+    await screen.findByRole("button", { name: /^Alias:/ });
   });
 });
 
@@ -323,7 +323,7 @@ describe("another device", () => {
   it("catches up on coming back to the page", async () => {
     const api = fakeApi({ "GET /api/sessions": { body: { sessions: [session()] } } });
     show();
-    await screen.findByRole("button", { name: /Alias: draft/ });
+    await screen.findByRole("button", { name: /^Alias:/ });
     api.routes[`GET /api/sessions/${SESSION_ID}/messages`] = { body: { messages: [message({ role: "user", content: "from the phone" })] } };
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     act(() => {
@@ -344,7 +344,7 @@ describe("the conversation slot", () => {
       return <p>{useConversation().live?.text ?? "nothing"}</p>;
     }
     const { rerender } = render(<Slots showing />);
-    await screen.findByRole("button", { name: /Alias: draft/ });
+    await screen.findByRole("button", { name: /^Alias:/ });
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(1));

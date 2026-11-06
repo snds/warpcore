@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AliasInfo, Message, Reply, ReplyEvent, Session, Spend } from "@warpcore/contracts";
 import { api, ApiFailure } from "./api";
+import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
 import { goTo, NEW_PATH, routeFor, sessionPath } from "./route";
 
-const ALIAS_KEY = "warpcore.alias";
+// A new key, because anything under the old one pinned an alias, and Auto is the default now.
+const ALIAS_KEY = "warpcore.aliasChoice";
 const TITLE_LENGTH = 60;
 /** How often streamed text reaches the screen. Parsing markdown for every token would be wasted work. */
 const PAINT_MS = 50;
@@ -42,6 +44,9 @@ export type ConversationState = {
   session: Session | null;
   messages: Message[];
   aliases: AliasInfo[];
+  /** What the person picked, which may be Auto. */
+  aliasChoice: string;
+  /** The alias that choice means for this conversation, right now. */
   alias: string | null;
   spend: Spend | null;
   live: LiveReply | null;
@@ -86,7 +91,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [aliases, setAliases] = useState<AliasInfo[]>([]);
-  const [alias, setAliasState] = useState<string | null>(null);
+  const [aliasChoice, setAliasChoice] = useState<string>(() => readAlias() ?? AUTO);
   const [spend, setSpend] = useState<Spend | null>(null);
   const [live, setLive] = useState<LiveReply | null>(null);
   const [draft, setDraftState] = useState(() => {
@@ -262,8 +267,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         remember(list);
         setAliases(available);
-        const remembered = readAlias();
-        setAliasState(available.find((a) => a.alias === remembered)?.alias ?? available[0]?.alias ?? null);
+        // A choice that's no longer offered goes back to Auto.
+        setAliasChoice((choice) => (choice === AUTO || available.some((a) => a.alias === choice) ? choice : AUTO));
         void api.spend().then(setSpend, () => {});
         await showRoute(list);
         if (!cancelled) setStatus("ready");
@@ -365,6 +370,16 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     [follow, setNotice],
   );
 
+  const alias = useMemo(() => {
+    const available = aliases.map((a) => a.alias);
+    if (aliasChoice !== AUTO) return available.includes(aliasChoice) ? aliasChoice : null;
+    // Auto decides once. A conversation under way keeps what it's been using.
+    const used = [...messages].reverse().find((m) => m.role === "user" && m.alias)?.alias;
+    const kept = used ? currentAlias(used) : null;
+    if (kept && available.includes(kept)) return kept;
+    return autoAlias(draft, available);
+  }, [aliasChoice, aliases, draft, messages]);
+
   const send = useCallback(async () => {
     const typed = draft;
     const content = typed.trim();
@@ -424,7 +439,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   }, [showNew]);
 
   const setAlias = useCallback((next: string) => {
-    setAliasState(next);
+    setAliasChoice(next);
     saveAlias(next);
   }, []);
 
@@ -439,8 +454,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases }),
-    [status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases, aliasChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases }),
+    [status, sessions, session, messages, aliases, aliasChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

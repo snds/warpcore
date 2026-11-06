@@ -1,11 +1,8 @@
 {
   "daily_usd": 10,
   "aliases": {
-    "draft": 2,
-    "code-fast": 5,
-    "code-deep": 10,
-    "reason": 10,
-    "vision-qa": 5,
-    "frontier": 10
+    "general": 10,
+    "coding": 10,
+    "strongest": 10
   }
 }

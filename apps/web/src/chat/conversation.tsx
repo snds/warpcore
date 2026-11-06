@@ -253,7 +253,7 @@ function MessageList() {
 }
 
 function Composer({ centered }: { centered: boolean }) {
-  const { aliases, alias, setAlias, draft, setDraft, send, stop, live } = useConversation();
+  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live } = useConversation();
   // On a touch keyboard, Return makes a new line and the button sends.
   const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
 
@@ -284,7 +284,7 @@ function Composer({ centered }: { centered: boolean }) {
         />
       </div>
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <AliasPicker aliases={aliases} value={alias} onChange={setAlias} />
+        <AliasPicker aliases={aliases} choice={aliasChoice} value={alias} onChange={setAlias} />
         {live ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void stop()}>
             <Icon name="stop" data-icon="inline-start" />

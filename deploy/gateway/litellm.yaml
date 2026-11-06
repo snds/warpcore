@@ -2,7 +2,7 @@
 {
   "model_list": [
     {
-      "model_name": "draft",
+      "model_name": "general",
       "litellm_params": {
         "model": "ollama_chat/qwen3.6:35b",
         "api_base": "os.environ/OLLAMA_API_BASE",
@@ -15,7 +15,7 @@
       }
     },
     {
-      "model_name": "draft-fallback",
+      "model_name": "general-fallback",
       "litellm_params": {
         "model": "anthropic/claude-haiku-5-5",
         "api_key": "os.environ/ANTHROPIC_API_KEY"
@@ -25,7 +25,7 @@
       }
     },
     {
-      "model_name": "code-fast",
+      "model_name": "coding",
       "litellm_params": {
         "model": "ollama_chat/qwen3-coder:30b",
         "api_base": "os.environ/OLLAMA_API_BASE",
@@ -38,30 +38,7 @@
       }
     },
     {
-      "model_name": "code-fast-fallback",
-      "litellm_params": {
-        "model": "anthropic/claude-haiku-5-5",
-        "api_key": "os.environ/ANTHROPIC_API_KEY"
-      },
-      "model_info": {
-        "physical_model": "claude/haiku"
-      }
-    },
-    {
-      "model_name": "code-deep",
-      "litellm_params": {
-        "model": "ollama_chat/qwen3-coder:30b",
-        "api_base": "os.environ/OLLAMA_API_BASE",
-        "stream_timeout": 120,
-        "input_cost_per_token": 0,
-        "output_cost_per_token": 0
-      },
-      "model_info": {
-        "physical_model": "local/qwen3-coder"
-      }
-    },
-    {
-      "model_name": "code-deep-fallback",
+      "model_name": "coding-fallback",
       "litellm_params": {
         "model": "anthropic/claude-sonnet-5-5",
         "api_key": "os.environ/ANTHROPIC_API_KEY"
@@ -71,53 +48,7 @@
       }
     },
     {
-      "model_name": "reason",
-      "litellm_params": {
-        "model": "ollama_chat/qwen3.6:35b",
-        "api_base": "os.environ/OLLAMA_API_BASE",
-        "stream_timeout": 120,
-        "input_cost_per_token": 0,
-        "output_cost_per_token": 0
-      },
-      "model_info": {
-        "physical_model": "local/qwen3.6-35b"
-      }
-    },
-    {
-      "model_name": "reason-fallback",
-      "litellm_params": {
-        "model": "anthropic/claude-sonnet-5-5",
-        "api_key": "os.environ/ANTHROPIC_API_KEY"
-      },
-      "model_info": {
-        "physical_model": "claude/sonnet"
-      }
-    },
-    {
-      "model_name": "vision-qa",
-      "litellm_params": {
-        "model": "ollama_chat/qwen3.6:35b",
-        "api_base": "os.environ/OLLAMA_API_BASE",
-        "stream_timeout": 120,
-        "input_cost_per_token": 0,
-        "output_cost_per_token": 0
-      },
-      "model_info": {
-        "physical_model": "local/qwen3.6-35b"
-      }
-    },
-    {
-      "model_name": "vision-qa-fallback",
-      "litellm_params": {
-        "model": "anthropic/claude-sonnet-5-5",
-        "api_key": "os.environ/ANTHROPIC_API_KEY"
-      },
-      "model_info": {
-        "physical_model": "claude/sonnet"
-      }
-    },
-    {
-      "model_name": "frontier",
+      "model_name": "strongest",
       "litellm_params": {
         "model": "anthropic/claude-opus-5-5",
         "api_key": "os.environ/ANTHROPIC_API_KEY"
@@ -130,33 +61,15 @@
   "router_settings": {
     "fallbacks": [
       {
-        "draft": [
-          "draft-hosted",
-          "draft-fallback"
+        "general": [
+          "general-hosted",
+          "general-fallback"
         ]
       },
       {
-        "code-fast": [
-          "code-fast-hosted",
-          "code-fast-fallback"
-        ]
-      },
-      {
-        "code-deep": [
-          "code-deep-hosted",
-          "code-deep-fallback"
-        ]
-      },
-      {
-        "reason": [
-          "reason-hosted",
-          "reason-fallback"
-        ]
-      },
-      {
-        "vision-qa": [
-          "vision-qa-hosted",
-          "vision-qa-fallback"
+        "coding": [
+          "coding-hosted",
+          "coding-fallback"
         ]
       }
     ],

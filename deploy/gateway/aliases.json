@@ -1,30 +1,15 @@
 {
-  "draft": {
-    "description": "Everyday questions and first drafts",
+  "general": {
+    "description": "Everyday questions, planning and first drafts",
     "model": "ollama_chat/qwen3.6:35b",
     "fallback": "anthropic/claude-haiku-5-5"
   },
-  "code-fast": {
-    "description": "Quick code questions and small changes",
-    "model": "ollama_chat/qwen3-coder:30b",
-    "fallback": "anthropic/claude-haiku-5-5"
-  },
-  "code-deep": {
-    "description": "Harder coding problems",
+  "coding": {
+    "description": "Writing, fixing and explaining code",
     "model": "ollama_chat/qwen3-coder:30b",
     "fallback": "anthropic/claude-sonnet-5-5"
   },
-  "reason": {
-    "description": "Planning and working through hard problems",
-    "model": "ollama_chat/qwen3.6:35b",
-    "fallback": "anthropic/claude-sonnet-5-5"
-  },
-  "vision-qa": {
-    "description": "Questions about images, once they can be attached",
-    "model": "ollama_chat/qwen3.6:35b",
-    "fallback": "anthropic/claude-sonnet-5-5"
-  },
-  "frontier": {
+  "strongest": {
     "description": "The strongest model, billed per token",
     "model": "anthropic/claude-opus-5-5",
     "fallback": "anthropic/claude-opus-5-5"
