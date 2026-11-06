@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AliasInfo, Message, Reply, ReplyEvent, Session, Spend } from "@warpcore/contracts";
 import { api, ApiFailure } from "./api";
+import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
+import { goTo, NEW_PATH, routeFor, sessionPath } from "./route";
 
 const ALIAS_KEY = "warpcore.alias";
 const TITLE_LENGTH = 60;
@@ -42,6 +44,8 @@ export type ConversationState = {
   draft: string;
   /** Why the last thing didn't work, in words for the reader. */
   notice: string | null;
+  /** The notice is about an expired sign-in, which a reload puts right. */
+  signInNeeded: boolean;
   /** The newest finished message is a person's, with nothing answering it. */
   canRetry: boolean;
   setDraft: (draft: string) => void;
@@ -76,11 +80,22 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [alias, setAliasState] = useState<string | null>(null);
   const [spend, setSpend] = useState<Spend | null>(null);
   const [live, setLive] = useState<LiveReply | null>(null);
-  const [draft, setDraft] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [draft, setDraftState] = useState(() => {
+    const route = routeFor(window.location.pathname);
+    return route.kind === "session" ? readDraft(route.id) : route.kind === "new" ? readDraft(NEW_DRAFT) : "";
+  });
+  const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
 
   const unfollow = useRef<(() => void) | null>(null);
   const openedId = useRef<string | null>(null);
+
+  const setNotice = useCallback((message: string | null) => setFailure(message ? { message, signIn: false } : null), []);
+  const fail = useCallback((err: unknown) => setFailure({ message: wordsFor(err), signIn: err instanceof ApiFailure && err.status === 401 }), []);
+
+  const setDraft = useCallback((text: string) => {
+    setDraftState(text);
+    saveDraft(openedId.current ?? NEW_DRAFT, text);
+  }, []);
 
   const stopFollowing = useCallback(() => {
     unfollow.current?.();
@@ -153,24 +168,66 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         stop();
       };
     },
-    [reload, stopFollowing],
+    [reload, setNotice, stopFollowing],
   );
 
-  const open = useCallback(
+  const showNew = useCallback(() => {
+    stopFollowing();
+    openedId.current = null;
+    setLive(null);
+    setSession(null);
+    setMessages([]);
+    setNotice(null);
+    setDraftState(readDraft(NEW_DRAFT));
+  }, [setNotice, stopFollowing]);
+
+  const show = useCallback(
     async (sessionId: string) => {
       stopFollowing();
       setLive(null);
       setNotice(null);
       openedId.current = sessionId;
+      setDraftState(readDraft(sessionId));
       try {
         await reload(sessionId);
         const running = await api.activeReply(sessionId);
         if (running && openedId.current === sessionId) follow(running);
       } catch (err) {
-        setNotice(wordsFor(err));
+        if (err instanceof ApiFailure && err.status === 404) {
+          // An old link, or one from before it was deleted. Say so, rather than an empty screen.
+          showNew();
+          goTo(NEW_PATH, "replace");
+          setNotice("That conversation isn't here any more.");
+        } else {
+          fail(err);
+        }
       }
     },
-    [follow, reload, stopFollowing],
+    [fail, follow, reload, setNotice, showNew, stopFollowing],
+  );
+
+  const open = useCallback(
+    async (sessionId: string) => {
+      goTo(sessionPath(sessionId), "push");
+      await show(sessionId);
+    },
+    [show],
+  );
+
+  /** What the address bar asks for. The bare address opens the newest conversation, as an app's icon should. */
+  const showRoute = useCallback(
+    async (list: Session[]) => {
+      const route = routeFor(window.location.pathname);
+      const id = route.kind === "session" ? route.id : route.kind === "home" ? list[0]?.id : undefined;
+      if (id) {
+        goTo(sessionPath(id), "replace");
+        await show(id);
+      } else {
+        goTo(NEW_PATH, "replace");
+        showNew();
+      }
+    },
+    [show, showNew],
   );
 
   useEffect(() => {
@@ -184,7 +241,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         const remembered = readAlias();
         setAliasState(available.find((a) => a.alias === remembered)?.alias ?? available[0]?.alias ?? null);
         void api.spend().then(setSpend, () => {});
-        if (list[0]) await open(list[0].id);
+        await showRoute(list);
         if (!cancelled) setStatus("ready");
       } catch (err) {
         if (!cancelled) setStatus(err instanceof ApiFailure && err.status === 401 ? "signed-out" : "failed");
@@ -197,6 +254,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     // Once, when the app starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The back and forward buttons, and a swipe in an installed app.
+  useEffect(() => {
+    const onPop = () => void showRoute(sessions);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [sessions, showRoute]);
 
   // Coming back to the page, another device may have moved the conversation on.
   useEffect(() => {
@@ -219,61 +283,66 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setNotice(null);
       follow(await api.startReply(sessionId, chosen));
     },
-    [follow],
+    [follow, setNotice],
   );
 
   const send = useCallback(async () => {
-    const content = draft.trim();
+    const typed = draft;
+    const content = typed.trim();
     if (!content || !alias || live) return;
-    setDraft("");
+    // The box empties now, but what's saved stays until the server has it: a reload mid-send loses nothing.
+    setDraftState("");
     setNotice(null);
     let sent = false;
+    let draftKey = openedId.current ?? NEW_DRAFT;
     try {
       let current = session;
       if (!current) {
         current = await api.createSession(content.slice(0, TITLE_LENGTH));
         openedId.current = current.id;
+        goTo(sessionPath(current.id), "replace");
         setSession(current);
         setMessages([]);
+        // It has a home now, so its draft moves there.
+        clearDraftIfUnchanged(NEW_DRAFT, typed);
+        saveDraft(current.id, typed);
+        draftKey = current.id;
       }
       const message = await api.send(current.id, content, alias);
       sent = true;
+      clearDraftIfUnchanged(draftKey, typed);
       setMessages((list) => [...list, message]);
       await startReply(current.id, alias);
       setSessions(await api.sessions());
     } catch (err) {
       // A message that never reached the server goes back in the box. One that did is on screen, with Try again.
-      if (!sent) setDraft((now) => now || content);
-      setNotice(wordsFor(err));
+      if (!sent) setDraftState((now) => now || readDraft(draftKey) || typed);
+      fail(err);
     }
-  }, [alias, draft, live, session, startReply]);
+  }, [alias, draft, fail, live, session, setNotice, startReply]);
 
   const retry = useCallback(async () => {
     if (!session || !alias || live) return;
     try {
       await startReply(session.id, alias);
     } catch (err) {
-      setNotice(wordsFor(err));
+      fail(err);
     }
-  }, [alias, live, session, startReply]);
+  }, [alias, fail, live, session, startReply]);
 
   const stop = useCallback(async () => {
     if (!live) return;
     try {
       await api.cancelReply(live.reply);
     } catch (err) {
-      setNotice(wordsFor(err));
+      fail(err);
     }
-  }, [live]);
+  }, [fail, live]);
 
   const startNew = useCallback(() => {
-    stopFollowing();
-    openedId.current = null;
-    setLive(null);
-    setSession(null);
-    setMessages([]);
-    setNotice(null);
-  }, [stopFollowing]);
+    goTo(NEW_PATH, "push");
+    showNew();
+  }, [showNew]);
 
   const setAlias = useCallback((next: string) => {
     setAliasState(next);
@@ -282,9 +351,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const canRetry = !live && messages.filter((m) => m.status === "complete").at(-1)?.role === "user";
 
+  const notice = failure?.message ?? null;
+  const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases, alias, spend, live, draft, notice, canRetry, setDraft, setAlias, send, retry, stop, open, startNew }),
-    [status, sessions, session, messages, aliases, alias, spend, live, draft, notice, canRetry, setAlias, send, retry, stop, open, startNew],
+    () => ({ status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, canRetry, setDraft, setAlias, send, retry, stop, open, startNew }),
+    [status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, canRetry, setDraft, setAlias, send, retry, stop, open, startNew],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

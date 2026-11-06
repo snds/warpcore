@@ -11,13 +11,33 @@ export class ApiFailure extends Error {
 }
 
 const FALLBACK_ERROR = "That didn't go through. Check your connection and try again.";
+const SIGNED_OUT_ERROR = "Your sign-in has expired. Your draft is saved.";
+
+/**
+ * With an expired sign-in, Cloudflare Access redirects to its own site, which a fetch can't follow, so
+ * it looks just like a dropped connection. A request that doesn't follow redirects can tell them apart.
+ */
+async function signInExpired(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/me", { redirect: "manual" });
+    return response.type === "opaqueredirect" || response.status === 401;
+  } catch {
+    return false;
+  }
+}
 
 async function request<T>(schema: z.ZodType<T>, path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? undefined : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    if (await signInExpired()) throw new ApiFailure(401, SIGNED_OUT_ERROR);
+    throw err;
+  }
   if (!response.ok) {
     const failure = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
     throw new ApiFailure(response.status, failure?.error?.message ?? FALLBACK_ERROR);

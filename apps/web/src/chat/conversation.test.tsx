@@ -125,6 +125,7 @@ beforeEach(() => {
   FakeSource.opened = [];
   nextSeq = 1;
   localStorage.clear();
+  window.history.replaceState(null, "", "/");
   vi.stubGlobal("EventSource", FakeSource);
 });
 

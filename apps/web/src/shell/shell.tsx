@@ -21,6 +21,7 @@ import { MeResponse } from "@warpcore/contracts";
 import { ConversationProvider } from "../chat/conversation-state";
 import { SLOTS, SLOT_LABEL, navigationFor, splitsOnFold, visibleSlots, type Slot } from "../layout/layout";
 import { useTheme, type Theme } from "../theme";
+import { NewVersionBanner } from "./new-version";
 import { SlotPanel } from "./slot-panel";
 import { SlotPanes } from "./slot-panes";
 
@@ -43,12 +44,36 @@ function useViewer() {
   return viewer;
 }
 
+const SLOT_KEY = "warpcore.slot";
+
+function readSlot(): { focus: Slot; companion: Companion } {
+  const fallback = { focus: "conversation" as Slot, companion: "canvas" as Companion };
+  try {
+    const stored = JSON.parse(localStorage.getItem(SLOT_KEY) ?? "null") as { focus?: Slot; companion?: Companion } | null;
+    return {
+      focus: stored?.focus && SLOTS.includes(stored.focus) ? stored.focus : fallback.focus,
+      companion: stored?.companion === "canvas" || stored?.companion === "tasks" ? stored.companion : fallback.companion,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export function Shell() {
   const { widthClass, landscape, short, fold } = useViewport();
-  const [focus, setFocus] = useState<Slot>("conversation");
-  const [companion, setCompanion] = useState<Companion>("canvas");
+  const [focus, setFocus] = useState<Slot>(() => readSlot().focus);
+  const [companion, setCompanion] = useState<Companion>(() => readSlot().companion);
   const [theme, setTheme] = useTheme();
   const viewer = useViewer();
+
+  // A reload comes back to the slot it left.
+  useEffect(() => {
+    try {
+      localStorage.setItem(SLOT_KEY, JSON.stringify({ focus, companion }));
+    } catch {
+      // Not remembered. It opens on the conversation.
+    }
+  }, [focus, companion]);
 
   const space = { widthClass, landscape, short, fold };
   const nav = navigationFor(space);
@@ -98,22 +123,27 @@ export function Shell() {
       </AppFrameHeader>
 
       <AppFrameMain>
-        {/* Above the slots, so changing layout never interrupts a reply. */}
-        <ConversationProvider>
-          {slots.length > 1 && splitsOnFold(space) ? (
-            // The fold is the line between them, so there's nothing to drag.
-            <FoldPanes split="columns">
-              {slots.map((slot) => (
-                <SlotPanel key={slot} slot={slot} />
-              ))}
-            </FoldPanes>
-          ) : slots.length > 1 ? (
-            // Nothing hovers on touch, so anything short of a laptop draws a grip to show the line moves.
-            <SlotPanes slots={slots} withGrip={widthClass === "expanded"} />
-          ) : (
-            <SlotPanel slot={slots[0]!} />
-          )}
-        </ConversationProvider>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <NewVersionBanner />
+          <div className="flex min-h-0 min-w-0 flex-1">
+            {/* Above the slots, so changing layout never interrupts a reply. */}
+            <ConversationProvider>
+              {slots.length > 1 && splitsOnFold(space) ? (
+                // The fold is the line between them, so there's nothing to drag.
+                <FoldPanes split="columns">
+                  {slots.map((slot) => (
+                    <SlotPanel key={slot} slot={slot} />
+                  ))}
+                </FoldPanes>
+              ) : slots.length > 1 ? (
+                // Nothing hovers on touch, so anything short of a laptop draws a grip to show the line moves.
+                <SlotPanes slots={slots} withGrip={widthClass === "expanded"} />
+              ) : (
+                <SlotPanel slot={slots[0]!} />
+              )}
+            </ConversationProvider>
+          </div>
+        </div>
       </AppFrameMain>
 
       {nav === "app-nav" && (

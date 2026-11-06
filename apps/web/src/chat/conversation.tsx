@@ -115,7 +115,7 @@ function LiveMessage({ live }: { live: LiveReply }) {
 const reading = { session: undefined as string | undefined, top: 0, pinned: true };
 
 function MessageList() {
-  const { messages, live, notice, canRetry, retry, session } = useConversation();
+  const { messages, live, notice, signInNeeded, canRetry, retry, session } = useConversation();
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
@@ -173,10 +173,16 @@ function MessageList() {
               {notice}
             </p>
           )}
-          {canRetry && (
-            <Button variant="outline" size="sm" onClick={() => void retry()}>
-              Try again
+          {signInNeeded ? (
+            <Button variant="outline" size="sm" onClick={reload}>
+              Sign in
             </Button>
+          ) : (
+            canRetry && (
+              <Button variant="outline" size="sm" onClick={() => void retry()}>
+                Try again
+              </Button>
+            )
           )}
         </div>
       )}

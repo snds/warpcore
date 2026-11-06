@@ -11,6 +11,8 @@ function setViewport(width: number, height: number) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response(JSON.stringify({ identity: { email: "sean@example.com", sub: "u1" } }), { status: 200 })),
