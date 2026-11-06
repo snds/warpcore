@@ -77,6 +77,13 @@ On the server:
    only its alias, up to that alias's daily cap, and a team holds the overall daily cap. Budgets
    reset at midnight UTC.
 
+A cloud account for open models is optional, and connected in the app's settings. When the desktop
+can't answer, an alias tries a connected provider, then Claude. The key is checked with the provider,
+then stored encrypted in the gateway's database with `LITELLM_SALT_KEY`, which must never change.
+`apps/provider-admin` holds the master key so the API doesn't have to, and can only connect or
+remove the providers in `deploy/gateway/providers.json`. Set `PROVIDER_ADMIN_TOKEN` to the same value
+in `deploy/.env` and `deploy/gateway/.env`.
+
 ## Design system
 
 UI comes from Unicron (`@unicron/ui`, `@unicron/tokens`), installed from its GitHub release
