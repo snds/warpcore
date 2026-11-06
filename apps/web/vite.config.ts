@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     port: 5190,
     // Local dev: the API runs on 8787 with WARPCORE_DEV_NO_AUTH=1.
-    proxy: { "/api": "http://127.0.0.1:8787" },
+    proxy: { "/api": { target: "http://127.0.0.1:8787", ws: true } },
   },
   test: {
     environment: "jsdom",

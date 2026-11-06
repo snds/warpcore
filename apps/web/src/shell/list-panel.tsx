@@ -19,9 +19,14 @@ export type ConversationPanelState = {
   placement: "beside" | "fold" | "sheet";
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** The canvas open in it. Kept up here so a rotation, which rebuilds the panel, doesn't close it. */
+  docId: string | null;
+  setDocId: (docId: string | null) => void;
+  /** How other devices' cursors name this person. */
+  viewer: string | null | undefined;
 };
 
-const ConversationPanelContext = createContext<ConversationPanelState>({ placement: "sheet", open: false, setOpen: () => {} });
+const ConversationPanelContext = createContext<ConversationPanelState>({ placement: "sheet", open: false, setOpen: () => {}, docId: null, setDocId: () => {}, viewer: null });
 
 export const ConversationPanelProvider = ConversationPanelContext.Provider;
 export const useConversationPanel = () => useContext(ConversationPanelContext);

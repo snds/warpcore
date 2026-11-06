@@ -1,6 +1,8 @@
 import { Hono, type Context } from "hono";
 import { ConnectProviderRequest, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
+import { docRoutes } from "./docs/routes";
+import type { DocStore } from "./docs/store";
 import type { Gateway } from "./gateway";
 import { ProviderError, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
@@ -22,6 +24,8 @@ export function createApp(
   store: SessionStore,
   gateway: Gateway | null = null,
   providers: Providers | null = null,
+  docs: DocStore | null = null,
+  onDocDeleted?: (docId: string) => void,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -33,6 +37,8 @@ export function createApp(
   app.use("*", "verify" in auth ? requireAccess(auth.verify) : devIdentity());
 
   app.get("/me", (c) => c.json<MeResponse>({ identity: c.get("identity") }));
+  // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
+  if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
 
   app.get("/aliases", async (c) => {

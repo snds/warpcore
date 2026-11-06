@@ -24,3 +24,19 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
 }
+
+/* BlockNote: the app's own type, and a toolbar that fits a phone by scrolling rather than squashing its controls. */
+.bn-container {
+  --bn-font-family: inherit;
+  font-family: inherit;
+}
+.bn-container .bn-editor {
+  font-family: inherit;
+}
+.bn-formatting-toolbar {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.bn-formatting-toolbar > * {
+  flex-shrink: 0;
+}

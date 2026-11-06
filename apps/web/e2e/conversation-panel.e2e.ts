@@ -42,6 +42,7 @@ async function open(page: Page, path = `/c/${FIRST}`, theme?: "light" | "dark") 
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { session: SESSIONS.find((s) => r.request().url().endsWith(s.id)) } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages/, (r) => r.fulfill({ json: { messages: MESSAGES[r.request().url().split("/sessions/")[1]!.slice(0, 36)] } }));
   await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/docs$/, (r) => r.fulfill({ json: { docs: [] } }));
   await page.goto(path);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
 }

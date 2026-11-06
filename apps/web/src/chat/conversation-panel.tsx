@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 import { isLocalModel } from "@warpcore/contracts";
+import { Canvases } from "../canvas/canvases";
+import { useConversationPanel } from "../shell/list-panel";
 import { aliasLabel } from "./auto-alias";
 import { useConversation } from "./conversation-state";
 import { modelName, usd } from "./provenance";
@@ -15,31 +17,34 @@ function Detail({ term, children }: { term: string; children: React.ReactNode })
 
 /**
  * What belongs to this conversation, and changes with it. Anything that needs attention comes first,
- * and the rest is here for when it's asked for. Canvases, artifacts, files, notes and tasks join in
- * W2, W4 and W5, each with a required conversation.
+ * then what it's made, and the rest is here for when it's asked for. Notes join the canvases in W2,
+ * tasks in W4 and artifacts in W5, each with a required conversation. An open canvas takes it over.
  */
 export function ConversationPanel() {
   const { session, messages, canRetry } = useConversation();
+  const { docId } = useConversationPanel();
   const lastReply = useMemo(() => [...messages].reverse().find((m) => m.role === "assistant" && m.model), [messages]);
   const cost = useMemo(() => messages.reduce((sum, m) => sum + Number(m.costUsd ?? 0), 0), [messages]);
 
   if (!session) return <p className="p-3 text-sm text-muted-foreground">What a conversation makes will appear here.</p>;
 
+  if (docId) return <Canvases sessionId={session.id} />;
+
   const local = lastReply?.model ? isLocalModel(lastReply.model) : null;
   const route = local === null ? null : local ? "Your desktop" : lastReply?.routing === "fallback" ? "Cloud, as a fallback" : "Cloud";
 
   return (
-    <div className="flex flex-col gap-4 p-3 text-sm">
+    <div className="flex flex-col text-sm">
       {(canRetry || local === false) && (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 p-3 pb-0">
           {canRetry && <p className="text-destructive">The newest message has no reply.</p>}
           {local === false && lastReply?.model && <p>The last reply left your desktop, and came from {modelName(lastReply.model)}.</p>}
         </div>
       )}
 
-      <p className="text-muted-foreground">Canvases, artifacts, files and notes from this conversation will appear here.</p>
+      <Canvases sessionId={session.id} />
 
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t p-3">
         {lastReply?.alias && <Detail term="Alias">{aliasLabel(lastReply.alias)}</Detail>}
         {lastReply?.model && <Detail term="Model">{modelName(lastReply.model)}</Detail>}
         {route && <Detail term="Route">{route}</Detail>}

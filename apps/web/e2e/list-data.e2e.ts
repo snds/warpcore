@@ -28,7 +28,7 @@ const ALIASES = [
 ];
 
 async function open(page: Page, rows: Row[], path = "/new") {
-  const state = { rows: [...rows], created: [] as unknown[], searches: [] as string[], failNext: false };
+  const state = { rows: [...rows], created: [] as unknown[], searches: [] as string[], failNext: false, canvases: [] as object[] };
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: ALIASES } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
@@ -71,6 +71,7 @@ async function open(page: Page, rows: Row[], path = "/new") {
     }
     return r.fulfill({ json: { session: row } });
   });
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/docs$/, (r) => r.fulfill({ json: { docs: state.canvases } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages/, (r) => {
     if (r.request().method() === "POST") {
       return r.fulfill({
@@ -226,6 +227,13 @@ test("asks before deleting, then it's gone", async ({ page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(row(page, "Doomed")).toHaveCount(0);
   await expect(page).toHaveURL(/\/new$/);
+});
+
+test("says when deleting a conversation takes canvases with it", async ({ page }) => {
+  const state = await open(page, [make(1, "With a canvas")]);
+  state.canvases = [{ id: id(80), sessionId: id(1), title: "Plan", createdAt: hoursAgo(1), updatedAt: hoursAgo(1) }];
+  await act(page, "With a canvas", "Delete");
+  await expect(page.getByRole("dialog")).toContainText("and its canvas");
 });
 
 test("says when a conversation it has open was deleted elsewhere", async ({ page }) => {

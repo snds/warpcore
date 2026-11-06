@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import { index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { customType, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ToolCall } from "@warpcore/contracts";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
@@ -32,6 +32,25 @@ export const sessions = pgTable(
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc())],
+);
+
+const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
+
+/** A canvas. The conversation is required: nothing here exists without one (D7). */
+export const docs = pgTable(
+  "docs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** The Yjs document, all of it. Null until someone's written something. */
+    state: bytes("state"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("docs_session").on(t.sessionId, t.createdAt)],
 );
 
 /** One turn, including tool calls and their results. */

@@ -1,0 +1,221 @@
+import { Server } from "@hocuspocus/server";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type BrowserContext, type Page, type WebSocketRoute } from "@playwright/test";
+import { WebSocket } from "ws";
+
+/**
+ * The real editor against a real Hocuspocus server. Access and ownership are the API's, tested in its
+ * own suite over real sockets; the rest of the API is stood in for here.
+ */
+const SESSION = "11111111-1111-4111-8111-111111111111";
+const DOC = "44444444-4444-4444-8444-444444444444";
+const NOW = new Date(0).toISOString();
+const session = { id: SESSION, title: "Planning", projectTag: null, partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW };
+const doc = { id: DOC, sessionId: SESSION, title: "The plan", createdAt: NOW, updatedAt: NOW };
+
+let server: Server;
+
+test.beforeAll(async () => {
+  server = new Server({ port: 0, quiet: true, debounce: 10, maxDebounce: 50 });
+  await server.listen();
+});
+
+test.afterAll(async () => {
+  await server.destroy();
+});
+
+/** Hands the browser's sync connection on to the test's server. */
+function pipe(route: WebSocketRoute) {
+  const upstream = new WebSocket(server.webSocketURL);
+  const waiting: (string | Buffer)[] = [];
+  upstream.on("open", () => {
+    for (const message of waiting.splice(0)) upstream.send(message);
+  });
+  upstream.on("message", (data: Buffer) => route.send(data));
+  upstream.on("close", () => void route.close().catch(() => {}));
+  upstream.on("error", () => {});
+  route.onMessage((message) => {
+    if (upstream.readyState === WebSocket.OPEN) upstream.send(message);
+    else waiting.push(message);
+  });
+  route.onClose(() => upstream.close());
+}
+
+async function open(page: Page, docs: object[] = [doc]) {
+  const state = { docs: [...docs], deleted: [] as string[], renamed: [] as string[] };
+  await page.addInitScript(() => localStorage.setItem("warpcore.panelOpen", "1"));
+  await page.routeWebSocket("**/api/docs/sync", pipe);
+  await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+  await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
+  await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
+  await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: [session] } }));
+  await page.route(`**/api/sessions/${SESSION}`, (r) => r.fulfill({ json: { session } }));
+  await page.route(`**/api/sessions/${SESSION}/messages*`, (r) => r.fulfill({ json: { messages: [] } }));
+  await page.route(`**/api/sessions/${SESSION}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
+  await page.route(`**/api/sessions/${SESSION}/docs`, (r) => {
+    if (r.request().method() !== "POST") return r.fulfill({ json: { docs: state.docs } });
+    const created = { ...doc, id: "55555555-5555-4555-8555-555555555555", title: (r.request().postDataJSON() as { title: string }).title };
+    state.docs.push(created);
+    return r.fulfill({ status: 201, json: { doc: created } });
+  });
+  await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => {
+    if (r.request().method() === "DELETE") {
+      const id = r.request().url().split("/").at(-1)!;
+      state.deleted.push(id);
+      state.docs = state.docs.filter((d) => (d as { id: string }).id !== id);
+      return r.fulfill({ status: 204 });
+    }
+    const title = (r.request().postDataJSON() as { title: string }).title;
+    state.renamed.push(title);
+    return r.fulfill({ json: { doc: { ...doc, title } } });
+  });
+  await page.goto(`/c/${SESSION}`);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  return state;
+}
+
+const panel = (page: Page) => page.getByRole("complementary", { name: "Conversation panel" });
+const canvases = (page: Page) => page.getByRole("region", { name: "Canvases" });
+const body = (page: Page) => page.locator(".bn-editor");
+const openPlan = async (page: Page) => {
+  await canvases(page).getByRole("button", { name: /The plan/ }).click();
+  await expect(body(page)).toBeVisible();
+};
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+test("two devices editing one canvas see each other's words, and neither loses any", async ({ browser }) => {
+  const contexts: BrowserContext[] = [await browser.newContext({ viewport: { width: 1440, height: 900 } }), await browser.newContext({ viewport: { width: 1440, height: 900 } })];
+  const [laptop, phone] = await Promise.all(contexts.map((c) => c.newPage()));
+  await open(laptop!);
+  await open(phone!);
+  await openPlan(laptop!);
+  await openPlan(phone!);
+
+  await body(laptop!).click();
+  await laptop!.keyboard.type("Written on the laptop");
+  await expect(body(phone!)).toContainText("Written on the laptop");
+
+  await body(phone!).click();
+  await phone!.keyboard.press("Control+End");
+  await phone!.keyboard.press("Enter");
+  await phone!.keyboard.type("Then on the phone");
+  await expect(body(laptop!)).toContainText("Then on the phone");
+  await expect(body(phone!)).toContainText("Written on the laptop");
+  await Promise.all(contexts.map((c) => c.close()));
+});
+
+test("comes back to what was written after a reload", async ({ page }) => {
+  await open(page);
+  await openPlan(page);
+  await body(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Still here later");
+  await expect(body(page)).toContainText("Still here later");
+  await page.waitForTimeout(200);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await openPlan(page);
+  await expect(body(page)).toContainText("Still here later");
+});
+
+test("the slash menu and the formatting toolbar work", async ({ page }) => {
+  await open(page);
+  await openPlan(page);
+  await body(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  await expect(page.getByText("Heading 1").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("Select me");
+  await page.keyboard.press("Shift+Home");
+  await expect(page.locator(".bn-formatting-toolbar")).toBeVisible();
+  // Unicron's own, recognisable by the slot it marks its parts with.
+  await expect(page.locator('.bn-formatting-toolbar [data-slot="select-trigger"]')).toBeVisible();
+});
+
+test("starts empty, makes a canvas, and opens it", async ({ page }) => {
+  await open(page, []);
+  await expect(canvases(page)).toContainText("Files, artifacts and notes");
+  await canvases(page).getByRole("button", { name: "New canvas" }).click();
+  await expect(body(page)).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Canvas title" })).toHaveValue("Untitled canvas");
+  await page.getByRole("button", { name: /^Back/ }).click();
+  await expect(canvases(page).getByRole("button", { name: /Untitled canvas/ })).toBeVisible();
+});
+
+test("renames when you leave the field, and keeps the old name if it's left empty", async ({ page }) => {
+  const state = await open(page);
+  await openPlan(page);
+  const title = page.getByRole("textbox", { name: "Canvas title" });
+  await title.fill("A better plan");
+  await title.blur();
+  await expect.poll(() => state.renamed).toEqual(["A better plan"]);
+  await title.fill("   ");
+  await title.blur();
+  await expect(title).toHaveValue("A better plan");
+  expect(state.renamed).toEqual(["A better plan"]);
+});
+
+test("asks before deleting, then goes back to the list", async ({ page }) => {
+  const state = await open(page);
+  await openPlan(page);
+  await page.getByRole("button", { name: "Delete canvas" }).click();
+  await expect(page.getByRole("dialog")).toContainText("gone for good");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(state.deleted).toEqual([]);
+  await page.getByRole("button", { name: "Delete canvas" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => state.deleted).toEqual([DOC]);
+  await expect(canvases(page)).toBeVisible();
+  await expect(canvases(page).getByRole("button", { name: /The plan/ })).toHaveCount(0);
+});
+
+test("closes when the conversation changes, because it belongs to the old one", async ({ page }) => {
+  await open(page);
+  await openPlan(page);
+  await page.getByRole("button", { name: "New conversation" }).first().click();
+  await expect(body(page)).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("opens in the full-screen panel, and can be typed in", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Show conversation panel" }).click();
+    await openPlan(page);
+    await body(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Typed on a phone");
+    await expect(body(page)).toContainText("Typed on a phone");
+    const box = (await body(page).boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+
+    // The toolbar scrolls rather than crushing its controls.
+    await page.keyboard.press("Shift+Home");
+    const type = page.locator('.bn-formatting-toolbar [data-slot="select-trigger"]');
+    await expect(type).toBeVisible();
+    expect((await type.boundingBox())!.width).toBeGreaterThan(60);
+  });
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`axe finds nothing serious in a canvas, ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+    await open(page);
+    await openPlan(page);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+    });
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  });
+}

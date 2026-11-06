@@ -53,6 +53,14 @@ function readFlag(key: string) {
 function ConversationArea() {
   const { session } = useConversation();
   const panel = useConversationPanel();
+  const { setDocId } = panel;
+  const sessionId = session?.id ?? null;
+  // A canvas belongs to its conversation, so it doesn't stay open beside another one.
+  const [shownFor, setShownFor] = useState(sessionId);
+  if (shownFor !== sessionId) {
+    setShownFor(sessionId);
+    setDocId(null);
+  }
   return (
     <AppFrameDetail open={panel.open && session !== null} onOpenChange={panel.setOpen} title="Conversation panel" id="warpcore.panel" detail={<ConversationPanel />}>
       <section aria-label="Conversation" className="flex h-full min-w-0 flex-1 flex-col bg-surface-slot">
@@ -72,6 +80,7 @@ export function Shell() {
   const [besideOpen, setBesideOpen] = useState(() => readFlag(PANEL_KEY));
   // Not remembered: a sheet covering everything is a poor thing to come back to.
   const [panelSheetOpen, setPanelSheetOpen] = useState(false);
+  const [docId, setDocId] = useState<string | null>(null);
   const viewer = useViewer();
 
   useEffect(() => {
@@ -112,6 +121,9 @@ export function Shell() {
     placement: detailPlacement,
     open: detailPlacement === "beside" ? besideOpen : detailPlacement === "sheet" ? panelSheetOpen : true,
     setOpen: detailPlacement === "beside" ? setBesideOpen : setPanelSheetOpen,
+    docId,
+    setDocId,
+    viewer,
   };
 
   return (

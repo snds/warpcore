@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button, Dialog, DialogAction, DialogActions, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@unicron/ui";
 import type { Session, UpdateSessionRequest } from "@warpcore/contracts";
-import { ApiFailure } from "./api";
+import { api, ApiFailure } from "./api";
 import { UNTITLED } from "./title";
 
 const words = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
@@ -113,13 +113,18 @@ export function ProjectDialog({ session, projects, onClose, onChange }: DialogPr
 
 export function DeleteDialog({ session, onClose, onDelete }: { session: Session; onClose: () => void; onDelete: (id: string) => Promise<void> }) {
   const { problem, busy, attempt } = useAttempt(onClose);
+  const [canvases, setCanvases] = useState(0);
+  useEffect(() => {
+    api.docs(session.id).then((docs) => setCanvases(docs.length), () => {});
+  }, [session.id]);
+  const going = canvases === 0 ? "all its messages" : `all its messages, and ${canvases === 1 ? "its canvas" : `its ${canvases} canvases`},`;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>Delete this conversation?</DialogTitle>
           <DialogDescription>
-            {session.title ?? UNTITLED} and all its messages will be gone for good. To keep it out of the way without losing it, archive it instead.
+            {session.title ?? UNTITLED} and {going} will be gone for good. To keep it out of the way without losing it, archive it instead.
           </DialogDescription>
         </DialogHeader>
         <Problem text={problem} />

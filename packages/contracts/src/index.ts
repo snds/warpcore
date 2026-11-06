@@ -102,6 +102,21 @@ export const searchWords = (text: string): string[] => (text.toLowerCase().match
 /** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by their Ollama route. */
 export const isLocalModel = (model: string) => model.startsWith("ollama");
 
+/** A canvas, without its content, which moves over the sync connection. It always belongs to a conversation. */
+export const Doc = z.object({
+  id: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  title: z.string(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type Doc = z.infer<typeof Doc>;
+
+/** POST /api/sessions/:id/docs */
+export const CreateDocRequest = z.object({ title: storableText(200) });
+/** PATCH /api/docs/:id */
+export const UpdateDocRequest = z.object({ title: storableText(200) }).strict();
+
 export const ToolCall = z.object({
   id: z.string(),
   name: z.string(),
