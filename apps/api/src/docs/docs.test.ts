@@ -143,11 +143,13 @@ function state(...paragraphs: string[]) {
 }
 
 describe("what a document says", () => {
-  it("leaves out comments, which are kept beside the text", () => {
+  it("leaves out comments, which are kept beside the text, and isn't thrown by the mark on commented words", () => {
     const document = new Y.Doc();
     Y.applyUpdate(document, state("Commented words"));
     document.getMap("threads").set("t1", "A private aside");
-    expect(textOfState(Y.encodeStateAsUpdate(document))).not.toContain("A private aside");
+    const text = textOfState(Y.encodeStateAsUpdate(document));
+    expect(text).toContain("Commented words");
+    expect(text).not.toContain("A private aside");
   });
 
   it("is its text, without formatting tags, with a diagram's words and without its settings", () => {

@@ -264,7 +264,7 @@ test("a comment reaches the other device, takes replies, and can be resolved, re
   // On the other device, it's on the text and in the list.
   const dock = two!.getByRole("region", { name: "Comments" });
   await expect(two!.locator(".bn-thread-mark")).toHaveText("Words to discuss");
-  await dock.getByRole("button", { name: "Comments, 1 open" }).click();
+  await dock.getByRole("button", { name: /^Comments\s*1 open$/ }).click();
   await dock.getByRole("button", { name: /Is this right\?/ }).click();
   await expect(dock.locator("blockquote")).toHaveText("Words to discuss");
 
@@ -278,10 +278,14 @@ test("a comment reaches the other device, takes replies, and can be resolved, re
   await expect(oneDock).toContainText("It is");
   await oneDock.getByRole("button", { name: "Resolve" }).click();
   await expect(two!.locator('.bn-thread-mark[data-orphan="false"]')).toHaveCount(0);
-  await expect(dock.getByRole("button", { name: "Comments, 0 open" })).toBeVisible();
+  await expect(dock.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
+
+  // BlockNote lets go of a resolved thread, on both devices. The list has it, with the way back.
+  await expect(oneDock.getByRole("heading", { name: "Resolved" })).toBeVisible();
+  await dock.getByRole("button", { name: /Is this right\?/ }).click();
   await expect(dock.getByRole("textbox", { name: "Reply" })).toHaveCount(0);
   await dock.getByRole("button", { name: "Reopen" }).click();
-  await expect(dock.getByRole("button", { name: "Comments, 1 open" })).toBeVisible();
+  await expect(dock.getByRole("button", { name: /^Comments\s*1 open$/ })).toBeVisible();
 
   // Deleting says what goes, and the last comment takes its thread.
   await dock.getByRole("button", { name: /^Delete comment/ }).first().click();
@@ -291,7 +295,7 @@ test("a comment reaches the other device, takes replies, and can be resolved, re
   await dock.getByRole("button", { name: /^Delete comment/ }).click();
   await expect(two!.getByRole("dialog")).toContainText("the thread goes too");
   await two!.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await expect(one!.getByRole("region", { name: "Comments" }).getByRole("button", { name: "Comments, 0 open" })).toBeVisible();
+  await expect(oneDock.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
   await Promise.all(contexts.map((c) => c.close()));
 });
 
@@ -299,12 +303,16 @@ test("comments stay with the canvas after a reload", async ({ page }) => {
   const fresh = { ...doc, id: "99999999-9999-4999-8999-999999999999", title: "Kept" };
   await openFresh(page, fresh);
   await commentOn(page, "Remember this", "Still here");
-  await page.waitForTimeout(200);
+  // This test's server keeps a document only while someone has it open. The API's own suite covers saving.
+  const keeper = await page.context().newPage();
+  await openFresh(keeper, fresh);
+  await expect(body(keeper)).toContainText("Remember this");
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await canvases(page).getByRole("button", { name: "Kept" }).click();
+  await expect(body(page)).toContainText("Remember this");
   await expect(page.locator(".bn-thread-mark")).toHaveText("Remember this");
-  await page.getByRole("button", { name: "Comments, 1 open" }).click();
+  await page.getByRole("button", { name: /^Comments\s*1 open$/ }).click();
   await expect(page.getByRole("region", { name: "Comments" })).toContainText("Still here");
 });
 

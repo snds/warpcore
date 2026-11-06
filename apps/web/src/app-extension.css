@@ -40,10 +40,11 @@
 .bn-formatting-toolbar > * {
   flex-shrink: 0;
 }
-/* Commented text, in the app's colour rather than BlockNote's fixed yellow. */
+/* Commented text, in the app's colour rather than BlockNote's fixed yellow. The chosen thread's sits inside it, so a second tint would stack and lose contrast. */
 .bn-container .bn-thread-mark:not([data-orphan="true"]) {
   background: color-mix(in oklab, var(--primary) 15%, transparent);
 }
 .bn-container .bn-thread-mark .bn-thread-mark-selected {
-  background: color-mix(in oklab, var(--primary) 30%, transparent);
+  background: transparent;
+  text-decoration: underline;
 }

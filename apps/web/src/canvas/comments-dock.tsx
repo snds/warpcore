@@ -98,9 +98,14 @@ export function CommentsDock({ editor, store, viewer }: { editor: AnyEditor; sto
   return (
     <section aria-label="Comments" className="flex max-h-1/2 shrink-0 flex-col border-t">
       <div className="flex shrink-0 items-center gap-2 p-2">
-        <Button variant="ghost" size="sm" aria-expanded={expanded} aria-label={`Comments, ${open.length} open`} onClick={toggle}>
+        <Button variant="ghost" size="sm" aria-expanded={expanded} onClick={toggle}>
           Comments
-          {open.length > 0 && <Badge variant="secondary">{open.length}</Badge>}
+          {open.length > 0 && (
+            <Badge variant="secondary">
+              {open.length}
+              <span className="sr-only"> open</span>
+            </Badge>
+          )}
         </Button>
       </div>
       {expanded && (
@@ -128,7 +133,11 @@ export function CommentsDock({ editor, store, viewer }: { editor: AnyEditor; sto
               comments={shownComments(selected)}
               resolved={selected.resolved}
               onReply={(text) => void store.addComment({ threadId: selected.id, comment: { body: bodyFromText(text) } })}
-              onResolve={() => void store.resolveThread({ threadId: selected.id })}
+              onResolve={() => {
+                // BlockNote lets go of a resolved thread. The list says where it went, and has the way back.
+                setListing(true);
+                void store.resolveThread({ threadId: selected.id });
+              }}
               onReopen={() => void store.unresolveThread({ threadId: selected.id })}
               onDelete={(comment) => setDeleting({ thread: selected, comment })}
             />
