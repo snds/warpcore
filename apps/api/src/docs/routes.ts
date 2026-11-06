@@ -6,8 +6,8 @@ import type { DocStore } from "./store";
 
 const Id = z.string().uuid();
 
-const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "No such canvas." } }, 404);
-const invalid = (c: Context) => c.json<ApiError>({ error: { code: "invalid_request", message: "A canvas needs a title of up to 200 characters." } }, 400);
+const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "That isn't here any more." } }, 404);
+const invalid = (c: Context) => c.json<ApiError>({ error: { code: "invalid_request", message: "That needs a title of up to 200 characters." } }, 400);
 const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
 
 /** Everything but the content, which moves over the sync connection. */
@@ -26,7 +26,7 @@ export function docRoutes(docs: DocStore, onDeleted: (docId: string) => void = (
     if (!id.success) return notFound(c);
     const body = CreateDocRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c);
-    const doc = await docs.create(c.get("identity").sub, id.data, body.data.title);
+    const doc = await docs.create(c.get("identity").sub, id.data, body.data.title, body.data.kind);
     return doc ? c.json({ doc }, 201) : notFound(c);
   });
 

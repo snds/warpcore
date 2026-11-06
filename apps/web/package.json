@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "a11y": "playwright test"
+    "a11y": "node scripts/a11y.mjs"
   },
   "dependencies": {
     "@blocknote/core": "0.56.0",
@@ -19,6 +19,7 @@
     "@unicron/tokens": "https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz",
     "@unicron/ui": "https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.21.0/unicron-ui-0.21.0.tgz",
     "@warpcore/contracts": "workspace:*",
+    "mermaid": "12.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-markdown": "10.1.0",

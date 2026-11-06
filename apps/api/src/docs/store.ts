@@ -1,11 +1,11 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import type { Doc } from "@warpcore/contracts";
+import type { Doc, DocKind } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { docs, sessions } from "../db/schema";
 
-const COLUMNS = { id: docs.id, sessionId: docs.sessionId, title: docs.title, createdAt: docs.createdAt, updatedAt: docs.updatedAt };
+const COLUMNS = { id: docs.id, sessionId: docs.sessionId, kind: docs.kind, title: docs.title, createdAt: docs.createdAt, updatedAt: docs.updatedAt };
 
-const toDoc = (row: { id: string; sessionId: string; title: string; createdAt: Date; updatedAt: Date }): Doc => ({
+const toDoc = (row: { id: string; sessionId: string; kind: DocKind; title: string; createdAt: Date; updatedAt: Date }): Doc => ({
   ...row,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
@@ -39,10 +39,10 @@ export function createDocStore(db: Db) {
       return rows.map(toDoc);
     },
 
-    async create(ownerSub: string, sessionId: string, title: string): Promise<Doc | null> {
+    async create(ownerSub: string, sessionId: string, title: string, kind: DocKind = "canvas"): Promise<Doc | null> {
       const [session] = await db.select({ id: sessions.id }).from(sessions).where(ownedSession(ownerSub, sessionId));
       if (!session) return null;
-      const [row] = await db.insert(docs).values({ sessionId, title }).returning(COLUMNS);
+      const [row] = await db.insert(docs).values({ sessionId, title, kind }).returning(COLUMNS);
       return toDoc(row!);
     },
 

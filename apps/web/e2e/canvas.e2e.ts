@@ -54,7 +54,8 @@ async function open(page: Page, docs: object[] = [doc]) {
   await page.route(`**/api/sessions/${SESSION}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
   await page.route(`**/api/sessions/${SESSION}/docs`, (r) => {
     if (r.request().method() !== "POST") return r.fulfill({ json: { docs: state.docs } });
-    const created = { ...doc, id: "55555555-5555-4555-8555-555555555555", title: (r.request().postDataJSON() as { title: string }).title };
+    const asked = r.request().postDataJSON() as { title: string; kind: string };
+    const created = { ...doc, id: "55555555-5555-4555-8555-555555555555", title: asked.title, kind: asked.kind };
     state.docs.push(created);
     return r.fulfill({ status: 201, json: { doc: created } });
   });
@@ -139,10 +140,10 @@ test("the slash menu and the formatting toolbar work", async ({ page }) => {
 
 test("starts empty, makes a canvas, and opens it", async ({ page }) => {
   await open(page, []);
-  await expect(canvases(page)).toContainText("Files, artifacts and notes");
+  await expect(canvases(page)).toContainText("Shared work");
   await canvases(page).getByRole("button", { name: "New canvas" }).click();
   await expect(body(page)).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Canvas title" })).toHaveValue("Untitled canvas");
+  await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("Untitled canvas");
   await page.getByRole("button", { name: /^Back/ }).click();
   await expect(canvases(page).getByRole("button", { name: /Untitled canvas/ })).toBeVisible();
 });
@@ -150,7 +151,7 @@ test("starts empty, makes a canvas, and opens it", async ({ page }) => {
 test("renames when you leave the field, and keeps the old name if it's left empty", async ({ page }) => {
   const state = await open(page);
   await openPlan(page);
-  const title = page.getByRole("textbox", { name: "Canvas title" });
+  const title = page.getByRole("textbox", { name: "Title of this canvas" });
   await title.fill("A better plan");
   await title.blur();
   await expect.poll(() => state.renamed).toEqual(["A better plan"]);
@@ -180,6 +181,56 @@ test("closes when the conversation changes, because it belongs to the old one", 
   await page.getByRole("button", { name: "New conversation" }).first().click();
   await expect(body(page)).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
+});
+
+test("draws a diagram from text, says when it can't, and syncs it", async ({ browser }) => {
+  const contexts = [await browser.newContext({ viewport: { width: 1440, height: 900 } }), await browser.newContext({ viewport: { width: 1440, height: 900 } })];
+  const [one, two] = await Promise.all(contexts.map((c) => c.newPage()));
+  const fresh = { ...doc, id: "77777777-7777-4777-8777-777777777777", title: "Diagrams" };
+  await open(one!, [fresh]);
+  await open(two!, [fresh]);
+  for (const page of [one!, two!]) {
+    await canvases(page).getByRole("button", { name: /Diagrams/ }).click();
+    await expect(body(page)).toBeVisible();
+  }
+  await body(one!).click();
+  await one!.keyboard.type("/diagram");
+  await one!.getByText("A flowchart or sequence").click();
+  const block = one!.getByTestId("mermaid-block");
+  await expect(block.locator("svg.flowchart")).toContainText("Start");
+  await expect(two!.getByTestId("mermaid-block").locator("svg.flowchart")).toContainText("Start");
+
+  await block.getByRole("button", { name: "Edit diagram" }).click();
+  const text = block.getByRole("textbox", { name: "Diagram text" });
+  await text.fill("flowchart TD\n  A[Changed here] --> B[End]");
+  await expect(text).toBeFocused();
+  await expect(block.locator("svg.flowchart")).toContainText("Changed here");
+  await expect(two!.getByTestId("mermaid-block").locator("svg.flowchart")).toContainText("Changed here");
+
+  await text.fill("flowchart TD\n  this is -> not valid [[[");
+  await expect(block.getByRole("status")).toContainText("can't be drawn");
+  await expect(block.locator("svg.flowchart")).toContainText("Changed here");
+  await Promise.all(contexts.map((c) => c.close()));
+});
+
+test("a note adds its text to the message box, unsent", async ({ page }) => {
+  await open(page, []);
+  const notes = page.getByRole("region", { name: "Notes" });
+  await expect(notes).toContainText("only if you add it to a message");
+  await notes.getByRole("button", { name: "New note" }).click();
+  await expect(body(page)).toBeVisible();
+  await page.getByRole("button", { name: "Add to message" }).click();
+  await expect(page.getByRole("alert")).toHaveText("This note is empty.");
+
+  await body(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Remember the fold");
+  await page.getByRole("button", { name: "Add to message" }).click();
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(/Remember the fold/);
+  await expect(page.getByText("It isn't sent yet")).toBeVisible();
+  // This page is the newest build, so nothing should offer another. Preload links once made it think otherwise.
+  await expect(page.getByText("A new version")).toHaveCount(0);
 });
 
 test.describe("on a phone", () => {

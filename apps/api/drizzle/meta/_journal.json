@@ -29,6 +29,13 @@
       "when": 1793983210577,
       "tag": "0003_docs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793985095601,
+      "tag": "0004_doc_kind",
+      "breakpoints": true
     }
   ]
 }

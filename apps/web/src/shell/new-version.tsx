@@ -6,11 +6,16 @@ const CHECK_MS = 10 * 60 * 1000;
 const AUTO_KEY = "warpcore.autoUpdate";
 const RELOADED_FOR_KEY = "warpcore.reloadedFor";
 
-const ASSET = /<(?:script|link)\b[^>]*?\b(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g;
+const SCRIPT = /<script\b[^>]*?\bsrc="(\/assets\/[^"]+\.js)"/g;
+const STYLESHEET = /<link\b(?=[^>]*\brel="stylesheet")[^>]*?\bhref="(\/assets\/[^"]+\.css)"/g;
 
-/** The hashed files a page loads, which change exactly when a build does. */
+/**
+ * The hashed files a page loads, which change exactly when a build does. The same two kinds this page
+ * counts below: a build can also list files to preload, which never show as scripts in the running
+ * page, and counting them makes every device think it's out of date, and reload.
+ */
 export function assetsIn(html: string): string {
-  return [...html.matchAll(ASSET)].map((m) => m[1]).sort().join();
+  return [...html.matchAll(SCRIPT), ...html.matchAll(STYLESHEET)].map((m) => m[1]).sort().join();
 }
 
 function assetsOfThisPage(): string {

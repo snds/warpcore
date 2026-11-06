@@ -231,9 +231,13 @@ test("asks before deleting, then it's gone", async ({ page }) => {
 
 test("says when deleting a conversation takes canvases with it", async ({ page }) => {
   const state = await open(page, [make(1, "With a canvas")]);
-  state.canvases = [{ id: id(80), sessionId: id(1), title: "Plan", createdAt: hoursAgo(1), updatedAt: hoursAgo(1) }];
+  state.canvases = [
+    { id: id(80), sessionId: id(1), kind: "canvas", title: "Plan", createdAt: hoursAgo(1), updatedAt: hoursAgo(1) },
+    { id: id(81), sessionId: id(1), kind: "note", title: "One", createdAt: hoursAgo(1), updatedAt: hoursAgo(1) },
+    { id: id(82), sessionId: id(1), kind: "note", title: "Two", createdAt: hoursAgo(1), updatedAt: hoursAgo(1) },
+  ];
   await act(page, "With a canvas", "Delete");
-  await expect(page.getByRole("dialog")).toContainText("and its canvas");
+  await expect(page.getByRole("dialog")).toContainText("and its canvas and its 2 notes");
 });
 
 test("says when a conversation it has open was deleted elsewhere", async ({ page }) => {

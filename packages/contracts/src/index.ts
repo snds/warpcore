@@ -102,10 +102,15 @@ export const searchWords = (text: string): string[] => (text.toLowerCase().match
 /** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by their Ollama route. */
 export const isLocalModel = (model: string) => model.startsWith("ollama");
 
-/** A canvas, without its content, which moves over the sync connection. It always belongs to a conversation. */
+/** A canvas is shared work, which models will read and edit (W3). A note is yours, and a model sees it only if you attach it. */
+export const DocKind = z.enum(["canvas", "note"]);
+export type DocKind = z.infer<typeof DocKind>;
+
+/** A canvas or a note, without its content, which moves over the sync connection. It always belongs to a conversation. */
 export const Doc = z.object({
   id: z.string().uuid(),
   sessionId: z.string().uuid(),
+  kind: DocKind.default("canvas"),
   title: z.string(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -113,7 +118,7 @@ export const Doc = z.object({
 export type Doc = z.infer<typeof Doc>;
 
 /** POST /api/sessions/:id/docs */
-export const CreateDocRequest = z.object({ title: storableText(200) });
+export const CreateDocRequest = z.object({ title: storableText(200), kind: DocKind.default("canvas") });
 /** PATCH /api/docs/:id */
 export const UpdateDocRequest = z.object({ title: storableText(200) }).strict();
 

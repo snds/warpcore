@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BlockNoteSchema, defaultBlockSpecs } from "@blocknote/core";
+import { filterSuggestionItems } from "@blocknote/core/extensions";
 import { withCollaboration } from "@blocknote/core/yjs";
 import { HocuspocusProvider } from "@hocuspocus/provider";
-import { useCreateBlockNote } from "@blocknote/react";
+import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 import {
@@ -21,6 +23,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  Icon,
   Input,
   Label,
   Popover,
@@ -43,6 +46,9 @@ import {
   TooltipTrigger,
 } from "@unicron/ui";
 import * as Y from "yjs";
+import { createMermaidBlock, STARTING_DIAGRAM } from "./mermaid-block";
+
+const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, mermaid: createMermaidBlock() } });
 
 /**
  * BlockNote's menus and toolbars, in Unicron's components. Both are built on Base UI, so most of these
@@ -82,9 +88,13 @@ const cursorColor = () => getComputedStyle(document.documentElement).getProperty
 
 type Connection = { document: Y.Doc; provider: HocuspocusProvider };
 
-function Editor({ connection, viewer, dark }: { connection: Connection; viewer: string; dark: boolean }) {
+/** What the panel can ask of an open document, without knowing about the editor. */
+export type DocHandle = { toMarkdown: () => Promise<string> };
+
+function Editor({ connection, viewer, dark, onHandle }: { connection: Connection; viewer: string; dark: boolean; onHandle?: (handle: DocHandle | null) => void }) {
   const editor = useCreateBlockNote(
     withCollaboration({
+      schema,
       domAttributes: { editor: { "aria-label": "Canvas content" } },
       collaboration: {
         provider: connection.provider as never,
@@ -93,11 +103,35 @@ function Editor({ connection, viewer, dark }: { connection: Connection; viewer: 
       },
     }),
   );
-  return <BlockNoteView editor={editor} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} />;
+  const diagram = useMemo(
+    () => ({
+      title: "Diagram",
+      subtext: "A flowchart or sequence, written as text",
+      group: "Advanced",
+      aliases: ["mermaid", "flowchart", "chart"],
+      icon: <Icon name="account_tree" />,
+      onItemClick: () => {
+        const at = editor.getTextCursorPosition().block;
+        editor.insertBlocks([{ type: "mermaid", props: { source: STARTING_DIAGRAM } }], at, "after");
+      },
+    }),
+    [editor],
+  );
+
+  useEffect(() => {
+    onHandle?.({ toMarkdown: () => Promise.resolve(editor.blocksToMarkdownLossy(editor.document)) });
+    return () => onHandle?.(null);
+  }, [editor, onHandle]);
+
+  return (
+    <BlockNoteView editor={editor} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false}>
+      <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)} />
+    </BlockNoteView>
+  );
 }
 
 /** One canvas, live. Loaded only when one opens, because the editor is by far the app's largest part. */
-export default function CanvasEditor({ docId, viewer, dark }: { docId: string; viewer: string; dark: boolean }) {
+export default function CanvasEditor({ docId, viewer, dark, onHandle }: { docId: string; viewer: string; dark: boolean; onHandle?: (handle: DocHandle | null) => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [state, setState] = useState<"connecting" | "live" | "away" | "refused">("connecting");
 
@@ -125,7 +159,7 @@ export default function CanvasEditor({ docId, viewer, dark }: { docId: string; v
     };
   }, [docId]);
 
-  if (state === "refused") return <p className="p-3 text-sm text-destructive">This canvas isn't here any more.</p>;
+  if (state === "refused") return <p className="p-3 text-sm text-destructive">This isn't here any more.</p>;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -135,7 +169,7 @@ export default function CanvasEditor({ docId, viewer, dark }: { docId: string; v
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto py-2">
-        {connection && state !== "connecting" ? <Editor key={docId} connection={connection} viewer={viewer} dark={dark} /> : <p className="p-3 text-sm text-muted-foreground">Opening.</p>}
+        {connection && state !== "connecting" ? <Editor key={docId} connection={connection} viewer={viewer} dark={dark} onHandle={onHandle} /> : <p className="p-3 text-sm text-muted-foreground">Opening.</p>}
       </div>
     </div>
   );

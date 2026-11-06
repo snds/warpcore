@@ -64,6 +64,15 @@ describe("a canvas's details", () => {
     expect(list.docs.map((d) => d.title)).toEqual(["First", "Second"]);
   });
 
+  it("makes a note when asked, and a canvas otherwise, and refuses anything else", async () => {
+    const { session } = await newDoc();
+    const made = await call(ALICE, `/sessions/${session.id}/docs`, { body: { title: "Reminder", kind: "note" } });
+    expect(((await made.json()) as { doc: Doc }).doc.kind).toBe("note");
+    const list = (await docs.list(ALICE, session.id))!;
+    expect(list.map((d) => d.kind)).toEqual(["canvas", "note"]);
+    expect((await call(ALICE, `/sessions/${session.id}/docs`, { body: { title: "x", kind: "poster" } })).status).toBe(400);
+  });
+
   it("never sends a canvas's content with its details", async () => {
     const { session, doc } = await newDoc();
     await docs.saveState(doc.id, new Uint8Array([1, 2, 3]));

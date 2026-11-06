@@ -34,6 +34,8 @@ export const sessions = pgTable(
   (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc())],
 );
 
+export const docKind = pgEnum("doc_kind", ["canvas", "note"]);
+
 const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 
 /** A canvas. The conversation is required: nothing here exists without one (D7). */
@@ -44,6 +46,7 @@ export const docs = pgTable(
     sessionId: uuid("session_id")
       .notNull()
       .references(() => sessions.id, { onDelete: "cascade" }),
+    kind: docKind("kind").notNull().default("canvas"),
     title: text("title").notNull(),
     /** The Yjs document, all of it. Null until someone's written something. */
     state: bytes("state"),

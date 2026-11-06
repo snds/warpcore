@@ -113,11 +113,12 @@ export function ProjectDialog({ session, projects, onClose, onChange }: DialogPr
 
 export function DeleteDialog({ session, onClose, onDelete }: { session: Session; onClose: () => void; onDelete: (id: string) => Promise<void> }) {
   const { problem, busy, attempt } = useAttempt(onClose);
-  const [canvases, setCanvases] = useState(0);
+  const [made, setMade] = useState({ canvases: 0, notes: 0 });
   useEffect(() => {
-    api.docs(session.id).then((docs) => setCanvases(docs.length), () => {});
+    api.docs(session.id).then((docs) => setMade({ canvases: docs.filter((d) => d.kind === "canvas").length, notes: docs.filter((d) => d.kind === "note").length }), () => {});
   }, [session.id]);
-  const going = canvases === 0 ? "all its messages" : `all its messages, and ${canvases === 1 ? "its canvas" : `its ${canvases} canvases`},`;
+  const things = [made.canvases === 1 ? "its canvas" : made.canvases > 1 && `its ${made.canvases} canvases`, made.notes === 1 ? "its note" : made.notes > 1 && `its ${made.notes} notes`].filter(Boolean);
+  const going = things.length ? `all its messages, and ${things.join(" and ")},` : "all its messages";
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent showCloseButton={false}>

@@ -1,4 +1,4 @@
-import { AliasesResponse, Doc, Message, ProvidersResponse, Reply, SearchResult, Session, Spend, type AliasInfo, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
+import { AliasesResponse, Doc, Message, ProvidersResponse, Reply, SearchResult, Session, Spend, type AliasInfo, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
 import { z } from "zod";
 
 export class ApiFailure extends Error {
@@ -72,7 +72,7 @@ export const api = {
   connectProvider: (id: string, apiKey: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, { apiKey }, "PUT").then((r) => r.providers),
   removeProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, undefined, "DELETE").then((r) => r.providers),
   docs: (sessionId: string) => request(z.object({ docs: z.array(Doc) }), `/sessions/${sessionId}/docs`).then((r) => r.docs),
-  createDoc: (sessionId: string, title: string) => request(z.object({ doc: Doc }), `/sessions/${sessionId}/docs`, { title }).then((r) => r.doc),
+  createDoc: (sessionId: string, title: string, kind: DocKind) => request(z.object({ doc: Doc }), `/sessions/${sessionId}/docs`, { title, kind }).then((r) => r.doc),
   renameDoc: (id: string, title: string) => request(z.object({ doc: Doc }), `/docs/${id}`, { title }, "PATCH").then((r) => r.doc),
   deleteDoc: (id: string) => request(z.undefined(), `/docs/${id}`, undefined, "DELETE"),
   eventsUrl: (reply: Reply) => `/api/sessions/${reply.sessionId}/replies/${reply.id}/events`,
