@@ -233,6 +233,93 @@ test("a note adds its text to the message box, unsent", async ({ page }) => {
   await expect(page.getByText("A new version")).toHaveCount(0);
 });
 
+/** Types some words into an empty canvas, selects them and writes a comment on them. */
+async function commentOn(page: Page, words: string, comment: string) {
+  await body(page).click();
+  await page.keyboard.type(words);
+  await page.keyboard.press("Shift+Home");
+  await page.locator(".bn-formatting-toolbar").getByRole("button", { name: "Add comment" }).click();
+  const box = page.getByRole("textbox", { name: "Write a comment" });
+  await expect(box).toBeFocused();
+  await box.fill(comment);
+  await page.getByRole("region", { name: "Comments" }).getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(box).toHaveCount(0);
+}
+
+const openFresh = async (page: Page, fresh: { id: string; title: string }) => {
+  await open(page, [fresh]);
+  await canvases(page).getByRole("button", { name: fresh.title }).click();
+  await expect(body(page)).toBeVisible();
+};
+
+test("a comment reaches the other device, takes replies, and can be resolved, reopened and deleted", async ({ browser }) => {
+  const contexts = [await browser.newContext({ viewport: { width: 1440, height: 900 } }), await browser.newContext({ viewport: { width: 1440, height: 900 } })];
+  const [one, two] = await Promise.all(contexts.map((c) => c.newPage()));
+  const fresh = { ...doc, id: "88888888-8888-4888-8888-888888888888", title: "Commented" };
+  await openFresh(one!, fresh);
+  await openFresh(two!, fresh);
+  await commentOn(one!, "Words to discuss", "Is this right?");
+  await expect(one!.locator(".bn-thread-mark")).toHaveText("Words to discuss");
+
+  // On the other device, it's on the text and in the list.
+  const dock = two!.getByRole("region", { name: "Comments" });
+  await expect(two!.locator(".bn-thread-mark")).toHaveText("Words to discuss");
+  await dock.getByRole("button", { name: "Comments, 1 open" }).click();
+  await dock.getByRole("button", { name: /Is this right\?/ }).click();
+  await expect(dock.locator("blockquote")).toHaveText("Words to discuss");
+
+  await dock.getByRole("textbox", { name: "Reply" }).fill("It is");
+  await dock.getByRole("button", { name: "Reply" }).click();
+  await expect(dock).toContainText("It is");
+
+  // Tapping the commented text brings up its thread, with the reply in it.
+  const oneDock = one!.getByRole("region", { name: "Comments" });
+  await one!.locator(".bn-thread-mark").click();
+  await expect(oneDock).toContainText("It is");
+  await oneDock.getByRole("button", { name: "Resolve" }).click();
+  await expect(two!.locator('.bn-thread-mark[data-orphan="false"]')).toHaveCount(0);
+  await expect(dock.getByRole("button", { name: "Comments, 0 open" })).toBeVisible();
+  await expect(dock.getByRole("textbox", { name: "Reply" })).toHaveCount(0);
+  await dock.getByRole("button", { name: "Reopen" }).click();
+  await expect(dock.getByRole("button", { name: "Comments, 1 open" })).toBeVisible();
+
+  // Deleting says what goes, and the last comment takes its thread.
+  await dock.getByRole("button", { name: /^Delete comment/ }).first().click();
+  await two!.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(dock).not.toContainText("Is this right?");
+  await expect(dock).toContainText("It is");
+  await dock.getByRole("button", { name: /^Delete comment/ }).click();
+  await expect(two!.getByRole("dialog")).toContainText("the thread goes too");
+  await two!.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(one!.getByRole("region", { name: "Comments" }).getByRole("button", { name: "Comments, 0 open" })).toBeVisible();
+  await Promise.all(contexts.map((c) => c.close()));
+});
+
+test("comments stay with the canvas after a reload", async ({ page }) => {
+  const fresh = { ...doc, id: "99999999-9999-4999-8999-999999999999", title: "Kept" };
+  await openFresh(page, fresh);
+  await commentOn(page, "Remember this", "Still here");
+  await page.waitForTimeout(200);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await canvases(page).getByRole("button", { name: "Kept" }).click();
+  await expect(page.locator(".bn-thread-mark")).toHaveText("Remember this");
+  await page.getByRole("button", { name: "Comments, 1 open" }).click();
+  await expect(page.getByRole("region", { name: "Comments" })).toContainText("Still here");
+});
+
+test("a note has no comments", async ({ page }) => {
+  await open(page, []);
+  await page.getByRole("region", { name: "Notes" }).getByRole("button", { name: "New note" }).click();
+  await expect(body(page)).toBeVisible();
+  await body(page).click();
+  await page.keyboard.type("Just for me");
+  await page.keyboard.press("Shift+Home");
+  await expect(page.locator(".bn-formatting-toolbar")).toBeVisible();
+  await expect(page.locator(".bn-formatting-toolbar").getByRole("button", { name: "Add comment" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Comments" })).toHaveCount(0);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -254,13 +341,34 @@ test.describe("on a phone", () => {
     await expect(type).toBeVisible();
     expect((await type.boundingBox())!.width).toBeGreaterThan(60);
   });
+
+  test("comments fit under the canvas", async ({ page }) => {
+    const fresh = { ...doc, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", title: "On a phone" };
+    await open(page, [fresh]);
+    await page.getByRole("button", { name: "Show conversation panel" }).click();
+    await canvases(page).getByRole("button", { name: fresh.title }).click();
+    await expect(body(page)).toBeVisible();
+    await commentOn(page, "Small screen words", "Fits here");
+    await page.locator(".bn-thread-mark").click();
+    const dock = page.getByRole("region", { name: "Comments" });
+    await expect(dock.getByRole("textbox", { name: "Reply" })).toBeVisible();
+    const box = (await dock.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    expect(box.height).toBeLessThanOrEqual(844 / 2 + 1);
+    await page.screenshot({ path: "test-results/shots/comments-phone.png" });
+  });
 });
 
 for (const theme of ["light", "dark"] as const) {
   test(`axe finds nothing serious in a canvas, ${theme}`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
-    await open(page);
-    await openPlan(page);
+    const fresh = { ...doc, id: theme === "light" ? "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" : "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Checked" };
+    await openFresh(page, fresh);
+    await commentOn(page, "Commented words", "A comment to check");
+    await page.locator(".bn-thread-mark").click();
+    await expect(page.getByRole("region", { name: "Comments" }).getByRole("textbox", { name: "Reply" })).toBeVisible();
+    await page.screenshot({ path: `test-results/shots/comments-${theme}.png` });
     await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));

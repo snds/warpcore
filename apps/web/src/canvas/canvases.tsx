@@ -94,7 +94,7 @@ function OpenCanvas({ doc, onBack, onRenamed, onDeleted }: { doc: Doc; onBack: (
         </p>
       )}
       <Suspense fallback={<p className="p-3 text-sm text-muted-foreground">Opening.</p>}>
-        <CanvasEditor key={doc.id} docId={doc.id} viewer={viewer ?? "You"} dark={isDark()} onHandle={setHandle} />
+        <CanvasEditor key={doc.id} docId={doc.id} viewer={viewer ?? "You"} dark={isDark()} comments={doc.kind === "canvas"} onHandle={setHandle} />
       </Suspense>
       {asking && (
         <Dialog open onOpenChange={(open) => !open && setAsking(false)}>

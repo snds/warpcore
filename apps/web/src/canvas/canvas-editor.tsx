@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { BlockNoteSchema, defaultBlockSpecs } from "@blocknote/core";
 import { filterSuggestionItems } from "@blocknote/core/extensions";
-import { withCollaboration } from "@blocknote/core/yjs";
+import { CommentsExtension, DefaultThreadStoreAuth } from "@blocknote/core/comments";
+import { withCollaboration, YjsThreadStore } from "@blocknote/core/yjs";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
@@ -46,6 +47,7 @@ import {
   TooltipTrigger,
 } from "@unicron/ui";
 import * as Y from "yjs";
+import { CommentsDock } from "./comments-dock";
 import { createMermaidBlock, STARTING_DIAGRAM } from "./mermaid-block";
 
 const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, mermaid: createMermaidBlock() } });
@@ -91,10 +93,16 @@ type Connection = { document: Y.Doc; provider: HocuspocusProvider };
 /** What the panel can ask of an open document, without knowing about the editor. */
 export type DocHandle = { toMarkdown: () => Promise<string> };
 
-function Editor({ connection, viewer, dark, onHandle }: { connection: Connection; viewer: string; dark: boolean; onHandle?: (handle: DocHandle | null) => void }) {
+/** Comment authors are stored by name, as there's nobody to look up. */
+const resolveUsers = (ids: string[]) => Promise.resolve(ids.map((id) => ({ id, username: id, avatarUrl: "" })));
+
+function Editor({ connection, viewer, dark, comments, onHandle }: { connection: Connection; viewer: string; dark: boolean; comments: boolean; onHandle?: (handle: DocHandle | null) => void }) {
+  // Threads live in the document, so they sync, save and go with it. A note has nobody else to comment.
+  const threadStore = useMemo(() => (comments ? new YjsThreadStore(viewer, connection.document.getMap("threads"), new DefaultThreadStoreAuth(viewer, "editor")) : null), [comments, connection.document, viewer]);
   const editor = useCreateBlockNote(
     withCollaboration({
       schema,
+      extensions: threadStore ? [CommentsExtension({ threadStore, resolveUsers })] : [],
       domAttributes: { editor: { "aria-label": "Canvas content" } },
       collaboration: {
         provider: connection.provider as never,
@@ -124,14 +132,19 @@ function Editor({ connection, viewer, dark, onHandle }: { connection: Connection
   }, [editor, onHandle]);
 
   return (
-    <BlockNoteView editor={editor} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false}>
-      <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)} />
-    </BlockNoteView>
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto py-2">
+        <BlockNoteView editor={editor} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} comments={false}>
+          <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)} />
+        </BlockNoteView>
+      </div>
+      {threadStore && <CommentsDock editor={editor as never} store={threadStore} viewer={viewer} />}
+    </>
   );
 }
 
 /** One canvas, live. Loaded only when one opens, because the editor is by far the app's largest part. */
-export default function CanvasEditor({ docId, viewer, dark, onHandle }: { docId: string; viewer: string; dark: boolean; onHandle?: (handle: DocHandle | null) => void }) {
+export default function CanvasEditor({ docId, viewer, dark, comments, onHandle }: { docId: string; viewer: string; dark: boolean; comments: boolean; onHandle?: (handle: DocHandle | null) => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [state, setState] = useState<"connecting" | "live" | "away" | "refused">("connecting");
 
@@ -168,9 +181,7 @@ export default function CanvasEditor({ docId, viewer, dark, onHandle }: { docId:
           Reconnecting. Keep this open, and your edits will sync when it's back.
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto py-2">
-        {connection && state !== "connecting" ? <Editor key={docId} connection={connection} viewer={viewer} dark={dark} onHandle={onHandle} /> : <p className="p-3 text-sm text-muted-foreground">Opening.</p>}
-      </div>
+      {connection && state !== "connecting" ? <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} onHandle={onHandle} /> : <p className="p-3 text-sm text-muted-foreground">Opening.</p>}
     </div>
   );
 }
