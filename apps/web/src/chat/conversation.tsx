@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import {
   Button,
   Empty,
@@ -6,6 +6,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  FoldPanes,
   Icon,
   Select,
   SelectContent,
@@ -25,16 +26,19 @@ const UNTITLED = "Untitled conversation";
 
 function Notice({ icon, title, description, children }: { icon: ComponentProps<typeof Icon>["name"]; title: string; description: string; children?: ReactNode }) {
   return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Icon name={icon} />
-        </EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
-      </EmptyHeader>
-      {children}
-    </Empty>
+    // Scrolls by itself on a short screen, rather than pushing the bars around it off the page.
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Icon name={icon} />
+          </EmptyMedia>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{description}</EmptyDescription>
+        </EmptyHeader>
+        {children}
+      </Empty>
+    </div>
   );
 }
 
@@ -63,7 +67,7 @@ function ConversationHeader() {
   // Base UI shows the value itself in the closed trigger unless it has the labels.
   const items = sessions.map((s) => ({ value: s.id, label: s.title ?? UNTITLED }));
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+    <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 short:py-1 frame-minimal:hidden">
       <div className="min-w-0 flex-1 *:w-full">
         <Select items={items} value={session?.id ?? null} onValueChange={(id: unknown) => typeof id === "string" && void open(id)}>
           <SelectTrigger aria-label="Conversation" size="sm">
@@ -104,19 +108,41 @@ function LiveMessage({ live }: { live: LiveReply }) {
   );
 }
 
+/**
+ * Where the reader was. Rotating or unfolding can rebuild the slots around the list, which shouldn't
+ * throw them back to the newest message.
+ */
+const reading = { session: undefined as string | undefined, top: 0, pinned: true };
+
 function MessageList() {
   const { messages, live, notice, canRetry, retry, session } = useConversation();
   const list = useRef<HTMLDivElement>(null);
+  const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
-  const pinned = useRef(true);
+  const pinned = useRef(reading.session === session?.id ? reading.pinned : true);
 
   useLayoutEffect(() => {
+    if (!pinned.current && list.current) list.current.scrollTop = reading.top;
+    // Only on arriving: from then on the reader's own scrolling decides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useLayoutEffect(() => {
+    if (shownSession.current !== session?.id) pinned.current = true;
+    shownSession.current = session?.id;
     if (pinned.current && list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [messages, live, notice]);
+  }, [messages, live, notice, session?.id]);
 
-  useLayoutEffect(() => {
-    pinned.current = true;
-  }, [session?.id]);
+  // A keyboard or a rotation changes the list's size, and the newest text should stay in view.
+  const hasList = messages.length > 0 || Boolean(live || notice);
+  useEffect(() => {
+    if (!hasList || !list.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (pinned.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+    });
+    observer.observe(list.current);
+    return () => observer.disconnect();
+  }, [hasList]);
 
   if (messages.length === 0 && !live && !notice) {
     return <Notice icon="forum" title="Start a conversation" description="Choose an alias below and send a message. It runs on your own models first." />;
@@ -133,6 +159,7 @@ function MessageList() {
       onScroll={(e) => {
         const el = e.currentTarget;
         pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+        Object.assign(reading, { session: session?.id, top: el.scrollTop, pinned: pinned.current });
       }}
     >
       {messages.map((message) => (
@@ -171,14 +198,14 @@ function Composer() {
 
   return (
     <form
-      className="flex shrink-0 flex-col gap-2 border-t p-3"
+      className="flex shrink-0 flex-col gap-2 border-t p-3 short:flex-row short:items-end short:p-2 frame-minimal:flex-row frame-minimal:items-end frame-minimal:p-2"
       onSubmit={(e) => {
         e.preventDefault();
         void send();
       }}
     >
       {/* The box grows with its text. A long draft scrolls here rather than pushing the messages away. */}
-      <div className="max-h-[var(--c-composer-max-height)] overflow-y-auto p-0.5">
+      <div className="max-h-[var(--c-composer-max-height)] min-w-0 flex-1 overflow-y-auto p-0.5 short:max-h-[var(--c-composer-max-height-short)] frame-minimal:max-h-[var(--c-composer-max-height-short)]">
         <Textarea
           aria-label="Message"
           placeholder="Message"
@@ -188,7 +215,7 @@ function Composer() {
           onKeyDown={onKeyDown}
         />
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-2">
         <AliasPicker aliases={aliases} value={alias} onChange={setAlias} />
         {live ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void stop()}>
@@ -238,9 +265,14 @@ export function Conversation() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ConversationHeader />
-      <MessageList />
-      {aliases.length === 0 && <p className="px-3 text-xs text-muted-foreground">No models are connected yet.</p>}
-      <Composer />
+      {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
+      <FoldPanes split="rows" className="flex-col">
+        <MessageList />
+        <div className="flex flex-col">
+          {aliases.length === 0 && <p className="px-3 text-xs text-muted-foreground">No models are connected yet.</p>}
+          <Composer />
+        </div>
+      </FoldPanes>
       <p className="sr-only" aria-live="polite">
         {announcement.current}
       </p>

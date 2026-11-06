@@ -1,9 +1,25 @@
 import { useEffect, useState } from "react";
-import { Button, Icon, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
+import {
+  AppFrame,
+  AppFrameHeader,
+  AppFrameMain,
+  AppFrameNav,
+  AppFrameNavEnd,
+  AppFrameNavItem,
+  Button,
+  FoldPanes,
+  Icon,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  ToggleGroup,
+  ToggleGroupItem,
+  useViewport,
+  type IconName,
+} from "@unicron/ui";
 import { MeResponse } from "@warpcore/contracts";
 import { ConversationProvider } from "../chat/conversation-state";
-import { SLOTS, SLOT_LABEL, navigationFor, visibleSlots, type Slot } from "../layout/layout";
-import { useViewport } from "../layout/use-viewport";
+import { SLOTS, SLOT_LABEL, navigationFor, splitsOnFold, visibleSlots, type Slot } from "../layout/layout";
 import { useTheme, type Theme } from "../theme";
 import { SlotPanel } from "./slot-panel";
 import { SlotPanes } from "./slot-panes";
@@ -11,6 +27,8 @@ import { SlotPanes } from "./slot-panes";
 const NEXT_THEME: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
 const THEME_ICON = { system: "contrast", light: "light_mode", dark: "dark_mode" } as const;
 const THEME_LABEL: Record<Theme, string> = { system: "Theme: system", light: "Theme: light", dark: "Theme: dark" };
+
+const SLOT_ICON: Record<Slot, IconName> = { conversation: "forum", canvas: "article", tasks: "task_alt" };
 
 type Companion = Exclude<Slot, "conversation">;
 
@@ -26,18 +44,20 @@ function useViewer() {
 }
 
 export function Shell() {
-  const { breakpoint, landscape } = useViewport();
+  const { widthClass, landscape, short, fold } = useViewport();
   const [focus, setFocus] = useState<Slot>("conversation");
   const [companion, setCompanion] = useState<Companion>("canvas");
   const [theme, setTheme] = useTheme();
   const viewer = useViewer();
 
-  const nav = navigationFor(breakpoint, landscape);
-  const slots = visibleSlots({ breakpoint, landscape, focus, companion });
+  const space = { widthClass, landscape, short, fold };
+  const nav = navigationFor(space);
+  const slots = visibleSlots({ ...space, focus, companion });
+  const nextTheme = () => setTheme(NEXT_THEME[theme]);
 
   return (
-    <div className="flex h-full flex-col bg-surface-canvas text-foreground" data-breakpoint={breakpoint}>
-      <header className="flex h-[var(--c-shell-bar-height)] shrink-0 items-center gap-3 border-b bg-surface-chrome px-4">
+    <AppFrame data-width={widthClass}>
+      <AppFrameHeader>
         <span className="font-semibold tracking-tight">Warpcore</span>
 
         {nav === "companion-toggle" && (
@@ -72,38 +92,43 @@ export function Shell() {
         <span className="ml-auto truncate text-sm text-muted-foreground" aria-live="polite">
           {viewer === undefined ? "" : viewer ?? "Not signed in"}
         </span>
-        <Button variant="ghost" size="icon" aria-label={THEME_LABEL[theme]} onClick={() => setTheme(NEXT_THEME[theme])}>
+        <Button variant="ghost" size="icon" aria-label={THEME_LABEL[theme]} onClick={nextTheme}>
           <Icon name={THEME_ICON[theme]} />
         </Button>
-      </header>
+      </AppFrameHeader>
 
-      <main className="flex min-h-0 flex-1">
+      <AppFrameMain>
         {/* Above the slots, so changing layout never interrupts a reply. */}
         <ConversationProvider>
-          {slots.length > 1 ? (
-            // Nothing hovers on touch, so a tablet draws a grip to show the line moves.
-            <SlotPanes slots={slots} withGrip={breakpoint === "tablet"} />
+          {slots.length > 1 && splitsOnFold(space) ? (
+            // The fold is the line between them, so there's nothing to drag.
+            <FoldPanes split="columns">
+              {slots.map((slot) => (
+                <SlotPanel key={slot} slot={slot} />
+              ))}
+            </FoldPanes>
+          ) : slots.length > 1 ? (
+            // Nothing hovers on touch, so anything short of a laptop draws a grip to show the line moves.
+            <SlotPanes slots={slots} withGrip={widthClass === "expanded"} />
           ) : (
             <SlotPanel slot={slots[0]!} />
           )}
         </ConversationProvider>
-      </main>
+      </AppFrameMain>
 
-      {nav === "bottom-tabs" && (
-        <nav aria-label="Slots" className="flex h-[var(--c-phone-tabbar-height)] shrink-0 border-t bg-surface-chrome">
+      {nav === "app-nav" && (
+        <AppFrameNav aria-label="Slots">
           {SLOTS.map((s) => (
-            <Button
-              key={s}
-              variant="ghost"
-              className="h-full flex-1 rounded-none"
-              aria-current={focus === s ? "page" : undefined}
-              onClick={() => setFocus(s)}
-            >
-              {SLOT_LABEL[s]}
-            </Button>
+            <AppFrameNavItem key={s} icon={SLOT_ICON[s]} label={SLOT_LABEL[s]} current={focus === s} onClick={() => setFocus(s)} />
           ))}
-        </nav>
+          {/* The header is gone when this is a rail, and the theme has to live somewhere. */}
+          <AppFrameNavEnd>
+            <Button variant="ghost" size="icon" aria-label={THEME_LABEL[theme]} onClick={nextTheme}>
+              <Icon name={THEME_ICON[theme]} />
+            </Button>
+          </AppFrameNavEnd>
+        </AppFrameNav>
       )}
-    </div>
+    </AppFrame>
   );
 }

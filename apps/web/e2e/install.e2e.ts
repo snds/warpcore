@@ -43,7 +43,7 @@ test("the status bar follows the app's theme, not just the system's", async ({ p
   await page.addInitScript(() => localStorage.setItem("warpcore.theme", "dark"));
   await page.goto("/");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  const dark = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--surface-chrome").trim());
+  const dark = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c-app-frame-edge").trim());
   expect(dark).not.toBe("");
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).toHaveAttribute("content", dark);
 

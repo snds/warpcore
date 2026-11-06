@@ -21,15 +21,17 @@ export function SlotPanel({ slot }: { slot: Slot }) {
       {slot === "conversation" ? (
         <Conversation />
       ) : (
-        <Empty className="flex-1">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Icon name={ICON[slot]} />
-            </EmptyMedia>
-            <EmptyTitle>{SLOT_LABEL[slot]}</EmptyTitle>
-            <EmptyDescription>{ARRIVES[slot]}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <Empty className="flex-1">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Icon name={ICON[slot]} />
+              </EmptyMedia>
+              <EmptyTitle>{SLOT_LABEL[slot]}</EmptyTitle>
+              <EmptyDescription>{ARRIVES[slot]}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </div>
       )}
     </section>
   );

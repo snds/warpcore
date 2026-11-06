@@ -62,20 +62,26 @@ test.describe("laptop", () => {
 test.describe("tablet in landscape, touch", () => {
   test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
 
-  test("a finger beside the line still grabs it", async ({ page, context }) => {
-    await open(page);
-    const handle = page.getByRole("separator", { name: "Resize Conversation and Canvas" });
-    await expect(handle).toBeVisible();
-    const { x, y } = await lineX(handle);
-    const start = x + 12; // Inside the 32px touch target; outside the 12px mouse one.
+  // Both sides: each pane has something that scrolls under the finger, and that mustn't take the drag.
+  for (const [side, offset] of [["right", 12], ["left", -12]] as const) {
+    test(`a finger just ${side} of the line still grabs it`, async ({ page, context }) => {
+      await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
+      await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions: [] } }));
+      await open(page);
+      const handle = page.getByRole("separator", { name: "Resize Conversation and Canvas" });
+      await expect(handle).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+      const { x, y } = await lineX(handle);
+      const start = x + offset; // Inside the 32px touch target; outside the 12px mouse one.
 
-    const cdp = await context.newCDPSession(page);
-    const touch = (type: string, atX?: number) =>
-      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: atX === undefined ? [] : [{ x: atX, y }] } as never);
-    await touch("touchStart", start);
-    for (const step of [40, 80, 120]) await touch("touchMove", start + step);
-    await touch("touchEnd");
+      const cdp = await context.newCDPSession(page);
+      const touch = (type: string, atX?: number) =>
+        cdp.send("Input.dispatchTouchEvent", { type, touchPoints: atX === undefined ? [] : [{ x: atX, y }] } as never);
+      await touch("touchStart", start);
+      for (const step of [40, 80, 120]) await touch("touchMove", start + step);
+      await touch("touchEnd");
 
-    await expect.poll(async () => (await lineX(handle)).x).toBeGreaterThan(x + 80);
-  });
+      await expect.poll(async () => (await lineX(handle)).x).toBeGreaterThan(x + 80);
+    });
+  }
 });

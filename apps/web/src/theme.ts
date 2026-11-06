@@ -18,7 +18,7 @@ function stored(): Theme {
  * index.html follow the system's theme, which the app's toggle can overrule.
  */
 function matchBrowserChrome() {
-  const color = getComputedStyle(document.documentElement).getPropertyValue("--surface-chrome").trim();
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--c-app-frame-edge").trim();
   if (!color) return;
   for (const tag of document.querySelectorAll('meta[name="theme-color"]')) tag.setAttribute("content", color);
 }
