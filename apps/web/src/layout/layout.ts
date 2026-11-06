@@ -19,13 +19,14 @@ export type LayoutState = {
 };
 
 /**
- * `pivot` is a column of unrelated places on the left. `header` is a bar along the top, where a column
- * would take too much width, or push things off a fold. There's only one place until Library (W2) and
- * Tasks (W4) arrive, so nothing floats over the content on a phone until then.
+ * How the person moves between unrelated places at this size. `pivot` is a column on the left.
+ * `app-nav` is Unicron's AppFrameNav: a capsule along the bottom, or a pill down the side of a short
+ * screen. `toggle` sits in the header of a book-pose fold, where a column would push things across it.
  */
-export function navigationFor(s: Pick<LayoutState, "widthClass" | "short" | "detailPlacement">): "pivot" | "header" {
-  if (s.short || s.detailPlacement === "fold") return "header";
-  return s.widthClass === "compact" ? "header" : "pivot";
+export function navigationFor(s: Pick<LayoutState, "widthClass" | "short" | "detailPlacement">): "pivot" | "toggle" | "app-nav" {
+  if (s.short) return "app-nav";
+  if (s.detailPlacement === "fold") return "toggle";
+  return s.widthClass === "compact" ? "app-nav" : "pivot";
 }
 
 /** Whether the conversation list can hold a place beside the content, or belongs in a sheet. */

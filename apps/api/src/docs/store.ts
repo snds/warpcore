@@ -1,7 +1,11 @@
-import { and, asc, eq, sql } from "drizzle-orm";
-import type { Doc, DocKind } from "@warpcore/contracts";
+import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { searchWords, type Doc, type DocKind, type LibraryItem } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { docs, sessions } from "../db/schema";
+import { docs, searchVector, sessions } from "../db/schema";
+import { snippetFor } from "../sessions/store";
+import { textOfState } from "./text";
+
+export const LIBRARY_PAGE = 100;
 
 const COLUMNS = { id: docs.id, sessionId: docs.sessionId, kind: docs.kind, title: docs.title, createdAt: docs.createdAt, updatedAt: docs.updatedAt };
 
@@ -58,6 +62,49 @@ export function createDocStore(db: Db) {
       return rows.length > 0;
     },
 
+    /** Across every conversation, newest first. A search matches a title or what's written, every word of it. */
+    async library(ownerSub: string, opts: { q?: string; kind?: DocKind } = {}): Promise<LibraryItem[]> {
+      const words = opts.q === undefined ? [] : searchWords(opts.q);
+      // Only punctuation was typed. That's a search for nothing, not a list of everything.
+      if (opts.q !== undefined && words.length === 0) return [];
+      // Only letters and numbers get this far. Every word matches as a prefix, for someone still typing.
+      const query = sql`to_tsquery('simple', ${words.map((w) => `'${w}':*`).join(" & ")})`;
+      const rows = await db
+        .select({ ...COLUMNS, sessionTitle: sessions.title, text: docs.text })
+        .from(docs)
+        .innerJoin(sessions, eq(sessions.id, docs.sessionId))
+        .where(
+          and(
+            eq(sessions.ownerSub, ownerSub),
+            opts.kind ? eq(docs.kind, opts.kind) : undefined,
+            words.length ? or(sql`${searchVector(docs.title)} @@ ${query}`, sql`${searchVector(docs.text)} @@ ${query}`) : undefined,
+          ),
+        )
+        .orderBy(desc(docs.updatedAt), desc(docs.id))
+        .limit(LIBRARY_PAGE);
+      return rows.map(({ text, sessionTitle, ...row }) => {
+        const lower = text?.toLowerCase() ?? "";
+        const matched = text && words.some((w) => lower.includes(w));
+        return { ...toDoc(row), sessionTitle, snippet: matched ? snippetFor(text, words) : null };
+      });
+    },
+
+    /** Docs saved before their text was kept. Once this has run, every save keeps it current. */
+    async backfillText(): Promise<number> {
+      const rows = await db.select({ id: docs.id, state: docs.state }).from(docs).where(and(isNotNull(docs.state), isNull(docs.text)));
+      let filled = 0;
+      for (const row of rows) {
+        try {
+          await db.update(docs).set({ text: textOfState(row.state!) }).where(eq(docs.id, row.id));
+          filled += 1;
+        } catch {
+          // One unreadable doc shouldn't stop the API starting. It stays out of search until it's next saved.
+          console.error("doc text not filled in");
+        }
+      }
+      return filled;
+    },
+
     /** The sync server's side. It has already checked who's asking, in `owns`. */
     async loadState(id: string): Promise<Uint8Array | null> {
       const [row] = await db.select({ state: docs.state }).from(docs).where(eq(docs.id, id));
@@ -65,8 +112,8 @@ export function createDocStore(db: Db) {
     },
 
     /** Writes nothing if the doc has been deleted since. */
-    async saveState(id: string, state: Uint8Array): Promise<void> {
-      await db.update(docs).set({ state, updatedAt: sql`now()` }).where(eq(docs.id, id));
+    async saveState(id: string, state: Uint8Array, text?: string): Promise<void> {
+      await db.update(docs).set({ state, text: text ?? textOfState(state), updatedAt: sql`now()` }).where(eq(docs.id, id));
     },
   };
 }

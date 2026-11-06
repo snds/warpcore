@@ -50,10 +50,12 @@ export const docs = pgTable(
     title: text("title").notNull(),
     /** The Yjs document, all of it. Null until someone's written something. */
     state: bytes("state"),
+    /** What it says, for search, since `state` is binary. Follows `state`, and is never edited itself. */
+    text: text("text"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("docs_session").on(t.sessionId, t.createdAt)],
+  (t) => [index("docs_session").on(t.sessionId, t.createdAt), index("docs_search").using("gin", searchVector(t.text))],
 );
 
 /** One turn, including tool calls and their results. */

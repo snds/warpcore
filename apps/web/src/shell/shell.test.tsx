@@ -37,20 +37,21 @@ describe("Shell", () => {
     expect(screen.queryByRole("separator")).toBeNull();
   });
 
-  it("has one place, active, in the pivot", () => {
+  it("has two places in the pivot, with one active", () => {
     setViewport(1440, 900);
     render(<Shell />);
     const places = screen.getByRole("navigation", { name: "Places" });
     expect(within(places).getByRole("button", { name: "Conversations" })).toHaveAttribute("aria-current", "page");
+    expect(within(places).getByRole("button", { name: "Library" })).not.toHaveAttribute("aria-current");
     expect(within(places).queryByRole("button", { name: "Canvas" })).toBeNull();
-    expect(within(places).queryByRole("button", { name: "Tasks" })).toBeNull();
   });
 
-  it("has nothing floating over a phone's content while there's nowhere else to go", () => {
+  it("puts the places in the capsule on a phone", () => {
     setViewport(390, 844);
     render(<Shell />);
-    expect(screen.queryByRole("navigation", { name: "Places" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
+    const places = screen.getByRole("navigation", { name: "Places" });
+    expect(places.getAttribute("data-slot")).toBe("app-frame-nav");
+    expect(within(places).getByRole("button", { name: "Library" })).toBeInTheDocument();
   });
 
   it("shows the signed-in viewer from the API", async () => {

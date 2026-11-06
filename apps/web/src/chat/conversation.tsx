@@ -87,12 +87,6 @@ function ConversationHeader() {
           <Icon name="add" />
         </Button>
       )}
-      {/* The app's own header is gone on a short screen, and Settings has to live somewhere. */}
-      <div className="hidden short:block">
-        <Button variant="ghost" size="icon" aria-label="Settings" onClick={list.openSettings}>
-          <Icon name="settings" />
-        </Button>
-      </div>
     </div>
   );
 }

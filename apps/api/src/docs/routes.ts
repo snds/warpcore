@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { CreateDocRequest, UpdateDocRequest, type ApiError } from "@warpcore/contracts";
+import { CreateDocRequest, LibraryQuery, UpdateDocRequest, type ApiError } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { DocStore } from "./store";
 
@@ -13,6 +13,12 @@ const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => unde
 /** Everything but the content, which moves over the sync connection. */
 export function docRoutes(docs: DocStore, onDeleted: (docId: string) => void = () => {}) {
   const app = new Hono<{ Variables: AccessVariables }>();
+
+  app.get("/docs", async (c) => {
+    const query = LibraryQuery.safeParse(c.req.query());
+    if (!query.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "A search needs words, up to 200 characters." } }, 400);
+    return c.json({ items: await docs.library(c.get("identity").sub, query.data) });
+  });
 
   app.get("/sessions/:sessionId/docs", async (c) => {
     const id = Id.safeParse(c.req.param("sessionId"));

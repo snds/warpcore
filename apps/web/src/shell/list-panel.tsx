@@ -5,11 +5,9 @@ export type ListPanel = {
   mode: "pinned" | "sheet";
   open: boolean;
   toggle: () => void;
-  /** For the conversation header to offer Settings where the app's own header is gone. */
-  openSettings: () => void;
 };
 
-const ListPanelContext = createContext<ListPanel>({ mode: "sheet", open: false, toggle: () => {}, openSettings: () => {} });
+const ListPanelContext = createContext<ListPanel>({ mode: "sheet", open: false, toggle: () => {} });
 
 export const ListPanelProvider = ListPanelContext.Provider;
 export const useListPanel = () => useContext(ListPanelContext);
@@ -22,11 +20,16 @@ export type ConversationPanelState = {
   /** The canvas open in it. Kept up here so a rotation, which rebuilds the panel, doesn't close it. */
   docId: string | null;
   setDocId: (docId: string | null) => void;
+  /** Goes to a doc from outside its conversation: opens the conversation, then the panel on the doc. */
+  showDoc: (sessionId: string, docId: string) => void;
+  /** A doc asked for by `showDoc`, until its conversation has opened. */
+  pendingDoc: { sessionId: string; docId: string } | null;
+  clearPendingDoc: () => void;
   /** How other devices' cursors name this person. */
   viewer: string | null | undefined;
 };
 
-const ConversationPanelContext = createContext<ConversationPanelState>({ placement: "sheet", open: false, setOpen: () => {}, docId: null, setDocId: () => {}, viewer: null });
+const ConversationPanelContext = createContext<ConversationPanelState>({ placement: "sheet", open: false, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, viewer: null });
 
 export const ConversationPanelProvider = ConversationPanelContext.Provider;
 export const useConversationPanel = () => useContext(ConversationPanelContext);

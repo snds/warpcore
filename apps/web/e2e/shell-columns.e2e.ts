@@ -82,7 +82,7 @@ test.describe("on a laptop", () => {
 
   test("the pivot shows one active place, and brings the list back", async ({ page }) => {
     await open(page);
-    await expect(pivot(page).getByRole("button")).toHaveCount(2);
+    await expect(pivot(page).getByRole("button")).toHaveCount(3);
     await expect(pivot(page).locator('[aria-current="page"]')).toHaveCount(1);
     await page.getByRole("button", { name: "Hide conversations" }).click();
     await pivot(page).getByRole("button", { name: "Conversations" }).click();
@@ -167,10 +167,10 @@ test.describe("a new conversation on a phone turned sideways", () => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("nothing floats over the content, with only one place to be", async ({ page }) => {
+  test("the capsule stays, and the composer sits above it", async ({ page }) => {
     await open(page);
-    await expect(pivot(page)).toHaveCount(0);
-    await expect(page.locator('[data-slot="app-frame-nav"]')).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Send" })).toBeInViewport();
+    const composer = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
+    const capsule = (await pivot(page).boundingBox())!;
+    expect(composer.y + composer.height).toBeLessThanOrEqual(capsule.y);
   });
 });

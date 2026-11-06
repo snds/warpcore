@@ -117,6 +117,19 @@ export const Doc = z.object({
 });
 export type Doc = z.infer<typeof Doc>;
 
+/** One row of the Library: a doc, where it lives, and what matched if it was a search. */
+export const LibraryItem = Doc.extend({
+  sessionTitle: z.string().nullable(),
+  snippet: z.string().nullable(),
+});
+export type LibraryItem = z.infer<typeof LibraryItem>;
+
+/** GET /api/docs */
+export const LibraryQuery = z.object({
+  q: storableText(200).optional(),
+  kind: DocKind.optional(),
+});
+
 /** POST /api/sessions/:id/docs */
 export const CreateDocRequest = z.object({ title: storableText(200), kind: DocKind.default("canvas") });
 /** PATCH /api/docs/:id */

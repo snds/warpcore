@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AppFrame,
   AppFrameDetail,
   AppFrameHeader,
   AppFrameMain,
+  AppFrameNav,
+  AppFrameNavEnd,
   AppFrameNavItem,
   AppFramePivot,
   AppFramePivotEnd,
@@ -14,6 +16,8 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  ToggleGroup,
+  ToggleGroupItem,
   useViewport,
 } from "@unicron/ui";
 import { MeResponse } from "@warpcore/contracts";
@@ -24,7 +28,8 @@ import { ConversationProvider, useConversation } from "../chat/conversation-stat
 import { listModeFor, navigationFor } from "../layout/layout";
 import { useTheme } from "../theme";
 import { SettingsSheet } from "../settings/settings-sheet";
-import { ConversationPanelProvider, ListPanelProvider, useConversationPanel } from "./list-panel";
+import { ConversationPanelProvider, ListPanelProvider, useConversationPanel, type ConversationPanelState } from "./list-panel";
+import { Library } from "../library/library";
 import { NewVersionBanner } from "./new-version";
 
 function useViewer() {
@@ -53,7 +58,7 @@ function readFlag(key: string) {
 function ConversationArea() {
   const { session } = useConversation();
   const panel = useConversationPanel();
-  const { setDocId } = panel;
+  const { setDocId, pendingDoc, clearPendingDoc } = panel;
   const sessionId = session?.id ?? null;
   // A canvas belongs to its conversation, so it doesn't stay open beside another one.
   const [shownFor, setShownFor] = useState(sessionId);
@@ -61,6 +66,12 @@ function ConversationArea() {
     setShownFor(sessionId);
     setDocId(null);
   }
+  // Asked for from the Library, and its conversation has now opened.
+  useEffect(() => {
+    if (!pendingDoc || pendingDoc.sessionId !== sessionId) return;
+    setDocId(pendingDoc.docId);
+    clearPendingDoc();
+  }, [clearPendingDoc, pendingDoc, sessionId, setDocId]);
   return (
     <AppFrameDetail open={panel.open && session !== null} onOpenChange={panel.setOpen} title="Conversation panel" id="warpcore.panel" detail={<ConversationPanel />}>
       <section aria-label="Conversation" className="flex h-full min-w-0 flex-1 flex-col bg-surface-slot">
@@ -69,6 +80,114 @@ function ConversationArea() {
       </section>
     </AppFrameDetail>
   );
+}
+
+/** Everything that depends on which place the person is in, so it can see the conversation's state. */
+function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, setSheetOpen, settingsButton }: {
+  nav: ReturnType<typeof navigationFor>;
+  viewer: string | null | undefined;
+  listMode: ReturnType<typeof listModeFor>;
+  collapsed: boolean;
+  setCollapsed: (collapsed: boolean) => void;
+  sheetOpen: boolean;
+  setSheetOpen: (open: boolean) => void;
+  settingsButton: ReactNode;
+}) {
+  const { place, openLibrary, openConversations } = useConversation();
+  const inConversations = place === "conversations";
+
+  const goConversations = () => {
+    setCollapsed(false);
+    if (!inConversations) openConversations();
+  };
+  const items = (
+    <>
+      <AppFrameNavItem icon="forum" label="Conversations" current={inConversations} onClick={goConversations} />
+      <AppFrameNavItem icon="library_books" label="Library" current={place === "library"} onClick={openLibrary} />
+    </>
+  );
+
+  return (
+    <>
+      {nav === "pivot" && (
+        // Unrelated places, one at a time. What belongs to a conversation is in its panel instead.
+        <AppFramePivot aria-label="Places">
+          {items}
+          <AppFramePivotEnd>{settingsButton}</AppFramePivotEnd>
+        </AppFramePivot>
+      )}
+
+      {inConversations && listMode === "pinned" && !collapsed && (
+        <AppFrameSidebar aria-label="Conversation list">
+          <ConversationList viewer={viewer} onCollapse={() => setCollapsed(true)} />
+        </AppFrameSidebar>
+      )}
+
+      <Sheet open={inConversations && listMode === "sheet" && sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetContent side="left" aria-label="Conversation list">
+          <SheetHeader>
+            <SheetTitle>Conversations</SheetTitle>
+          </SheetHeader>
+          <ConversationList viewer={viewer} onChosen={() => setSheetOpen(false)} />
+        </SheetContent>
+      </Sheet>
+
+      {nav !== "pivot" && (
+        <AppFrameHeader>
+          <span className="font-semibold tracking-tight">Warpcore</span>
+          {nav === "toggle" && (
+            <ToggleGroup
+              aria-label="Places"
+              value={[place]}
+              onValueChange={(next: unknown[]) => {
+                if (next[0] === "library") openLibrary();
+                if (next[0] === "conversations") goConversations();
+              }}
+            >
+              <ToggleGroupItem value="conversations">Conversations</ToggleGroupItem>
+              <ToggleGroupItem value="library">Library</ToggleGroupItem>
+            </ToggleGroup>
+          )}
+          <span className="ml-auto truncate text-sm text-muted-foreground" aria-live="polite">
+            {viewer === undefined ? "" : viewer ?? "Not signed in"}
+          </span>
+          {settingsButton}
+        </AppFrameHeader>
+      )}
+
+      <AppFrameMain>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <NewVersionBanner />
+          <div className="flex min-h-0 min-w-0 flex-1">{inConversations ? <ConversationArea /> : <Library />}</div>
+        </div>
+      </AppFrameMain>
+
+      {nav === "app-nav" && (
+        <AppFrameNav aria-label="Places">
+          {items}
+          {/* The header is gone when this is a rail, and Settings has to live somewhere. */}
+          <AppFrameNavEnd>{settingsButton}</AppFrameNavEnd>
+        </AppFrameNav>
+      )}
+    </>
+  );
+}
+
+/** Opening a doc from elsewhere needs the conversation's own `open`, which only exists under its provider. */
+function PanelProvider({ panel, onShowDoc, children }: { panel: Omit<ConversationPanelState, "showDoc"> & { requestDoc: (sessionId: string, docId: string) => void }; onShowDoc: () => void; children: ReactNode }) {
+  const { open } = useConversation();
+  const value = useMemo<ConversationPanelState>(
+    () => ({
+      ...panel,
+      showDoc: (sessionId, docId) => {
+        panel.requestDoc(sessionId, docId);
+        onShowDoc();
+        void open(sessionId);
+      },
+    }),
+    [onShowDoc, open, panel],
+  );
+  return <ConversationPanelProvider value={value}>{children}</ConversationPanelProvider>;
 }
 
 export function Shell() {
@@ -81,6 +200,7 @@ export function Shell() {
   // Not remembered: a sheet covering everything is a poor thing to come back to.
   const [panelSheetOpen, setPanelSheetOpen] = useState(false);
   const [docId, setDocId] = useState<string | null>(null);
+  const [pendingDoc, setPendingDoc] = useState<ConversationPanelState["pendingDoc"]>(null);
   const viewer = useViewer();
 
   useEffect(() => {
@@ -114,8 +234,14 @@ export function Shell() {
     mode: listMode,
     open: listMode === "pinned" ? !collapsed : sheetOpen,
     toggle: () => (listMode === "pinned" ? setCollapsed((c) => !c) : setSheetOpen((o) => !o)),
-    openSettings: () => setSettingsOpen(true),
   };
+
+  const clearPendingDoc = useCallback(() => setPendingDoc(null), []);
+  const requestDoc = useCallback((sessionId: string, id: string) => setPendingDoc({ sessionId, docId: id }), []);
+  const openPanel = useCallback(() => {
+    if (detailPlacement === "beside") setBesideOpen(true);
+    else setPanelSheetOpen(true);
+  }, [detailPlacement]);
 
   const panel = {
     placement: detailPlacement,
@@ -123,6 +249,9 @@ export function Shell() {
     setOpen: detailPlacement === "beside" ? setBesideOpen : setPanelSheetOpen,
     docId,
     setDocId,
+    pendingDoc,
+    clearPendingDoc,
+    requestDoc,
     viewer,
   };
 
@@ -131,51 +260,10 @@ export function Shell() {
       {/* Above the layout, so changing it never interrupts a reply. */}
       <ConversationProvider>
         <ListPanelProvider value={list}>
-          <ConversationPanelProvider value={panel}>
+          <PanelProvider panel={panel} onShowDoc={openPanel}>
             <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} theme={theme} onTheme={setTheme} viewer={viewer} />
-
-            {nav === "pivot" && (
-              // Unrelated places, one at a time. What belongs to a conversation is in its panel instead.
-              <AppFramePivot aria-label="Places">
-                <AppFrameNavItem icon="forum" label="Conversations" current onClick={() => setCollapsed(false)} />
-                <AppFramePivotEnd>{settingsButton}</AppFramePivotEnd>
-              </AppFramePivot>
-            )}
-
-            {listMode === "pinned" && !collapsed && (
-              <AppFrameSidebar aria-label="Conversation list">
-                <ConversationList viewer={viewer} onCollapse={() => setCollapsed(true)} />
-              </AppFrameSidebar>
-            )}
-
-            <Sheet open={listMode === "sheet" && sheetOpen} onOpenChange={setSheetOpen}>
-              <SheetContent side="left" aria-label="Conversation list">
-                <SheetHeader>
-                  <SheetTitle>Conversations</SheetTitle>
-                </SheetHeader>
-                <ConversationList viewer={viewer} onChosen={() => setSheetOpen(false)} />
-              </SheetContent>
-            </Sheet>
-
-            {nav !== "pivot" && (
-              <AppFrameHeader>
-                <span className="font-semibold tracking-tight">Warpcore</span>
-                <span className="ml-auto truncate text-sm text-muted-foreground" aria-live="polite">
-                  {viewer === undefined ? "" : viewer ?? "Not signed in"}
-                </span>
-                {settingsButton}
-              </AppFrameHeader>
-            )}
-
-            <AppFrameMain>
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <NewVersionBanner />
-                <div className="flex min-h-0 min-w-0 flex-1">
-                  <ConversationArea />
-                </div>
-              </div>
-            </AppFrameMain>
-          </ConversationPanelProvider>
+            <Places nav={nav} viewer={viewer} listMode={listMode} collapsed={collapsed} setCollapsed={setCollapsed} sheetOpen={sheetOpen} setSheetOpen={setSheetOpen} settingsButton={settingsButton} />
+          </PanelProvider>
         </ListPanelProvider>
       </ConversationProvider>
     </AppFrame>

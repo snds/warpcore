@@ -16,19 +16,19 @@ describe("navigationFor", () => {
     ["laptop", 1440, 900, "pivot"],
     ["iPad, landscape", 1180, 820, "pivot"],
     ["iPad, portrait", 820, 1180, "pivot"],
-    ["iPhone", 390, 844, "header"],
-    ["iPhone, landscape", 844, 390, "header"],
-    ["Duo, folded", 382, 580, "header"],
-    ["Duo, folded, landscape", 594, 368, "header"],
+    ["iPhone", 390, 844, "app-nav"],
+    ["iPhone, landscape", 844, 390, "app-nav"],
+    ["Duo, folded", 382, 580, "app-nav"],
+    ["Duo, folded, landscape", 594, 368, "app-nav"],
     ["Duo, open", 669, 867, "pivot"],
     ["Duo, open, landscape", 951, 585, "pivot"],
-    ["Duo, two windows", 385, 571, "header"],
+    ["Duo, two windows", 385, 571, "app-nav"],
   ])("%s", (_, width, height, expected) => {
     expect(navigationFor(at(width, height))).toBe(expected);
   });
 
   it("keeps a column off a book-pose fold, which it would push things across", () => {
-    expect(navigationFor(at(669, 867, { kind: "book", sizes: [330, 330] }))).toBe("header");
+    expect(navigationFor(at(669, 867, { kind: "book", sizes: [330, 330] }))).toBe("toggle");
   });
 
   it("isn't changed by a tabletop pose", () => {

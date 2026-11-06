@@ -7,21 +7,21 @@ import { expect, test, type Page } from "@playwright/test";
  * at these sizes; what iOS itself does on a rotation still needs a real device.
  */
 const SIZES = [
-  { name: "small iPhone", width: 375, height: 667, pivot: false },
-  { name: "iPhone", width: 390, height: 844, pivot: false },
-  { name: "small iPhone in landscape", width: 667, height: 375, pivot: false },
-  { name: "iPhone in landscape", width: 844, height: 390, pivot: false },
-  { name: "large iPhone in landscape", width: 956, height: 440, pivot: false },
-  { name: "iPhone Duo folded", width: 382, height: 580, pivot: false },
-  { name: "iPhone Duo folded, in landscape", width: 594, height: 368, pivot: false },
-  { name: "iPhone Duo open", width: 669, height: 867, pivot: true },
-  { name: "iPhone Duo open, in landscape", width: 951, height: 585, pivot: true },
-  { name: "iPhone Duo, two windows", width: 385, height: 571, pivot: false },
-  { name: "Android foldable, cover", width: 344, height: 882, pivot: false },
-  { name: "Android foldable, open", width: 884, height: 1104, pivot: true },
-  { name: "iPad mini", width: 744, height: 1133, pivot: true },
-  { name: "iPad in portrait", width: 820, height: 1180, pivot: true },
-  { name: "iPad in landscape", width: 1180, height: 820, pivot: true },
+  { name: "small iPhone", width: 375, height: 667, nav: "bar" },
+  { name: "iPhone", width: 390, height: 844, nav: "bar" },
+  { name: "small iPhone in landscape", width: 667, height: 375, nav: "rail" },
+  { name: "iPhone in landscape", width: 844, height: 390, nav: "rail" },
+  { name: "large iPhone in landscape", width: 956, height: 440, nav: "rail" },
+  { name: "iPhone Duo folded", width: 382, height: 580, nav: "rail" },
+  { name: "iPhone Duo folded, in landscape", width: 594, height: 368, nav: "rail" },
+  { name: "iPhone Duo open", width: 669, height: 867, nav: "none" },
+  { name: "iPhone Duo open, in landscape", width: 951, height: 585, nav: "none" },
+  { name: "iPhone Duo, two windows", width: 385, height: 571, nav: "rail" },
+  { name: "Android foldable, cover", width: 344, height: 882, nav: "bar" },
+  { name: "Android foldable, open", width: 884, height: 1104, nav: "none" },
+  { name: "iPad mini", width: 744, height: 1133, nav: "none" },
+  { name: "iPad in portrait", width: 820, height: 1180, nav: "none" },
+  { name: "iPad in landscape", width: 1180, height: 820, nav: "none" },
 ] as const;
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
@@ -100,15 +100,35 @@ for (const size of SIZES) {
       await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
 
       const nav = page.getByRole("navigation", { name: "Places" });
-      if (size.pivot) {
+      if (size.nav === "none") {
         // A pivot column, down the left.
         const box = (await nav.boundingBox())!;
         expect(box.x).toBe(0);
         expect(box.height).toBe(size.height);
       } else {
-        // Only one place, so nothing floats over the content.
-        await expect(nav).toHaveCount(0);
-        await expect(page.locator('[data-slot="app-frame-nav"]')).toHaveCount(0);
+        const box = (await nav.boundingBox())!;
+        const gap = 12; // --c-app-frame-nav-gap
+        // Floating: clear of every edge, and all of it on screen.
+        expect(box.y + box.height).toBeCloseTo(size.height - gap, 0);
+        if (size.nav === "bar") {
+          expect(box.x + box.width / 2).toBeCloseTo(size.width / 2, 0);
+          expect(box.height).toBeLessThan(60);
+        } else {
+          // At the foot of the right edge, as iOS has it on iPhone Duo. Never centred.
+          expect(box.x + box.width).toBeCloseTo(size.width - gap, 0);
+          expect(box.width).toBeLessThan(60);
+          expect(box.height).toBeGreaterThan(box.width);
+        }
+        // Nothing of the content's sits under it.
+        const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
+        const overlaps = send.x < box.x + box.width && box.x < send.x + send.width && send.y < box.y + box.height && box.y < send.y + send.height;
+        expect(overlaps).toBe(false);
+        for (const name of ["Conversations", "Library"]) {
+          const item = nav.getByRole("button", { name });
+          await expect(item).toBeInViewport();
+          // WCAG 2.5.5, and Apple's minimum.
+          expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        }
       }
     });
 
@@ -139,13 +159,15 @@ for (const size of SIZES) {
 test.describe("when the browser's CSS units are wrong", () => {
   test.use({ viewport: { width: 393, height: 852 } });
 
-  test("the frame follows the measured height, and the composer stays on screen", async ({ page }) => {
+  test("the frame follows the measured height, and the nav stays on screen", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(window, "innerHeight", { configurable: true, value: 793 }));
     await open(page);
     const frame = (await page.locator('[data-slot="app-frame"]').boundingBox())!;
     expect(frame.height).toBe(793);
+    const nav = (await page.getByRole("navigation", { name: "Places" }).boundingBox())!;
+    expect(nav.y + nav.height).toBeLessThanOrEqual(793);
     const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
-    expect(send.y + send.height).toBeLessThanOrEqual(793);
+    expect(send.y + send.height).toBeLessThanOrEqual(nav.y);
   });
 });
 
@@ -162,9 +184,10 @@ test.describe("turning and folding", () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expectFitsTheScreen(page);
     await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
+    await expect(page.getByRole("navigation", { name: "Places" })).toBeInViewport();
   });
 
-  test("settings stay reachable with the header gone", async ({ page }) => {
+  test("settings stay reachable on the rail, with the header gone", async ({ page }) => {
     await open(page);
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(page.locator("header")).toBeHidden();

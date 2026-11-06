@@ -1,0 +1,2 @@
+ALTER TABLE "docs" ADD COLUMN "text" text;--> statement-breakpoint
+CREATE INDEX "docs_search" ON "docs" USING gin (to_tsvector('simple', regexp_replace(left("text", 100000), '[[:punct:][:space:]]+', ' ', 'g')));

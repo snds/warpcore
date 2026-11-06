@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import * as Y from "yjs";
 import { ACCESS_HEADER, type AccessVerifier } from "../access";
 import type { DocStore } from "./store";
+import { textOf } from "./text";
 
 export const SYNC_PATH = "/api/docs/sync";
 
@@ -62,7 +63,7 @@ export function createSync(docs: DocStore, auth: { verify: AccessVerifier } | { 
     },
 
     async onStoreDocument({ document, documentName }) {
-      await docs.saveState(documentName, Y.encodeStateAsUpdate(document));
+      await docs.saveState(documentName, Y.encodeStateAsUpdate(document), textOf(document));
     },
   });
 

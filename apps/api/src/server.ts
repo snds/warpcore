@@ -16,6 +16,7 @@ const db = await connect(config.databaseUrl, fileURLToPath(new URL("../drizzle",
 const auth = "devNoAuth" in config.access ? ({ devNoAuth: true } as const) : { verify: createAccessVerifier(config.access) };
 const docs = createDocStore(db);
 const sync = createSync(docs, auth);
+await docs.backfillText();
 const app = createApp(
   auth,
   createSessionStore(db),

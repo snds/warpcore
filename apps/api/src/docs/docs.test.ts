@@ -9,12 +9,13 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
-import { Doc } from "@warpcore/contracts";
+import { Doc, LibraryItem } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { createSessionStore } from "../sessions/store";
 import { createDocStore } from "./store";
+import { FRAGMENT, textOfState } from "./text";
 import { createSync, identifyUpgrade, SYNC_PATH, type Sync } from "./sync";
 
 const client = new PGlite();
@@ -75,7 +76,7 @@ describe("a canvas's details", () => {
 
   it("never sends a canvas's content with its details", async () => {
     const { session, doc } = await newDoc();
-    await docs.saveState(doc.id, new Uint8Array([1, 2, 3]));
+    await docs.saveState(doc.id, state("Private words"));
     const list = (await (await call(ALICE, `/sessions/${session.id}/docs`)).json()) as { docs: object[] };
     expect(list.docs[0]).not.toHaveProperty("state");
   });
@@ -119,6 +120,120 @@ describe("a canvas's details", () => {
   it("needs a verified viewer", async () => {
     const res = await app.request(`/api/docs/${NO_SUCH_ID}`, { method: "DELETE" });
     expect(res.status).toBe(401);
+  });
+});
+
+/** A document as BlockNote stores it: paragraphs of text, and a diagram holding its text in an attribute. */
+function state(...paragraphs: string[]) {
+  const document = new Y.Doc();
+  const fragment = document.getXmlFragment(FRAGMENT);
+  for (const words of paragraphs) {
+    const block = new Y.XmlElement("paragraph");
+    const text = new Y.XmlText();
+    block.insert(0, [text]);
+    fragment.push([block]);
+    text.insert(0, words);
+    text.format(0, Math.min(3, words.length), { bold: {} });
+  }
+  const diagram = new Y.XmlElement("mermaid");
+  fragment.push([diagram]);
+  diagram.setAttribute("source", "flowchart TD\n  A[Harbour] --> B");
+  diagram.setAttribute("textColor", "default");
+  return Y.encodeStateAsUpdate(document);
+}
+
+describe("what a document says", () => {
+  it("is its text, without formatting tags, with a diagram's words and without its settings", () => {
+    const text = textOfState(state("Bold start", "Second line"));
+    expect(text).toContain("Bold start");
+    expect(text).toContain("Second line");
+    expect(text).toContain("Harbour");
+    expect(text).not.toContain("<");
+    expect(text).not.toContain("default");
+  });
+
+  it("is nothing for an empty document", () => {
+    expect(textOfState(Y.encodeStateAsUpdate(new Y.Doc()))).toBe("");
+  });
+});
+
+describe("the Library", () => {
+  const library = async (viewer: string, query = "") => {
+    const res = await call(viewer, `/docs${query}`);
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { items: LibraryItem[] }).items;
+  };
+
+  it("lists canvases and notes across conversations, saying where each lives", async () => {
+    const one = await sessions.create(ALICE, { title: "First chat", partition: "personal" });
+    const two = await sessions.create(ALICE, { title: "Second chat", partition: "personal" });
+    await docs.create(ALICE, one.id, "Plan");
+    await docs.create(ALICE, two.id, "Reminder", "note");
+    const items = await library(ALICE);
+    expect(items.map((i) => [i.title, i.kind, i.sessionTitle]).sort()).toEqual([
+      ["Plan", "canvas", "First chat"],
+      ["Reminder", "note", "Second chat"],
+    ]);
+    LibraryItem.parse(items[0]);
+    expect(items[0]).not.toHaveProperty("state");
+    expect(items[0]).not.toHaveProperty("text");
+  });
+
+  it("filters by kind", async () => {
+    const { session } = await newDoc(ALICE, "Plan");
+    await docs.create(ALICE, session.id, "Reminder", "note");
+    expect((await library(ALICE, "?kind=note")).map((i) => i.title)).toEqual(["Reminder"]);
+    expect((await call(ALICE, "/docs?kind=poster")).status).toBe(400);
+  });
+
+  it("finds a title or what's written, with the part that matched", async () => {
+    const { session, doc } = await newDoc(ALICE, "Harvest plan");
+    const other = (await docs.create(ALICE, session.id, "Other"))!;
+    await docs.saveState(other.id, state(`${"padding ".repeat(20)}the tide tables`));
+    const byTitle = await library(ALICE, "?q=harvest");
+    expect(byTitle.map((i) => i.id)).toEqual([doc.id]);
+    expect(byTitle[0]!.snippet).toBeNull();
+    const byText = await library(ALICE, "?q=tide");
+    expect(byText.map((i) => i.id)).toEqual([other.id]);
+    expect(byText[0]!.snippet).toContain("the tide tables");
+    expect((await library(ALICE, "?q=harbour")).map((i) => i.id)).toEqual([other.id]);
+    expect(await library(ALICE, "?q=nothing")).toEqual([]);
+  });
+
+  it("treats what's typed as plain words, and punctuation alone as a search for nothing", async () => {
+    await newDoc(ALICE, "Plan");
+    for (const q of ["'", "&&&", "plan' | 'x", ":*"]) await library(ALICE, `?q=${encodeURIComponent(q)}`);
+    expect(await library(ALICE, `?q=${encodeURIComponent("!()")}`)).toEqual([]);
+    expect((await call(ALICE, "/docs?q=")).status).toBe(400);
+  });
+
+  it("includes what's in an archived conversation, and never another viewer's", async () => {
+    const { session } = await newDoc(ALICE, "Secret plan");
+    await sessions.update(ALICE, session.id, { archived: true });
+    expect((await library(ALICE, "?q=secret")).map((i) => i.title)).toEqual(["Secret plan"]);
+    expect(await library(BOB)).toEqual([]);
+    expect(await library(BOB, "?q=secret")).toEqual([]);
+  });
+
+  it("fills in the text of docs saved before it was kept, once", async () => {
+    const { doc } = await newDoc();
+    await db.execute(sql`update docs set state = ${state("Old words")}, text = null where id = ${doc.id}`);
+    expect(await docs.backfillText()).toBe(1);
+    expect((await library(ALICE, "?q=old")).map((i) => i.id)).toEqual([doc.id]);
+    expect(await docs.backfillText()).toBe(0);
+  });
+
+  it("isn't stopped starting by a doc it can't read", async () => {
+    const { doc } = await newDoc();
+    await db.execute(sql`update docs set state = ${new Uint8Array([1, 2, 3])}, text = null where id = ${doc.id}`);
+    expect(await docs.backfillText()).toBe(0);
+  });
+
+  it("can search a document longer than a search index allows", async () => {
+    const { doc } = await newDoc();
+    const huge = Array.from({ length: 200_000 }, (_, i) => `word${i}`).join(" ");
+    await docs.saveState(doc.id, state(huge));
+    expect(await library(ALICE, "?q=word5")).toHaveLength(1);
   });
 });
 
@@ -217,12 +332,14 @@ describe("live editing, over a real socket", () => {
     const a = connect(ALICE, doc.id);
     await vi.waitFor(() => expect(a.events.synced).toBe(true));
     a.document.getText("t").insert(0, "kept");
+    a.document.getXmlFragment(FRAGMENT).push([new Y.XmlText("searchable words")]);
     await vi.waitFor(async () => {
       const state = await docs.loadState(doc.id);
       expect(state).not.toBeNull();
       const restored = new Y.Doc();
       Y.applyUpdate(restored, state!);
       expect(restored.getText("t").toString()).toBe("kept");
+      expect((await docs.library(ALICE, { q: "searchable" })).map((i) => i.id)).toEqual([doc.id]);
     });
     a.provider.destroy();
 
