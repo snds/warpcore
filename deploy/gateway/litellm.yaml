@@ -131,26 +131,31 @@
     "fallbacks": [
       {
         "draft": [
+          "draft-hosted",
           "draft-fallback"
         ]
       },
       {
         "code-fast": [
+          "code-fast-hosted",
           "code-fast-fallback"
         ]
       },
       {
         "code-deep": [
+          "code-deep-hosted",
           "code-deep-fallback"
         ]
       },
       {
         "reason": [
+          "reason-hosted",
           "reason-fallback"
         ]
       },
       {
         "vision-qa": [
+          "vision-qa-hosted",
           "vision-qa-fallback"
         ]
       }

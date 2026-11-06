@@ -7,7 +7,8 @@ export type GatewayStream = { model: string; routing: "primary" | "fallback"; ch
 
 export type Gateway = {
   aliases: () => AliasInfo[];
-  stream: (alias: string, messages: ChatMessage[], signal: AbortSignal) => Promise<GatewayStream>;
+  /** `localOnly` turns off every fallback, for a conversation that mustn't reach a cloud account. */
+  stream: (alias: string, messages: ChatMessage[], signal: AbortSignal, options?: { localOnly?: boolean }) => Promise<GatewayStream>;
   spend: () => Promise<Spend | null>;
 };
 
@@ -78,7 +79,7 @@ export function createGateway(
   return {
     aliases: () => config.aliases ?? [],
 
-    async stream(alias, messages, signal) {
+    async stream(alias, messages, signal, options) {
       const key = config.keys[alias];
       if (!key) throw new GatewayError("gateway_error");
       const response = await fetchFn(`${config.url}/v1/chat/completions`, {
@@ -91,6 +92,7 @@ export function createGateway(
           stream: true,
           stream_options: { include_usage: true },
           max_tokens: MAX_REPLY_TOKENS,
+          ...(options?.localOnly && { disable_fallbacks: true }),
         }),
       });
       if (!response.ok || !response.body) throw await toError(response);

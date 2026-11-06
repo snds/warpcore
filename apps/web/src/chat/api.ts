@@ -1,4 +1,4 @@
-import { AliasesResponse, Message, Reply, Session, Spend, type AliasInfo } from "@warpcore/contracts";
+import { AliasesResponse, Message, ProvidersResponse, Reply, Session, Spend, type AliasInfo } from "@warpcore/contracts";
 import { z } from "zod";
 
 export class ApiFailure extends Error {
@@ -26,11 +26,11 @@ async function signInExpired(): Promise<boolean> {
   }
 }
 
-async function request<T>(schema: z.ZodType<T>, path: string, body?: unknown): Promise<T> {
+async function request<T>(schema: z.ZodType<T>, path: string, body?: unknown, verb?: "PUT" | "DELETE"): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: verb ?? (body === undefined ? "GET" : "POST"),
       headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -61,5 +61,9 @@ export const api = {
   activeReply: (sessionId: string) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies/active`).then((r) => r.reply),
   cancelReply: (reply: Reply) => request(z.object({ reply: Reply }), `/sessions/${reply.sessionId}/replies/${reply.id}/cancel`, {}),
   spend: () => request(z.object({ spend: Spend }), "/spend").then((r) => r.spend),
+  providers: () => request(ProvidersResponse, "/providers").then((r) => r.providers),
+  /** The key goes in the body only, so it's never in an address, a history or a log. */
+  connectProvider: (id: string, apiKey: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, { apiKey }, "PUT").then((r) => r.providers),
+  removeProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, undefined, "DELETE").then((r) => r.providers),
   eventsUrl: (reply: Reply) => `/api/sessions/${reply.sessionId}/replies/${reply.id}/events`,
 };

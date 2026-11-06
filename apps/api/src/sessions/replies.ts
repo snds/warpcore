@@ -17,6 +17,8 @@ const FAILURE_TEXT = {
 
 type Running = Reply & {
   ownerSub: string;
+  /** Work conversations never reach a hosted provider (dec-08). */
+  localOnly: boolean;
   events: ReplyEvent[];
   waiting: Set<() => void>;
   abort: AbortController;
@@ -80,7 +82,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
       });
 
     try {
-      const stream = await gateway!.stream(reply.alias, history, reply.abort.signal);
+      const stream = await gateway!.stream(reply.alias, history, reply.abort.signal, { localOnly: reply.localOnly });
       route = { model: stream.model, routing: stream.routing };
       emit(reply, { type: "routing", alias: reply.alias, model: stream.model, routing: stream.routing });
       for await (const chunk of stream.chunks) {
@@ -143,6 +145,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
         alias,
         state: "running",
         ownerSub,
+        localOnly: session.partition === "work",
         events: [],
         waiting: new Set(),
         abort: new AbortController(),

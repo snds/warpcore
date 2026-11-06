@@ -13,6 +13,10 @@ services:
     command: ["--config", "/app/litellm.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in deploy/gateway/.env}
+      # Encrypts keys connected in Warpcore's settings. Don't change it: those keys couldn't be read.
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set LITELLM_SALT_KEY in deploy/gateway/.env}
+      # Hosted providers live in the database, so connecting one needs no restart or file change.
+      STORE_MODEL_IN_DB: "True"
       DATABASE_URL: postgres://litellm:${GATEWAY_POSTGRES_PASSWORD}@gateway-db:5432/litellm
       OLLAMA_API_BASE: http://desktop-proxy:11434
       # Set by hand on the server, and never anywhere else.
@@ -27,6 +31,26 @@ services:
     depends_on:
       gateway-db: { condition: service_healthy }
       desktop-proxy: { condition: service_started }
+    networks: [default, warpcore]
+    restart: always
+
+  # Connects and removes the hosted providers listed in providers.json, for Warpcore's settings. It
+  # holds the master key so the API doesn't have to: see apps/provider-admin/server.mjs.
+  provider-admin:
+    image: node:22-alpine
+    command: ["node", "/app/server.mjs"]
+    user: node
+    read_only: true
+    environment:
+      GATEWAY_URL: http://gateway:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in deploy/gateway/.env}
+      PROVIDER_ADMIN_TOKEN: ${PROVIDER_ADMIN_TOKEN:?set PROVIDER_ADMIN_TOKEN in deploy/gateway/.env}
+      PROVIDERS_FILE: /app/providers.json
+    volumes:
+      - ../../apps/provider-admin/server.mjs:/app/server.mjs:ro
+      - ./providers.json:/app/providers.json:ro
+    depends_on:
+      gateway: { condition: service_started }
     networks: [default, warpcore]
     restart: always
 

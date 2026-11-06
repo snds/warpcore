@@ -55,6 +55,8 @@ export type ConversationState = {
   stop: () => Promise<void>;
   open: (sessionId: string) => Promise<void>;
   startNew: () => void;
+  /** Connecting or removing a provider changes where an alias falls back to. */
+  refreshAliases: () => Promise<void>;
 };
 
 const ConversationContext = createContext<ConversationState | null>(null);
@@ -349,13 +351,17 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     saveAlias(next);
   }, []);
 
+  const refreshAliases = useCallback(async () => {
+    setAliases(await api.aliases().catch(() => aliases));
+  }, [aliases]);
+
   const canRetry = !live && messages.filter((m) => m.status === "complete").at(-1)?.role === "user";
 
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, canRetry, setDraft, setAlias, send, retry, stop, open, startNew }),
-    [status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, canRetry, setDraft, setAlias, send, retry, stop, open, startNew],
+    () => ({ status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases }),
+    [status, sessions, session, messages, aliases, alias, spend, live, draft, notice, signInNeeded, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

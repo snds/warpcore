@@ -68,6 +68,26 @@ describe("stream", () => {
   });
 });
 
+describe("a work conversation", () => {
+  const requestBody = async (options?: { localOnly?: boolean }) => {
+    let sent: Record<string, unknown> = {};
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      sent = JSON.parse(init.body as string) as Record<string, unknown>;
+      return new Response(sse("data: [DONE]\n"));
+    }) as unknown as typeof fetch;
+    await createGateway({ url: "http://gateway", keys: KEYS }, fetchFn).stream("draft", [{ role: "user", content: "hi" }], signal, options);
+    return sent;
+  };
+
+  it("turns fallbacks off, so it can't reach a hosted provider", async () => {
+    expect((await requestBody({ localOnly: true })).disable_fallbacks).toBe(true);
+  });
+
+  it("leaves them on otherwise", async () => {
+    expect((await requestBody()).disable_fallbacks).toBeUndefined();
+  });
+});
+
 describe("spend", () => {
   const withTeam = (team: unknown, ok = true) =>
     createGateway({ url: "http://gateway", keys: KEYS }, async (url) =>

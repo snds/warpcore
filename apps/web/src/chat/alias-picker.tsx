@@ -47,7 +47,9 @@ export function AliasPicker({ aliases, value, onChange }: { aliases: AliasInfo[]
                     <span className="font-medium">{alias.alias}</span>
                     <span className="text-xs text-muted-foreground">{alias.description}</span>
                     <span className="text-xs text-muted-foreground">{modelName(alias.model)}</span>
-                    {alias.model !== alias.fallback && <span className="text-xs text-muted-foreground">Fallback: {modelName(alias.fallback)}</span>}
+                    {alias.model !== alias.fallback && (
+                      <span className="text-xs text-muted-foreground">Fallback: {[...(alias.hosted ?? []), alias.fallback].map(modelName).join(", then ")}</span>
+                    )}
                   </span>
                 </CommandItem>
               ))}

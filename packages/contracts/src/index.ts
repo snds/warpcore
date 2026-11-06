@@ -26,7 +26,7 @@ export type MeResponse = z.infer<typeof MeResponse>;
 /** Every error the API returns has this shape, so the app can show one kind of message. */
 export const ApiError = z.object({
   error: z.object({
-    code: z.enum(["unauthenticated", "forbidden", "not_found", "invalid_request", "conflict", "gateway_unavailable", "internal"]),
+    code: z.enum(["unauthenticated", "forbidden", "not_found", "invalid_request", "conflict", "gateway_unavailable", "key_rejected", "provider_unreachable", "internal"]),
     message: z.string(),
   }),
 });
@@ -122,8 +122,29 @@ export const AliasInfo = z.object({
   description: z.string(),
   model: z.string(),
   fallback: z.string(),
+  /** Connected cloud models tried before `fallback`, when the local model can't answer. */
+  hosted: z.array(z.string()).optional(),
 });
 export type AliasInfo = z.infer<typeof AliasInfo>;
+
+/** A cloud account for open models. Its key stays in the gateway and never comes back. */
+export const ProviderInfo = z.object({
+  id: z.string(),
+  label: z.string(),
+  keysUrl: z.string(),
+  connected: z.boolean(),
+  /** The aliases it backs, and the model it would run for each. */
+  aliases: z.array(z.object({ alias: z.string(), model: z.string() })),
+});
+export type ProviderInfo = z.infer<typeof ProviderInfo>;
+
+/** GET /api/providers, and what connecting or removing one returns. */
+export const ProvidersResponse = z.object({ providers: z.array(ProviderInfo) });
+export type ProvidersResponse = z.infer<typeof ProvidersResponse>;
+
+/** PUT /api/providers/:id. */
+export const ConnectProviderRequest = z.object({ apiKey: z.string().min(1).max(512) });
+export type ConnectProviderRequest = z.infer<typeof ConnectProviderRequest>;
 
 /** GET /api/aliases. Empty until a gateway is connected. */
 export const AliasesResponse = z.object({ aliases: z.array(AliasInfo) });

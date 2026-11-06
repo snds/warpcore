@@ -21,6 +21,7 @@ import { MeResponse } from "@warpcore/contracts";
 import { ConversationProvider } from "../chat/conversation-state";
 import { SLOTS, SLOT_LABEL, navigationFor, splitsOnFold, visibleSlots, type Slot } from "../layout/layout";
 import { useTheme, type Theme } from "../theme";
+import { ProvidersSheet } from "../settings/providers-sheet";
 import { NewVersionBanner } from "./new-version";
 import { SlotPanel } from "./slot-panel";
 import { SlotPanes } from "./slot-panes";
@@ -64,6 +65,7 @@ export function Shell() {
   const [focus, setFocus] = useState<Slot>(() => readSlot().focus);
   const [companion, setCompanion] = useState<Companion>(() => readSlot().companion);
   const [theme, setTheme] = useTheme();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const viewer = useViewer();
 
   // A reload comes back to the slot it left.
@@ -120,6 +122,9 @@ export function Shell() {
         <Button variant="ghost" size="icon" aria-label={THEME_LABEL[theme]} onClick={nextTheme}>
           <Icon name={THEME_ICON[theme]} />
         </Button>
+        <Button variant="ghost" size="icon" aria-label="Model providers" onClick={() => setSettingsOpen(true)}>
+          <Icon name="settings" />
+        </Button>
       </AppFrameHeader>
 
       <AppFrameMain>
@@ -128,6 +133,7 @@ export function Shell() {
           <div className="flex min-h-0 min-w-0 flex-1">
             {/* Above the slots, so changing layout never interrupts a reply. */}
             <ConversationProvider>
+              <ProvidersSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
               {slots.length > 1 && splitsOnFold(space) ? (
                 // The fold is the line between them, so there's nothing to drag.
                 <FoldPanes split="columns">
@@ -153,6 +159,9 @@ export function Shell() {
           ))}
           {/* The header is gone when this is a rail, and the theme has to live somewhere. */}
           <AppFrameNavEnd>
+            <Button variant="ghost" size="icon" aria-label="Model providers" onClick={() => setSettingsOpen(true)}>
+              <Icon name="settings" />
+            </Button>
             <Button variant="ghost" size="icon" aria-label={THEME_LABEL[theme]} onClick={nextTheme}>
               <Icon name={THEME_ICON[theme]} />
             </Button>

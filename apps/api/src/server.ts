@@ -5,6 +5,7 @@ import { createAccessVerifier } from "./access";
 import { loadConfig } from "./config";
 import { connect } from "./db/client";
 import { createGateway } from "./gateway";
+import { createProviders } from "./providers";
 import { createSessionStore } from "./sessions/store";
 
 const config = loadConfig();
@@ -14,6 +15,7 @@ const app = createApp(
   "devNoAuth" in config.access ? { devNoAuth: true } : { verify: createAccessVerifier(config.access) },
   createSessionStore(db),
   config.gateway && createGateway(config.gateway),
+  config.providerAdmin && createProviders(config.providerAdmin),
 );
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

@@ -1,14 +1,28 @@
-import { Hono } from "hono";
-import type { AliasesResponse, ApiError, HealthResponse, MeResponse } from "@warpcore/contracts";
+import { Hono, type Context } from "hono";
+import { ConnectProviderRequest, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import type { Gateway } from "./gateway";
+import { ProviderError, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { sessionRoutes } from "./sessions/routes";
 import type { SessionStore } from "./sessions/store";
 
 export const VERSION = "0.0.0";
 
-export function createApp(auth: { verify: AccessVerifier } | { devNoAuth: true }, store: SessionStore, gateway: Gateway | null = null) {
+const PROVIDER_FAILURE: Record<ProviderError["code"], { status: 400 | 404 | 422 | 502 | 503; code: ApiError["error"]["code"]; message: string }> = {
+  key_rejected: { status: 422, code: "key_rejected", message: "The provider refused that key. Check it and try again." },
+  provider_unreachable: { status: 502, code: "provider_unreachable", message: "The provider couldn't be reached, so the key hasn't been checked or saved. Try again." },
+  not_found: { status: 404, code: "not_found", message: "No such provider." },
+  invalid: { status: 400, code: "invalid_request", message: "That doesn't look like an API key." },
+  unavailable: { status: 503, code: "gateway_unavailable", message: "Providers can't be changed right now. Try again in a moment." },
+};
+
+export function createApp(
+  auth: { verify: AccessVerifier } | { devNoAuth: true },
+  store: SessionStore,
+  gateway: Gateway | null = null,
+  providers: Providers | null = null,
+) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
   // Liveness stays open so the container's health check works without a token.
@@ -21,7 +35,47 @@ export function createApp(auth: { verify: AccessVerifier } | { devNoAuth: true }
   app.get("/me", (c) => c.json<MeResponse>({ identity: c.get("identity") }));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
 
-  app.get("/aliases", (c) => c.json<AliasesResponse>({ aliases: gateway?.aliases() ?? [] }));
+  app.get("/aliases", async (c) => {
+    const hosted = (await providers?.hostedByAlias()) ?? {};
+    return c.json<AliasesResponse>({ aliases: (gateway?.aliases() ?? []).map((a) => (hosted[a.alias]?.length ? { ...a, hosted: hosted[a.alias] } : a)) });
+  });
+
+  const providerFailure = (c: Context, err: unknown) => {
+    if (!(err instanceof ProviderError)) throw err;
+    const { status, code, message } = PROVIDER_FAILURE[err.code];
+    return c.json<ApiError>({ error: { code, message } }, status);
+  };
+  const notSetUp = (c: Context) => c.json<ApiError>({ error: { code: "gateway_unavailable", message: PROVIDER_FAILURE.unavailable.message } }, 503);
+
+  app.get("/providers", async (c) => {
+    if (!providers) return notSetUp(c);
+    try {
+      return c.json<ProvidersResponse>({ providers: await providers.list() });
+    } catch (err) {
+      return providerFailure(c, err);
+    }
+  });
+
+  app.put("/providers/:id", async (c) => {
+    if (!providers) return notSetUp(c);
+    const body = ConnectProviderRequest.safeParse(await c.req.json().catch(() => null));
+    // Zod's message can quote the value, which here is a key.
+    if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: PROVIDER_FAILURE.invalid.message } }, 400);
+    try {
+      return c.json<ProvidersResponse>({ providers: await providers.connect(c.req.param("id"), body.data.apiKey) });
+    } catch (err) {
+      return providerFailure(c, err);
+    }
+  });
+
+  app.delete("/providers/:id", async (c) => {
+    if (!providers) return notSetUp(c);
+    try {
+      return c.json<ProvidersResponse>({ providers: await providers.remove(c.req.param("id")) });
+    } catch (err) {
+      return providerFailure(c, err);
+    }
+  });
 
   app.get("/spend", async (c) => {
     const spend = (await gateway?.spend()) ?? null;

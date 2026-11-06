@@ -24,6 +24,9 @@ services:
       GATEWAY_URL: http://gateway:4000
       GATEWAY_KEYS: ${GATEWAY_KEYS:-}
       GATEWAY_ALIASES_FILE: /app/aliases.json
+      # The model providers setting. Off until the token is set, in here and in deploy/gateway/.env.
+      PROVIDER_ADMIN_URL: http://provider-admin:4100
+      PROVIDER_ADMIN_TOKEN: ${PROVIDER_ADMIN_TOKEN:-}
     volumes: ["./gateway/aliases.json:/app/aliases.json:ro"]
     depends_on:
       db: { condition: service_healthy }
