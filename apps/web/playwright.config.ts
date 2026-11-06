@@ -1,5 +1,14 @@
 import { defineConfig } from "@playwright/test";
 
+/**
+ * On Windows, Edge started with a fresh profile tries to sign in to the Windows account, which fails
+ * as a bad password. Ten of those lock the account: on 2026-11-06 a test run did so five times in two
+ * hours, leaving Sean unable to sign in. So these run in CI, on Linux, and never here by accident.
+ */
+if (process.platform === "win32" && process.env.WARPCORE_E2E_ON_WINDOWS !== "1") {
+  throw new Error("Browser tests lock the Windows account, so they run in CI. Set WARPCORE_E2E_ON_WINDOWS=1 only with a throwaway account.");
+}
+
 /** Serves the built app, so run `pnpm build` first. Uses the machine's own browser; none is downloaded. */
 export default defineConfig({
   testDir: "./e2e",
