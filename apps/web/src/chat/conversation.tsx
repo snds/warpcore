@@ -49,7 +49,7 @@ function Notice({ icon, title, description, children }: { icon: ComponentProps<t
 const reload = () => window.location.reload();
 
 /** Quiet until today's spend nears the cap. */
-function SpendLabel() {
+function SpendFigure() {
   const { messages, spend } = useConversation();
   const sessionCost = useMemo(() => messages.reduce((sum, m) => sum + Number(m.costUsd ?? 0), 0), [messages]);
   if (spend?.warning) {
@@ -82,7 +82,7 @@ function ConversationHeader() {
           </SelectContent>
         </Select>
       </div>
-      <SpendLabel />
+      <SpendFigure />
       <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
         <Icon name="add" />
       </Button>
@@ -131,12 +131,43 @@ function LiveMessage({ live }: { live: LiveReply }) {
  */
 const reading = { session: undefined as string | undefined, top: 0, pinned: true };
 
+/** Close enough to the end to count as being there. */
+const AT_END_PX = 32;
+/** A smooth scroll that hasn't arrived by now, because text kept arriving, finishes in one step. */
+const SKIP_MS = 700;
+const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
+
 function MessageList() {
   const { messages, live, notice, signInNeeded, canRetry, retry, session } = useConversation();
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
   const pinned = useRef(reading.session === session?.id ? reading.pinned : true);
+  // On screen as the arrow. `pinned` says what the reader wants; this says what they can see.
+  const [atEnd, setAtEnd] = useState(true);
+  const skipping = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopSkipping = () => {
+    if (skipping.current) clearTimeout(skipping.current);
+    skipping.current = null;
+  };
+  useEffect(() => stopSkipping, []);
+
+  const skipToEnd = () => {
+    const el = list.current;
+    if (!el) return;
+    pinned.current = true;
+    setAtEnd(true);
+    stopSkipping();
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+    // The button is going away, and focus shouldn't go with it.
+    el.focus({ preventScroll: true });
+    skipping.current = setTimeout(() => {
+      skipping.current = null;
+      if (list.current && pinned.current) list.current.scrollTop = list.current.scrollHeight;
+    }, SKIP_MS);
+  };
 
   useLayoutEffect(() => {
     if (!pinned.current && list.current) list.current.scrollTop = reading.top;
@@ -147,7 +178,9 @@ function MessageList() {
   useLayoutEffect(() => {
     if (shownSession.current !== session?.id) pinned.current = true;
     shownSession.current = session?.id;
-    if (pinned.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+    if (pinned.current && list.current && !skipping.current) list.current.scrollTop = list.current.scrollHeight;
+    // New text below someone reading further up doesn't fire a scroll, and it's what the arrow is for.
+    if (list.current) setAtEnd(distanceFromEnd(list.current) < AT_END_PX);
   }, [messages, live, notice, session?.id]);
 
   // A keyboard or a rotation changes the list's size, and the newest text should stay in view.
@@ -155,7 +188,9 @@ function MessageList() {
   useEffect(() => {
     if (!hasList || !list.current || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (pinned.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+      if (!list.current) return;
+      if (pinned.current && !skipping.current) list.current.scrollTop = list.current.scrollHeight;
+      setAtEnd(distanceFromEnd(list.current) < AT_END_PX);
     });
     observer.observe(list.current);
     return () => observer.disconnect();
@@ -166,41 +201,59 @@ function MessageList() {
   }
 
   return (
-    // Scrolls by itself, so a keyboard has to be able to reach it.
-    <div
-      ref={list}
-      tabIndex={0}
-      role="group"
-      aria-label="Messages"
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
-        Object.assign(reading, { session: session?.id, top: el.scrollTop, pinned: pinned.current });
-      }}
-    >
-      {messages.map((message) => (
-        <MessageBubble key={message.id} message={message} />
-      ))}
-      {live && <LiveMessage live={live} />}
-      {(notice || canRetry) && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {notice && (
-            <p role="alert" className="text-destructive">
-              {notice}
-            </p>
-          )}
-          {signInNeeded ? (
-            <Button variant="outline" size="sm" onClick={reload}>
-              Sign in
-            </Button>
-          ) : (
-            canRetry && (
-              <Button variant="outline" size="sm" onClick={() => void retry()}>
-                Try again
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* Scrolls by itself, so a keyboard has to be able to reach it. */}
+      <div
+        ref={list}
+        tabIndex={0}
+        role="group"
+        aria-label="Messages"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 outline-none"
+        // A finger or wheel during a skip means they've changed their mind.
+        onTouchStart={stopSkipping}
+        onWheel={stopSkipping}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const near = distanceFromEnd(el) < AT_END_PX;
+          // Mid-skip the distance says nothing about what the reader wants.
+          if (near) stopSkipping();
+          if (!skipping.current) {
+            pinned.current = near;
+            setAtEnd(near);
+          }
+          Object.assign(reading, { session: session?.id, top: el.scrollTop, pinned: pinned.current });
+        }}
+      >
+        {messages.map((message) => (
+          <MessageBubble key={message.id} message={message} />
+        ))}
+        {live && <LiveMessage live={live} />}
+        {(notice || canRetry) && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {notice && (
+              <p role="alert" className="text-destructive">
+                {notice}
+              </p>
+            )}
+            {signInNeeded ? (
+              <Button variant="outline" size="sm" onClick={reload}>
+                Sign in
               </Button>
-            )
-          )}
+            ) : (
+              canRetry && (
+                <Button variant="outline" size="sm" onClick={() => void retry()}>
+                  Try again
+                </Button>
+              )
+            )}
+          </div>
+        )}
+      </div>
+      {!atEnd && (
+        <div className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-md">
+          <Button variant="secondary" size="icon-lg" shape="pill" aria-label={live ? "Skip to the reply being written" : "Skip to the latest message"} onClick={skipToEnd}>
+            <Icon name="arrow_downward" />
+          </Button>
         </div>
       )}
     </div>

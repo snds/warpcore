@@ -1,0 +1,113 @@
+import { useId, useState } from "react";
+import {
+  AdaptiveSheetContent,
+  Button,
+  Icon,
+  Label,
+  Sheet,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  Switch,
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@unicron/ui";
+import { readAutoUpdate, saveAutoUpdate, thisVersion } from "../shell/new-version";
+import type { Theme } from "../theme";
+import { ProviderSettings } from "./provider-settings";
+
+const THEMES: { value: Theme; label: string; icon: "light_mode" | "dark_mode" | "contrast" }[] = [
+  { value: "light", label: "Light", icon: "light_mode" },
+  { value: "dark", label: "Dark", icon: "dark_mode" },
+  { value: "system", label: "System", icon: "contrast" },
+];
+
+function AppearanceSettings({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
+  return (
+    <section aria-labelledby="settings-appearance" className="flex flex-col gap-2">
+      <h3 id="settings-appearance" className="font-medium">
+        Appearance
+      </h3>
+      <ToggleGroup
+        aria-label="Theme"
+        value={[theme]}
+        onValueChange={(v: unknown[]) => {
+          const next = THEMES.find((t) => t.value === v[0]);
+          if (next) onTheme(next.value);
+        }}
+      >
+        {THEMES.map(({ value, label, icon }) => (
+          <ToggleGroupItem key={value} value={value}>
+            <Icon name={icon} data-icon="inline-start" />
+            {label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </section>
+  );
+}
+
+function UpdateSettings() {
+  const [auto, setAuto] = useState(readAutoUpdate);
+  const switchId = useId();
+  const version = thisVersion();
+
+  return (
+    <section aria-labelledby="settings-updates" className="flex flex-col gap-3">
+      <h3 id="settings-updates" className="font-medium">
+        Updates
+      </h3>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <Label htmlFor={switchId}>Update automatically</Label>
+          <p className="text-xs text-muted-foreground">
+            A new version loads when you come back to the app, unless you're typing. Drafts are saved and replies carry on. Turned off, you'll be asked first.
+          </p>
+        </div>
+        <Switch
+          id={switchId}
+          checked={auto}
+          onCheckedChange={(on: boolean) => {
+            setAuto(on);
+            saveAutoUpdate(on);
+          }}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 truncate text-xs text-muted-foreground">{version ? `Version ${version}` : "Development build"}</p>
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+          Reload app
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** The app's settings: how it looks, how it updates, and the cloud accounts behind its models. */
+export function SettingsSheet({
+  open,
+  onOpenChange,
+  theme,
+  onTheme,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  theme: Theme;
+  onTheme: (theme: Theme) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <AdaptiveSheetContent>
+        <SheetHeader>
+          <SheetTitle>Settings</SheetTitle>
+          <SheetDescription>How Warpcore looks and updates, and the accounts behind its models.</SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-col gap-6 px-4 pb-4">
+          <AppearanceSettings theme={theme} onTheme={onTheme} />
+          <UpdateSettings />
+          {open && <ProviderSettings />}
+        </div>
+      </AdaptiveSheetContent>
+    </Sheet>
+  );
+}

@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  AdaptiveSheetContent,
-  Badge,
-  Button,
-  Sheet,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SecretField,
-  Spinner,
-} from "@unicron/ui";
+import { Badge, Button, SecretField, Spinner } from "@unicron/ui";
 import type { ProviderInfo } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
@@ -66,7 +56,7 @@ function ProviderRow({ provider, onChange }: { provider: ProviderInfo; onChange:
   return (
     <li data-provider={provider.id} className="flex flex-col gap-3 rounded-lg border p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">{provider.label}</h3>
+        <h4 className="font-medium">{provider.label}</h4>
         {provider.connected ? <Badge>Connected</Badge> : <Badge variant="outline">Not connected</Badge>}
       </div>
 
@@ -157,7 +147,7 @@ function ProviderRow({ provider, onChange }: { provider: ProviderInfo; onChange:
 }
 
 /** Where cloud accounts for open models are connected and removed. Keys go to the gateway and never come back. */
-export function ProvidersSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ProviderSettings() {
   const { refreshAliases } = useConversation();
   const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -172,8 +162,8 @@ export function ProvidersSheet({ open, onOpenChange }: { open: boolean; onOpenCh
   }, []);
 
   useEffect(() => {
-    if (open) void load();
-  }, [load, open]);
+    void load();
+  }, [load]);
 
   const changed = (next: ProviderInfo[]) => {
     setProviders(next);
@@ -181,36 +171,35 @@ export function ProvidersSheet({ open, onOpenChange }: { open: boolean; onOpenCh
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <AdaptiveSheetContent>
-        <SheetHeader>
-          <SheetTitle>Model providers</SheetTitle>
-          <SheetDescription>
-            Optional. When your desktop is off or busy, replies can go to a cloud account running open models, before they go to Claude. Your messages go to that company, and its usage counts
-            towards your daily spend caps. Keys stay in the gateway.
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-col gap-4 px-4 pb-4">
-          {failed && (
-            <div className="flex flex-col items-start gap-2">
-              <p role="alert" className="text-sm text-destructive">
-                {failed}
-              </p>
-              <Button variant="outline" size="sm" onClick={() => void load()}>
-                Try again
-              </Button>
-            </div>
-          )}
-          {!providers && !failed && <Spinner aria-label="Loading providers" />}
-          {providers && (
-            <ul className="flex flex-col gap-3">
-              {providers.map((provider) => (
-                <ProviderRow key={provider.id} provider={provider} onChange={changed} />
-              ))}
-            </ul>
-          )}
+    <section aria-labelledby="settings-providers" className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h3 id="settings-providers" className="font-medium">
+          Model providers
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          Optional. When your desktop is off or busy, replies can go to a cloud account running open models, before they go to Claude. Your messages go to that company, and its usage counts towards
+          your daily spend caps. Keys stay in the gateway.
+        </p>
+      </div>
+
+      {failed && (
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="text-sm text-destructive">
+            {failed}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void load()}>
+            Try again
+          </Button>
         </div>
-      </AdaptiveSheetContent>
-    </Sheet>
+      )}
+      {!providers && !failed && <Spinner aria-label="Loading providers" />}
+      {providers && (
+        <ul className="flex flex-col gap-3">
+          {providers.map((provider) => (
+            <ProviderRow key={provider.id} provider={provider} onChange={changed} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

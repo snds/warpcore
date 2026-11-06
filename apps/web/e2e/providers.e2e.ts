@@ -49,7 +49,7 @@ async function open(page: Page, providers = start()) {
 }
 
 const settings = async (page: Page) => {
-  await page.getByRole("button", { name: "Model providers" }).first().click();
+  await page.getByRole("button", { name: "Settings" }).first().click();
   await expect(page.getByRole("heading", { name: "Model providers" })).toBeVisible();
 };
 const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);

@@ -20,15 +20,11 @@ import {
 import { MeResponse } from "@warpcore/contracts";
 import { ConversationProvider } from "../chat/conversation-state";
 import { SLOTS, SLOT_LABEL, navigationFor, splitsOnFold, visibleSlots, type Slot } from "../layout/layout";
-import { useTheme, type Theme } from "../theme";
-import { ProvidersSheet } from "../settings/providers-sheet";
+import { useTheme } from "../theme";
+import { SettingsSheet } from "../settings/settings-sheet";
 import { NewVersionBanner } from "./new-version";
 import { SlotPanel } from "./slot-panel";
 import { SlotPanes } from "./slot-panes";
-
-const NEXT_THEME: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
-const THEME_ICON = { system: "contrast", light: "light_mode", dark: "dark_mode" } as const;
-const THEME_LABEL: Record<Theme, string> = { system: "Theme: system", light: "Theme: light", dark: "Theme: dark" };
 
 const SLOT_ICON: Record<Slot, IconName> = { conversation: "forum", canvas: "article", tasks: "task_alt" };
 
@@ -80,7 +76,6 @@ export function Shell() {
   const space = { widthClass, landscape, short, fold };
   const nav = navigationFor(space);
   const slots = visibleSlots({ ...space, focus, companion });
-  const nextTheme = () => setTheme(NEXT_THEME[theme]);
 
   return (
     <AppFrame data-width={widthClass}>
@@ -119,10 +114,7 @@ export function Shell() {
         <span className="ml-auto truncate text-sm text-muted-foreground" aria-live="polite">
           {viewer === undefined ? "" : viewer ?? "Not signed in"}
         </span>
-        <Button variant="ghost" size="icon" aria-label={THEME_LABEL[theme]} onClick={nextTheme}>
-          <Icon name={THEME_ICON[theme]} />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Model providers" onClick={() => setSettingsOpen(true)}>
+        <Button variant="ghost" size="icon" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
           <Icon name="settings" />
         </Button>
       </AppFrameHeader>
@@ -133,7 +125,7 @@ export function Shell() {
           <div className="flex min-h-0 min-w-0 flex-1">
             {/* Above the slots, so changing layout never interrupts a reply. */}
             <ConversationProvider>
-              <ProvidersSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
+              <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} theme={theme} onTheme={setTheme} />
               {slots.length > 1 && splitsOnFold(space) ? (
                 // The fold is the line between them, so there's nothing to drag.
                 <FoldPanes split="columns">
@@ -157,13 +149,10 @@ export function Shell() {
           {SLOTS.map((s) => (
             <AppFrameNavItem key={s} icon={SLOT_ICON[s]} label={SLOT_LABEL[s]} current={focus === s} onClick={() => setFocus(s)} />
           ))}
-          {/* The header is gone when this is a rail, and the theme has to live somewhere. */}
+          {/* The header is gone when this is a rail, and Settings has to live somewhere. */}
           <AppFrameNavEnd>
-            <Button variant="ghost" size="icon" aria-label="Model providers" onClick={() => setSettingsOpen(true)}>
+            <Button variant="ghost" size="icon" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
               <Icon name="settings" />
-            </Button>
-            <Button variant="ghost" size="icon" aria-label={THEME_LABEL[theme]} onClick={nextTheme}>
-              <Icon name={THEME_ICON[theme]} />
             </Button>
           </AppFrameNavEnd>
         </AppFrameNav>

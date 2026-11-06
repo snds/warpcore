@@ -180,16 +180,16 @@ test.describe("turning and folding", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expectFitsTheScreen(page);
-    await expect(page.getByRole("button", { name: "Theme: system" })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
     await expect(page.getByRole("navigation", { name: "Slots" })).toBeInViewport();
   });
 
-  test("the theme stays reachable on the rail, with the header gone", async ({ page }) => {
+  test("settings stay reachable on the rail, with the header gone", async ({ page }) => {
     await open(page);
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(page.locator("header")).toBeHidden();
-    await page.getByRole("button", { name: "Theme: system" }).click();
-    await expect(page.getByRole("button", { name: "Theme: light" })).toBeVisible();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   });
 
   test("a draft, and the chosen slot, survive folding and unfolding a Duo", async ({ page }) => {
