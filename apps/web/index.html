@@ -7,6 +7,29 @@
     <!-- First paint only: theme.ts sets these from the tokens as soon as it runs. -->
     <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111316" media="(prefers-color-scheme: dark)" />
+    <!--
+      The person's chosen theme, before anything paints. iOS can settle a home-screen app's status bar
+      at launch, so waiting for the app to load would leave it the system's colour. It has to stay inline.
+      These two colours are --c-app-frame-edge in each theme: e2e/install.e2e.ts fails if they drift.
+    -->
+    <script>
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem("warpcore.theme");
+        } catch (e) {}
+        var dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        var color = dark ? "#111316" : "#f5f6f8";
+        var root = document.documentElement;
+        root.classList.toggle("dark", dark);
+        root.style.colorScheme = dark ? "dark" : "light";
+        root.style.backgroundColor = color;
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (tag) {
+          tag.removeAttribute("media");
+          tag.setAttribute("content", color);
+        });
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Warpcore" />

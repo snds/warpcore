@@ -43,14 +43,72 @@ test("the status bar follows the app's theme, not just the system's", async ({ p
   await page.addInitScript(() => localStorage.setItem("warpcore.theme", "dark"));
   await page.goto("/");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  const dark = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c-app-frame-edge").trim());
-  expect(dark).not.toBe("");
+  const dark = "#111316";
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).toHaveAttribute("content", dark);
 
   await page.getByRole("button", { name: "Theme: dark" }).click();
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).not.toHaveAttribute("content", dark);
 });
+
+/** The moment that matters on iOS: the page has parsed, and none of the app has run. */
+test.describe("before the app has loaded", () => {
+  const stored = (page: Page, theme: string) => page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+  const noApp = (page: Page) => page.route("**/assets/*.js", (r) => r.abort());
+  const firstPaint = (page: Page) =>
+    page.evaluate(() => ({
+      dark: document.documentElement.classList.contains("dark"),
+      scheme: document.documentElement.style.colorScheme,
+      metas: [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => [m.getAttribute("media"), m.getAttribute("content")]),
+    }));
+
+  test("a chosen dark theme beats a light system", async ({ page }) => {
+    await noApp(page);
+    await stored(page, "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    expect(await firstPaint(page)).toEqual({ dark: true, scheme: "dark", metas: [[null, "#111316"], [null, "#111316"]] });
+  });
+
+  test("a chosen light theme beats a dark system", async ({ page }) => {
+    await noApp(page);
+    await stored(page, "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    expect(await firstPaint(page)).toEqual({ dark: false, scheme: "light", metas: [[null, "#f5f6f8"], [null, "#f5f6f8"]] });
+  });
+
+  test("with no choice, it follows the system", async ({ page }) => {
+    await noApp(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    expect((await firstPaint(page)).metas[0]).toEqual([null, "#111316"]);
+  });
+
+  test("a reload keeps the same colour, with no flash to the system's", async ({ page }) => {
+    await signedIn(page);
+    await stored(page, "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#111316");
+    await page.reload();
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#111316");
+    expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe("dark");
+  });
+});
+
+for (const [theme, hex] of [["dark", "#111316"], ["light", "#f5f6f8"]] as const) {
+  // The script in index.html can't read a token, so it holds a copy. This catches a token changing.
+  test(`the first paint's ${theme} colour is the token's, and it's plain hex for iOS`, async ({ page }) => {
+    await signedIn(page);
+    await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", hex);
+    const edges = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(edges).not.toBe("rgba(0, 0, 0, 0)");
+  });
+}
 
 test("the edges of the screen show the header's colour", async ({ page }) => {
   await signedIn(page);
