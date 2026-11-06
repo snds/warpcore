@@ -13,7 +13,7 @@ import {
   Textarea,
   Toggle,
 } from "@unicron/ui";
-import { useListPanel } from "../shell/list-panel";
+import { useConversationPanel, useListPanel } from "../shell/list-panel";
 import { AliasPicker } from "./alias-picker";
 import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
@@ -65,8 +65,10 @@ function SpendFigure() {
 function ConversationHeader() {
   const { session, startNew } = useConversation();
   const list = useListPanel();
+  const panel = useConversationPanel();
+  const offerPanel = session !== null && panel.placement !== "fold" && !(panel.placement === "beside" && panel.open);
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 short:py-1 frame-minimal:hidden">
+    <div className="flex min-h-12 shrink-0 items-center gap-2 border-b px-3 py-2 short:min-h-0 short:py-1 frame-minimal:hidden">
       {!(list.mode === "pinned" && list.open) && (
         <Button variant="ghost" size="icon" aria-label="Show conversations" aria-expanded={list.open} onClick={list.toggle}>
           <Icon name="left_panel_open" />
@@ -75,11 +77,22 @@ function ConversationHeader() {
       <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
       {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
       <SpendFigure />
+      {offerPanel && (
+        <Button variant="ghost" size="icon" aria-label="Show conversation panel" aria-expanded={panel.open} onClick={() => panel.setOpen(true)}>
+          <Icon name="right_panel_open" />
+        </Button>
+      )}
       {list.mode !== "pinned" && (
         <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
           <Icon name="add" />
         </Button>
       )}
+      {/* The app's own header is gone on a short screen, and Settings has to live somewhere. */}
+      <div className="hidden short:block">
+        <Button variant="ghost" size="icon" aria-label="Settings" onClick={list.openSettings}>
+          <Icon name="settings" />
+        </Button>
+      </div>
     </div>
   );
 }

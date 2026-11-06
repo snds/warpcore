@@ -5,7 +5,7 @@
  */
 
 :root {
-  /* Slots */
+  /* The conversation's background */
   --surface-slot: var(--background);
 
   /* Component knobs for Warpcore-only components */

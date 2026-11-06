@@ -58,18 +58,3 @@ for (const viewport of VIEWPORTS) {
     });
   }
 }
-
-test.describe("phone, switching slots", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  for (const theme of THEMES) {
-    test(`each slot, ${theme}`, async ({ page }) => {
-      await open(page, theme, true);
-      for (const slot of ["Canvas", "Tasks"]) {
-        await page.getByRole("button", { name: slot }).click();
-        await expect(page.getByRole("region", { name: slot })).toBeVisible();
-        await expectNoBlockingViolations(page);
-      }
-    });
-  }
-});

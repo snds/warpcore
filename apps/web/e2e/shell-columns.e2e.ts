@@ -34,7 +34,7 @@ async function open(page: Page, path = "/new", sessions: object[] = [session]) {
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
 }
 
-const pivot = (page: Page) => page.getByRole("navigation", { name: "Slots" });
+const pivot = (page: Page) => page.getByRole("navigation", { name: "Places" });
 const list = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
 const row = (page: Page) => list(page).getByRole("button", { name: /Planning the shell/ });
 
@@ -80,14 +80,13 @@ test.describe("on a laptop", () => {
     await expect(list(page)).toBeVisible();
   });
 
-  test("the pivot shows both slots on screen, and changes the companion", async ({ page }) => {
+  test("the pivot shows one active place, and brings the list back", async ({ page }) => {
     await open(page);
-    await expect(pivot(page).getByRole("button", { name: "Conversation" })).toHaveAttribute("aria-current", "page");
-    await expect(pivot(page).getByRole("button", { name: "Canvas" })).toHaveAttribute("aria-current", "page");
-    await pivot(page).getByRole("button", { name: "Tasks" }).click();
-    await expect(page.getByRole("region", { name: "Tasks" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Canvas" })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Conversation" })).toBeVisible();
+    await expect(pivot(page).getByRole("button")).toHaveCount(2);
+    await expect(pivot(page).locator('[aria-current="page"]')).toHaveCount(1);
+    await page.getByRole("button", { name: "Hide conversations" }).click();
+    await pivot(page).getByRole("button", { name: "Conversations" }).click();
+    await expect(list(page)).toBeVisible();
   });
 
   test("says who's signed in", async ({ page }) => {
@@ -168,10 +167,10 @@ test.describe("a new conversation on a phone turned sideways", () => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("the capsule stays, and the composer sits above it", async ({ page }) => {
+  test("nothing floats over the content, with only one place to be", async ({ page }) => {
     await open(page);
-    const composer = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
-    const capsule = (await pivot(page).boundingBox())!;
-    expect(composer.y + composer.height).toBeLessThanOrEqual(capsule.y);
+    await expect(pivot(page)).toHaveCount(0);
+    await expect(page.locator('[data-slot="app-frame-nav"]')).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Send" })).toBeInViewport();
   });
 });

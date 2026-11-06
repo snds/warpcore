@@ -129,6 +129,8 @@ test("a keyboard can use it, and axe is happy with it", async ({ page }) => {
   await open(page, LONG);
   await scrollUp(page);
   await arrow(page).focus();
+  // Until the icon font loads, an icon is its ligature's text, which axe reports as a label mismatch.
+  await page.evaluate(() => document.fonts.ready);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   await page.keyboard.press("Enter");
@@ -140,7 +142,7 @@ for (const [name, width, height] of [
   ["iPhone sideways", 844, 390],
   ["folded Duo sideways", 594, 368],
 ] as const) {
-  test(`it clears the composer and the nav: ${name}`, async ({ page }) => {
+  test(`it clears the composer: ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, LONG);
     await scrollUp(page);

@@ -7,21 +7,21 @@ import { expect, test, type Page } from "@playwright/test";
  * at these sizes; what iOS itself does on a rotation still needs a real device.
  */
 const SIZES = [
-  { name: "small iPhone", width: 375, height: 667, slots: 1, nav: "bar" },
-  { name: "iPhone", width: 390, height: 844, slots: 1, nav: "bar" },
-  { name: "small iPhone in landscape", width: 667, height: 375, slots: 1, nav: "rail" },
-  { name: "iPhone in landscape", width: 844, height: 390, slots: 1, nav: "rail" },
-  { name: "large iPhone in landscape", width: 956, height: 440, slots: 1, nav: "rail" },
-  { name: "iPhone Duo folded", width: 382, height: 580, slots: 1, nav: "rail" },
-  { name: "iPhone Duo folded, in landscape", width: 594, height: 368, slots: 1, nav: "rail" },
-  { name: "iPhone Duo open", width: 669, height: 867, slots: 1, nav: "none" },
-  { name: "iPhone Duo open, in landscape", width: 951, height: 585, slots: 2, nav: "none" },
-  { name: "iPhone Duo, two windows", width: 385, height: 571, slots: 1, nav: "rail" },
-  { name: "Android foldable, cover", width: 344, height: 882, slots: 1, nav: "bar" },
-  { name: "Android foldable, open", width: 884, height: 1104, slots: 1, nav: "none" },
-  { name: "iPad mini", width: 744, height: 1133, slots: 1, nav: "none" },
-  { name: "iPad in portrait", width: 820, height: 1180, slots: 1, nav: "none" },
-  { name: "iPad in landscape", width: 1180, height: 820, slots: 2, nav: "none" },
+  { name: "small iPhone", width: 375, height: 667, pivot: false },
+  { name: "iPhone", width: 390, height: 844, pivot: false },
+  { name: "small iPhone in landscape", width: 667, height: 375, pivot: false },
+  { name: "iPhone in landscape", width: 844, height: 390, pivot: false },
+  { name: "large iPhone in landscape", width: 956, height: 440, pivot: false },
+  { name: "iPhone Duo folded", width: 382, height: 580, pivot: false },
+  { name: "iPhone Duo folded, in landscape", width: 594, height: 368, pivot: false },
+  { name: "iPhone Duo open", width: 669, height: 867, pivot: true },
+  { name: "iPhone Duo open, in landscape", width: 951, height: 585, pivot: true },
+  { name: "iPhone Duo, two windows", width: 385, height: 571, pivot: false },
+  { name: "Android foldable, cover", width: 344, height: 882, pivot: false },
+  { name: "Android foldable, open", width: 884, height: 1104, pivot: true },
+  { name: "iPad mini", width: 744, height: 1133, pivot: true },
+  { name: "iPad in portrait", width: 820, height: 1180, pivot: true },
+  { name: "iPad in landscape", width: 1180, height: 820, pivot: true },
 ] as const;
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
@@ -96,39 +96,19 @@ for (const size of SIZES) {
     test("fits the screen, and everything needed is there", async ({ page }) => {
       await open(page);
       await expectFitsTheScreen(page);
-      await expect(page.locator("section[data-slot]")).toHaveCount(size.slots);
       await expect(page.getByRole("button", { name: "Send" })).toBeInViewport();
+      await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
 
-      const nav = page.getByRole("navigation", { name: "Slots" });
-      if (size.nav === "none") {
+      const nav = page.getByRole("navigation", { name: "Places" });
+      if (size.pivot) {
         // A pivot column, down the left.
         const box = (await nav.boundingBox())!;
         expect(box.x).toBe(0);
         expect(box.height).toBe(size.height);
       } else {
-        const box = (await nav.boundingBox())!;
-        const gap = 12; // --c-app-frame-nav-gap
-        // Floating: clear of every edge, and all of it on screen.
-        expect(box.y + box.height).toBeCloseTo(size.height - gap, 0);
-        if (size.nav === "bar") {
-          expect(box.x + box.width / 2).toBeCloseTo(size.width / 2, 0);
-          expect(box.height).toBeLessThan(60);
-        } else {
-          // At the foot of the right edge, as iOS has it on iPhone Duo. Never centred.
-          expect(box.x + box.width).toBeCloseTo(size.width - gap, 0);
-          expect(box.width).toBeLessThan(60);
-          expect(box.height).toBeGreaterThan(box.width);
-        }
-        // Nothing of the content's sits under it.
-        const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
-        const overlaps = send.x < box.x + box.width && box.x < send.x + send.width && send.y < box.y + box.height && box.y < send.y + send.height;
-        expect(overlaps).toBe(false);
-        for (const name of ["Conversation", "Canvas", "Tasks"]) {
-          const item = nav.getByRole("button", { name });
-          await expect(item).toBeInViewport();
-          // WCAG 2.5.5, and Apple's minimum.
-          expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-        }
+        // Only one place, so nothing floats over the content.
+        await expect(nav).toHaveCount(0);
+        await expect(page.locator('[data-slot="app-frame-nav"]')).toHaveCount(0);
       }
     });
 
@@ -159,15 +139,13 @@ for (const size of SIZES) {
 test.describe("when the browser's CSS units are wrong", () => {
   test.use({ viewport: { width: 393, height: 852 } });
 
-  test("the frame follows the measured height, and the nav stays on screen", async ({ page }) => {
+  test("the frame follows the measured height, and the composer stays on screen", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(window, "innerHeight", { configurable: true, value: 793 }));
     await open(page);
     const frame = (await page.locator('[data-slot="app-frame"]').boundingBox())!;
     expect(frame.height).toBe(793);
-    const nav = (await page.getByRole("navigation", { name: "Slots" }).boundingBox())!;
-    expect(nav.y + nav.height).toBeLessThanOrEqual(793);
     const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
-    expect(send.y + send.height).toBeLessThanOrEqual(nav.y);
+    expect(send.y + send.height).toBeLessThanOrEqual(793);
   });
 });
 
@@ -184,10 +162,9 @@ test.describe("turning and folding", () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expectFitsTheScreen(page);
     await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
-    await expect(page.getByRole("navigation", { name: "Slots" })).toBeInViewport();
   });
 
-  test("settings stay reachable on the rail, with the header gone", async ({ page }) => {
+  test("settings stay reachable with the header gone", async ({ page }) => {
     await open(page);
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(page.locator("header")).toBeHidden();
@@ -195,7 +172,7 @@ test.describe("turning and folding", () => {
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   });
 
-  test("a draft, and the chosen slot, survive folding and unfolding a Duo", async ({ page }) => {
+  test("a draft survives folding and unfolding a Duo", async ({ page }) => {
     await page.setViewportSize({ width: 382, height: 580 });
     await open(page);
     await page.getByRole("textbox", { name: "Message" }).fill("Half a thought");
@@ -205,13 +182,9 @@ test.describe("turning and folding", () => {
       await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Half a thought");
       await expectFitsTheScreen(page);
     }
-
-    await page.getByRole("button", { name: "Tasks" }).click();
-    await page.setViewportSize({ width: 594, height: 368 });
-    await expect(page.getByRole("region", { name: "Tasks" })).toBeVisible();
   });
 
-  test("the reader keeps their place when a rotation rebuilds the slots", async ({ page }) => {
+  test("the reader keeps their place when a rotation rebuilds the layout", async ({ page }) => {
     await page.setViewportSize({ width: 669, height: 867 });
     await open(page, { withMessages: true });
     const list = page.getByRole("group", { name: "Messages" });
@@ -220,7 +193,7 @@ test.describe("turning and folding", () => {
       el.dispatchEvent(new Event("scroll"));
     });
     await page.setViewportSize({ width: 951, height: 585 });
-    await expect(page.getByRole("separator")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Places" })).toBeVisible();
     await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(400);
   });
 
@@ -292,15 +265,17 @@ async function foldAt(page: Page, orientation: "vertical" | "horizontal", offset
 test.describe("partly folded", () => {
   test.use({ viewport: { width: 669, height: 867 } });
 
-  test("book pose: a slot each side, with the line on the fold", async ({ page }) => {
+  test("book pose: the conversation and its panel either side of the fold", async ({ page }) => {
     await open(page);
     await foldAt(page, "vertical", 330, 9);
-    await expect(page.locator("section[data-slot]")).toHaveCount(2);
+    const panel = page.getByRole("complementary", { name: "Conversation panel" });
+    await expect(panel).toBeVisible();
     await expect(page.getByRole("separator")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Show conversation panel" })).toHaveCount(0);
     const conversation = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
-    const canvas = (await page.getByRole("region", { name: "Canvas" }).boundingBox())!;
+    const box = (await panel.boundingBox())!;
     expect(conversation.x + conversation.width).toBe(330);
-    expect(canvas.x).toBe(339);
+    expect(box.x).toBe(339);
     await expectFitsTheScreen(page);
   });
 

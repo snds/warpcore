@@ -231,15 +231,3 @@ test.describe("a new deploy", () => {
     await expect(banner(page)).toHaveCount(0);
   });
 });
-
-test.describe("the slot on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test("a reload comes back to it", async ({ page }) => {
-    await fakeApi(page);
-    await page.goto(`/c/${FIRST}`);
-    await page.getByRole("navigation", { name: "Slots" }).getByRole("button", { name: "Tasks" }).click();
-    await page.reload();
-    await expect(page.getByRole("region", { name: "Tasks" })).toBeVisible();
-  });
-});

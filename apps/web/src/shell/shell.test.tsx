@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { Shell } from "./shell";
 
 function setViewport(width: number, height: number) {
@@ -24,53 +24,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const regions = () => screen.queryAllByRole("region").map((r) => r.getAttribute("data-slot"));
-
 describe("Shell", () => {
-  it("shows all three slots on the ultrawide", () => {
-    setViewport(5120, 2160);
+  it.each([
+    ["ultrawide", 5120, 2160],
+    ["laptop", 1440, 900],
+    ["iPad", 1180, 820],
+    ["phone", 390, 844],
+  ])("shows the conversation alone on a %s, with nothing to resize", (_, width, height) => {
+    setViewport(width, height);
     render(<Shell />);
-    expect(regions()).toEqual(["conversation", "canvas", "tasks"]);
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Conversation"]);
+    expect(screen.queryByRole("separator")).toBeNull();
   });
 
-  it("puts a named handle between each pair of slots on the ultrawide", () => {
-    setViewport(5120, 2160);
-    render(<Shell />);
-    expect(screen.getAllByRole("separator").map((h) => h.getAttribute("aria-label"))).toEqual([
-      "Resize Conversation and Canvas",
-      "Resize Canvas and Tasks",
-    ]);
-  });
-
-  it("draws a grip on a tablet, where nothing hovers, but not on a laptop", () => {
-    const grip = () => document.querySelector('[data-slot="resizable-handle-grip"]');
-
-    setViewport(1180, 820);
-    const tablet = render(<Shell />);
-    expect(grip()).not.toBeNull();
-    tablet.unmount();
-
+  it("has one place, active, in the pivot", () => {
     setViewport(1440, 900);
     render(<Shell />);
-    expect(screen.getByRole("separator")).toBeInTheDocument();
-    expect(grip()).toBeNull();
+    const places = screen.getByRole("navigation", { name: "Places" });
+    expect(within(places).getByRole("button", { name: "Conversations" })).toHaveAttribute("aria-current", "page");
+    expect(within(places).queryByRole("button", { name: "Canvas" })).toBeNull();
+    expect(within(places).queryByRole("button", { name: "Tasks" })).toBeNull();
   });
 
-  it("swaps the companion slot beside the conversation", () => {
-    setViewport(1440, 900);
-    render(<Shell />);
-    expect(regions()).toEqual(["conversation", "canvas"]);
-    fireEvent.click(screen.getByRole("button", { name: "Tasks" }));
-    expect(regions()).toEqual(["conversation", "tasks"]);
-  });
-
-  it("shows one slot and bottom tabs on a phone, with no handle, and switches on tap", () => {
+  it("has nothing floating over a phone's content while there's nowhere else to go", () => {
     setViewport(390, 844);
     render(<Shell />);
-    expect(regions()).toEqual(["conversation"]);
-    expect(screen.queryByRole("separator")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Tasks" }));
-    expect(regions()).toEqual(["tasks"]);
+    expect(screen.queryByRole("navigation", { name: "Places" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("shows the signed-in viewer from the API", async () => {

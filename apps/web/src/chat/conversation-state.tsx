@@ -91,8 +91,8 @@ export function useConversation() {
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
 
 /**
- * One conversation, kept above the slots: a phone switching tabs, or a window resized across a
- * breakpoint, unmounts the conversation slot, and neither should stop a reply or lose a draft.
+ * One conversation, kept above the layout: a rotation or a window resized across a breakpoint rebuilds
+ * what's on screen, and neither should stop a reply or lose a draft.
  */
 export function ConversationProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConversationState["status"]>("loading");

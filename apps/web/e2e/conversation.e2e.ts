@@ -239,15 +239,6 @@ test.describe("phone", () => {
     expect(overflow.pre).toBe(true);
   });
 
-  test("keeps a draft while switching tabs", async ({ page }) => {
-    await open(page);
-    await page.getByRole("textbox", { name: "Message" }).fill("half a thought");
-    await page.getByRole("navigation", { name: "Slots" }).getByRole("button", { name: "Canvas" }).click();
-    await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
-    await page.getByRole("navigation", { name: "Slots" }).getByRole("button", { name: "Conversation" }).click();
-    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
-  });
-
   test("the alias picker fits the screen", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: /^Alias:/ }).click();
