@@ -12,11 +12,11 @@ const SIZES = [
   { name: "small iPhone in landscape", width: 667, height: 375, slots: 1, nav: "rail" },
   { name: "iPhone in landscape", width: 844, height: 390, slots: 1, nav: "rail" },
   { name: "large iPhone in landscape", width: 956, height: 440, slots: 1, nav: "rail" },
-  { name: "iPhone Duo folded", width: 382, height: 580, slots: 1, nav: "bar" },
+  { name: "iPhone Duo folded", width: 382, height: 580, slots: 1, nav: "rail" },
   { name: "iPhone Duo folded, in landscape", width: 594, height: 368, slots: 1, nav: "rail" },
   { name: "iPhone Duo open", width: 669, height: 867, slots: 1, nav: "none" },
   { name: "iPhone Duo open, in landscape", width: 951, height: 585, slots: 2, nav: "none" },
-  { name: "iPhone Duo, two windows", width: 385, height: 571, slots: 1, nav: "bar" },
+  { name: "iPhone Duo, two windows", width: 385, height: 571, slots: 1, nav: "rail" },
   { name: "Android foldable, cover", width: 344, height: 882, slots: 1, nav: "bar" },
   { name: "Android foldable, open", width: 884, height: 1104, slots: 1, nav: "none" },
   { name: "iPad mini", width: 744, height: 1133, slots: 1, nav: "none" },
@@ -63,27 +63,30 @@ async function open(page: Page, { withMessages = false } = {}) {
 
 /** The bug this file exists for: the page itself could scroll, so a rotation could leave it scrolled. */
 async function expectFitsTheScreen(page: Page) {
-  const fit = await page.evaluate(() => {
-    const frame = document.querySelector('[data-slot="app-frame"]')!.getBoundingClientRect();
-    const root = document.documentElement;
-    const outside = [...document.querySelectorAll<HTMLElement>('[data-slot="app-frame"] *')]
-      .filter((el) => {
-        if (el.closest(".sr-only") || !el.checkVisibility()) return false;
-        if (el.parentElement?.closest('[role="group"], .overflow-y-auto')) return false;
-        const box = el.getBoundingClientRect();
-        return box.width > 0 && (box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1);
-      })
-      .map((el) => el.dataset.slot ?? el.tagName);
-    return {
-      pageScrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth,
-      frame: [frame.top, frame.left, frame.right, frame.bottom],
-      screen: [0, 0, innerWidth, innerHeight],
-      outside,
-    };
-  });
-  expect(fit.pageScrolls).toBe(false);
-  expect(fit.frame).toEqual(fit.screen);
-  expect(fit.outside).toEqual([]);
+  // The frame follows the browser's resize event, which comes just after setViewportSize returns.
+  await expect(async () => {
+    const fit = await page.evaluate(() => {
+      const frame = document.querySelector('[data-slot="app-frame"]')!.getBoundingClientRect();
+      const root = document.documentElement;
+      const outside = [...document.querySelectorAll<HTMLElement>('[data-slot="app-frame"] *')]
+        .filter((el) => {
+          if (el.closest(".sr-only") || !el.checkVisibility()) return false;
+          if (el.parentElement?.closest('[role="group"], .overflow-y-auto')) return false;
+          const box = el.getBoundingClientRect();
+          return box.width > 0 && (box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1);
+        })
+        .map((el) => el.dataset.slot ?? el.tagName);
+      return {
+        pageScrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth,
+        frame: [frame.top, frame.left, frame.right, frame.bottom],
+        screen: [0, 0, innerWidth, innerHeight],
+        outside,
+      };
+    });
+    expect(fit.pageScrolls).toBe(false);
+    expect(fit.frame).toEqual(fit.screen);
+    expect(fit.outside).toEqual([]);
+  }).toPass({ timeout: 2000 });
 }
 
 for (const size of SIZES) {
@@ -101,8 +104,22 @@ for (const size of SIZES) {
         await expect(nav).toHaveCount(0);
       } else {
         const box = (await nav.boundingBox())!;
-        if (size.nav === "bar") expect(box.width).toBe(size.width);
-        else expect(box.height).toBe(size.height);
+        const gap = 12; // --c-app-frame-nav-gap
+        // Floating: clear of every edge, and all of it on screen.
+        expect(box.y + box.height).toBeCloseTo(size.height - gap, 0);
+        if (size.nav === "bar") {
+          expect(box.x + box.width / 2).toBeCloseTo(size.width / 2, 0);
+          expect(box.height).toBeLessThan(60);
+        } else {
+          // At the foot of the right edge, as iOS has it on iPhone Duo. Never centred.
+          expect(box.x + box.width).toBeCloseTo(size.width - gap, 0);
+          expect(box.width).toBeLessThan(60);
+          expect(box.height).toBeGreaterThan(box.width);
+        }
+        // Nothing of the content's sits under it.
+        const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
+        const overlaps = send.x < box.x + box.width && box.x < send.x + send.width && send.y < box.y + box.height && box.y < send.y + send.height;
+        expect(overlaps).toBe(false);
         for (const name of ["Conversation", "Canvas", "Tasks"]) {
           const item = nav.getByRole("button", { name });
           await expect(item).toBeInViewport();
@@ -130,6 +147,26 @@ for (const size of SIZES) {
     });
   });
 }
+
+/**
+ * What Sean's iPhone did: 100vh and 100lvh are taller than the screen in a home-screen app
+ * (https://bugs.webkit.org/show_bug.cgi?id=316008), which pushed the nav off the bottom. A browser
+ * here can't reproduce that, but it can report a page shorter than its CSS viewport.
+ */
+test.describe("when the browser's CSS units are wrong", () => {
+  test.use({ viewport: { width: 393, height: 852 } });
+
+  test("the frame follows the measured height, and the nav stays on screen", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, "innerHeight", { configurable: true, value: 793 }));
+    await open(page);
+    const frame = (await page.locator('[data-slot="app-frame"]').boundingBox())!;
+    expect(frame.height).toBe(793);
+    const nav = (await page.getByRole("navigation", { name: "Slots" }).boundingBox())!;
+    expect(nav.y + nav.height).toBeLessThanOrEqual(793);
+    const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
+    expect(send.y + send.height).toBeLessThanOrEqual(nav.y);
+  });
+});
 
 test.describe("turning and folding", () => {
   test.use({ viewport: { width: 390, height: 844 } });

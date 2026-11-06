@@ -7,7 +7,7 @@ packages:
 # tokens loads and the install never looks for it on the npm registry.
 # Bumping Unicron = edit these two URLs here and in apps/web/package.json.
 overrides:
-  "@unicron/tokens": https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.12.0/unicron-tokens-0.12.0.tgz
+  "@unicron/tokens": https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz
 
 # esbuild (used by Vite and tsup) needs its install script to fetch its native binary.
 onlyBuiltDependencies:
