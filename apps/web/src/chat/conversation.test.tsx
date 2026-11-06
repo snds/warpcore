@@ -143,7 +143,8 @@ describe("sending", () => {
     expect(calls.find((c) => c.path.endsWith("/replies"))?.body).toEqual({ alias: "draft" });
     expect(source().url).toBe(`/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events?after=0`);
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
-    expect(screen.getByText("hello")).toBeVisible();
+    // The message, and the conversation's title in the header.
+    expect(screen.getAllByText("hello").at(-1)).toBeVisible();
   });
 
   it("shows text as it arrives, then the stored message with its provenance", async () => {

@@ -101,7 +101,10 @@ for (const size of SIZES) {
 
       const nav = page.getByRole("navigation", { name: "Slots" });
       if (size.nav === "none") {
-        await expect(nav).toHaveCount(0);
+        // A pivot column, down the left.
+        const box = (await nav.boundingBox())!;
+        expect(box.x).toBe(0);
+        expect(box.height).toBe(size.height);
       } else {
         const box = (await nav.boundingBox())!;
         const gap = 12; // --c-app-frame-nav-gap

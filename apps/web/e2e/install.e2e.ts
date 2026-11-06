@@ -116,7 +116,7 @@ test("the edges of the screen show the header's colour", async ({ page }) => {
   await page.goto("/");
   const colors = await page.evaluate(() => ({
     body: getComputedStyle(document.body).backgroundColor,
-    header: getComputedStyle(document.querySelector("header")!).backgroundColor,
+    header: getComputedStyle(document.querySelector('[data-slot="app-frame-pivot"], header')!).backgroundColor,
   }));
   expect(colors.body).toBe(colors.header);
 });

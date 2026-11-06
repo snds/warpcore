@@ -12,8 +12,8 @@
     "a11y": "playwright test"
   },
   "dependencies": {
-    "@unicron/tokens": "https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz",
-    "@unicron/ui": "https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.19.0/unicron-ui-0.19.0.tgz",
+    "@unicron/tokens": "https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz",
+    "@unicron/ui": "https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.20.0/unicron-ui-0.20.0.tgz",
     "@warpcore/contracts": "workspace:*",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

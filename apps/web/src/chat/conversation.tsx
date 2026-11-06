@@ -8,21 +8,19 @@ import {
   EmptyTitle,
   FoldPanes,
   Icon,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Spinner,
   Textarea,
 } from "@unicron/ui";
+import { useListPanel } from "../shell/list-panel";
 import { AliasPicker } from "./alias-picker";
 import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
 import { usd } from "./provenance";
 import { StreamingText } from "./streaming-text";
 
-const UNTITLED = "Untitled conversation";
+export const UNTITLED = "Untitled conversation";
+/** How long the composer takes to move down from the center. */
+const SETTLE_MS = 220;
 
 function Notice({ icon, title, description, children }: { icon: ComponentProps<typeof Icon>["name"]; title: string; description: string; children?: ReactNode }) {
   return (
@@ -63,29 +61,22 @@ function SpendFigure() {
 }
 
 function ConversationHeader() {
-  const { sessions, session, open, startNew } = useConversation();
-  // Base UI shows the value itself in the closed trigger unless it has the labels.
-  const items = sessions.map((s) => ({ value: s.id, label: s.title ?? UNTITLED }));
+  const { session, startNew } = useConversation();
+  const list = useListPanel();
   return (
     <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 short:py-1 frame-minimal:hidden">
-      <div className="min-w-0 flex-1 *:w-full">
-        <Select items={items} value={session?.id ?? null} onValueChange={(id: unknown) => typeof id === "string" && void open(id)}>
-          <SelectTrigger aria-label="Conversation" size="sm">
-            <SelectValue placeholder="New conversation" />
-          </SelectTrigger>
-          <SelectContent>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {!(list.mode === "pinned" && list.open) && (
+        <Button variant="ghost" size="icon" aria-label="Show conversations" aria-expanded={list.open} onClick={list.toggle}>
+          <Icon name="left_panel_open" />
+        </Button>
+      )}
+      <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
       <SpendFigure />
-      <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
-        <Icon name="add" />
-      </Button>
+      {list.mode !== "pinned" && (
+        <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
+          <Icon name="add" />
+        </Button>
+      )}
     </div>
   );
 }
@@ -197,7 +188,8 @@ function MessageList() {
   }, [hasList]);
 
   if (messages.length === 0 && !live && !notice) {
-    return <Notice icon="forum" title="Start a conversation" description="Choose an alias below and send a message. It runs on your own models first." />;
+    // In the same place as the list below, so a conversation that opens with no messages doesn't jump.
+    return <div className="min-h-0 flex-1" />;
   }
 
   return (
@@ -260,7 +252,7 @@ function MessageList() {
   );
 }
 
-function Composer() {
+function Composer({ centered }: { centered: boolean }) {
   const { aliases, alias, setAlias, draft, setDraft, send, stop, live } = useConversation();
   // On a touch keyboard, Return makes a new line and the button sends.
   const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
@@ -274,7 +266,7 @@ function Composer() {
 
   return (
     <form
-      className="flex shrink-0 flex-col gap-2 border-t p-3 short:flex-row short:items-end short:p-2 frame-minimal:flex-row frame-minimal:items-end frame-minimal:p-2"
+      className={`flex shrink-0 flex-col gap-2 p-3 short:flex-row short:items-end short:p-2 frame-minimal:flex-row frame-minimal:items-end frame-minimal:p-2 ${centered ? "" : "border-t"}`}
       onSubmit={(e) => {
         e.preventDefault();
         void send();
@@ -310,13 +302,30 @@ function Composer() {
 }
 
 export function Conversation() {
-  const { status, aliases, live } = useConversation();
+  const { status, aliases, live, session, messages, notice } = useConversation();
   // Announces the end of a reply, rather than reading out every token as it arrives.
   const announcement = useRef("");
   const wasLive = useRef(false);
   if (wasLive.current && !live) announcement.current = "Reply finished.";
   else if (live) announcement.current = "";
   wasLive.current = Boolean(live);
+
+  // A new conversation is just the composer, in the middle. It settles at the bottom once there's something to read.
+  const centered = !session && messages.length === 0 && !live && !notice;
+  const bottom = useRef<HTMLDivElement>(null);
+  const lastTop = useRef<number | null>(null);
+  const wasCentered = useRef(centered);
+  useLayoutEffect(() => {
+    const el = bottom.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    const moved = lastTop.current !== null && wasCentered.current !== centered ? lastTop.current - top : 0;
+    wasCentered.current = centered;
+    lastTop.current = top;
+    if (moved && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      el.animate?.([{ transform: `translateY(${moved}px)` }, { transform: "translateY(0)" }], { duration: SETTLE_MS, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    }
+  });
 
   if (status === "loading") return <Notice icon="forum" title="Conversation" description="Loading." />;
   if (status === "signed-out") {
@@ -344,10 +353,19 @@ export function Conversation() {
       <ElsewhereBar />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
-        <MessageList />
-        <div className="flex flex-col">
-          {aliases.length === 0 && <p className="px-3 text-xs text-muted-foreground">No models are connected yet.</p>}
-          <Composer />
+        {centered ? (
+          // The spacer stays on a short screen, so the composer is still centered. Only the words go.
+          <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-3 pb-3 text-center">
+            <p className="font-medium text-balance short:hidden frame-tight:hidden">What's next?</p>
+          </div>
+        ) : (
+          <MessageList />
+        )}
+        <div className={`flex flex-col ${centered ? "flex-1 frame-tight:flex-none" : ""}`}>
+          <div ref={bottom} className={`flex w-full flex-col ${centered ? "mx-auto max-w-2xl" : ""}`}>
+            {aliases.length === 0 && <p className="px-3 text-xs text-muted-foreground">No models are connected yet.</p>}
+            <Composer centered={centered} />
+          </div>
         </div>
       </FoldPanes>
       <p className="sr-only" aria-live="polite">

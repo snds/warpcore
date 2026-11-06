@@ -23,8 +23,10 @@ async function open(page: Page, theme: (typeof THEMES)[number], signedIn: boolea
       ? route.fulfill({ json: { identity: { email: EMAIL, sub: "u1" } } })
       : route.fulfill({ status: 401, json: { error: { code: "unauthenticated", message: "Sign in through Cloudflare Access." } } }),
   );
+  const asked = page.waitForResponse("**/api/me");
   await page.goto("/");
-  await expect(page.getByText(signedIn ? EMAIL : "Not signed in")).toBeVisible();
+  await asked;
+  await expect(page.locator('[data-slot="app-frame"]')).toBeVisible();
   await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
   // Until the icon font loads, an icon is its ligature's plain text ("light_mode"), which axe
   // reports as a label mismatch on the button around it.

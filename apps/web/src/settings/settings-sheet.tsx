@@ -89,11 +89,13 @@ export function SettingsSheet({
   onOpenChange,
   theme,
   onTheme,
+  viewer,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   theme: Theme;
   onTheme: (theme: Theme) => void;
+  viewer?: string | null;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -106,6 +108,7 @@ export function SettingsSheet({
           <AppearanceSettings theme={theme} onTheme={onTheme} />
           <UpdateSettings />
           {open && <ProviderSettings />}
+          {viewer && <p className="truncate text-xs text-muted-foreground">Signed in as {viewer}</p>}
         </div>
       </AdaptiveSheetContent>
     </Sheet>

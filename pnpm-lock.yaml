@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz
+  '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz
 
 importers:
 
@@ -61,14 +61,16 @@ importers:
         specifier: ^5.0.5
         version: 5.1.0(@types/node@22.20.5)(jsdom@29.1.1)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  apps/provider-admin: {}
+
   apps/web:
     dependencies:
       '@unicron/tokens':
-        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz
-        version: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz
+        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz
+        version: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz
       '@unicron/ui':
-        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.19.0/unicron-ui-0.19.0.tgz
-        version: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.19.0/unicron-ui-0.19.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.20.0/unicron-ui-0.20.0.tgz
+        version: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.20.0/unicron-ui-0.20.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@warpcore/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1534,13 +1536,13 @@ packages:
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
 
-  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz':
-    resolution: {integrity: sha512-2mOgKZAiqyF738hEk50bsXoQnGH7Sh2eFVl9cSIXhvtdqSBkm/c99LHkjrFR9SQpqcJMzLOQecugPIEsQmRTeA==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz}
-    version: 0.13.0
+  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz':
+    resolution: {integrity: sha512-7AjJRVauxowYEW2O/+aLzlhOG6f+yoQ80RaaWgD9G0ajV2BRvk2fWej8kXCpbiGFn180zWeHX6iFFFruZ2SATw==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz}
+    version: 0.14.0
 
-  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.19.0/unicron-ui-0.19.0.tgz':
-    resolution: {integrity: sha512-KEybWa5X6IEql8IXhA+oarAaKS6mQypdcpNzVx55E+O0Y9uMFEsxKOuJKGZyrQm4cF+Qb/vO2IQ5a1QjjemJvQ==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.19.0/unicron-ui-0.19.0.tgz}
-    version: 0.19.0
+  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.20.0/unicron-ui-0.20.0.tgz':
+    resolution: {integrity: sha512-hN1NxX+0fb0xPSQaHzClbYL6aGe+Buaf1y0/HwbOtBgeQqbLw29dwJptYDb5gj6gbgeQbiYfu+0ohGRMnqDcqQ==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.20.0/unicron-ui-0.20.0.tgz}
+    version: 0.20.0
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -3803,13 +3805,13 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz': {}
+  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz': {}
 
-  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.19.0/unicron-ui-0.19.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.20.0/unicron-ui-0.20.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@fontsource-variable/inter': 5.3.0
-      '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.13.0/unicron-tokens-0.13.0.tgz
+      '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.14.0/unicron-tokens-0.14.0.tgz
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

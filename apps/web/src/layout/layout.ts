@@ -13,7 +13,11 @@ export type Slot = (typeof SLOTS)[number];
 export const SLOT_MIN_WIDTH = 320;
 export const SLOT_MIN_SIZE = `${SLOT_MIN_WIDTH}px`;
 
+/** Pivot, list and two slots, at their narrowest. Under this, the list goes in a sheet. */
+export const LIST_PINS_FROM = 1024;
+
 export type LayoutState = {
+  width?: number;
   widthClass: ViewportWidth;
   landscape: boolean;
   /** Height is scarce: a phone in landscape, or a folded iPhone Duo. Reading comes before a second slot. */
@@ -45,17 +49,19 @@ export function visibleSlots(s: LayoutState): Slot[] {
 }
 
 /**
- * How the person moves between slots at this size. `app-nav` is Unicron's AppFrameNav: a bar along
- * the bottom, which turns into a rail down the side of a short screen.
+ * How the person moves between places at this size. `pivot` is a column on the left. `app-nav` is
+ * Unicron's AppFrameNav: a capsule along the bottom, or a pill down the side of a short screen. A
+ * book-pose fold keeps a toggle in the header, because a column would push the slots off the fold.
  */
-export function navigationFor(s: Pick<LayoutState, "widthClass" | "landscape" | "short" | "fold">): "none" | "companion-toggle" | "top-switcher" | "app-nav" {
-  if (s.widthClass === "ultrawide") return "none";
+export function navigationFor(s: Pick<LayoutState, "widthClass" | "short" | "fold">): "pivot" | "companion-toggle" | "app-nav" {
   if (s.short) return "app-nav";
-  if (splitsOnFold(s) || s.widthClass === "wide") return "companion-toggle";
-  if (s.widthClass === "expanded") return s.landscape ? "companion-toggle" : "top-switcher";
-  // An open iPhone Duo in portrait: wide enough for tabs along the top, like an iPad.
-  if (s.widthClass === "medium") return "top-switcher";
-  return "app-nav";
+  if (splitsOnFold(s)) return "companion-toggle";
+  return s.widthClass === "compact" ? "app-nav" : "pivot";
+}
+
+/** Whether the conversation list can hold a place beside the content, or belongs in a sheet. */
+export function listModeFor(s: Pick<LayoutState, "width" | "short" | "fold" | "widthClass">): "pinned" | "sheet" {
+  return !s.short && !splitsOnFold(s) && (s.width ?? 0) >= LIST_PINS_FROM ? "pinned" : "sheet";
 }
 
 export const SLOT_LABEL: Record<Slot, string> = {
