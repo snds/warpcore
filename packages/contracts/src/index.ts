@@ -52,6 +52,10 @@ export const Session = z.object({
   lastSeq: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
+  pinnedAt: z.string().datetime().nullable().default(null),
+  archivedAt: z.string().datetime().nullable().default(null),
+  /** Only the list reports this: a reply under way, or a person's turn left with no answer. */
+  replyState: z.enum(["running", "failed"]).nullable().default(null),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -62,6 +66,41 @@ export const CreateSessionRequest = z.object({
   partition: Partition.default("personal"),
 });
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>;
+
+/** PATCH /api/sessions/:id. Partition isn't here, because it never changes. */
+export const UpdateSessionRequest = z
+  .object({
+    title: storableText(200).optional(),
+    projectTag: storableText(100).nullable().optional(),
+    pinned: z.boolean().optional(),
+    archived: z.boolean().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, "nothing to change");
+export type UpdateSessionRequest = z.infer<typeof UpdateSessionRequest>;
+
+/** GET /api/sessions */
+export const SessionsQuery = z.object({
+  archived: z.enum(["true", "false"]).optional(),
+});
+
+/** GET /api/sessions/search */
+export const SearchQuery = z.object({
+  q: storableText(200),
+});
+
+/** A conversation that matched, and the message text that did, if it wasn't only the title. */
+export const SearchResult = z.object({
+  session: Session,
+  snippet: z.string().nullable(),
+});
+export type SearchResult = z.infer<typeof SearchResult>;
+
+/** The words of a search, split the way the stored text is: punctuation separates them, so `tsx` finds `shell.tsx`. */
+export const searchWords = (text: string): string[] => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 8);
+
+/** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by their Ollama route. */
+export const isLocalModel = (model: string) => model.startsWith("ollama");
 
 export const ToolCall = z.object({
   id: z.string(),

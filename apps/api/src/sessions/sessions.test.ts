@@ -176,6 +176,156 @@ describe("messages", () => {
   });
 });
 
+describe("changing a conversation", () => {
+  const patch = (viewer: string, id: string, body: unknown) => call(viewer, `/${id}`, { method: "PATCH", body });
+  const listed = async (query = "") => ((await (await call(ALICE, query)).json()) as { sessions: Session[] }).sessions;
+
+  it("renames and sets a project, without moving it in the list", async () => {
+    const session = await newSession();
+    const res = await patch(ALICE, session.id, { title: "Renamed", projectTag: "warpcore" });
+    expect(res.status).toBe(200);
+    const stored = await store.get(ALICE, session.id);
+    expect(stored).toMatchObject({ title: "Renamed", projectTag: "warpcore" });
+    expect(stored!.updatedAt).toBe(session.updatedAt);
+  });
+
+  it("clears a project", async () => {
+    const session = await newSession(ALICE, { projectTag: "warpcore" });
+    await patch(ALICE, session.id, { projectTag: null });
+    expect((await store.get(ALICE, session.id))!.projectTag).toBeNull();
+  });
+
+  it.each([
+    ["nothing", {}],
+    ["an empty title", { title: "" }],
+    ["a partition, which never changes", { partition: "work" }],
+    ["a title with a NUL character", { title: "a\u0000b" }],
+  ])("refuses %s", async (_name, body) => {
+    const session = await newSession();
+    expect((await patch(ALICE, session.id, body)).status).toBe(400);
+  });
+
+  it("pins and unpins", async () => {
+    const session = await newSession();
+    await patch(ALICE, session.id, { pinned: true });
+    expect((await store.get(ALICE, session.id))!.pinnedAt).not.toBeNull();
+    await patch(ALICE, session.id, { pinned: false });
+    expect((await store.get(ALICE, session.id))!.pinnedAt).toBeNull();
+  });
+
+  it("keeps archived conversations apart, until asked for or written in", async () => {
+    const kept = await newSession();
+    const archived = await newSession();
+    await patch(ALICE, archived.id, { archived: true });
+    expect((await listed()).map((s) => s.id)).toEqual([kept.id]);
+    expect((await listed("?archived=true")).map((s) => s.id)).toEqual([archived.id]);
+
+    await store.append(ALICE, archived.id, { role: "user", content: "back again" });
+    expect((await listed("?archived=true"))).toEqual([]);
+    expect((await listed()).map((s) => s.id)).toContain(archived.id);
+  });
+
+  it("isn't brought back by an assistant turn finishing after it was archived", async () => {
+    const session = await newSession();
+    await patch(ALICE, session.id, { archived: true });
+    await store.append(ALICE, session.id, { role: "assistant", content: "done" });
+    expect((await store.get(ALICE, session.id))!.archivedAt).not.toBeNull();
+  });
+
+  it("deletes a conversation and its messages", async () => {
+    const session = await newSession();
+    await store.append(ALICE, session.id, { role: "user", content: "gone soon" });
+    expect((await call(ALICE, `/${session.id}`, { method: "DELETE" })).status).toBe(204);
+    expect(await store.get(ALICE, session.id)).toBeNull();
+    expect((await db.execute(sql`select count(*)::int as n from messages`) as unknown as { rows: { n: number }[] }).rows[0]!.n).toBe(0);
+  });
+
+  it("won't change or delete another viewer's conversation", async () => {
+    const session = await newSession(ALICE, { title: "Mine" });
+    expect((await patch(BOB, session.id, { title: "Theirs" })).status).toBe(404);
+    expect((await call(BOB, `/${session.id}`, { method: "DELETE" })).status).toBe(404);
+    expect((await store.get(ALICE, session.id))!.title).toBe("Mine");
+  });
+
+  it("reports a turn left unanswered or cut off as failed", async () => {
+    const answered = await newSession(ALICE, { title: "answered" });
+    await store.append(ALICE, answered.id, { role: "user", content: "q" });
+    await store.append(ALICE, answered.id, { role: "assistant", content: "a" });
+    const unanswered = await newSession(ALICE, { title: "unanswered" });
+    await store.append(ALICE, unanswered.id, { role: "user", content: "q" });
+    const cutOff = await newSession(ALICE, { title: "cut off" });
+    await store.append(ALICE, cutOff.id, { role: "assistant", content: "par", status: "interrupted" });
+    const stopped = await newSession(ALICE, { title: "stopped" });
+    await store.append(ALICE, stopped.id, { role: "assistant", content: "par", status: "cancelled" });
+
+    const state = Object.fromEntries((await listed()).map((s) => [s.title, s.replyState]));
+    expect(state).toEqual({ answered: null, unanswered: "failed", "cut off": "failed", stopped: null });
+  });
+});
+
+describe("search", () => {
+  const search = async (viewer: string, q: string) => {
+    const res = await call(viewer, `/search?q=${encodeURIComponent(q)}`);
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { results: { session: Session; snippet: string | null }[] }).results;
+  };
+
+  it("finds a title, or message text with the part that matched", async () => {
+    const titled = await newSession(ALICE, { title: "Tide tables" });
+    const written = await newSession(ALICE, { title: "Other" });
+    await store.append(ALICE, written.id, { role: "user", content: `${"padding ".repeat(20)}how do tides work?` });
+
+    const results = await search(ALICE, "tide");
+    expect(results.map((r) => r.session.id).sort()).toEqual([titled.id, written.id].sort());
+    expect(results.find((r) => r.session.id === titled.id)!.snippet).toBeNull();
+    const snippet = results.find((r) => r.session.id === written.id)!.snippet!;
+    expect(snippet).toContain("how do tides work?");
+    expect(snippet.startsWith("…")).toBe(true);
+  });
+
+  it("finds part of a file name, whatever the punctuation", async () => {
+    const session = await newSession();
+    await store.append(ALICE, session.id, { role: "user", content: "It crashes in apps/web/src/shell.tsx on load" });
+    for (const q of ["shell.tsx", "tsx", "SHELL", "web/src", "crash"]) {
+      expect((await search(ALICE, q)).map((r) => r.session.id)).toEqual([session.id]);
+    }
+    expect(await search(ALICE, "tides")).toEqual([]);
+  });
+
+  it("needs every word", async () => {
+    const session = await newSession();
+    await store.append(ALICE, session.id, { role: "user", content: "alpha beta" });
+    expect(await search(ALICE, "alpha beta")).toHaveLength(1);
+    expect(await search(ALICE, "alpha gamma")).toEqual([]);
+  });
+
+  it("takes anything typed as plain words, never as query syntax", async () => {
+    const session = await newSession();
+    await store.append(ALICE, session.id, { role: "user", content: "drop table" });
+    for (const q of ["'", "&&&", "drop' | 'x", ":*", "!()"]) await search(ALICE, q);
+    expect(await search(ALICE, "!()")).toEqual([]);
+    expect((await store.get(ALICE, session.id))!.lastSeq).toBe(1);
+  });
+
+  it("includes archived conversations, and only the viewer's own", async () => {
+    const session = await newSession(ALICE, { title: "Secret plan" });
+    await store.update(ALICE, session.id, { archived: true });
+    expect((await search(ALICE, "secret")).map((r) => r.session.id)).toEqual([session.id]);
+    expect(await search(BOB, "secret")).toEqual([]);
+  });
+
+  it("can store and search a message longer than a search index allows", async () => {
+    const session = await newSession();
+    const huge = Array.from({ length: 200_000 }, (_, i) => `word${i}`).join(" ");
+    await store.append(ALICE, session.id, { role: "assistant", content: huge });
+    expect(await search(ALICE, "word5")).toHaveLength(1);
+  });
+
+  it("refuses an empty search", async () => {
+    expect((await call(ALICE, "/search?q=")).status).toBe(400);
+  });
+});
+
 describe("who can see what", () => {
   it("needs a verified viewer for every route", async () => {
     expect((await call(null, "")).status).toBe(401);

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import {
+  Badge,
   Button,
   Empty,
   EmptyDescription,
@@ -10,6 +11,7 @@ import {
   Icon,
   Spinner,
   Textarea,
+  Toggle,
 } from "@unicron/ui";
 import { useListPanel } from "../shell/list-panel";
 import { AliasPicker } from "./alias-picker";
@@ -17,8 +19,8 @@ import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
 import { usd } from "./provenance";
 import { StreamingText } from "./streaming-text";
+import { UNTITLED } from "./title";
 
-export const UNTITLED = "Untitled conversation";
 /** How long the composer takes to move down from the center. */
 const SETTLE_MS = 220;
 
@@ -71,6 +73,7 @@ function ConversationHeader() {
         </Button>
       )}
       <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
+      {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
       <SpendFigure />
       {list.mode !== "pinned" && (
         <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
@@ -253,7 +256,7 @@ function MessageList() {
 }
 
 function Composer({ centered }: { centered: boolean }) {
-  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live } = useConversation();
+  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live, session, partition, setPartition } = useConversation();
   // On a touch keyboard, Return makes a new line and the button sends.
   const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
 
@@ -284,7 +287,16 @@ function Composer({ centered }: { centered: boolean }) {
         />
       </div>
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <AliasPicker aliases={aliases} choice={aliasChoice} value={alias} onChange={setAlias} />
+        <div className="flex min-w-0 items-center gap-2">
+          <AliasPicker aliases={aliases} choice={aliasChoice} value={alias} onChange={setAlias} />
+          {/* Set once, when it starts. After that the header says which it is. */}
+          {!session && (
+            <Toggle variant="outline" size="sm" aria-label="Work conversation" pressed={partition === "work"} onPressedChange={(on) => setPartition(on ? "work" : "personal")}>
+              <Icon name="work" data-icon="inline-start" />
+              Work
+            </Toggle>
+          )}
+        </div>
         {live ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void stop()}>
             <Icon name="stop" data-icon="inline-start" />

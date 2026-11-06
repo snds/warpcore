@@ -1,4 +1,4 @@
-import { AliasesResponse, Message, ProvidersResponse, Reply, Session, Spend, type AliasInfo } from "@warpcore/contracts";
+import { AliasesResponse, Message, ProvidersResponse, Reply, SearchResult, Session, Spend, type AliasInfo, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
 import { z } from "zod";
 
 export class ApiFailure extends Error {
@@ -26,7 +26,7 @@ async function signInExpired(): Promise<boolean> {
   }
 }
 
-async function request<T>(schema: z.ZodType<T>, path: string, body?: unknown, verb?: "PUT" | "DELETE"): Promise<T> {
+async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -42,6 +42,8 @@ async function request<T>(schema: z.ZodType<T>, path: string, body?: unknown, ve
     const failure = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
     throw new ApiFailure(response.status, failure?.error?.message ?? FALLBACK_ERROR);
   }
+  // Nothing to read, as when something's been deleted.
+  if (response.status === 204) return schema.parse(undefined);
   return schema.parse(await response.json());
 }
 
@@ -51,8 +53,12 @@ const OPEN_PAGE = 200;
 export const api = {
   aliases: (): Promise<AliasInfo[]> => request(AliasesResponse, "/aliases").then((r) => r.aliases),
   sessions: () => request(z.object({ sessions: z.array(Session) }), "/sessions").then((r) => r.sessions),
+  archivedSessions: () => request(z.object({ sessions: z.array(Session) }), "/sessions?archived=true").then((r) => r.sessions),
+  search: (text: string) => request(z.object({ results: z.array(SearchResult) }), `/sessions/search?q=${encodeURIComponent(text)}`).then((r) => r.results),
   session: (id: string) => request(z.object({ session: Session }), `/sessions/${id}`).then((r) => r.session),
-  createSession: (title: string) => request(z.object({ session: Session }), "/sessions", { title }).then((r) => r.session),
+  createSession: (title: string, partition: Partition) => request(z.object({ session: Session }), "/sessions", { title, partition }).then((r) => r.session),
+  updateSession: (id: string, change: UpdateSessionRequest) => request(z.object({ session: Session }), `/sessions/${id}`, change, "PATCH").then((r) => r.session),
+  deleteSession: (id: string) => request(z.undefined(), `/sessions/${id}`, undefined, "DELETE"),
   messages: (session: Session) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${session.id}/messages?after=${Math.max(0, session.lastSeq - OPEN_PAGE)}`).then((r) => r.messages),
   send: (sessionId: string, content: string, alias: string) =>

@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { CreateSessionRequest, MessagesQuery, SendMessageRequest, StartReplyRequest, type ApiError } from "@warpcore/contracts";
+import { CreateSessionRequest, MessagesQuery, SearchQuery, SendMessageRequest, SessionsQuery, StartReplyRequest, UpdateSessionRequest, type ApiError } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { Replies } from "./replies";
 import type { SessionStore } from "./store";
@@ -21,7 +21,22 @@ const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => unde
 export function sessionRoutes(store: SessionStore, replies: Replies) {
   const app = new Hono<{ Variables: AccessVariables }>();
 
-  app.get("/", async (c) => c.json({ sessions: await store.list(c.get("identity").sub) }));
+  app.get("/", async (c) => {
+    const query = SessionsQuery.safeParse(c.req.query());
+    if (!query.success) return invalid(c, "`archived` must be true or false.");
+    const sub = c.get("identity").sub;
+    const sessions = await store.list(sub, { archived: query.data.archived === "true" });
+    return c.json({ sessions: sessions.map((s) => replies.withState(sub, s)) });
+  });
+
+  // Before `/:id`, which would otherwise take "search" for an id.
+  app.get("/search", async (c) => {
+    const query = SearchQuery.safeParse(c.req.query());
+    if (!query.success) return invalid(c, "A search needs words, up to 200 characters.");
+    const sub = c.get("identity").sub;
+    const results = await store.search(sub, query.data.q);
+    return c.json({ results: results.map((r) => ({ ...r, session: replies.withState(sub, r.session) })) });
+  });
 
   app.post("/", async (c) => {
     const body = CreateSessionRequest.safeParse(await readBody(c));
@@ -34,6 +49,23 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     if (!id.success) return notFound(c);
     const session = await store.get(c.get("identity").sub, id.data);
     return session ? c.json({ session }) : notFound(c);
+  });
+
+  app.patch("/:id", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const body = UpdateSessionRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "That change can't be made. Check the title and project.");
+    const session = await store.update(c.get("identity").sub, id.data, body.data);
+    return session ? c.json({ session }) : notFound(c);
+  });
+
+  app.delete("/:id", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const sub = c.get("identity").sub;
+    replies.abandon(sub, id.data);
+    return (await store.remove(sub, id.data)) ? c.body(null, 204) : notFound(c);
   });
 
   app.get("/:id/messages", async (c) => {
@@ -73,6 +105,8 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
         return invalid(c, "There's no such alias.");
       case "nothing_to_answer":
         return invalid(c, "The newest message in this session isn't from a person.");
+      case "not_local":
+        return invalid(c, "Work conversations can only use a local model.");
       case "conflict":
         return c.json<ApiError>({ error: { code: "conflict", message: "This session already has a reply in progress." } }, 409);
     }

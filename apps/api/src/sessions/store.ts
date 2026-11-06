@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
-import type { CreateSessionRequest, Message, Session, ToolCall } from "@warpcore/contracts";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { searchWords, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { messages, sessions } from "../db/schema";
+import { messages, searchVector, sessions } from "../db/schema";
 
 /** What the server records for a turn. Only the server fills in model, routing, tokens and cost. */
 export type NewMessage = {
@@ -26,6 +26,9 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
+  pinnedAt: row.pinnedAt?.toISOString() ?? null,
+  archivedAt: row.archivedAt?.toISOString() ?? null,
+  replyState: null,
 });
 
 const toMessage = (row: typeof messages.$inferSelect): Message => ({
@@ -48,6 +51,19 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
 
 export const SESSION_PAGE = 100;
 export const MESSAGE_PAGE = 200;
+export const SEARCH_PAGE = 30;
+const SNIPPET_BEFORE = 40;
+const SNIPPET_AFTER = 100;
+
+/** The part of a message around the first word that matched. */
+export function snippetFor(content: string, words: string[]): string {
+  const lower = content.toLowerCase();
+  const found = words.map((w) => lower.indexOf(w)).filter((i) => i >= 0);
+  const at = found.length ? Math.min(...found) : 0;
+  const start = Math.max(0, at - SNIPPET_BEFORE);
+  const end = at + SNIPPET_AFTER;
+  return `${start > 0 ? "…" : ""}${content.slice(start, end).replace(/\s+/g, " ").trim()}${end < content.length ? "…" : ""}`;
+}
 
 /**
  * Sessions and messages, always through their owner. Someone else's session looks exactly like one
@@ -57,15 +73,62 @@ export function createSessionStore(db: Db) {
   const owned = (ownerSub: string, id: string) => and(eq(sessions.id, id), eq(sessions.ownerSub, ownerSub));
 
   return {
-    /** Most recently active first. */
-    async list(ownerSub: string): Promise<Session[]> {
+    /**
+     * Most recently active first, archived ones apart. `failed` here means the newest turn went
+     * unanswered or was cut off; only the replies in progress know if one is still coming.
+     */
+    async list(ownerSub: string, opts: { archived?: boolean } = {}): Promise<Session[]> {
       const rows = await db
-        .select()
+        .select({ session: sessions, role: messages.role, status: messages.status })
         .from(sessions)
-        .where(eq(sessions.ownerSub, ownerSub))
+        .leftJoin(messages, and(eq(messages.sessionId, sessions.id), eq(messages.seq, sessions.lastSeq)))
+        .where(and(eq(sessions.ownerSub, ownerSub), opts.archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt)))
         .orderBy(desc(sessions.updatedAt), desc(sessions.id))
         .limit(SESSION_PAGE);
-      return rows.map(toSession);
+      return rows.map(({ session, role, status }) => ({ ...toSession(session), replyState: role === "user" || status === "interrupted" ? "failed" : null }));
+    },
+
+    /** Conversations with these words in their title or a message, newest first, archived ones included. */
+    async search(ownerSub: string, text: string): Promise<SearchResult[]> {
+      const words = searchWords(text);
+      if (words.length === 0) return [];
+      // Only letters and numbers get this far. Every word matches as a prefix, for someone still typing.
+      const query = sql`to_tsquery('simple', ${words.map((w) => `'${w}':*`).join(" & ")})`;
+      const hits = db
+        .selectDistinctOn([messages.sessionId], { sessionId: messages.sessionId, content: messages.content })
+        .from(messages)
+        .where(and(inArray(messages.role, ["user", "assistant"]), sql`${searchVector(messages.content)} @@ ${query}`))
+        .orderBy(messages.sessionId, desc(messages.seq))
+        .as("hits");
+      const rows = await db
+        .select({ session: sessions, content: hits.content })
+        .from(sessions)
+        .leftJoin(hits, eq(hits.sessionId, sessions.id))
+        .where(and(eq(sessions.ownerSub, ownerSub), or(isNotNull(hits.sessionId), sql`${searchVector(sessions.title)} @@ ${query}`)))
+        .orderBy(desc(sessions.updatedAt), desc(sessions.id))
+        .limit(SEARCH_PAGE);
+      return rows.map(({ session, content }) => ({ session: toSession(session), snippet: content === null ? null : snippetFor(content, words) }));
+    },
+
+    /** Leaves `updatedAt` alone: this isn't anything new being said. */
+    async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
+      const [row] = await db
+        .update(sessions)
+        .set({
+          ...(change.title !== undefined && { title: change.title }),
+          ...(change.projectTag !== undefined && { projectTag: change.projectTag }),
+          ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
+          ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
+        })
+        .where(owned(ownerSub, id))
+        .returning();
+      return row ? toSession(row) : null;
+    },
+
+    /** Gone for good, with its messages. */
+    async remove(ownerSub: string, id: string): Promise<boolean> {
+      const rows = await db.delete(sessions).where(owned(ownerSub, id)).returning({ id: sessions.id });
+      return rows.length > 0;
     },
 
     async create(ownerSub: string, input: CreateSessionRequest): Promise<Session> {
@@ -101,7 +164,8 @@ export function createSessionStore(db: Db) {
       return db.transaction(async (tx) => {
         const [session] = await tx
           .update(sessions)
-          .set({ lastSeq: sql`${sessions.lastSeq} + 1`, updatedAt: sql`now()` })
+          // Writing in an archived conversation brings it back.
+          .set({ lastSeq: sql`${sessions.lastSeq} + 1`, updatedAt: sql`now()`, ...(message.role === "user" && { archivedAt: null }) })
           .where(owned(ownerSub, sessionId))
           .returning({ seq: sessions.lastSeq });
         if (!session) return null;

@@ -14,6 +14,9 @@ const session = (over: Partial<Session> = {}): Session => ({
   title: "Earlier",
   projectTag: null,
   partition: "personal",
+  pinnedAt: null,
+  archivedAt: null,
+  replyState: null,
   lastSeq: 0,
   createdAt: NOW,
   updatedAt: NOW,
@@ -138,7 +141,7 @@ describe("sending", () => {
   it("creates a session titled from the message, then follows the reply", async () => {
     const { calls } = fakeApi();
     await startReplying();
-    expect(calls.find((c) => c.method === "POST" && c.path === "/api/sessions")?.body).toEqual({ title: "hello" });
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/sessions")?.body).toEqual({ title: "hello", partition: "personal" });
     expect(calls.find((c) => c.path.endsWith("/messages") && c.method === "POST")?.body).toEqual({ content: "hello", alias: "draft" });
     expect(calls.find((c) => c.path.endsWith("/replies"))?.body).toEqual({ alias: "draft" });
     expect(source().url).toBe(`/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events?after=0`);

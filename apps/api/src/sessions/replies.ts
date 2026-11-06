@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Message, Reply, ReplyEvent } from "@warpcore/contracts";
+import { isLocalModel, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import { GatewayError, type ChatMessage, type Gateway, type Usage } from "../gateway";
 import type { SessionStore } from "./store";
 
@@ -24,7 +24,7 @@ type Running = Reply & {
   abort: AbortController;
 };
 
-export type StartResult = { reply: Reply } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" };
+export type StartResult = { reply: Reply } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
 
 const publicReply = ({ id, sessionId, alias, state }: Running): Reply => ({ id, sessionId, alias, state });
 
@@ -49,6 +49,8 @@ export function contextFor(messages: Message[]): ChatMessage[] {
 export function createReplies(store: SessionStore, gateway: Gateway | null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
+  /** Stopped before a word came, which leaves nothing stored to say it wasn't a failure. A restart forgets these. */
+  const stoppedEarly = new Set<string>();
 
   const emit = (reply: Running, event: ReplyEvent) => {
     reply.events.push(event);
@@ -106,6 +108,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     } catch (err) {
       try {
         if (reply.abort.signal.aborted) {
+          if (!content) stoppedEarly.add(reply.sessionId);
           finish(reply, "cancelled", { type: "done", message: content ? await save("cancelled") : null });
           return;
         }
@@ -130,9 +133,12 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     available: () => gateway !== null,
 
     async start(ownerSub: string, sessionId: string, alias: string): Promise<StartResult> {
-      if (!gateway?.aliases().some((a) => a.alias === alias)) return { refused: "unknown_alias" };
+      const known = gateway?.aliases().find((a) => a.alias === alias);
+      if (!known) return { refused: "unknown_alias" };
       const session = await store.get(ownerSub, sessionId);
       if (!session) return { refused: "not_found" };
+      // Turning off fallbacks isn't enough: this alias's first choice is already a cloud account (dec-08).
+      if (session.partition === "work" && !isLocalModel(known.model)) return { refused: "not_local" };
       const messages = await store.messages(ownerSub, sessionId, { after: Math.max(0, session.lastSeq - CONTEXT_TURNS) });
       // Partial replies don't count, so a reply that was cut off or stopped can simply be tried again.
       if (messages?.filter((m) => m.status === "complete").at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
@@ -152,6 +158,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
       };
       replies.set(reply.id, reply);
       activeBySession.set(sessionId, reply);
+      stoppedEarly.delete(sessionId);
       void run(reply, contextFor(messages!));
       return { reply: publicReply(reply) };
     },
@@ -159,6 +166,19 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     active(ownerSub: string, sessionId: string): Reply | null {
       const reply = activeBySession.get(sessionId);
       return reply?.ownerSub === ownerSub ? publicReply(reply) : null;
+    },
+
+    /** What the database can't know: whether a reply is under way, or the person stopped it themselves. */
+    withState(ownerSub: string, session: Session): Session {
+      if (activeBySession.get(session.id)?.ownerSub === ownerSub) return { ...session, replyState: "running" };
+      return stoppedEarly.has(session.id) ? { ...session, replyState: null } : session;
+    },
+
+    /** Stops whatever's answering a conversation that's about to be deleted. */
+    abandon(ownerSub: string, sessionId: string) {
+      const reply = activeBySession.get(sessionId);
+      if (reply?.ownerSub === ownerSub) reply.abort.abort();
+      stoppedEarly.delete(sessionId);
     },
 
     cancel(ownerSub: string, sessionId: string, replyId: string): Reply | null {

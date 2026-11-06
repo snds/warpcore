@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AliasInfo, Message, Reply, ReplyEvent, Session, Spend } from "@warpcore/contracts";
+import { isLocalModel, type AliasInfo, type Message, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure } from "./api";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
+import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
 import { goTo, NEW_PATH, routeFor, sessionPath } from "./route";
 
 // A new key, because anything under the old one pinned an alias, and Auto is the default now.
@@ -44,6 +45,11 @@ export type ConversationState = {
   session: Session | null;
   messages: Message[];
   aliases: AliasInfo[];
+  /** Whether this conversation, or the new one about to start, is for work. */
+  partition: Partition;
+  setPartition: (partition: Partition) => void;
+  /** Conversations with something this device hasn't shown yet. */
+  unread: ReadonlySet<string>;
   /** What the person picked, which may be Auto. */
   aliasChoice: string;
   /** The alias that choice means for this conversation, right now. */
@@ -67,6 +73,9 @@ export type ConversationState = {
   stop: () => Promise<void>;
   open: (sessionId: string) => Promise<void>;
   startNew: () => void;
+  /** These two throw when they fail, because the list has the place to say so. */
+  changeSession: (sessionId: string, change: UpdateSessionRequest) => Promise<void>;
+  deleteSession: (sessionId: string) => Promise<void>;
   /** Connecting or removing a provider changes where an alias falls back to. */
   refreshAliases: () => Promise<void>;
 };
@@ -91,6 +100,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [aliases, setAliases] = useState<AliasInfo[]>([]);
+  const [newPartition, setNewPartition] = useState<Partition>("personal");
+  const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
   const [aliasChoice, setAliasChoice] = useState<string>(() => readAlias() ?? AUTO);
   const [spend, setSpend] = useState<Spend | null>(null);
   const [live, setLive] = useState<LiveReply | null>(null);
@@ -110,6 +121,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const remember = useCallback((list: Session[]) => {
     setSessions(list);
+    setPositions((current) => current ?? allRead(list));
     seenNewest.current = list[0] ? { id: list[0].id, updatedAt: list[0].updatedAt } : null;
   }, []);
 
@@ -302,7 +314,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       const list = await api.sessions();
       const newest = list[0];
       const previous = seenNewest.current;
-      const movedOn = Boolean(newest && newest.id !== openedId.current && (newest.id !== previous?.id || newest.updatedAt !== previous.updatedAt));
+      // Later, not just different: archiving or deleting the newest leaves an older one on top, which is no news.
+      const movedOn = Boolean(newest && newest.id !== openedId.current && (!previous || newest.updatedAt > previous.updatedAt));
       remember(list);
 
       if (movedOn && newest) {
@@ -318,7 +331,16 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
       const id = openedId.current;
       if (!id) return;
-      await reload(id);
+      try {
+        await reload(id);
+      } catch (err) {
+        if (!(err instanceof ApiFailure && err.status === 404) || openedId.current !== id) throw err;
+        // Deleted on another device.
+        showNew();
+        goTo(NEW_PATH, "replace");
+        setNotice("That conversation isn't here any more.");
+        return;
+      }
       const running = await api.activeReply(id);
       if (openedId.current !== id) return;
       if (running) {
@@ -330,7 +352,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         setLive(null);
       }
     },
-    [follow, reload, remember, show, stopFollowing],
+    [follow, reload, remember, setNotice, show, showNew, stopFollowing],
   );
 
   useEffect(() => {
@@ -370,15 +392,37 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     [follow, setNotice],
   );
 
+  const partition = session?.partition ?? newPartition;
+
+  // What's on screen has been read, if the screen is being looked at. Coming back looks again, in `catchUp`.
+  const openId = session?.id ?? null;
+  useEffect(() => {
+    if (!openId || document.visibilityState !== "visible") return;
+    const lastSeq = sessions.find((s) => s.id === openId)?.lastSeq ?? 0;
+    setPositions((current) => (current && (current[openId] ?? 0) >= lastSeq ? current : { ...current, [openId]: lastSeq }));
+  }, [openId, sessions]);
+
+  useEffect(() => {
+    if (positions) savePositions(positions);
+  }, [positions]);
+
+  const unread = useMemo(() => new Set(positions ? sessions.filter((s) => isUnread(s, positions)).map((s) => s.id) : []), [positions, sessions]);
+
+  // A work conversation can't reach a cloud account, so an alias that starts on one isn't on offer.
+  const offered = useMemo(() => (partition === "work" ? aliases.filter((a) => isLocalModel(a.model)) : aliases), [aliases, partition]);
+
+  // Strongest, chosen earlier, isn't available in a work conversation, which goes by Auto instead.
+  const shownChoice = aliasChoice === AUTO || offered.some((a) => a.alias === aliasChoice) || aliases.length === 0 ? aliasChoice : AUTO;
+
   const alias = useMemo(() => {
-    const available = aliases.map((a) => a.alias);
-    if (aliasChoice !== AUTO) return available.includes(aliasChoice) ? aliasChoice : null;
+    const available = offered.map((a) => a.alias);
+    if (shownChoice !== AUTO) return shownChoice;
     // Auto decides once. A conversation under way keeps what it's been using.
     const used = [...messages].reverse().find((m) => m.role === "user" && m.alias)?.alias;
     const kept = used ? currentAlias(used) : null;
     if (kept && available.includes(kept)) return kept;
     return autoAlias(draft, available);
-  }, [aliasChoice, aliases, draft, messages]);
+  }, [draft, messages, offered, shownChoice]);
 
   const send = useCallback(async () => {
     const typed = draft;
@@ -392,7 +436,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     try {
       let current = session;
       if (!current) {
-        current = await api.createSession(content.slice(0, TITLE_LENGTH));
+        current = await api.createSession(content.slice(0, TITLE_LENGTH), partition);
         openedId.current = current.id;
         goTo(sessionPath(current.id), "replace");
         setSession(current);
@@ -413,7 +457,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (!sent) setDraftState((now) => now || readDraft(draftKey) || typed);
       fail(err);
     }
-  }, [alias, draft, fail, live, remember, session, setNotice, startReply]);
+  }, [alias, draft, fail, live, partition, remember, session, setNotice, startReply]);
 
   const retry = useCallback(async () => {
     if (!session || !alias || live) return;
@@ -438,6 +482,38 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     showNew();
   }, [showNew]);
 
+  const changeSession = useCallback(
+    async (sessionId: string, change: UpdateSessionRequest) => {
+      const fresh = await api.updateSession(sessionId, change);
+      if (openedId.current === sessionId) setSession(fresh);
+      if (change.archived === true) {
+        setSessions((list) => list.filter((s) => s.id !== sessionId));
+        if (openedId.current === sessionId) startNew();
+      } else if (change.archived === false) {
+        remember(await api.sessions());
+      } else {
+        // The answer to a change says nothing about replies, so what the list knew about those stays.
+        setSessions((list) => list.map((s) => (s.id === sessionId ? { ...fresh, replyState: s.replyState } : s)));
+      }
+    },
+    [remember, startNew],
+  );
+
+  const deleteSession = useCallback(
+    async (sessionId: string) => {
+      await api.deleteSession(sessionId);
+      saveDraft(sessionId, "");
+      setSessions((list) => list.filter((s) => s.id !== sessionId));
+      setPositions((current) => {
+        if (!current) return current;
+        const { [sessionId]: _gone, ...rest } = current;
+        return rest;
+      });
+      if (openedId.current === sessionId) startNew();
+    },
+    [startNew],
+  );
+
   const setAlias = useCallback((next: string) => {
     setAliasChoice(next);
     saveAlias(next);
@@ -454,8 +530,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases, aliasChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases }),
-    [status, sessions, session, messages, aliases, aliasChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
+    [status, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

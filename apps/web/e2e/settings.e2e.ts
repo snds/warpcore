@@ -15,13 +15,17 @@ async function open(page: Page) {
   await page.evaluate(() => ((window as never as { stillHere: boolean }).stillHere = true));
 }
 
-const stillHere = (page: Page) => page.evaluate(() => Boolean((window as never as { stillHere?: boolean }).stillHere));
+// Asking during the reload itself gets an error, and the answer is the same: this page is on its way out.
+const stillHere = (page: Page) => page.evaluate(() => Boolean((window as never as { stillHere?: boolean }).stillHere)).catch(() => false);
 
 async function deploy(page: Page) {
   await page.route("**/", async (r) => {
     if (r.request().resourceType() !== "fetch") return r.fallback();
-    const response = await r.fetch();
-    await r.fulfill({ response, body: (await response.text()).replace(/\/assets\/index-[^"]+\.js/, "/assets/index-newbuild.js") });
+    // A reload can overtake this look at the page, which then has nowhere to go.
+    await r
+      .fetch()
+      .then(async (response) => r.fulfill({ response, body: (await response.text()).replace(/\/assets\/index-[^"]+\.js/, "/assets/index-newbuild.js") }))
+      .catch(() => {});
   });
 }
 

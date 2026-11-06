@@ -78,7 +78,8 @@ function setup(gateway: Gateway | null) {
     expect(response.status).toBe(202);
     return Reply.parse(((await response.json()) as { reply: unknown }).reply);
   };
-  return { call, newSession, startReply };
+  const remove = (viewer: string, sessionId: string) => app.request(`/api/sessions/${sessionId}`, { method: "DELETE", headers: { [ACCESS_HEADER]: viewer } });
+  return { call, newSession, startReply, remove };
 }
 
 type Frame = { id: number; event: ReplyEvent };
@@ -337,6 +338,57 @@ describe("what's allowed", () => {
     const session = await newSession();
     expect((await call(ALICE, `/sessions/${session.id}/replies`, { alias: "draft-fallback" })).status).toBe(400);
     expect((await call(ALICE, `/sessions/${session.id}/replies`, {})).status).toBe(400);
+  });
+
+  it("won't send a work conversation to an alias whose first choice is a cloud account", async () => {
+    const fake = fakeGateway();
+    const { call } = setup({ ...fake.gateway, aliases: () => [info("draft"), { ...info("strongest"), model: "anthropic/claude-opus-5-5" }] });
+    const created = await call(ALICE, "/sessions", { partition: "work" });
+    const { id } = Session.parse(((await created.json()) as { session: unknown }).session);
+    await call(ALICE, `/sessions/${id}/messages`, { content: "hello" });
+
+    const refused = await call(ALICE, `/sessions/${id}/replies`, { alias: "strongest" });
+    expect(refused.status).toBe(400);
+    expect(fake.received).toEqual([]);
+    expect((await call(ALICE, `/sessions/${id}/replies`, { alias: "draft" })).status).toBe(202);
+    fake.feed("end");
+  });
+
+  it("says in the list that a reply is running, then that it failed", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const state = async () => (((await (await call(ALICE, "/sessions")).json()) as { sessions: Session[] }).sessions[0]!).replyState;
+
+    expect(await state()).toBe("failed");
+    const reply = await startReply(session.id);
+    expect(await state()).toBe("running");
+    fake.feed(new Error("down"));
+    await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    expect(await state()).toBe("failed");
+  });
+
+  it("doesn't call it failed when the person stopped it before a word came", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/cancel`, {});
+    await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    const { sessions } = (await (await call(ALICE, "/sessions")).json()) as { sessions: Session[] };
+    expect(sessions[0]!.replyState).toBeNull();
+  });
+
+  it("stops the reply when its conversation is deleted, and saves nothing", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply, remove } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed({ text: "partly" });
+    const events = call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`);
+    expect((await remove(ALICE, session.id)).status).toBe(204);
+    await read(await events);
+    expect(await store.get(ALICE, session.id)).toBeNull();
   });
 
   it("answers 503 with no gateway connected, and the rest of the API still works", async () => {
