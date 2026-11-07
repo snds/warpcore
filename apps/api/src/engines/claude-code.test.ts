@@ -441,7 +441,7 @@ describe("runTask", () => {
             log.push(`issue ${input.alias} ${input.capUsd} ${input.ttlSeconds}`);
             return "task-key";
           },
-          revoke: async () => {
+          revoke: async (): Promise<number | null> => {
             log.push("revoke");
             return 0.5;
           },
