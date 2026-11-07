@@ -266,6 +266,16 @@ describe("claude code adapter", () => {
     });
   });
 
+  it("gives Claude Code the window the alias really has", async () => {
+    const windowFor = async (alias: string) => {
+      const sandbox = new FakeSandbox({ lines: [result("ok")] });
+      await drain(adapter().start({ ...TASK, alias }, sandbox));
+      return sandbox.commands.find((entry) => entry.command.join(" ").includes("exec claude"))?.env?.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+    };
+    expect(await windowFor("coding")).toBe("65536");
+    expect(await windowFor("strongest")).toBe("200000");
+  });
+
   it("passes a task's words as data, however they're written", async () => {
     const instructions = `$(rm -rf /) "; rm -rf / # \`x\` é ${"🙂".repeat(50_000)}`;
     const sandbox = new FakeSandbox({ lines: [result("ok")] });
@@ -399,6 +409,16 @@ describe("claude code adapter", () => {
 
     it("reports a sandbox that stopped underneath it", async () => {
       expect(await last({ lines: [turn("m1", text("x"))], breakWith: "the sandbox has stopped" })).toEqual({ type: "failed", step: 0, message: "the sandbox has stopped", retryable: true });
+    });
+
+    it("doesn't call a task finished when the model only printed its tool call", async () => {
+      const printed = 'I will create it.\n<function=Write>\n<parameter=file_path>\n/work/a\n</parameter>\n</function>\n</tool_call>\n';
+      expect(await last({ lines: [turn("m1", text("x")), result(printed)] })).toMatchObject({ type: "failed", step: 0, retryable: true, message: expect.stringContaining("printed a tool call") });
+    });
+
+    it("doesn't mistake a mention of tool markup for a printed call", async () => {
+      const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("The parser now handles </tool_call> correctly.")] })));
+      expect(taskStateAfter(events)).toBe("finished");
     });
 
     it("refuses a personal subscription for now", async () => {

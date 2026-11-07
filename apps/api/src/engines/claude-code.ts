@@ -6,8 +6,14 @@ const TASK_PATH = "/home/task/.warpcore/task.md";
 const PATCH_PATH = "/home/task/.warpcore/work-so-far.patch";
 const MAX_LINE = 16 * 1024 * 1024;
 const MAX_DIFF = 10_000_000;
-/** The aliases hide which model is behind them, and Claude Code can't size a window for a name it doesn't know. */
-const CONTEXT_TOKENS = "200000";
+/**
+ * The aliases hide which model is behind them, and Claude Code can't size a window for a name it doesn't
+ * know. `coding`'s comes from its local deployment's num_ctx: past that, Ollama cuts the prompt off silently.
+ */
+const CONTEXT_TOKENS: Record<string, string> = { coding: "65536" };
+const DEFAULT_CONTEXT_TOKENS = "200000";
+/** A local model can print a tool call without its opening tag. Ollama then passes it on as text, so nothing runs. */
+const PRINTED_TOOL_CALL = /<\/(?:tool_call|function)>\s*$/;
 /** Models dress it up in bold or code, with the colon inside or outside. */
 const QUESTION = /^[*_`\s]*NEEDS_INPUT[*_`\s]*:[*_`\s]*(.+?)[*_`\s]*$/;
 /** In the task itself as well as the system prompt, because not every model behind an alias heeds the system prompt. */
@@ -33,7 +39,7 @@ function engineEnv(sandbox: SandboxHandle, alias: string): Record<string, string
     ANTHROPIC_DEFAULT_HAIKU_MODEL: alias,
     ANTHROPIC_DEFAULT_FABLE_MODEL: alias,
     CLAUDE_CODE_SUBAGENT_MODEL: alias,
-    CLAUDE_CODE_MAX_CONTEXT_TOKENS: CONTEXT_TOKENS,
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: CONTEXT_TOKENS[alias] ?? DEFAULT_CONTEXT_TOKENS,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     DISABLE_TELEMETRY: "1",
     DISABLE_ERROR_REPORTING: "1",
@@ -286,6 +292,12 @@ export function createClaudeCodeAdapter(): EngineAdapter {
         const capped = /budget has been exceeded/i.test(result.text);
         const message = capped ? "The task reached its spend cap." : scrub(result.text) || "The engine reported an error.";
         yield { type: "failed", step: failedStep, message: clip(message, 10_000), retryable: !capped };
+        return;
+      }
+
+      // It looks like an ordinary answer to the engine, which stopped there, so the task would seem finished.
+      if (PRINTED_TOOL_CALL.test(result.text)) {
+        yield { type: "failed", step: failedStep, message: "The model printed a tool call as text instead of making it, so the work stopped early.", retryable: true };
         return;
       }
 
