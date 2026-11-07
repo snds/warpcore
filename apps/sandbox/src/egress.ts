@@ -91,13 +91,22 @@ export function createEgress(options: EgressOptions): Server {
         answer.on("end", () => logged(answer.statusCode ?? 502, bytes));
       },
     );
+    let clientGone = false;
     const giveUp = () => {
+      if (clientGone) return;
       if (outgoing.headersSent) outgoing.destroy();
       else refuse(502, "upstream failed");
     };
     onward.on("timeout", () => onward.destroy(new Error("timed out")));
     onward.on("error", giveUp);
-    outgoing.on("close", () => onward.destroy());
+    // The guest hanging up, as a cancelled task does, isn't the upstream failing.
+    outgoing.on("close", () => {
+      if (!outgoing.writableFinished) {
+        clientGone = true;
+        logged(499, bytes);
+      }
+      onward.destroy();
+    });
 
     let sent = 0;
     incoming.on("data", (chunk: Buffer) => {

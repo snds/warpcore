@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Duplex, PassThrough } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentClient } from "./agent.js";
 import { createApi } from "./api.js";
 import { type EgressLogLine, createEgress, decide } from "./egress.js";
@@ -165,6 +165,22 @@ describe("egress", () => {
     const port = await listen(createEgress({ route: "npm", sandbox: "s1", upstream: `http://127.0.0.1:${upstream}`, log: () => undefined }));
     await call(port, "GET", "/express", { authorization: "Bearer guest" });
     expect(auth).toBeUndefined();
+  });
+
+  it("doesn't log a guest hanging up as the upstream failing", async () => {
+    let reached = () => {};
+    const arrived = new Promise<void>((resolve) => (reached = resolve));
+    const upstream = await listen(createServer(() => reached()));
+    const lines: EgressLogLine[] = [];
+    const port = await listen(createEgress({ route: "npm", sandbox: "s1", upstream: `http://127.0.0.1:${upstream}`, log: (line) => lines.push(line) }));
+    const outgoing = request({ port, host: "127.0.0.1", method: "GET", path: "/express" });
+    outgoing.on("error", () => undefined);
+    outgoing.end();
+    await arrived;
+    outgoing.destroy();
+    await vi.waitFor(() => expect(lines).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(lines).toEqual([{ sandbox: "s1", route: "npm", method: "GET", path: "/express", status: 499, bytes: 0 }]);
   });
 
   it("answers 502 when the upstream is down", async () => {
