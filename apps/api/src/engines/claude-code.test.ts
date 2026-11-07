@@ -30,6 +30,12 @@ type Script = {
   hang?: boolean;
   exit?: number;
   stderr?: string;
+  /** What the second look at a finished reply answers. Nothing, if not given. */
+  judge?: string;
+  /** The second look doesn't end until it's stopped. */
+  judgeHangs?: boolean;
+  /** The second look's command fails to start. */
+  judgeThrows?: boolean;
 };
 
 class FakeSandbox implements SandboxHandle {
@@ -66,6 +72,7 @@ class FakeSandbox implements SandboxHandle {
       return this.answer(0);
     }
     if (command[0] === "sh" && line.includes("exec claude")) return this.run();
+    if (command[0] === "sh" && line.includes("exec timeout")) return this.judge();
     if (line === "git rev-parse HEAD") return this.answer(0, `${this.head}\n`);
     if (line.startsWith("git cat-file")) return this.answer(this.knownBase ? 0 : 1);
     if (line.startsWith("git status")) return this.answer(0, this.dirty ? " M x\n" : "");
@@ -74,6 +81,31 @@ class FakeSandbox implements SandboxHandle {
     if (line.startsWith("git ls-files")) return this.answer(0, this.untracked);
     if (line.startsWith("git diff --cached")) return this.answer(0, this.diff);
     return this.answer(0);
+  }
+
+  private judge(): AsyncIterable<SandboxOutput> {
+    if (this.script.judgeThrows) throw new Error("the sandbox went away");
+    if (this.script.judgeHangs) return this.hangingJudge();
+    return this.answer(0, this.script.judge ?? "");
+  }
+
+  private hangingJudge(): AsyncIterableIterator<SandboxOutput> {
+    let wake: (() => void) | null = null;
+    return {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next: async () => {
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        return { done: true, value: undefined };
+      },
+      return: async () => {
+        (wake as (() => void) | null)?.();
+        return { done: true, value: undefined };
+      },
+    };
   }
 
   private run(): AsyncIterableIterator<SandboxOutput> {
@@ -310,6 +342,94 @@ describe("claude code adapter", () => {
       expect(events.at(-1)).toMatchObject({ type: "needs_input", question: "Which colour?" });
     });
   }
+
+  it("reads the marker past a stray opening tag", async () => {
+    const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("NEEDS_INPUT: Which colour?<tool_call>")] })));
+    expect(events.at(-1)).toMatchObject({ type: "needs_input", question: "Which colour?" });
+  });
+
+  it("drops a stray opening tag from what it reports", async () => {
+    const sandbox = new FakeSandbox({ lines: [result("All done.<tool_call>")] });
+    sandbox.diff = "diff --git a/x b/x\n";
+    const events = await drain(adapter().start(TASK, sandbox));
+    expect(events.at(-1)).toMatchObject({ type: "step_done", summary: "All done." });
+    expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: "All done." });
+  });
+
+  describe("a question without the marker", () => {
+    const judgeCommands = (sandbox: FakeSandbox) => sandbox.commands.filter(({ command }) => command.join(" ").includes("exec timeout"));
+
+    it("ends at the question the second look finds, and keeps the work", async () => {
+      const sandbox = new FakeSandbox({ lines: [turn("m1", text("Now I'm waiting for your input.")), result("Now I'm waiting for your input.")], judge: "NEEDS_INPUT: What should b.txt contain?\n" });
+      sandbox.diff = "diff --git a/a.txt b/a.txt\n";
+      const instance = adapter();
+      const events = await drain(instance.start(TASK, sandbox));
+      expect(events.at(-1)).toMatchObject({ type: "needs_input", question: "What should b.txt contain?" });
+      expect(events.some((event) => event.type === "proposal")).toBe(false);
+      expect(taskStateAfter(events)).toBe("needs_input");
+      expect(engineStreamProblems(events)).toEqual([]);
+      expect((await instance.pause(TASK.id)).taskFile).toContain("a.txt");
+    });
+
+    it("finishes as normal when the second look says it's done", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("Done. Anything else?")], judge: "DONE\n" });
+      sandbox.diff = "diff --git a/x b/x\n";
+      const events = await drain(adapter().start(TASK, sandbox));
+      expect(taskStateAfter(events)).toBe("awaiting_approval");
+    });
+
+    for (const [name, judge] of [
+      ["says nothing", ""],
+      ["rambles", "I think the task is finished, and it needs no input from anyone."],
+      ["reports an error", "API Error: 500 upstream failed"],
+    ] as const) {
+      it(`finishes as normal when the second look ${name}`, async () => {
+        const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("Done.")], judge })));
+        expect(taskStateAfter(events)).toBe("finished");
+      });
+    }
+
+    it("finishes as normal when the second look can't start", async () => {
+      const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("Done.")], judgeThrows: true })));
+      expect(taskStateAfter(events)).toBe("finished");
+    });
+
+    it("gives the second look no tools, no repo and a time limit, and quotes the task and the reply", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("The reply.")] });
+      await drain(adapter().start(TASK, sandbox));
+      const [look] = judgeCommands(sandbox);
+      const line = look?.command.join(" ") ?? "";
+      expect(line).toContain('--tools ""');
+      expect(line).toContain("--max-turns 1");
+      expect(line).not.toContain("--dangerously-skip-permissions");
+      expect(look?.env?.ANTHROPIC_MODEL).toBe("coding");
+      const prompt = sandbox.written.get("/home/task/.warpcore/judge.md") ?? "";
+      expect(prompt).toContain("Add a file");
+      expect(prompt).toContain("The reply.");
+    });
+
+    it("isn't needed when the marker is there", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("NEEDS_INPUT: Which colour?")], judge: "DONE" });
+      await drain(adapter().start(TASK, sandbox));
+      expect(judgeCommands(sandbox)).toEqual([]);
+    });
+
+    it("isn't asked for a failed task", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("I wrote <function=Bash></function>")] });
+      await drain(adapter().start(TASK, sandbox));
+      expect(judgeCommands(sandbox)).toEqual([]);
+    });
+
+    it("can be cancelled", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("Done.")], judgeHangs: true });
+      const instance = adapter();
+      const draining = drain(instance.start(TASK, sandbox));
+      for (let tries = 0; tries < 100 && judgeCommands(sandbox).length === 0; tries++) await new Promise((resolve) => setTimeout(resolve, 1));
+      await instance.cancel(TASK.id);
+      const events = await draining;
+      expect(events.some((event) => event.type === "needs_input" || event.type === "proposal" || event.type === "failed")).toBe(false);
+    });
+  });
 
   it("only treats the last line as a question", async () => {
     const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("NEEDS_INPUT: quoted from a file\nDone.")] })));
