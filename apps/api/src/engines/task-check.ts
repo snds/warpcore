@@ -1,0 +1,192 @@
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { type EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, taskStateAfter } from "@warpcore/contracts";
+import { createClaudeCodeAdapter } from "./claude-code";
+import { createSandboxClient } from "./sandbox-client";
+import { CASES, CHECK_PRELUDE, REPOS, type TaskCase } from "./task-check-cases";
+import { readRun } from "./task-record";
+
+/**
+ * Real tasks in a real design system, each checked against its own output, with the raw stream recorded so a
+ * stall can be explained afterwards. A real VM and the real gateway: run by hand on the server.
+ *
+ *   CHECK_KEY, CHECK_ALIAS: a gateway key and the model it's for. Never printed.
+ *   CHECK_ROUNDS: how many times to run the set. 1 if not given.
+ *   CHECK_ONLY: case ids, comma-separated, to run just those.
+ *   CHECK_RECORD_DIR: where to keep the raw streams.
+ *   CHECK_PROVE=1: no model. Shows each check fails on the untouched repo and passes on the known-good solution.
+ */
+const required = (name: string) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+};
+
+const sandboxes = createSandboxClient({ url: required("SANDBOX_URL"), token: required("SANDBOX_TOKEN") });
+const prove = process.env.CHECK_PROVE === "1";
+const key = prove ? "unused" : required("CHECK_KEY");
+const alias = prove ? "coding" : required("CHECK_ALIAS");
+const rounds = Number(process.env.CHECK_ROUNDS ?? 1);
+const only = process.env.CHECK_ONLY ? process.env.CHECK_ONLY.split(",") : null;
+const recordDir = process.env.CHECK_RECORD_DIR ?? "/tmp/wc-task-check";
+const cases = CASES.filter((entry) => !only || only.includes(entry.id));
+const seconds = (ms: number) => `${Math.round(ms / 1000)}s`;
+const flat = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);
+
+async function runIn(sandbox: SandboxHandle, command: string[], env?: Record<string, string>): Promise<{ code: number; out: string; err: string }> {
+  let code = -1;
+  let out = "";
+  let err = "";
+  for await (const part of sandbox.exec(command, { cwd: sandbox.workdir, ...(env ? { env } : {}) })) {
+    if (part.type === "exit") code = part.code;
+    else if (part.type === "stdout") out += part.text;
+    else err += part.text;
+  }
+  return { code, out, err };
+}
+
+const openBox = (entry: TaskCase) =>
+  sandboxes.create({ repo: REPOS[entry.repo ?? "unicron"], gatewayKey: key, limits: { memoryMb: entry.memoryMb ?? 2048, cpus: 2, workDiskGb: 2, deadlineSeconds: entry.deadlineSeconds ?? 300 } });
+
+async function setUp(sandbox: SandboxHandle, entry: TaskCase): Promise<void> {
+  if (!entry.setup) return;
+  const done = await runIn(sandbox, ["sh", "-c", `${entry.setup}\ngit add -A && git -c user.name=setup -c user.email=setup@example.invalid commit -qm setup`]);
+  if (done.code !== 0) throw new Error(`setup failed: ${flat(done.err, 300)}`);
+}
+
+const runCheck = (sandbox: SandboxHandle, entry: TaskCase, reply: string, base: string) =>
+  runIn(sandbox, ["node", "-e", `${CHECK_PRELUDE}\n(async () => {${entry.check}\n})().catch((error) => { console.error(String(error.message || error).slice(-400)); process.exit(1); });`], { REPLY: reply, BASE: base });
+
+/** Where the task starts from, after any setup. */
+async function baseOf(sandbox: SandboxHandle): Promise<string> {
+  const head = (await runIn(sandbox, ["git", "rev-parse", "HEAD"])).out.trim();
+  if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("no commit to start from");
+  return head;
+}
+
+/** Tees the engine's stream to a file, leaving everything else about the sandbox as it was. */
+function recording(sandbox: SandboxHandle, onLine: (text: string) => void): SandboxHandle {
+  return new Proxy(sandbox, {
+    get(target, name) {
+      if (name !== "exec") {
+        const value = Reflect.get(target, name) as unknown;
+        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      }
+      return (command: string[], options?: { env?: Record<string, string>; cwd?: string }): AsyncIterable<SandboxOutput> => {
+        const inner = target.exec(command, options)[Symbol.asyncIterator]();
+        const isEngine = command.join(" ").includes("exec claude");
+        let buffered = "";
+        const iterator: AsyncIterableIterator<SandboxOutput> = {
+          [Symbol.asyncIterator]() {
+            return this;
+          },
+          next: async () => {
+            const next = await inner.next();
+            if (isEngine && !next.done && next.value.type === "stdout") {
+              buffered += next.value.text;
+              for (let at = buffered.indexOf("\n"); at >= 0; at = buffered.indexOf("\n")) {
+                onLine(buffered.slice(0, at));
+                buffered = buffered.slice(at + 1);
+              }
+            }
+            return next;
+          },
+          return: async () => inner.return?.() ?? { done: true, value: undefined },
+        };
+        return iterator;
+      };
+    },
+  });
+}
+
+async function runCase(entry: TaskCase, round: number): Promise<boolean> {
+  const adapter = createClaudeCodeAdapter();
+  const spec = TaskSpec.parse({ id: randomUUID(), sessionId: randomUUID(), engine: "claude-code", alias, spendCapUsd: 0.25, instructions: entry.instructions, repo: REPOS[entry.repo ?? "unicron"] });
+  const sandbox = await openBox(entry);
+  const lines: { at: number; text: string }[] = [];
+  const file = join(recordDir, `${entry.id}-r${round}.jsonl`);
+  const started = Date.now();
+  try {
+    await setUp(sandbox, entry);
+    const base = await baseOf(sandbox);
+    const taped = recording(sandbox, (text) => {
+      const at = Date.now();
+      lines.push({ at, text });
+      appendFileSync(file, `${JSON.stringify({ t: at - started, line: text })}\n`);
+    });
+    const events: EngineEvent[] = [];
+    for await (const event of adapter.start(spec, taped)) events.push(event);
+    const ended = Date.now();
+    const state = taskStateAfter(events);
+    const last = events.at(-1);
+    const reply = last?.type === "step_done" ? last.summary : last?.type === "needs_input" ? last.question : last?.type === "failed" ? last.message : "";
+    const wanted = entry.ends === "change" ? "awaiting_approval" : "finished";
+
+    let valid = false;
+    let why = "";
+    if (state === wanted) {
+      const checked = await runCheck(sandbox, entry, reply, base);
+      valid = checked.code === 0;
+      why = valid ? "" : flat(checked.err, 240);
+    } else {
+      why = `wanted ${wanted}: ${flat(reply, 200)}`;
+    }
+
+    const story = readRun(lines, ended);
+    const took = story.slowest ? (story.slowest.finishedAt ?? ended) - story.slowest.startedAt : 0;
+    console.log(`${valid ? "ok  " : "MISS"} ${entry.id} r${round}: ${state} ${seconds(ended - started)} tools=${story.tools.length} repeat=${story.mostRepeated} silence=${seconds(story.longestSilence)}${why ? ` | ${why}` : ""}`);
+    if (took > 30_000 && story.slowest) console.log(`     slowest ${seconds(took)} ${story.slowest.name} ${flat(story.slowest.input, 200)}`);
+    if (story.unfinished) console.log(`     UNFINISHED ${story.unfinished.name} ${flat(story.unfinished.input, 240)}`);
+    return valid;
+  } finally {
+    await sandbox.stop();
+  }
+}
+
+async function proveCase(entry: TaskCase): Promise<boolean> {
+  const sandbox = await openBox(entry);
+  try {
+    await setUp(sandbox, entry);
+    const base = await baseOf(sandbox);
+    const before = await runCheck(sandbox, entry, "", base);
+    // A known-good solution that commits its work, as a model may, has to pass too.
+    const solved = await runIn(sandbox, ["sh", "-c", `${entry.solution}\ngit add -A >/dev/null && git -c user.name=t -c user.email=t@example.invalid commit -qm solved >/dev/null 2>&1; true`]);
+    const after = await runCheck(sandbox, entry, solved.out, base);
+    const right = before.code !== 0 && after.code === 0;
+    console.log(`${right ? "ok  " : "MISS"} ${entry.id}: untouched ${before.code === 0 ? "PASSED" : "failed"}, solved ${after.code === 0 ? "passed" : `FAILED ${flat(after.err, 300)} | solution said: ${flat(solved.out + solved.err, 500)}`}`);
+    return right;
+  } finally {
+    await sandbox.stop();
+  }
+}
+
+async function main(): Promise<number> {
+  if (cases.length === 0) throw new Error("no cases to run");
+  mkdirSync(recordDir, { recursive: true });
+  const groups = new Map<string, { right: number; all: number }>();
+  let failed = 0;
+  for (let round = 1; round <= (prove ? 1 : rounds); round++) {
+    for (const entry of cases) {
+      const attempt = prove ? proveCase(entry) : runCase(entry, round);
+      const right = await attempt.catch((error: unknown) => {
+        console.log(`MISS ${entry.id} r${round}: stopped: ${flat(error instanceof Error ? error.message : String(error), 300)}`);
+        return false;
+      });
+      const group = groups.get(entry.group) ?? { right: 0, all: 0 };
+      group.all++;
+      if (right) group.right++;
+      else failed++;
+      groups.set(entry.group, group);
+    }
+  }
+  for (const [name, group] of groups) console.log(`${name}: ${group.right} of ${group.all}`);
+  return failed ? 1 : 0;
+}
+
+main()
+  .then((code) => process.exit(code))
+  .catch((error: unknown) => {
+    console.log(`FAIL ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  });

@@ -431,6 +431,141 @@ describe("claude code adapter", () => {
     });
   });
 
+  describe("what Claude Code may do", () => {
+    const engineCommand = (sandbox: FakeSandbox) => sandbox.commands.find(({ command }) => command.join(" ").includes("exec claude"));
+
+    it("offers only the tools a coding task needs, with no skills or slash commands", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("Done.")] });
+      await drain(adapter().start(TASK, sandbox));
+      const command = engineCommand(sandbox)?.command ?? [];
+      expect(command[2]).toContain('--tools "$2"');
+      expect(command[2]).toContain("--disable-slash-commands");
+      expect(command[5]).toBe("Bash,Read,Edit,Write,Glob,Grep");
+    });
+
+    it("turns off memory files, background work and scheduled wakeups", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("Done.")] });
+      await drain(adapter().start(TASK, sandbox));
+      expect(engineCommand(sandbox)?.env).toMatchObject({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", CLAUDE_CODE_DISABLE_CRON: "1" });
+    });
+
+    it("tells the engine to keep notes and scratch files out of the repo", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("Done.")] });
+      await drain(adapter().start(TASK, sandbox));
+      expect(engineCommand(sandbox)?.command[4]).toContain("/tmp");
+    });
+
+    it("stops a run that hangs on after its result, and keeps the result", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("All done.")], hang: true });
+      sandbox.diff = "diff --git a/x b/x\n";
+      const started = Date.now();
+      const events = await drain(createClaudeCodeAdapter({ afterResultMs: 20 }).start(TASK, sandbox));
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(taskStateAfter(events)).toBe("awaiting_approval");
+      expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: "All done." });
+    });
+
+    it("keeps the result when the stop shows up as an error", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("All done.")], hang: true });
+      const instance = createClaudeCodeAdapter({ afterResultMs: 20 });
+      const stream = instance.start(TASK, {
+        workdir: sandbox.workdir,
+        gateway: sandbox.gateway,
+        id: sandbox.id,
+        exec: (command: string[], options?: { env?: Record<string, string>; cwd?: string }) => {
+          const inner = sandbox.exec(command, options);
+          if (!command.join(" ").includes("exec claude")) return inner;
+          const it = inner[Symbol.asyncIterator]();
+          let stopped = false;
+          return {
+            [Symbol.asyncIterator]() {
+              return this;
+            },
+            next: async () => {
+              const next = await it.next();
+              if (stopped) throw new Error("the sandbox stopped");
+              return next;
+            },
+            return: async () => {
+              stopped = true;
+              await it.return?.();
+              return { done: true as const, value: undefined };
+            },
+          };
+        },
+      } as SandboxHandle);
+      const events = await drain(stream);
+      expect(taskStateAfter(events)).toBe("finished");
+    });
+
+    describe("a run that can't end its turn", () => {
+      const repeated = (count: number, input: (at: number) => string) =>
+        Array.from({ length: count }, (_, at) => turn(`m${at}`, text(at === 0 ? "All done." : ""), bash(`t${at}`, input(at))));
+
+      it("stops after the same call 8 times, and sends the work for review saying why", async () => {
+        const sandbox = new FakeSandbox({ lines: repeated(20, () => "node --test x.test.mjs"), hang: true });
+        sandbox.diff = "diff --git a/x b/x\n";
+        const events = await drain(adapter().start(TASK, sandbox));
+        expect(taskStateAfter(events)).toBe("awaiting_approval");
+        expect(engineStreamProblems(events)).toEqual([]);
+        const proposal = events.find((event) => event.type === "proposal");
+        expect(proposal).toMatchObject({ summary: expect.stringContaining("All done.") });
+        expect(proposal).toMatchObject({ summary: expect.stringContaining("`node --test x.test.mjs` 8 times") });
+        // It stops as the 8th arrives, before that call becomes a step of its own.
+        expect(events.filter((event) => event.type === "step_started")).toHaveLength(7);
+      });
+
+      it("counts commands that only print a message as one repeat, however they're worded", async () => {
+        const sandbox = new FakeSandbox({ lines: repeated(20, (at) => `echo "Task completed, take ${at}"`), hang: true });
+        sandbox.diff = "diff --git a/x b/x\n";
+        const events = await drain(adapter().start(TASK, sandbox));
+        expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: expect.stringContaining("commands that only print a message") });
+      });
+
+      it("fails, visibly, when there's no work to review", async () => {
+        const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: repeated(20, () => "git status"), hang: true })));
+        expect(events.at(-1)).toMatchObject({ type: "failed", retryable: true, message: expect.stringContaining("`git status` 8 times") });
+      });
+
+      it("counts chained messages, and a cd before them, as printing too", async () => {
+        const sandbox = new FakeSandbox({ lines: repeated(20, (at) => (at % 2 ? `echo "DONE" && echo "File: ${at}"` : `cd /work && echo "Finished ${at}"`)), hang: true });
+        sandbox.diff = "diff --git a/x b/x\n";
+        const events = await drain(adapter().start(TASK, sandbox));
+        expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: expect.stringContaining("commands that only print a message") });
+      });
+
+      it("doesn't count a chain that does anything else", async () => {
+        const lines = [...repeated(7, (at) => `echo start ${at} && node build.mjs`), ...repeated(7, (at) => `echo $(date) ${at}`), result("Done.")];
+        const events = await drain(adapter().start(TASK, new FakeSandbox({ lines })));
+        expect(taskStateAfter(events)).toBe("finished");
+      });
+
+      it("leaves a command that writes a file alone", async () => {
+        const sandbox = new FakeSandbox({ lines: [...repeated(7, (at) => `echo ${at} > out-${at}.txt`), ...repeated(7, (at) => `echo hi ${at}`), result("Done.")] });
+        const events = await drain(adapter().start(TASK, sandbox));
+        expect(taskStateAfter(events)).toBe("finished");
+      });
+
+      it("leaves 7 repeats alone", async () => {
+        const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [...repeated(7, () => "git status"), result("Done.")] })));
+        expect(taskStateAfter(events)).toBe("finished");
+      });
+    });
+
+    it("waits as long as it takes for a result", async () => {
+      const sandbox = new FakeSandbox({ lines: [turn("m1", text("Working."))], hang: true });
+      const instance = createClaudeCodeAdapter({ afterResultMs: 20 });
+      let settled = false;
+      const draining = drain(instance.start(TASK, sandbox)).finally(() => {
+        settled = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(settled).toBe(false);
+      await instance.cancel(TASK.id);
+      await draining;
+    });
+  });
+
   it("only treats the last line as a question", async () => {
     const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("NEEDS_INPUT: quoted from a file\nDone.")] })));
     expect(taskStateAfter(events)).toBe("finished");
