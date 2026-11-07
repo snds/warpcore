@@ -12,6 +12,11 @@ const MAX_DIFF = 10_000_000;
  */
 const CONTEXT_TOKENS: Record<string, string> = { coding: "65536" };
 const DEFAULT_CONTEXT_TOKENS = "200000";
+/**
+ * Claude Code keeps room for its longest reply, which on 65,536 left about 33,000 tokens to work in, 12,000
+ * of them its own prompt. It compacted every few files, and the model lost its way (tested 2026-11-07).
+ */
+const OUTPUT_TOKENS: Record<string, string> = { coding: "8192" };
 /** A local model can print a tool call without its opening tag. Ollama then passes it on as text, so nothing runs. */
 const PRINTED_TOOL_CALL = /<\/(?:tool_call|function)>\s*$/;
 /** Models dress it up in bold or code, with the colon inside or outside. */
@@ -40,6 +45,7 @@ function engineEnv(sandbox: SandboxHandle, alias: string): Record<string, string
     ANTHROPIC_DEFAULT_FABLE_MODEL: alias,
     CLAUDE_CODE_SUBAGENT_MODEL: alias,
     CLAUDE_CODE_MAX_CONTEXT_TOKENS: CONTEXT_TOKENS[alias] ?? DEFAULT_CONTEXT_TOKENS,
+    ...(OUTPUT_TOKENS[alias] ? { CLAUDE_CODE_MAX_OUTPUT_TOKENS: OUTPUT_TOKENS[alias] } : {}),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     DISABLE_TELEMETRY: "1",
     DISABLE_ERROR_REPORTING: "1",

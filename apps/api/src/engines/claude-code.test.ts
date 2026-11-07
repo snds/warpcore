@@ -267,13 +267,15 @@ describe("claude code adapter", () => {
   });
 
   it("gives Claude Code the window the alias really has", async () => {
-    const windowFor = async (alias: string) => {
+    const envFor = async (alias: string) => {
       const sandbox = new FakeSandbox({ lines: [result("ok")] });
       await drain(adapter().start({ ...TASK, alias }, sandbox));
-      return sandbox.commands.find((entry) => entry.command.join(" ").includes("exec claude"))?.env?.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+      return sandbox.commands.find((entry) => entry.command.join(" ").includes("exec claude"))?.env;
     };
-    expect(await windowFor("coding")).toBe("65536");
-    expect(await windowFor("strongest")).toBe("200000");
+    expect(await envFor("coding")).toMatchObject({ CLAUDE_CODE_MAX_CONTEXT_TOKENS: "65536", CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192" });
+    const strongest = await envFor("strongest");
+    expect(strongest?.CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe("200000");
+    expect(strongest?.CLAUDE_CODE_MAX_OUTPUT_TOKENS).toBeUndefined();
   });
 
   it("passes a task's words as data, however they're written", async () => {
