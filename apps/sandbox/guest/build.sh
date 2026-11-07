@@ -28,7 +28,12 @@ install -m 644 "$SRC/agent.mjs" "$R/opt/agent.mjs"
 echo "task:x:1000:1000:task:/home/task:/bin/bash" >> "$R/etc/passwd"
 echo "task:x:1000:" >> "$R/etc/group"
 mkdir -p "$R/home/task" "$R/work"
-chown 1000:1000 "$R/home/task"
+# The repo is a disk of its own. With no pnpm store on that disk, pnpm makes one at its root, which is the repo,
+# and the store lands in the task's diff. Here it's copied from instead of hard-linked: slower, but outside.
+# In pnpm's own config, because npm warns about a pnpm setting in its environment on every command.
+mkdir -p "$R/home/task/.config/pnpm"
+printf 'store-dir=/home/task/.local/share/pnpm/store\n' > "$R/home/task/.config/pnpm/rc"
+chown -R 1000:1000 "$R/home/task"
 
 # Without these, git waits about 5 s on DNS the guest doesn't have, looking up its own name.
 echo sandbox > "$R/etc/hostname"

@@ -21,9 +21,6 @@ const BASE_ENV = {
   npm_config_audit: "false",
   npm_config_fund: "false",
   npm_config_update_notifier: "false",
-  // The repo is a disk of its own. With no store on that disk, pnpm makes one at its root, which is the repo,
-  // and the store lands in the task's diff. Here it's copied from instead of hard-linked: slower, but outside.
-  npm_config_store_dir: "/home/task/.local/share/pnpm/store",
 };
 
 function exec({ id, cmd, env, cwd }) {

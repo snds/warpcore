@@ -94,6 +94,10 @@ async function main(): Promise<void> {
   );
   check("pnpm installs through the mirror, keeps its store out of the repo, and no tarball link leaves it", pnpm.text.includes("node_modules/is-number/package.json") && pnpm.text.includes("left: 0") && pnpm.text.trim().endsWith("0"), pnpm.text);
 
+  // A model reads every line a command prints, so a warning on each npm command is noise in every task.
+  const npmNoise = await sh(sandbox, "cd /work && npm --version 2>&1 | grep -ci warn; pnpm config get store-dir");
+  check("npm prints no config warnings, and pnpm's store is in the task's home", npmNoise.text.trim() === "0\n/home/task/.local/share/pnpm/store", npmNoise.text);
+
   const clock = Date.now();
   const git = await sh(sandbox, "echo change >> README && git add . && git commit -qm change && git diff HEAD~1 --stat && git push origin HEAD 2>&1 && echo pushed; true");
   check("commits locally, with no wait on DNS", git.text.includes("README") && Date.now() - clock < 20_000, `${Date.now() - clock} ms`);
