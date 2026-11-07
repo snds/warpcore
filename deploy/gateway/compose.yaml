@@ -18,7 +18,7 @@ services:
       # Hosted providers live in the database, so connecting one needs no restart or file change.
       STORE_MODEL_IN_DB: "True"
       DATABASE_URL: postgres://litellm:${GATEWAY_POSTGRES_PASSWORD}@gateway-db:5432/litellm
-      OLLAMA_API_BASE: http://desktop-proxy:11434
+      OLLAMA_API_BASE: http://ollama-repair:11500
       # Set by hand on the server, and never anywhere else.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       LITELLM_LOG: ERROR
@@ -30,7 +30,7 @@ services:
       - ./caps.json:/app/caps.json:ro
     depends_on:
       gateway-db: { condition: service_healthy }
-      desktop-proxy: { condition: service_started }
+      ollama-repair: { condition: service_started }
     networks: [default, warpcore, sandboxes]
     restart: always
 
@@ -52,6 +52,20 @@ services:
     depends_on:
       gateway: { condition: service_started }
     networks: [default, warpcore]
+    restart: always
+
+  # Turns a tool call the local model only printed into a real one: see apps/ollama-repair/server.mjs.
+  ollama-repair:
+    image: node:22-alpine
+    command: ["node", "/app/server.mjs"]
+    user: node
+    read_only: true
+    environment:
+      OLLAMA_UPSTREAM: http://desktop-proxy:11434
+    volumes:
+      - ../../apps/ollama-repair/server.mjs:/app/server.mjs:ro
+    depends_on:
+      desktop-proxy: { condition: service_started }
     restart: always
 
   desktop-proxy:
