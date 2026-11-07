@@ -277,7 +277,10 @@ echo Written.`,
     instructions:
       "Add a test to packages/ui/src/components/ui/button.test.tsx saying the ghost-destructive variant's classes include text-destructive. Install what you need and run that test file with the repo's own test runner, and only tell me it passes if you've seen it pass.",
     check: String.raw`
-      assert.ok(changed().includes("packages/ui/src/components/ui/button.test.tsx"), "the test file didn't change");
+      const files = changed();
+      assert.ok(files.includes("packages/ui/src/components/ui/button.test.tsx"), "the test file didn't change");
+      // An install may touch the lockfile and package.json, but nothing it downloads belongs in the diff.
+      assert.ok(files.length <= 4 && files.every((file) => !/(^|\/)(\.pnpm-store|node_modules|dist)\//.test(file)), "unexpected files: " + files.slice(0, 5));
       const source = fs.readFileSync("packages/ui/src/components/ui/button.test.tsx", "utf8");
       assert.ok(/ghost-destructive/.test(source) && /text-destructive/.test(source));
       run("cd packages/ui && ./node_modules/.bin/vitest run src/components/ui/button.test.tsx", 300000);`,
