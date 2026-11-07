@@ -21,12 +21,25 @@ export async function* runTask(
   const deadline = options.limits?.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS;
   const key = await parts.keys.issue({ taskId: task.id, alias: task.alias, capUsd: task.spendCapUsd, ttlSeconds: deadline + KEY_MARGIN_SECONDS });
   let sandbox;
+  let failure: Extract<EngineEvent, { type: "failed" }> | null = null;
+  let spent: number | null = null;
   try {
     sandbox = await parts.sandboxes.create({ repo: task.repo, gatewayKey: key, limits: { ...options.limits, deadlineSeconds: deadline } });
-    yield* options.resumeFrom ? parts.adapter.resume(options.resumeFrom, task.alias, sandbox) : parts.adapter.start(task, sandbox);
+    const stream = options.resumeFrom ? parts.adapter.resume(options.resumeFrom, task.alias, sandbox) : parts.adapter.start(task, sandbox);
+    for await (const event of stream) {
+      // Held until the spend is known. It's always the last event.
+      if (event.type === "failed" && event.retryable) failure = event;
+      else yield event;
+    }
   } finally {
     await sandbox?.stop();
-    const spent = await parts.keys.revoke(task.id, key);
+    spent = await parts.keys.revoke(task.id, key);
     options.onSpend?.(spent);
+  }
+  if (failure) {
+    // Over its cap, a key on an alias with a free local model isn't refused: the gateway only stops
+    // falling back to paid models, so the engine sees the local model's errors and calls them temporary.
+    const overCap = task.spendCapUsd > 0 && spent !== null && spent >= task.spendCapUsd;
+    yield overCap ? { ...failure, message: "The task reached its spend cap.", retryable: false } : failure;
   }
 }

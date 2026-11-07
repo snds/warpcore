@@ -270,7 +270,8 @@ describe("claude code adapter", () => {
     const instructions = `$(rm -rf /) "; rm -rf / # \`x\` é ${"🙂".repeat(50_000)}`;
     const sandbox = new FakeSandbox({ lines: [result("ok")] });
     await drain(adapter().start({ ...TASK, instructions }, sandbox));
-    expect(sandbox.written.get("/home/task/.warpcore/task.md")).toBe(instructions);
+    expect(sandbox.written.get("/home/task/.warpcore/task.md")?.startsWith(instructions)).toBe(true);
+    expect(sandbox.written.get("/home/task/.warpcore/task.md")).toContain("NEEDS_INPUT:");
     const run = sandbox.commands.find((entry) => entry.command.join(" ").includes("exec claude"));
     expect(run?.command.join(" ")).not.toContain("rm -rf");
     const write = sandbox.commands.find((entry) => entry.command.join(" ").includes("base64 -d"));
@@ -290,6 +291,13 @@ describe("claude code adapter", () => {
     expect(parseTaskFile(checkpoint.taskFile)).toEqual({ text: TASK.instructions, work: { base: BASE, diff: sandbox.diff } });
     await expect(engine.pause(TASK.id)).rejects.toThrow("isn't running");
   });
+
+  for (const line of ["**NEEDS_INPUT:** Which colour?", "**NEEDS_INPUT: Which colour?**", "`NEEDS_INPUT: Which colour?`", "NEEDS_INPUT : Which colour?"]) {
+    it(`reads a question written as ${line}`, async () => {
+      const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result(`Hmm.\n\n${line}`)] })));
+      expect(events.at(-1)).toMatchObject({ type: "needs_input", question: "Which colour?" });
+    });
+  }
 
   it("only treats the last line as a question", async () => {
     const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("NEEDS_INPUT: quoted from a file\nDone.")] })));
@@ -461,6 +469,38 @@ describe("runTask", () => {
     );
     expect(p.log).toEqual(["issue coding 2 9000", "create task-key 7200", "stop", "revoke"]);
     expect(spent).toBe(0.5);
+  });
+
+  describe("a failure that looks temporary", () => {
+    const failing = (spent: number | null) => {
+      const p = parts({ lines: [result("API Error: 504 try again", { is_error: true })] });
+      p.value.keys.revoke = async () => spent;
+      return p.value;
+    };
+
+    it("is reported as the spend cap once the task has spent it, because the gateway doesn't say so", async () => {
+      const events = await drain(runTask(TASK, failing(2.01)));
+      expect(events.at(-1)).toMatchObject({ type: "failed", message: "The task reached its spend cap.", retryable: false });
+    });
+
+    it("stays as it was under the cap, or if the spend isn't known", async () => {
+      for (const spent of [1.99, null]) {
+        expect((await drain(runTask(TASK, failing(spent)))).at(-1)).toMatchObject({ type: "failed", message: "API Error: 504 try again", retryable: true });
+      }
+    });
+
+    it("stays as it was on a task with no budget, which only ever had the free model", async () => {
+      const events = await drain(runTask({ ...TASK, spendCapUsd: 0 }, failing(0)));
+      expect(events.at(-1)).toMatchObject({ retryable: true });
+    });
+
+    it("comes after the sandbox has stopped, and is still the last event", async () => {
+      const p = parts({ lines: [turn("m1", text("x")), result("API Error: 504", { is_error: true })] });
+      const events = await drain(runTask(TASK, p.value), (event) => {
+        if (event.type === "failed") expect(p.log).toContain("revoke");
+      });
+      expect(engineStreamProblems(events)).toEqual([]);
+    });
   });
 
   it("revokes the key when the sandbox can't start", async () => {

@@ -8,7 +8,10 @@ const MAX_LINE = 16 * 1024 * 1024;
 const MAX_DIFF = 10_000_000;
 /** The aliases hide which model is behind them, and Claude Code can't size a window for a name it doesn't know. */
 const CONTEXT_TOKENS = "200000";
-const QUESTION = /^NEEDS_INPUT:\s*(.+)$/;
+/** Models dress it up in bold or code, with the colon inside or outside. */
+const QUESTION = /^[*_`\s]*NEEDS_INPUT[*_`\s]*:[*_`\s]*(.+?)[*_`\s]*$/;
+/** In the task itself as well as the system prompt, because not every model behind an alias heeds the system prompt. */
+const QUESTION_NOTE = "If you can't go on without an answer from me, stop, and make the last line of your final message exactly: NEEDS_INPUT: your question";
 
 const SYSTEM_NOTE = [
   "You're working in a disposable VM with one repo. There's no internet, and no way to push: your changes leave as a diff that a person reviews.",
@@ -370,13 +373,14 @@ async function* refuse(message: string): AsyncGenerator<EngineEvent> {
 
 /** What a resuming engine reads. It has no transcript, so it's told what happened in plain words. */
 function resumePrompt(text: string, stepLog: StepLog, hasWork: boolean): string {
-  if (stepLog.length === 0 && !hasWork) return text;
+  if (stepLog.length === 0 && !hasWork) return `${text}\n\n${QUESTION_NOTE}`;
   const steps = stepLog.map((entry) => `- ${entry.title}: ${entry.summary}`).join("\n");
   return [
     "This task was started earlier and is being picked up here.",
     hasWork ? "The changes so far are already in the working tree. Check them with `git status` and `git diff --cached`, and carry on from there." : "",
     steps ? `What's been done so far:\n${steps}` : "",
     `The task:\n${text}`,
+    QUESTION_NOTE,
   ]
     .filter(Boolean)
     .join("\n\n");
