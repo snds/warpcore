@@ -24,7 +24,8 @@ const required = (name: string) => {
 };
 
 const sandboxes = createSandboxClient({ url: required("SANDBOX_URL"), token: required("SANDBOX_TOKEN") });
-const prove = process.env.CHECK_PROVE === "1";
+// A proof or a probe uses no model, so it needs no key.
+const prove = process.env.CHECK_PROVE === "1" || Boolean(process.env.CHECK_PROBE);
 const key = prove ? "unused" : required("CHECK_KEY");
 const alias = prove ? "coding" : required("CHECK_ALIAS");
 const rounds = Number(process.env.CHECK_ROUNDS ?? 1);
@@ -161,8 +162,22 @@ async function proveCase(entry: TaskCase): Promise<boolean> {
   }
 }
 
+/** CHECK_PROBE: a shell command to run in a fresh VM of the first case's repo, for looking into the environment itself. */
+async function probe(command: string): Promise<number> {
+  const entry = cases[0] as TaskCase;
+  const sandbox = await openBox({ ...entry, deadlineSeconds: 900, memoryMb: 4096 });
+  try {
+    const done = await runIn(sandbox, ["sh", "-c", command]);
+    console.log(`exit ${done.code}\n--- stdout\n${done.out.slice(-6000)}\n--- stderr\n${done.err.slice(-4000)}`);
+    return done.code === 0 ? 0 : 1;
+  } finally {
+    await sandbox.stop();
+  }
+}
+
 async function main(): Promise<number> {
   if (cases.length === 0) throw new Error("no cases to run");
+  if (process.env.CHECK_PROBE) return probe(process.env.CHECK_PROBE);
   mkdirSync(recordDir, { recursive: true });
   const groups = new Map<string, { right: number; all: number }>();
   let failed = 0;

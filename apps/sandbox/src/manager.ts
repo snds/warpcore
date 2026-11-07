@@ -10,7 +10,7 @@ import type { SandboxHandle, SandboxOutput } from "@warpcore/contracts";
 import { AgentClient } from "./agent.js";
 import { type EgressLogLine, createEgress } from "./egress.js";
 import { CreateRequest, ExecRequest, Limits, type RepoSource } from "./limits.js";
-import { type GuestImage, MODEL_ROUTE, qemuArgs, socketsIn } from "./qemu.js";
+import { type GuestImage, MODEL_ROUTE, NPM_MIRROR, qemuArgs, socketsIn } from "./qemu.js";
 import { buildWorkDisk } from "./repo.js";
 
 const run = promisify(execFile);
@@ -155,14 +155,20 @@ export class SandboxManager {
       await platform.createRootDisk(image.rootDisk, join(dir, "root.qcow2"));
 
       const sockets = socketsIn(dir);
-      const egress = (route: "npm" | "gateway", upstream: string, key?: string) =>
-        createEgress({ route, sandbox: id, upstream, ...(key ? { key } : {}), log: this.log });
-      const npm = egress("npm", this.options.npmUpstream ?? "https://registry.npmjs.org");
+      const npmUpstream = this.options.npmUpstream ?? "https://registry.npmjs.org";
+      const npm = createEgress({
+        route: "npm",
+        sandbox: id,
+        upstream: npmUpstream,
+        // Tarballs come through the mirror too, whichever package manager asks.
+        links: { from: `${npmUpstream.replace(/\/$/, "")}/`, to: `http://${NPM_MIRROR.address}:${NPM_MIRROR.port}/` },
+        log: this.log,
+      });
       sandbox.servers.push(npm);
       await platform.listen(npm, sockets.npm);
       const models = Boolean(request.gatewayKey && this.options.gatewayUrl);
       if (models) {
-        const gateway = egress("gateway", this.options.gatewayUrl as string, request.gatewayKey);
+        const gateway = createEgress({ route: "gateway", sandbox: id, upstream: this.options.gatewayUrl as string, ...(request.gatewayKey ? { key: request.gatewayKey } : {}), log: this.log });
         sandbox.servers.push(gateway);
         await platform.listen(gateway, sockets.gateway);
       }

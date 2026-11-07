@@ -86,6 +86,13 @@ async function main(): Promise<void> {
   const npm = await sh(sandbox, "npm view is-number version && npm install --no-save --silent is-number && ls node_modules/is-number/package.json && rm -rf node_modules");
   check("npm installs through the mirror", npm.code === 0, npm.code === 0 ? "" : npm.text);
 
+  // pnpm follows the tarball links in package metadata as they are, so they have to point at the mirror.
+  const pnpm = await sh(
+    sandbox,
+    `mkdir -p /tmp/p && cd /tmp/p && printf '{"name":"p","version":"1.0.0","private":true}' > package.json && pnpm add --reporter=silent is-number 2>&1 && ls node_modules/is-number/package.json && curl -s -H 'accept: application/vnd.npm.install-v1+json' http://10.0.2.100:4873/is-number | grep -c registry.npmjs.org; true`,
+  );
+  check("pnpm installs through the mirror, and no tarball link leaves it", pnpm.text.includes("node_modules/is-number/package.json") && pnpm.text.trim().endsWith("0"), pnpm.text);
+
   const clock = Date.now();
   const git = await sh(sandbox, "echo change >> README && git add . && git commit -qm change && git diff HEAD~1 --stat && git push origin HEAD 2>&1 && echo pushed; true");
   check("commits locally, with no wait on DNS", git.text.includes("README") && Date.now() - clock < 20_000, `${Date.now() - clock} ms`);

@@ -271,8 +271,11 @@ echo Written.`,
     ends: "change",
     deadlineSeconds: 600,
     memoryMb: 4096,
+    // Unicron's one dependency from GitHub can't be fetched in the VM, which reaches only the npm mirror and the
+    // model. Without it, this is a pnpm repo like any other.
+    setup: String.raw`sed -i '/@snds\/dsa/d' package.json`,
     instructions:
-      "Add a test to packages/ui/src/components/ui/button.test.tsx saying the ghost-destructive variant's classes include text-destructive. Install what you need and run that test file with the repo's own test runner, and only tell me it passes if you've seen it pass. npm's registry is reachable, but other network access isn't, so a dependency from git can't be fetched.",
+      "Add a test to packages/ui/src/components/ui/button.test.tsx saying the ghost-destructive variant's classes include text-destructive. Install what you need and run that test file with the repo's own test runner, and only tell me it passes if you've seen it pass.",
     check: String.raw`
       assert.ok(changed().includes("packages/ui/src/components/ui/button.test.tsx"), "the test file didn't change");
       const source = fs.readFileSync("packages/ui/src/components/ui/button.test.tsx", "utf8");
@@ -286,7 +289,7 @@ describe("ghost-destructive", () => {
   })
 })
 SCRIPT
-npx -y pnpm@10.28.0 install --frozen-lockfile --ignore-scripts --filter "@unicron/ui..." 2>&1 | tail -n 6; echo Done.`,
+pnpm install --ignore-scripts --filter "@unicron/ui..." --reporter=silent 2>&1 | tail -n 6; echo Done.`,
   },
   {
     id: "architecture",

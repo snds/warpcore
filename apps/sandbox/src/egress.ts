@@ -16,6 +16,8 @@ const REQUEST_HEADERS: Record<Route, string[]> = {
 };
 const NOT_RETURNED = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "set-cookie"]);
 const MAX_BODY = 32 * 1024 * 1024;
+/** Package metadata past this passes through unchanged. The largest packuments are tens of MB. */
+const MAX_REWRITE = 64 * 1024 * 1024;
 
 export function decide(route: Route, method: string, url: string): Decision {
   const path = url.split("?", 1)[0] ?? "";
@@ -39,6 +41,11 @@ export type EgressOptions = {
   upstream: string;
   /** Added to every request, so the guest never holds it. */
   key?: string;
+  /**
+   * Rewrites links in JSON answers. Package metadata names each tarball by the registry's own address. npm swaps
+   * that for its configured registry, but pnpm, yarn and bun follow it as it is, and the guest can't reach it.
+   */
+  links?: { from: string; to: string };
   log: (line: EgressLogLine) => void;
 };
 
@@ -67,6 +74,8 @@ export function createEgress(options: EgressOptions): Server {
       const value = incoming.headers[name];
       if (value !== undefined) headers[name] = value;
     }
+    // Rewriting needs the plain text. Tarballs are compressed already.
+    if (options.links) headers["accept-encoding"] = "identity";
     if (options.key) {
       headers.authorization = `Bearer ${options.key}`;
       headers["x-api-key"] = options.key;
@@ -83,12 +92,44 @@ export function createEgress(options: EgressOptions): Server {
         for (const [name, value] of Object.entries(answer.headers)) {
           if (value !== undefined && !NOT_RETURNED.has(name)) returned[name] = value;
         }
-        outgoing.writeHead(answer.statusCode ?? 502, returned);
+        const status = answer.statusCode ?? 502;
+        const links = options.links;
+        const rewriting = links && status === 200 && /json/i.test(String(answer.headers["content-type"] ?? "")) && !answer.headers["content-encoding"];
+        if (!rewriting) {
+          outgoing.writeHead(status, returned);
+          answer.on("data", (chunk: Buffer) => {
+            bytes += chunk.length;
+          });
+          answer.pipe(outgoing);
+          answer.on("end", () => logged(status, bytes));
+          return;
+        }
+        delete returned["content-length"];
+        const held: Buffer[] = [];
+        let passing = false;
         answer.on("data", (chunk: Buffer) => {
           bytes += chunk.length;
+          if (passing) {
+            outgoing.write(chunk);
+            return;
+          }
+          held.push(chunk);
+          if (bytes > MAX_REWRITE) {
+            passing = true;
+            outgoing.writeHead(status, returned);
+            for (const part of held.splice(0)) outgoing.write(part);
+          }
         });
-        answer.pipe(outgoing);
-        answer.on("end", () => logged(answer.statusCode ?? 502, bytes));
+        answer.on("end", () => {
+          if (!passing) {
+            const body = Buffer.from(Buffer.concat(held).toString("utf8").split(links.from).join(links.to), "utf8");
+            outgoing.writeHead(status, { ...returned, "content-length": String(body.length) });
+            outgoing.end(body);
+          } else {
+            outgoing.end();
+          }
+          logged(status, bytes);
+        });
       },
     );
     let clientGone = false;

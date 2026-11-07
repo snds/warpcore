@@ -18,6 +18,8 @@ cp -r /lib/modules "$R/lib/modules"
 
 # Pinned, and upgraded only on purpose: the adapter reads this version's stream.
 npm install -g --silent --prefix "$R/usr/local" @anthropic-ai/claude-code@2.1.319
+# Repos that use pnpm. It switches itself to a repo's own packageManager version, through the npm mirror.
+npm install -g --silent --prefix "$R/usr/local" pnpm@10.28.0
 
 install -m 755 "$SRC/init.sh" "$R/sbin/wc-init"
 install -m 644 "$SRC/agent.mjs" "$R/opt/agent.mjs"

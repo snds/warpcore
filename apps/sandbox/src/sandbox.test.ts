@@ -183,6 +183,62 @@ describe("egress", () => {
     expect(lines).toEqual([{ sandbox: "s1", route: "npm", method: "GET", path: "/express", status: 499, bytes: 0 }]);
   });
 
+  describe("links in package metadata", () => {
+    const LINKS = { from: "https://registry.example/", to: "http://10.0.2.100:4873/" };
+    const packument = (base: string) => JSON.stringify({ name: "a", versions: { "1.0.0": { dist: { tarball: `${base}a/-/a-1.0.0.tgz` } }, "1.1.0": { dist: { tarball: `${base}a/-/a-1.1.0.tgz` } } } });
+
+    it("point back at the mirror, so every package manager downloads through it", async () => {
+      let encoding: unknown;
+      const upstream = await listen(
+        createServer((incoming, outgoing) => {
+          encoding = incoming.headers["accept-encoding"];
+          outgoing.writeHead(200, { "content-type": "application/vnd.npm.install-v1+json; charset=utf-8", "content-length": String(Buffer.byteLength(packument(LINKS.from))), etag: '"e1"' }).end(packument(LINKS.from));
+        }),
+      );
+      const port = await listen(createEgress({ route: "npm", sandbox: "s1", upstream: `http://127.0.0.1:${upstream}`, links: LINKS, log: () => undefined }));
+      const answer = await call(port, "GET", "/a", { "accept-encoding": "gzip" });
+      expect(answer.body).toBe(packument(LINKS.to));
+      expect(answer.body).not.toContain(LINKS.from);
+      expect(Number(answer.headers["content-length"])).toBe(Buffer.byteLength(answer.body));
+      expect(answer.headers.etag).toBe('"e1"');
+      expect(encoding).toBe("identity");
+    });
+
+    it("leave a tarball, and anything that isn't JSON, byte for byte", async () => {
+      const tarball = Buffer.from([0x1f, 0x8b, 8, 0, ...Buffer.from(LINKS.from)]);
+      const upstream = await listen(createServer((_incoming, outgoing) => outgoing.writeHead(200, { "content-type": "application/octet-stream" }).end(tarball)));
+      const port = await listen(createEgress({ route: "npm", sandbox: "s1", upstream: `http://127.0.0.1:${upstream}`, links: LINKS, log: () => undefined }));
+      const got = await new Promise<Buffer>((resolve, reject) => {
+        const outgoing = request({ port, host: "127.0.0.1", method: "GET", path: "/a/-/a-1.0.0.tgz" }, (answer) => {
+          const parts: Buffer[] = [];
+          answer.on("data", (chunk: Buffer) => parts.push(chunk));
+          answer.on("end", () => resolve(Buffer.concat(parts)));
+        });
+        outgoing.on("error", reject);
+        outgoing.end();
+      });
+      expect(got.equals(tarball)).toBe(true);
+    });
+
+    it("leave an error, and a compressed answer, alone", async () => {
+      const upstream = await listen(
+        createServer((incoming, outgoing) => {
+          if (incoming.url === "/missing") outgoing.writeHead(404, { "content-type": "application/json" }).end(packument(LINKS.from));
+          else outgoing.writeHead(200, { "content-type": "application/json", "content-encoding": "br" }).end(packument(LINKS.from));
+        }),
+      );
+      const port = await listen(createEgress({ route: "npm", sandbox: "s1", upstream: `http://127.0.0.1:${upstream}`, links: LINKS, log: () => undefined }));
+      expect((await call(port, "GET", "/missing")).body).toBe(packument(LINKS.from));
+      expect((await call(port, "GET", "/a")).body).toBe(packument(LINKS.from));
+    });
+
+    it("are left alone on a route that doesn't ask for it", async () => {
+      const upstream = await listen(createServer((_incoming, outgoing) => outgoing.writeHead(200, { "content-type": "application/json" }).end(packument(LINKS.from))));
+      const port = await listen(createEgress({ route: "npm", sandbox: "s1", upstream: `http://127.0.0.1:${upstream}`, log: () => undefined }));
+      expect((await call(port, "GET", "/a")).body).toBe(packument(LINKS.from));
+    });
+  });
+
   it("answers 502 when the upstream is down", async () => {
     const dead = await listen(createServer());
     servers.pop()?.close();
