@@ -1,0 +1,22 @@
+{
+  "name": "@warpcore/sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsup",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@warpcore/contracts": "workspace:*",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.12",
+    "tsup": "^8.5.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.0.5"
+  }
+}

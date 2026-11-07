@@ -1,0 +1,38 @@
+#!/bin/sh
+# Builds the guest: kernel, initramfs and a root disk, into $1. Runs as root in a Docker build stage.
+set -eu
+OUT=$1
+SRC=$(dirname "$0")
+R=/rootfs
+mkdir -p "$OUT" "$R/etc/apk" "$R/opt"
+
+KVER=$(ls /lib/modules | head -n 1)
+mkinitfs -o "$OUT/initramfs" -F "base ext4 virtio" "$KVER"
+cp /boot/vmlinuz-virt "$OUT/vmlinuz"
+
+cp /etc/apk/repositories "$R/etc/apk/repositories"
+cp -r /etc/apk/keys "$R/etc/apk/keys"
+apk add --no-cache --root "$R" --initdb alpine-baselayout busybox busybox-binsh musl coreutils \
+  nodejs npm git curl ca-certificates bash libstdc++ ripgrep procps
+cp -r /lib/modules "$R/lib/modules"
+
+install -m 755 "$SRC/init.sh" "$R/sbin/wc-init"
+install -m 644 "$SRC/agent.mjs" "$R/opt/agent.mjs"
+
+# Commands run as this user. Root in the guest keeps the channel to the manager to itself.
+echo "task:x:1000:1000:task:/home/task:/bin/bash" >> "$R/etc/passwd"
+echo "task:x:1000:" >> "$R/etc/group"
+mkdir -p "$R/home/task" "$R/work"
+chown 1000:1000 "$R/home/task"
+
+# Without these, git waits about 5 s on DNS the guest doesn't have, looking up its own name.
+echo sandbox > "$R/etc/hostname"
+printf '127.0.0.1 localhost sandbox\n' > "$R/etc/hosts"
+printf '[user]\n\tname = Warpcore task\n\temail = task@warpcore.invalid\n[init]\n\tdefaultBranch = main\n' > "$R/etc/gitconfig"
+
+rm -rf "$R/var/cache/apk"
+mke2fs -q -t ext4 -d "$R" -F /guest.raw 4G
+# qcow2, so the holes stay holes through Docker's layers.
+qemu-img convert -f raw -O qcow2 /guest.raw "$OUT/guest.qcow2"
+rm -rf /guest.raw "$R"
+chmod a+r "$OUT"/*

@@ -40,3 +40,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f deploy/Dockerfile --target api -t warpcore-api .
       - run: docker build -f deploy/Dockerfile --target web -t warpcore-web .
+      - run: docker build -f deploy/Dockerfile --target sandbox -t warpcore-sandbox .
+      # Boots real VMs and tries to get out of them, in the locked-down way deploy/compose.yaml runs it.
+      - name: Sandbox self-test
+        run: |
+          sudo chmod 666 /dev/kvm
+          docker run --rm --device /dev/kvm --cap-drop ALL --security-opt no-new-privileges --read-only --init             --tmpfs /tmp:size=256m -v warpcore-sandbox-disks:/var/lib/warpcore-sandboxes             warpcore-sandbox node dist/selftest.js

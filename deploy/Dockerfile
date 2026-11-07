@@ -1,4 +1,4 @@
-# One build stage, two runtime images: `api` and `web`.
+# One build stage, three runtime images: `api`, `web` and `sandbox`.
 # Build from the repo root:  docker build -f deploy/Dockerfile --target api .
 FROM node:22-alpine AS build
 WORKDIR /src
@@ -26,3 +26,21 @@ FROM nginx:1.27-alpine AS web
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
+
+# The guest a sandbox boots: kernel, initramfs and root disk.
+FROM alpine:3.22 AS guest
+RUN apk add --no-cache linux-virt mkinitfs e2fsprogs qemu-img
+COPY apps/sandbox/guest /guest-src
+RUN sh /guest-src/build.sh /out
+
+# Sandbox manager: starts one VM per task. Needs /dev/kvm and nothing else from the host; see compose.yaml.
+FROM node:22-alpine AS sandbox
+RUN apk add --no-cache qemu-system-x86_64 qemu-img e2fsprogs socat git   && install -d -o node -g node /var/lib/warpcore-sandboxes
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=guest /out /opt/guest
+COPY --from=build /src/apps/sandbox/dist ./dist
+USER node
+EXPOSE 4200
+HEALTHCHECK CMD wget -qO- http://127.0.0.1:4200/health || exit 1
+CMD ["node", "dist/server.js"]

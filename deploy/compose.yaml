@@ -27,9 +27,38 @@ services:
       # The model providers setting. Off until the token is set, in here and in deploy/gateway/.env.
       PROVIDER_ADMIN_URL: http://provider-admin:4100
       PROVIDER_ADMIN_TOKEN: ${PROVIDER_ADMIN_TOKEN:-}
+      # For the first engine, which is what starts sandboxes.
+      SANDBOX_URL: http://sandbox:4200
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
     volumes: ["./gateway/aliases.json:/app/aliases.json:ro"]
     depends_on:
       db: { condition: service_healthy }
+    networks: [default, sandboxes]
+    restart: always
+
+  # One VM per task, each of them disposable. Runs untrusted code, so it's the most locked-down
+  # service here: no capabilities, nothing writable but its own volume, and on a network with only
+  # the API. Nothing is published. /dev/kvm is the one thing it takes from the host.
+  sandbox:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: sandbox }
+    environment:
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:?set SANDBOX_TOKEN in deploy/.env}
+      SANDBOX_GIT_TOKEN: ${SANDBOX_GIT_TOKEN:-}
+      SANDBOX_MAX_RUNNING: ${SANDBOX_MAX_RUNNING:-4}
+    devices: ["/dev/kvm"]
+    # Whichever group owns /dev/kvm on this host: `stat -c %g /dev/kvm`. On Unraid, users.
+    group_add: ["${KVM_GID:-100}"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    # Reaps the helpers QEMU leaves behind when a VM is killed.
+    init: true
+    tmpfs: ["/tmp:size=256m"]
+    volumes: ["sandbox-disks:/var/lib/warpcore-sandboxes"]
+    mem_limit: ${SANDBOX_MEMORY_LIMIT:-12g}
+    cpus: ${SANDBOX_CPU_LIMIT:-8}
+    pids_limit: 2048
+    networks: [sandboxes]
     restart: always
 
   # The API brings the schema up to date each time it starts.
@@ -44,3 +73,10 @@ services:
       test: ["CMD-SHELL", "pg_isready -U warpcore"]
       interval: 10s
     restart: always
+
+volumes:
+  sandbox-disks:
+
+networks:
+  # Its own, so a process that escaped a VM still can't reach the database.
+  sandboxes:
