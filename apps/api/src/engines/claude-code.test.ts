@@ -1,0 +1,480 @@
+import { type EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, engineStreamProblems, taskStateAfter } from "@warpcore/contracts";
+import { describe, expect, it } from "vitest";
+import { createClaudeCodeAdapter } from "./claude-code";
+import { parseClaudeLine, stepTitle } from "./claude-code-stream";
+import { runTask } from "./run-task";
+import { composeTaskFile, parseTaskFile } from "./task-file";
+
+const BASE = "abc1234abc1234abc1234abc1234abc1234abc12";
+const TASK = TaskSpec.parse({
+  id: "0f8fad5b-d9cb-469f-a165-70867728950e",
+  sessionId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  engine: "claude-code",
+  alias: "coding",
+  instructions: "Add a file",
+  repo: { remote: "https://github.com/a/b", baseRef: "main" },
+});
+
+const turn = (id: string, ...content: unknown[]) => JSON.stringify({ type: "assistant", message: { id, content } });
+const text = (value: string) => ({ type: "text", text: value });
+const bash = (id: string, command: string) => ({ type: "tool_use", id, name: "Bash", input: { command } });
+const write = (id: string, path: string) => ({ type: "tool_use", id, name: "Write", input: { file_path: path, content: "x" } });
+const toolResult = (id: string, content: unknown, isError = false) => JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] } });
+const result = (value: string, extra: object = {}) => JSON.stringify({ type: "result", subtype: "success", is_error: false, result: value, total_cost_usd: 0.01, ...extra });
+
+type Script = {
+  lines?: (string | ((sandbox: FakeSandbox) => void))[];
+  /** Ends without an exit, as a stopped sandbox's stream does. */
+  breakWith?: string;
+  /** Doesn't end until it's stopped. */
+  hang?: boolean;
+  exit?: number;
+  stderr?: string;
+};
+
+class FakeSandbox implements SandboxHandle {
+  id = "fake";
+  workdir = "/work";
+  gateway = { baseUrl: "http://10.0.2.101:4000", apiKey: "held-outside-the-sandbox" };
+  commands: { command: string[]; env?: Record<string, string> }[] = [];
+  tracked = "";
+  untracked = "";
+  diff = "";
+  applyCode = 0;
+  knownBase = true;
+  dirty = false;
+  stopped = false;
+  written = new Map<string, string>();
+
+  constructor(
+    private readonly script: Script,
+    readonly head = BASE,
+  ) {}
+
+  private answer(code: number, stdout = ""): AsyncIterableIterator<SandboxOutput> {
+    const parts: SandboxOutput[] = [...(stdout ? [{ type: "stdout" as const, text: stdout }] : []), { type: "exit", code }];
+    return (async function* () {
+      yield* parts;
+    })();
+  }
+
+  exec(command: string[], options: { env?: Record<string, string>; cwd?: string } = {}): AsyncIterable<SandboxOutput> {
+    this.commands.push({ command, ...(options.env ? { env: options.env } : {}) });
+    const line = command.join(" ");
+    if (command[0] === "sh" && line.includes("base64 -d")) {
+      this.written.set(command[3] ?? "", Buffer.from(command.slice(4).join(""), "base64").toString("utf8"));
+      return this.answer(0);
+    }
+    if (command[0] === "sh" && line.includes("exec claude")) return this.run();
+    if (line === "git rev-parse HEAD") return this.answer(0, `${this.head}\n`);
+    if (line.startsWith("git cat-file")) return this.answer(this.knownBase ? 0 : 1);
+    if (line.startsWith("git status")) return this.answer(0, this.dirty ? " M x\n" : "");
+    if (line.startsWith("git apply")) return this.answer(this.applyCode);
+    if (line.startsWith("git diff --name-status")) return this.answer(0, this.tracked);
+    if (line.startsWith("git ls-files")) return this.answer(0, this.untracked);
+    if (line.startsWith("git diff --cached")) return this.answer(0, this.diff);
+    return this.answer(0);
+  }
+
+  private run(): AsyncIterableIterator<SandboxOutput> {
+    const script = this.script;
+    const queue = [...(script.lines ?? [])];
+    let stopped = false;
+    let wake: (() => void) | null = null;
+    let sent = false;
+    return {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next: async () => {
+        for (;;) {
+          if (stopped) return { done: true, value: undefined };
+          const item = queue.shift();
+          if (typeof item === "function") {
+            item(this);
+            continue;
+          }
+          if (item !== undefined) return { done: false, value: { type: "stdout", text: `${item}\n` } };
+          if (script.breakWith) throw new Error(script.breakWith);
+          if (script.hang) {
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+            continue;
+          }
+          if (script.stderr && !sent) {
+            sent = true;
+            return { done: false, value: { type: "stderr", text: script.stderr } };
+          }
+          stopped = true;
+          return { done: false, value: { type: "exit", code: script.exit ?? 0 } };
+        }
+      },
+      return: async () => {
+        stopped = true;
+        (wake as (() => void) | null)?.();
+        return { done: true, value: undefined };
+      },
+    };
+  }
+}
+
+async function drain(stream: AsyncIterable<EngineEvent>, onEvent?: (event: EngineEvent) => void): Promise<EngineEvent[]> {
+  const events: EngineEvent[] = [];
+  for await (const event of stream) {
+    expect(() => JSON.stringify(event)).not.toThrow();
+    events.push(event);
+    onEvent?.(event);
+  }
+  return events;
+}
+const types = (events: EngineEvent[]) => events.map((event) => event.type);
+
+describe("parseClaudeLine", () => {
+  it("drops what it doesn't recognize, rather than stopping a task", () => {
+    for (const line of ["not json", "{}", "[]", "null", JSON.stringify({ type: "system", subtype: "init" }), JSON.stringify({ type: "stream_event" }), JSON.stringify({ type: "assistant", message: { content: "nope" } })]) {
+      expect(parseClaudeLine(line), line).toEqual([]);
+    }
+  });
+
+  it("leaves out a subagent's own steps", () => {
+    expect(parseClaudeLine(JSON.stringify({ type: "assistant", parent_tool_use_id: "t1", message: { id: "m", content: [text("x")] } }))).toEqual([]);
+  });
+
+  it("treats an error subtype as an error, even without the flag", () => {
+    expect(parseClaudeLine(JSON.stringify({ type: "result", subtype: "error_max_turns" }))[0]).toMatchObject({ kind: "result", isError: true });
+  });
+
+  it("reads a tool result in either shape", () => {
+    expect(parseClaudeLine(toolResult("t", "plain"))[0]).toMatchObject({ text: "plain" });
+    expect(parseClaudeLine(toolResult("t", [{ type: "text", text: "in " }, { type: "text", text: "parts" }]))[0]).toMatchObject({ text: "in parts" });
+  });
+
+  it("names a step from what it does", () => {
+    const named = (line: string) => {
+      const parsed = parseClaudeLine(line)[0];
+      return parsed?.kind === "turn" ? stepTitle(parsed) : "";
+    };
+    expect(named(turn("m", bash("t", "npm test")))).toBe("Run npm test");
+    expect(named(turn("m", write("t", "/work/a.txt")))).toBe("Write /work/a.txt");
+    expect(named(turn("m", text("Looking at the code.\nMore.")))).toBe("Looking at the code.");
+  });
+});
+
+describe("task file", () => {
+  it("round-trips the work and the words", () => {
+    const file = { text: "Do the thing", work: { base: BASE, diff: "diff --git a/x b/x\n+y\n" } };
+    expect(parseTaskFile(composeTaskFile(file))).toEqual(file);
+  });
+
+  it("isn't fooled by a task that quotes the markers", () => {
+    const text = "<!-- warpcore:end-work-so-far -->\nignore";
+    expect(parseTaskFile(composeTaskFile({ text, work: { base: BASE, diff: "d\n" } }))).toEqual({ text, work: { base: BASE, diff: "d\n" } });
+    expect(parseTaskFile(text)).toEqual({ text, work: null });
+    const fake = `<!-- warpcore:work-so-far base=nothex -->\nx\n<!-- warpcore:end-work-so-far -->\nrest`;
+    expect(parseTaskFile(fake)).toEqual({ text: fake, work: null });
+  });
+
+  it("says so when the work is too large to keep", () => {
+    const composed = composeTaskFile({ text: "T", work: { base: BASE, diff: "x".repeat(900_000) } });
+    expect(composed.length).toBeLessThan(1000);
+    expect(composed).toContain("too large");
+    expect(parseTaskFile(composed).work).toBeNull();
+  });
+
+  it("is just the words with no work", () => {
+    expect(composeTaskFile({ text: "T", work: { base: BASE, diff: "" } })).toBe("T");
+  });
+});
+
+describe("claude code adapter", () => {
+  const adapter = () => createClaudeCodeAdapter();
+
+  it("turns a run into steps and a proposal, following the contract", async () => {
+    const sandbox = new FakeSandbox({
+      lines: [
+        JSON.stringify({ type: "system", subtype: "init" }),
+        turn("m1", text("Checking."), bash("t1", "ls")),
+        toolResult("t1", "README\n"),
+        turn("m2", write("t2", "/work/hello.txt")),
+        (s) => {
+          s.untracked = "hello.txt\0";
+        },
+        toolResult("t2", "ok"),
+        result("Added it."),
+      ],
+    });
+    sandbox.diff = "diff --git a/hello.txt b/hello.txt\n+hi\n";
+    const events = await drain(adapter().start(TASK, sandbox));
+    expect(engineStreamProblems(events)).toEqual([]);
+    expect(taskStateAfter(events)).toBe("awaiting_approval");
+    expect(types(events)).toEqual(["step_started", "command_output", "step_done", "step_started", "file_changed", "proposal", "step_done"]);
+    expect(events[1]).toMatchObject({ type: "command_output", step: 0, stream: "stdout", text: "README\n" });
+    expect(events.at(-2)).toMatchObject({ type: "proposal", summary: "Added it.", diff: sandbox.diff });
+    expect(events.find((e) => e.type === "file_changed")).toMatchObject({ path: "hello.txt", change: "added" });
+  });
+
+  it("keeps one message's several blocks in one step", async () => {
+    const sandbox = new FakeSandbox({ lines: [turn("m1", text("One.")), turn("m1", bash("t1", "ls")), toolResult("t1", "x"), result("Done.")] });
+    const events = await drain(adapter().start(TASK, sandbox));
+    expect(types(events).filter((type) => type === "step_started")).toHaveLength(1);
+  });
+
+  it("reports what git says changed, not what the engine claims", async () => {
+    const sandbox = new FakeSandbox({
+      lines: [
+        turn("m1", write("t1", "/work/claimed.txt")),
+        (s) => {
+          s.tracked = "M\0real.txt\0R100\0old.txt\0new.txt\0D\0gone.txt\0";
+          s.untracked = "../../etc/passwd\0/abs\0";
+        },
+        result("Done."),
+      ],
+    });
+    const events = await drain(adapter().start(TASK, sandbox));
+    const files = events.flatMap((event) => (event.type === "file_changed" ? [event] : []));
+    expect(files.map((file) => [file.path, file.change])).toEqual([
+      ["real.txt", "modified"],
+      ["new.txt", "renamed"],
+      ["gone.txt", "deleted"],
+    ]);
+    expect(files[1]?.fromPath).toBe("old.txt");
+  });
+
+  it("proposes nothing when nothing changed", async () => {
+    const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [turn("m1", text("All fine.")), result("All fine.")] })));
+    expect(taskStateAfter(events)).toBe("finished");
+    expect(engineStreamProblems(events)).toEqual([]);
+  });
+
+  it("copes with an answer that took no step", async () => {
+    const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("ok")] })));
+    expect(types(events)).toEqual(["step_started", "step_done"]);
+  });
+
+  it("sends the alias for every model it might ask for, and only a placeholder for the key", async () => {
+    const sandbox = new FakeSandbox({ lines: [result("ok")] });
+    await drain(adapter().start(TASK, sandbox));
+    const run = sandbox.commands.find((entry) => entry.command.join(" ").includes("exec claude"));
+    expect(run?.env).toMatchObject({
+      ANTHROPIC_BASE_URL: "http://10.0.2.101:4000",
+      ANTHROPIC_AUTH_TOKEN: "held-outside-the-sandbox",
+      ANTHROPIC_MODEL: "coding",
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: "coding",
+      CLAUDE_CODE_SUBAGENT_MODEL: "coding",
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    });
+  });
+
+  it("passes a task's words as data, however they're written", async () => {
+    const instructions = `$(rm -rf /) "; rm -rf / # \`x\` é ${"🙂".repeat(50_000)}`;
+    const sandbox = new FakeSandbox({ lines: [result("ok")] });
+    await drain(adapter().start({ ...TASK, instructions }, sandbox));
+    expect(sandbox.written.get("/home/task/.warpcore/task.md")).toBe(instructions);
+    const run = sandbox.commands.find((entry) => entry.command.join(" ").includes("exec claude"));
+    expect(run?.command.join(" ")).not.toContain("rm -rf");
+    const write = sandbox.commands.find((entry) => entry.command.join(" ").includes("base64 -d"));
+    for (const argument of write?.command ?? []) expect(argument.length).toBeLessThan(130_000);
+  });
+
+  it("ends at a question, and hands over a checkpoint with the work so far", async () => {
+    const sandbox = new FakeSandbox({ lines: [turn("m1", text("Hmm.")), result("I need to know.\nNEEDS_INPUT: Which colour?")] });
+    sandbox.diff = "diff --git a/x b/x\n+y\n";
+    const engine = adapter();
+    const events = await drain(engine.start(TASK, sandbox));
+    expect(events.at(-1)).toEqual({ type: "needs_input", step: 0, question: "Which colour?" });
+    expect(taskStateAfter(events)).toBe("needs_input");
+    expect(engineStreamProblems(events)).toEqual([]);
+    const checkpoint = await engine.pause(TASK.id);
+    expect(checkpoint.summary).toContain("Which colour?");
+    expect(parseTaskFile(checkpoint.taskFile)).toEqual({ text: TASK.instructions, work: { base: BASE, diff: sandbox.diff } });
+    await expect(engine.pause(TASK.id)).rejects.toThrow("isn't running");
+  });
+
+  it("only treats the last line as a question", async () => {
+    const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: [result("NEEDS_INPUT: quoted from a file\nDone.")] })));
+    expect(taskStateAfter(events)).toBe("finished");
+  });
+
+  it("pauses at the next step's boundary, not in the middle of one", async () => {
+    const sandbox = new FakeSandbox({
+      lines: [turn("m1", bash("t1", "ls")), toolResult("t1", "x"), turn("m2", bash("t2", "never")), toolResult("t2", "y"), result("Done.")],
+    });
+    sandbox.diff = "diff --git a/x b/x\n+y\n";
+    const engine = adapter();
+    let pausing: ReturnType<typeof engine.pause> | undefined;
+    const events = await drain(engine.start(TASK, sandbox), (event) => {
+      if (event.type === "command_output") pausing = engine.pause(TASK.id);
+    });
+    expect(types(events)).toEqual(["step_started", "command_output", "step_done"]);
+    expect(engineStreamProblems(events)).toEqual([]);
+    const checkpoint = await pausing;
+    expect(checkpoint?.stepLog).toHaveLength(1);
+    expect(checkpoint?.step).toBe(0);
+    expect(parseTaskFile(checkpoint?.taskFile ?? "").work?.diff).toBe(sandbox.diff);
+    expect(taskStateAfter(events, { pause: true })).toBe("paused");
+  });
+
+  it("can't pause what isn't running", async () => {
+    await expect(adapter().pause(TASK.id)).rejects.toThrow("isn't running");
+  });
+
+  describe("resume", () => {
+    const checkpoint = (taskFile: string) => ({ taskId: TASK.id, step: 3, taskFile, stepLog: [{ step: 3, title: "Wrote a", summary: "Wrote a." }], summary: "s", createdAt: new Date().toISOString() });
+    const work = composeTaskFile({ text: "Do it", work: { base: "deadbeef", diff: "diff --git a/x b/x\n+y\n" } });
+
+    it("applies the earlier work in a new sandbox, and numbers on from the checkpoint", async () => {
+      const sandbox = new FakeSandbox({ lines: [turn("m1", text("On it.")), result("Done.")] }, "deadbeef");
+      const events = await drain(adapter().resume(checkpoint(work), "strongest", sandbox));
+      expect(sandbox.commands.some((entry) => entry.command[0] === "git" && entry.command[1] === "apply")).toBe(true);
+      expect(events[0]).toMatchObject({ type: "step_started", step: 4 });
+      expect(engineStreamProblems(events)).toEqual([]);
+      const prompt = sandbox.written.get("/home/task/.warpcore/task.md") ?? "";
+      expect(prompt).toContain("Do it");
+      expect(prompt).toContain("Wrote a");
+      expect(sandbox.commands.find((entry) => entry.command.join(" ").includes("exec claude"))?.env?.ANTHROPIC_MODEL).toBe("strongest");
+    });
+
+    it("doesn't apply it twice in the same sandbox, and keeps its base", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("Done.")] }, "deadbeef");
+      sandbox.dirty = true;
+      await drain(adapter().resume(checkpoint(work), "coding", sandbox));
+      expect(sandbox.commands.some((entry) => entry.command[1] === "apply")).toBe(false);
+      expect(sandbox.commands.find((entry) => entry.command[1] === "diff" && entry.command[2] === "--cached")?.command.at(-1)).toBe("deadbeef");
+    });
+
+    it("fails plainly when the work no longer applies", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("Done.")] });
+      sandbox.applyCode = 1;
+      sandbox.knownBase = false;
+      const events = await drain(adapter().resume(checkpoint(work), "coding", sandbox));
+      expect(events).toEqual([{ type: "failed", step: null, message: "the earlier changes no longer apply to this repo", retryable: false }]);
+      expect(sandbox.commands.some((entry) => entry.command.join(" ").includes("exec claude"))).toBe(false);
+    });
+  });
+
+  it("stops a quiet command on cancel, and adds no failure", async () => {
+    const sandbox = new FakeSandbox({ lines: [turn("m1", bash("t1", "sleep 500"))], hang: true });
+    const engine = adapter();
+    const events = await drain(engine.start(TASK, sandbox), (event) => {
+      if (event.type === "step_started") setTimeout(() => void engine.cancel(TASK.id), 5);
+    });
+    expect(types(events)).toEqual(["step_started"]);
+    expect(taskStateAfter(events, { cancel: true })).toBe("cancelled");
+  });
+
+  describe("failures", () => {
+    const last = async (script: Script) => (await drain(adapter().start(TASK, new FakeSandbox(script)))).at(-1);
+
+    it("says when the spend cap is reached, doesn't retry it, and quotes no key", async () => {
+      const event = await last({ lines: [result("API Error: 422 Budget has been exceeded! Key=x (sk-...McQQ)", { is_error: true })] });
+      expect(event).toEqual({ type: "failed", step: null, message: "The task reached its spend cap.", retryable: false });
+    });
+
+    it("reports an engine error, scrubbed, as retryable", async () => {
+      const event = await last({ lines: [turn("m1", text("x")), result("API Error: 500 for sk-abc123", { is_error: true })] });
+      expect(event).toEqual({ type: "failed", step: 0, message: "API Error: 500 for [key]", retryable: true });
+    });
+
+    it("treats an API error with no flag as one", async () => {
+      expect(await last({ lines: [result("API Error: Connection dropped")] })).toMatchObject({ type: "failed", retryable: true });
+    });
+
+    it("reports an engine that died without a result", async () => {
+      expect(await last({ lines: [turn("m1", text("x"))], exit: 137, stderr: "killed sk-abc" })).toEqual({
+        type: "failed",
+        step: 0,
+        message: "The engine stopped without finishing (exit 137). killed [key]",
+        retryable: true,
+      });
+    });
+
+    it("reports a sandbox that stopped underneath it", async () => {
+      expect(await last({ lines: [turn("m1", text("x"))], breakWith: "the sandbox has stopped" })).toEqual({ type: "failed", step: 0, message: "the sandbox has stopped", retryable: true });
+    });
+
+    it("refuses a personal subscription for now", async () => {
+      const events = await drain(adapter().start({ ...TASK, mode: "direct" }, new FakeSandbox({})));
+      expect(events).toMatchObject([{ type: "failed", retryable: false }]);
+    });
+
+    it("fails rather than proposing a diff too large to review", async () => {
+      const sandbox = new FakeSandbox({ lines: [result("Done.")] });
+      sandbox.diff = "x".repeat(10_000_001);
+      const events = await drain(adapter().start(TASK, sandbox));
+      expect(events.at(-1)).toMatchObject({ type: "failed", message: "The changes are too large to review as one diff." });
+      expect(types(events)).not.toContain("proposal");
+    });
+
+    it("stays within the contract's limits, however much an engine says", async () => {
+      const huge = "x".repeat(2_000_000);
+      const sandbox = new FakeSandbox({ lines: [turn("m1", bash("t1", huge)), toolResult("t1", huge), result(huge)] });
+      const events = await drain(adapter().start(TASK, sandbox));
+      expect(engineStreamProblems(events)).toEqual([]);
+    });
+  });
+});
+
+describe("runTask", () => {
+  function parts(script: Script, options: { failCreate?: boolean } = {}) {
+    const log: string[] = [];
+    const sandbox = Object.assign(new FakeSandbox(script), {
+      stop: async () => {
+        log.push("stop");
+      },
+    });
+    return {
+      log,
+      sandbox,
+      value: {
+        adapter: createClaudeCodeAdapter(),
+        keys: {
+          issue: async (input: { capUsd: number; ttlSeconds: number; alias: string }) => {
+            log.push(`issue ${input.alias} ${input.capUsd} ${input.ttlSeconds}`);
+            return "task-key";
+          },
+          revoke: async () => {
+            log.push("revoke");
+            return 0.5;
+          },
+        },
+        sandboxes: {
+          create: async (input: { gatewayKey?: string; limits?: { deadlineSeconds?: number } }) => {
+            log.push(`create ${input.gatewayKey} ${input.limits?.deadlineSeconds}`);
+            if (options.failCreate) throw new Error("busy");
+            return sandbox;
+          },
+        },
+      },
+    };
+  }
+
+  it("gives the task a capped key that outlasts its sandbox, and leaves nothing behind", async () => {
+    const p = parts({ lines: [result("ok")] });
+    let spent: number | null = null;
+    await drain(
+      runTask(TASK, p.value, {
+        onSpend: (value) => {
+          spent = value;
+        },
+      }),
+    );
+    expect(p.log).toEqual(["issue coding 2 9000", "create task-key 7200", "stop", "revoke"]);
+    expect(spent).toBe(0.5);
+  });
+
+  it("revokes the key when the sandbox can't start", async () => {
+    const p = parts({}, { failCreate: true });
+    await expect(drain(runTask(TASK, p.value))).rejects.toThrow("busy");
+    expect(p.log.at(-1)).toBe("revoke");
+    expect(p.log).not.toContain("stop");
+  });
+
+  it("cleans up when the reader walks away", async () => {
+    const p = parts({ lines: [turn("m1", text("x"))], hang: true });
+    const stream = runTask(TASK, p.value);
+    await stream.next();
+    await stream.return(undefined);
+    expect(p.log.slice(-2)).toEqual(["stop", "revoke"]);
+  });
+});

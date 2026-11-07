@@ -58,6 +58,9 @@ async function main(): Promise<void> {
   const who = await sh(sandbox, "id -u; pwd; ls /work; git status --short --branch");
   check("runs as the task's user, in the repo", who.code === 0 && who.text.startsWith("1000\n/work\n") && who.text.includes("README"), who.text);
 
+  const engine = await sh(sandbox, "claude --version");
+  check("Claude Code is in the guest", engine.code === 0, engine.text);
+
   const config = await sh(sandbox, "cat /work/.git/config; env");
   check("no credential on the disk or in the environment", !/authorization|x-access-token|extraheader|sk-/i.test(config.text));
 

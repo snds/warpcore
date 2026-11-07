@@ -3,7 +3,7 @@ import { defineConfig } from "tsup";
 // One ESM file for Node 22. The contracts package ships as TypeScript source,
 // so it is bundled in; other dependencies stay in node_modules.
 export default defineConfig({
-  entry: ["src/server.ts"],
+  entry: ["src/server.ts", "src/engines/engine-check.ts"],
   format: ["esm"],
   target: "node22",
   outDir: "dist",

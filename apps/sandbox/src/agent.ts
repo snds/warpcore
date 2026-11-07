@@ -103,38 +103,68 @@ export class AgentClient {
     if (!this.closed) this.stream.write(JSON.stringify(message) + "\n");
   }
 
-  async *exec(command: string[], options: { env?: Record<string, string>; cwd?: string } = {}): AsyncGenerator<SandboxOutput> {
-    if (this.closed) throw this.closed;
+  /**
+   * Written out by hand, because a generator can't be stopped while it waits: a `return()` would queue
+   * until the command next printed something, which a quiet one may never do.
+   */
+  exec(command: string[], options: { env?: Record<string, string>; cwd?: string } = {}): AsyncIterableIterator<SandboxOutput> {
     const id = this.nextId++;
     const running: Running = { queue: [] };
-    this.running.set(id, running);
+    let started = false;
     let exited = false;
-    try {
-      this.write({ t: "exec", id, cmd: command, env: options.env, cwd: options.cwd });
-      for (;;) {
-        const next = running.queue.shift();
-        if (next) {
-          if (next.type === "exit") {
-            exited = true;
-          } else {
-            this.queuedBytes -= next.text.length;
-            if (this.queuedBytes < RESUME_BELOW && !this.closed) this.stream.resume();
-          }
-          yield next;
-          if (exited) return;
-          continue;
-        }
-        if (running.failure) throw running.failure;
-        await new Promise<void>((resolve) => {
-          running.wake = resolve;
-        });
-        running.wake = undefined;
-      }
-    } finally {
+    let finished = false;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
       for (const left of running.queue) if (left.type !== "exit") this.queuedBytes -= left.text.length;
       this.running.delete(id);
-      if (!exited) this.write({ t: "kill", id });
+      if (started && !exited) this.write({ t: "kill", id });
       if (this.queuedBytes < RESUME_BELOW && !this.closed) this.stream.resume();
-    }
+      running.wake?.();
+    };
+
+    return {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      next: async () => {
+        if (!started && !finished) {
+          started = true;
+          if (this.closed) running.failure = this.closed;
+          else {
+            this.running.set(id, running);
+            this.write({ t: "exec", id, cmd: command, env: options.env, cwd: options.cwd });
+          }
+        }
+        for (;;) {
+          if (finished) return { done: true, value: undefined };
+          const next = running.queue.shift();
+          if (next) {
+            if (next.type === "exit") {
+              exited = true;
+              finish();
+            } else {
+              this.queuedBytes -= next.text.length;
+              if (this.queuedBytes < RESUME_BELOW && !this.closed) this.stream.resume();
+            }
+            return { done: false, value: next };
+          }
+          if (running.failure) {
+            const failure = running.failure;
+            finish();
+            throw failure;
+          }
+          await new Promise<void>((resolve) => {
+            running.wake = resolve;
+          });
+          running.wake = undefined;
+        }
+      },
+      return: async () => {
+        finish();
+        return { done: true, value: undefined };
+      },
+    };
   }
 }

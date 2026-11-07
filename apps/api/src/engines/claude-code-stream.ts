@@ -1,0 +1,100 @@
+import { z } from "zod";
+
+/**
+ * Claude Code's stream-json, as far as the adapter needs it. All of it comes from a program working on
+ * untrusted content, so a line is parsed here or dropped, and anything unrecognized is dropped too: a
+ * new kind of line from a new version shouldn't stop a task.
+ */
+export type ClaudeLine =
+  | { kind: "turn"; messageId: string | null; text: string; tools: { id: string; name: string; input: Record<string, unknown> }[] }
+  | { kind: "tool_result"; toolUseId: string; text: string; isError: boolean }
+  | { kind: "result"; isError: boolean; text: string; costUsd: number | null };
+
+const Block = z
+  .object({
+    type: z.string(),
+    text: z.string().optional(),
+    id: z.string().optional(),
+    name: z.string().optional(),
+    input: z.record(z.unknown()).optional(),
+    tool_use_id: z.string().optional(),
+    is_error: z.boolean().optional(),
+    content: z.unknown().optional(),
+  })
+  .passthrough();
+
+const Line = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("assistant"),
+      parent_tool_use_id: z.string().nullable().optional(),
+      message: z.object({ id: z.string().optional(), content: z.array(Block) }).passthrough(),
+    })
+    .passthrough(),
+  z
+    .object({
+      type: z.literal("user"),
+      parent_tool_use_id: z.string().nullable().optional(),
+      message: z.object({ content: z.union([z.string(), z.array(Block)]) }).passthrough(),
+    })
+    .passthrough(),
+  z
+    .object({
+      type: z.literal("result"),
+      is_error: z.boolean().optional(),
+      subtype: z.string().optional(),
+      result: z.string().optional(),
+      total_cost_usd: z.number().optional(),
+    })
+    .passthrough(),
+]);
+
+function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((part) => (part && typeof part === "object" && "text" in part && typeof part.text === "string" ? part.text : "")).join("");
+}
+
+/** One line can hold several tool results, so this gives back a list. */
+export function parseClaudeLine(raw: string): ClaudeLine[] {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  const parsed = Line.safeParse(json);
+  if (!parsed.success) return [];
+  const line = parsed.data;
+
+  if (line.type === "result") {
+    const failedSubtype = line.subtype !== undefined && line.subtype !== "success";
+    return [{ kind: "result", isError: line.is_error === true || failedSubtype, text: line.result ?? line.subtype ?? "", costUsd: line.total_cost_usd ?? null }];
+  }
+  // A subagent's own steps belong to the tool call that started it.
+  if (line.parent_tool_use_id) return [];
+
+  if (line.type === "assistant") {
+    const tools = line.message.content.flatMap((block) =>
+      block.type === "tool_use" && block.id && block.name ? [{ id: block.id, name: block.name, input: block.input ?? {} }] : [],
+    );
+    const text = line.message.content.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("");
+    return [{ kind: "turn", messageId: line.message.id ?? null, text, tools }];
+  }
+  if (typeof line.message.content === "string") return [];
+  return line.message.content.flatMap((block) =>
+    block.type === "tool_result" && block.tool_use_id ? [{ kind: "tool_result" as const, toolUseId: block.tool_use_id, text: resultText(block.content), isError: block.is_error === true }] : [],
+  );
+}
+
+/** A short name for a step, from what it's about to do. */
+export function stepTitle(turn: Extract<ClaudeLine, { kind: "turn" }>): string {
+  const tool = turn.tools[0];
+  if (tool) {
+    const field = (name: string) => (typeof tool.input[name] === "string" ? (tool.input[name] as string) : "");
+    if (tool.name === "Bash") return `Run ${field("description") || field("command")}`.trim();
+    if (["Edit", "Write", "MultiEdit", "NotebookEdit", "Read"].includes(tool.name)) return `${tool.name} ${field("file_path") || field("notebook_path")}`.trim();
+    return tool.name;
+  }
+  return turn.text.trim().split("\n", 1)[0] || "Thinking";
+}

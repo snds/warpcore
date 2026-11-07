@@ -2,8 +2,9 @@
 //
 // Warpcore's API faces the internet, and LiteLLM's model routes accept any api_base and resolve
 // os.environ references, so a caller with the master key could send any stored key anywhere. This
-// service can do three fixed things, for providers listed in a generated file, and nothing else. A
-// compromised API can connect or remove a listed provider, and can't reach anything else.
+// service can do a few fixed things and nothing else: connect or remove a provider listed in a
+// generated file, and issue or revoke a capped key for one task. A compromised API can do those, and
+// can't reach anything else. A task's key sits under the team's overall daily cap.
 //
 // No dependencies, and no logging of bodies. Runs in the gateway stack: deploy/gateway/compose.yaml.
 import { timingSafeEqual } from "node:crypto";
@@ -16,6 +17,13 @@ const TIMEOUT_MS = 15_000;
 /** Printable, with no spaces or line breaks, so a key can't add a header or smuggle anything. */
 const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
 const PROVIDER_FIELD = "warpcore_provider";
+const TEAM = "warpcore";
+const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** dec-02: a task's cap is $0 to $10. */
+const MAX_TASK_CAP_USD = 10;
+/** The longest sandbox, 8 hours, with some margin. */
+const MAX_TASK_KEY_SECONDS = 9 * 3600;
+const MIN_TASK_KEY_SECONDS = 60;
 
 class Refusal extends Error {
   constructor(status, code) {
@@ -130,11 +138,63 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     await remove((await deployments()).filter((d) => d.provider === id).map((d) => d.id));
   };
 
+  const taskKeyAlias = (taskId) => `warpcore-task-${taskId}`;
+
+  const issueTaskKey = async ({ taskId, alias, capUsd, ttlSeconds }) => {
+    const valid =
+      typeof taskId === "string" &&
+      TASK_ID.test(taskId) &&
+      typeof alias === "string" &&
+      typeof capUsd === "number" &&
+      capUsd >= 0 &&
+      capUsd <= MAX_TASK_CAP_USD &&
+      Number.isInteger(ttlSeconds) &&
+      ttlSeconds >= MIN_TASK_KEY_SECONDS &&
+      ttlSeconds <= MAX_TASK_KEY_SECONDS;
+    if (!valid) throw new Refusal(400, "invalid");
+    const teams = await gateway("/team/list");
+    const team = teams.find((t) => t.team_alias === TEAM);
+    if (!team) throw new Refusal(502, "gateway_error");
+    if (!team.models?.includes(alias)) throw new Refusal(400, "invalid");
+    const { key } = await gateway("/key/generate", {
+      team_id: team.team_id,
+      key_alias: taskKeyAlias(taskId),
+      models: [alias],
+      max_budget: capUsd,
+      duration: `${ttlSeconds}s`,
+    });
+    return { key };
+  };
+
+  const revokeTaskKey = async (taskId, key) => {
+    if (typeof key !== "string" || !KEY_SHAPE.test(key)) throw new Refusal(400, "invalid");
+    const { info } = await gateway(`/key/info?key=${encodeURIComponent(key)}`);
+    // Only that task's own key, so this can't take away the API's keys or another task's.
+    if (info?.key_alias !== taskKeyAlias(taskId)) throw new Refusal(404, "not_found");
+    await gateway("/key/delete", { keys: [key] });
+    return { spentUsd: typeof info.spend === "number" ? info.spend : 0 };
+  };
+
+  const readJson = async (req) => {
+    try {
+      return JSON.parse(await readBody(req));
+    } catch (err) {
+      if (err instanceof Refusal) throw err;
+      throw new Refusal(400, "invalid");
+    }
+  };
+
   const handle = async (req) => {
     const { pathname } = new URL(req.url, "http://localhost");
     if (pathname === "/health") return { status: 200, body: { status: "ok" } };
     if (!sameToken(req.headers.authorization, `Bearer ${adminToken}`)) throw new Refusal(401, "unauthorized");
     if (pathname === "/providers" && req.method === "GET") return { status: 200, body: await status() };
+    if (pathname === "/task-keys" && req.method === "POST") return { status: 201, body: await issueTaskKey(await readJson(req)) };
+    const revoke = /^\/task-keys\/([0-9a-f-]{36})\/revoke$/.exec(pathname);
+    if (revoke?.[1] && req.method === "POST") {
+      if (!TASK_ID.test(revoke[1])) throw new Refusal(400, "invalid");
+      return { status: 200, body: await revokeTaskKey(revoke[1], (await readJson(req)).key) };
+    }
 
     const match = /^\/providers\/([a-z0-9-]+)$/.exec(pathname);
     // Object.hasOwn, so "constructor" and friends aren't providers.

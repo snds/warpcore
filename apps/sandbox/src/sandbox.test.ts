@@ -227,7 +227,20 @@ describe("AgentClient", () => {
     await new Promise((resolve) => setImmediate(resolve));
     say(guest, { t: "out", id: 1, s: "stdout", d: "a" });
     expect((await first).value).toEqual({ type: "stdout", text: "a" });
-    await output.return(undefined);
+    await output.return?.();
+    expect(JSON.parse(fromHost.at(-1) ?? "")).toEqual({ t: "kill", id: 1 });
+  });
+
+  it("can stop a command that's gone quiet, without waiting for it to print", async () => {
+    const { host, guest, fromHost } = channel();
+    const agent = new AgentClient(host, () => undefined);
+    say(guest, { t: "ready" });
+    await agent.ready;
+    const output = agent.exec(["sleep", "600"]);
+    const waiting = output.next();
+    await new Promise((resolve) => setImmediate(resolve));
+    await output.return?.();
+    expect((await waiting).done).toBe(true);
     expect(JSON.parse(fromHost.at(-1) ?? "")).toEqual({ t: "kill", id: 1 });
   });
 

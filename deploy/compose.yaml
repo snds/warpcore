@@ -45,6 +45,7 @@ services:
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:?set SANDBOX_TOKEN in deploy/.env}
       SANDBOX_GIT_TOKEN: ${SANDBOX_GIT_TOKEN:-}
       SANDBOX_MAX_RUNNING: ${SANDBOX_MAX_RUNNING:-4}
+      GATEWAY_URL: http://gateway:4000
     devices: ["/dev/kvm"]
     # Whichever group owns /dev/kvm on this host: `stat -c %g /dev/kvm`. On Unraid, users.
     group_add: ["${KVM_GID:-100}"]
@@ -78,5 +79,6 @@ volumes:
   sandbox-disks:
 
 networks:
-  # Its own, so a process that escaped a VM still can't reach the database.
+  # Its own, so a process that escaped a VM still can't reach the database. The gateway joins it from
+  # its own stack, so this stack has to come up first.
   sandboxes:

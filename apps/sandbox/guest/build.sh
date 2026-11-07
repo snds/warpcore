@@ -16,6 +16,9 @@ apk add --no-cache --root "$R" --initdb alpine-baselayout busybox busybox-binsh 
   nodejs npm git curl ca-certificates bash libstdc++ ripgrep procps
 cp -r /lib/modules "$R/lib/modules"
 
+# Pinned, and upgraded only on purpose: the adapter reads this version's stream.
+npm install -g --silent --prefix "$R/usr/local" @anthropic-ai/claude-code@2.1.319
+
 install -m 755 "$SRC/init.sh" "$R/sbin/wc-init"
 install -m 644 "$SRC/agent.mjs" "$R/opt/agent.mjs"
 

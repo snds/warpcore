@@ -29,7 +29,7 @@ EXPOSE 8080
 
 # The guest a sandbox boots: kernel, initramfs and root disk.
 FROM alpine:3.22 AS guest
-RUN apk add --no-cache linux-virt mkinitfs e2fsprogs qemu-img
+RUN apk add --no-cache linux-virt mkinitfs e2fsprogs qemu-img nodejs npm
 COPY apps/sandbox/guest /guest-src
 RUN sh /guest-src/build.sh /out
 

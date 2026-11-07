@@ -12,7 +12,7 @@ export type Decision = { ok: true } | { ok: false; status: number; reason: strin
 const MODEL_CALLS = new Set(["POST /v1/messages", "POST /v1/messages/count_tokens", "POST /v1/chat/completions", "GET /v1/models"]);
 const REQUEST_HEADERS: Record<Route, string[]> = {
   npm: ["accept", "accept-encoding", "if-none-match", "if-modified-since", "user-agent"],
-  gateway: ["accept", "content-type", "anthropic-version", "anthropic-beta", "user-agent"],
+  gateway: ["accept", "content-type", "content-encoding", "anthropic-version", "anthropic-beta", "user-agent"],
 };
 const NOT_RETURNED = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "set-cookie"]);
 const MAX_BODY = 32 * 1024 * 1024;

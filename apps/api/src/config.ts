@@ -26,6 +26,9 @@ const Env = z
     /** apps/provider-admin. The model providers setting is off without both. */
     PROVIDER_ADMIN_URL: z.string().url().optional(),
     PROVIDER_ADMIN_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /** apps/sandbox. Tasks are off without both. */
+    SANDBOX_URL: z.string().url().optional(),
+    SANDBOX_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -45,6 +48,7 @@ export type Config = {
   /** Null until a gateway is connected: everything but replies still works. */
   gateway: { url: string; keys: Record<string, string>; aliases: AliasInfo[] } | null;
   providerAdmin: { url: string; token: string } | null;
+  sandbox: { url: string; token: string } | null;
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -81,6 +85,7 @@ export function loadConfig(
         ? { url: env.GATEWAY_URL, keys, aliases: readAliases(env.GATEWAY_ALIASES_FILE, keys, read) }
         : null,
     providerAdmin: env.PROVIDER_ADMIN_URL && env.PROVIDER_ADMIN_TOKEN ? { url: env.PROVIDER_ADMIN_URL, token: env.PROVIDER_ADMIN_TOKEN } : null,
+    sandbox: env.SANDBOX_URL && env.SANDBOX_TOKEN ? { url: env.SANDBOX_URL, token: env.SANDBOX_TOKEN } : null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

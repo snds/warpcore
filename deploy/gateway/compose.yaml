@@ -31,7 +31,7 @@ services:
     depends_on:
       gateway-db: { condition: service_healthy }
       desktop-proxy: { condition: service_started }
-    networks: [default, warpcore]
+    networks: [default, warpcore, sandboxes]
     restart: always
 
   # Connects and removes the hosted providers listed in providers.json, for Warpcore's settings. It
@@ -77,4 +77,8 @@ services:
 networks:
   warpcore:
     name: warpcore_default
+    external: true
+  # So the sandbox manager can reach it for tasks, without being on Warpcore's own network.
+  sandboxes:
+    name: warpcore_sandboxes
     external: true
