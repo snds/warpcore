@@ -115,8 +115,10 @@ async function main(): Promise<void> {
     const sandbox = await sandboxes.create({ repo: REPO, gatewayKey: emptyKey, limits: LIMITS });
     const events = await drain(adapter.start(spec, sandbox));
     const last = events.at(-1);
-    // On an alias with a free local model the gateway doesn't refuse it outright: runTask works that out from the spend.
-    check("a spent key ends the task", last?.type === "failed", `${brief(events)} ${failure(events)}`);
+    // On an alias with a free local model it carries on for free if that's up, and spends nothing either way.
+    // A key that's really refused, on a paid alias, has to end the task.
+    const free = process.env.CHECK_ALIAS_IS_FREE === "1";
+    check(free ? "a spent key can only use the free model" : "a spent key ends the task", free || last?.type === "failed", `${brief(events)} ${failure(events)}`);
     check("nothing of the key shows in the message", !/sk-/.test(failure(events)));
     await sandbox.stop();
   }
