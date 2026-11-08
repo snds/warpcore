@@ -35,7 +35,7 @@ RUN sh /guest-src/build.sh /out
 
 # Sandbox manager: starts one VM per task. Needs /dev/kvm and nothing else from the host; see compose.yaml.
 FROM node:22-alpine AS sandbox
-RUN apk add --no-cache qemu-system-x86_64 qemu-img e2fsprogs socat git   && install -d -o node -g node /var/lib/warpcore-sandboxes
+RUN apk add --no-cache qemu-system-x86_64 qemu-img e2fsprogs socat git   && install -d -o node -g node /var/lib/warpcore-sandboxes /var/lib/warpcore-advisories
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=guest /out /opt/guest

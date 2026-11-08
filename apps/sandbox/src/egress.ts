@@ -1,5 +1,6 @@
 import { type IncomingMessage, type Server, type ServerResponse, createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { type NpmPolicy, type Times, npmTarget } from "./npm-policy.js";
 
 /**
  * Everything the guest can reach. A forward proxy can't look inside TLS, so allowing a git host by
@@ -33,7 +34,8 @@ export function decide(route: Route, method: string, url: string): Decision {
   return { ok: true };
 }
 
-export type EgressLogLine = { sandbox: string; route: Route; method: string; path: string; status: number; bytes: number; refused?: string };
+/** `withheld` lists the versions taken out of package metadata, each with why. */
+export type EgressLogLine = { sandbox: string; route: Route; method: string; path: string; status: number; bytes: number; refused?: string; withheld?: string[] };
 
 export type EgressOptions = {
   route: Route;
@@ -46,6 +48,8 @@ export type EgressOptions = {
    * that for its configured registry, but pnpm, yarn and bun follow it as it is, and the guest can't reach it.
    */
   links?: { from: string; to: string };
+  /** npm only: refuses known malware and versions too new to trust, and hides them from package metadata. */
+  policy?: NpmPolicy;
   log: (line: EgressLogLine) => void;
 };
 
@@ -53,110 +57,201 @@ export function createEgress(options: EgressOptions): Server {
   const upstream = new URL(options.upstream);
   const request = upstream.protocol === "https:" ? httpsRequest : httpRequest;
   const prefix = upstream.pathname.replace(/\/$/, "");
+  const policy = options.route === "npm" ? options.policy : undefined;
+
+  /** A package's publish times, straight from the registry, for a tarball whose metadata wasn't just seen. */
+  const lookup = (path: string) =>
+    new Promise<Times | null>((resolve, reject) => {
+      const onward = request(
+        {
+          protocol: upstream.protocol,
+          hostname: upstream.hostname,
+          port: upstream.port,
+          method: "GET",
+          path: prefix + path,
+          headers: { accept: "application/json", "accept-encoding": "identity" },
+          timeout: 60_000,
+        },
+        (answer) => {
+          const parts: Buffer[] = [];
+          let size = 0;
+          answer.on("data", (chunk: Buffer) => {
+            size += chunk.length;
+            if (size > MAX_REWRITE) onward.destroy(new Error("too large"));
+            else parts.push(chunk);
+          });
+          answer.on("end", () => {
+            if (answer.statusCode === 404) return resolve(null);
+            if (answer.statusCode !== 200) return reject(new Error(`registry answered ${answer.statusCode}`));
+            try {
+              resolve((JSON.parse(Buffer.concat(parts).toString("utf8")) as { time?: Times }).time ?? {});
+            } catch (error) {
+              reject(error as Error);
+            }
+          });
+          answer.on("error", reject);
+        },
+      );
+      onward.on("timeout", () => onward.destroy(new Error("timed out")));
+      onward.on("error", reject);
+      onward.end();
+    });
 
   return createServer((incoming: IncomingMessage, outgoing: ServerResponse) => {
     const method = incoming.method ?? "";
     const url = incoming.url ?? "";
     const path = url.split("?", 1)[0] ?? "";
-    const logged = (status: number, bytes: number, refused?: string) =>
-      options.log({ sandbox: options.sandbox, route: options.route, method, path, status, bytes, ...(refused ? { refused } : {}) });
+    const logged = (status: number, bytes: number, refused?: string, withheld?: string[]) =>
+      options.log({ sandbox: options.sandbox, route: options.route, method, path, status, bytes, ...(refused ? { refused } : {}), ...(withheld?.length ? { withheld } : {}) });
     const refuse = (status: number, reason: string) => {
       logged(status, 0, reason);
       incoming.resume();
-      outgoing.writeHead(status, { "content-type": "text/plain", connection: "close" }).end(`${reason}\n`);
+      if (outgoing.headersSent) outgoing.destroy();
+      else outgoing.writeHead(status, { "content-type": "text/plain", connection: "close" }).end(`${reason}\n`);
     };
 
     const decision = decide(options.route, method, url);
     if (!decision.ok) return refuse(decision.status, decision.reason);
 
-    const headers: Record<string, string | string[]> = {};
-    for (const name of REQUEST_HEADERS[options.route]) {
-      const value = incoming.headers[name];
-      if (value !== undefined) headers[name] = value;
+    // With a policy, only whole-package metadata and tarballs: a single version's document carries no publish date.
+    const target = policy ? npmTarget(path) : null;
+    if (target?.kind === "other") return refuse(403, "not a package");
+    if (policy && target?.kind === "tarball") {
+      const metadata = `/${target.name.replace("/", "%2f")}`;
+      void policy.tarball(target.name, target.version, () => lookup(metadata)).then((check) => (check.ok ? forward() : refuse(check.status, check.reason)));
+      return;
     }
-    // Rewriting needs the plain text. Tarballs are compressed already.
-    if (options.links) headers["accept-encoding"] = "identity";
-    if (options.key) {
-      headers.authorization = `Bearer ${options.key}`;
-      headers["x-api-key"] = options.key;
-    }
-    const length = incoming.headers["content-length"];
-    if (length !== undefined) headers["content-length"] = length;
-    if (incoming.headers["transfer-encoding"]) headers["transfer-encoding"] = "chunked";
+    forward();
 
-    let bytes = 0;
-    const onward = request(
-      { protocol: upstream.protocol, hostname: upstream.hostname, port: upstream.port, method, path: prefix + url, headers, timeout: 300_000 },
-      (answer) => {
-        const returned: Record<string, string | string[]> = {};
-        for (const [name, value] of Object.entries(answer.headers)) {
-          if (value !== undefined && !NOT_RETURNED.has(name)) returned[name] = value;
-        }
-        const status = answer.statusCode ?? 502;
-        const links = options.links;
-        const rewriting = links && status === 200 && /json/i.test(String(answer.headers["content-type"] ?? "")) && !answer.headers["content-encoding"];
-        if (!rewriting) {
-          outgoing.writeHead(status, returned);
-          answer.on("data", (chunk: Buffer) => {
-            bytes += chunk.length;
-          });
-          answer.pipe(outgoing);
-          answer.on("end", () => logged(status, bytes));
-          return;
-        }
-        delete returned["content-length"];
-        const held: Buffer[] = [];
-        let passing = false;
-        answer.on("data", (chunk: Buffer) => {
-          bytes += chunk.length;
-          if (passing) {
-            outgoing.write(chunk);
+    function forward(): void {
+      const filtering = policy && target?.kind === "packument" && method === "GET" ? { policy, name: target.name } : null;
+      const headers: Record<string, string | string[]> = {};
+      for (const name of REQUEST_HEADERS[options.route]) {
+        const value = incoming.headers[name];
+        if (value !== undefined) headers[name] = value;
+      }
+      // Rewriting needs the plain text. Tarballs are compressed already.
+      if (options.links || filtering) headers["accept-encoding"] = "identity";
+      if (filtering) {
+        // Only the full document has publish times. And no cached copy: what's filtered out changes as versions age.
+        headers.accept = "application/json";
+        delete headers["if-none-match"];
+        delete headers["if-modified-since"];
+      }
+      if (options.key) {
+        headers.authorization = `Bearer ${options.key}`;
+        headers["x-api-key"] = options.key;
+      }
+      const length = incoming.headers["content-length"];
+      if (length !== undefined) headers["content-length"] = length;
+      if (incoming.headers["transfer-encoding"]) headers["transfer-encoding"] = "chunked";
+
+      let bytes = 0;
+      const onward = request(
+        { protocol: upstream.protocol, hostname: upstream.hostname, port: upstream.port, method, path: prefix + url, headers, timeout: 300_000 },
+        (answer) => {
+          const returned: Record<string, string | string[]> = {};
+          for (const [name, value] of Object.entries(answer.headers)) {
+            if (value !== undefined && !NOT_RETURNED.has(name)) returned[name] = value;
+          }
+          const status = answer.statusCode ?? 502;
+          const links = options.links;
+          const json = /json/i.test(String(answer.headers["content-type"] ?? ""));
+          const encoded = Boolean(answer.headers["content-encoding"]);
+          const checking = Boolean(filtering && status === 200);
+          if (checking && (!json || encoded)) {
+            answer.resume();
+            return refuse(502, "metadata unreadable");
+          }
+          const rewriting = checking || (links && status === 200 && json && !encoded);
+          if (!rewriting) {
+            outgoing.writeHead(status, returned);
+            answer.on("data", (chunk: Buffer) => {
+              bytes += chunk.length;
+            });
+            answer.pipe(outgoing);
+            answer.on("end", () => logged(status, bytes));
             return;
           }
-          held.push(chunk);
-          if (bytes > MAX_REWRITE) {
-            passing = true;
-            outgoing.writeHead(status, returned);
-            for (const part of held.splice(0)) outgoing.write(part);
+          delete returned["content-length"];
+          if (checking) {
+            delete returned.etag;
+            delete returned["last-modified"];
           }
-        });
-        answer.on("end", () => {
-          if (!passing) {
-            const body = Buffer.from(Buffer.concat(held).toString("utf8").split(links.from).join(links.to), "utf8");
+          const held: Buffer[] = [];
+          let passing = false;
+          let given = false;
+          answer.on("data", (chunk: Buffer) => {
+            if (given) return;
+            bytes += chunk.length;
+            if (passing) {
+              outgoing.write(chunk);
+              return;
+            }
+            held.push(chunk);
+            if (bytes > MAX_REWRITE) {
+              // Unchecked metadata never reaches the guest.
+              if (checking) {
+                given = true;
+                held.length = 0;
+                answer.resume();
+                return refuse(502, "metadata too large to check");
+              }
+              passing = true;
+              outgoing.writeHead(status, returned);
+              for (const part of held.splice(0)) outgoing.write(part);
+            }
+          });
+          answer.on("end", () => {
+            if (given) return;
+            if (passing) {
+              outgoing.end();
+              return logged(status, bytes);
+            }
+            let text = Buffer.concat(held).toString("utf8");
+            let withheld: string[] = [];
+            if (checking && filtering) {
+              try {
+                const doc = JSON.parse(text) as Parameters<NpmPolicy["filter"]>[1];
+                withheld = filtering.policy.filter(filtering.name, doc);
+                text = JSON.stringify(doc);
+              } catch {
+                return refuse(502, "metadata unreadable");
+              }
+            }
+            const body = Buffer.from(links ? text.split(links.from).join(links.to) : text, "utf8");
             outgoing.writeHead(status, { ...returned, "content-length": String(body.length) });
             outgoing.end(body);
-          } else {
-            outgoing.end();
-          }
-          logged(status, bytes);
-        });
-      },
-    );
-    let clientGone = false;
-    const giveUp = () => {
-      if (clientGone) return;
-      if (outgoing.headersSent) outgoing.destroy();
-      else refuse(502, "upstream failed");
-    };
-    onward.on("timeout", () => onward.destroy(new Error("timed out")));
-    onward.on("error", giveUp);
-    // The guest hanging up, as a cancelled task does, isn't the upstream failing.
-    outgoing.on("close", () => {
-      if (!outgoing.writableFinished) {
-        clientGone = true;
-        logged(499, bytes);
-      }
-      onward.destroy();
-    });
-
-    let sent = 0;
-    incoming.on("data", (chunk: Buffer) => {
-      sent += chunk.length;
-      if (sent > MAX_BODY) {
+            logged(status, bytes, undefined, withheld);
+          });
+        },
+      );
+      let clientGone = false;
+      const giveUp = () => {
+        if (clientGone || outgoing.writableEnded) return;
+        if (outgoing.headersSent) outgoing.destroy();
+        else refuse(502, "upstream failed");
+      };
+      onward.on("timeout", () => onward.destroy(new Error("timed out")));
+      onward.on("error", giveUp);
+      // The guest hanging up, as a cancelled task does, isn't the upstream failing.
+      outgoing.on("close", () => {
+        if (!outgoing.writableFinished) {
+          clientGone = true;
+          logged(499, bytes);
+        }
         onward.destroy();
-        incoming.destroy();
-      }
-    });
-    incoming.pipe(onward);
+      });
+
+      let sent = 0;
+      incoming.on("data", (chunk: Buffer) => {
+        sent += chunk.length;
+        if (sent > MAX_BODY) {
+          onward.destroy();
+          incoming.destroy();
+        }
+      });
+      incoming.pipe(onward);
+    }
   });
 }

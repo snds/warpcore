@@ -1,9 +1,13 @@
+import { createHash } from "node:crypto";
 import { rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { MalwareIndex } from "./advisories.js";
 import { environmentManager } from "./environment.js";
 import type { Sandbox } from "./manager.js";
+import { NpmPolicy } from "./npm-policy.js";
 
 /**
  * The real thing: boots VMs and tries to get out of them. Needs /dev/kvm and the internet, so it
@@ -45,9 +49,109 @@ const isGone = (path: string) =>
     () => true,
   );
 
+/** Flags one version of the stand-in registry's package, as OSV would a hijacked release. */
+const FIXTURE_MALWARE = [{ id: "MAL-0000-SELFTEST", affected: [{ package: { ecosystem: "npm", name: "wc-fixture" }, versions: ["0.9.0"] }] }];
+
+/** A gzipped tarball holding just package/package.json, as npm packs one. */
+function tarball(name: string, version: string): Buffer {
+  const body = Buffer.from(JSON.stringify({ name, version, main: "package.json" }));
+  const header = Buffer.alloc(512);
+  header.write("package/package.json", 0);
+  header.write("0000644\0", 100);
+  header.write("0000000\0", 108);
+  header.write("0000000\0", 116);
+  header.write(`${body.length.toString(8).padStart(11, "0")}\0`, 124);
+  header.write(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, "0")}\0`, 136);
+  header.write("        ", 148);
+  header.write("0", 156);
+  header.write("ustar\0", 257);
+  header.write("00", 263);
+  let sum = 0;
+  for (const byte of header) sum += byte;
+  header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+  const padding = Buffer.alloc((512 - (body.length % 512)) % 512);
+  return gzipSync(Buffer.concat([header, body, padding, Buffer.alloc(1024)]));
+}
+
+/**
+ * Malware and too-new versions, against a stand-in registry: a fixed package with one flagged version, one old
+ * enough and one published just now. Then the real OSV export, built into an index the way the manager does it.
+ */
+async function supplyChain(log: () => undefined): Promise<void> {
+  const name = "wc-fixture";
+  const published: Record<string, string> = { "0.9.0": "2024-01-01T00:00:00.000Z", "1.0.0": "2024-06-01T00:00:00.000Z", "1.1.0": new Date().toISOString() };
+  const tarballs = Object.fromEntries(Object.keys(published).map((v) => [v, tarball(name, v)]));
+  let base = "";
+  const registry = createServer((request, response) => {
+    if (request.url === `/${name}`) {
+      const versions = Object.fromEntries(
+        Object.keys(published).map((version) => {
+          const data = tarballs[version] as Buffer;
+          const dist = {
+            tarball: `${base}/${name}/-/${name}-${version}.tgz`,
+            shasum: createHash("sha1").update(data).digest("hex"),
+            integrity: `sha512-${createHash("sha512").update(data).digest("base64")}`,
+          };
+          return [version, { name, version, dist }];
+        }),
+      );
+      const doc = { name, "dist-tags": { latest: "1.1.0" }, versions, time: { created: published["0.9.0"], modified: published["1.1.0"], ...published } };
+      return response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(doc));
+    }
+    const version = /^\/wc-fixture\/-\/wc-fixture-(.+)\.tgz$/.exec(request.url ?? "")?.[1];
+    const data = version ? tarballs[version] : undefined;
+    if (data) return response.writeHead(200, { "content-type": "application/octet-stream" }).end(data);
+    response.writeHead(404, { "content-type": "application/json" }).end("{}");
+  });
+  await new Promise<void>((resolve) => registry.listen(4011, "127.0.0.1", resolve));
+  base = "http://127.0.0.1:4011";
+
+  const policy = new NpmPolicy({ malware: MalwareIndex.fromRecords(FIXTURE_MALWARE) });
+  const manager = environmentManager({ log, npmUpstream: base, npmPolicy: policy });
+  const sandbox = await manager.create({ repo: REPO, limits: { memoryMb: 1024, cpus: 1, workDiskGb: 1 } });
+  const mirror = "http://10.0.2.100:4873";
+  const tgz = (v: string) => `${mirror}/${name}/-/${name}-${v}.tgz`;
+  const refused = await sh(sandbox, `curl -s ${tgz("0.9.0")}; curl -s -o /dev/null -w '%{http_code} ' ${tgz("1.1.0")}; curl -s -o /dev/null -w '%{http_code}' ${tgz("1.0.0")}`);
+  check("a known MAL- version is refused", refused.text.startsWith("known malware: MAL-0000-SELFTEST\n"), refused.text);
+  check("a version published just now is refused, and an older one downloads", refused.text.endsWith("\n403 200"), refused.text);
+
+  const npm = await sh(sandbox, `npm view ${name} version 2>&1; npm view ${name} versions --json 2>&1 | tr -d ' \\n'; echo; npm install --no-save --silent ${name} 2>&1 && node -p "require('${name}/package.json').version"; rm -rf node_modules`);
+  check("npm resolves past the held-back versions and installs the older one", npm.text.startsWith("1.0.0\n") && npm.text.endsWith("\n1.0.0\n") && !/1\.1\.0|0\.9\.0/.test(npm.text), npm.text);
+  const pnpm = await sh(
+    sandbox,
+    `printf '{"name":"p","version":"1.0.0","private":true}' > package.json && pnpm add --reporter=silent ${name} 2>&1; node -p "require('${name}/package.json').version"; rm -rf package.json pnpm-lock.yaml node_modules; true`,
+  );
+  check("pnpm does too", pnpm.text.trim().endsWith("1.0.0") && !pnpm.text.includes("1.1.0"), pnpm.text);
+  const pinned = await sh(sandbox, `npm install --no-save --silent ${name}@1.1.0 >/dev/null 2>&1 && echo installed; npm install --no-save --silent ${name}@0.9.0 >/dev/null 2>&1 && echo installed; rm -rf node_modules; true`);
+  check("asking for a held-back or flagged version by number fails", pinned.text === "", pinned.text);
+  await sandbox.stop("done");
+  registry.close();
+
+  // The real thing, from OSV, onto the sandboxes' volume: /tmp is too small for the export.
+  const dir = join(process.env.SANDBOX_ROOT ?? "/var/lib/warpcore-sandboxes", "advisories-selftest");
+  const real = new MalwareIndex({ dir });
+  const started = Date.now();
+  try {
+    await real.refresh();
+    const reloaded = new MalwareIndex({ dir });
+    await reloaded.load();
+    const known = reloaded.check("cxp-jquery", "1.0.0");
+    check(
+      "OSV's npm export builds into a malware list that works offline",
+      reloaded.size > 10_000 && !known.ok && known.reason.startsWith("known malware: MAL-") && reloaded.check("is-number", "7.0.0").ok,
+      `${reloaded.size} packages, ${Math.round((Date.now() - started) / 1000)} s`,
+    );
+  } catch (error) {
+    check("OSV's npm export builds into a malware list that works offline", false, error instanceof Error ? error.message : String(error));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function main(): Promise<void> {
   // Egress lines would bury the results; refusals are checked by what the guest sees.
-  const quiet = { log: () => undefined };
+  // A fixture malware list, so these checks don't wait on OSV. The real export is checked on its own, below.
+  const quiet = { log: () => undefined, npmPolicy: new NpmPolicy({ malware: MalwareIndex.fromRecords(FIXTURE_MALWARE) }) };
   const manager = environmentManager(quiet);
   await writeFile(join(tmpdir(), SENTINEL), "the host's file");
 
@@ -140,6 +244,8 @@ async function main(): Promise<void> {
   await withModels.stop("done");
   stub.close();
   await sandbox.stop("done");
+
+  await supplyChain(quiet.log);
 
   const memory = await manager.create({ repo: REPO, limits: { memoryMb: 512, cpus: 2, workDiskGb: 1 } });
   const bomb = await run(memory, ["node", "-e", "const a=[];for(;;)a.push(Buffer.alloc(1<<25,1))"]);

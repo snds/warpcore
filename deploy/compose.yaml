@@ -46,6 +46,8 @@ services:
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:?set SANDBOX_TOKEN in deploy/.env}
       SANDBOX_GIT_TOKEN: ${SANDBOX_GIT_TOKEN:-}
       SANDBOX_MAX_RUNNING: ${SANDBOX_MAX_RUNNING:-4}
+      # npm versions younger than this are held back.
+      SANDBOX_MIN_RELEASE_AGE_HOURS: ${SANDBOX_MIN_RELEASE_AGE_HOURS:-48}
       GATEWAY_URL: http://gateway:4000
     devices: ["/dev/kvm"]
     # Whichever group owns /dev/kvm on this host: `stat -c %g /dev/kvm`. On Unraid, users.
@@ -56,7 +58,8 @@ services:
     # Reaps the helpers QEMU leaves behind when a VM is killed.
     init: true
     tmpfs: ["/tmp:size=256m"]
-    volumes: ["sandbox-disks:/var/lib/warpcore-sandboxes"]
+    # The malware list lives apart from the disks, which are emptied on every start.
+    volumes: ["sandbox-disks:/var/lib/warpcore-sandboxes", "sandbox-advisories:/var/lib/warpcore-advisories"]
     mem_limit: ${SANDBOX_MEMORY_LIMIT:-12g}
     cpus: ${SANDBOX_CPU_LIMIT:-8}
     pids_limit: 2048
@@ -78,6 +81,7 @@ services:
 
 volumes:
   sandbox-disks:
+  sandbox-advisories:
 
 networks:
   # Its own, so a process that escaped a VM still can't reach the database. The gateway joins it from

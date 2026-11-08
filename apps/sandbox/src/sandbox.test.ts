@@ -6,11 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Duplex, PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MalwareIndex } from "./advisories.js";
 import { AgentClient } from "./agent.js";
 import { createApi } from "./api.js";
 import { type EgressLogLine, createEgress, decide } from "./egress.js";
 import { CreateRequest, Limits } from "./limits.js";
 import { type Platform, SandboxManager, TooManySandboxes } from "./manager.js";
+import { NpmPolicy } from "./npm-policy.js";
 import { QEMU_LOCKDOWN, qemuArgs } from "./qemu.js";
 import { gitEnvironment } from "./repo.js";
 
@@ -452,7 +454,7 @@ describe("SandboxManager", () => {
   async function manager(p: Platform, extra: { maxRunning?: number; gatewayUrl?: string; bootTimeoutMs?: number } = {}) {
     const root = await mkdtemp(join(tmpdir(), "wc-sandbox-"));
     dirs.push(root);
-    return new SandboxManager({ root, image: IMAGE, platform: p, log: () => undefined, ...extra });
+    return new SandboxManager({ root, image: IMAGE, platform: p, npmPolicy: new NpmPolicy({ malware: MalwareIndex.fromRecords([]) }), log: () => undefined, ...extra });
   }
   const repo = { remote: "https://github.com/a/b.git", baseRef: "main" };
   const exists = (path: string) =>

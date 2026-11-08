@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { createApi } from "./api.js";
-import { environmentManager } from "./environment.js";
+import { environmentMalware, environmentManager, environmentPolicy } from "./environment.js";
 
 const token = z.string().min(16, "SANDBOX_TOKEN must be set, and long").parse(process.env.SANDBOX_TOKEN);
-const manager = environmentManager();
+const malware = environmentMalware();
+// Loads the saved list and refreshes it in the background; tarballs wait (refused) until there's a fresh one.
+await malware.start();
+const manager = environmentManager({ npmPolicy: environmentPolicy(malware) });
 await manager.sweep();
 const server = createApi(manager, token).listen(Number(process.env.SANDBOX_PORT ?? 4200), "0.0.0.0");
 

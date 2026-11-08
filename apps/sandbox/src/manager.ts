@@ -12,6 +12,7 @@ import { CertificateAuthority } from "./certs.js";
 import { type EgressLogLine, createEgress } from "./egress.js";
 import { type GateLogLine, createGate, guestProxyEnv } from "./gate.js";
 import { CreateRequest, ExecRequest, Limits, type RepoSource } from "./limits.js";
+import type { NpmPolicy } from "./npm-policy.js";
 import { GATE, type GuestImage, MODEL_ROUTE, NPM_MIRROR, qemuArgs, socketsIn } from "./qemu.js";
 import { buildWorkDisk } from "./repo.js";
 
@@ -62,6 +63,8 @@ export type ManagerOptions = {
   image: GuestImage;
   gatewayUrl?: string;
   npmUpstream?: string;
+  /** Required, so no mirror runs without its malware and release-age checks. */
+  npmPolicy: NpmPolicy;
   maxRunning?: number;
   bootTimeoutMs?: number;
   platform: Platform;
@@ -166,6 +169,7 @@ export class SandboxManager {
         upstream: npmUpstream,
         // Tarballs come through the mirror too, whichever package manager asks.
         links: { from: `${npmUpstream.replace(/\/$/, "")}/`, to: `http://${NPM_MIRROR.address}:${NPM_MIRROR.port}/` },
+        policy: this.options.npmPolicy,
         log: this.log,
       });
       sandbox.servers.push(npm);
