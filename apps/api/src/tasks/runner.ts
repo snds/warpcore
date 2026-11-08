@@ -1,0 +1,379 @@
+import { type AnswerTaskRequest, Checkpoint, type EngineEvent, type FileChange, isPermissionQuestion, QUESTION_WAIT_MS, TaskSpec, taskStateAfter } from "@warpcore/contracts";
+import { runTask, type TaskParts } from "../engines/run-task";
+import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
+import { composeTaskFile, parseTaskFile } from "../engines/task-file";
+import type { TaskSource } from "../sources/store";
+import { APPLY_BLOCKED, type TaskRow, type TaskStore } from "./store";
+
+/** w4-06 plugs in here: applies an approved diff outside the VM, treating it as untrusted. */
+export type TaskApplier = (task: TaskRow, diff: string) => Promise<void>;
+
+/** Something the person asked for that the task's state doesn't allow. The message is for them. */
+export class TaskConflict extends Error {
+  override name = "TaskConflict";
+}
+
+export type RunnerOptions = {
+  store: TaskStore;
+  /** Null when the server has no sandbox manager or key service: tasks can be planned, not run. */
+  parts: TaskParts | null;
+  sources?: { forTask(ownerSub: string, projectTag: string | null): Promise<TaskSource[]> } | null;
+  applier?: TaskApplier | null;
+  limits?: SandboxLimits;
+  /** Runs at once. The sandbox manager allows 4 VMs, and chat's second look at a question needs room too. */
+  maxRunning?: number;
+  questionWaitMs?: number;
+  /** How soon to try again when every sandbox is in use. */
+  busyRetryMs?: number;
+  /** How often to ask the engine to stop again, until it has. Asking again is all a timer does here. */
+  cancelRetryMs?: number;
+  sweepMs?: number;
+  now?: () => number;
+};
+
+const ANSWERS: Record<Exclude<AnswerTaskRequest["how"], "reply"> | "timeout", string> = {
+  once: "Yes, go ahead, this time.",
+  always: "Yes. That's allowed in this project from now on.",
+  deny: "No. Don't do that. Carry on without it if you can; if you can't, stop and say why.",
+  timeout: "No answer came in time, so: no. Don't do that. Carry on without it if you can; if you can't, stop and say why.",
+};
+
+const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
+
+/** The files a diff touches, from its own headers, which is what Accept would apply. */
+export function filesInDiff(diff: string): FileChange[] {
+  const files: FileChange[] = [];
+  for (const block of diff.split(/^diff --git /m).slice(1)) {
+    const header = /^a\/(.+?) b\/(.+)$/m.exec(block.split("\n")[0] ?? "");
+    if (!header) continue;
+    const change = /^new file mode/m.test(block) ? "added" : /^deleted file mode/m.test(block) ? "deleted" : /^rename from /m.test(block) ? "renamed" : "modified";
+    files.push({ path: change === "deleted" ? header[1]! : header[2]!, change });
+  }
+  return files;
+}
+
+/** What the engine is given. The person's words come first and are the only instructions. */
+export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan">, allowed: string[]): string {
+  const parts = [task.instructions.trim(), `Plan:\n${task.plan.map((step, at) => `${at + 1}. ${step}`).join("\n")}`];
+  if (allowed.length) parts.push(`Already allowed in this project, so there's no need to ask:\n${allowed.map((question) => `- ${question}`).join("\n")}`);
+  return parts.join("\n\n");
+}
+
+const failureMessage = (error: unknown) =>
+  error instanceof SandboxError
+    ? error.code === "invalid"
+      ? "The sandbox refused this task's repo or settings."
+      : "The sandbox manager couldn't be reached."
+    : "The task couldn't run. The server's log has the detail.";
+
+/**
+ * Runs tasks and owns their lifecycle. Every state it writes is one the run has really reached: Stop
+ * asks the engine and waits for the run to end, and only a run that has ended is called stopped.
+ */
+export function createTaskRunner(options: RunnerOptions) {
+  const { store, parts } = options;
+  const now = options.now ?? Date.now;
+  const maxRunning = options.maxRunning ?? 2;
+  const questionWaitMs = options.questionWaitMs ?? QUESTION_WAIT_MS;
+  const busyRetryMs = options.busyRetryMs ?? 30_000;
+  const cancelRetryMs = options.cancelRetryMs ?? 5_000;
+
+  const queue: string[] = [];
+  const running = new Map<string, { stopAsked: boolean }>();
+  const retries = new Map<string, ReturnType<typeof setTimeout>>();
+  const idle = new Set<() => void>();
+
+  /** Asked to run again while its last run is still winding down, as when it answers its own question. */
+  const again = new Set<string>();
+
+  function enqueue(id: string) {
+    if (running.has(id)) again.add(id);
+    else if (!queue.includes(id)) queue.push(id);
+    pump();
+  }
+
+  function pump() {
+    while (running.size < maxRunning && queue.length) {
+      const id = queue.shift()!;
+      const handle = { stopAsked: false };
+      running.set(id, handle);
+      void execute(id, handle)
+        .catch((error: unknown) => console.error(`task run failed: ${error instanceof Error ? error.name : "unknown"}`))
+        .finally(() => {
+          running.delete(id);
+          if (again.delete(id)) queue.push(id);
+          pump();
+          if (running.size === 0 && queue.length === 0) for (const done of idle) done();
+        });
+    }
+  }
+
+  async function end(id: string, from: TaskRow["state"][], state: "done" | "stopped" | "failed", outcome: string, extra: Partial<TaskRow> = {}) {
+    const moved = await store.transition(id, from, { state, outcome, openStep: null, waiting: null, checkpoint: null, runStartedAt: null, endedAt: new Date(now()), ...extra });
+    if (moved && state === "stopped") await store.append(id, { type: "stopped" });
+    return moved;
+  }
+
+  async function execute(id: string, handle: { stopAsked: boolean }) {
+    const row = await store.load(id);
+    if (!row || row.state !== "queued") return;
+    if (!parts) {
+      await end(id, ["queued"], "failed", "Tasks aren't set up on this server.");
+      return;
+    }
+    if (row.stopAskedAt) {
+      await end(id, ["queued"], "stopped", "Stopped before it started.");
+      return;
+    }
+    const resumeFrom = row.checkpoint ? Checkpoint.parse(row.checkpoint) : undefined;
+    const allowed = await store.allowances(row.ownerSub, row.projectTag);
+    const spec = TaskSpec.parse({
+      id,
+      sessionId: row.sessionId,
+      engine: "claude-code",
+      alias: row.alias,
+      spendCapUsd: Number(row.spendCapUsd),
+      instructions: composeInstructions(row, allowed),
+      repo: { remote: row.repoRemote, baseRef: row.repoBaseRef },
+    });
+    const sources = (await options.sources?.forTask(row.ownerSub, row.projectTag)) ?? [];
+    const runStart = now();
+    const began = await store.transition(id, ["queued"], { state: "running", openStep: null, checkpoint: null, startedAt: row.startedAt ?? new Date(runStart), runStartedAt: new Date(runStart) });
+    if (!began) return;
+    await store.append(id, { type: "started" });
+
+    const events: EngineEvent[] = [];
+    let spent: number | null = null;
+    let error: unknown = null;
+    let stepsDone = row.stepsDone;
+    const askAgain = setInterval(() => {
+      if (handle.stopAsked) void parts.adapter.cancel(id).catch(() => undefined);
+    }, cancelRetryMs);
+    try {
+      if (handle.stopAsked) throw new StoppedFirst();
+      for await (const event of runTask(spec, parts, { ...(options.limits ? { limits: options.limits } : {}), ...(resumeFrom ? { resumeFrom } : {}), sources, onSpend: (value) => (spent = value) })) {
+        events.push(event);
+        await store.append(id, event);
+        if (event.type === "step_started") await store.set(id, { openStep: event.step });
+        else if (event.type === "step_done") await store.set(id, { openStep: null, stepsDone: ++stepsDone });
+        if (handle.stopAsked) void parts.adapter.cancel(id).catch(() => undefined);
+      }
+    } catch (caught) {
+      if (!(caught instanceof StoppedFirst)) error = caught;
+    } finally {
+      clearInterval(askAgain);
+    }
+
+    const ranMs = row.ranMs + Math.max(0, now() - runStart);
+    const spentUsd = spent === null && row.spentUsd === null ? null : String(Number(row.spentUsd ?? 0) + (spent ?? 0));
+    const after = { ranMs, spentUsd, stepsDone };
+
+    if (error instanceof SandboxError && error.code === "busy" && !handle.stopAsked) {
+      await store.transition(id, ["running"], { state: "queued", openStep: null, runStartedAt: null, ranMs, spentUsd, checkpoint: row.checkpoint });
+      await store.append(id, { type: "note", message: "Every sandbox is in use. It starts when one is free." });
+      retries.set(
+        id,
+        setTimeout(() => {
+          retries.delete(id);
+          enqueue(id);
+        }, busyRetryMs),
+      );
+      return;
+    }
+    if (error) {
+      if (!(error instanceof SandboxError)) console.error(`task run failed: ${error instanceof Error ? error.name : "unknown"}`);
+      if (handle.stopAsked) await end(id, ["running"], "stopped", "Stopped.", after);
+      else await end(id, ["running"], "failed", failureMessage(error), after);
+      return;
+    }
+
+    const proposal = events.find((event): event is Extract<EngineEvent, { type: "proposal" }> => event.type === "proposal");
+    const diff = proposal?.diff ?? null;
+    const outcome = taskStateAfter(events, { cancel: handle.stopAsked });
+    const lastSummary = [...events].reverse().find((event) => event.type === "step_done");
+    const summary = lastSummary?.type === "step_done" ? lastSummary.summary : "";
+
+    if (outcome === "cancelled" || outcome === "paused") {
+      void parts.adapter.cancel(id).catch(() => undefined);
+      // What it did before it stopped stays reviewable as a patch.
+      await end(id, ["running"], "stopped", "Stopped.", { ...after, diff });
+      return;
+    }
+    if (outcome === "failed") {
+      const failed = events.at(-1);
+      await end(id, ["running"], "failed", failed?.type === "failed" ? failed.message : "The task failed.", { ...after, diff });
+      return;
+    }
+    if (outcome === "finished") {
+      await end(id, ["running"], "done", summary || "Finished, with no changes.", after);
+      return;
+    }
+    if (outcome === "awaiting_approval" && proposal) {
+      await store.transition(id, ["running"], {
+        state: "needs_you",
+        openStep: null,
+        runStartedAt: null,
+        ...after,
+        diff,
+        outcome: null,
+        waiting: { kind: "proposal", summary: proposal.summary, files: filesInDiff(proposal.diff) },
+      });
+      return;
+    }
+
+    // A question. The adapter kept where the work stands, and gives it up once.
+    const asked = events.at(-1);
+    const question = asked?.type === "needs_input" ? asked.question : "";
+    let checkpoint: Checkpoint;
+    try {
+      checkpoint = await parts.adapter.pause(id);
+    } catch {
+      await end(id, ["running"], "failed", "The task asked a question, and lost its place in the work.", after);
+      return;
+    }
+    const waitingRow = await store.transition(id, ["running"], {
+      state: "needs_you",
+      openStep: null,
+      runStartedAt: null,
+      ...after,
+      outcome: null,
+      checkpoint,
+      waiting: { kind: "question", question, expiresAt: new Date(now() + questionWaitMs).toISOString() },
+    });
+    if (!waitingRow) return;
+    if (isPermissionQuestion(question) && allowed.some((allowance) => sameQuestion(allowance, question))) {
+      await answerQuestion(waitingRow, { how: "always" }, true);
+    }
+  }
+
+  async function answerQuestion(row: TaskRow & { projectTag?: string | null }, request: AnswerTaskRequest | { how: "timeout" }, remembered = false) {
+    if (row.state !== "needs_you" || row.waiting?.kind !== "question") throw new TaskConflict("There's no question waiting.");
+    const question = row.waiting.question;
+    const words = request.how === "reply" ? request.text : ANSWERS[request.how];
+    const checkpoint = Checkpoint.parse(row.checkpoint);
+    const { text, work } = parseTaskFile(checkpoint.taskFile);
+    const next = { ...checkpoint, taskFile: composeTaskFile({ text: `${text}\n\nYou asked: ${question}\nThe answer: ${words}`, work }) };
+    const moved = await store.transition(row.id, ["needs_you"], { state: "queued", waiting: null, checkpoint: next, stopAskedAt: null });
+    if (!moved) throw new TaskConflict("There's no question waiting.");
+    if (request.how === "always" && !remembered) await store.allow(row.ownerSub, row.projectTag ?? null, question);
+    await store.append(row.id, { type: "answered", how: request.how, answer: remembered ? `${words} (allowed for this project earlier)` : words });
+    enqueue(row.id);
+  }
+
+  async function loadOrConflict(id: string) {
+    const row = await store.load(id);
+    if (!row) throw new TaskConflict("No such task.");
+    return row;
+  }
+
+  const runner = {
+    available: parts !== null,
+    /** The runner's clock, so what's shown agrees with when a question runs out. */
+    now,
+
+    async start(id: string) {
+      if (!parts) throw new TaskConflict("Tasks aren't set up on this server.");
+      const moved = await store.transition(id, ["planned"], { state: "queued" });
+      if (!moved) throw new TaskConflict("It has already started.");
+      enqueue(id);
+    },
+
+    async answer(id: string, request: AnswerTaskRequest) {
+      await answerQuestion(await loadOrConflict(id), request);
+    },
+
+    async stop(id: string) {
+      const row = await loadOrConflict(id);
+      const handle = running.get(id);
+      if (handle) {
+        // Under way: ask, and let the run's own end say it stopped.
+        if (!handle.stopAsked) {
+          handle.stopAsked = true;
+          await store.set(id, { stopAskedAt: new Date(now()) });
+          await store.append(id, { type: "stop_asked" });
+        }
+        if (parts) await parts.adapter.cancel(id).catch(() => undefined);
+        return;
+      }
+      if (row.state === "planned" || row.state === "queued") {
+        const retry = retries.get(id);
+        if (retry) clearTimeout(retry);
+        retries.delete(id);
+        const waitingAt = queue.indexOf(id);
+        if (waitingAt >= 0) queue.splice(waitingAt, 1);
+        if (!(await end(id, ["planned", "queued"], "stopped", row.state === "planned" ? "Cancelled before it started." : "Stopped before it started."))) throw new TaskConflict("It has already moved on.");
+        return;
+      }
+      if (row.state === "needs_you") {
+        // Nothing is running while it waits, so it has really stopped.
+        if (parts) await parts.adapter.cancel(id).catch(() => undefined);
+        if (!(await end(id, ["needs_you"], "stopped", "Stopped.", {}))) throw new TaskConflict("It has already moved on.");
+        return;
+      }
+      if (row.state === "running") {
+        // Left over from before a restart, so no run of it exists here to ask.
+        await end(id, ["running"], "failed", "The server restarted while this task ran.");
+        return;
+      }
+      throw new TaskConflict("It has already ended.");
+    },
+
+    async reject(id: string) {
+      const row = await loadOrConflict(id);
+      if (row.state !== "needs_you" || row.waiting?.kind !== "proposal") throw new TaskConflict("There are no changes waiting.");
+      if (!(await end(id, ["needs_you"], "done", "Changes rejected.", { resolution: "rejected", diff: row.diff }))) throw new TaskConflict("There are no changes waiting.");
+      await store.append(id, { type: "rejected" });
+    },
+
+    async approve(id: string) {
+      const row = await loadOrConflict(id);
+      if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff) throw new TaskConflict("There are no changes waiting.");
+      if (!options.applier) throw new TaskConflict(APPLY_BLOCKED);
+      await options.applier(row, row.diff);
+      if (!(await end(id, ["needs_you"], "done", "Changes applied.", { resolution: "applied", diff: row.diff }))) throw new TaskConflict("There are no changes waiting.");
+      await store.append(id, { type: "applied" });
+    },
+
+    canApply: Boolean(options.applier),
+
+    /** Questions nobody answered in time get the safe answer. */
+    async sweep() {
+      for (const id of await store.expiredQuestions(new Date(now()))) {
+        const row = await store.load(id);
+        if (row) await answerQuestion(row, { how: "timeout" }).catch(() => undefined);
+      }
+    },
+
+    /** At start: a run that was under way when the API stopped can't be picked up, and says so. Queued ones go again. */
+    async recover() {
+      for (const { id, state } of await store.unfinished()) {
+        if (state === "running") await end(id, ["running"], "failed", "The server restarted while this task ran.");
+        else enqueue(id);
+      }
+    },
+
+    /** Starts the sweep for unanswered questions. Returns what stops it. */
+    startSweeping() {
+      const timer = setInterval(() => void runner.sweep().catch(() => undefined), options.sweepMs ?? 15_000);
+      timer.unref?.();
+      return () => clearInterval(timer);
+    },
+
+    /** For tests: resolves once nothing is running or queued. */
+    settled(): Promise<void> {
+      if (running.size === 0 && queue.length === 0) return Promise.resolve();
+      return new Promise((resolve) => {
+        const done = () => {
+          idle.delete(done);
+          resolve();
+        };
+        idle.add(done);
+      });
+    },
+  };
+  return runner;
+}
+
+class StoppedFirst extends Error {}
+
+export type TaskRunner = ReturnType<typeof createTaskRunner>;

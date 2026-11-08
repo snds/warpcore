@@ -1,0 +1,203 @@
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { type Checkpoint, type CreateTaskRequest, draftPlan, type EngineEvent, isPermissionQuestion, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
+import type { Db } from "../db/client";
+import { sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
+
+export type TaskRow = typeof tasks.$inferSelect;
+export type TaskEvent = EngineEvent | TaskLifecycleEvent;
+type StoredState = TaskRow["state"];
+
+/** Why Accept can't apply a diff yet (w4-06). Shown in its tooltip. */
+export const APPLY_BLOCKED = "Applying changes from the app isn't built yet. Save the patch to apply it yourself.";
+
+const TRACE_PAGE = 2000;
+
+/** The lifecycle the app shows, from what the server stores. */
+export function runStateOf(row: Pick<TaskRow, "state" | "openStep">): TaskRunState {
+  if (row.state === "running") return row.openStep === null ? "thinking" : "working";
+  return row.state;
+}
+
+export function toTaskView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now = Date.now(), canApply = false): TaskView {
+  const state = runStateOf(row);
+  const waiting = row.waiting;
+  const running = row.runStartedAt ? Math.max(0, now - row.runStartedAt.getTime()) : 0;
+  return {
+    id: row.id,
+    sessionId: row.sessionId,
+    sessionTitle: session.sessionTitle,
+    title: row.title,
+    instructions: row.instructions,
+    plan: row.plan,
+    state,
+    stopping: row.stopAskedAt !== null && (row.state === "running" || row.state === "queued"),
+    progress: state === "working" && row.openStep !== null ? { step: row.stepsDone + 1, of: Math.max(row.plan.length, row.stepsDone + 1) } : null,
+    stepsDone: row.stepsDone,
+    alias: row.alias,
+    spendCapUsd: Number(row.spendCapUsd),
+    spentUsd: row.spentUsd === null ? null : Number(row.spentUsd),
+    repo: { remote: row.repoRemote, baseRef: row.repoBaseRef },
+    projectTag: session.projectTag,
+    waiting:
+      row.state !== "needs_you" || !waiting
+        ? null
+        : waiting.kind === "question"
+          ? { kind: "question", question: waiting.question, permission: isPermissionQuestion(waiting.question), expiresInMs: Math.max(0, new Date(waiting.expiresAt).getTime() - now) }
+          : { kind: "proposal", summary: waiting.summary, files: waiting.files, applyBlocked: canApply ? null : APPLY_BLOCKED },
+    outcome: row.outcome,
+    resolution: row.resolution === "rejected" || row.resolution === "applied" ? row.resolution : null,
+    elapsedMs: row.startedAt ? Math.round(row.ranMs + running) : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/** A proposal's diff is fetched on its own; everything else in the trace is small enough to list. */
+const forTrace = (event: TaskEvent): TaskEvent => (event.type === "proposal" ? { ...event, diff: "" } : event);
+
+/**
+ * Tasks, always through their owner, except for the runner's own writes, which only it makes. Someone
+ * else's task looks exactly like one that doesn't exist.
+ */
+export function createTaskStore(db: Db) {
+  const owned = (ownerSub: string, id: string) => and(eq(tasks.id, id), eq(tasks.ownerSub, ownerSub));
+
+  const withSession = () =>
+    db
+      .select({ task: tasks, sessionTitle: sessions.title, projectTag: sessions.projectTag })
+      .from(tasks)
+      .innerJoin(sessions, eq(sessions.id, tasks.sessionId));
+
+  return {
+    /** Null if the conversation isn't the viewer's. */
+    async create(ownerSub: string, sessionId: string, request: CreateTaskRequest): Promise<TaskRow | null> {
+      const [session] = await db
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(and(eq(sessions.id, sessionId), eq(sessions.ownerSub, ownerSub)));
+      if (!session) return null;
+      const [row] = await db
+        .insert(tasks)
+        .values({
+          ownerSub,
+          sessionId,
+          title: taskTitle(request.instructions),
+          instructions: request.instructions,
+          plan: request.plan ?? draftPlan(request.instructions),
+          alias: request.alias,
+          spendCapUsd: String(request.spendCapUsd),
+          repoRemote: request.repo.remote,
+          repoBaseRef: request.repo.baseRef,
+        })
+        .returning();
+      return row!;
+    },
+
+    async get(ownerSub: string, id: string) {
+      const [row] = await withSession().where(owned(ownerSub, id));
+      return row ?? null;
+    },
+
+    /** The runner's view: no owner check, since it only ever has ids it was given by an owner's request. */
+    async load(id: string): Promise<(TaskRow & { projectTag: string | null }) | null> {
+      const [row] = await db
+        .select({ task: tasks, projectTag: sessions.projectTag })
+        .from(tasks)
+        .innerJoin(sessions, eq(sessions.id, tasks.sessionId))
+        .where(eq(tasks.id, id));
+      return row ? { ...row.task, projectTag: row.projectTag } : null;
+    },
+
+    async list(ownerSub: string, filter: { sessionId?: string; states?: StoredState[] } = {}) {
+      return withSession()
+        .where(and(eq(tasks.ownerSub, ownerSub), filter.sessionId ? eq(tasks.sessionId, filter.sessionId) : undefined, filter.states ? inArray(tasks.state, filter.states) : undefined))
+        .orderBy(desc(tasks.updatedAt), desc(tasks.id))
+        .limit(200);
+    },
+
+    async trace(id: string): Promise<TaskTraceEntry[]> {
+      const rows = await db.select().from(taskEvents).where(eq(taskEvents.taskId, id)).orderBy(asc(taskEvents.seq)).limit(TRACE_PAGE);
+      return rows.map((row) => ({ seq: row.seq, at: row.createdAt.toISOString(), event: forTrace(row.event as TaskEvent) }));
+    },
+
+    async diff(ownerSub: string, id: string): Promise<string | null> {
+      const [row] = await db.select({ diff: tasks.diff }).from(tasks).where(owned(ownerSub, id));
+      return row?.diff ?? null;
+    },
+
+    /** Only while it's still planned. */
+    async updatePlan(ownerSub: string, id: string, change: { plan?: string[]; instructions?: string }): Promise<TaskRow | null> {
+      const [row] = await db
+        .update(tasks)
+        .set({ ...(change.plan ? { plan: change.plan } : {}), ...(change.instructions ? { instructions: change.instructions, title: taskTitle(change.instructions) } : {}), updatedAt: sql`now()` })
+        .where(and(owned(ownerSub, id), eq(tasks.state, "planned")))
+        .returning();
+      return row ?? null;
+    },
+
+    /**
+     * Moves a task on, but only from the states given, so two requests can't both win. Returns the row
+     * as it now is, or null if it wasn't in one of them.
+     */
+    async transition(id: string, from: StoredState[], change: Partial<Omit<TaskRow, "id" | "ownerSub" | "sessionId">>): Promise<TaskRow | null> {
+      const [row] = await db
+        .update(tasks)
+        .set({ ...change, updatedAt: sql`now()` })
+        .where(and(eq(tasks.id, id), inArray(tasks.state, from)))
+        .returning();
+      return row ?? null;
+    },
+
+    async set(id: string, change: Partial<Omit<TaskRow, "id" | "ownerSub" | "sessionId">>): Promise<void> {
+      await db
+        .update(tasks)
+        .set({ ...change, updatedAt: sql`now()` })
+        .where(eq(tasks.id, id));
+    },
+
+    async append(id: string, event: TaskEvent): Promise<void> {
+      const [row] = await db
+        .update(tasks)
+        .set({ lastSeq: sql`${tasks.lastSeq} + 1` })
+        .where(eq(tasks.id, id))
+        .returning({ seq: tasks.lastSeq });
+      if (row) await db.insert(taskEvents).values({ taskId: id, seq: row.seq, event });
+    },
+
+    /** Questions whose wait has run out, for the safe answer. */
+    async expiredQuestions(now: Date): Promise<string[]> {
+      const rows = await db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(and(eq(tasks.state, "needs_you"), sql`${tasks.waiting}->>'kind' = 'question'`, lt(sql`(${tasks.waiting}->>'expiresAt')::timestamptz`, now)));
+      return rows.map((row) => row.id);
+    },
+
+    /** What was left mid-run when the API last stopped. */
+    async unfinished(): Promise<{ id: string; state: StoredState }[]> {
+      return db
+        .select({ id: tasks.id, state: tasks.state })
+        .from(tasks)
+        .where(inArray(tasks.state, ["queued", "running"]));
+    },
+
+    async allowances(ownerSub: string, projectTag: string | null): Promise<string[]> {
+      const rows = await db
+        .select({ question: taskAllowances.question })
+        .from(taskAllowances)
+        .where(and(eq(taskAllowances.ownerSub, ownerSub), eq(taskAllowances.projectTag, projectTag ?? "")))
+        .orderBy(asc(taskAllowances.createdAt));
+      return rows.map((row) => row.question);
+    },
+
+    async allow(ownerSub: string, projectTag: string | null, question: string): Promise<void> {
+      await db
+        .insert(taskAllowances)
+        .values({ ownerSub, projectTag: projectTag ?? "", question })
+        .onConflictDoNothing();
+    },
+  };
+}
+
+export type TaskStore = ReturnType<typeof createTaskStore>;
+export type { Checkpoint, StoredWaiting };

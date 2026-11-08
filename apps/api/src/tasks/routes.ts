@@ -1,0 +1,94 @@
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import { AnswerTaskRequest, type ApiError, CreateTaskRequest, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import type { AccessVariables } from "../access";
+import { TaskConflict, type TaskRunner } from "./runner";
+import { toTaskView, type TaskStore } from "./store";
+
+const Id = z.string().uuid();
+const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "No such task." } }, 404);
+const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { code: "invalid_request", message } }, 400);
+const conflict = (c: Context, message: string) => c.json<ApiError>({ error: { code: "conflict", message } }, 409);
+const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
+
+const STORED = { planned: "planned", queued: "queued", thinking: "running", working: "running", needs_you: "needs_you", done: "done", stopped: "stopped", failed: "failed" } as const;
+
+/** `/sessions/:id/tasks` to start one from its conversation, and `/tasks` for everything else. */
+export function taskRoutes(store: TaskStore, runner: TaskRunner) {
+  const app = new Hono<{ Variables: AccessVariables }>();
+  const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.canApply);
+
+  /** Runs one of the runner's moves, and answers with the task as it now stands. */
+  const act = async (c: Context<{ Variables: AccessVariables }>, move: (id: string) => Promise<void>) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const sub = c.get("identity").sub;
+    if (!(await store.get(sub, id.data))) return notFound(c);
+    try {
+      await move(id.data);
+    } catch (error) {
+      if (error instanceof TaskConflict) return conflict(c, error.message);
+      throw error;
+    }
+    const found = await store.get(sub, id.data);
+    return found ? c.json({ task: view(found) }) : notFound(c);
+  };
+
+  app.post("/sessions/:id/tasks", async (c) => {
+    const sessionId = Id.safeParse(c.req.param("id"));
+    if (!sessionId.success) return c.json<ApiError>({ error: { code: "not_found", message: "No such session." } }, 404);
+    const body = CreateTaskRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "Check the task: what to do, and an https repo with a branch.");
+    const sub = c.get("identity").sub;
+    const row = await store.create(sub, sessionId.data, body.data);
+    if (!row) return c.json<ApiError>({ error: { code: "not_found", message: "No such session." } }, 404);
+    const found = await store.get(sub, row.id);
+    return c.json({ task: view(found!) }, 201);
+  });
+
+  app.get("/tasks", async (c) => {
+    const query = TasksQuery.safeParse(c.req.query());
+    if (!query.success) return invalid(c, "Unknown filter.");
+    const rows = await store.list(c.get("identity").sub, { ...(query.data.sessionId ? { sessionId: query.data.sessionId } : {}), ...(query.data.state ? { states: [STORED[query.data.state]] } : {}) });
+    const tasks = rows.map(view).filter((task) => !query.data.state || task.state === query.data.state);
+    return c.json<TasksResponse>({ tasks, available: runner.available });
+  });
+
+  app.get("/tasks/:id", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const found = await store.get(c.get("identity").sub, id.data);
+    if (!found) return notFound(c);
+    return c.json<TaskResponse>({ task: view(found), trace: await store.trace(id.data) });
+  });
+
+  app.get("/tasks/:id/diff", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const diff = await store.diff(c.get("identity").sub, id.data);
+    return diff === null ? notFound(c) : c.json({ diff });
+  });
+
+  app.patch("/tasks/:id", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const body = UpdateTaskRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "A plan has 1 to 30 steps, each up to 500 characters.");
+    const sub = c.get("identity").sub;
+    if (!(await store.get(sub, id.data))) return notFound(c);
+    if (!(await store.updatePlan(sub, id.data, body.data))) return conflict(c, "It has already started, so its plan is set.");
+    return c.json({ task: view((await store.get(sub, id.data))!) });
+  });
+
+  app.post("/tasks/:id/start", (c) => act(c, runner.start));
+  app.post("/tasks/:id/stop", (c) => act(c, runner.stop));
+  app.post("/tasks/:id/approve", (c) => act(c, runner.approve));
+  app.post("/tasks/:id/reject", (c) => act(c, runner.reject));
+  app.post("/tasks/:id/answer", async (c) => {
+    const body = AnswerTaskRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "An answer is once, always, deny, or a reply with text.");
+    return act(c, (id) => runner.answer(id, body.data));
+  });
+
+  return app;
+}

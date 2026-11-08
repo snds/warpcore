@@ -11,6 +11,11 @@ import { createProviders } from "./providers";
 import { createSessionStore } from "./sessions/store";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
+import { createClaudeCodeAdapter } from "./engines/claude-code";
+import { createSandboxClient } from "./engines/sandbox-client";
+import { createTaskKeys } from "./engines/task-keys";
+import { createTaskRunner } from "./tasks/runner";
+import { createTaskStore } from "./tasks/store";
 
 const config = loadConfig();
 // Beside dist/ in the image, and beside src/ in development.
@@ -19,6 +24,16 @@ const auth = "devNoAuth" in config.access ? ({ devNoAuth: true } as const) : { v
 const docs = createDocStore(db);
 const sync = createSync(docs, auth);
 await docs.backfillText();
+const sources = createSourceStore(db, config.sourcesKey ? createSealer(config.sourcesKey) : null);
+const taskStore = createTaskStore(db);
+// Tasks need both a sandbox manager and the key service. Without them they can be planned, not run.
+const taskParts =
+  config.sandbox && config.providerAdmin
+    ? { adapter: createClaudeCodeAdapter(), sandboxes: createSandboxClient(config.sandbox), keys: createTaskKeys(config.providerAdmin) }
+    : null;
+const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources });
+await runner.recover();
+const stopSweeping = runner.startSweeping();
 const app = createApp(
   auth,
   createSessionStore(db),
@@ -26,7 +41,8 @@ const app = createApp(
   config.providerAdmin && createProviders(config.providerAdmin),
   docs,
   sync.close,
-  createSourceStore(db, config.sourcesKey ? createSealer(config.sourcesKey) : null),
+  sources,
+  { store: taskStore, runner },
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
@@ -39,5 +55,6 @@ sync.attach(server as never);
 // `docker stop` sends this. Node would otherwise exit with edits still waiting to be saved.
 process.on("SIGTERM", () => {
   sync.shutDown();
+  stopSweeping();
   setTimeout(() => process.exit(0), 500);
 });

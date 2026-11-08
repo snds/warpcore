@@ -1,0 +1,375 @@
+import { resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Checkpoint, EngineAdapter, EngineEvent, SandboxHandle, TaskSpec, TaskView } from "@warpcore/contracts";
+import { ACCESS_HEADER } from "../access";
+import { createApp } from "../app";
+import type { Db } from "../db/client";
+import { SandboxError, type SandboxClient } from "../engines/sandbox-client";
+import { parseTaskFile } from "../engines/task-file";
+import type { TaskKeys } from "../engines/task-keys";
+import { createSessionStore } from "../sessions/store";
+import type { TaskSource } from "../sources/store";
+import { composeInstructions, createTaskRunner, filesInDiff } from "./runner";
+import { createTaskStore } from "./store";
+
+const client = new PGlite();
+const db = drizzle(client) as unknown as Db;
+const verify = async (token: string) => ({ email: `${token}@example.com`, sub: token });
+const REPO = { remote: "https://github.com/octocat/Hello-World.git", baseRef: "master" };
+const DIFF = "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hi\ndiff --git a/README b/README\n--- a/README\n+++ b/README\n@@ -1 +1 @@\n-Hello World!\n+Hello Warpcore\n";
+
+type Script = (call: { task: TaskSpec | null; checkpoint: Checkpoint | null; engine: FakeEngine }) => AsyncGenerator<EngineEvent>;
+
+/** An engine that plays a script, and remembers what it was given. */
+class FakeEngine implements EngineAdapter {
+  id = "claude-code" as const;
+  calls: { task: TaskSpec | null; checkpoint: Checkpoint | null }[] = [];
+  cancelled = new Set<string>();
+  parked = new Map<string, Checkpoint>();
+  scripts: Script[] = [];
+  /** Resolves when a cancel arrives. A script can wait on it to behave like a run that ends when stopped. */
+  private onCancel = new Map<string, () => void>();
+  /** How many cancels a script ignores before it lets the run end, like an engine that's slow to stop. */
+  ignoreCancels = 0;
+
+  untilCancelled(taskId: string) {
+    return new Promise<void>((resolve) => this.onCancel.set(taskId, resolve));
+  }
+  private play(task: TaskSpec | null, checkpoint: Checkpoint | null) {
+    this.calls.push({ task, checkpoint });
+    const script = this.scripts.shift();
+    if (!script) throw new Error("no script left");
+    return script({ task, checkpoint, engine: this });
+  }
+  start(task: TaskSpec, _sandbox: SandboxHandle) {
+    return this.play(task, null);
+  }
+  resume(checkpoint: Checkpoint, _alias: string, _sandbox: SandboxHandle) {
+    return this.play(null, checkpoint);
+  }
+  async pause(taskId: string): Promise<Checkpoint> {
+    const parked = this.parked.get(taskId);
+    if (!parked) throw new Error("that task isn't running");
+    this.parked.delete(taskId);
+    return parked;
+  }
+  async cancel(taskId: string) {
+    if (this.ignoreCancels > 0) {
+      this.ignoreCancels--;
+      return;
+    }
+    this.cancelled.add(taskId);
+    this.parked.delete(taskId);
+    this.onCancel.get(taskId)?.();
+  }
+}
+
+const checkpointFor = (taskId: string, text: string): Checkpoint => ({ taskId, step: 0, taskFile: text, stepLog: [], summary: "Waiting", createdAt: new Date(0).toISOString() });
+
+const proposes: Script = async function* () {
+  yield { type: "step_started", step: 0, title: "Write the files" };
+  yield { type: "file_changed", step: 0, path: "hello.txt", change: "added" };
+  yield { type: "proposal", step: 0, proposalId: "p:0", summary: "Added hello.txt and changed README.", diff: DIFF };
+  yield { type: "step_done", step: 0, summary: "Added hello.txt and changed README." };
+};
+const finishes: Script = async function* () {
+  yield { type: "step_started", step: 1, title: "Finish" };
+  yield { type: "step_done", step: 1, summary: "All done." };
+};
+const asks =
+  (question: string): Script =>
+  async function* ({ task, checkpoint, engine }) {
+    const id = task?.id ?? checkpoint!.taskId;
+    yield { type: "step_started", step: 0, title: "Look" };
+    engine.parked.set(id, checkpointFor(id, task?.instructions ?? parseTaskFile(checkpoint!.taskFile).text));
+    yield { type: "needs_input", step: 0, question };
+  };
+/** Runs until it's cancelled, then ends the way a cancelled engine does: quietly. */
+const runsUntilStopped: Script = async function* ({ task, engine }) {
+  yield { type: "step_started", step: 0, title: "Work for a long time" };
+  await engine.untilCancelled(task!.id);
+};
+
+let engine: FakeEngine;
+let created: { sources?: TaskSource[] }[];
+let busyFor: number;
+let clock: number;
+let sourcesAsked: { owner: string; project: string | null }[];
+
+const sandboxes: SandboxClient = {
+  async create(input) {
+    if (busyFor > 0) {
+      busyFor--;
+      throw new SandboxError("busy");
+    }
+    created.push({ ...(input.sources ? { sources: input.sources } : {}) });
+    return { id: "s", workdir: "/work", gateway: { baseUrl: "http://gw", apiKey: "placeholder" }, exec: async function* () {}, stop: async () => undefined };
+  },
+};
+const keys: TaskKeys = { issue: async () => "sk-task", revoke: async () => 0.01 };
+const SOURCE: TaskSource = { id: "src", scheme: "https", host: "gitlab.example.com", pathPrefix: "/team/" };
+
+function setup(options: { parts?: boolean } = {}) {
+  const store = createTaskStore(db);
+  const runner = createTaskRunner({
+    store,
+    parts: options.parts === false ? null : { adapter: engine, sandboxes, keys },
+    sources: {
+      forTask: async (owner, project) => {
+        sourcesAsked.push({ owner, project });
+        return [SOURCE];
+      },
+    },
+    busyRetryMs: 5,
+    cancelRetryMs: 5,
+    now: () => clock,
+  });
+  const app = createApp({ verify }, createSessionStore(db), null, null, null, undefined, null, { store, runner });
+  const call = async (viewer: string, method: string, path: string, body?: unknown) => {
+    const response = await app.request(`/api${path}`, { method, headers: { [ACCESS_HEADER]: viewer, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> & { task: TaskView } };
+  };
+  return { store, runner, call };
+}
+
+async function newSession(call: ReturnType<typeof setup>["call"], viewer = "alice", projectTag?: string) {
+  const made = await call(viewer, "POST", "/sessions", { title: "Work on the repo", ...(projectTag ? { projectTag } : {}) });
+  return (made.body as unknown as { session: { id: string } }).session.id;
+}
+
+beforeAll(async () => {
+  await migrate(drizzle(client), { migrationsFolder: resolve(import.meta.dirname, "../../drizzle") });
+});
+beforeEach(async () => {
+  await db.execute(sql`delete from task_allowances`);
+  await db.execute(sql`delete from sessions`);
+  engine = new FakeEngine();
+  created = [];
+  busyFor = 0;
+  clock = Date.parse("2026-11-07T12:00:00Z");
+  sourcesAsked = [];
+});
+
+describe("tasks", () => {
+  it("shows the plan first and never starts on its own", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const made = await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Tidy the README:\n- fix the title\n- add a usage section", repo: REPO });
+    expect(made.status).toBe(201);
+    expect(made.body.task).toMatchObject({ state: "planned", plan: ["fix the title", "add a usage section"], alias: "coding", spendCapUsd: 2, title: "Tidy the README:" });
+    await runner.settled();
+    expect(engine.calls).toHaveLength(0);
+    expect((await call("alice", "GET", `/tasks/${made.body.task.id}`)).body.task.state).toBe("planned");
+
+    const edited = await call("alice", "PATCH", `/tasks/${made.body.task.id}`, { plan: ["fix the title"] });
+    expect(edited.body.task.plan).toEqual(["fix the title"]);
+  });
+
+  it("runs to a proposal that needs you on every device, and clears it once rejected", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call, "alice", "warpcore");
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO })).body.task.id;
+    engine.scripts.push(proposes);
+    expect((await call("alice", "POST", `/tasks/${id}/start`)).status).toBe(200);
+    await runner.settled();
+
+    expect(engine.calls[0]!.task!.instructions).toBe("Say hello\n\nPlan:\n1. Say hello");
+    expect(sourcesAsked).toEqual([{ owner: "alice", project: "warpcore" }]);
+    expect(created[0]!.sources).toEqual([SOURCE]);
+
+    const shown = await call("alice", "GET", `/tasks/${id}`);
+    expect(shown.body.task).toMatchObject({ state: "needs_you", stepsDone: 1, spentUsd: 0.01, waiting: { kind: "proposal", files: [{ path: "hello.txt", change: "added" }, { path: "README", change: "modified" }] } });
+    expect(shown.body.task.waiting).toMatchObject({ applyBlocked: expect.stringContaining("isn't built yet") });
+    const trace = shown.body.trace as { event: EngineEvent }[];
+    expect(JSON.stringify(trace)).not.toContain("Hello Warpcore");
+    expect((await call("alice", "GET", `/tasks/${id}/diff`)).body.diff).toBe(DIFF);
+
+    const list = (await call("alice", "GET", "/sessions")).body as unknown as { sessions: { id: string; needsYou: boolean }[] };
+    expect(list.sessions.find((s) => s.id === sessionId)?.needsYou).toBe(true);
+    expect(((await call("alice", "GET", "/tasks?state=needs_you")).body as unknown as { tasks: unknown[] }).tasks).toHaveLength(1);
+
+    const approve = await call("alice", "POST", `/tasks/${id}/approve`);
+    expect(approve.status).toBe(409);
+    expect(JSON.stringify(approve.body)).toContain("isn't built yet");
+
+    const rejected = await call("alice", "POST", `/tasks/${id}/reject`);
+    expect(rejected.body.task).toMatchObject({ state: "done", resolution: "rejected", waiting: null });
+    const after = (await call("alice", "GET", "/sessions")).body as unknown as { sessions: { id: string; needsYou: boolean }[] };
+    expect(after.sessions.find((s) => s.id === sessionId)?.needsYou).toBe(false);
+    // The patch can still be saved after a reject.
+    expect((await call("alice", "GET", `/tasks/${id}/diff`)).body.diff).toBe(DIFF);
+  });
+
+  it("carries a reply into the resumed run", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Pick a logo colour", repo: REPO })).body.task.id;
+    engine.scripts.push(asks("Which colour should the logo be?"), finishes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+
+    const waiting = (await call("alice", "GET", `/tasks/${id}`)).body.task;
+    expect(waiting.waiting).toEqual({ kind: "question", question: "Which colour should the logo be?", permission: false, expiresInMs: 30 * 60_000 });
+
+    const answered = await call("alice", "POST", `/tasks/${id}/answer`, { how: "reply", text: "Teal." });
+    expect(answered.status).toBe(200);
+    await runner.settled();
+    const resumed = engine.calls[1]!.checkpoint!;
+    expect(parseTaskFile(resumed.taskFile).text).toContain("You asked: Which colour should the logo be?\nThe answer: Teal.");
+    const done = (await call("alice", "GET", `/tasks/${id}`)).body;
+    expect(done.task).toMatchObject({ state: "done", outcome: "All done.", stepsDone: 1 });
+    expect(JSON.stringify(done.trace)).toContain('"how":"reply"');
+
+    expect((await call("alice", "POST", `/tasks/${id}/answer`, { how: "once" })).status).toBe(409);
+  });
+
+  it("remembers always for the project, and answers the same question itself next time", async () => {
+    const { call, runner, store } = setup();
+    const sessionId = await newSession(call, "alice", "warpcore");
+    const question = "Can I install vitest?";
+    const first = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Add tests", repo: REPO })).body.task.id;
+    engine.scripts.push(asks(question), finishes);
+    await call("alice", "POST", `/tasks/${first}/start`);
+    await runner.settled();
+    expect((await call("alice", "GET", `/tasks/${first}`)).body.task.waiting).toMatchObject({ permission: true });
+    await call("alice", "POST", `/tasks/${first}/answer`, { how: "always" });
+    await runner.settled();
+    expect(await store.allowances("alice", "warpcore")).toEqual([question]);
+    expect(await store.allowances("alice", null)).toEqual([]);
+    expect(await store.allowances("bob", "warpcore")).toEqual([]);
+
+    const second = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Add more tests", repo: REPO })).body.task.id;
+    engine.scripts.push(asks(question), finishes);
+    await call("alice", "POST", `/tasks/${second}/start`);
+    await runner.settled();
+    expect(engine.calls[2]!.task!.instructions).toContain(`Already allowed in this project, so there's no need to ask:\n- ${question}`);
+    const shown = await call("alice", "GET", `/tasks/${second}`);
+    expect(shown.body.task.state).toBe("done");
+    expect(JSON.stringify(shown.body.trace)).toContain("allowed for this project earlier");
+  });
+
+  it("takes the safe answer when nobody answers in time", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Clean up", repo: REPO })).body.task.id;
+    engine.scripts.push(asks("Should I delete the old folder?"), finishes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+
+    clock += 29 * 60_000;
+    await runner.sweep();
+    expect((await call("alice", "GET", `/tasks/${id}`)).body.task).toMatchObject({ state: "needs_you", waiting: { expiresInMs: 60_000 } });
+    clock += 2 * 60_000;
+    await runner.sweep();
+    await runner.settled();
+    expect(parseTaskFile(engine.calls[1]!.checkpoint!.taskFile).text).toContain("No answer came in time, so: no.");
+    const shown = (await call("alice", "GET", `/tasks/${id}`)).body;
+    expect(shown.task.state).toBe("done");
+    expect(JSON.stringify(shown.trace)).toContain('"how":"timeout"');
+  });
+
+  it("stops honestly: still working until the run has really ended", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Build it", repo: REPO })).body.task.id;
+    engine.scripts.push(runsUntilStopped);
+    engine.ignoreCancels = 2;
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("working");
+
+    const asked = await call("alice", "POST", `/tasks/${id}/stop`);
+    expect(asked.body.task).toMatchObject({ state: "working", stopping: true });
+    await runner.settled();
+    const shown = (await call("alice", "GET", `/tasks/${id}`)).body;
+    expect(shown.task).toMatchObject({ state: "stopped", stopping: false });
+    const types = (shown.trace as { event: { type: string } }[]).map((entry) => entry.event.type);
+    expect(types.indexOf("stop_asked")).toBeLessThan(types.indexOf("stopped"));
+    expect(engine.cancelled.has(id)).toBe(true);
+  });
+
+  it("stops a planned or waiting task at once, since nothing of it is running", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const planned = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Maybe later", repo: REPO })).body.task.id;
+    expect((await call("alice", "POST", `/tasks/${planned}/stop`)).body.task.state).toBe("stopped");
+    expect((await call("alice", "POST", `/tasks/${planned}/start`)).status).toBe(409);
+
+    const asking = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Ask me", repo: REPO })).body.task.id;
+    engine.scripts.push(asks("Which one?"));
+    await call("alice", "POST", `/tasks/${asking}/start`);
+    await runner.settled();
+    expect((await call("alice", "POST", `/tasks/${asking}/stop`)).body.task).toMatchObject({ state: "stopped", waiting: null });
+  });
+
+  it("waits for a free sandbox rather than failing", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO })).body.task.id;
+    busyFor = 1;
+    engine.scripts.push(finishes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("done");
+    await runner.settled();
+    expect(JSON.stringify((await call("alice", "GET", `/tasks/${id}`)).body.trace)).toContain("Every sandbox is in use");
+  });
+
+  it("fails plainly when the engine does, and on a restart mid-run", async () => {
+    const { call, runner, store } = setup();
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Break", repo: REPO })).body.task.id;
+    engine.scripts.push(async function* () {
+      yield { type: "failed", step: null, message: "The task reached its spend cap.", retryable: false };
+    });
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    expect((await call("alice", "GET", `/tasks/${id}`)).body.task).toMatchObject({ state: "failed", outcome: "The task reached its spend cap." });
+
+    const left = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Interrupted", repo: REPO })).body.task.id;
+    await store.set(left, { state: "running", startedAt: new Date(clock) });
+    await runner.recover();
+    expect((await call("alice", "GET", `/tasks/${left}`)).body.task).toMatchObject({ state: "failed", outcome: "The server restarted while this task ran." });
+  });
+
+  it("keeps tasks to their owner, and plans without a sandbox", async () => {
+    const { call } = setup({ parts: false });
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Mine", repo: REPO })).body.task.id;
+    expect((await call("bob", "GET", `/tasks/${id}`)).status).toBe(404);
+    expect((await call("bob", "POST", `/tasks/${id}/stop`)).status).toBe(404);
+    expect((await call("bob", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Theirs", repo: REPO })).status).toBe(404);
+    expect(((await call("bob", "GET", "/tasks")).body as unknown as { tasks: unknown[] }).tasks).toHaveLength(0);
+    expect((await call("alice", "GET", "/tasks")).body).toMatchObject({ available: false });
+    const refused = await call("alice", "POST", `/tasks/${id}/start`);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain("aren't set up");
+  });
+
+  it("refuses a repo it couldn't safely fetch", async () => {
+    const { call } = setup();
+    const sessionId = await newSession(call);
+    for (const remote of ["http://github.com/a/b.git", "https://user:pw@github.com/a/b.git", "https://localhost/a.git", "file:///etc"]) {
+      expect((await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "x", repo: { remote, baseRef: "main" } })).status).toBe(400);
+    }
+    expect((await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "x", repo: { remote: REPO.remote, baseRef: "--upload-pack=x" } })).status).toBe(400);
+  });
+});
+
+describe("task helpers", () => {
+  it("reads a diff's files from its headers", () => {
+    expect(filesInDiff(DIFF)).toEqual([
+      { path: "hello.txt", change: "added" },
+      { path: "README", change: "modified" },
+    ]);
+    expect(filesInDiff("diff --git a/old b/new\nsimilarity index 90%\nrename from old\nrename to new\n")).toEqual([{ path: "new", change: "renamed" }]);
+    expect(filesInDiff("diff --git a/gone b/gone\ndeleted file mode 100644\n")).toEqual([{ path: "gone", change: "deleted" }]);
+  });
+
+  it("puts the person's words first, then the plan", () => {
+    expect(composeInstructions({ instructions: "Do it", plan: ["one", "two"] }, [])).toBe("Do it\n\nPlan:\n1. one\n2. two");
+  });
+});

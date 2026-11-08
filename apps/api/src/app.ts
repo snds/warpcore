@@ -10,6 +10,9 @@ import { sessionRoutes } from "./sessions/routes";
 import { sourceRoutes } from "./sources/routes";
 import type { SourceStore } from "./sources/store";
 import type { SessionStore } from "./sessions/store";
+import { taskRoutes } from "./tasks/routes";
+import type { TaskRunner } from "./tasks/runner";
+import type { TaskStore } from "./tasks/store";
 
 export const VERSION = "0.0.0";
 
@@ -29,6 +32,7 @@ export function createApp(
   docs: DocStore | null = null,
   onDocDeleted?: (docId: string) => void,
   sources: SourceStore | null = null,
+  tasks: { store: TaskStore; runner: TaskRunner } | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -42,6 +46,8 @@ export function createApp(
   app.get("/me", (c) => c.json<MeResponse>({ identity: c.get("identity") }));
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
+  // Before the sessions routes too, for `/sessions/:id/tasks`.
+  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (sources) app.route("/sources", sourceRoutes(sources));
 

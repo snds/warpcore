@@ -17,6 +17,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   pinnedAt: null,
   archivedAt: null,
   replyState: null,
+  needsYou: false,
   lastSeq: 0,
   createdAt: NOW,
   updatedAt: NOW,

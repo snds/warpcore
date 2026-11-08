@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { messages, searchVector, sessions } from "../db/schema";
+import { messages, searchVector, sessions, tasks } from "../db/schema";
 
 /** What the server records for a turn. Only the server fills in model, routing, tokens and cost. */
 export type NewMessage = {
@@ -29,6 +29,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   pinnedAt: row.pinnedAt?.toISOString() ?? null,
   archivedAt: row.archivedAt?.toISOString() ?? null,
   replyState: null,
+  needsYou: false,
 });
 
 const toMessage = (row: typeof messages.$inferSelect): Message => ({
@@ -79,13 +80,18 @@ export function createSessionStore(db: Db) {
      */
     async list(ownerSub: string, opts: { archived?: boolean } = {}): Promise<Session[]> {
       const rows = await db
-        .select({ session: sessions, role: messages.role, status: messages.status })
+        .select({
+          session: sessions,
+          role: messages.role,
+          status: messages.status,
+          needsYou: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} = 'needs_you')`,
+        })
         .from(sessions)
         .leftJoin(messages, and(eq(messages.sessionId, sessions.id), eq(messages.seq, sessions.lastSeq)))
         .where(and(eq(sessions.ownerSub, ownerSub), opts.archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt)))
         .orderBy(desc(sessions.updatedAt), desc(sessions.id))
         .limit(SESSION_PAGE);
-      return rows.map(({ session, role, status }) => ({ ...toSession(session), replyState: role === "user" || status === "interrupted" ? "failed" : null }));
+      return rows.map(({ session, role, status, needsYou }) => ({ ...toSession(session), replyState: role === "user" || status === "interrupted" ? "failed" : null, needsYou: Boolean(needsYou) }));
     },
 
     /** Conversations with these words in their title or a message, newest first, archived ones included. */

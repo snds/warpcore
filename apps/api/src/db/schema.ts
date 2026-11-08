@@ -111,3 +111,84 @@ export const messages = pgTable(
   },
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],
 );
+
+/**
+ * The run's own state. Thinking and working are both `running`: which one shows comes from whether a step
+ * is open. Anything that ends a run is written once it has really ended, never on a timer.
+ */
+export const taskState = pgEnum("task_state", ["planned", "queued", "running", "needs_you", "done", "stopped", "failed"]);
+
+/** A coding task. It belongs to a conversation (D7) and goes with it. */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** The person's own words, and the only instructions in a task. */
+    instructions: text("instructions").notNull(),
+    plan: jsonb("plan").$type<string[]>().notNull(),
+    alias: text("alias").notNull(),
+    spendCapUsd: numeric("spend_cap_usd", { precision: 8, scale: 4 }).notNull(),
+    spentUsd: numeric("spent_usd", { precision: 12, scale: 6 }),
+    repoRemote: text("repo_remote").notNull(),
+    repoBaseRef: text("repo_base_ref").notNull(),
+    state: taskState("state").notNull().default("planned"),
+    /** The open step, or null between steps. */
+    openStep: integer("open_step"),
+    stepsDone: integer("steps_done").notNull().default(0),
+    /** What it waits on in `needs_you`: `{ kind: "question", question, expiresAt }` or `{ kind: "proposal", ... }`. */
+    waiting: jsonb("waiting").$type<StoredWaiting>(),
+    /** Where a question's run is picked up from. It holds the work so far, so it never leaves the server. */
+    checkpoint: jsonb("checkpoint"),
+    /** The proposal's diff, kept apart from `waiting` so lists don't carry it. */
+    diff: text("diff"),
+    outcome: text("outcome"),
+    resolution: text("resolution"),
+    lastSeq: integer("last_seq").notNull().default(0),
+    stopAskedAt: timestamp("stop_asked_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** Time spent running before the newest run began, so a question's wait doesn't count. */
+    ranMs: integer("ran_ms").notNull().default(0),
+    runStartedAt: timestamp("run_started_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("tasks_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("tasks_session").on(t.sessionId, t.createdAt), index("tasks_state").on(t.state)],
+);
+
+export type StoredWaiting =
+  | { kind: "question"; question: string; expiresAt: string }
+  | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[] };
+
+/** Everything a task's engine said, and what people did about it, in order. */
+export const taskEvents = pgTable(
+  "task_events",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    event: jsonb("event").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("task_events_task_seq").on(t.taskId, t.seq)],
+);
+
+/** "Always for this project": a question a task may take as answered yes, for one viewer's project. */
+export const taskAllowances = pgTable(
+  "task_allowances",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    /** Empty for conversations with no project, which then share one set. */
+    projectTag: text("project_tag").notNull(),
+    question: text("question").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("task_allowances_question").on(t.ownerSub, t.projectTag, t.question)],
+);

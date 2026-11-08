@@ -56,6 +56,8 @@ export const Session = z.object({
   archivedAt: z.string().datetime().nullable().default(null),
   /** Only the list reports this: a reply under way, or a person's turn left with no answer. */
   replyState: z.enum(["running", "failed"]).nullable().default(null),
+  /** One of its tasks waits on a person, with a question or changes to review. Server state, so it's the same on every device. */
+  needsYou: z.boolean().default(false),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -274,3 +276,5 @@ export type ReplyEvent = z.infer<typeof ReplyEvent>;
 export * from "./engine";
 
 export * from "./sources";
+
+export * from "./tasks";

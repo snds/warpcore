@@ -1,0 +1,199 @@
+import { z } from "zod";
+import { isInternalHost } from "./sources";
+import { EngineEvent } from "./engine";
+
+/**
+ * Tasks as the app sees them (w4-05, w4-08). One lifecycle for every run, set by the server alone, so
+ * every device shows the same thing and clearing "needs you" on one clears it everywhere.
+ *
+ * `planned` waits for Start, however long: a task never starts on its own. `stopping` isn't a state,
+ * because a run is only stopped once it has actually ended.
+ */
+export const TaskRunState = z.enum(["planned", "queued", "thinking", "working", "needs_you", "done", "stopped", "failed"]);
+export type TaskRunState = z.infer<typeof TaskRunState>;
+
+export const isTaskActive = (state: TaskRunState) => state === "queued" || state === "thinking" || state === "working";
+export const isTaskEnded = (state: TaskRunState) => state === "done" || state === "stopped" || state === "failed";
+
+/** dec-02: $0 to $10, $2 by default. */
+export const DEFAULT_TASK_CAP_USD = 2;
+export const DEFAULT_TASK_ALIAS = "coding";
+/** How long a question waits before the safe answer is taken. */
+export const QUESTION_WAIT_MS = 30 * 60_000;
+
+const Text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((v) => !v.includes("\u0000"), "contains a NUL character");
+
+/** A repo a task may fetch: https, outside this server, with no login in the address. */
+export const TaskRepo = z.object({
+  remote: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((value) => {
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && !isInternalHost(url.hostname.toLowerCase());
+      } catch {
+        return false;
+      }
+    }, "must be an https address outside this server"),
+  baseRef: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .regex(/^[A-Za-z0-9._/-]+$/)
+    .refine((ref) => !ref.startsWith("-") && !ref.includes(".."), "isn't a branch name")
+    .default("main"),
+});
+export type TaskRepo = z.infer<typeof TaskRepo>;
+
+declare const URL: new (input: string) => { protocol: string; username: string; password: string; search: string; hash: string; hostname: string };
+
+export const PlanSteps = z.array(Text(500)).min(1).max(30);
+
+/** POST /api/sessions/:id/tasks. It's created `planned`, for the person to check before it starts. */
+export const CreateTaskRequest = z.object({
+  instructions: Text(100_000),
+  /** Left out, it's drafted from the instructions. */
+  plan: PlanSteps.optional(),
+  repo: TaskRepo,
+  alias: Text(100).default(DEFAULT_TASK_ALIAS),
+  spendCapUsd: z.number().min(0).max(10).default(DEFAULT_TASK_CAP_USD),
+});
+export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
+
+/** PATCH /api/tasks/:id. Only while it's planned. */
+export const UpdateTaskRequest = z
+  .object({ plan: PlanSteps.optional(), instructions: Text(100_000).optional() })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, "nothing to change");
+export type UpdateTaskRequest = z.infer<typeof UpdateTaskRequest>;
+
+/**
+ * How a question was answered. `once` and `always` say yes, `always` for the rest of the project too.
+ * `deny` is the safe answer, and what silence becomes (`timeout`).
+ */
+export const AnswerHow = z.enum(["once", "always", "deny", "reply", "timeout"]);
+export type AnswerHow = z.infer<typeof AnswerHow>;
+
+export const AnswerTaskRequest = z.discriminatedUnion("how", [
+  z.object({ how: z.literal("once") }),
+  z.object({ how: z.literal("always") }),
+  z.object({ how: z.literal("deny") }),
+  z.object({ how: z.literal("reply"), text: Text(10_000) }),
+]);
+export type AnswerTaskRequest = z.infer<typeof AnswerTaskRequest>;
+
+export const FileChange = z.object({ path: z.string(), change: z.enum(["added", "modified", "deleted", "renamed"]) });
+export type FileChange = z.infer<typeof FileChange>;
+
+export const TaskWaiting = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("question"),
+    question: z.string(),
+    /** A yes-or-no question, which allow and deny answer. Anything else takes a reply. */
+    permission: z.boolean(),
+    /** From when the response left the server, so a device's clock doesn't matter. */
+    expiresInMs: z.number().int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal("proposal"),
+    summary: z.string(),
+    files: z.array(FileChange),
+    /** Null when Accept can apply the diff; otherwise why it can't. */
+    applyBlocked: z.string().nullable(),
+  }),
+]);
+export type TaskWaiting = z.infer<typeof TaskWaiting>;
+
+export const TaskView = z.object({
+  id: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  sessionTitle: z.string().nullable(),
+  title: z.string(),
+  instructions: z.string(),
+  plan: z.array(z.string()),
+  state: TaskRunState,
+  /** Stop was asked for and the run hasn't ended yet. */
+  stopping: z.boolean(),
+  /** The step under way, from 1, and how many the plan has (or more, if it's gone past it). */
+  progress: z.object({ step: z.number().int().positive(), of: z.number().int().positive() }).nullable(),
+  stepsDone: z.number().int().nonnegative(),
+  alias: z.string(),
+  spendCapUsd: z.number(),
+  spentUsd: z.number().nullable(),
+  repo: z.object({ remote: z.string(), baseRef: z.string() }),
+  projectTag: z.string().nullable(),
+  waiting: TaskWaiting.nullable(),
+  /** How it ended, in a line: its summary, why it failed, or what was decided. */
+  outcome: z.string().nullable(),
+  resolution: z.enum(["rejected", "applied"]).nullable(),
+  /** How long it has run, or ran, by the server's clock. Null before it starts. */
+  elapsedMs: z.number().int().nonnegative().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type TaskView = z.infer<typeof TaskView>;
+
+/** What the person and the server did, beside what the engine said. */
+export const TaskLifecycleEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("started") }),
+  z.object({ type: z.literal("answered"), how: AnswerHow, answer: z.string() }),
+  z.object({ type: z.literal("stop_asked") }),
+  z.object({ type: z.literal("stopped") }),
+  z.object({ type: z.literal("rejected") }),
+  z.object({ type: z.literal("applied") }),
+  z.object({ type: z.literal("note"), message: z.string() }),
+]);
+export type TaskLifecycleEvent = z.infer<typeof TaskLifecycleEvent>;
+
+/** A trace entry. A proposal's diff isn't in it: GET /api/tasks/:id/diff has that. */
+export const TaskTraceEntry = z.object({
+  seq: z.number().int().positive(),
+  at: z.string().datetime(),
+  event: z.union([EngineEvent, TaskLifecycleEvent]),
+});
+export type TaskTraceEntry = z.infer<typeof TaskTraceEntry>;
+
+export const TasksResponse = z.object({ tasks: z.array(TaskView), available: z.boolean() });
+export type TasksResponse = z.infer<typeof TasksResponse>;
+export const TaskResponse = z.object({ task: TaskView, trace: z.array(TaskTraceEntry) });
+export type TaskResponse = z.infer<typeof TaskResponse>;
+
+export const TasksQuery = z.object({
+  sessionId: z.string().uuid().optional(),
+  state: TaskRunState.optional(),
+});
+
+/** Questions that allow or deny answer: they start the way a request for permission does. */
+export function isPermissionQuestion(question: string): boolean {
+  return /^(can|could|may|should|shall|do|does|is|are|will|would|okay|ok)\b[^?]*\?\s*$/i.test(question.trim());
+}
+
+/**
+ * A first plan from the instructions: their list items if they have any, or else the whole of it as one
+ * step. The person edits it before Start.
+ */
+export function draftPlan(instructions: string): string[] {
+  const items = instructions
+    .split("\n")
+    .map((line) => /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line)?.[1]?.trim())
+    .filter((item): item is string => Boolean(item))
+    .map((item) => item.slice(0, 500));
+  if (items.length) return items.slice(0, 30);
+  const first = instructions.trim().split("\n")[0]!.trim();
+  return [first.length > 500 ? `${first.slice(0, 499)}…` : first];
+}
+
+/** A short name for a task, from what it's asked to do. */
+export function taskTitle(instructions: string): string {
+  const first = instructions.trim().split("\n")[0]!.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim();
+  return first.length > 80 ? `${first.slice(0, 79)}…` : first;
+}
