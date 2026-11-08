@@ -5,7 +5,13 @@
     "largestLazyChunkGzipKb": 451.5,
     "totalJsGzipKb": 2176.5
   },
-  "phone": {},
+  "phone": {
+    "fcpMs": 2850,
+    "lcpMs": 4340,
+    "longTaskMs": 650,
+    "interactionMs": 280,
+    "readyMs": 4410
+  },
   "margins": {
     "bundle": 0.03,
     "phone": 0.25
