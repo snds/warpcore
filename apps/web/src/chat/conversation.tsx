@@ -172,6 +172,8 @@ function LiveMessage({ live }: { live: LiveReply }) {
  */
 const reading = { session: undefined as string | undefined, top: 0, pinned: true };
 
+/** How near the top reading back starts loading what's before, so it's there before it's needed. */
+const EARLIER_PX = 600;
 /** Close enough to the end to count as being there. */
 const AT_END_PX = 32;
 /** A smooth scroll that hasn't arrived by now, because text kept arriving, finishes in one step. */
@@ -179,7 +181,14 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList() {
-  const { messages, live, notice, signInNeeded, canRetry, retry, session, editLast } = useConversation();
+  const { messages, live, notice, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier } = useConversation();
+  // Reading back: the place to hold while older messages arrive above it.
+  const anchor = useRef<{ first: string | undefined; fromEnd: number } | null>(null);
+  const nearTop = (el: HTMLElement) => {
+    if (earlier !== "more" || el.scrollTop > EARLIER_PX) return;
+    anchor.current = { first: messages[0]?.id, fromEnd: el.scrollHeight - el.scrollTop };
+    void loadEarlier();
+  };
   const lastMine = useMemo(() => [...messages].reverse().find((m) => m.role === "user")?.id, [messages]);
   const edit = useCallback(() => void editLast(), [editLast]);
   const list = useRef<HTMLDivElement>(null);
@@ -217,6 +226,15 @@ function MessageList() {
     // Only on arriving: from then on the reader's own scrolling decides.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Older messages arrived above: the one being read stays where it was on screen.
+  useLayoutEffect(() => {
+    const el = list.current;
+    const held = anchor.current;
+    if (!el || !held || messages[0]?.id === held.first) return;
+    anchor.current = null;
+    el.scrollTop = el.scrollHeight - held.fromEnd;
+  }, [messages]);
 
   useLayoutEffect(() => {
     if (shownSession.current !== session?.id) pinned.current = true;
@@ -266,8 +284,10 @@ function MessageList() {
             setAtEnd(near);
           }
           Object.assign(reading, { session: session?.id, top: el.scrollTop, pinned: pinned.current });
+          nearTop(el);
         }}
       >
+
         {messages.map((message) => (
           <MessageBubble key={message.id} message={message} onEdit={message.id === lastMine ? edit : undefined} />
         ))}
@@ -293,6 +313,13 @@ function MessageList() {
           </div>
         )}
       </div>
+      {/* Over the list, not in it, so nothing being read moves while it shows. */}
+      {earlier === "loading" && (
+        <div className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2" role="status">
+          <Spinner />
+          <span className="sr-only">Loading earlier messages</span>
+        </div>
+      )}
       {!atEnd && (
         <div className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-md">
           <Button variant="secondary" size="icon-lg" shape="pill" aria-label={live ? "Skip to the reply being written" : "Skip to the latest message"} onClick={skipToEnd}>

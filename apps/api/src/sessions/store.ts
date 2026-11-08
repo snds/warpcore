@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { messages, searchVector, sessions, tasks } from "../db/schema";
@@ -151,8 +151,17 @@ export function createSessionStore(db: Db) {
     },
 
     /** The session's messages after `after`, oldest first; `null` if it isn't the owner's. */
-    async messages(ownerSub: string, sessionId: string, opts: { after?: number; limit?: number } = {}): Promise<Message[] | null> {
+    async messages(ownerSub: string, sessionId: string, opts: { after?: number; before?: number; limit?: number } = {}): Promise<Message[] | null> {
       if (!(await this.get(ownerSub, sessionId))) return null;
+      if (opts.before !== undefined) {
+        const older = await db
+          .select()
+          .from(messages)
+          .where(and(eq(messages.sessionId, sessionId), lt(messages.seq, opts.before), gt(messages.seq, opts.after ?? 0)))
+          .orderBy(desc(messages.seq))
+          .limit(opts.limit ?? MESSAGE_PAGE);
+        return older.reverse().map(toMessage);
+      }
       const rows = await db
         .select()
         .from(messages)

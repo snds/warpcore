@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isLocalModel, type AliasInfo, type Message, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
-import { api, ApiFailure, Offline } from "./api";
+import { api, ApiFailure, EARLIER_PAGE, Offline } from "./api";
 import { isOnline, onConnection } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
@@ -85,6 +85,9 @@ export type ConversationState = {
   putBack: number;
   /** The newest finished message is a person's, with nothing answering it. */
   canRetry: boolean;
+  /** Whether there's more to read further back, and whether it's on its way. */
+  earlier: "more" | "loading" | "none";
+  loadEarlier: () => Promise<void>;
   setDraft: (draft: string) => void;
   setAlias: (alias: string) => void;
   send: () => Promise<void>;
@@ -141,6 +144,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [elsewhere, setElsewhere] = useState<Session | null>(null);
   const [waitingToSend, setWaitingToSend] = useState(false);
   const [takingBack, setTakingBack] = useState(false);
+  /** Seen to the start, for the open conversation. Reset whenever another opens. */
+  const [reachedStart, setReachedStart] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [putBack, setPutBack] = useState(0);
 
   const unfollow = useRef<(() => void) | null>(null);
@@ -191,8 +197,38 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     }
     if (openedId.current !== sessionId) return;
     setSession(fresh);
-    setMessages(list);
+    // Anything read further back stays: a refresh only brings the newest page.
+    setMessages((current) => {
+      const from = list[0]?.seq;
+      if (from === undefined) return list;
+      const older = current.filter((m) => m.sessionId === sessionId && m.seq < from);
+      return older.length ? [...older, ...list] : list;
+    });
   }, []);
+
+  const loadEarlier = useCallback(async () => {
+    const id = openedId.current;
+    const oldest = messages[0];
+    if (!id || !oldest || oldest.sessionId !== id || loadingEarlier || reachedStart) return;
+    if (oldest.seq <= 1) {
+      setReachedStart(true);
+      return;
+    }
+    setLoadingEarlier(true);
+    try {
+      const page = await api.earlierMessages(id, oldest.seq);
+      if (openedId.current !== id) return;
+      if (page.length < EARLIER_PAGE) setReachedStart(true);
+      setMessages((current) => {
+        const known = new Set(current.map((m) => m.id));
+        return [...page.filter((m) => !known.has(m.id)), ...current];
+      });
+    } catch {
+      // Offline, or it failed: scrolling up again will ask again.
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }, [loadingEarlier, messages, reachedStart]);
 
   const follow = useCallback(
     (reply: Reply) => {
@@ -290,6 +326,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       openedId.current = sessionId;
       setElsewhere(null);
       setWaitingToSend(false);
+      setReachedStart(false);
       setDraftState(readDraft(sessionId));
       try {
         await reload(sessionId);
@@ -688,12 +725,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const dismissElsewhere = useCallback(() => setElsewhere(null), []);
 
   const canRetry = !live && messages.filter((m) => m.status === "complete").at(-1)?.role === "user";
+  const earlier = loadingEarlier ? "loading" : reachedStart || !messages[0] || messages[0].seq <= 1 ? "none" : "more";
 
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, place, openLibrary, openTasks, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
-    [status, place, openLibrary, openTasks, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
+    () => ({ status, place, openLibrary, openTasks, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
+    [status, place, openLibrary, openTasks, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

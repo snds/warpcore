@@ -140,6 +140,17 @@ describe("messages", () => {
     expect(body.messages.map((m) => m.content)).toEqual(["three"]);
   });
 
+  it("reads back the page before the oldest a device has, oldest first", async () => {
+    const session = await newSession();
+    for (let i = 1; i <= 7; i++) await store.append(ALICE, session.id, { role: "user", content: `m${i}` });
+
+    const page = (await (await call(ALICE, `/${session.id}/messages?before=6&limit=3`)).json()) as { messages: Message[] };
+    expect(page.messages.map((m) => m.content)).toEqual(["m3", "m4", "m5"]);
+    const first = (await (await call(ALICE, `/${session.id}/messages?before=3&limit=3`)).json()) as { messages: Message[] };
+    expect(first.messages.map((m) => m.content)).toEqual(["m1", "m2"]);
+    expect((await call(ALICE, `/${session.id}/messages?before=0`)).status).toBe(400);
+  });
+
   it("caps a page of messages", async () => {
     const session = await newSession();
     expect((await call(ALICE, `/${session.id}/messages?limit=${MESSAGE_PAGE + 1}`)).status).toBe(400);

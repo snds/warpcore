@@ -183,6 +183,8 @@ export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 export const MessagesQuery = z.object({
   /** The last `seq` the device saw. */
   after: z.coerce.number().int().nonnegative().optional(),
+  /** For reading back: the newest `limit` messages before this `seq`, still oldest first. */
+  before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
 export type MessagesQuery = z.infer<typeof MessagesQuery>;

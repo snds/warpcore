@@ -59,6 +59,8 @@ async function request<T>(schema: { parse: (value: unknown) => T }, path: string
 
 /** The newest messages a session opens with. */
 const OPEN_PAGE = 200;
+/** How many older messages come at a time, reading back. */
+export const EARLIER_PAGE = 100;
 
 export const api = {
   aliases: (): Promise<AliasInfo[]> => request(AliasesResponse, "/aliases").then((r) => r.aliases),
@@ -71,6 +73,8 @@ export const api = {
   deleteSession: (id: string) => request(z.undefined(), `/sessions/${id}`, undefined, "DELETE"),
   messages: (session: Session) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${session.id}/messages?after=${Math.max(0, session.lastSeq - OPEN_PAGE)}`).then((r) => r.messages),
+  earlierMessages: (sessionId: string, before: number) =>
+    request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?before=${before}&limit=${EARLIER_PAGE}`).then((r) => r.messages),
   send: (sessionId: string, content: string, alias: string) =>
     request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias }).then((r) => r.message),
   /** Takes back the newest message of the person's and its reply, stopping one being written. */

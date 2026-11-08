@@ -570,3 +570,52 @@ describe("editing and copying", () => {
     expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
   });
 });
+
+describe("reading back", () => {
+  const page = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => message({ seq: from + i, id: `33333333-3333-4333-8333-${String(from + i).padStart(12, "0")}`, content: `m${from + i}` }));
+
+  it("loads the page before as the reader nears the top, and stops at the start", async () => {
+    fakeApi({ "GET /api/sessions": { body: { sessions: [session({ lastSeq: 260 })] } }, [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: page(61, 260) } } });
+    const working = vi.mocked(fetch).getMockImplementation()!;
+    const asked: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const before = /before=(\d+)/.exec(String(url))?.[1];
+      if (before) {
+        asked.push(before);
+        return new Response(JSON.stringify({ messages: page(1, Number(before) - 1) }));
+      }
+      return working(url as string, init);
+    });
+    show();
+    await screen.findByText("m260");
+    expect(screen.queryByText("m60")).toBeNull();
+    const list = screen.getByRole("group", { name: "Messages" });
+    list.scrollTop = 0;
+    fireEvent.scroll(list);
+    expect(await screen.findByText("m1")).toBeInTheDocument();
+    expect(screen.getByText("m60")).toBeInTheDocument();
+    expect(asked).toEqual(["61"]);
+    // At the start: no more asking.
+    fireEvent.scroll(list);
+    await act(async () => {});
+    expect(asked).toEqual(["61"]);
+  });
+
+  it("keeps what was read back when the newest page refreshes", async () => {
+    fakeApi({ "GET /api/sessions": { body: { sessions: [session({ lastSeq: 260 })] } }, [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: page(61, 260) } } });
+    const working = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => (/before=/.test(String(url)) ? new Response(JSON.stringify({ messages: page(1, 60) })) : working(url as string, init)));
+    show();
+    await screen.findByText("m260");
+    const list = screen.getByRole("group", { name: "Messages" });
+    fireEvent.scroll(list);
+    await screen.findByText("m1");
+    // Coming back to the app refreshes the newest page.
+    act(() => window.dispatchEvent(new Event("online")));
+    act(() => window.dispatchEvent(new Event("focus")));
+    await act(async () => {});
+    await act(async () => {});
+    expect(screen.getByText("m1")).toBeInTheDocument();
+    expect(screen.getByText("m260")).toBeInTheDocument();
+  });
+});
