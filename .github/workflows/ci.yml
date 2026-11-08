@@ -47,6 +47,19 @@ jobs:
       - run: docker build -f deploy/Dockerfile --target api -t warpcore-api .
       - run: docker build -f deploy/Dockerfile --target web -t warpcore-web .
       - run: docker build -f deploy/Dockerfile --target sandbox -t warpcore-sandbox .
+      - run: docker build -f deploy/Dockerfile --target artifacts -t warpcore-artifacts .
+      # Locked down as deploy/compose.yaml runs it: the policy is there and no cookie is set.
+      - name: Artifact host check
+        run: |
+          docker run -d --name artifacts --cap-drop ALL --security-opt no-new-privileges --read-only -p 127.0.0.1:8091:8080 \
+            -e ARTIFACT_APP_ORIGINS=https://warpcore.example.com warpcore-artifacts
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8091/health && break; sleep 1; done
+          headers=$(curl -fsSI http://127.0.0.1:8091/frame)
+          echo "$headers"
+          echo "$headers" | grep -i '^content-security-policy:.*connect-src .none.*frame-ancestors https://warpcore.example.com; sandbox allow-scripts'
+          ! echo "$headers" | grep -i '^set-cookie'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8091/api/sessions)" = 404
+          docker rm -f artifacts
       # Boots real VMs and tries to get out of them, in the locked-down way deploy/compose.yaml runs it.
       - name: Sandbox self-test
         run: |

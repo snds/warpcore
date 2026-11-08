@@ -56,6 +56,10 @@ Apps tab to get it.
 
 Backups, restores and the restore drill: [deploy/backup/README.md](deploy/backup/README.md).
 
+Artifacts run on a hostname of their own, outside Access. The steps are in
+[deploy/artifacts-hostname.md](deploy/artifacts-hostname.md); until they're done, the `artifacts`
+container stays off and replies show HTML as code only.
+
 To update, run `git pull` in the clone and repeat step 4. To restart the stack, run
 `docker compose -f deploy/compose.yaml restart`; the Docker tab restarts one container at a time.
 

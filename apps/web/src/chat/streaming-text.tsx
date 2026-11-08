@@ -1,6 +1,7 @@
 import { memo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { HtmlBlock } from "../artifacts/html-block";
 
 const LINK = "text-primary underline underline-offset-2";
 
@@ -29,11 +30,14 @@ const ELEMENTS: Components = {
     </a>
   ),
   // A block's code sits inside `pre`, which sets its look, so only inline code styles itself here.
-  pre: ({ children }) => (
-    // A code block can be wider than its slot, so it scrolls by itself, and keyboards need to reach it.
-    <pre tabIndex={0} className="mb-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs last:mb-0 [&_code]:bg-transparent [&_code]:p-0">
-      {children}
-    </pre>
+  pre: ({ children, node }) => (
+    // An ```html block can also be seen as a page, on the artifact host (W5).
+    <HtmlBlock node={node}>
+      {/* A code block can be wider than its slot, so it scrolls by itself, and keyboards need to reach it. */}
+      <pre tabIndex={0} className="mb-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs last:mb-0 [&_code]:bg-transparent [&_code]:p-0">
+        {children}
+      </pre>
+    </HtmlBlock>
   ),
   code: ({ children }) => <code className="rounded-sm bg-muted px-1 font-mono text-xs">{children}</code>,
   table: ({ children }) => (

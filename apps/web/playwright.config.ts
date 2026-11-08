@@ -19,9 +19,19 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:5191",
     channel: process.env.A11Y_BROWSER ?? (process.platform === "win32" ? "msedge" : "chrome"),
   },
-  webServer: {
-    command: "pnpm exec vite preview --host 127.0.0.1 --port 5191 --strictPort",
-    url: "http://127.0.0.1:5191",
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: "pnpm exec vite preview --host 127.0.0.1 --port 5191 --strictPort",
+      url: "http://127.0.0.1:5191",
+      reuseExistingServer: !process.env.CI,
+    },
+    // The artifact host, as a second origin. Same host, other port: cookies ignore ports, so the app's
+    // cookies do reach it, which is the harder case for the isolation tests (e2e/artifacts.e2e.ts).
+    {
+      command: "node ../artifacts/server.mjs",
+      url: "http://127.0.0.1:5192/health",
+      env: { HOST: "127.0.0.1", PORT: "5192", ARTIFACT_APP_ORIGINS: "http://127.0.0.1:5191" },
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });

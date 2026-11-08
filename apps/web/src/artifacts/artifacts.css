@@ -1,0 +1,12 @@
+/* ArtifactFrame's knobs (app-only, so --c-*). Tall enough to show a small page, short enough to scroll past on a phone. */
+:root {
+  --c-artifact-min-height: 6rem;
+  --c-artifact-max-height: 70dvh;
+}
+
+.artifact-frame {
+  min-height: var(--c-artifact-min-height);
+  max-height: var(--c-artifact-max-height);
+  height: var(--c-artifact-min-height);
+  color-scheme: normal;
+}

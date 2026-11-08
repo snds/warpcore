@@ -1,8 +1,11 @@
-# One build stage, three runtime images: `api`, `web` and `sandbox`.
+# One build stage, four runtime images: `api`, `web`, `sandbox` and `artifacts`.
 # Build from the repo root:  docker build -f deploy/Dockerfile --target api .
 FROM node:22-alpine AS build
 WORKDIR /src
 RUN corepack enable
+# Where the web app frames artifacts. Baked into the bundle; compose passes it from deploy/.env.
+ARG VITE_ARTIFACT_ORIGIN
+ENV VITE_ARTIFACT_ORIGIN=${VITE_ARTIFACT_ORIGIN}
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
 
@@ -44,3 +47,14 @@ USER node
 EXPOSE 4200
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:4200/health || exit 1
 CMD ["node", "dist/server.js"]
+
+# Artifact host: one fixed page on its own origin, which runs whatever the app posts it. One file, no
+# dependencies, nothing written. See apps/artifacts/server.mjs and compose.yaml.
+FROM node:22-alpine AS artifacts
+WORKDIR /app
+ENV NODE_ENV=production PORT=8080
+COPY apps/artifacts/server.mjs ./server.mjs
+USER node
+EXPOSE 8080
+HEALTHCHECK CMD wget -qO- http://127.0.0.1:8080/health || exit 1
+CMD ["node", "server.mjs"]

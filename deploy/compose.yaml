@@ -5,7 +5,11 @@
 name: warpcore
 services:
   web:
-    build: { context: .., dockerfile: deploy/Dockerfile, target: web }
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: web
+      args: { VITE_ARTIFACT_ORIGIN: "${WARPCORE_ARTIFACT_ORIGIN:-}" }
     # Never on the LAN, so Cloudflare Access can't be bypassed. cloudflared reaches the bridge
     # address from Docker's default network; loopback is for health checks on the server.
     ports:
@@ -69,6 +73,27 @@ services:
     networks: [sandboxes]
     restart: always
 
+  # Where artifacts run: one fixed page on a hostname of its own, framed by the app. It stores nothing
+  # and sets no cookies, so it sits outside Cloudflare Access (see deploy/artifacts-hostname.md). On a
+  # network of its own, so it has no route to the API or the database; published like `web`, for the
+  # tunnel only, on the next port up.
+  artifacts:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: artifacts }
+    # Off until its hostname exists: COMPOSE_PROFILES=artifacts in deploy/.env turns it on.
+    profiles: [artifacts]
+    environment:
+      ARTIFACT_APP_ORIGINS: ${WARPCORE_APP_ORIGIN:-}
+    ports:
+      - "127.0.0.1:${WARPCORE_ARTIFACTS_PORT:-8091}:8080"
+      - "${WARPCORE_BRIDGE_IP:-172.17.0.1}:${WARPCORE_ARTIFACTS_PORT:-8091}:8080"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    mem_limit: 128m
+    pids_limit: 64
+    networks: [artifacts]
+    restart: always
+
   # The API brings the schema up to date each time it starts.
   db:
     image: postgres:17-alpine
@@ -119,3 +144,5 @@ networks:
   # Its own, so a process that escaped a VM still can't reach the database. The gateway joins it from
   # its own stack, so this stack has to come up first.
   sandboxes:
+  # The artifact host's alone.
+  artifacts:
