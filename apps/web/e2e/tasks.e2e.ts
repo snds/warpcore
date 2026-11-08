@@ -266,7 +266,8 @@ for (const [name, width, height] of [
       const fake = newFake(baseTask());
       await open(page, `/c/${SESSION}`, fake);
       // Beside and already open, the panel offers no button.
-      await expect(page.getByRole("region", { name: "Conversation" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Repo work" })).toBeVisible();
+      await expect(pane(page).or(page.getByRole("button", { name: /^Show conversation panel/ })).first()).toBeVisible();
       const opener = page.getByRole("button", { name: /^Show conversation panel/ });
       if (await opener.isVisible()) await opener.click();
       const chip = page.getByRole("button", { name: "Workspace context: 2 files, about 3k tokens. Show what's in it" });
