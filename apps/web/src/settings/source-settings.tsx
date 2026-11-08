@@ -3,6 +3,7 @@ import { Badge, Button, Icon, Input, Item, ItemActions, ItemContent, ItemDescrip
 import { type DownloadSourceView, parseSourceUrl, sourceRisk } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { deferUntilUndoPasses } from "../shell/undo";
+import { refocusSoon } from "../shell/focus";
 
 const FALLBACK_ERROR = "That didn't go through. Check your connection and try again.";
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : FALLBACK_ERROR);
@@ -231,7 +232,10 @@ export function SourceSettings() {
                     onRemove={() =>
                       deferUntilUndoPasses({
                         what: `Removed ${source.name}`,
-                        hide: () => setRemoving((ids) => new Set(ids).add(source.id)),
+                        hide: () => {
+                          setRemoving((ids) => new Set(ids).add(source.id));
+                          refocusSoon(() => document.querySelector<HTMLElement>("[data-add-source]"));
+                        },
                         show: () =>
                           setRemoving((ids) => {
                             const next = new Set(ids);
@@ -259,7 +263,7 @@ export function SourceSettings() {
             />
           ) : (
             <div className="flex">
-              <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+              <Button variant="outline" size="sm" data-add-source onClick={() => setAdding(true)}>
                 <Icon name="add" data-icon="inline-start" />
                 Add a source
               </Button>

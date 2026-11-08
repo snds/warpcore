@@ -71,7 +71,7 @@ function useCopy(text: string) {
       () => {},
     );
   };
-  return { label: copied ? "Copied" : "Copy message", icon: copied ? ("check" as const) : ("content_copy" as const), copy };
+  return { copied, label: copied ? "Copied" : "Copy message", icon: copied ? ("check" as const) : ("content_copy" as const), copy };
 }
 
 /** Always there on touch. With a mouse it waits for the message, or for a keyboard to reach it. */
@@ -81,9 +81,15 @@ const ACTIONS = "flex items-center gap-1 pointer-fine:opacity-0 group-hover/mess
 export const MessageBubble = memo(function MessageBubble({ message, onEdit }: { message: Message; onEdit?: () => void }) {
   const copying = useCopy(message.content);
   const copy = (
-    <Button variant="ghost" size="icon-xs" aria-label={copying.label} onClick={copying.copy}>
-      <Icon name={copying.icon} />
-    </Button>
+    <>
+      <Button variant="ghost" size="icon-xs" aria-label={copying.label} onClick={copying.copy}>
+        <Icon name={copying.icon} />
+      </Button>
+      {/* A changed label isn't read out everywhere, so it's said here too. */}
+      <span className="sr-only" aria-live="polite">
+        {copying.copied ? "Copied" : ""}
+      </span>
+    </>
   );
   if (message.role === "user") {
     return (

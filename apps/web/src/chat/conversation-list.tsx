@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, ItemGroup } from "@unicron/ui";
 import { searchWords, type SearchResult, type Session, type UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure } from "./api";
@@ -9,6 +9,7 @@ import { arrange, DEFAULT_VIEW, isFiltered, projectsIn, readView, saveView, type
 import { ListViewMenu } from "./list-view-menu";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { offerUndo } from "../shell/undo";
+import { refocusSoon } from "../shell/focus";
 
 export { ago } from "./list-row";
 
@@ -63,6 +64,9 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
   const [problem, setProblem] = useState<string | null>(null);
   const [changes, setChanges] = useState(0);
   const { results, failed, searching } = useSearch(query, changes);
+  // Where focus goes when the row it was on goes away.
+  const start = useRef<HTMLDivElement>(null);
+  const refocus = () => refocusSoon(() => start.current?.querySelector("button"));
 
   const setView = (next: ListView) => {
     setViewState(next);
@@ -109,7 +113,10 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
           ? { what: "Unpinned", back: () => change(target.id, { pinned: true }) }
           : null;
     change(target.id, patch).then(
-      () => undo && offerUndo(undo.what, undo.back),
+      () => {
+        refocus();
+        if (undo) void offerUndo(undo.what, undo.back);
+      },
       (err: unknown) => setProblem(wordsFor(err)),
     );
   };
@@ -145,7 +152,7 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
         </div>
       )}
 
-      <div className="shrink-0 *:w-full">
+      <div ref={start} className="shrink-0 *:w-full">
         <Button
           variant="outline"
           onClick={() => {
@@ -234,6 +241,7 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
           onClose={() => setDialog(null)}
           onDelete={async (id) => {
             await deleteSession(id);
+            refocus();
             setChanges((n) => n + 1);
             if (view.archived) await loadArchived();
           }}

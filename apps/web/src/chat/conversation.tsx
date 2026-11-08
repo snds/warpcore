@@ -14,6 +14,7 @@ import {
   Toggle,
 } from "@unicron/ui";
 import { openSettings } from "../settings/open-settings";
+import { refocusIfLost } from "../shell/focus";
 import { useConversationPanel, useListPanel } from "../shell/list-panel";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { AliasPicker } from "./alias-picker";
@@ -341,6 +342,9 @@ function Composer({ centered }: { centered: boolean }) {
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [putBack]);
+  // Send turns into Stop and back. A click on one would leave focus on nothing, so it goes to the box.
+  const replying = Boolean(live);
+  useEffect(() => refocusIfLost(box.current), [replying, waitingToSend]);
   // On a touch keyboard, Return makes a new line and the button sends.
   const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
 
