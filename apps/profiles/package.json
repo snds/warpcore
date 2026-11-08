@@ -1,0 +1,11 @@
+{
+  "name": "@warpcore/profiles",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Switches Claude Code and Codex between Warpcore's gateway and their own providers.",
+  "bin": { "warpcore-profile": "./cli.mjs" },
+  "scripts": {
+    "test": "node --test"
+  }
+}

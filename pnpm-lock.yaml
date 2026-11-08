@@ -98,6 +98,8 @@ importers:
 
   apps/ollama-repair: {}
 
+  apps/profiles: {}
+
   apps/provider-admin: {}
 
   apps/sandbox:
