@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { createClaudeCodeAdapter } from "./claude-code";
+import { createCodexAdapter } from "./codex";
 import { type NanocoderReport, createNanocoderAdapter } from "./nanocoder";
 import { CallGuard } from "./run-guard";
 import { checkEngine, installTrialEngine, trialBin } from "./check-engine";
@@ -18,7 +19,7 @@ import { readRun } from "./task-record";
  *   CHECK_ROUNDS: how many times to run the set. 1 if not given.
  *   CHECK_ONLY: case ids, comma-separated, to run just those.
  *   CHECK_RECORD_DIR: where to keep the raw streams.
- *   CHECK_ENGINE: claude-code, or nanocoder. claude-code if not given.
+ *   CHECK_ENGINE: claude-code, nanocoder or codex. claude-code if not given.
  *   CHECK_PROVE=1: no model. Shows each check fails on the untouched repo and passes on the known-good solution.
  */
 const required = (name: string) => {
@@ -131,7 +132,7 @@ function reportStory(report: NanocoderReport | null): string {
 
 async function runCase(entry: TaskCase, round: number): Promise<boolean> {
   let lastReport: NanocoderReport | null = null;
-  const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin, onReport: (report) => (lastReport = report) }) : createClaudeCodeAdapter();
+  const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin, onReport: (report) => (lastReport = report) }) : checkEngine === "codex" ? createCodexAdapter({ bin: trialBin }) : createClaudeCodeAdapter();
   const spec = TaskSpec.parse({ id: randomUUID(), sessionId: randomUUID(), engine: checkEngine, alias, spendCapUsd: 0.25, instructions: entry.instructions, repo: REPOS[entry.repo ?? "unicron"] });
   const sandbox = await openBox(entry);
   const lines: { at: number; text: string }[] = [];

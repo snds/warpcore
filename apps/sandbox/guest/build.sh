@@ -20,6 +20,9 @@ cp -r /lib/modules "$R/lib/modules"
 npm install -g --silent --prefix "$R/usr/local" @anthropic-ai/claude-code@2.1.319
 # On trial, behind its own engine id. Read at this version before it went in; it has no install scripts, and none run.
 npm install -g --silent --ignore-scripts --prefix "$R/usr/local" @nanocollective/nanocoder@1.32.0
+# dec-05's second engine, behind its own id. Read at this version; no install scripts, and its musl binary comes as
+# an optional dependency. It needs the gateway's /v1/responses, which the sandbox's route has to allow.
+npm install -g --silent --ignore-scripts --prefix "$R/usr/local" @openai/codex@0.167.0
 # Repos that use pnpm. It switches itself to a repo's own packageManager version, through the npm mirror.
 npm install -g --silent --prefix "$R/usr/local" pnpm@10.28.0
 

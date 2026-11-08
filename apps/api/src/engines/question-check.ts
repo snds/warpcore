@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type EngineEvent, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { createClaudeCodeAdapter } from "./claude-code";
+import { createCodexAdapter } from "./codex";
 import { checkEngine, installTrialEngine, trialBin } from "./check-engine";
 import { createNanocoderAdapter } from "./nanocoder";
 import { createSandboxClient } from "./sandbox-client";
@@ -12,7 +13,7 @@ import { createSandboxClient } from "./sandbox-client";
  *   CHECK_KEY: a gateway key for CHECK_ALIAS. Never printed.
  *   CHECK_ALIAS: which model.
  *   CHECK_ROUNDS: how many times to run the set. 3 if not given.
- *   CHECK_ENGINE: claude-code, or nanocoder. claude-code if not given.
+ *   CHECK_ENGINE: claude-code, nanocoder or codex. claude-code if not given.
  */
 const required = (name: string) => {
   const value = process.env[name];
@@ -40,7 +41,7 @@ const CASES: Case[] = [
   { name: "file of questions", asks: false, instructions: "Create FAQ.md with three questions about this repo and an answer to each. Then stop." },
 ];
 
-const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin }) : createClaudeCodeAdapter();
+const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin }) : checkEngine === "codex" ? createCodexAdapter({ bin: trialBin }) : createClaudeCodeAdapter();
 const sandboxes = createSandboxClient({ url: required("SANDBOX_URL"), token: required("SANDBOX_TOKEN") });
 const key = required("CHECK_KEY");
 const alias = required("CHECK_ALIAS");
