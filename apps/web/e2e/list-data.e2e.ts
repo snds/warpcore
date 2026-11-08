@@ -4,7 +4,14 @@ import { expect, test, type Page } from "@playwright/test";
 /** The conversation list against a small stand-in for the API that remembers what's changed. */
 const id = (n: number) => `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`;
 const HOUR = 60 * 60 * 1000;
-const hoursAgo = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
+/**
+ * Midday on a fixed day, here and in the browser. The list groups by calendar day, so on the real clock a run that
+ * crossed midnight put "an hour ago" under Yesterday (CI, 2026-11-07, just after 00:00 UTC).
+ */
+const NOW = new Date(2026, 5, 15, 12, 0, 0).getTime();
+const STARTED = Date.now();
+const now = () => NOW + (Date.now() - STARTED);
+const hoursAgo = (hours: number) => new Date(now() - hours * HOUR).toISOString();
 
 type Row = Record<string, unknown> & { id: string; title: string | null };
 
@@ -36,7 +43,7 @@ async function open(page: Page, rows: Row[], path = "/new") {
     if (r.request().method() === "POST") {
       const body = r.request().postDataJSON() as Record<string, unknown>;
       state.created.push(body);
-      const row = make(90, String(body.title), { ...body, updatedAt: new Date().toISOString(), lastSeq: 0 });
+      const row = make(90, String(body.title), { ...body, updatedAt: new Date(now()).toISOString(), lastSeq: 0 });
       state.rows.push(row);
       return r.fulfill({ status: 201, json: { session: row } });
     }
@@ -65,8 +72,8 @@ async function open(page: Page, rows: Row[], path = "/new") {
       const change = r.request().postDataJSON() as Record<string, unknown>;
       if ("title" in change) row.title = change.title as string;
       if ("projectTag" in change) row.projectTag = change.projectTag;
-      if ("pinned" in change) row.pinnedAt = change.pinned ? new Date().toISOString() : null;
-      if ("archived" in change) row.archivedAt = change.archived ? new Date().toISOString() : null;
+      if ("pinned" in change) row.pinnedAt = change.pinned ? new Date(now()).toISOString() : null;
+      if ("archived" in change) row.archivedAt = change.archived ? new Date(now()).toISOString() : null;
       return r.fulfill({ json: { session: { ...row, replyState: null } } });
     }
     return r.fulfill({ json: { session: row } });
@@ -83,6 +90,7 @@ async function open(page: Page, rows: Row[], path = "/new") {
   });
   await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
   await page.route(/\/replies$/, (r) => r.fulfill({ status: 503, json: { error: { code: "gateway_unavailable", message: "No model gateway is connected." } } }));
+  await page.clock.setFixedTime(NOW);
   await page.goto(path);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   return state;
