@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { isLocalModel } from "@warpcore/contracts";
 import { Canvases } from "../canvas/canvases";
 import { useConversationPanel } from "../shell/list-panel";
+import { TaskDetail } from "../tasks/task-detail";
+import { TaskPane } from "../tasks/task-pane";
 import { aliasLabel } from "./auto-alias";
 import { useConversation } from "./conversation-state";
 import { modelName, usd } from "./provenance";
@@ -17,17 +19,18 @@ function Detail({ term, children }: { term: string; children: React.ReactNode })
 
 /**
  * What belongs to this conversation, and changes with it. Anything that needs attention comes first,
- * then what it's made, and the rest is here for when it's asked for. Notes join the canvases in W2,
- * tasks in W4 and artifacts in W5, each with a required conversation. An open canvas takes it over.
+ * then what it's made, and the rest is here for when it's asked for. Tasks come first, since one can
+ * be waiting on a person. Artifacts join in W5. An open canvas or task takes it over.
  */
 export function ConversationPanel() {
   const { session, messages, canRetry } = useConversation();
-  const { docId } = useConversationPanel();
+  const { docId, taskId, setTaskId } = useConversationPanel();
   const lastReply = useMemo(() => [...messages].reverse().find((m) => m.role === "assistant" && m.model), [messages]);
   const cost = useMemo(() => messages.reduce((sum, m) => sum + Number(m.costUsd ?? 0), 0), [messages]);
 
   if (!session) return <p className="p-3 text-sm text-muted-foreground">What a conversation makes will appear here.</p>;
 
+  if (taskId) return <TaskDetail key={taskId} taskId={taskId} onBack={() => setTaskId(null)} />;
   if (docId) return <Canvases sessionId={session.id} />;
 
   const local = lastReply?.model ? isLocalModel(lastReply.model) : null;
@@ -41,6 +44,8 @@ export function ConversationPanel() {
           {local === false && lastReply?.model && <p>The last reply left your desktop, and came from {modelName(lastReply.model)}.</p>}
         </div>
       )}
+
+      <TaskPane sessionId={session.id} />
 
       <Canvases sessionId={session.id} />
 

@@ -1,4 +1,4 @@
-import { AliasesResponse, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
+import { AliasesResponse, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
 import { z } from "zod";
 
 export class ApiFailure extends Error {
@@ -86,5 +86,19 @@ export const api = {
   createDoc: (sessionId: string, title: string, kind: DocKind) => request(z.object({ doc: Doc }), `/sessions/${sessionId}/docs`, { title, kind }).then((r) => r.doc),
   renameDoc: (id: string, title: string) => request(z.object({ doc: Doc }), `/docs/${id}`, { title }, "PATCH").then((r) => r.doc),
   deleteDoc: (id: string) => request(z.undefined(), `/docs/${id}`, undefined, "DELETE"),
+  tasks: (opts: { sessionId?: string; state?: TaskRunState } = {}) => {
+    const query = new URLSearchParams();
+    if (opts.sessionId) query.set("sessionId", opts.sessionId);
+    if (opts.state) query.set("state", opts.state);
+    const search = query.toString();
+    return request(TasksResponse, `/tasks${search ? `?${search}` : ""}`);
+  },
+  task: (id: string) => request(TaskResponse, `/tasks/${id}`),
+  taskDiff: (id: string) => request(z.object({ diff: z.string() }), `/tasks/${id}/diff`).then((r) => r.diff),
+  createTask: (sessionId: string, task: Omit<CreateTaskRequest, "alias" | "spendCapUsd"> & Partial<Pick<CreateTaskRequest, "alias" | "spendCapUsd">>) =>
+    request(z.object({ task: TaskView }), `/sessions/${sessionId}/tasks`, task).then((r) => r.task),
+  updateTaskPlan: (id: string, plan: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}`, { plan }, "PATCH").then((r) => r.task),
+  taskAction: (id: string, action: "start" | "stop" | "approve" | "reject") => request(z.object({ task: TaskView }), `/tasks/${id}/${action}`, {}).then((r) => r.task),
+  answerTask: (id: string, answer: AnswerTaskRequest) => request(z.object({ task: TaskView }), `/tasks/${id}/answer`, answer).then((r) => r.task),
   eventsUrl: (reply: Reply) => `/api/sessions/${reply.sessionId}/replies/${reply.id}/events`,
 };

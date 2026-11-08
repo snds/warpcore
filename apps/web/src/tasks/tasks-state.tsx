@@ -1,0 +1,101 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isTaskActive, type TaskView } from "@warpcore/contracts";
+import { api } from "../chat/api";
+
+/** Often enough that a question shows up soon on another device; the server holds the truth. */
+const WAITING_MS = 15_000;
+/** While a run is under way here. */
+const LIVE_MS = 2_500;
+
+type NeedsYou = {
+  /** Conversations with a task waiting on a person. Null until first known. */
+  sessions: Set<string> | null;
+  count: number;
+  refresh: () => void;
+};
+
+const NeedsYouContext = createContext<NeedsYou>({ sessions: null, count: 0, refresh: () => {} });
+export const useNeedsYou = () => useContext(NeedsYouContext);
+
+/** Calls `run` now, every `ms` while the page is showing, and whenever the person comes back to it. */
+export function usePolling(run: () => void, ms: number | null) {
+  const latest = useRef(run);
+  latest.current = run;
+  useEffect(() => {
+    if (ms === null) return;
+    latest.current();
+    const onReturn = () => {
+      if (document.visibilityState === "visible") latest.current();
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") latest.current();
+    }, ms);
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  }, [ms]);
+}
+
+/**
+ * What needs a person, across every conversation, for the nav and the list's dots. It's the server's
+ * state, so answering on one device clears the dot on all of them by their next look.
+ */
+export function NeedsYouProvider({ children }: { children: ReactNode }) {
+  const [waiting, setWaiting] = useState<TaskView[] | null>(null);
+  const refresh = useCallback(() => {
+    // Quiet when it fails: offline is normal, and the next look will do.
+    api.tasks({ state: "needs_you" }).then(
+      (r) => setWaiting(r.tasks),
+      () => undefined,
+    );
+  }, []);
+  usePolling(refresh, WAITING_MS);
+  const value = useMemo<NeedsYou>(() => ({ sessions: waiting ? new Set(waiting.map((task) => task.sessionId)) : null, count: waiting?.length ?? 0, refresh }), [refresh, waiting]);
+  return <NeedsYouContext.Provider value={value}>{children}</NeedsYouContext.Provider>;
+}
+
+/** A conversation's tasks, newest first, looked at more often while one is running. */
+export function useSessionTasks(sessionId: string) {
+  const [tasks, setTasks] = useState<TaskView[] | null>(null);
+  const [available, setAvailable] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const { refresh: refreshNeedsYou } = useNeedsYou();
+  const shownFor = useRef(sessionId);
+
+  const load = useCallback(() => {
+    api.tasks({ sessionId }).then(
+      (r) => {
+        if (shownFor.current !== sessionId) return;
+        setTasks(r.tasks);
+        setAvailable(r.available);
+        setFailed(false);
+      },
+      () => {
+        if (shownFor.current === sessionId) setFailed(true);
+      },
+    );
+  }, [sessionId]);
+
+  useEffect(() => {
+    shownFor.current = sessionId;
+    setTasks(null);
+  }, [sessionId]);
+
+  const live = tasks?.some((task) => isTaskActive(task.state) || task.stopping) ?? false;
+  usePolling(load, live ? LIVE_MS : WAITING_MS);
+
+  /** A task as an action left it, before the next look. */
+  const put = useCallback(
+    (task: TaskView) => {
+      setTasks((list) => (list?.some((t) => t.id === task.id) ? list.map((t) => (t.id === task.id ? task : t)) : [task, ...(list ?? [])]));
+      refreshNeedsYou();
+    },
+    [refreshNeedsYou],
+  );
+
+  return { tasks, available, failed, reload: load, put };
+}

@@ -53,10 +53,11 @@ export function Highlighted({ text, query }: { text: string; query: string }) {
 
 export type RowAction = "rename" | "project" | "pin" | "archive" | "delete";
 
-function Status({ session, unread, live }: { session: Session; unread: boolean; live: boolean }) {
+function Status({ session, unread, live, needsYou }: { session: Session; unread: boolean; live: boolean; needsYou: boolean }) {
   const state = live ? "running" : session.replyState;
   return (
     <>
+      {needsYou && <span className="sr-only">Needs you · </span>}
       {state === "running" && <span>Running · </span>}
       {state === "failed" && <span className="text-destructive">Failed · </span>}
       {unread && state !== "running" && <span className="sr-only">Unread · </span>}
@@ -68,6 +69,7 @@ export function ListRow({
   session,
   current,
   unread,
+  needsYou = false,
   live,
   detail,
   onOpen,
@@ -76,6 +78,8 @@ export function ListRow({
   session: Session;
   current: boolean;
   unread: boolean;
+  /** One of its tasks waits on a person. Shown in place of unread, since it asks for action. */
+  needsYou?: boolean;
   /** A reply this window is following, which it knows about before the list next says so. */
   live: boolean;
   /** Something in place of the usual details, such as what a search matched. */
@@ -91,12 +95,12 @@ export function ListRow({
           <div className="min-w-0 flex-1">
             <ItemContent>
               <ItemTitle>
-                {unread && <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />}
+                {needsYou ? <span aria-hidden data-needs-you-dot className="size-2 shrink-0 rounded-full bg-warning" /> : unread && <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />}
                 {/* Not `truncate`: text that can't wrap makes the title as wide as all of it, whatever clips it. */}
                 <span className="line-clamp-1 wrap-anywhere">{session.title ?? UNTITLED}</span>
               </ItemTitle>
               <ItemDescription>
-                <Status session={session} unread={unread} live={live} />
+                <Status session={session} unread={unread} live={live} needsYou={needsYou} />
                 {detail ?? (
                   <>
                     {ago(session.updatedAt)}

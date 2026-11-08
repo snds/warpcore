@@ -1,0 +1,265 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Tasks in a conversation's panel and in the Tasks place, against a fake API whose task the test moves
+ * along by hand. The API's own tests cover the real lifecycle. Runs in CI, never on Windows.
+ */
+const SESSION = "11111111-1111-4111-8111-111111111111";
+const OTHER = "33333333-3333-4333-8333-333333333333";
+const TASK = "22222222-2222-4222-8222-222222222222";
+const NOW = new Date(0).toISOString();
+const DIFF = "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hi\n";
+const BLOCKED = "Applying changes from the app isn't built yet. Save the patch to apply it yourself.";
+
+type Fake = { task: Record<string, unknown> | null; trace: { seq: number; at: string; event: Record<string, unknown> }[]; sent: { path: string; body: unknown }[] };
+
+const baseTask = (over: Record<string, unknown> = {}) => ({
+  id: TASK,
+  sessionId: SESSION,
+  sessionTitle: "Repo work",
+  title: "Say hello",
+  instructions: "Say hello\n- add hello.txt\n- tidy the README",
+  plan: ["add hello.txt", "tidy the README"],
+  state: "planned",
+  stopping: false,
+  progress: null,
+  stepsDone: 0,
+  alias: "coding",
+  spendCapUsd: 2,
+  spentUsd: null,
+  repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" },
+  projectTag: "warpcore",
+  waiting: null,
+  outcome: null,
+  resolution: null,
+  elapsedMs: null,
+  createdAt: NOW,
+  updatedAt: NOW,
+  ...over,
+});
+
+const session = (id: string, title: string, needsYou: boolean) => ({ id, title, projectTag: "warpcore", partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW, needsYou });
+
+async function open(page: Page, path: string, fake: Fake) {
+  const view = () => (fake.task ? [fake.task] : []);
+  const trace = (event: Record<string, unknown>) => fake.trace.push({ seq: fake.trace.length + 1, at: NOW, event });
+  const respond = (over: Record<string, unknown>) => {
+    fake.task = { ...fake.task!, ...over, updatedAt: new Date().toISOString() };
+    return { json: { task: fake.task } };
+  };
+
+  await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
+  await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+  await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
+  await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
+  await page.route(/\/api\/sessions(\?.*)?$/, (r) =>
+    r.fulfill({ json: { sessions: [session(SESSION, "Repo work", fake.task?.state === "needs_you"), session(OTHER, "Something else", false)] } }),
+  );
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => {
+    const id = r.request().url().split("/sessions/")[1]!.slice(0, 36);
+    return r.fulfill({ json: { session: session(id, id === SESSION ? "Repo work" : "Something else", false) } });
+  });
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages/, (r) => r.fulfill({ json: { messages: [] } }));
+  await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/docs$/, (r) => r.fulfill({ json: { docs: [] } }));
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/tasks$/, (r) => {
+    const body = r.request().postDataJSON() as { instructions: string; repo: { remote: string; baseRef: string } };
+    fake.sent.push({ path: "create", body });
+    fake.task = baseTask({ instructions: body.instructions, repo: body.repo });
+    return r.fulfill({ status: 201, json: { task: fake.task } });
+  });
+  await page.route(/\/api\/tasks(\?.*)?$/, (r) => {
+    const url = new URL(r.request().url());
+    const state = url.searchParams.get("state");
+    const sessionId = url.searchParams.get("sessionId");
+    return r.fulfill({ json: { tasks: view().filter((t) => (!state || t.state === state) && (!sessionId || t.sessionId === sessionId)), available: true } });
+  });
+  await page.route(/\/api\/tasks\/[0-9a-f-]{36}(\/[a-z]+)?$/, (r) => {
+    const action = r.request().url().split(`${TASK}`)[1]!.replace("/", "");
+    const method = r.request().method();
+    if (method === "GET" && action === "") return r.fulfill({ json: { task: fake.task, trace: fake.trace } });
+    if (method === "GET" && action === "diff") return r.fulfill({ json: { diff: DIFF } });
+    fake.sent.push({ path: action || method, body: r.request().postDataJSON() });
+    if (method === "PATCH") return r.fulfill(respond({ plan: (r.request().postDataJSON() as { plan: string[] }).plan }));
+    if (action === "start") {
+      trace({ type: "started" });
+      trace({ type: "step_started", step: 0, title: "Add hello.txt" });
+      return r.fulfill(respond({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 1000 }));
+    }
+    if (action === "answer") {
+      trace({ type: "answered", how: "always", answer: "Yes. That's allowed in this project from now on." });
+      return r.fulfill(respond({ state: "thinking", waiting: null }));
+    }
+    if (action === "approve") return r.fulfill({ status: 409, json: { error: { code: "conflict", message: BLOCKED } } });
+    if (action === "reject") {
+      trace({ type: "rejected" });
+      return r.fulfill(respond({ state: "done", waiting: null, resolution: "rejected", outcome: "Changes rejected." }));
+    }
+    if (action === "stop") return r.fulfill(respond({ stopping: true }));
+    return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
+  });
+  await page.goto(path);
+}
+
+/** What the run would do next, as the server would report it on the next look. */
+function askQuestion(fake: Fake) {
+  fake.trace.push({ seq: fake.trace.length + 1, at: NOW, event: { type: "needs_input", step: 0, question: "Can I install vitest?" } });
+  fake.task = { ...fake.task!, state: "needs_you", progress: null, waiting: { kind: "question", question: "Can I install vitest?", permission: true, expiresInMs: 29 * 60_000 }, updatedAt: new Date().toISOString() };
+}
+function propose(fake: Fake) {
+  for (const event of [
+    { type: "started" },
+    { type: "step_started", step: 1, title: "Write the file" },
+    { type: "file_changed", step: 1, path: "hello.txt", change: "added" },
+    { type: "proposal", step: 1, proposalId: "p", summary: "Added hello.txt.", diff: "" },
+    { type: "step_done", step: 1, summary: "Added hello.txt." },
+  ])
+    fake.trace.push({ seq: fake.trace.length + 1, at: NOW, event });
+  fake.task = {
+    ...fake.task!,
+    state: "needs_you",
+    stepsDone: 2,
+    elapsedMs: 65_000,
+    waiting: { kind: "proposal", summary: "Added hello.txt.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: BLOCKED },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, trace: [], sent: [] });
+const places = (page: Page) => page.getByRole("navigation", { name: "Places" });
+const tasksNav = (page: Page) => places(page).getByRole("button", { name: /^Tasks/ });
+const pane = (page: Page) => page.getByRole("region", { name: "Tasks" });
+
+test.describe("on a laptop", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("plans first, asks inside the task, and folds when it ends", async ({ page }) => {
+    const fake = newFake();
+    await open(page, `/c/${SESSION}`, fake);
+    await page.getByRole("button", { name: /^Show conversation panel/ }).click();
+
+    await pane(page).getByRole("button", { name: "New task" }).click();
+    const form = page.getByRole("form", { name: "New task" });
+    await form.getByRole("textbox", { name: "What should it do?" }).fill("Say hello\n- add hello.txt\n- tidy the README");
+    await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
+    await form.getByRole("button", { name: "Plan" }).click();
+
+    // The plan waits, however long: nothing starts it but Start.
+    const plan = pane(page).getByRole("list", { name: "Plan" });
+    await expect(plan.getByRole("textbox", { name: "Step 1" })).toHaveValue("add hello.txt");
+    await page.waitForTimeout(3000);
+    expect(fake.sent.map((s) => s.path)).toEqual(["create"]);
+
+    await pane(page).getByRole("button", { name: "Start" }).click();
+    await expect(pane(page).getByRole("img", { name: "Working 1/2" })).toBeVisible();
+
+    askQuestion(fake);
+    const prompt = pane(page).getByRole("group", { name: "Can I install vitest?" });
+    await expect(prompt).toBeVisible({ timeout: 10_000 });
+    await expect(prompt.getByRole("timer")).toHaveAccessibleName(/^Deny in 2\d:\d\d$/);
+    await expect(tasksNav(page)).toHaveAttribute("data-needs-you", "true", { timeout: 20_000 });
+    await expect(tasksNav(page)).toHaveAccessibleName("Tasks, 1 needs you");
+
+    await prompt.getByRole("button", { name: "Always for warpcore" }).click();
+    expect(fake.sent.at(-1)).toEqual({ path: "answer", body: { how: "always" } });
+    await expect(prompt).toHaveCount(0);
+    await expect(tasksNav(page)).not.toHaveAttribute("data-needs-you", "true");
+
+    propose(fake);
+    await pane(page).getByRole("button", { name: "Review" }).click({ timeout: 10_000 });
+
+    const changes = page.getByRole("region", { name: "Changes" });
+    await changes.getByRole("button", { name: /hello\.txt/ }).click();
+    await expect(changes.getByLabel("Diff")).toContainText("+hi");
+    const accept = changes.getByRole("button", { name: "Accept" });
+    await expect(accept).toBeDisabled();
+    await accept.locator("..").hover();
+    await expect(page.getByRole("tooltip")).toContainText("isn't built yet");
+
+    await changes.getByRole("button", { name: "Reject" }).click();
+    await expect(page.getByText("Changes rejected.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Back to the conversation's things" }).click();
+
+    // Ended: one line, which opens the trace again.
+    const folded = pane(page).locator('[data-run="done"]');
+    await expect(folded).toContainText("1m 5s · 2 steps");
+    await folded.getByRole("button").click();
+    await expect(page.getByRole("list", { name: "Steps" })).toContainText("Allowed for this project");
+  });
+
+  test("an honest stop says stopping until the run has ended", async ({ page }) => {
+    const fake = newFake(baseTask({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 12_000 }));
+    await open(page, `/c/${SESSION}`, fake);
+    await page.getByRole("button", { name: /^Show conversation panel/ }).click();
+    await pane(page).getByRole("button", { name: "Stop task" }).click();
+    await expect(pane(page).getByRole("img", { name: "Stopping" })).toBeVisible();
+    await page.waitForTimeout(3000);
+    // Still stopping: only the server's word that the run ended changes it.
+    await expect(pane(page).getByRole("img", { name: "Stopping" })).toBeVisible();
+    fake.task = { ...fake.task!, state: "stopped", stopping: false, outcome: "Stopped." };
+    await expect(pane(page).locator('[data-run="stopped"]')).toBeVisible({ timeout: 10_000 });
+  });
+
+  test("the conversation row shows the needs-you dot", async ({ page }) => {
+    const fake = newFake();
+    await open(page, `/c/${OTHER}`, fake);
+    fake.task = baseTask();
+    askQuestion(fake);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const row = page.getByRole("listitem").filter({ hasText: "Repo work" });
+    await expect(row.locator("[data-needs-you-dot]")).toBeVisible({ timeout: 20_000 });
+  });
+});
+
+for (const [name, width, height] of [
+  ["iPhone", 390, 844],
+  ["iPad portrait", 820, 1180],
+] as const) {
+  test.describe(name, () => {
+    test.use({ viewport: { width, height } });
+
+    test("the Tasks place lists what needs you, and opens it in its conversation", async ({ page }) => {
+      const fake = newFake(baseTask());
+      askQuestion(fake);
+      await open(page, "/tasks", fake);
+      const place = page.getByRole("region", { name: "Tasks" });
+      await expect(place.getByRole("listitem")).toHaveCount(1);
+      await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
+      await expect(tasksNav(page)).toHaveAttribute("data-needs-you", "true");
+      const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(scrolls).toBe(false);
+
+      await place.getByRole("listitem").first().getByRole("button").click();
+      await expect(page).toHaveURL(new RegExp(`/c/${SESSION}$`));
+      await expect(page.getByRole("group", { name: "Can I install vitest?" })).toBeVisible();
+      await page.screenshot({ path: `test-results/shots/task-question-${name.replace(/\s+/g, "-")}.png` });
+    });
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  for (const [name, width, height] of [
+    ["laptop", 1440, 900],
+    ["phone", 390, 844],
+  ] as const) {
+    test.describe(`axe, ${theme}, ${name}`, () => {
+      test.use({ viewport: { width, height } });
+
+      test("finds nothing serious in a task that needs you", async ({ page }) => {
+        await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+        const fake = newFake(baseTask());
+        askQuestion(fake);
+        await open(page, "/tasks", fake);
+        await page.getByRole("region", { name: "Tasks" }).getByRole("listitem").first().getByRole("button").click();
+        await expect(page.getByRole("group", { name: "Can I install vitest?" })).toBeVisible();
+        // Not waiting on animations: a live orb's pulse never ends.
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-results/shots/task-${theme}-${name}.png` });
+        const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+        expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+      });
+    });
+  }
+}

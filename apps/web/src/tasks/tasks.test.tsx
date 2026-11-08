@@ -1,0 +1,192 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TaskTraceEntry, TaskView } from "@warpcore/contracts";
+import { api } from "../chat/api";
+import { AgentPrompt, countdown } from "../ext/agent-prompt";
+import { FoldedRun } from "../ext/run-trace";
+import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
+import { ConversationPanelProvider, type ConversationPanelState } from "../shell/list-panel";
+import { TaskDetail } from "./task-detail";
+import { TaskPane } from "./task-pane";
+import { traceOf } from "./trace";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+const SESSION = "11111111-1111-4111-8111-111111111111";
+const TASK = "22222222-2222-4222-8222-222222222222";
+const DIFF = "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hi\n";
+
+const task = (over: Partial<TaskView> = {}): TaskView => ({
+  id: TASK,
+  sessionId: SESSION,
+  sessionTitle: "Repo work",
+  title: "Say hello",
+  instructions: "Say hello",
+  plan: ["Say hello"],
+  state: "planned",
+  stopping: false,
+  progress: null,
+  stepsDone: 0,
+  alias: "coding",
+  spendCapUsd: 2,
+  spentUsd: null,
+  repo: { remote: "https://github.com/snds/warpcore.git", baseRef: "main" },
+  projectTag: "warpcore",
+  waiting: null,
+  outcome: null,
+  resolution: null,
+  elapsedMs: null,
+  createdAt: new Date(0).toISOString(),
+  updatedAt: new Date(0).toISOString(),
+  ...over,
+});
+
+const entry = (seq: number, event: TaskTraceEntry["event"]): TaskTraceEntry => ({ seq, at: new Date(0).toISOString(), event });
+
+function withPanel(ui: React.ReactNode, over: Partial<ConversationPanelState> = {}) {
+  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, viewer: null, ...over };
+  return <ConversationPanelProvider value={panel}>{ui}</ConversationPanelProvider>;
+}
+
+describe("status orb", () => {
+  it("names the state, with progress and an honest stop", () => {
+    expect(orbLabel("working", { step: 2, of: 5 })).toBe("Working 2/5");
+    expect(orbLabel("working", { step: 2, of: 5 }, true)).toBe("Stopping");
+    expect(orbLabel("needs_you")).toBe("Needs you");
+    render(<StatusOrb state="failed" />);
+    expect(screen.getByRole("img", { name: "Failed" })).toBeTruthy();
+  });
+
+  it("says how long in a few characters", () => {
+    expect(elapsed(8_400)).toBe("8s");
+    expect(elapsed(250_000)).toBe("4m 10s");
+    expect(elapsed(3_900_000)).toBe("1h 5m");
+  });
+});
+
+describe("agent prompt", () => {
+  it("answers a yes-or-no question with allow once, always for the project, or deny", () => {
+    const onAnswer = vi.fn();
+    render(<AgentPrompt question="Can I install vitest?" permission expiresInMs={90_000} scope="warpcore" onAnswer={onAnswer} />);
+    expect(screen.getByRole("timer", { name: "Deny in 1:30" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Always for warpcore" }));
+    fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+    expect(onAnswer.mock.calls.map(([answer]) => answer)).toEqual([{ how: "always" }, { how: "once" }, { how: "deny" }]);
+  });
+
+  it("takes a reply to an open question, sent with Enter", () => {
+    const onAnswer = vi.fn();
+    render(<AgentPrompt question="Which colour?" permission={false} expiresInMs={60_000} scope="warpcore" onAnswer={onAnswer} />);
+    expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
+    const box = screen.getByRole("textbox", { name: "Your answer" });
+    fireEvent.change(box, { target: { value: "Teal" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onAnswer).toHaveBeenCalledWith({ how: "reply", text: "Teal" });
+  });
+
+  it("counts down, and stops taking answers when time's up", () => {
+    vi.useFakeTimers();
+    const onAnswer = vi.fn();
+    render(<AgentPrompt question="Can I?" permission expiresInMs={2_000} scope="warpcore" onAnswer={onAnswer} />);
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    expect(screen.getByRole("timer", { name: "Denying" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeDisabled();
+    expect(countdown(61_000)).toBe("1:01");
+  });
+});
+
+describe("trace", () => {
+  it("turns events into steps, with files, answers and an honest stop", () => {
+    const { steps, marks } = traceOf(
+      [
+        entry(1, { type: "started" }),
+        entry(2, { type: "step_started", step: 0, title: "Look around" }),
+        entry(3, { type: "file_changed", step: 0, path: "a.txt", change: "added" }),
+        entry(4, { type: "command_output", step: 0, stream: "stdout", text: "one\ntwo\n" }),
+        entry(5, { type: "needs_input", step: 0, question: "Which?" }),
+        entry(6, { type: "answered", how: "reply", answer: "That one" }),
+        entry(7, { type: "started" }),
+        entry(8, { type: "step_started", step: 1, title: "Build" }),
+        entry(9, { type: "stop_asked" }),
+        entry(10, { type: "stopped" }),
+      ],
+      "stopped",
+    );
+    expect(steps.map((s) => [s.title, s.state])).toEqual([
+      ["Look around", "done"],
+      ["Build", "stopped"],
+    ]);
+    expect(steps[0]!.notes).toEqual([
+      { icon: "add", text: "a.txt" },
+      { icon: "terminal", text: "two" },
+    ]);
+    expect(marks.map((m) => m.text)).toEqual(["You: That one", "Picked up again", "Stop asked", "Stopped"]);
+  });
+
+  it("folds an ended run to one line that opens it", () => {
+    const onOpen = vi.fn();
+    render(<FoldedRun state="failed" title="Build it" elapsedMs={65_000} steps={3} failedSteps={1} onOpen={onOpen} />);
+    expect(screen.getByText("1m 5s · 3 steps · 1 failed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button"));
+    expect(onOpen).toHaveBeenCalled();
+  });
+});
+
+describe("task pane", () => {
+  it("shows the plan to edit, and starts only when asked", async () => {
+    vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [task()], available: true });
+    vi.spyOn(api, "updateTaskPlan").mockResolvedValue(task({ plan: ["Say hello", "Say goodbye"] }));
+    const start = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "queued" }));
+    render(withPanel(<TaskPane sessionId={SESSION} />));
+    const plan = await screen.findByRole("list", { name: "Plan" });
+    expect(within(plan).getByRole("textbox", { name: "Step 1" })).toHaveValue("Say hello");
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Step" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Step 2" }), { target: { value: "Say goodbye" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith(TASK, "start"));
+    expect(api.updateTaskPlan).toHaveBeenCalledWith(TASK, ["Say hello", "Say goodbye"]);
+  });
+
+  it("puts a question inside the task, and answers it there", async () => {
+    vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [task({ state: "needs_you", elapsedMs: 4000, waiting: { kind: "question", question: "Can I install vitest?", permission: true, expiresInMs: 600_000 } })], available: true });
+    const answer = vi.spyOn(api, "answerTask").mockResolvedValue(task({ state: "queued" }));
+    render(withPanel(<TaskPane sessionId={SESSION} />));
+    fireEvent.click(await screen.findByRole("button", { name: "Always for warpcore" }));
+    await waitFor(() => expect(answer).toHaveBeenCalledWith(TASK, { how: "always" }));
+  });
+
+  it("shows a running task's progress, and a stop that waits for the run", async () => {
+    vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [task({ state: "working", progress: { step: 2, of: 3 }, elapsedMs: 42_000, stopping: true })], available: true });
+    render(withPanel(<TaskPane sessionId={SESSION} />));
+    expect(await screen.findByRole("img", { name: "Stopping" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stopping" })).toBeDisabled();
+  });
+});
+
+describe("task detail", () => {
+  it("lists changes beside the task, opens a diff, and explains why Accept is off", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({
+      task: task({ state: "needs_you", stepsDone: 1, waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: "Applying changes from the app isn't built yet." } }),
+      trace: [entry(1, { type: "started" }), entry(2, { type: "step_started", step: 0, title: "Write" }), entry(3, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" }), entry(4, { type: "step_done", step: 0, summary: "Added hello" })],
+    });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
+    const reject = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "rejected" }));
+    render(withPanel(<TaskDetail taskId={TASK} onBack={() => {}} />));
+    const changes = await screen.findByRole("region", { name: "Changes" });
+    fireEvent.click(await within(changes).findByRole("button", { name: /hello\.txt/ }));
+    expect(within(changes).getByLabelText("Diff").textContent).toContain("+hi");
+    const accept = within(changes).getByRole("button", { name: "Accept" });
+    expect(accept).toBeDisabled();
+    expect(within(changes).getByText("Applying changes from the app isn't built yet.", { selector: ".sr-only" })).toBeTruthy();
+    fireEvent.click(within(changes).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(reject).toHaveBeenCalledWith(TASK, "reject"));
+  });
+});

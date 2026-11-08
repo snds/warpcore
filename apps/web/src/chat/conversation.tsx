@@ -14,6 +14,7 @@ import {
   Toggle,
 } from "@unicron/ui";
 import { useConversationPanel, useListPanel } from "../shell/list-panel";
+import { useNeedsYou } from "../tasks/tasks-state";
 import { AliasPicker } from "./alias-picker";
 import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
@@ -67,6 +68,8 @@ function ConversationHeader() {
   const list = useListPanel();
   const panel = useConversationPanel();
   const offerPanel = session !== null && panel.placement !== "fold" && !(panel.placement === "beside" && panel.open);
+  const waiting = useNeedsYou().sessions;
+  const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
   return (
     <div className="flex min-h-12 shrink-0 items-center gap-2 border-b px-3 py-2 short:min-h-0 short:py-1 frame-minimal:hidden">
       {!(list.mode === "pinned" && list.open) && (
@@ -78,7 +81,14 @@ function ConversationHeader() {
       {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
       <SpendFigure />
       {offerPanel && (
-        <Button variant="ghost" size="icon" aria-label="Show conversation panel" aria-expanded={panel.open} onClick={() => panel.setOpen(true)}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={waitingHere ? "Show conversation panel, a task needs you" : "Show conversation panel"}
+          aria-expanded={panel.open}
+          data-needs-you={waitingHere ? "true" : undefined}
+          onClick={() => panel.setOpen(true)}
+        >
           <Icon name="right_panel_open" />
         </Button>
       )}

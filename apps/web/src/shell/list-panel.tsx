@@ -25,11 +25,18 @@ export type ConversationPanelState = {
   /** A doc asked for by `showDoc`, until its conversation has opened. */
   pendingDoc: { sessionId: string; docId: string } | null;
   clearPendingDoc: () => void;
+  /** The task open in it, which takes it over as a canvas does. */
+  taskId: string | null;
+  setTaskId: (taskId: string | null) => void;
+  /** Goes to a task from outside its conversation, as `showDoc` does for a doc. */
+  showTask: (sessionId: string, taskId: string) => void;
+  pendingTask: { sessionId: string; taskId: string } | null;
+  clearPendingTask: () => void;
   /** How other devices' cursors name this person. */
   viewer: string | null | undefined;
 };
 
-const ConversationPanelContext = createContext<ConversationPanelState>({ placement: "sheet", open: false, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, viewer: null });
+const ConversationPanelContext = createContext<ConversationPanelState>({ placement: "sheet", open: false, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, viewer: null });
 
 export const ConversationPanelProvider = ConversationPanelContext.Provider;
 export const useConversationPanel = () => useContext(ConversationPanelContext);

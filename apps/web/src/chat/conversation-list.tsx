@@ -7,6 +7,7 @@ import { DeleteDialog, ProjectDialog, RenameDialog } from "./list-dialogs";
 import { Highlighted, ListRow, type RowAction } from "./list-row";
 import { arrange, DEFAULT_VIEW, isFiltered, projectsIn, readView, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
+import { useNeedsYou } from "../tasks/tasks-state";
 
 export { ago } from "./list-row";
 
@@ -98,12 +99,15 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
     change(target.id, patch).catch((err: unknown) => setProblem(wordsFor(err)));
   };
 
+  // What the tasks say now, once known, since an answer here clears it before the list is next fetched.
+  const waiting = useNeedsYou().sessions;
   const row = (s: Session, detail?: React.ReactNode) => (
     <ListRow
       key={s.id}
       session={s}
       current={s.id === session?.id}
       unread={unread.has(s.id) && s.id !== session?.id}
+      needsYou={waiting ? waiting.has(s.id) : s.needsYou}
       live={live?.reply.sessionId === s.id}
       detail={detail}
       onOpen={() => {

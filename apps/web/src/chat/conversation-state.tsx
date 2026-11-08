@@ -5,7 +5,7 @@ import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
-import { goTo, LIBRARY_PATH, NEW_PATH, routeFor, sessionPath } from "./route";
+import { goTo, LIBRARY_PATH, NEW_PATH, routeFor, sessionPath, TASKS_PATH } from "./route";
 
 // A new key, because anything under the old one pinned an alias, and Auto is the default now.
 const ALIAS_KEY = "warpcore.aliasChoice";
@@ -39,13 +39,14 @@ export type LiveReply = {
   route: Extract<ReplyEvent, { type: "routing" }> | null;
 };
 
-export type Place = "conversations" | "library";
+export type Place = "conversations" | "library" | "tasks";
 
 export type ConversationState = {
   status: "loading" | "ready" | "signed-out" | "failed";
   /** Which unrelated place the person is in. A conversation's own things are in its panel, not here. */
   place: Place;
   openLibrary: () => void;
+  openTasks: () => void;
   /** Back from another place, to the newest conversation. */
   openConversations: () => void;
   sessions: Session[];
@@ -103,7 +104,10 @@ const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "T
  */
 export function ConversationProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConversationState["status"]>("loading");
-  const [place, setPlaceState] = useState<Place>(() => (routeFor(window.location.pathname).kind === "library" ? "library" : "conversations"));
+  const [place, setPlaceState] = useState<Place>(() => {
+    const kind = routeFor(window.location.pathname).kind;
+    return kind === "library" || kind === "tasks" ? kind : "conversations";
+  });
   const placeNow = useRef(place);
   const setPlace = useCallback((next: Place) => {
     placeNow.current = next;
@@ -240,6 +244,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     showNew();
     setPlace("library");
   }, [setPlace, showNew]);
+  const showTasks = useCallback(() => {
+    showNew();
+    setPlace("tasks");
+  }, [setPlace, showNew]);
 
   const show = useCallback(
     async (sessionId: string) => {
@@ -284,6 +292,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         showLibrary();
         return;
       }
+      if (route.kind === "tasks") {
+        showTasks();
+        return;
+      }
       const id = route.kind === "session" ? route.id : route.kind === "home" ? list[0]?.id : undefined;
       if (id) {
         goTo(sessionPath(id), "replace");
@@ -293,7 +305,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         showNew();
       }
     },
-    [show, showLibrary, showNew],
+    [show, showLibrary, showNew, showTasks],
   );
 
   useEffect(() => {
@@ -513,6 +525,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     showLibrary();
   }, [showLibrary]);
 
+  const openTasks = useCallback(() => {
+    goTo(TASKS_PATH, "push");
+    showTasks();
+  }, [showTasks]);
+
   const openConversations = useCallback(() => {
     goTo("/", "push");
     void showRoute(sessions);
@@ -566,8 +583,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, place, openLibrary, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
-    [status, place, openLibrary, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
+    () => ({ status, place, openLibrary, openTasks, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
+    [status, place, openLibrary, openTasks, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

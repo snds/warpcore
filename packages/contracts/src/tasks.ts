@@ -197,3 +197,26 @@ export function taskTitle(instructions: string): string {
   const first = instructions.trim().split("\n")[0]!.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim();
   return first.length > 80 ? `${first.slice(0, 79)}…` : first;
 }
+
+/** The files a diff touches, from its own headers, which is what Accept would apply. */
+export function filesInDiff(diff: string): FileChange[] {
+  const files: FileChange[] = [];
+  for (const block of diff.split(/^diff --git /m).slice(1)) {
+    const header = /^a\/(.+?) b\/(.+)$/m.exec(block.split("\n")[0] ?? "");
+    if (!header) continue;
+    const change = /^new file mode/m.test(block) ? "added" : /^deleted file mode/m.test(block) ? "deleted" : /^rename from /m.test(block) ? "renamed" : "modified";
+    files.push({ path: change === "deleted" ? header[1]! : header[2]!, change });
+  }
+  return files;
+}
+
+/** A diff cut into its files, each with its own text, for showing one at a time. */
+export function splitDiff(diff: string): { file: FileChange; text: string }[] {
+  return diff
+    .split(/^(?=diff --git )/m)
+    .filter((block) => block.startsWith("diff --git "))
+    .flatMap((block) => {
+      const [file] = filesInDiff(block);
+      return file ? [{ file, text: block }] : [];
+    });
+}

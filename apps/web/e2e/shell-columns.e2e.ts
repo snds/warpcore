@@ -82,7 +82,7 @@ test.describe("on a laptop", () => {
 
   test("the pivot shows one active place, and brings the list back", async ({ page }) => {
     await open(page);
-    await expect(pivot(page).getByRole("button")).toHaveCount(3);
+    await expect(pivot(page).getByRole("button")).toHaveCount(4);
     await expect(pivot(page).locator('[aria-current="page"]')).toHaveCount(1);
     await page.getByRole("button", { name: "Hide conversations" }).click();
     await pivot(page).getByRole("button", { name: "Conversations" }).click();

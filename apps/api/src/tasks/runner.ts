@@ -1,9 +1,11 @@
-import { type AnswerTaskRequest, Checkpoint, type EngineEvent, type FileChange, isPermissionQuestion, QUESTION_WAIT_MS, TaskSpec, taskStateAfter } from "@warpcore/contracts";
+import { type AnswerTaskRequest, Checkpoint, type EngineEvent, filesInDiff, isPermissionQuestion, QUESTION_WAIT_MS, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { runTask, type TaskParts } from "../engines/run-task";
 import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
 import type { TaskSource } from "../sources/store";
 import { APPLY_BLOCKED, type TaskRow, type TaskStore } from "./store";
+
+export { filesInDiff };
 
 /** w4-06 plugs in here: applies an approved diff outside the VM, treating it as untrusted. */
 export type TaskApplier = (task: TaskRow, diff: string) => Promise<void>;
@@ -39,18 +41,6 @@ const ANSWERS: Record<Exclude<AnswerTaskRequest["how"], "reply"> | "timeout", st
 };
 
 const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
-
-/** The files a diff touches, from its own headers, which is what Accept would apply. */
-export function filesInDiff(diff: string): FileChange[] {
-  const files: FileChange[] = [];
-  for (const block of diff.split(/^diff --git /m).slice(1)) {
-    const header = /^a\/(.+?) b\/(.+)$/m.exec(block.split("\n")[0] ?? "");
-    if (!header) continue;
-    const change = /^new file mode/m.test(block) ? "added" : /^deleted file mode/m.test(block) ? "deleted" : /^rename from /m.test(block) ? "renamed" : "modified";
-    files.push({ path: change === "deleted" ? header[1]! : header[2]!, change });
-  }
-  return files;
-}
 
 /** What the engine is given. The person's words come first and are the only instructions. */
 export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan">, allowed: string[]): string {

@@ -31,6 +31,8 @@ import { SettingsSheet } from "../settings/settings-sheet";
 import { ConversationPanelProvider, ListPanelProvider, useConversationPanel, type ConversationPanelState } from "./list-panel";
 import { Library } from "../library/library";
 import { NewVersionBanner } from "./new-version";
+import { TasksPlace } from "../tasks/tasks-place";
+import { NeedsYouProvider, useNeedsYou } from "../tasks/tasks-state";
 
 function useViewer() {
   const [viewer, setViewer] = useState<string | null | undefined>(undefined);
@@ -58,14 +60,21 @@ function readFlag(key: string) {
 function ConversationArea() {
   const { session } = useConversation();
   const panel = useConversationPanel();
-  const { setDocId, pendingDoc, clearPendingDoc } = panel;
+  const { setDocId, pendingDoc, clearPendingDoc, setTaskId, pendingTask, clearPendingTask } = panel;
   const sessionId = session?.id ?? null;
-  // A canvas belongs to its conversation, so it doesn't stay open beside another one.
+  // A canvas or task belongs to its conversation, so it doesn't stay open beside another one.
   const [shownFor, setShownFor] = useState(sessionId);
   if (shownFor !== sessionId) {
     setShownFor(sessionId);
     setDocId(null);
+    setTaskId(null);
   }
+  // Asked for from the Tasks place, and its conversation has now opened.
+  useEffect(() => {
+    if (!pendingTask || pendingTask.sessionId !== sessionId) return;
+    setTaskId(pendingTask.taskId);
+    clearPendingTask();
+  }, [clearPendingTask, pendingTask, sessionId, setTaskId]);
   // Asked for from the Library, and its conversation has now opened.
   useEffect(() => {
     if (!pendingDoc || pendingDoc.sessionId !== sessionId) return;
@@ -93,7 +102,9 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
   setSheetOpen: (open: boolean) => void;
   settingsButton: ReactNode;
 }) {
-  const { place, openLibrary, openConversations } = useConversation();
+  const { place, openLibrary, openTasks, openConversations } = useConversation();
+  const { count: needsYou } = useNeedsYou();
+  const tasksLabel = needsYou ? `Tasks, ${needsYou} need${needsYou === 1 ? "s" : ""} you` : "Tasks";
   const inConversations = place === "conversations";
 
   const goConversations = () => {
@@ -103,6 +114,7 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
   const items = (
     <>
       <AppFrameNavItem icon="forum" label="Conversations" current={inConversations} onClick={goConversations} />
+      <AppFrameNavItem icon="task_alt" label={tasksLabel} current={place === "tasks"} onClick={openTasks} data-needs-you={needsYou ? "true" : undefined} />
       <AppFrameNavItem icon="library_books" label="Library" current={place === "library"} onClick={openLibrary} />
     </>
   );
@@ -141,10 +153,14 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
               value={[place]}
               onValueChange={(next: unknown[]) => {
                 if (next[0] === "library") openLibrary();
+                if (next[0] === "tasks") openTasks();
                 if (next[0] === "conversations") goConversations();
               }}
             >
               <ToggleGroupItem value="conversations">Conversations</ToggleGroupItem>
+              <ToggleGroupItem value="tasks" aria-label={tasksLabel} data-needs-you={needsYou ? "true" : undefined}>
+                Tasks
+              </ToggleGroupItem>
               <ToggleGroupItem value="library">Library</ToggleGroupItem>
             </ToggleGroup>
           )}
@@ -158,7 +174,7 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
       <AppFrameMain>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <NewVersionBanner />
-          <div className="flex min-h-0 min-w-0 flex-1">{inConversations ? <ConversationArea /> : <Library />}</div>
+          <div className="flex min-h-0 min-w-0 flex-1">{inConversations ? <ConversationArea /> : place === "tasks" ? <TasksPlace /> : <Library />}</div>
         </div>
       </AppFrameMain>
 
@@ -174,13 +190,26 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
 }
 
 /** Opening a doc from elsewhere needs the conversation's own `open`, which only exists under its provider. */
-function PanelProvider({ panel, onShowDoc, children }: { panel: Omit<ConversationPanelState, "showDoc"> & { requestDoc: (sessionId: string, docId: string) => void }; onShowDoc: () => void; children: ReactNode }) {
+function PanelProvider({
+  panel,
+  onShowDoc,
+  children,
+}: {
+  panel: Omit<ConversationPanelState, "showDoc" | "showTask"> & { requestDoc: (sessionId: string, docId: string) => void; requestTask: (sessionId: string, taskId: string) => void };
+  onShowDoc: () => void;
+  children: ReactNode;
+}) {
   const { open } = useConversation();
   const value = useMemo<ConversationPanelState>(
     () => ({
       ...panel,
       showDoc: (sessionId, docId) => {
         panel.requestDoc(sessionId, docId);
+        onShowDoc();
+        void open(sessionId);
+      },
+      showTask: (sessionId, taskId) => {
+        panel.requestTask(sessionId, taskId);
         onShowDoc();
         void open(sessionId);
       },
@@ -201,6 +230,8 @@ export function Shell() {
   const [panelSheetOpen, setPanelSheetOpen] = useState(false);
   const [docId, setDocId] = useState<string | null>(null);
   const [pendingDoc, setPendingDoc] = useState<ConversationPanelState["pendingDoc"]>(null);
+  const [taskId, setTaskId] = useState<string | null>(null);
+  const [pendingTask, setPendingTask] = useState<ConversationPanelState["pendingTask"]>(null);
   const viewer = useViewer();
 
   useEffect(() => {
@@ -238,6 +269,8 @@ export function Shell() {
 
   const clearPendingDoc = useCallback(() => setPendingDoc(null), []);
   const requestDoc = useCallback((sessionId: string, id: string) => setPendingDoc({ sessionId, docId: id }), []);
+  const clearPendingTask = useCallback(() => setPendingTask(null), []);
+  const requestTask = useCallback((sessionId: string, id: string) => setPendingTask({ sessionId, taskId: id }), []);
   const openPanel = useCallback(() => {
     if (detailPlacement === "beside") setBesideOpen(true);
     else setPanelSheetOpen(true);
@@ -252,6 +285,11 @@ export function Shell() {
     pendingDoc,
     clearPendingDoc,
     requestDoc,
+    taskId,
+    setTaskId,
+    pendingTask,
+    clearPendingTask,
+    requestTask,
     viewer,
   };
 
@@ -259,12 +297,14 @@ export function Shell() {
     <AppFrame data-width={widthClass}>
       {/* Above the layout, so changing it never interrupts a reply. */}
       <ConversationProvider>
-        <ListPanelProvider value={list}>
-          <PanelProvider panel={panel} onShowDoc={openPanel}>
-            <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} theme={theme} onTheme={setTheme} viewer={viewer} />
-            <Places nav={nav} viewer={viewer} listMode={listMode} collapsed={collapsed} setCollapsed={setCollapsed} sheetOpen={sheetOpen} setSheetOpen={setSheetOpen} settingsButton={settingsButton} />
-          </PanelProvider>
-        </ListPanelProvider>
+        <NeedsYouProvider>
+          <ListPanelProvider value={list}>
+            <PanelProvider panel={panel} onShowDoc={openPanel}>
+              <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} theme={theme} onTheme={setTheme} viewer={viewer} />
+              <Places nav={nav} viewer={viewer} listMode={listMode} collapsed={collapsed} setCollapsed={setCollapsed} sheetOpen={sheetOpen} setSheetOpen={setSheetOpen} settingsButton={settingsButton} />
+            </PanelProvider>
+          </ListPanelProvider>
+        </NeedsYouProvider>
       </ConversationProvider>
     </AppFrame>
   );
