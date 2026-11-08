@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
-// One ESM file for Node 22. The contracts package ships as TypeScript source,
-// so it is bundled in; other dependencies stay in node_modules.
+// One ESM file for Node 22. The contracts and monitor packages ship as TypeScript source,
+// so they are bundled in; other dependencies stay in node_modules.
 export default defineConfig({
   entry: ["src/server.ts", "src/engines/engine-check.ts", "src/engines/question-check.ts", "src/engines/task-check.ts"],
   format: ["esm"],
@@ -9,5 +9,5 @@ export default defineConfig({
   outDir: "dist",
   clean: true,
   splitting: false,
-  noExternal: ["@warpcore/contracts"],
+  noExternal: ["@warpcore/contracts", "@warpcore/monitor"],
 });

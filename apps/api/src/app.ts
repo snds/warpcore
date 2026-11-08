@@ -10,6 +10,8 @@ import { sessionRoutes } from "./sessions/routes";
 import { sourceRoutes } from "./sources/routes";
 import type { SourceStore } from "./sources/store";
 import type { SessionStore } from "./sessions/store";
+import { monitorRoutes } from "./monitor/routes";
+import type { Monitor } from "./monitor/service";
 import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
@@ -33,6 +35,7 @@ export function createApp(
   onDocDeleted?: (docId: string) => void,
   sources: SourceStore | null = null,
   tasks: { store: TaskStore; runner: TaskRunner } | null = null,
+  monitor: Monitor | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -50,6 +53,7 @@ export function createApp(
   if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (sources) app.route("/sources", sourceRoutes(sources));
+  if (monitor) app.route("/monitor", monitorRoutes(monitor));
 
   app.get("/aliases", async (c) => {
     const hosted = (await providers?.hostedByAlias()) ?? {};

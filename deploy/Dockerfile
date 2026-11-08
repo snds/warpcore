@@ -15,7 +15,7 @@ COPY --from=build /src/apps/api/package.json ./package.json
 COPY --from=build /src/apps/api/dist ./dist
 COPY --from=build /src/apps/api/drizzle ./drizzle
 # Contracts are bundled in, so drop the workspace link before installing.
-RUN sed -i '/@warpcore\/contracts/d' package.json && npm install --omit=dev --no-package-lock
+RUN sed -i '/@warpcore\//d' package.json && npm install --omit=dev --no-package-lock
 USER node
 EXPOSE 8787
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:8787/api/health || exit 1

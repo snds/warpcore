@@ -15,6 +15,7 @@
     "@hocuspocus/server": "4.7.1",
     "@hono/node-server": "^1.19.6",
     "@warpcore/contracts": "workspace:*",
+    "@warpcore/monitor": "workspace:*",
     "drizzle-orm": "0.45.4",
     "hono": "^4.10.4",
     "jose": "^6.1.0",

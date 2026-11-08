@@ -17,6 +17,8 @@ import { createTaskKeys } from "./engines/task-keys";
 import { createApplier, createGitHub } from "./tasks/apply";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
+import { createCollector } from "./monitor/collect";
+import { createMonitor } from "./monitor/service";
 
 const config = loadConfig();
 // Beside dist/ in the image, and beside src/ in development.
@@ -37,6 +39,9 @@ const applier = createApplier({ github: config.github ? createGitHub({ token: co
 const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier });
 await runner.recover();
 const stopSweeping = runner.startSweeping();
+// The session monitor: reads personal sessions, and builds a digest each day.
+const monitor = createMonitor({ db, collector: createCollector(db), digestHourUtc: config.monitor.digestHourUtc });
+const stopMonitor = monitor.startSweeping();
 const app = createApp(
   auth,
   createSessionStore(db),
@@ -46,6 +51,7 @@ const app = createApp(
   sync.close,
   sources,
   { store: taskStore, runner },
+  monitor,
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
@@ -59,5 +65,6 @@ sync.attach(server as never);
 process.on("SIGTERM", () => {
   sync.shutDown();
   stopSweeping();
+  stopMonitor();
   setTimeout(() => process.exit(0), 500);
 });

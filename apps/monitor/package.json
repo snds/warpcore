@@ -1,0 +1,20 @@
+{
+  "name": "@warpcore/monitor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The session monitor's rules, digest, ledger and pause policy. Pure functions: it reads what it's given and decides; the API collects and acts.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "echo \"the monitor ships as source; the API bundles it\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.12",
+    "typescript": "~5.9.3",
+    "vitest": "^5.0.5"
+  }
+}

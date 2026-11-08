@@ -35,6 +35,8 @@ const Env = z
     TASK_PERSONAL_OWNERS: z.string().default(""),
     /** 32 bytes, base64: seals the keys users give their download sources. Without it, sources work but take no keys. */
     SOURCES_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /** The session monitor builds each day's digest at this UTC hour. 15 is 7 am in California. */
+    MONITOR_DIGEST_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(15),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -58,6 +60,7 @@ export type Config = {
   sourcesKey: string | null;
   /** Null without a token: Accept is off, and says so. */
   github: { token: string; personalOwners: string[] } | null;
+  monitor: { digestHourUtc: number };
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -104,6 +107,7 @@ export function loadConfig(
             .filter(Boolean),
         }
       : null,
+    monitor: { digestHourUtc: env.MONITOR_DIGEST_HOUR_UTC },
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }
