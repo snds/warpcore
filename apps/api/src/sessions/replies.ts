@@ -10,7 +10,7 @@ const CONTEXT_CHARS = 100_000;
 const CONTEXT_TURNS = 200;
 
 const FAILURE_TEXT = {
-  budget_exceeded: "Today's spend cap has been reached, so this reply was stopped. It resets at midnight UTC.",
+  budget_exceeded: "Paused: today's spend cap is reached. It resets at midnight UTC.",
   gateway_error: "The model stopped responding. Try again, and it will use its fallback if it's still down.",
   internal: "Something went wrong on the server.",
 } as const;
@@ -64,6 +64,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     setTimeout(() => replies.delete(reply.id), KEEP_FINISHED_MS).unref();
   };
 
+  const pausedFor = async (alias: string) => {
+    const spend = await gateway!.spend().catch(() => null);
+    return spend !== null && (spend.state === "paused" || spend.aliases.some((a) => a.alias === alias && a.state === "paused"));
+  };
+
   async function run(reply: Running, history: ChatMessage[]) {
     let content = "";
     let usage: Usage | null = null;
@@ -114,7 +119,10 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
         }
         // A reply cut off mid-stream can't be resumed. The text so far is kept for the reader.
         const partial = content ? await save("interrupted") : null;
-        const code = err instanceof GatewayError ? err.code : "gateway_error";
+        let code = err instanceof GatewayError ? err.code : "gateway_error";
+        // Over its cap, an alias whose own model is free only loses its paid fallbacks, and that
+        // failure doesn't say why. A paused cap does.
+        if (code === "gateway_error" && (await pausedFor(reply.alias))) code = "budget_exceeded";
         console.error(`reply failed: ${err instanceof Error ? err.name : "unknown"}`);
         finish(reply, "failed", { type: "error", code, message: FAILURE_TEXT[code], partial });
       } catch (saveErr) {

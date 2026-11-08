@@ -1,3 +1,4 @@
+import type { SpendCaps } from "@warpcore/contracts";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
@@ -115,7 +116,7 @@ const sandboxes: SandboxClient = {
 const keys: TaskKeys = { issue: async () => "sk-task", revoke: async () => 0.01 };
 const SOURCE: TaskSource = { id: "src", scheme: "https", host: "gitlab.example.com", pathPrefix: "/team/" };
 
-function setup(options: { parts?: boolean; applier?: Applier } = {}) {
+function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: number } = {}) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
@@ -132,7 +133,8 @@ function setup(options: { parts?: boolean; applier?: Applier } = {}) {
     // As the server runs without a GitHub token.
     applier: options.applier ?? createApplier({ github: null, personalOwners: [] }),
   });
-  const app = createApp({ verify }, createSessionStore(db), null, null, null, undefined, null, { store, runner });
+  const caps = options.taskCapUsd === undefined ? null : { get: async () => ({ dailyUsd: 10, taskUsd: options.taskCapUsd! }), set: async (c: SpendCaps) => c };
+  const app = createApp({ verify }, createSessionStore(db), null, null, null, undefined, null, { store, runner }, null, caps);
   const call = async (viewer: string, method: string, path: string, body?: unknown) => {
     const response = await app.request(`/api${path}`, { method, headers: { [ACCESS_HEADER]: viewer, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> & { task: TaskView } };
@@ -171,6 +173,17 @@ describe("tasks", () => {
 
     const edited = await call("alice", "PATCH", `/tasks/${made.body.task.id}`, { plan: ["fix the title"] });
     expect(edited.body.task.plan).toEqual(["fix the title"]);
+  });
+
+  it("takes its cap from Settings, and never more", async () => {
+    const { call } = setup({ taskCapUsd: 0.5 });
+    const sessionId = await newSession(call);
+    const byDefault = await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO });
+    expect(byDefault.body.task.spendCapUsd).toBe(0.5);
+    const asked = await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO, spendCapUsd: 5 });
+    expect(asked.body.task.spendCapUsd).toBe(0.5);
+    const lower = await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO, spendCapUsd: 0.25 });
+    expect(lower.body.task.spendCapUsd).toBe(0.25);
   });
 
   it("runs to a proposal that needs you on every device, and clears it once rejected", async () => {

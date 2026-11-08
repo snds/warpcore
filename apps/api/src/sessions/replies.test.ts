@@ -18,7 +18,7 @@ const store = createSessionStore(db);
 
 const ALICE = "alice";
 const BOB = "bob";
-const SPEND: Spend = { todayUsd: 1, capUsd: 10, warning: false };
+const SPEND: Spend = { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] };
 const info = (alias: string) => ({ alias, description: alias, model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" });
 
 /** A gateway the test feeds by hand, so a reply can be held open partway through. */
@@ -264,6 +264,36 @@ describe("failure", () => {
     expect(frames[0]!.event).toMatchObject({ type: "error", code: "budget_exceeded", partial: null });
     const stored = (await (await call(ALICE, `/sessions/${session.id}/messages?after=1`)).json()) as { messages: unknown[] };
     expect(stored.messages).toEqual([]);
+  });
+
+  it("says it's paused when a capped alias fails without saying why", async () => {
+    const gateway: Gateway = {
+      aliases: () => [info("draft")],
+      spend: async () => ({ ...SPEND, aliases: [{ alias: "draft", todayUsd: 5, capUsd: 5, state: "paused" }] }),
+      stream: async () => {
+        throw new GatewayError("gateway_error");
+      },
+    };
+    const { call, newSession, startReply } = setup(gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    expect(frames[0]!.event).toMatchObject({ type: "error", code: "budget_exceeded", message: expect.stringMatching(/^Paused/) });
+  });
+
+  it("doesn't blame the cap for a failure on an alias with room left", async () => {
+    const gateway: Gateway = {
+      aliases: () => [info("draft")],
+      spend: async () => ({ ...SPEND, aliases: [{ alias: "frontier", todayUsd: 5, capUsd: 5, state: "paused" }] }),
+      stream: async () => {
+        throw new GatewayError("gateway_error");
+      },
+    };
+    const { call, newSession, startReply } = setup(gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    expect(frames[0]!.event).toMatchObject({ type: "error", code: "gateway_error" });
   });
 
   it("doesn't pass on what an unexpected error says", async () => {

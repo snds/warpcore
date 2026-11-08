@@ -27,6 +27,7 @@ import { ConversationPanel } from "../chat/conversation-panel";
 import { ConversationProvider, useConversation } from "../chat/conversation-state";
 import { listModeFor, navigationFor } from "../layout/layout";
 import { useTheme } from "../theme";
+import { useOpenSettingsRequests, type SettingsPlace } from "../settings/open-settings";
 import { SettingsSheet } from "../settings/settings-sheet";
 import { ConversationPanelProvider, ListPanelProvider, useConversationPanel, type ConversationPanelState } from "./list-panel";
 import { Library } from "../library/library";
@@ -223,6 +224,13 @@ export function Shell() {
   const { width, widthClass, short, detailPlacement } = useViewport();
   const [theme, setTheme] = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPlace, setSettingsPlace] = useState<SettingsPlace | null>(null);
+  useOpenSettingsRequests(
+    useCallback((place: SettingsPlace) => {
+      setSettingsPlace(place);
+      setSettingsOpen(true);
+    }, []),
+  );
   const [collapsed, setCollapsed] = useState(() => readFlag(LIST_KEY));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [besideOpen, setBesideOpen] = useState(() => readFlag(PANEL_KEY));
@@ -256,7 +264,15 @@ export function Shell() {
   }, [detailPlacement]);
 
   const settingsButton = (
-    <Button variant="ghost" size="icon" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Settings"
+      onClick={() => {
+        setSettingsPlace(null);
+        setSettingsOpen(true);
+      }}
+    >
       <Icon name="settings" />
     </Button>
   );
@@ -300,7 +316,7 @@ export function Shell() {
         <NeedsYouProvider>
           <ListPanelProvider value={list}>
             <PanelProvider panel={panel} onShowDoc={openPanel}>
-              <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} theme={theme} onTheme={setTheme} viewer={viewer} />
+              <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} theme={theme} onTheme={setTheme} viewer={viewer} place={settingsPlace} />
               <Places nav={nav} viewer={viewer} listMode={listMode} collapsed={collapsed} setCollapsed={setCollapsed} sheetOpen={sheetOpen} setSheetOpen={setSheetOpen} settingsButton={settingsButton} />
             </PanelProvider>
           </ListPanelProvider>

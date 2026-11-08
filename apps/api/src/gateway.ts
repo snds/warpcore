@@ -1,4 +1,4 @@
-import type { AliasInfo, Spend } from "@warpcore/contracts";
+import { spendState, type AliasInfo, type AliasSpend, type Spend } from "@warpcore/contracts";
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 export type Usage = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
@@ -23,7 +23,6 @@ export class GatewayError extends Error {
 /** Covers even a long reply, and bounds what one can cost. Reasoning counts towards it. */
 const MAX_REPLY_TOKENS = 16_000;
 const SPEND_TIMEOUT_MS = 3_000;
-const WARN_AT = 0.8;
 
 type RawChunk = {
   error?: { type?: string };
@@ -103,26 +102,38 @@ export function createGateway(
       };
     },
 
-    /** All the keys share a team, which holds the overall cap, so any key can read it. */
+    /**
+     * All the keys share a team, which holds the overall cap, so any key can read it. Each alias's
+     * key carries that alias's own daily cap, and reads its own spend.
+     */
     async spend() {
-      const key = Object.values(config.keys)[0];
-      if (!key) return null;
-      const read = (path: string) =>
+      const entries = Object.entries(config.keys);
+      if (entries.length === 0) return null;
+      const read = (key: string, path: string) =>
         fetchFn(`${config.url}${path}`, { headers: authorized(key), signal: AbortSignal.timeout(SPEND_TIMEOUT_MS) }).then((r) => {
           if (!r.ok) throw new GatewayError("gateway_error");
           return r.json() as Promise<Record<string, unknown>>;
         });
+      type KeyInfo = { info?: { team_id?: string; spend?: number; max_budget?: number | null } };
       try {
-        const keyInfo = (await read("/key/info")) as { info?: { team_id?: string } };
-        const teamId = keyInfo.info?.team_id;
+        const infos = await Promise.all(entries.map(([, key]) => (read(key, "/key/info") as Promise<KeyInfo>).catch(() => null)));
+        const teamId = infos.find((i) => i?.info?.team_id)?.info?.team_id;
         if (!teamId) return null;
-        const team = (await read(`/team/info?team_id=${encodeURIComponent(teamId)}`)) as {
+        const team = (await read(entries[0]![1], `/team/info?team_id=${encodeURIComponent(teamId)}`)) as {
           team_info?: { spend?: number; max_budget?: number };
         };
         const capUsd = team.team_info?.max_budget;
         if (typeof capUsd !== "number") return null;
         const todayUsd = team.team_info?.spend ?? 0;
-        return { todayUsd, capUsd, warning: todayUsd >= capUsd * WARN_AT };
+        const aliases: AliasSpend[] = [];
+        entries.forEach(([alias], i) => {
+          const info = infos[i]?.info;
+          if (typeof info?.max_budget !== "number") return;
+          const spent = info.spend ?? 0;
+          aliases.push({ alias, todayUsd: spent, capUsd: info.max_budget, state: spendState(spent, info.max_budget) });
+        });
+        const state = spendState(todayUsd, capUsd);
+        return { todayUsd, capUsd, warning: state !== "ok", state, aliases };
       } catch {
         return null;
       }

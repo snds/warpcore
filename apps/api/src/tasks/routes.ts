@@ -13,8 +13,11 @@ const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => unde
 
 const STORED = { planned: "planned", queued: "queued", thinking: "running", working: "running", needs_you: "needs_you", done: "done", stopped: "stopped", failed: "failed" } as const;
 
-/** `/sessions/:id/tasks` to start one from its conversation, and `/tasks` for everything else. */
-export function taskRoutes(store: TaskStore, runner: TaskRunner) {
+/**
+ * `/sessions/:id/tasks` to start one from its conversation, and `/tasks` for everything else.
+ * `taskCap` is the per-task cap from Settings: a task's default, and its most.
+ */
+export function taskRoutes(store: TaskStore, runner: TaskRunner, taskCap?: () => Promise<number | null>) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.apply);
 
@@ -37,8 +40,14 @@ export function taskRoutes(store: TaskStore, runner: TaskRunner) {
   app.post("/sessions/:id/tasks", async (c) => {
     const sessionId = Id.safeParse(c.req.param("id"));
     if (!sessionId.success) return c.json<ApiError>({ error: { code: "not_found", message: "No such session." } }, 404);
-    const body = CreateTaskRequest.safeParse(await readBody(c));
+    const raw = await readBody(c);
+    const body = CreateTaskRequest.safeParse(raw);
     if (!body.success) return invalid(c, "Check the task: what to do, and an https repo with a branch.");
+    const cap = taskCap ? await taskCap() : null;
+    if (cap !== null) {
+      const asked = (raw as { spendCapUsd?: unknown }).spendCapUsd === undefined ? cap : body.data.spendCapUsd;
+      body.data.spendCapUsd = Math.min(asked, cap);
+    }
     const sub = c.get("identity").sub;
     const row = await store.create(sub, sessionId.data, body.data);
     if (!row) return c.json<ApiError>({ error: { code: "not_found", message: "No such session." } }, 404);

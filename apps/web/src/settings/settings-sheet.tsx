@@ -15,7 +15,9 @@ import {
 import { readAutoUpdate, saveAutoUpdate, thisVersion } from "../shell/new-version";
 import type { Theme } from "../theme";
 import { ProviderSettings } from "./provider-settings";
+import type { SettingsPlace } from "./open-settings";
 import { SourceSettings } from "./source-settings";
+import { SpendSettings } from "./spend-settings";
 
 const THEMES: { value: Theme; label: string; icon: "light_mode" | "dark_mode" | "contrast" }[] = [
   { value: "light", label: "Light", icon: "light_mode" },
@@ -91,23 +93,27 @@ export function SettingsSheet({
   theme,
   onTheme,
   viewer,
+  place,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   theme: Theme;
   onTheme: (theme: Theme) => void;
   viewer?: string | null;
+  /** Where it opens to, when something in the app sent the person here. */
+  place?: SettingsPlace | null;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <AdaptiveSheetContent>
         <SheetHeader>
           <SheetTitle>Settings</SheetTitle>
-          <SheetDescription>How Warpcore looks and updates, the accounts behind its models, and where tasks download from.</SheetDescription>
+          <SheetDescription>How Warpcore looks and updates, what it may spend, the accounts behind its models, and where tasks download from.</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 px-4 pb-4">
           <AppearanceSettings theme={theme} onTheme={onTheme} />
           <UpdateSettings />
+          {open && <SpendSettings focus={place === "spend"} />}
           {open && <ProviderSettings />}
           {open && <SourceSettings />}
           {viewer && <p className="truncate text-xs text-muted-foreground">Signed in as {viewer}</p>}

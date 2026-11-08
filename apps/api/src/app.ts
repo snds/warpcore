@@ -1,11 +1,12 @@
 import { Hono, type Context } from "hono";
-import { ConnectProviderRequest, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
+import { ConnectProviderRequest, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import { docRoutes } from "./docs/routes";
 import type { DocStore } from "./docs/store";
 import type { Gateway } from "./gateway";
 import { ProviderError, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
+import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { sessionRoutes } from "./sessions/routes";
 import { sourceRoutes } from "./sources/routes";
 import type { SourceStore } from "./sources/store";
@@ -36,6 +37,7 @@ export function createApp(
   sources: SourceStore | null = null,
   tasks: { store: TaskStore; runner: TaskRunner } | null = null,
   monitor: Monitor | null = null,
+  caps: SpendCapsClient | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -50,7 +52,7 @@ export function createApp(
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
-  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner));
+  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (sources) app.route("/sources", sourceRoutes(sources));
   if (monitor) app.route("/monitor", monitorRoutes(monitor));
@@ -101,6 +103,32 @@ export function createApp(
     const spend = (await gateway?.spend()) ?? null;
     if (spend) return c.json({ spend });
     return c.json<ApiError>({ error: { code: "gateway_unavailable", message: "The model gateway can't say right now." } }, 503);
+  });
+
+  const capsUnavailable = (c: Context) =>
+    c.json<ApiError>({ error: { code: "gateway_unavailable", message: "Caps can't be changed right now. Try again in a moment." } }, 503);
+
+  app.get("/spend/caps", async (c) => {
+    if (!caps) return capsUnavailable(c);
+    try {
+      return c.json({ caps: await caps.get() });
+    } catch (err) {
+      if (err instanceof SpendCapsError) return capsUnavailable(c);
+      throw err;
+    }
+  });
+
+  app.put("/spend/caps", async (c) => {
+    if (!caps) return capsUnavailable(c);
+    const body = SpendCaps.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "Daily $0–$50, per task $0–$10, in cents." } }, 400);
+    try {
+      return c.json({ caps: await caps.set(body.data) });
+    } catch (err) {
+      if (!(err instanceof SpendCapsError)) throw err;
+      if (err.code === "invalid") return c.json<ApiError>({ error: { code: "invalid_request", message: "Daily $0–$50, per task $0–$10, in cents." } }, 400);
+      return capsUnavailable(c);
+    }
   });
 
   app.notFound((c) => c.json({ error: { code: "not_found", message: "No such route." } }, 404));

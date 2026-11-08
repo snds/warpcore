@@ -3,8 +3,9 @@
 // Warpcore's API faces the internet, and LiteLLM's model routes accept any api_base and resolve
 // os.environ references, so a caller with the master key could send any stored key anywhere. This
 // service can do a few fixed things and nothing else: connect or remove a provider listed in a
-// generated file, and issue or revoke a capped key for one task. A compromised API can do those, and
-// can't reach anything else. A task's key sits under the team's overall daily cap.
+// generated file, issue or revoke a capped key for one task, and read or set the two spend caps. A
+// compromised API can do those, and can't reach anything else. A task's key sits under the team's
+// overall daily cap.
 //
 // No dependencies, and no logging of bodies. Runs in the gateway stack: deploy/gateway/compose.yaml.
 import { timingSafeEqual } from "node:crypto";
@@ -19,8 +20,12 @@ const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
 const PROVIDER_FIELD = "warpcore_provider";
 const TEAM = "warpcore";
 const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** dec-02: a task's cap is $0 to $10. */
-const MAX_TASK_CAP_USD = 10;
+/** dec-02: a daily cap of $0 to $50 (default $10), and a task's cap of $0 to $10 (default $2). */
+export const CAP_LIMITS = { dailyUsd: { max: 50, fallback: 10 }, taskUsd: { max: 10, fallback: 2 } };
+const MAX_TASK_CAP_USD = CAP_LIMITS.taskUsd.max;
+/** Where the caps live: the team's metadata, in the gateway's own database, beside what enforces them. */
+const CAPS_FIELD = "warpcore_caps";
+const ALIAS_KEY = /^warpcore-(?!task-)[a-z0-9-]+$/;
 /** The longest sandbox, 8 hours, with some margin. */
 const MAX_TASK_KEY_SECONDS = 9 * 3600;
 const MIN_TASK_KEY_SECONDS = 60;
@@ -140,6 +145,44 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
 
   const taskKeyAlias = (taskId) => `warpcore-task-${taskId}`;
 
+  const warpcoreTeam = async () => {
+    const team = (await gateway("/team/list")).find((t) => t.team_alias === TEAM);
+    if (!team) throw new Refusal(502, "gateway_error");
+    return team;
+  };
+
+  /** Before any were set, the daily cap is whatever the team was given when the keys were issued. */
+  const capsOf = (team) => {
+    const stored = team.metadata?.[CAPS_FIELD] ?? {};
+    const pick = (name, fallback) => (typeof stored[name] === "number" ? stored[name] : fallback);
+    return {
+      dailyUsd: pick("dailyUsd", typeof team.max_budget === "number" ? team.max_budget : CAP_LIMITS.dailyUsd.fallback),
+      taskUsd: pick("taskUsd", CAP_LIMITS.taskUsd.fallback),
+    };
+  };
+
+  const cents = (value, max) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max && Math.round(value * 100) === value * 100;
+
+  /**
+   * The daily cap goes on the team (everything, tasks included) and on each alias's own key, so one
+   * alias can't spend the whole day by itself. The task cap bounds every task key issued after this.
+   */
+  const setCaps = async (body) => {
+    const { dailyUsd, taskUsd } = body ?? {};
+    if (!cents(dailyUsd, CAP_LIMITS.dailyUsd.max) || !cents(taskUsd, CAP_LIMITS.taskUsd.max)) throw new Refusal(400, "invalid");
+    const team = await warpcoreTeam();
+    const { keys = [] } = await gateway(`/key/list?team_id=${encodeURIComponent(team.team_id)}&size=100&return_full_object=true`);
+    const aliasKeys = keys.filter((k) => typeof k === "object" && ALIAS_KEY.test(k.key_alias ?? "") && typeof k.token === "string");
+    for (const k of aliasKeys) await gateway("/key/update", { key: k.token, max_budget: dailyUsd });
+    await gateway("/team/update", {
+      team_id: team.team_id,
+      max_budget: dailyUsd,
+      budget_duration: "1d",
+      metadata: { ...(team.metadata ?? {}), [CAPS_FIELD]: { dailyUsd, taskUsd } },
+    });
+    return { dailyUsd, taskUsd };
+  };
+
   const issueTaskKey = async ({ taskId, alias, capUsd, ttlSeconds }) => {
     const valid =
       typeof taskId === "string" &&
@@ -152,18 +195,21 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
       ttlSeconds >= MIN_TASK_KEY_SECONDS &&
       ttlSeconds <= MAX_TASK_KEY_SECONDS;
     if (!valid) throw new Refusal(400, "invalid");
-    const teams = await gateway("/team/list");
-    const team = teams.find((t) => t.team_alias === TEAM);
-    if (!team) throw new Refusal(502, "gateway_error");
+    const team = await warpcoreTeam();
     if (!team.models?.includes(alias)) throw new Refusal(400, "invalid");
+    // Never more than the task cap in Settings, or than what's left of today's. The team only
+    // refuses once it's strictly over, so a day spent to the cent would otherwise let a task start.
+    const caps = capsOf(team);
+    const leftToday = Math.max(0, caps.dailyUsd - (typeof team.spend === "number" ? team.spend : 0));
+    const granted = Math.floor(Math.min(capUsd, caps.taskUsd, leftToday) * 10_000) / 10_000;
     const { key } = await gateway("/key/generate", {
       team_id: team.team_id,
       key_alias: taskKeyAlias(taskId),
       models: [alias],
-      max_budget: capUsd,
+      max_budget: granted,
       duration: `${ttlSeconds}s`,
     });
-    return { key };
+    return { key, capUsd: granted };
   };
 
   const revokeTaskKey = async (taskId, key) => {
@@ -189,6 +235,8 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     if (pathname === "/health") return { status: 200, body: { status: "ok" } };
     if (!sameToken(req.headers.authorization, `Bearer ${adminToken}`)) throw new Refusal(401, "unauthorized");
     if (pathname === "/providers" && req.method === "GET") return { status: 200, body: await status() };
+    if (pathname === "/caps" && req.method === "GET") return { status: 200, body: capsOf(await warpcoreTeam()) };
+    if (pathname === "/caps" && req.method === "PUT") return { status: 200, body: await setCaps(await readJson(req)) };
     if (pathname === "/task-keys" && req.method === "POST") return { status: 201, body: await issueTaskKey(await readJson(req)) };
     const revoke = /^\/task-keys\/([0-9a-f-]{36})\/revoke$/.exec(pathname);
     if (revoke?.[1] && req.method === "POST") {

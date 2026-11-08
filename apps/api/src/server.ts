@@ -9,6 +9,7 @@ import { createSync } from "./docs/sync";
 import { createGateway } from "./gateway";
 import { createProviders } from "./providers";
 import { createSessionStore } from "./sessions/store";
+import { createSpendCaps } from "./spend-caps";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
 import { createClaudeCodeAdapter } from "./engines/claude-code";
@@ -52,6 +53,7 @@ const app = createApp(
   sources,
   { store: taskStore, runner },
   monitor,
+  config.providerAdmin && createSpendCaps(config.providerAdmin),
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

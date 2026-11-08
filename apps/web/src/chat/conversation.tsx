@@ -13,6 +13,7 @@ import {
   Textarea,
   Toggle,
 } from "@unicron/ui";
+import { openSettings } from "../settings/open-settings";
 import { useConversationPanel, useListPanel } from "../shell/list-panel";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { AliasPicker } from "./alias-picker";
@@ -55,9 +56,16 @@ function SpendFigure() {
   const { messages, spend } = useConversation();
   const sessionCost = useMemo(() => messages.reduce((sum, m) => sum + Number(m.costUsd ?? 0), 0), [messages]);
   if (spend?.warning) {
+    const paused = spend.state === "paused";
     return (
-      <span className="shrink-0 rounded-md bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground">
-        {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
+      <span className="flex shrink-0 items-center gap-1">
+        <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${paused ? "bg-destructive text-destructive-foreground" : "bg-warning text-warning-foreground"}`}>
+          {paused ? "Paused · " : ""}
+          {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
+        </span>
+        <Button variant="ghost" size="icon-sm" aria-label="Spend settings" onClick={() => openSettings("spend")}>
+          <Icon name="tune" />
+        </Button>
       </span>
     );
   }

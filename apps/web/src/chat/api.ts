@@ -1,4 +1,4 @@
-import { AliasesResponse, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
+import { AliasesResponse, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
 import { z } from "zod";
 import { reportDown, reportUp } from "./connection";
 
@@ -77,6 +77,8 @@ export const api = {
   activeReply: (sessionId: string) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies/active`).then((r) => r.reply),
   cancelReply: (reply: Reply) => request(z.object({ reply: Reply }), `/sessions/${reply.sessionId}/replies/${reply.id}/cancel`, {}),
   spend: () => request(z.object({ spend: Spend }), "/spend").then((r) => r.spend),
+  spendCaps: () => request(z.object({ caps: SpendCaps }), "/spend/caps").then((r) => r.caps),
+  setSpendCaps: (caps: SpendCaps) => request(z.object({ caps: SpendCaps }), "/spend/caps", caps, "PUT").then((r) => r.caps),
   providers: () => request(ProvidersResponse, "/providers").then((r) => r.providers),
   /** The key goes in the body only, so it's never in an address, a history or a log. */
   connectProvider: (id: string, apiKey: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, { apiKey }, "PUT").then((r) => r.providers),

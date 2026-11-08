@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Spend } from "./spend";
 
 /** GET /api/health — liveness only; says nothing about the caller. */
 export const HealthResponse = z.object({
@@ -233,14 +234,6 @@ export const Reply = z.object({
 });
 export type Reply = z.infer<typeof Reply>;
 
-/** GET /api/spend. Today's gateway spend against the overall daily cap. */
-export const Spend = z.object({
-  todayUsd: z.number().nonnegative(),
-  capUsd: z.number().nonnegative(),
-  /** At 80% of the cap. At 100% the gateway refuses requests. */
-  warning: z.boolean(),
-});
-export type Spend = z.infer<typeof Spend>;
 
 /**
  * One event of a reply, sent over SSE from GET /api/sessions/:id/replies/:replyId/events. Each has a
@@ -278,3 +271,4 @@ export * from "./engine";
 export * from "./sources";
 
 export * from "./tasks";
+export * from "./spend";

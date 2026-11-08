@@ -89,16 +89,38 @@ describe("a work conversation", () => {
 });
 
 describe("spend", () => {
-  const withTeam = (team: unknown, ok = true) =>
-    createGateway({ url: "http://gateway", keys: KEYS }, async (url) =>
-      String(url).includes("/key/info")
-        ? Response.json({ info: { team_id: "t1" } })
-        : Response.json(team, { status: ok ? 200 : 500 }),
-    );
+  const withTeam = (team: unknown, ok = true, keyInfo: Record<string, unknown> = {}) =>
+    createGateway({ url: "http://gateway", keys: KEYS }, async (url, init) => {
+      if (!String(url).includes("/key/info")) return Response.json(team, { status: ok ? 200 : 500 });
+      const key = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "";
+      return Response.json({ info: { team_id: "t1", ...(keyInfo[key] as object) } });
+    });
 
-  it("warns from 80% of the team's cap", async () => {
-    expect(await withTeam({ team_info: { spend: 7.99, max_budget: 10 } }).spend()).toEqual({ todayUsd: 7.99, capUsd: 10, warning: false });
-    expect(await withTeam({ team_info: { spend: 8, max_budget: 10 } }).spend()).toEqual({ todayUsd: 8, capUsd: 10, warning: true });
+  it("warns from 80% of the team's cap, and pauses at 100%", async () => {
+    expect(await withTeam({ team_info: { spend: 7.99, max_budget: 10 } }).spend()).toMatchObject({ todayUsd: 7.99, capUsd: 10, warning: false, state: "ok" });
+    expect(await withTeam({ team_info: { spend: 8, max_budget: 10 } }).spend()).toMatchObject({ todayUsd: 8, capUsd: 10, warning: true, state: "warning" });
+    expect(await withTeam({ team_info: { spend: 10, max_budget: 10 } }).spend()).toMatchObject({ warning: true, state: "paused" });
+  });
+
+  it("is paused with a $0 cap, before anything's spent", async () => {
+    expect(await withTeam({ team_info: { spend: 0, max_budget: 0 } }).spend()).toMatchObject({ state: "paused" });
+  });
+
+  it("reads each alias's own cap and spend through that alias's key", async () => {
+    const spend = await withTeam({ team_info: { spend: 9, max_budget: 20 } }, true, {
+      "key-draft": { spend: 4, max_budget: 5 },
+      "key-frontier": { spend: 5, max_budget: 5 },
+    }).spend();
+    expect(spend?.state).toBe("ok");
+    expect(spend?.aliases).toEqual([
+      { alias: "draft", todayUsd: 4, capUsd: 5, state: "warning" },
+      { alias: "frontier", todayUsd: 5, capUsd: 5, state: "paused" },
+    ]);
+  });
+
+  it("leaves out an alias whose key has no cap", async () => {
+    const spend = await withTeam({ team_info: { spend: 0, max_budget: 10 } }, true, { "key-draft": { spend: 0, max_budget: 10 } }).spend();
+    expect(spend?.aliases.map((a) => a.alias)).toEqual(["draft"]);
   });
 
   it("is null, not an error, when the gateway can't say", async () => {

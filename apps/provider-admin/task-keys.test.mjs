@@ -40,7 +40,7 @@ describe("task keys", () => {
   it("issues a key for one alias, under the team's overall cap, that runs out by itself", async () => {
     const response = await post("/task-keys", issue);
     assert.equal(response.status, 201);
-    assert.deepEqual(await response.json(), { key: KEY });
+    assert.deepEqual(await response.json(), { key: KEY, capUsd: 2 });
     const generated = calls.find((call) => call.path === "/key/generate").body;
     assert.equal(generated.team_id, "t1");
     assert.deepEqual(generated.models, ["coding"]);
