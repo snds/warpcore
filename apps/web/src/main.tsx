@@ -20,12 +20,13 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
       .register("/sw.js")
       .then(() => navigator.serviceWorker.ready)
       .then((registration) => {
-        // What loaded before the worker was in charge, lazy files included, so it opens offline too.
-        const paths = performance
-          .getEntriesByType("resource")
-          .map((entry) => new URL(entry.name).pathname)
-          .filter((path) => path.startsWith("/assets/"));
-        registration.active?.postMessage({ type: "keep-assets", paths });
+        // Everything the page loads, lazy files and fonts included, whenever it loads them: some arrive
+        // before the worker is in charge, and those it can't see for itself.
+        const keep = (entries: PerformanceEntryList) => {
+          const paths = entries.map((entry) => new URL(entry.name).pathname).filter((path) => path.startsWith("/assets/"));
+          if (paths.length) registration.active?.postMessage({ type: "keep-assets", paths });
+        };
+        new PerformanceObserver((list) => keep(list.getEntries())).observe({ type: "resource", buffered: true });
       })
       .catch(() => {
         // Refused, as in a private window. The app works as before, online only.
