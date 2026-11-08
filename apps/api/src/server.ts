@@ -13,6 +13,7 @@ import { createSpendCaps } from "./spend-caps";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
 import { createClaudeCodeAdapter } from "./engines/claude-code";
+import { gatewaySpend } from "./engines/run-task";
 import { createSandboxClient } from "./engines/sandbox-client";
 import { createTaskKeys } from "./engines/task-keys";
 import { createApplier, createGitHub } from "./tasks/apply";
@@ -38,7 +39,13 @@ const taskStore = createTaskStore(db);
 // Tasks need both a sandbox manager and the key service. Without them they can be planned, not run.
 const taskParts =
   config.sandbox && config.providerAdmin
-    ? { adapter: createClaudeCodeAdapter(), sandboxes: createSandboxClient(config.sandbox), keys: createTaskKeys(config.providerAdmin) }
+    ? {
+        adapter: createClaudeCodeAdapter(),
+        sandboxes: createSandboxClient(config.sandbox),
+        keys: createTaskKeys(config.providerAdmin),
+        // Lets a run stop itself on runaway spend, before the gateway's cap refuses it mid-step.
+        ...(config.gateway ? { spendOf: gatewaySpend(config.gateway.url) } : {}),
+      }
     : null;
 // Accept applies approved changes through GitHub, with a token only the server holds, never the VM.
 const applier = createApplier({ github: config.github ? createGitHub({ token: config.github.token }) : null, personalOwners: config.github?.personalOwners ?? [] });
