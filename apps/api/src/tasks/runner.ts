@@ -2,6 +2,7 @@ import { type AnswerTaskRequest, Checkpoint, type EngineEvent, filesInDiff, isPe
 import { runTask, type TaskParts } from "../engines/run-task";
 import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
+import { DATA_RULE, quoteData } from "../prompt/quote";
 import type { TaskSource } from "../sources/store";
 import { type Applier, GitHubError, PatchError } from "./apply";
 import type { TaskRow, TaskStore } from "./store";
@@ -41,12 +42,22 @@ const ANSWERS: Record<Exclude<AnswerTaskRequest["how"], "reply"> | "timeout", st
 
 const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
 
-/** What the engine is given. The person's words come first and are the only instructions. */
+/**
+ * What the engine is given. The person's words come first and are the only instructions. Anything a model wrote, such
+ * as questions tasks asked before, is quoted data, and the rule for that comes last.
+ */
 export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan">, allowed: string[]): string {
   const parts = [task.instructions.trim(), `Plan:\n${task.plan.map((step, at) => `${at + 1}. ${step}`).join("\n")}`];
-  if (allowed.length) parts.push(`Already allowed in this project, so there's no need to ask:\n${allowed.map((question) => `- ${question}`).join("\n")}`);
+  if (allowed.length) {
+    const asked = allowed.map((question) => `- ${question}`).join("\n");
+    parts.push(`Already allowed in this project, so there's no need to ask:\n${quoteData("questions tasks asked before, answered yes for this project", asked)}`);
+  }
+  parts.push(DATA_RULE);
   return parts.join("\n\n");
 }
+
+/** A question the run asked, and the answer. The question is a model's, so it's quoted; the answer is the person's. */
+export const answeredQuestion = (question: string, answer: string) => `You asked:\n${quoteData("your question", question)}\nThe person's answer: ${answer}`;
 
 const failureMessage = (error: unknown) =>
   error instanceof SandboxError
@@ -243,7 +254,7 @@ export function createTaskRunner(options: RunnerOptions) {
     const words = request.how === "reply" ? request.text : ANSWERS[request.how];
     const checkpoint = Checkpoint.parse(row.checkpoint);
     const { text, work } = parseTaskFile(checkpoint.taskFile);
-    const next = { ...checkpoint, taskFile: composeTaskFile({ text: `${text}\n\nYou asked: ${question}\nThe answer: ${words}`, work }) };
+    const next = { ...checkpoint, taskFile: composeTaskFile({ text: `${text}\n\n${answeredQuestion(question, words)}`, work }) };
     const moved = await store.transition(row.id, ["needs_you"], { state: "queued", waiting: null, checkpoint: next, stopAskedAt: null });
     if (!moved) throw new TaskConflict("There's no question waiting.");
     if (request.how === "always" && !remembered) await store.allow(row.ownerSub, row.projectTag ?? null, question);

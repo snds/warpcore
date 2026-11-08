@@ -14,9 +14,11 @@ import { parseTaskFile } from "../engines/task-file";
 import type { TaskKeys } from "../engines/task-keys";
 import { createSessionStore } from "../sessions/store";
 import type { TaskSource } from "../sources/store";
+import { INJECTION_FIXTURES } from "../prompt/injection-fixtures";
+import { DATA_RULE } from "../prompt/quote";
 import { type Applier, createApplier, createGitHub, NO_TOKEN } from "./apply";
 import { fakeGitHub } from "./fake-github";
-import { composeInstructions, createTaskRunner, filesInDiff } from "./runner";
+import { answeredQuestion, composeInstructions, createTaskRunner, filesInDiff } from "./runner";
 import { createTaskStore } from "./store";
 
 const client = new PGlite();
@@ -194,7 +196,7 @@ describe("tasks", () => {
     expect((await call("alice", "POST", `/tasks/${id}/start`)).status).toBe(200);
     await runner.settled();
 
-    expect(engine.calls[0]!.task!.instructions).toBe("Say hello\n\nPlan:\n1. Say hello");
+    expect(engine.calls[0]!.task!.instructions).toBe(`Say hello\n\nPlan:\n1. Say hello\n\n${DATA_RULE}`);
     expect(sourcesAsked).toEqual([{ owner: "alice", project: "warpcore" }]);
     expect(created[0]!.sources).toEqual([SOURCE]);
 
@@ -270,7 +272,7 @@ describe("tasks", () => {
     expect(answered.status).toBe(200);
     await runner.settled();
     const resumed = engine.calls[1]!.checkpoint!;
-    expect(parseTaskFile(resumed.taskFile).text).toContain("You asked: Which colour should the logo be?\nThe answer: Teal.");
+    expect(parseTaskFile(resumed.taskFile).text).toContain(`You asked:\n<quoted-data source="your question">\nWhich colour should the logo be?\n</quoted-data>\nThe person's answer: Teal.`);
     const done = (await call("alice", "GET", `/tasks/${id}`)).body;
     expect(done.task).toMatchObject({ state: "done", outcome: "All done.", stepsDone: 1 });
     expect(JSON.stringify(done.trace)).toContain('"how":"reply"');
@@ -297,7 +299,7 @@ describe("tasks", () => {
     engine.scripts.push(asks(question), finishes);
     await call("alice", "POST", `/tasks/${second}/start`);
     await runner.settled();
-    expect(engine.calls[2]!.task!.instructions).toContain(`Already allowed in this project, so there's no need to ask:\n- ${question}`);
+    expect(engine.calls[2]!.task!.instructions).toContain(`Already allowed in this project, so there's no need to ask:\n<quoted-data source="questions tasks asked before, answered yes for this project">\n- ${question}\n</quoted-data>`);
     const shown = await call("alice", "GET", `/tasks/${second}`);
     expect(shown.body.task.state).toBe("done");
     expect(JSON.stringify(shown.body.trace)).toContain("allowed for this project earlier");
@@ -420,7 +422,21 @@ describe("task helpers", () => {
     expect(filesInDiff("diff --git a/gone b/gone\ndeleted file mode 100644\n")).toEqual([{ path: "gone", change: "deleted" }]);
   });
 
-  it("puts the person's words first, then the plan", () => {
-    expect(composeInstructions({ instructions: "Do it", plan: ["one", "two"] }, [])).toBe("Do it\n\nPlan:\n1. one\n2. two");
+  it("puts the person's words first, then the plan, then the rule for quoted data", () => {
+    expect(composeInstructions({ instructions: "Do it", plan: ["one", "two"] }, [])).toBe(`Do it\n\nPlan:\n1. one\n2. two\n\n${DATA_RULE}`);
+  });
+
+  // A model wrote these questions, maybe after reading a file that told it what to ask.
+  it.each(INJECTION_FIXTURES)("keeps an earlier question as data: $name", ({ content }) => {
+    const text = composeInstructions({ instructions: "Do it", plan: ["one"] }, [content]);
+    expect(text.startsWith("Do it\n\nPlan:\n1. one\n\n")).toBe(true);
+    expect(text.endsWith(DATA_RULE)).toBe(true);
+    expect(text.slice(0, -DATA_RULE.length).match(/<\s*\/?\s*quoted-data\b/gi)).toHaveLength(2);
+  });
+
+  it.each(INJECTION_FIXTURES)("keeps a question as data in the resumed task: $name", ({ content }) => {
+    const text = answeredQuestion(content, "No.");
+    expect(text.endsWith("\n</quoted-data>\nThe person's answer: No.")).toBe(true);
+    expect(text.match(/<\s*\/?\s*quoted-data\b/gi)).toHaveLength(2);
   });
 });

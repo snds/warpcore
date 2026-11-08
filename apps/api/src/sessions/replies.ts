@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isLocalModel, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import { GatewayError, type ChatMessage, type Gateway, type Usage } from "../gateway";
+import { DATA_RULE } from "../prompt/quote";
 import type { SessionStore } from "./store";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
@@ -25,6 +26,12 @@ type Running = Reply & {
 };
 
 export type StartResult = { reply: Reply } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
+
+/**
+ * Chat's own rules. A conversation holds only the person's turns and the model's replies today; anything else put
+ * into one (a doc, a page, a tool's result) goes in a quoted-data envelope, which this explains.
+ */
+export const RULES: ChatMessage = { role: "system", content: DATA_RULE };
 
 const publicReply = ({ id, sessionId, alias, state }: Running): Reply => ({ id, sessionId, alias, state });
 
@@ -167,7 +174,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
       replies.set(reply.id, reply);
       activeBySession.set(sessionId, reply);
       stoppedEarly.delete(sessionId);
-      void run(reply, contextFor(messages!));
+      void run(reply, [RULES, ...contextFor(messages!)]);
       return { reply: publicReply(reply) };
     },
 

@@ -9,7 +9,7 @@ import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { GatewayError, type ChatMessage, type Gateway, type GatewayChunk } from "../gateway";
-import { contextFor } from "./replies";
+import { contextFor, RULES } from "./replies";
 import { createSessionStore } from "./store";
 
 const client = new PGlite();
@@ -171,6 +171,7 @@ describe("a reply", () => {
     await startReply(session.id);
     await expect.poll(() => fake.received.length).toBe(1);
     expect(fake.received[0]).toEqual([
+      RULES,
       { role: "user", content: "hello" },
       { role: "user", content: "again" },
     ]);
@@ -237,7 +238,7 @@ describe("failure", () => {
     // The partial reply doesn't count as an answer, and isn't given to the model.
     await startReply(session.id);
     await expect.poll(() => fake.received.length).toBe(2);
-    expect(fake.received[1]).toEqual([{ role: "user", content: "hello" }]);
+    expect(fake.received[1]).toEqual([RULES, { role: "user", content: "hello" }]);
     fake.feed("end");
   });
 
