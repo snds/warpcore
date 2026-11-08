@@ -78,6 +78,13 @@
       "when": 1794109011252,
       "tag": "0010_monitor_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794109370240,
+      "tag": "0011_monitor_holds",
+      "breakpoints": true
     }
   ]
 }

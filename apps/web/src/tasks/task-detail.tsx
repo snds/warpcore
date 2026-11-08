@@ -5,6 +5,7 @@ import { api } from "../chat/api";
 import { AgentPrompt } from "../ext/agent-prompt";
 import { RunTrace } from "../ext/run-trace";
 import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
+import { MonitorHold, releaseHold } from "./monitor-hold";
 import { repoName, wordsFor } from "./task-pane";
 import { usePolling, useNeedsYou } from "./tasks-state";
 import { traceOf } from "./trace";
@@ -226,6 +227,19 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
               scope={task.projectTag ?? "this project"}
               busy={busy}
               onAnswer={(answer) => act(() => api.answerTask(task.id, answer))}
+            />
+          )}
+
+          {task.waiting?.kind === "monitor" && (
+            <MonitorHold
+              hold={task.waiting}
+              busy={busy}
+              onGoOn={() =>
+                act(async () => {
+                  await releaseHold(task.id);
+                  return (await api.task(task.id)).task;
+                })
+              }
             />
           )}
 

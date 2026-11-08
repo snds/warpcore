@@ -20,6 +20,8 @@ import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 import { createCollector } from "./monitor/collect";
 import { createLedger } from "./monitor/ledger";
+import { createAlerts, homeAssistant } from "./monitor/alerts";
+import { createPauser } from "./monitor/pause";
 import { createMonitor } from "./monitor/service";
 
 const config = loadConfig();
@@ -43,8 +45,21 @@ await runner.recover();
 const stopSweeping = runner.startSweeping();
 // The session monitor: reads personal sessions into its ledger, reviews each one that ends, and builds a digest each day.
 const ledger = createLedger(db);
-const monitor = createMonitor({ db, collector: createCollector(db), ledger, digestHourUtc: config.monitor.digestHourUtc });
+const pauser = createPauser({ db, tasks: taskStore, ledger, runner, appUrl: config.monitor.appUrl });
+const alerts = createAlerts({ send: config.monitor.haWebhookUrl ? homeAssistant(config.monitor.haWebhookUrl) : null, appUrl: config.monitor.appUrl });
+const monitor = createMonitor({
+  db,
+  collector: createCollector(db),
+  ledger,
+  digestHourUtc: config.monitor.digestHourUtc,
+  // M3: urgent findings pause their tasks, and new issues above batch notify.
+  onFindings: async (trace, findings, issues, changed) => {
+    if (config.monitor.pause) await pauser.apply(trace, findings, issues);
+    await alerts.handle(trace.sessionId, changed);
+  },
+});
 const stopMonitor = monitor.startSweeping();
+const stopPausing = pauser.startTicking();
 const app = createApp(
   auth,
   createSessionStore(db),
@@ -54,7 +69,7 @@ const app = createApp(
   sync.close,
   sources,
   { store: taskStore, runner },
-  { service: monitor, ledger },
+  { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
 );
 
@@ -70,5 +85,6 @@ process.on("SIGTERM", () => {
   sync.shutDown();
   stopSweeping();
   stopMonitor();
+  stopPausing();
   setTimeout(() => process.exit(0), 500);
 });

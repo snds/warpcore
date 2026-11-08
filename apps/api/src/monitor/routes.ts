@@ -1,9 +1,11 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { ApiError } from "@warpcore/contracts";
-import { ReceiptRequired } from "@warpcore/monitor";
+import { deepLinks, linearDraft, ReceiptRequired, triagePrompt } from "@warpcore/monitor";
+import { TaskConflict } from "../tasks/runner";
 import type { AccessVariables } from "../access";
 import type { Ledger } from "./ledger";
+import type { Pauser } from "./pause";
 import type { Monitor } from "./service";
 
 const Id = z.string().uuid();
@@ -15,7 +17,7 @@ const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { cod
 const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
 
 /** `/monitor`: what it found, its ledger, reviews and digests. Everything is the viewer's own and personal only. */
-export function monitorRoutes(monitor: Monitor, ledger: Ledger) {
+export function monitorRoutes(monitor: Monitor, ledger: Ledger, pauser: Pauser | null, appUrl: string) {
   const app = new Hono<{ Variables: AccessVariables }>();
 
   app.get("/digest", async (c) => {
@@ -70,6 +72,37 @@ export function monitorRoutes(monitor: Monitor, ledger: Ledger) {
       return issue ? c.json({ issue }) : notFound(c, "No such issue.");
     } catch (error) {
       if (error instanceof ReceiptRequired) return invalid(c, error.message);
+      throw error;
+    }
+  });
+
+  /** A triage session's prompt and Claude Desktop links: prefilled for Sean to read and send, never sent. */
+  app.get("/issues/:id/triage", async (c) => {
+    const id = LedgerId.safeParse(c.req.param("id"));
+    const found = id.success ? await ledger.get(c.get("identity").sub, id.data) : null;
+    if (!found) return notFound(c, "No such issue.");
+    const first = found.links[0];
+    const prompt = triagePrompt({ issue: found.issue, sessionId: first?.sessionId ?? null, taskId: first?.taskId ?? null, paused: null, fetchUrl: `${appUrl.replace(/\/$/, "")}/api/monitor/issues/${found.issue.id}` });
+    return c.json({ prompt, links: deepLinks(prompt) });
+  });
+
+  /** The Linear issue the monitor would file: IDs and summaries, no transcript text. Filing is Sean's to connect. */
+  app.get("/issues/:id/linear", async (c) => {
+    const id = LedgerId.safeParse(c.req.param("id"));
+    const found = id.success ? await ledger.get(c.get("identity").sub, id.data) : null;
+    if (!found) return notFound(c, "No such issue.");
+    const prompt = triagePrompt({ issue: found.issue, sessionId: found.links[0]?.sessionId ?? null, taskId: found.links[0]?.taskId ?? null, paused: null, fetchUrl: `${appUrl.replace(/\/$/, "")}/api/monitor/issues/${found.issue.id}` });
+    return c.json({ draft: linearDraft(found.issue, { sessionIds: [...new Set(found.links.map((l) => l.sessionId))], related: [], triageLink: deepLinks(prompt).chat }) });
+  });
+
+  /** Go on: the held question or changes come back. */
+  app.post("/holds/:taskId/release", async (c) => {
+    const id = Id.safeParse(c.req.param("taskId"));
+    if (!id.success || !pauser) return notFound(c, "No such task.");
+    try {
+      return (await pauser.release(c.get("identity").sub, id.data)) ? c.json({ released: true }) : notFound(c, "No such task.");
+    } catch (error) {
+      if (error instanceof TaskConflict) return c.json<ApiError>({ error: { code: "conflict", message: error.message } }, 409);
       throw error;
     }
   });

@@ -100,3 +100,26 @@ export const monitorReviews = pgTable(
   },
   (t) => [unique("monitor_reviews_through").on(t.sessionId, t.through), index("monitor_reviews_owner").on(t.ownerSub, t.createdAt.desc()), personalOnly("monitor_reviews")],
 );
+
+/**
+ * M3: each pause the monitor makes, once per task and issue. Sean's Go on releases it, and the same
+ * finding doesn't pause that task again.
+ */
+export const monitorHolds = pgTable(
+  "monitor_holds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    partition: text("partition").notNull().default("personal"),
+    taskId: uuid("task_id").notNull(),
+    issueId: text("issue_id").notNull(),
+    code: text("code").notNull(),
+    /** `stopping` until the run has ended, then `held` until Sean acts, then `released`. */
+    state: text("state").notNull(),
+    /** `stop_now`, `stop_at_step` or `hold_waiting`. */
+    action: text("action").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("monitor_holds_once").on(t.taskId, t.issueId), index("monitor_holds_open").on(t.state), personalOnly("monitor_holds")],
+);

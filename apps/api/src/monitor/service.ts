@@ -19,7 +19,7 @@ export type MonitorOptions = {
   lookbackMs?: number;
   sweepMs?: number;
   /** Called with what each sweep found in a session, after the ledger has it. M3 pauses and notifies from here. */
-  onFindings?: (trace: SessionTrace, findings: Finding[], issues: Map<string, LedgerIssue>) => Promise<void>;
+  onFindings?: (trace: SessionTrace, findings: Finding[], issues: Map<string, LedgerIssue>, changed: LedgerIssue[]) => Promise<void>;
   now?: () => number;
 };
 
@@ -52,14 +52,19 @@ export function createMonitor(options: MonitorOptions) {
   async function take(trace: SessionTrace) {
     const findings = classify(trace);
     const issues = new Map<string, LedgerIssue>();
-    for (const c of cluster(findings)) issues.set(c.signature, (await ledger.merge(trace.ownerSub, c, new Date(now()))).issue);
+    const changed: LedgerIssue[] = [];
+    for (const c of cluster(findings)) {
+      const merged = await ledger.merge(trace.ownerSub, c, new Date(now()));
+      issues.set(c.signature, merged.issue);
+      if (merged.change === "new" || merged.change === "reopened") changed.push(merged.issue);
+    }
 
     const through = lastActivity(trace);
     if (through && !stillGoing(trace) && now() - Date.parse(through) >= idleMs && needsReview(findings) && !(await ledger.hasReview(trace.sessionId, new Date(through)))) {
       const review = sessionReview({ sessionId: trace.sessionId, title: trace.title ?? null, through, findings, issues });
       if (review) await ledger.saveReview(trace.ownerSub, review);
     }
-    await options.onFindings?.(trace, findings, issues);
+    await options.onFindings?.(trace, findings, issues, changed);
     return findings;
   }
 
@@ -130,7 +135,7 @@ export function createMonitor(options: MonitorOptions) {
           .sweep()
           .catch((error: unknown) => console.error(`monitor sweep failed: ${error instanceof Error ? error.name : "unknown"}`))
           .finally(() => (busy = false));
-      }, options.sweepMs ?? 60_000);
+      }, options.sweepMs ?? 20_000);
       timer.unref?.();
       return () => clearInterval(timer);
     },

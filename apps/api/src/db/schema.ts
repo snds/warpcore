@@ -165,7 +165,18 @@ export const tasks = pgTable(
 
 export type StoredWaiting =
   | { kind: "question"; question: string; expiresAt: string }
-  | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[] };
+  | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[] }
+  | StoredMonitorHold;
+
+/** The session monitor's hold. `held` is what it was waiting on before, which Go on puts back. */
+export type StoredMonitorHold = {
+  kind: "monitor";
+  issueId: string;
+  code: string;
+  title: string;
+  triage: string;
+  held: Exclude<StoredWaiting, StoredMonitorHold> | null;
+};
 
 /** Everything a task's engine said, and what people did about it, in order. */
 export const taskEvents = pgTable(

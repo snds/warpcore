@@ -112,6 +112,19 @@ export const TaskWaiting = z.discriminatedUnion("kind", [
     /** What Accept does, by the repo's context profile: push to the base branch, or open a pull request. */
     applyAs: z.enum(["push", "pull_request"]).nullable().default(null),
   }),
+  /** The session monitor paused it for something urgent. Nothing runs until Sean has looked. */
+  z.object({
+    kind: z.literal("monitor"),
+    /** The ledger ID, such as `MON-0007`. */
+    issueId: z.string(),
+    /** The rule's stable code, such as `BND-001`. */
+    code: z.string(),
+    title: z.string(),
+    /** A Claude Desktop link with the triage prompt filled in, not sent. */
+    triage: z.string(),
+    /** It was waiting on a question or changes when held, and Go on puts that back. Otherwise its run was stopped. */
+    resumable: z.boolean(),
+  }),
 ]);
 export type TaskWaiting = z.infer<typeof TaskWaiting>;
 

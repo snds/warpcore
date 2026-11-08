@@ -6,6 +6,7 @@ import { AgentPrompt, type PromptAnswer } from "../ext/agent-prompt";
 import { FoldedRun } from "../ext/run-trace";
 import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
 import { useConversationPanel } from "../shell/list-panel";
+import { MonitorHold, releaseHold } from "./monitor-hold";
 import { useSessionTasks } from "./tasks-state";
 
 export const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
@@ -210,6 +211,19 @@ export function TaskCard({ task, available, onChange }: { task: TaskView; availa
           scope={task.projectTag ?? "this project"}
           busy={busy}
           onAnswer={(answer: PromptAnswer) => act(() => api.answerTask(task.id, answer))}
+        />
+      )}
+
+      {waiting?.kind === "monitor" && (
+        <MonitorHold
+          hold={waiting}
+          busy={busy}
+          onGoOn={() =>
+            act(async () => {
+              await releaseHold(task.id);
+              return (await api.task(task.id)).task;
+            })
+          }
         />
       )}
 

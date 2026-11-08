@@ -37,6 +37,12 @@ const Env = z
     SOURCES_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     /** The session monitor builds each day's digest at this UTC hour. 15 is 7 am in California. */
     MONITOR_DIGEST_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(15),
+    /** "0" stops the monitor pausing tasks. It still reads, files and notifies. */
+    MONITOR_PAUSE: z.enum(["0", "1"]).default("1"),
+    /** Home Assistant's webhook for the monitor's phone notices. A secret. Without it, there are no pushes. */
+    MONITOR_HA_WEBHOOK_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+    /** Where the app is, for links in notices and triage prompts. */
+    MONITOR_APP_URL: z.string().url().default("https://warpcore.snds-server.com"),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -60,7 +66,7 @@ export type Config = {
   sourcesKey: string | null;
   /** Null without a token: Accept is off, and says so. */
   github: { token: string; personalOwners: string[] } | null;
-  monitor: { digestHourUtc: number };
+  monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string };
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -107,7 +113,7 @@ export function loadConfig(
             .filter(Boolean),
         }
       : null,
-    monitor: { digestHourUtc: env.MONITOR_DIGEST_HOUR_UTC },
+    monitor: { digestHourUtc: env.MONITOR_DIGEST_HOUR_UTC, pause: env.MONITOR_PAUSE === "1", haWebhookUrl: env.MONITOR_HA_WEBHOOK_URL ?? null, appUrl: env.MONITOR_APP_URL },
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

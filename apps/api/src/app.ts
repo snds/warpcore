@@ -13,6 +13,7 @@ import type { SourceStore } from "./sources/store";
 import type { SessionStore } from "./sessions/store";
 import { monitorRoutes } from "./monitor/routes";
 import type { Ledger } from "./monitor/ledger";
+import type { Pauser } from "./monitor/pause";
 import type { Monitor } from "./monitor/service";
 import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
@@ -37,7 +38,7 @@ export function createApp(
   onDocDeleted?: (docId: string) => void,
   sources: SourceStore | null = null,
   tasks: { store: TaskStore; runner: TaskRunner } | null = null,
-  monitor: { service: Monitor; ledger: Ledger } | null = null,
+  monitor: { service: Monitor; ledger: Ledger; pauser?: Pauser; appUrl?: string } | null = null,
   caps: SpendCapsClient | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
@@ -56,7 +57,7 @@ export function createApp(
   if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (sources) app.route("/sources", sourceRoutes(sources));
-  if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger));
+  if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? ""));
 
   app.get("/aliases", async (c) => {
     const hosted = (await providers?.hostedByAlias()) ?? {};

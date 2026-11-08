@@ -43,7 +43,9 @@ export function toTaskView(row: TaskRow, session: { sessionTitle: string | null;
         ? null
         : waiting.kind === "question"
           ? { kind: "question", question: waiting.question, permission: isPermissionQuestion(waiting.question), expiresInMs: Math.max(0, new Date(waiting.expiresAt).getTime() - now) }
-          : {
+          : waiting.kind === "monitor"
+            ? { kind: "monitor", issueId: waiting.issueId, code: waiting.code, title: waiting.title, triage: waiting.triage, resumable: waiting.held !== null }
+            : {
               kind: "proposal",
               summary: waiting.summary,
               files: waiting.files,
