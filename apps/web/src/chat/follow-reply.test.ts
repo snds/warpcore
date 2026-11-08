@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReplyEvent } from "@warpcore/contracts";
 import { followReply, type Source } from "./follow-reply";
+import { reportDown, reportUp, resetConnection } from "./connection";
 
 class FakeSource {
   static opened: FakeSource[] = [];
@@ -45,6 +46,8 @@ function follow() {
 const current = () => FakeSource.opened.at(-1)!;
 
 beforeEach(() => {
+  resetConnection();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}")));
   FakeSource.opened = [];
   vi.useFakeTimers();
 });
@@ -147,5 +150,15 @@ describe("followReply", () => {
     stop();
     vi.advanceTimersByTime(1_000);
     expect(FakeSource.opened).toHaveLength(1);
+  });
+
+  it("picks up from the last id the moment the connection's back", () => {
+    follow();
+    FakeSource.opened[0]!.send(1, token("a"));
+    FakeSource.opened[0]!.fail();
+    reportDown();
+    reportUp();
+    expect(FakeSource.opened.at(-1)!.url).toBe("/api/events?after=1");
+    expect(FakeSource.opened).toHaveLength(2);
   });
 });

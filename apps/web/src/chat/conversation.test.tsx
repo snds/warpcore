@@ -4,6 +4,7 @@ import type { AliasInfo, Message, ReplyEvent, Session } from "@warpcore/contract
 import { Conversation } from "./conversation";
 import { ConversationProvider, useConversation } from "./conversation-state";
 import { StreamingText } from "./streaming-text";
+import { reportDown, reportUp, resetConnection } from "./connection";
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const REPLY_ID = "22222222-2222-4222-8222-222222222222";
@@ -126,6 +127,7 @@ async function startReplying() {
 const ROUTING: ReplyEvent = { type: "routing", alias: "draft", model: "ollama_chat/qwen3.6:35b", routing: "primary" };
 
 beforeEach(() => {
+  resetConnection();
   FakeSource.opened = [];
   nextSeq = 1;
   localStorage.clear();
@@ -391,5 +393,79 @@ describe("StreamingText", () => {
     const link = screen.getByRole("link", { name: "docs" });
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+});
+
+describe("connection", () => {
+  it("marks being offline the moment a stream drops, and clears it when the server answers", async () => {
+    fakeApi();
+    await startReplying();
+    expect(screen.queryByText("Offline")).toBeNull();
+    // fetch is the fake API; the health check finds nothing there to answer, then nothing at all.
+    vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+    act(() => {
+      source().readyState = 0;
+      source().onerror?.call(source() as never, new Event("error"));
+    });
+    expect(await screen.findByText("Offline")).toBeVisible();
+    expect(screen.getByText("You're offline. Your draft is kept.")).toBeInTheDocument();
+    // The box still takes words.
+    type("still here");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("still here");
+    act(() => reportUp());
+    await waitFor(() => expect(screen.queryByText("Offline")).toBeNull());
+    expect(screen.getByText("Back online.")).toBeInTheDocument();
+    // And it follows the stream again from where it was, without a reload.
+    expect(source().url).toBe(`/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events?after=0`);
+    expect(FakeSource.opened.length).toBeGreaterThan(1);
+  });
+
+  it("holds a message sent offline, says why, and sends what the box says once back", async () => {
+    const { calls } = fakeApi();
+    show();
+    await screen.findByRole("button", { name: /^Alias:/ });
+    act(() => reportDown());
+    type("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
+    expect(screen.getByText("Sends when you're back online.")).toBeVisible();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    // Still editable while it waits.
+    type("hello again");
+    act(() => reportUp());
+    await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
+    expect(calls.find((c) => c.path.endsWith("/messages") && c.method === "POST")?.body).toEqual({ content: "hello again", alias: "draft" });
+    expect(screen.queryByText("Sends when you're back online.")).toBeNull();
+  });
+
+  it("lets a waiting send be called off", async () => {
+    const { calls } = fakeApi();
+    show();
+    await screen.findByRole("button", { name: /^Alias:/ });
+    act(() => reportDown());
+    type("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Waiting to send. Cancel" }));
+    act(() => reportUp());
+    await act(async () => {});
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("hello");
+  });
+
+  it("waits, rather than failing, when a send is lost on the way", async () => {
+    const { routes } = fakeApi();
+    show();
+    await screen.findByRole("button", { name: /^Alias:/ });
+    const working = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url) === "/api/sessions" && init?.method === "POST") throw new TypeError("Failed to fetch");
+      return working(url as string, init);
+    });
+    void routes;
+    type("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("hello");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

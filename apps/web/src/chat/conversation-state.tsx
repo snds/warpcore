@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isLocalModel, type AliasInfo, type Message, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
-import { api, ApiFailure } from "./api";
+import { api, ApiFailure, Offline } from "./api";
+import { isOnline, onConnection } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
@@ -72,6 +73,9 @@ export type ConversationState = {
   /** A conversation that moved on elsewhere, offered rather than opened because something's in the way here. */
   elsewhere: Session | null;
   dismissElsewhere: () => void;
+  /** Send was pressed while offline. It goes when the server's back, with whatever the box holds then. */
+  waitingToSend: boolean;
+  cancelWaiting: () => void;
   /** The newest finished message is a person's, with nothing answering it. */
   canRetry: boolean;
   setDraft: (draft: string) => void;
@@ -96,7 +100,7 @@ export function useConversation() {
   return state;
 }
 
-const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
+const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : err instanceof Offline ? "You're offline. Try again when you're back." : "That didn't go through. Check your connection and try again.");
 
 /**
  * One conversation, kept above the layout: a rotation or a window resized across a breakpoint rebuilds
@@ -128,6 +132,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   });
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
   const [elsewhere, setElsewhere] = useState<Session | null>(null);
+  const [waitingToSend, setWaitingToSend] = useState(false);
 
   const unfollow = useRef<(() => void) | null>(null);
   const openedId = useRef<string | null>(null);
@@ -236,6 +241,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setMessages([]);
     setNotice(null);
     setElsewhere(null);
+    setWaitingToSend(false);
     setDraftState(readDraft(NEW_DRAFT));
   }, [setNotice, setPlace, stopFollowing]);
 
@@ -257,6 +263,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setNotice(null);
       openedId.current = sessionId;
       setElsewhere(null);
+      setWaitingToSend(false);
       setDraftState(readDraft(sessionId));
       try {
         await reload(sessionId);
@@ -466,6 +473,12 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     const typed = draft;
     const content = typed.trim();
     if (!content || !alias || live) return;
+    // Nothing would arrive. The words stay in the box, where they can still be changed, until it would.
+    if (!isOnline()) {
+      setWaitingToSend(true);
+      return;
+    }
+    setWaitingToSend(false);
     // The box empties now, but what's saved stays until the server has it: a reload mid-send loses nothing.
     setDraftState("");
     setNotice(null);
@@ -493,9 +506,29 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       // A message that never reached the server goes back in the box. One that did is on screen, with Try again.
       if (!sent) setDraftState((now) => now || readDraft(draftKey) || typed);
-      fail(err);
+      // Lost on the way: it waits for the connection instead of failing.
+      if (!sent && err instanceof Offline) setWaitingToSend(true);
+      else fail(err);
     }
   }, [alias, draft, fail, live, partition, remember, session, setNotice, startReply]);
+
+  // Back online with a send waiting: send it, as it reads now.
+  const sendNow = useRef(send);
+  sendNow.current = send;
+  const waitingNow = useRef(waitingToSend);
+  waitingNow.current = waitingToSend;
+  useEffect(
+    () =>
+      onConnection((up) => {
+        if (up && waitingNow.current) void sendNow.current();
+      }),
+    [],
+  );
+  const cancelWaiting = useCallback(() => setWaitingToSend(false), []);
+  // An empty box has nothing to wait with.
+  useEffect(() => {
+    if (!draft.trim()) setWaitingToSend(false);
+  }, [draft]);
 
   const retry = useCallback(async () => {
     if (!session || !alias || live) return;
@@ -583,8 +616,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, place, openLibrary, openTasks, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
-    [status, place, openLibrary, openTasks, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
+    () => ({ status, place, openLibrary, openTasks, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
+    [status, place, openLibrary, openTasks, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

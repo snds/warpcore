@@ -1,5 +1,6 @@
 import { AliasesResponse, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
 import { z } from "zod";
+import { reportDown, reportUp } from "./connection";
 
 export class ApiFailure extends Error {
   constructor(
@@ -7,6 +8,13 @@ export class ApiFailure extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+/** The request never reached the server. Nothing was done there. */
+export class Offline extends Error {
+  constructor(cause: unknown) {
+    super("You're offline.", { cause });
   }
 }
 
@@ -36,8 +44,10 @@ async function request<T>(schema: { parse: (value: unknown) => T }, path: string
     });
   } catch (err) {
     if (await signInExpired()) throw new ApiFailure(401, SIGNED_OUT_ERROR);
-    throw err;
+    reportDown();
+    throw new Offline(err);
   }
+  reportUp();
   if (!response.ok) {
     const failure = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
     throw new ApiFailure(response.status, failure?.error?.message ?? FALLBACK_ERROR);

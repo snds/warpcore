@@ -1,0 +1,85 @@
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+/** Losing the connection and getting it back, against a fake API that can go quiet. */
+const ID = "11111111-1111-4111-8111-111111111111";
+const REPLY = "44444444-4444-4444-8444-444444444444";
+const AT = new Date(Date.UTC(2026, 10, 5, 12, 0)).toISOString();
+
+const session = { id: ID, title: "Kept for the train", projectTag: null, partition: "personal", lastSeq: 1, createdAt: AT, updatedAt: AT };
+const message = (seq: number, content: string, role = "assistant") => ({
+  id: `33333333-3333-4333-8333-${String(seq).padStart(12, "0")}`,
+  sessionId: ID,
+  seq,
+  role,
+  content,
+  status: "complete",
+  toolCalls: null,
+  toolCallId: null,
+  alias: "draft",
+  model: null,
+  routing: null,
+  inputTokens: null,
+  outputTokens: null,
+  costUsd: null,
+  createdAt: AT,
+});
+
+type World = { down: boolean; sent: string[] };
+
+async function serve(page: Page, world: World) {
+  // Everything under /api goes quiet while the world is down, as it does in a tunnel.
+  await page.route("**/api/**", async (r) => {
+    if (world.down) return r.abort("internetdisconnected");
+    const url = new URL(r.request().url());
+    const path = url.pathname;
+    const method = r.request().method();
+    if (path === "/api/me") return r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } });
+    if (path === "/api/health") return r.fulfill({ json: { status: "ok", service: "warpcore-api", version: "0" } });
+    if (path === "/api/aliases") return r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] } });
+    if (path === "/api/spend") return r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } });
+    if (path === "/api/sessions") return r.fulfill({ json: { sessions: [session] } });
+    if (path === `/api/sessions/${ID}`) return r.fulfill({ json: { session } });
+    if (path === `/api/sessions/${ID}/messages` && method === "POST") {
+      const { content } = r.request().postDataJSON() as { content: string };
+      world.sent.push(content);
+      return r.fulfill({ status: 201, json: { message: message(2, content, "user") } });
+    }
+    if (path === `/api/sessions/${ID}/messages`) return r.fulfill({ json: { messages: [message(1, "Readable on the train")] } });
+    if (path === `/api/sessions/${ID}/replies/active`) return r.fulfill({ json: { reply: null } });
+    if (path === `/api/sessions/${ID}/replies`) return r.fulfill({ status: 202, json: { reply: { id: REPLY, sessionId: ID, alias: "draft", state: "running" } } });
+    if (path.startsWith(`/api/sessions/${ID}/replies/${REPLY}/events`)) {
+      return r.fulfill({ headers: { "content-type": "text/event-stream" }, body: `id: 1\ndata: ${JSON.stringify({ type: "done", message: message(3, "Answered once back") })}\n\n` });
+    }
+    return r.fulfill({ status: 404, json: { error: { message: "No such route." } } });
+  });
+}
+
+async function goOffline(context: BrowserContext, world: World, down: boolean) {
+  world.down = down;
+  await context.setOffline(down);
+}
+
+test("going offline shows one mark, keeps the box, and Send waits until it's back", async ({ page, context }) => {
+  const world: World = { down: false, sent: [] };
+  await serve(page, world);
+  await page.goto(`/c/${ID}`);
+  await expect(page.getByText("Readable on the train")).toBeVisible();
+  await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
+
+  await goOffline(context, world, true);
+  await expect(page.getByText("Offline", { exact: true })).toBeVisible();
+
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("Written in the tunnel");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
+  await expect(page.getByText("Sends when you're back online.")).toBeVisible();
+  // Still editable while it waits.
+  await box.fill("Written in the tunnel, and then some");
+  expect(world.sent).toEqual([]);
+
+  await goOffline(context, world, false);
+  await expect(page.getByText("Answered once back")).toBeVisible();
+  expect(world.sent).toEqual(["Written in the tunnel, and then some"]);
+  await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
+});

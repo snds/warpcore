@@ -1,4 +1,5 @@
 import { ReplyEvent } from "@warpcore/contracts";
+import { check, onConnection, reportUp } from "./connection";
 
 /** The parts of EventSource used here, so a test can stand in for it. */
 export type Source = Pick<EventSource, "readyState" | "close" | "onmessage" | "onerror">;
@@ -14,6 +15,7 @@ type Options = {
   maxRetries?: number;
 };
 
+const OPEN = 1;
 const CLOSED = 2;
 
 /**
@@ -34,6 +36,7 @@ export function followReply({ url, onEvent, onLost, open = (u) => new EventSourc
     source?.close();
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", onVisible);
+    offConnection();
   }
 
   function connect() {
@@ -43,6 +46,7 @@ export function followReply({ url, onEvent, onLost, open = (u) => new EventSourc
     source = current;
     current.onmessage = (message) => {
       retries = 0;
+      reportUp();
       const id = Number(message.lastEventId);
       if (id <= lastId) return;
       lastId = id;
@@ -51,6 +55,8 @@ export function followReply({ url, onEvent, onLost, open = (u) => new EventSourc
       if (event.type === "done" || event.type === "error") stop();
     };
     current.onerror = () => {
+      // The browser is retrying, or has given up. Either way, nothing's arriving: is anything?
+      check();
       if (current.readyState !== CLOSED) return;
       retries += 1;
       if (retries > maxRetries) {
@@ -66,6 +72,12 @@ export function followReply({ url, onEvent, onLost, open = (u) => new EventSourc
     if (!stopped && document.visibilityState === "visible" && source?.readyState === CLOSED) connect();
   }
 
+  // Back online: pick up where it left off now, rather than at the next retry.
+  const offConnection = onConnection((up) => {
+    if (up && !stopped && source?.readyState !== OPEN) {
+      connect();
+    }
+  });
   document.addEventListener("visibilitychange", onVisible);
   connect();
   return stop;

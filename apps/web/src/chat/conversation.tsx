@@ -16,6 +16,7 @@ import {
 import { useConversationPanel, useListPanel } from "../shell/list-panel";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { AliasPicker } from "./alias-picker";
+import { useOnline } from "./connection";
 import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
 import { usd } from "./provenance";
@@ -63,6 +64,20 @@ function SpendFigure() {
   return <span className="shrink-0 text-xs text-muted-foreground">{usd(sessionCost)}</span>;
 }
 
+/** The one sign of being offline: there from the moment nothing arrives, gone when something does. */
+function OfflineMark() {
+  const online = useOnline();
+  if (online) return null;
+  return (
+    <span className="flex shrink-0">
+      <Badge variant="outline">
+        <Icon name="cloud_off" data-icon="inline-start" />
+        <span>Offline</span>
+      </Badge>
+    </span>
+  );
+}
+
 function ConversationHeader() {
   const { session, startNew } = useConversation();
   const list = useListPanel();
@@ -79,6 +94,7 @@ function ConversationHeader() {
       )}
       <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
       {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
+      <OfflineMark />
       <SpendFigure />
       {offerPanel && (
         <Button
@@ -273,7 +289,7 @@ function MessageList() {
 }
 
 function Composer({ centered }: { centered: boolean }) {
-  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live, session, partition, setPartition } = useConversation();
+  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live, session, partition, setPartition, waitingToSend, cancelWaiting } = useConversation();
   // On a touch keyboard, Return makes a new line and the button sends.
   const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
 
@@ -319,6 +335,12 @@ function Composer({ centered }: { centered: boolean }) {
             <Icon name="stop" data-icon="inline-start" />
             Stop
           </Button>
+        ) : waitingToSend ? (
+          // Pressing it again changes its mind. The words stay in the box either way.
+          <Button type="button" variant="outline" size="sm" aria-label="Waiting to send. Cancel" aria-describedby="send-waiting" onClick={cancelWaiting}>
+            <Icon name="schedule_send" data-icon="inline-start" />
+            Waiting
+          </Button>
         ) : (
           <Button type="submit" size="sm" disabled={!draft.trim() || !alias}>
             <Icon name="send" data-icon="inline-start" />
@@ -327,6 +349,35 @@ function Composer({ centered }: { centered: boolean }) {
         )}
       </div>
     </form>
+  );
+}
+
+/** Why Send hasn't sent. On a phone a tooltip would never show, so it's said where the box is. */
+function SendWaiting() {
+  const { waitingToSend } = useConversation();
+  if (!waitingToSend) return null;
+  return (
+    <p id="send-waiting" className="flex items-center gap-1 px-3 text-xs text-muted-foreground">
+      <Icon name="cloud_off" />
+      Sends when you're back online.
+    </p>
+  );
+}
+
+/** Says out loud what the mark shows: going offline, and coming back. */
+function ConnectionAnnouncer() {
+  const online = useOnline();
+  const was = useRef(online);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (was.current === online) return;
+    was.current = online;
+    setSaid(online ? "Back online." : "You're offline. Your draft is kept.");
+  }, [online]);
+  return (
+    <p className="sr-only" role="status">
+      {said}
+    </p>
   );
 }
 
@@ -393,6 +444,7 @@ export function Conversation() {
         <div className={`flex flex-col ${centered ? "flex-1 frame-tight:flex-none" : ""}`}>
           <div ref={bottom} className={`flex w-full flex-col ${centered ? "mx-auto max-w-2xl" : ""}`}>
             {aliases.length === 0 && <p className="px-3 text-xs text-muted-foreground">No models are connected yet.</p>}
+            <SendWaiting />
             <Composer centered={centered} />
           </div>
         </div>
@@ -400,6 +452,7 @@ export function Conversation() {
       <p className="sr-only" aria-live="polite">
         {announcement.current}
       </p>
+      <ConnectionAnnouncer />
     </div>
   );
 }
