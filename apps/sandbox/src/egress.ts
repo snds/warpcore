@@ -10,7 +10,8 @@ import { type NpmPolicy, type Times, npmTarget } from "./npm-policy.js";
 export type Route = "npm" | "gateway";
 export type Decision = { ok: true } | { ok: false; status: number; reason: string };
 
-const MODEL_CALLS = new Set(["POST /v1/messages", "POST /v1/messages/count_tokens", "POST /v1/chat/completions", "GET /v1/models"]);
+// /v1/responses is the Responses API, which Codex speaks. Creating one only: reading or deleting stored ones stays refused.
+const MODEL_CALLS = new Set(["POST /v1/messages", "POST /v1/messages/count_tokens", "POST /v1/chat/completions", "POST /v1/responses", "GET /v1/models"]);
 const REQUEST_HEADERS: Record<Route, string[]> = {
   npm: ["accept", "accept-encoding", "if-none-match", "if-modified-since", "user-agent"],
   gateway: ["accept", "content-type", "content-encoding", "anthropic-version", "anthropic-beta", "user-agent"],

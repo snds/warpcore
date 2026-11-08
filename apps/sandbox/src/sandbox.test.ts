@@ -72,7 +72,11 @@ describe("decide", () => {
   it("allows only model calls to the gateway", () => {
     expect(decide("gateway", "POST", "/v1/messages?beta=true").ok).toBe(true);
     expect(decide("gateway", "POST", "/v1/chat/completions").ok).toBe(true);
+    expect(decide("gateway", "POST", "/v1/responses").ok).toBe(true);
     for (const [method, path] of [
+      ["GET", "/v1/responses/resp_123"],
+      ["DELETE", "/v1/responses/resp_123"],
+      ["POST", "/v1/responses/resp_123/cancel"],
       ["POST", "/key/generate"],
       ["GET", "/key/info"],
       ["GET", "/v1/messages"],
