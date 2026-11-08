@@ -33,7 +33,8 @@ describe("Shell", () => {
   ])("shows the conversation alone on a %s, with nothing to resize", (_, width, height) => {
     setViewport(width, height);
     render(<Shell />);
-    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Conversation"]);
+    // The toasts have a region of their own, empty until there is something to undo.
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")).filter((l) => !l?.startsWith("Notifications"))).toEqual(["Conversation"]);
     expect(screen.queryByRole("separator")).toBeNull();
   });
 

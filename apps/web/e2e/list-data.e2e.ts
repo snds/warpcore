@@ -217,11 +217,26 @@ test("archives out of the list, shows archived ones when asked, and brings them 
   await expect.poll(() => titles(page)).toEqual(["Keep", "Tuck away"]);
 });
 
-test("archiving the open conversation goes to a new one", async ({ page }) => {
+test("archiving the open conversation goes to a new one, and Undo goes back to it", async ({ page }) => {
   await open(page, [make(1, "Open")], `/c/${id(1)}`);
   await act(page, "Open", "Archive");
   await expect(page).toHaveURL(/\/new$/);
   await expect(page.getByRole("heading", { name: "New conversation" })).toBeVisible();
+  // No dialog: it's done, and the toast offers it back.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, "Open")).toBeVisible();
+  await expect(page).toHaveURL(`/c/${id(1)}`);
+});
+
+test("Undo pins again what was unpinned", async ({ page }) => {
+  await open(page, [make(1, "Newer"), make(50, "Older")]);
+  await act(page, "Older", "Pin");
+  await expect.poll(() => groupLabels(page)).toEqual(["Pinned", "Today"]);
+  await act(page, "Older", "Unpin");
+  await expect.poll(() => titles(page)).toEqual(["Newer", "Older"]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => groupLabels(page)).toEqual(["Pinned", "Today"]);
 });
 
 test("asks before deleting, then it's gone", async ({ page }) => {

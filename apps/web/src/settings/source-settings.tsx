@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Badge, Button, Icon, Input, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, Label, SecretField, Spinner } from "@unicron/ui";
 import { type DownloadSourceView, parseSourceUrl, sourceRisk } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
+import { deferUntilUndoPasses } from "../shell/undo";
 
 const FALLBACK_ERROR = "That didn't go through. Check your connection and try again.";
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : FALLBACK_ERROR);
@@ -40,22 +41,7 @@ function Chips({ url, keyHeader, projects, builtIn }: { url: string; keyHeader: 
   );
 }
 
-function SourceRow({ source, onRemoved }: { source: DownloadSourceView; onRemoved: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const remove = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.removeSource(source.id);
-      onRemoved();
-    } catch (err) {
-      setError(wordsFor(err));
-      setBusy(false);
-    }
-  };
+function SourceRow({ source, onRemove }: { source: DownloadSourceView; onRemove: () => void }) {
 
   return (
     <Item variant="outline" size="sm" data-source={source.id}>
@@ -68,28 +54,13 @@ function SourceRow({ source, onRemoved }: { source: DownloadSourceView; onRemove
           <span className="break-all font-mono text-xs">{source.url}</span>
         </ItemDescription>
         <Chips url={source.url} keyHeader={source.keyHeader} projects={source.projects} />
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
       </ItemContent>
       <ItemActions>
         <RiskBars risk={sourceRisk(source)} />
-        {confirming ? (
-          <>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>
-              Keep
-            </Button>
-            <Button variant="destructive" size="sm" disabled={busy} onClick={() => void remove()}>
-              Remove
-            </Button>
-          </>
-        ) : (
-          <Button variant="ghost" size="icon-sm" aria-label={`Remove ${source.name}`} onClick={() => setConfirming(true)}>
-            <Icon name="delete" />
-          </Button>
-        )}
+        {/* At once, with Undo. Its key never comes back, so it's only removed once Undo has had its time. */}
+        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${source.name}`} onClick={onRemove}>
+          <Icon name="delete" />
+        </Button>
       </ItemActions>
     </Item>
   );
@@ -195,6 +166,8 @@ export function SourceSettings() {
   const [state, setState] = useState<{ sources: DownloadSourceView[]; keysAllowed: boolean } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /** Removed on screen, still on the server until Undo has had its time. */
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(() => new Set());
 
   const load = useCallback(async () => {
     setFailed(null);
@@ -249,11 +222,31 @@ export function SourceSettings() {
               </ItemActions>
             </Item>
             </div>
-            {state.sources.map((source) => (
-              <div key={source.id} role="listitem">
-                <SourceRow source={source} onRemoved={() => void load()} />
-              </div>
-            ))}
+            {state.sources
+              .filter((source) => !removing.has(source.id))
+              .map((source) => (
+                <div key={source.id} role="listitem">
+                  <SourceRow
+                    source={source}
+                    onRemove={() =>
+                      deferUntilUndoPasses({
+                        what: `Removed ${source.name}`,
+                        hide: () => setRemoving((ids) => new Set(ids).add(source.id)),
+                        show: () =>
+                          setRemoving((ids) => {
+                            const next = new Set(ids);
+                            next.delete(source.id);
+                            return next;
+                          }),
+                        commit: async () => {
+                          await api.removeSource(source.id);
+                          await load();
+                        },
+                      })
+                    }
+                  />
+                </div>
+              ))}
           </ItemGroup>
           {adding ? (
             <AddSource

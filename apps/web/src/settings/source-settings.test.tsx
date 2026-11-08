@@ -1,4 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { UndoToaster } from "../shell/undo";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../chat/api";
 import { RiskBars, SourceSettings } from "./source-settings";
@@ -54,13 +56,36 @@ describe("download sources", () => {
     expect(screen.queryByRole("button", { name: "Add a key" })).toBeNull();
   });
 
-  it("asks before removing one", async () => {
+  const withToasts = () =>
+    render(
+      <>
+        <SourceSettings />
+        <UndoToaster />
+      </>,
+    );
+
+  it("removes one at once, and Undo keeps it, without ever asking the server", async () => {
     vi.spyOn(api, "sources").mockResolvedValue({ sources: [source], keysAllowed: true });
     const remove = vi.spyOn(api, "removeSource").mockResolvedValue(undefined);
-    render(<SourceSettings />);
+    withToasts();
     fireEvent.click(await screen.findByRole("button", { name: "Remove Work GitLab" }));
+    expect(screen.queryByText("Work GitLab")).toBeNull();
+    expect(await screen.findByText("Removed Work GitLab")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Work GitLab")).toBeVisible();
+    act(() => void toast.dismiss());
+    await act(async () => {});
     expect(remove).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  });
+
+  it("removes it on the server once Undo has passed", async () => {
+    vi.spyOn(api, "sources").mockResolvedValue({ sources: [source], keysAllowed: true });
+    const remove = vi.spyOn(api, "removeSource").mockResolvedValue(undefined);
+    withToasts();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Work GitLab" }));
+    await screen.findByText("Removed Work GitLab");
+    expect(remove).not.toHaveBeenCalled();
+    act(() => void toast.dismiss());
     await waitFor(() => expect(remove).toHaveBeenCalledWith(source.id));
   });
 });

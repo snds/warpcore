@@ -8,6 +8,7 @@ import { Highlighted, ListRow, type RowAction } from "./list-row";
 import { arrange, DEFAULT_VIEW, isFiltered, projectsIn, readView, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
 import { useNeedsYou } from "../tasks/tasks-state";
+import { offerUndo } from "../shell/undo";
 
 export { ago } from "./list-row";
 
@@ -96,7 +97,21 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
     }
     setProblem(null);
     const patch = action === "pin" ? { pinned: !target.pinnedAt } : { archived: !target.archivedAt };
-    change(target.id, patch).catch((err: unknown) => setProblem(wordsFor(err)));
+    const wasOpen = target.id === session?.id;
+    // Archive and unpin happen at once. Undo puts it back as it was, open again if it was open.
+    const undo =
+      patch.archived === true
+        ? { what: "Archived", back: async () => {
+            await change(target.id, { archived: false });
+            if (wasOpen) await open(target.id);
+          } }
+        : patch.pinned === false
+          ? { what: "Unpinned", back: () => change(target.id, { pinned: true }) }
+          : null;
+    change(target.id, patch).then(
+      () => undo && offerUndo(undo.what, undo.back),
+      (err: unknown) => setProblem(wordsFor(err)),
+    );
   };
 
   // What the tasks say now, once known, since an answer here clears it before the list is next fetched.

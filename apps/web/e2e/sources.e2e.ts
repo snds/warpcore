@@ -59,12 +59,26 @@ test("starts with npm, and adds a source whose risk shows as it's typed", async 
   expect(sent[0]).toMatchObject({ name: "Work GitLab", key: { header: "PRIVATE-TOKEN", value: KEY } });
 });
 
-test("asks before removing a source", async ({ page }) => {
-  const { sources } = await open(page, [{ id: "11111111-1111-4111-8111-000000000009", name: "Archives", url: "https://codeload.github.com/snds/", projects: [], keyHeader: null, createdAt: new Date(0).toISOString() }]);
+const ARCHIVES = { id: "11111111-1111-4111-8111-000000000009", name: "Archives", url: "https://codeload.github.com/snds/", projects: [], keyHeader: null, createdAt: new Date(0).toISOString() };
+
+test("removes a source at once, with Undo, and only for real once Undo has passed", async ({ page }) => {
+  const { sources } = await open(page, [ARCHIVES]);
   await page.getByRole("button", { name: "Remove Archives" }).click();
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(page.getByText("Archives")).toHaveCount(0);
-  expect(sources).toHaveLength(0);
+  await expect(page.getByText("Archives", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Removed Archives")).toBeVisible();
+  expect(sources).toHaveLength(1);
+  // Its key would never come back, so nothing reaches the server until the toast has gone.
+  await expect(page.getByText("Removed Archives")).toHaveCount(0, { timeout: 15_000 });
+  await expect.poll(() => sources.length).toBe(0);
+});
+
+test("Undo keeps a source that was removed", async ({ page }) => {
+  const { sources } = await open(page, [ARCHIVES]);
+  await page.getByRole("button", { name: "Remove Archives" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Archives", { exact: true })).toBeVisible();
+  await page.waitForTimeout(7_000);
+  expect(sources).toHaveLength(1);
 });
 
 test("passes axe, and fits a phone", async ({ page }) => {
