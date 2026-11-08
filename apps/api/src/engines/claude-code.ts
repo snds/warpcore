@@ -166,7 +166,18 @@ export async function restoreWork(sandbox: SandboxHandle, work: { base: string; 
 }
 
 /** The question a reply without the marker is really asking, if any. If this can't tell, the task ends as it would have. */
+/**
+ * Words a reply that's waiting on the person has near its end: a question, a wait, a request, a placeholder. The
+ * second look itself, a local model, made up a question for 5 of 51 finished task replies that had none of these
+ * (2026-11-07), so a reply without one is taken as it stands.
+ */
+const MIGHT_ASK =
+  /\?|waiting|let me know|please (?:provide|confirm|tell|share|specify|let|send|give)|could you|can you|would you|need (?:you|your|to know|more)|placeholder|YOUR_|fill (?:it |this |that )?in|replace (?:it|this|that|the)|before I (?:can|continue|proceed|go on)/i;
+const ASK_TAIL = 600;
+export const mightAsk = (reply: string) => MIGHT_ASK.test(reply.slice(-ASK_TAIL));
+
 export async function judgedQuestion(sandbox: SandboxHandle, alias: string, task: string, reply: string, run: { stop: () => Promise<void> }): Promise<string | null> {
+  if (!mightAsk(reply)) return null;
   try {
     await writeFile(sandbox, JUDGE_PATH, `<task>\n${task.slice(0, JUDGE_QUOTE)}\n</task>\n\n<reply>\n${reply.slice(-JUDGE_QUOTE)}\n</reply>`);
     const command = ["sh", "-c", 'p="$0"; exec timeout "$1" claude -p --tools "" --max-turns 1 --system-prompt "$2" < "$p"', JUDGE_PATH, JUDGE_SECONDS, JUDGE_SYSTEM];

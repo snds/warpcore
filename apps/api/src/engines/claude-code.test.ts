@@ -395,7 +395,7 @@ describe("claude code adapter", () => {
     });
 
     it("gives the second look no tools, no repo and a time limit, and quotes the task and the reply", async () => {
-      const sandbox = new FakeSandbox({ lines: [result("The reply.")] });
+      const sandbox = new FakeSandbox({ lines: [result("The reply. Should I go on?")] });
       await drain(adapter().start(TASK, sandbox));
       const [look] = judgeCommands(sandbox);
       const line = look?.command.join(" ") ?? "";
@@ -406,6 +406,19 @@ describe("claude code adapter", () => {
       const prompt = sandbox.written.get("/home/task/.warpcore/judge.md") ?? "";
       expect(prompt).toContain("Add a file");
       expect(prompt).toContain("The reply.");
+    });
+
+    it("isn't asked about a reply with no question, wait, request or placeholder near its end", async () => {
+      for (const reply of ["Total: 118 tokens across all tiers", "The fix handles all the cases.<tool_call>", `Can you tell me which? ${"Then I did it all. ".repeat(40)}`]) {
+        const sandbox = new FakeSandbox({ lines: [result(reply)], judge: "NEEDS_INPUT: made up" });
+        expect(taskStateAfter(await drain(adapter().start(TASK, sandbox))), reply.slice(0, 30)).toBe("finished");
+        expect(judgeCommands(sandbox)).toEqual([]);
+      }
+    });
+
+    it.each(["I'm waiting for your input about b.txt.", "I put a placeholder in config.txt for the key.", "Set YOUR_API_KEY in config.txt", "Which licence do you want?", "Let me know the name and I'll update it."])("is asked about %j", async (reply) => {
+      const sandbox = new FakeSandbox({ lines: [result(reply)], judge: "NEEDS_INPUT: real" });
+      expect((await drain(adapter().start(TASK, sandbox))).at(-1)).toMatchObject({ type: "needs_input", question: "real" });
     });
 
     it("isn't needed when the marker is there", async () => {
@@ -421,7 +434,7 @@ describe("claude code adapter", () => {
     });
 
     it("can be cancelled", async () => {
-      const sandbox = new FakeSandbox({ lines: [result("Done.")], judgeHangs: true });
+      const sandbox = new FakeSandbox({ lines: [result("Done. Anything else?")], judgeHangs: true });
       const instance = adapter();
       const draining = drain(instance.start(TASK, sandbox));
       for (let tries = 0; tries < 100 && judgeCommands(sandbox).length === 0; tries++) await new Promise((resolve) => setTimeout(resolve, 1));
