@@ -3,6 +3,9 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { createClaudeCodeAdapter } from "./claude-code";
+import { type NanocoderReport, createNanocoderAdapter } from "./nanocoder";
+import { CallGuard } from "./run-guard";
+import { checkEngine, installTrialEngine, trialBin } from "./check-engine";
 import { createSandboxClient } from "./sandbox-client";
 import { CASES, CHECK_PRELUDE, REPOS, type TaskCase } from "./task-check-cases";
 import { readRun } from "./task-record";
@@ -15,6 +18,7 @@ import { readRun } from "./task-record";
  *   CHECK_ROUNDS: how many times to run the set. 1 if not given.
  *   CHECK_ONLY: case ids, comma-separated, to run just those.
  *   CHECK_RECORD_DIR: where to keep the raw streams.
+ *   CHECK_ENGINE: claude-code, or nanocoder. claude-code if not given.
  *   CHECK_PROVE=1: no model. Shows each check fails on the untouched repo and passes on the known-good solution.
  */
 const required = (name: string) => {
@@ -81,7 +85,7 @@ function recording(sandbox: SandboxHandle, onLine: (text: string) => void): Sand
       }
       return (command: string[], options?: { env?: Record<string, string>; cwd?: string }): AsyncIterable<SandboxOutput> => {
         const inner = target.exec(command, options)[Symbol.asyncIterator]();
-        const isEngine = command.join(" ").includes("exec claude");
+        const isEngine = command.join(" ").includes("exec claude -p --output-format");
         let buffered = "";
         const iterator: AsyncIterableIterator<SandboxOutput> = {
           [Symbol.asyncIterator]() {
@@ -106,16 +110,38 @@ function recording(sandbox: SandboxHandle, onLine: (text: string) => void): Sand
   });
 }
 
+/** What the run's own record says about loops: the most repeats of one call, and whether a retry storm was in it. */
+function reportStory(report: NanocoderReport | null): string {
+  if (!report) return "report=none";
+  const guard = new CallGuard({ loop: 1_000, retry: 6 });
+  const times = new Map<string, number>();
+  let storm = false;
+  report.toolCalls.forEach((call, at) => {
+    const input = (call.arguments && typeof call.arguments === "object" ? call.arguments : {}) as Record<string, unknown>;
+    const key = `${call.name} ${JSON.stringify(input)}`;
+    times.set(key, (times.get(key) ?? 0) + 1);
+    guard.call({ id: `c${at}`, name: call.name, input });
+    if (guard.result(`c${at}`, Boolean(call.error))) storm = true;
+  });
+  const steps = report.steps ?? 0;
+  // A reply with more than one call: the single-tool rule is only a line in the prompt in run mode.
+  const parallel = Math.max(0, report.toolCalls.length - Math.max(steps - 1, 0));
+  return `tools=${report.toolCalls.length} turns=${steps} extra-calls=${parallel} repeat=${Math.max(0, ...times.values())}${storm ? " STORM" : ""} out=${report.usage?.outputTokens ?? "?"}`;
+}
+
 async function runCase(entry: TaskCase, round: number): Promise<boolean> {
-  const adapter = createClaudeCodeAdapter();
-  const spec = TaskSpec.parse({ id: randomUUID(), sessionId: randomUUID(), engine: "claude-code", alias, spendCapUsd: 0.25, instructions: entry.instructions, repo: REPOS[entry.repo ?? "unicron"] });
+  let lastReport: NanocoderReport | null = null;
+  const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin, onReport: (report) => (lastReport = report) }) : createClaudeCodeAdapter();
+  const spec = TaskSpec.parse({ id: randomUUID(), sessionId: randomUUID(), engine: checkEngine, alias, spendCapUsd: 0.25, instructions: entry.instructions, repo: REPOS[entry.repo ?? "unicron"] });
   const sandbox = await openBox(entry);
   const lines: { at: number; text: string }[] = [];
   const file = join(recordDir, `${entry.id}-r${round}.jsonl`);
-  const started = Date.now();
+  let started = Date.now();
   try {
     await setUp(sandbox, entry);
+    await installTrialEngine(sandbox);
     const base = await baseOf(sandbox);
+    started = Date.now();
     const taped = recording(sandbox, (text) => {
       const at = Date.now();
       lines.push({ at, text });
@@ -141,7 +167,8 @@ async function runCase(entry: TaskCase, round: number): Promise<boolean> {
 
     const story = readRun(lines, ended);
     const took = story.slowest ? (story.slowest.finishedAt ?? ended) - story.slowest.startedAt : 0;
-    console.log(`${valid ? "ok  " : "MISS"} ${entry.id} r${round}: ${state} ${seconds(ended - started)} tools=${story.tools.length} repeat=${story.mostRepeated} silence=${seconds(story.longestSilence)}${why ? ` | ${why}` : ""}`);
+    const stats = checkEngine === "nanocoder" ? reportStory(lastReport) : `tools=${story.tools.length} repeat=${story.mostRepeated} silence=${seconds(story.longestSilence)}`;
+    console.log(`${valid ? "ok  " : "MISS"} ${entry.id} r${round}: ${state} ${seconds(ended - started)} ${stats}${why ? ` | ${why}` : ""}`);
     if (took > 30_000 && story.slowest) console.log(`     slowest ${seconds(took)} ${story.slowest.name} ${flat(story.slowest.input, 200)}`);
     if (story.unfinished) console.log(`     UNFINISHED ${story.unfinished.name} ${flat(story.unfinished.input, 240)}`);
     return valid;

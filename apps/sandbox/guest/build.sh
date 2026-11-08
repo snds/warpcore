@@ -18,6 +18,8 @@ cp -r /lib/modules "$R/lib/modules"
 
 # Pinned, and upgraded only on purpose: the adapter reads this version's stream.
 npm install -g --silent --prefix "$R/usr/local" @anthropic-ai/claude-code@2.1.319
+# On trial, behind its own engine id. Read at this version before it went in; it has no install scripts, and none run.
+npm install -g --silent --ignore-scripts --prefix "$R/usr/local" @nanocollective/nanocoder@1.32.0
 # Repos that use pnpm. It switches itself to a repo's own packageManager version, through the npm mirror.
 npm install -g --silent --prefix "$R/usr/local" pnpm@10.28.0
 
