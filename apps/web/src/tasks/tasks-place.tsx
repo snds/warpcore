@@ -6,6 +6,7 @@ import { ago } from "../chat/list-row";
 import { UNTITLED } from "../chat/title";
 import { orbLabel, StatusOrb } from "../ext/status-orb";
 import { useConversationPanel } from "../shell/list-panel";
+import { GamingMark } from "./gaming-mark";
 import { usePolling } from "./tasks-state";
 
 type Show = "all" | "needs_you" | "running" | "ended";
@@ -79,6 +80,7 @@ export function TasksPlace() {
                         <ItemContent>
                           <ItemTitle>
                             <span className="line-clamp-1 wrap-anywhere">{task.title}</span>
+                            <GamingMark task={task} />
                           </ItemTitle>
                           <ItemDescription>
                             {orbLabel(task.state, task.progress, task.stopping)} · {task.sessionTitle ?? UNTITLED} · {ago(task.updatedAt)}

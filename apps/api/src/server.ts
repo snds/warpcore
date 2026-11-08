@@ -17,6 +17,7 @@ import { gatewaySpend } from "./engines/run-task";
 import { createSandboxClient } from "./engines/sandbox-client";
 import { createTaskKeys } from "./engines/task-keys";
 import { createApplier, createGitHub } from "./tasks/apply";
+import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 import { createWorkspaceContext } from "./workspace/context";
@@ -51,10 +52,16 @@ const taskParts =
     : null;
 // Accept applies approved changes through GitHub, with a token only the server holds, never the VM.
 const applier = createApplier({ github: config.github ? createGitHub({ token: config.github.token }) : null, personalOwners: config.github?.personalOwners ?? [] });
-const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier });
 // w6-01: each task's workspace context, from Synapse's service when this server can reach it.
 const workspace = config.syServiceSocket ? createWorkspaceContext(syServiceSource(config.syServiceSocket)) : null;
+// inf-10: gamewatch's sensor says when the desktop games. Read once first, so a restart mid-game keeps holding.
+const gamingSignal = config.gaming ? homeAssistantSignal({ url: config.gaming.haUrl, token: () => config.gaming?.haToken, sensor: config.gaming.sensor }) : null;
+await gamingSignal?.poll();
+const gaming = gamingSignal && config.gateway ? { signal: gamingSignal, lanes: lanesFrom(config.gateway.aliases, config.gaming!.migrateAliases) } : null;
+const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming });
 await runner.recover();
+const stopFollowingGaming = runner.followGaming();
+const stopGamingPoll = gamingSignal?.start() ?? (() => undefined);
 const stopSweeping = runner.startSweeping();
 // The session monitor: reads personal sessions into its ledger, reviews each one that ends, and builds a digest each day.
 const ledger = createLedger(db);
@@ -105,6 +112,8 @@ sync.attach(server as never);
 process.on("SIGTERM", () => {
   sync.shutDown();
   stopSweeping();
+  stopFollowingGaming();
+  stopGamingPoll();
   stopMonitor();
   stopPausing();
   setTimeout(() => process.exit(0), 500);

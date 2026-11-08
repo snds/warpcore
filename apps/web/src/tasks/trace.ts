@@ -4,6 +4,10 @@ import type { TraceMark, TraceStep } from "../ext/run-trace";
 
 const FILE_ICON: Record<"added" | "modified" | "deleted" | "renamed", IconName> = { added: "add", modified: "edit", deleted: "remove", renamed: "drive_file_move" };
 
+/** inf-10: what a game did to the run. */
+export const GAMING_ICON = { paused: "pause_circle", migrated: "swap_horiz", resumed: "sports_esports" } as const satisfies Record<string, IconName>;
+export const GAMING_COPY = { paused: "Paused for a game", migrated: "Moved for a game to", resumed: "Game over: going on" } as const;
+
 const ANSWERED: Record<string, string> = {
   once: "Allowed once",
   always: "Allowed for this project",
@@ -99,6 +103,9 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
         break;
       case "note":
         mark(seq, "info", event.message);
+        break;
+      case "gaming":
+        mark(seq, GAMING_ICON[event.how], event.how === "migrated" ? `${GAMING_COPY.migrated} ${event.alias ?? ""}`.trim() : GAMING_COPY[event.how]);
         break;
     }
   }

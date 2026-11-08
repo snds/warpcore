@@ -65,11 +65,35 @@ A local `gamewatch override gaming|normal|auto` wins over the phone's switch whi
 - Anything to add to `manual`, such as games from itch.io or a standalone install.
 - Which folder the repo lives in on the desktop, for the scheduled task.
 
-## What comes next (inf-10 to inf-12)
+## Tasks during a game (inf-10)
+
+The API follows the sensor, so nothing runs on the desktop for this. When it reads `gaming`, each task on a
+desktop alias (one whose model is `ollama` or `ollama_chat`) follows its policy:
+
+| Policy | During the game | After it |
+| --- | --- | --- |
+| `pause` | Stops at its next step, keeps its place | Goes on from there, on the desktop |
+| `migrate` | Stops at its next step, goes on at once on `<alias>-fallback` | Finishes there; no switch back |
+| `auto` (default) | `migrate` if urgent, otherwise `pause` | As above |
+
+A task that would start during a game waits or starts on the fallback the same way. Tasks on cloud aliases
+carry on. Held tasks show a pause icon and a controller badge in the task pane, and can still be stopped.
+
+What you supply, in `deploy/.env`:
+
+- `GAMING_HA_URL` and `GAMING_HA_TOKEN`: Home Assistant, and a long-lived token. Without both, games
+  change nothing.
+- `TASK_MIGRATE_ALIASES`, for example `coding-fallback`: where tasks may move. Each must be in the gateway
+  team's models (`deploy/gateway/caps.json`, from the workspace registry), or the move's key is refused.
+  Left empty, `migrate` pauses instead, so nothing fails.
+
+The API reads the sensor before it picks up unfinished tasks, so a restart mid-game keeps holding them.
+
+## What comes next (inf-11, inf-12)
 
 `actions.mjs` is where they plug in. Each is an object with `enterGaming(snapshot)` and
-`exitGaming(snapshot, why)`, passed to `createWatcher({ actions })` in `cli.mjs`: freeing the GPU (inf-10),
-pausing or migrating jobs (inf-11), and phone alerts (inf-12). Nothing here stops the model server yet.
+`exitGaming(snapshot, why)`, passed to `createWatcher({ actions })` in `cli.mjs`: freeing the GPU and
+phone alerts. Nothing here stops the model server yet.
 
 ## Files
 

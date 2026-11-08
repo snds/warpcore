@@ -6,6 +6,7 @@ import { AgentPrompt } from "../ext/agent-prompt";
 import { RunTrace } from "../ext/run-trace";
 import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
 import { ContextChip } from "./context-chip";
+import { GamingMark } from "./gaming-mark";
 import { MonitorHold, releaseHold } from "./monitor-hold";
 import { repoName, wordsFor } from "./task-pane";
 import { usePolling, useNeedsYou } from "./tasks-state";
@@ -196,6 +197,7 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
         </Button>
         {task && <StatusOrb state={task.state} progress={task.progress} stopping={task.stopping} />}
         <h3 className="min-w-0 flex-1 truncate font-medium">{task?.title ?? (missing ? "Task" : "")}</h3>
+        {task && <GamingMark task={task} />}
         {task && !isTaskEnded(task.state) && task.state !== "planned" && (
           <Button variant="ghost" size="sm" disabled={busy || task.stopping} onClick={() => act(() => api.taskAction(task.id, "stop"))}>
             <Icon name={task.stopping ? "hourglass_top" : "stop"} data-icon="inline-start" />

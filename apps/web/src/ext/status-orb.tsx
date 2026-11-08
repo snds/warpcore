@@ -4,7 +4,7 @@ import { Icon } from "@unicron/ui";
  * App-extension layer (D17): Warpcore's version of Unicron's coming StatusOrb (U2). Props are the
  * run lifecycle and nothing app-specific, so Unicron's can replace it where it's imported.
  */
-export type OrbState = "planned" | "queued" | "thinking" | "working" | "needs_you" | "done" | "stopped" | "failed";
+export type OrbState = "planned" | "queued" | "thinking" | "working" | "paused" | "needs_you" | "done" | "stopped" | "failed";
 
 /** Labels live here, not where it's used. */
 export const ORB_COPY: Record<OrbState, string> = {
@@ -12,6 +12,7 @@ export const ORB_COPY: Record<OrbState, string> = {
   queued: "Queued",
   thinking: "Thinking",
   working: "Working",
+  paused: "Paused",
   needs_you: "Needs you",
   done: "Done",
   stopped: "Stopped",
@@ -27,7 +28,7 @@ export function orbLabel(state: OrbState, progress: OrbProgress = null, stopping
   return ORB_COPY[state];
 }
 
-const ENDED_ICON = { done: "check_circle", stopped: "stop_circle", failed: "error" } as const;
+const ICON_STATE = { done: "check_circle", stopped: "stop_circle", failed: "error", paused: "pause_circle" } as const;
 
 /** "8s", "4m 10s", "1h 5m". */
 export function elapsed(ms: number): string {
@@ -39,15 +40,16 @@ export function elapsed(ms: number): string {
 }
 
 /**
- * One glance at where a run is. Live states are a dot (pulsing while it works), and ended ones an icon.
+ * One glance at where a run is. Live states are a dot (pulsing while it works). Ended ones are an icon, and so is
+ * paused: held, neither running nor done.
  * Its name is the label, so a screen reader hears what a sighted person sees.
  */
 export function StatusOrb({ state, progress = null, stopping = false }: { state: OrbState; progress?: OrbProgress; stopping?: boolean }) {
   const label = orbLabel(state, progress, stopping);
-  if (state === "done" || state === "stopped" || state === "failed") {
+  if (state === "done" || state === "stopped" || state === "failed" || state === "paused") {
     return (
       <span role="img" aria-label={label} data-orb={state} className={`inline-flex shrink-0 ${state === "failed" ? "text-destructive" : state === "done" ? "text-primary" : "text-muted-foreground"}`}>
-        <Icon name={ENDED_ICON[state]} fill />
+        <Icon name={ICON_STATE[state]} fill={state !== "paused"} />
       </span>
     );
   }

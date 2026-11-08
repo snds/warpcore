@@ -8,6 +8,7 @@ import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
 import { useConversationPanel } from "../shell/list-panel";
 import { ContextChip } from "./context-chip";
 import { MonitorHold, releaseHold } from "./monitor-hold";
+import { GamingMark } from "./gaming-mark";
 import { useSessionTasks } from "./tasks-state";
 
 export const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
@@ -54,7 +55,7 @@ function NewTask({ sessionId, last, onMade, onCancel }: { sessionId: string; las
     setProblem(null);
     const repo = { remote: remote.trim(), baseRef: baseRef.trim() || "main" };
     api
-      .createTask(sessionId, { instructions: instructions.trim(), repo })
+      .createTask(sessionId, { instructions: instructions.trim(), repo, policy: "auto", urgent: false })
       .then(
         (task) => {
           rememberRepo(repo);
@@ -192,6 +193,7 @@ export function TaskCard({ task, available, onChange }: { task: TaskView; availa
       <div className="flex items-center gap-2">
         <StatusOrb state={task.state} progress={task.progress} stopping={task.stopping} />
         <span className="min-w-0 flex-1 truncate font-medium">{task.title}</span>
+        <GamingMark task={task} />
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
           {label}
           {showTime && ` · ${elapsed(task.elapsedMs!)}`}

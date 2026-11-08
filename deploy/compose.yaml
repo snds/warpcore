@@ -38,6 +38,10 @@ services:
       # Accept on a task's changes. Off until the token is set; owners listed here get a push, others a pull request.
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       TASK_PERSONAL_OWNERS: ${TASK_PERSONAL_OWNERS:-}
+      # inf-10: tasks on the desktop's model pause or move while it games. Off until both are set.
+      GAMING_HA_URL: ${GAMING_HA_URL:-}
+      GAMING_HA_TOKEN: ${GAMING_HA_TOKEN:-}
+      TASK_MIGRATE_ALIASES: ${TASK_MIGRATE_ALIASES:-}
     volumes: ["./gateway/aliases.json:/app/aliases.json:ro"]
     depends_on:
       db: { condition: service_healthy }

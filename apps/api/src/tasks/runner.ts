@@ -6,6 +6,7 @@ import { DATA_RULE, quoteData } from "../prompt/quote";
 import type { TaskSource } from "../sources/store";
 import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
+import { type GamingMove, type GamingSignal, gamingMove, type Lanes } from "./gaming";
 import type { TaskRow, TaskStore } from "./store";
 
 export { filesInDiff };
@@ -32,6 +33,15 @@ export type RunnerOptions = {
   cancelRetryMs?: number;
   sweepMs?: number;
   now?: () => number;
+  /** inf-10: the desktop's gaming state, and which aliases a game takes away. Without it, games change nothing. */
+  gaming?: { signal: GamingSignal; lanes: Lanes } | null;
+};
+
+/** A run under way. `hold` is set when a game asked it to pause or move, with the checkpoint the engine gives up. */
+type RunHandle = {
+  stopAsked: boolean;
+  task: Pick<TaskRow, "alias" | "policy" | "urgent"> | null;
+  hold: { how: Exclude<GamingMove, "none">; checkpoint: Promise<Checkpoint | null> } | null;
 };
 
 const ANSWERS: Record<Exclude<AnswerTaskRequest["how"], "reply"> | "timeout", string> = {
@@ -87,7 +97,10 @@ export function createTaskRunner(options: RunnerOptions) {
   const cancelRetryMs = options.cancelRetryMs ?? 5_000;
 
   const queue: string[] = [];
-  const running = new Map<string, { stopAsked: boolean }>();
+  const running = new Map<string, RunHandle>();
+  const gaming = options.gaming ?? null;
+  /** What a game asks of this task now: nothing when there's no game, or no gaming signal at all. */
+  const moveFor = (task: Pick<TaskRow, "alias" | "policy" | "urgent">): GamingMove => (gaming?.signal.gaming() ? gamingMove(task, gaming.lanes) : "none");
   const retries = new Map<string, ReturnType<typeof setTimeout>>();
   const idle = new Set<() => void>();
   /** Accepts under way, so a second press can't apply the same changes twice. */
@@ -105,7 +118,7 @@ export function createTaskRunner(options: RunnerOptions) {
   function pump() {
     while (running.size < maxRunning && queue.length) {
       const id = queue.shift()!;
-      const handle = { stopAsked: false };
+      const handle: RunHandle = { stopAsked: false, task: null, hold: null };
       running.set(id, handle);
       void execute(id, handle)
         .catch((error: unknown) => console.error(`task run failed: ${error instanceof Error ? error.name : "unknown"}`))
@@ -124,8 +137,23 @@ export function createTaskRunner(options: RunnerOptions) {
     return moved;
   }
 
-  async function execute(id: string, handle: { stopAsked: boolean }) {
-    const row = await store.load(id);
+  /** Held for a game: off the queue, with where it stands, until the game ends. */
+  async function holdForGame(id: string, from: TaskRow["state"][], alias: string, change: Partial<TaskRow> = {}) {
+    const held = await store.transition(id, from, { ...change, state: "paused", openStep: null, runStartedAt: null, gaming: { how: "paused", fromAlias: alias, since: new Date(now()).toISOString() } });
+    if (held) await store.append(id, { type: "gaming", how: "paused" });
+    return held;
+  }
+
+  /** Moved off the desktop's model for a game, for good: it finishes on the new alias. */
+  async function moveForGame(id: string, from: TaskRow["state"][], alias: string, change: Partial<TaskRow> = {}) {
+    const to = gaming!.lanes.migrateTo(alias)!;
+    const moved = await store.transition(id, from, { ...change, state: "queued", alias: to, gaming: { how: "migrated", fromAlias: alias, since: new Date(now()).toISOString() } });
+    if (moved) await store.append(id, { type: "gaming", how: "migrated", alias: to });
+    return moved;
+  }
+
+  async function execute(id: string, handle: RunHandle) {
+    let row = await store.load(id);
     if (!row || row.state !== "queued") return;
     if (!parts) {
       await end(id, ["queued"], "failed", "Tasks aren't set up on this server.");
@@ -135,6 +163,18 @@ export function createTaskRunner(options: RunnerOptions) {
       await end(id, ["queued"], "stopped", "Stopped before it started.");
       return;
     }
+    // A game is on: it waits, or starts somewhere the game doesn't need.
+    const move = moveFor(row);
+    if (move === "pause") {
+      await holdForGame(id, ["queued"], row.alias);
+      return;
+    }
+    if (move === "migrate") {
+      const moved = await moveForGame(id, ["queued"], row.alias);
+      if (!moved) return;
+      row = { ...moved, projectTag: row.projectTag };
+    }
+    handle.task = { alias: row.alias, policy: row.policy, urgent: row.urgent };
     const resumeFrom = row.checkpoint ? Checkpoint.parse(row.checkpoint) : undefined;
     const allowed = await store.allowances(row.ownerSub, row.projectTag);
     const spec = TaskSpec.parse({
@@ -167,6 +207,8 @@ export function createTaskRunner(options: RunnerOptions) {
         if (event.type === "step_started") await store.set(id, { openStep: event.step });
         else if (event.type === "step_done") await store.set(id, { openStep: null, stepsDone: ++stepsDone });
         if (handle.stopAsked) void parts.adapter.cancel(id).catch(() => undefined);
+        // A game that began as this run was starting, before the engine could be asked.
+        else if (!handle.hold) askToHold(id, handle);
       }
     } catch (caught) {
       if (!(caught instanceof StoppedFirst)) error = caught;
@@ -177,6 +219,18 @@ export function createTaskRunner(options: RunnerOptions) {
     const ranMs = row.ranMs + Math.max(0, now() - runStart);
     const spentUsd = spent === null && row.spentUsd === null ? null : String(Number(row.spentUsd ?? 0) + (spent ?? 0));
     const after = { ranMs, spentUsd, stepsDone };
+
+    if (handle.hold && !handle.stopAsked && !error) {
+      // The engine stopped at a step boundary and gave up where it stood. Without that, the run ended on its
+      // own first, and ends as it would have.
+      const checkpoint = await handle.hold.checkpoint;
+      if (checkpoint) {
+        const change = { ...after, checkpoint, openStep: null, runStartedAt: null };
+        if (handle.hold.how === "pause") await holdForGame(id, ["running"], row.alias, change);
+        else if (await moveForGame(id, ["running"], row.alias, change)) enqueue(id);
+        return;
+      }
+    }
 
     if (error instanceof SandboxError && error.code === "busy" && !handle.stopAsked) {
       await store.transition(id, ["running"], { state: "queued", openStep: null, runStartedAt: null, ranMs, spentUsd, checkpoint: row.checkpoint });
@@ -256,6 +310,28 @@ export function createTaskRunner(options: RunnerOptions) {
     }
   }
 
+  /** Asks a run to stop at its next step boundary for a game, if the game wants that of it. */
+  function askToHold(id: string, handle: RunHandle) {
+    if (!parts || !handle.task || handle.hold || handle.stopAsked) return;
+    const move = moveFor(handle.task);
+    if (move === "none") return;
+    handle.hold = { how: move, checkpoint: parts.adapter.pause(id).then((checkpoint) => Checkpoint.parse(checkpoint), () => null) };
+  }
+
+  /** Gaming started: runs on the desktop's model pause or move. It ended: what it held goes on. */
+  async function onGaming(on: boolean) {
+    if (on) {
+      for (const [id, handle] of running) askToHold(id, handle);
+      return;
+    }
+    for (const id of await store.pausedForGaming()) {
+      const moved = await store.transition(id, ["paused"], { state: "queued", gaming: null });
+      if (!moved) continue;
+      await store.append(id, { type: "gaming", how: "resumed" });
+      enqueue(id);
+    }
+  }
+
   async function answerQuestion(row: TaskRow & { projectTag?: string | null }, request: AnswerTaskRequest | { how: "timeout" }, remembered = false) {
     if (row.state !== "needs_you" || row.waiting?.kind !== "question") throw new TaskConflict("There's no question waiting.");
     const question = row.waiting.question;
@@ -312,6 +388,11 @@ export function createTaskRunner(options: RunnerOptions) {
         const waitingAt = queue.indexOf(id);
         if (waitingAt >= 0) queue.splice(waitingAt, 1);
         if (!(await end(id, ["planned", "queued"], "stopped", row.state === "planned" ? "Cancelled before it started." : "Stopped before it started."))) throw new TaskConflict("It has already moved on.");
+        return;
+      }
+      if (row.state === "paused") {
+        // Held for a game: nothing runs, and its place in the work goes with it.
+        if (!(await end(id, ["paused"], "stopped", "Stopped."))) throw new TaskConflict("It has already moved on.");
         return;
       }
       if (row.state === "needs_you") {
@@ -378,6 +459,14 @@ export function createTaskRunner(options: RunnerOptions) {
         if (state === "running") await end(id, ["running"], "failed", "The server restarted while this task ran.");
         else enqueue(id);
       }
+      // Held for a game that ended while the API was down.
+      if (gaming && !gaming.signal.gaming()) await onGaming(false);
+    },
+
+    /** inf-10: follows the gaming signal. Read it once before `recover`, so a restart mid-game holds what it held. Returns what stops it. */
+    followGaming() {
+      if (!gaming) return () => undefined;
+      return gaming.signal.onChange((on) => void onGaming(on).catch((error: unknown) => console.error(`gaming change failed: ${error instanceof Error ? error.name : "unknown"}`)));
     },
 
     /** Starts the sweep for unanswered questions. Returns what stops it. */

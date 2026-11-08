@@ -45,7 +45,7 @@ export type MonitorEvent = Base &
     | { kind: "tool_call"; name: string; args: string }
   );
 
-export type TaskState = "planned" | "queued" | "running" | "needs_you" | "done" | "stopped" | "failed";
+export type TaskState = "planned" | "queued" | "running" | "paused" | "needs_you" | "done" | "stopped" | "failed";
 
 export type TaskFacts = {
   id: string;

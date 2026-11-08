@@ -35,6 +35,9 @@ export function toTaskView(row: TaskRow, session: { sessionTitle: string | null;
     progress: state === "working" && row.openStep !== null ? { step: row.stepsDone + 1, of: Math.max(row.plan.length, row.stepsDone + 1) } : null,
     stepsDone: row.stepsDone,
     alias: row.alias,
+    policy: row.policy,
+    urgent: row.urgent,
+    gaming: row.gaming ?? null,
     spendCapUsd: Number(row.spendCapUsd),
     spentUsd: row.spentUsd === null ? null : Number(row.spentUsd),
     repo: { remote: row.repoRemote, baseRef: row.repoBaseRef },
@@ -97,6 +100,8 @@ export function createTaskStore(db: Db) {
           plan: request.plan ?? draftPlan(request.instructions),
           alias: request.alias,
           spendCapUsd: String(request.spendCapUsd),
+          policy: request.policy,
+          urgent: request.urgent,
           repoRemote: request.repo.remote,
           repoBaseRef: request.repo.baseRef,
           context,
@@ -191,6 +196,12 @@ export function createTaskStore(db: Db) {
         .select({ id: tasks.id, state: tasks.state })
         .from(tasks)
         .where(inArray(tasks.state, ["queued", "running"]));
+    },
+
+    /** Held for a game, oldest first, to go on when it ends. */
+    async pausedForGaming(): Promise<string[]> {
+      const rows = await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.state, "paused")).orderBy(asc(tasks.updatedAt));
+      return rows.map((row) => row.id);
     },
 
     async allowances(ownerSub: string, projectTag: string | null): Promise<string[]> {

@@ -1,15 +1,16 @@
 import { z } from "zod";
 import { isInternalHost } from "./sources";
-import { EngineEvent } from "./engine";
+import { EngineEvent, TaskPolicy } from "./engine";
 
 /**
  * Tasks as the app sees them (w4-05, w4-08). One lifecycle for every run, set by the server alone, so
  * every device shows the same thing and clearing "needs you" on one clears it everywhere.
  *
  * `planned` waits for Start, however long: a task never starts on its own. `stopping` isn't a state,
- * because a run is only stopped once it has actually ended.
+ * because a run is only stopped once it has actually ended. `paused` is held at a checkpoint while the desktop
+ * games (inf-10), and goes on by itself when the game ends.
  */
-export const TaskRunState = z.enum(["planned", "queued", "thinking", "working", "needs_you", "done", "stopped", "failed"]);
+export const TaskRunState = z.enum(["planned", "queued", "thinking", "working", "paused", "needs_you", "done", "stopped", "failed"]);
 export type TaskRunState = z.infer<typeof TaskRunState>;
 
 export const isTaskActive = (state: TaskRunState) => state === "queued" || state === "thinking" || state === "working";
@@ -66,6 +67,10 @@ export const CreateTaskRequest = z.object({
   repo: TaskRepo,
   alias: Text(100).default(DEFAULT_TASK_ALIAS),
   spendCapUsd: z.number().min(0).max(10).default(DEFAULT_TASK_CAP_USD),
+  /** What it does while the desktop games: hold (`pause`), move to the alias's fallback (`migrate`), or `auto`. */
+  policy: TaskPolicy.default("auto"),
+  /** `auto` moves an urgent task rather than holding it. */
+  urgent: z.boolean().default(false),
 });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
 
@@ -160,6 +165,13 @@ export const TaskView = z.object({
   progress: z.object({ step: z.number().int().positive(), of: z.number().int().positive() }).nullable(),
   stepsDone: z.number().int().nonnegative(),
   alias: z.string(),
+  policy: TaskPolicy.default("auto"),
+  urgent: z.boolean().default(false),
+  /**
+   * What gaming did to it: held (`paused`, and the state says so too), or moved off the desktop's model to
+   * `alias`, from `fromAlias`, where it stays until it ends. Null when gaming never touched it.
+   */
+  gaming: z.object({ how: z.enum(["paused", "migrated"]), fromAlias: z.string(), since: z.string().datetime() }).nullable().default(null),
   spendCapUsd: z.number(),
   spentUsd: z.number().nullable(),
   repo: z.object({ remote: z.string(), baseRef: z.string() }),
@@ -188,6 +200,8 @@ export const TaskLifecycleEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rejected") }),
   z.object({ type: z.literal("applied") }),
   z.object({ type: z.literal("note"), message: z.string() }),
+  /** inf-10: held for a game, moved off the desktop's model to `alias`, or let go on after one. */
+  z.object({ type: z.literal("gaming"), how: z.enum(["paused", "migrated", "resumed"]), alias: z.string().optional() }),
 ]);
 export type TaskLifecycleEvent = z.infer<typeof TaskLifecycleEvent>;
 

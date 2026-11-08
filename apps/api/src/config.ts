@@ -55,6 +55,16 @@ const Env = z
     MONITOR_WORK_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     /** M4: customer and critical names to scrub from work text, comma-separated. Customer data itself, so a secret. */
     MONITOR_CUSTOMER_TERMS: z.string().default(""),
+    /** inf-10: Home Assistant, where gamewatch says when the desktop games. Without both, games pause nothing. */
+    GAMING_HA_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+    /** A long-lived Home Assistant token. A secret. */
+    GAMING_HA_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    GAMING_SENSOR: z.string().default("sensor.warpcore_desktop"),
+    /**
+     * Gateway aliases a task may move to for a game, comma-separated, such as `coding-fallback`. Each must be in
+     * the gateway team's models, or its task key is refused. Empty: `migrate` holds instead.
+     */
+    TASK_MIGRATE_ALIASES: z.string().default(""),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -81,6 +91,8 @@ export type Config = {
   /** Null without a token: Accept is off, and says so. */
   github: { token: string; personalOwners: string[] } | null;
   monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string; workKey: string | null; customerTerms: string[] };
+  /** inf-10. Null without Home Assistant: tasks carry on through games. */
+  gaming: { haUrl: string; haToken: string; sensor: string; migrateAliases: string[] } | null;
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -133,6 +145,10 @@ export function loadConfig(
       workKey: env.MONITOR_WORK_KEY ?? null,
       customerTerms: env.MONITOR_CUSTOMER_TERMS.split(",").map((t) => t.trim()).filter(Boolean),
     },
+    gaming:
+      env.GAMING_HA_URL && env.GAMING_HA_TOKEN
+        ? { haUrl: env.GAMING_HA_URL, haToken: env.GAMING_HA_TOKEN, sensor: env.GAMING_SENSOR, migrateAliases: env.TASK_MIGRATE_ALIASES.split(",").map((a) => a.trim()).filter(Boolean) }
+        : null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

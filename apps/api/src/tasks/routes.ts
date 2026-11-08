@@ -12,7 +12,7 @@ const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { cod
 const conflict = (c: Context, message: string) => c.json<ApiError>({ error: { code: "conflict", message } }, 409);
 const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
 
-const STORED = { planned: "planned", queued: "queued", thinking: "running", working: "running", needs_you: "needs_you", done: "done", stopped: "stopped", failed: "failed" } as const;
+const STORED = { planned: "planned", queued: "queued", thinking: "running", working: "running", paused: "paused", needs_you: "needs_you", done: "done", stopped: "stopped", failed: "failed" } as const;
 
 /**
  * `/sessions/:id/tasks` to start one from its conversation, and `/tasks` for everything else.

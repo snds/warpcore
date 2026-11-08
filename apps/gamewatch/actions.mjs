@@ -1,10 +1,10 @@
-// What happens when the desktop starts or stops gaming. This is the seam for what comes next:
-//   inf-10  free the GPU: wait for in-flight requests, stop the local model server, start it again afterwards,
-//           or switch to the CPU lane
-//   inf-11  pause or migrate running jobs, and resume them
-//   inf-12  push alerts to the phone for each pause, migrate and resume
+// What happens on the desktop when it starts or stops gaming. This is the seam for what comes next:
+//   - free the GPU: wait for in-flight requests, stop the local model server, start it again afterwards,
+//     or switch to the CPU lane
+//   - push alerts to the phone for each pause, migrate and resume
+// Tasks pausing or moving (inf-10) isn't here: the API follows the Home Assistant sensor (apps/api/src/tasks/gaming.ts).
 // Each is an object with the two methods below, added to the list the watcher is given. The watcher awaits
-// them in order and logs a failure without stopping. This item builds none of them.
+// them in order and logs a failure without stopping.
 
 /**
  * @typedef {{ mode: "gaming" | "normal", game: string | null, launcher: string | null, reason: string | null, since: string | null, override: string }} Snapshot

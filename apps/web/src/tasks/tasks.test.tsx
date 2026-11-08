@@ -32,6 +32,9 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   progress: null,
   stepsDone: 0,
   alias: "coding",
+  policy: "auto",
+  urgent: false,
+  gaming: null,
   spendCapUsd: 2,
   spentUsd: null,
   repo: { remote: "https://github.com/snds/warpcore.git", baseRef: "main" },
@@ -132,6 +135,27 @@ describe("trace", () => {
     expect(marks.map((m) => m.text)).toEqual(["You: That one", "Picked up again", "Stop asked", "Stopped"]);
   });
 
+  it("marks where a game paused, moved and let go of the run", () => {
+    const { marks } = traceOf(
+      [
+        entry(1, { type: "started" }),
+        entry(2, { type: "step_started", step: 0, title: "Look" }),
+        entry(3, { type: "step_done", step: 0, summary: "Looked" }),
+        entry(4, { type: "gaming", how: "paused" }),
+        entry(5, { type: "gaming", how: "resumed" }),
+        entry(6, { type: "started" }),
+        entry(7, { type: "gaming", how: "migrated", alias: "coding-fallback" }),
+      ],
+      "queued",
+    );
+    expect(marks.map((mark) => [mark.icon, mark.text])).toEqual([
+      ["pause_circle", "Paused for a game"],
+      ["sports_esports", "Game over: going on"],
+      ["play_arrow", "Picked up again"],
+      ["swap_horiz", "Moved for a game to coding-fallback"],
+    ]);
+  });
+
   it("folds an ended run to one line that opens it", () => {
     const onOpen = vi.fn();
     render(<FoldedRun state="failed" title="Build it" elapsedMs={65_000} steps={3} failedSteps={1} onOpen={onOpen} />);
@@ -163,6 +187,24 @@ describe("task pane", () => {
     render(withPanel(<TaskPane sessionId={SESSION} />));
     fireEvent.click(await screen.findByRole("button", { name: "Always for warpcore" }));
     await waitFor(() => expect(answer).toHaveBeenCalledWith(TASK, { how: "always" }));
+  });
+
+  it("shows a task held for a game as paused, and one moved for a game with where it went", async () => {
+    const since = new Date(0).toISOString();
+    vi.spyOn(api, "tasks").mockResolvedValue({
+      tasks: [
+        task({ state: "paused", stepsDone: 1, gaming: { how: "paused", fromAlias: "coding", since } }),
+        task({ id: "33333333-3333-4333-8333-333333333333", title: "Fix the build", state: "working", progress: { step: 2, of: 3 }, alias: "coding-fallback", urgent: true, gaming: { how: "migrated", fromAlias: "coding", since } }),
+      ],
+      available: true,
+    });
+    render(withPanel(<TaskPane sessionId={SESSION} />));
+    expect(await screen.findByRole("img", { name: "Paused" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Paused while the desktop games. It goes on when the game ends." })).toBeTruthy();
+    const moved = screen.getByRole("img", { name: "Moved from coding to coding-fallback for a game. It finishes there." });
+    expect(moved.textContent).toContain("coding-fallback");
+    // Held, it can still be stopped.
+    expect(screen.getAllByRole("button", { name: "Stop task" })).toHaveLength(2);
   });
 
   it("shows a running task's progress, and a stop that waits for the run", async () => {
