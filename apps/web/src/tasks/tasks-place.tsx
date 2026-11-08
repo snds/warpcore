@@ -4,9 +4,9 @@ import { isTaskActive, isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { ago } from "../chat/list-row";
 import { UNTITLED } from "../chat/title";
-import { orbLabel, StatusOrb } from "../ext/status-orb";
 import { useConversationPanel } from "../shell/list-panel";
 import { GamingMark } from "./gaming-mark";
+import { TaskOrb } from "./task-status";
 import { usePolling } from "./tasks-state";
 
 type Show = "all" | "needs_you" | "running" | "ended";
@@ -74,7 +74,7 @@ export function TasksPlace() {
                   <Item size="xs">
                     <ItemMain onClick={() => showTask(task.sessionId, task.id)}>
                       <ItemMedia>
-                        <StatusOrb state={task.state} progress={task.progress} stopping={task.stopping} />
+                        <TaskOrb state={task.state} progress={task.progress} stopping={task.stopping} />
                       </ItemMedia>
                       <div className="min-w-0 flex-1">
                         <ItemContent>
@@ -83,7 +83,7 @@ export function TasksPlace() {
                             <GamingMark task={task} />
                           </ItemTitle>
                           <ItemDescription>
-                            {orbLabel(task.state, task.progress, task.stopping)} · {task.sessionTitle ?? UNTITLED} · {ago(task.updatedAt)}
+                            {task.sessionTitle ?? UNTITLED} · {ago(task.updatedAt)}
                           </ItemDescription>
                         </ItemContent>
                       </div>

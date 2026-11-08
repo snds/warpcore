@@ -19,6 +19,8 @@ import {
   ToggleGroup,
   ToggleGroupItem,
   useViewport,
+  IndicatorMark,
+  indicatorLabel,
 } from "@unicron/ui";
 import { MeResponse } from "@warpcore/contracts";
 import { Conversation } from "../chat/conversation";
@@ -106,7 +108,7 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
 }) {
   const { place, openLibrary, openTasks, openConversations } = useConversation();
   const { count: needsYou } = useNeedsYou();
-  const tasksLabel = needsYou ? `Tasks, ${needsYou} need${needsYou === 1 ? "s" : ""} you` : "Tasks";
+  const waiting = needsYou ? ({ kind: "attention", count: needsYou } as const) : undefined;
   const inConversations = place === "conversations";
 
   const goConversations = () => {
@@ -116,7 +118,7 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
   const items = (
     <>
       <AppFrameNavItem icon="forum" label="Conversations" current={inConversations} onClick={goConversations} />
-      <AppFrameNavItem icon="task_alt" label={tasksLabel} current={place === "tasks"} onClick={openTasks} data-needs-you={needsYou ? "true" : undefined} />
+      <AppFrameNavItem icon="task_alt" label="Tasks" current={place === "tasks"} onClick={openTasks} indicator={waiting} />
       <AppFrameNavItem icon="library_books" label="Library" current={place === "library"} onClick={openLibrary} />
     </>
   );
@@ -160,8 +162,9 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
               }}
             >
               <ToggleGroupItem value="conversations">Conversations</ToggleGroupItem>
-              <ToggleGroupItem value="tasks" aria-label={tasksLabel} data-needs-you={needsYou ? "true" : undefined}>
+              <ToggleGroupItem value="tasks" aria-label={waiting ? `Tasks, ${indicatorLabel(waiting)}` : undefined} data-indicator-host>
                 Tasks
+                <IndicatorMark indicator={waiting} />
               </ToggleGroupItem>
               <ToggleGroupItem value="library">Library</ToggleGroupItem>
             </ToggleGroup>

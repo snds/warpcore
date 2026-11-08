@@ -1,12 +1,14 @@
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { isLocalModel } from "@warpcore/contracts";
 import { Canvases } from "../canvas/canvases";
 import { useConversationPanel } from "../shell/list-panel";
-import { TaskDetail } from "../tasks/task-detail";
 import { TaskPane } from "../tasks/task-pane";
 import { aliasLabel } from "./auto-alias";
 import { useConversation } from "./conversation-state";
 import { modelName, usd } from "./provenance";
+
+/** A task in full (its trace, its diff) loads when one is opened, not with the app. */
+const TaskDetail = lazy(() => import("../tasks/task-detail").then((m) => ({ default: m.TaskDetail })));
 
 function Detail({ term, children }: { term: string; children: React.ReactNode }) {
   return (
@@ -30,7 +32,12 @@ export function ConversationPanel() {
 
   if (!session) return <p className="p-3 text-sm text-muted-foreground">What a conversation makes will appear here.</p>;
 
-  if (taskId) return <TaskDetail key={taskId} taskId={taskId} onBack={() => setTaskId(null)} />;
+  if (taskId)
+    return (
+      <Suspense fallback={null}>
+        <TaskDetail key={taskId} taskId={taskId} onBack={() => setTaskId(null)} />
+      </Suspense>
+    );
   if (docId) return <Canvases sessionId={session.id} />;
 
   const local = lastReply?.model ? isLocalModel(lastReply.model) : null;

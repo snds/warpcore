@@ -53,14 +53,12 @@ export function Highlighted({ text, query }: { text: string; query: string }) {
 
 export type RowAction = "rename" | "project" | "pin" | "archive" | "delete";
 
-function Status({ session, unread, live, needsYou }: { session: Session; unread: boolean; live: boolean; needsYou: boolean }) {
+function Status({ session, live }: { session: Session; live: boolean }) {
   const state = live ? "running" : session.replyState;
   return (
     <>
-      {needsYou && <span className="sr-only">Needs you · </span>}
       {state === "running" && <span>Running · </span>}
       {state === "failed" && <span className="text-destructive">Failed · </span>}
-      {unread && state !== "running" && <span className="sr-only">Unread · </span>}
     </>
   );
 }
@@ -89,18 +87,17 @@ export function ListRow({
 }) {
   return (
     <div role="listitem">
-      <Item size="xs" data-selected={current ? "true" : undefined}>
+      <Item size="xs" data-selected={current ? "true" : undefined} indicator={needsYou ? { kind: "attention" } : unread ? { kind: "unread" } : undefined}>
         <ItemMain aria-current={current ? "page" : undefined} onClick={onOpen}>
           {/* ItemContent has no minimum width of its own, so a long title would run under the actions. */}
           <div className="min-w-0 flex-1">
             <ItemContent>
               <ItemTitle>
-                {needsYou ? <span aria-hidden data-needs-you-dot className="size-2 shrink-0 rounded-full bg-warning" /> : unread && <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />}
                 {/* Not `truncate`: text that can't wrap makes the title as wide as all of it, whatever clips it. */}
                 <span className="line-clamp-1 wrap-anywhere">{session.title ?? UNTITLED}</span>
               </ItemTitle>
               <ItemDescription>
-                <Status session={session} unread={unread} live={live} needsYou={needsYou} />
+                <Status session={session} live={live} />
                 {detail ?? (
                   <>
                     {ago(session.updatedAt)}

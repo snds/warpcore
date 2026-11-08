@@ -1,14 +1,13 @@
 import { useState } from "react";
-import { Button, Icon, Input, ItemGroup, Textarea } from "@unicron/ui";
+import { Button, formatRunDuration, Icon, Input, ItemGroup, Progress, Textarea } from "@unicron/ui";
 import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
-import { AgentPrompt, type PromptAnswer } from "../ext/agent-prompt";
-import { FoldedRun } from "../ext/run-trace";
-import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
 import { useConversationPanel } from "../shell/list-panel";
 import { ContextChip } from "./context-chip";
 import { MonitorHold, releaseHold } from "./monitor-hold";
 import { GamingMark } from "./gaming-mark";
+import { type PromptAnswer, TaskQuestion } from "./task-question";
+import { FoldedRun, stepsDone, TaskOrb } from "./task-status";
 import { useSessionTasks } from "./tasks-state";
 
 export const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
@@ -121,7 +120,7 @@ function PlanCard({ task, available, onChange }: { task: TaskView; available: bo
   return (
     <div data-task={task.id} data-state="planned" className="flex flex-col gap-2 rounded-lg border p-3">
       <div className="flex items-center gap-2">
-        <StatusOrb state="planned" />
+        <TaskOrb state="planned" />
         <span className="min-w-0 flex-1 font-medium wrap-anywhere">{task.title}</span>
       </div>
       <ol aria-label="Plan" className="flex flex-col gap-1">
@@ -167,7 +166,13 @@ function PlanCard({ task, available, onChange }: { task: TaskView; available: bo
 }
 
 /** One task, as much of it as there's something to do about. The rest is in its trace. */
-export function TaskCard({ task, available, onChange }: { task: TaskView; available: boolean; onChange: (task: TaskView) => void }) {
+/** A cell per step of the plan. */
+export function Steps({ progress }: { progress: NonNullable<TaskView["progress"]> }) {
+  const steps = stepsDone(progress);
+  return <Progress aria-label="Steps" value={steps.value} max={steps.max} variant={steps.variant} getAriaValueText={steps.text} />;
+}
+
+export function TaskCard({ task, available, listen = true, onChange }: { task: TaskView; available: boolean; listen?: boolean; onChange: (task: TaskView) => void }) {
   const { setTaskId } = useConversationPanel();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -184,20 +189,20 @@ export function TaskCard({ task, available, onChange }: { task: TaskView; availa
     return <FoldedRun state={task.state as "done" | "stopped" | "failed"} title={task.title} elapsedMs={task.elapsedMs} steps={task.stepsDone} onOpen={() => setTaskId(task.id)} />;
   }
 
-  const label = orbLabel(task.state, task.progress, task.stopping);
   const showTime = task.elapsedMs !== null && task.elapsedMs >= SHOW_TIME_AFTER_MS && task.state !== "needs_you";
   const waiting = task.waiting;
 
   return (
-    <div data-task={task.id} data-state={task.state} className={`flex flex-col gap-2 rounded-lg border p-3 ${task.state === "needs_you" ? "border-warning" : ""}`}>
+    <div data-task={task.id} data-state={task.state} className={`flex flex-col gap-2 rounded-lg border p-3 ${task.state === "needs_you" ? "border-attention" : ""}`}>
       <div className="flex items-center gap-2">
-        <StatusOrb state={task.state} progress={task.progress} stopping={task.stopping} />
+        <TaskOrb state={task.state} progress={task.progress} stopping={task.stopping} />
         <span className="min-w-0 flex-1 truncate font-medium">{task.title}</span>
         <GamingMark task={task} />
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
-          {label}
-          {showTime && ` · ${elapsed(task.elapsedMs!)}`}
-        </span>
+        {showTime && (
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
+            {formatRunDuration(task.elapsedMs!)}
+          </span>
+        )}
         <Button variant="ghost" size="icon-sm" aria-label={task.stopping ? "Stopping" : "Stop task"} disabled={busy || task.stopping} onClick={() => act(() => api.taskAction(task.id, "stop"))}>
           <Icon name={task.stopping ? "hourglass_top" : "stop"} />
         </Button>
@@ -206,14 +211,17 @@ export function TaskCard({ task, available, onChange }: { task: TaskView; availa
         </Button>
       </div>
 
+      {task.progress && task.state === "working" && <Steps progress={task.progress} />}
+
       {waiting?.kind === "question" && (
-        <AgentPrompt
+        <TaskQuestion
           key={`${task.id}:${task.updatedAt}`}
           question={waiting.question}
           permission={waiting.permission}
           expiresInMs={waiting.expiresInMs}
           scope={task.projectTag ?? "this project"}
           busy={busy}
+          listen={listen}
           onAnswer={(answer: PromptAnswer) => act(() => api.answerTask(task.id, answer))}
         />
       )}
@@ -287,7 +295,8 @@ export function TaskPane({ sessionId }: { sessionId: string }) {
       )}
       {failed && tasks === null && <p className="text-sm text-muted-foreground">Tasks couldn't be loaded.</p>}
       {live.map((task) => (
-        <TaskCard key={task.id} task={task} available={available} onChange={put} />
+        // Only the first question on screen hears Y, N and 1-9.
+        <TaskCard key={task.id} task={task} available={available} listen={task.id === live.find((t) => t.waiting?.kind === "question")?.id} onChange={put} />
       ))}
       {ended.length > 0 && (
         <ItemGroup aria-label="Ended tasks">

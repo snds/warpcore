@@ -2,13 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TaskTraceEntry, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { AgentPrompt, countdown } from "../ext/agent-prompt";
-import { FoldedRun } from "../ext/run-trace";
-import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
 import { ConversationPanelProvider, type ConversationPanelState } from "../shell/list-panel";
 import { TaskDetail } from "./task-detail";
 import { TaskPane } from "./task-pane";
-import { traceOf } from "./trace";
+import { countdown, TaskQuestion } from "./task-question";
+import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
+import { runSteps, traceOf } from "./trace";
 
 afterEach(() => {
   cleanup();
@@ -62,31 +61,54 @@ describe("status orb", () => {
     expect(orbLabel("working", { step: 2, of: 5 })).toBe("Working 2/5");
     expect(orbLabel("working", { step: 2, of: 5 }, true)).toBe("Stopping");
     expect(orbLabel("needs_you")).toBe("Needs you");
-    render(<StatusOrb state="failed" />);
+    render(<TaskOrb state="failed" />);
     expect(screen.getByRole("img", { name: "Failed" })).toBeTruthy();
   });
 
-  it("says how long in a few characters", () => {
-    expect(elapsed(8_400)).toBe("8s");
-    expect(elapsed(250_000)).toBe("4m 10s");
-    expect(elapsed(3_900_000)).toBe("1h 5m");
+  it("draws the states Unicron's orb lacks as still, with their own words", () => {
+    render(
+      <>
+        <TaskOrb state="queued" />
+        <TaskOrb state="stopped" />
+        <TaskOrb state="needs_you" />
+      </>,
+    );
+    expect(screen.getByRole("img", { name: "Queued" })).toHaveAttribute("data-state", "idle");
+    expect(screen.getByRole("img", { name: "Stopped" })).toHaveAttribute("data-state", "idle");
+    expect(screen.getByRole("img", { name: "Needs you" })).toHaveAttribute("data-state", "needs-you");
+  });
+
+  it("shows spend against the cap as a budget bar", () => {
+    render(<SpendBar spent={1.9} cap={2} />);
+    const bar = screen.getByRole("progressbar", { name: "Spend" });
+    expect(bar).toHaveAttribute("aria-valuetext", "$1.90 of $2");
+    expect(bar).toHaveAttribute("data-level", "over");
   });
 });
 
 describe("agent prompt", () => {
   it("answers a yes-or-no question with allow once, always for the project, or deny", () => {
+    const answers = (["Allow once", "Deny", "Always for warpcore"] as const).map((name) => {
+      const onAnswer = vi.fn();
+      render(<TaskQuestion question="Can I install vitest?" permission expiresInMs={90_000} scope="warpcore" onAnswer={onAnswer} />);
+      expect(screen.getByRole("timer", { name: "Deny in 1:30" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name }));
+      cleanup();
+      return onAnswer.mock.calls[0]![0];
+    });
+    expect(answers).toEqual([{ how: "once" }, { how: "deny" }, { how: "always" }]);
+  });
+
+  it("puts Deny on N, so no single key allows for good", () => {
     const onAnswer = vi.fn();
-    render(<AgentPrompt question="Can I install vitest?" permission expiresInMs={90_000} scope="warpcore" onAnswer={onAnswer} />);
-    expect(screen.getByRole("timer", { name: "Deny in 1:30" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Always for warpcore" }));
-    fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
-    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
-    expect(onAnswer.mock.calls.map(([answer]) => answer)).toEqual([{ how: "always" }, { how: "once" }, { how: "deny" }]);
+    render(<TaskQuestion question="Can I?" permission expiresInMs={90_000} scope="warpcore" onAnswer={onAnswer} />);
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(onAnswer).toHaveBeenCalledWith({ how: "deny" });
   });
 
   it("takes a reply to an open question, sent with Enter", () => {
     const onAnswer = vi.fn();
-    render(<AgentPrompt question="Which colour?" permission={false} expiresInMs={60_000} scope="warpcore" onAnswer={onAnswer} />);
+    render(<TaskQuestion question="Which colour?" permission={false} expiresInMs={60_000} scope="warpcore" onAnswer={onAnswer} />);
     expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
     const box = screen.getByRole("textbox", { name: "Your answer" });
     fireEvent.change(box, { target: { value: "Teal" } });
@@ -97,12 +119,12 @@ describe("agent prompt", () => {
   it("counts down, and stops taking answers when time's up", () => {
     vi.useFakeTimers();
     const onAnswer = vi.fn();
-    render(<AgentPrompt question="Can I?" permission expiresInMs={2_000} scope="warpcore" onAnswer={onAnswer} />);
+    render(<TaskQuestion question="Can I?" permission expiresInMs={2_000} scope="warpcore" onAnswer={onAnswer} />);
     act(() => {
       vi.advanceTimersByTime(3_000);
     });
     expect(screen.getByRole("timer", { name: "Denying" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Allow once" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Allow once/ })).toBeDisabled();
     expect(countdown(61_000)).toBe("1:01");
   });
 });
@@ -133,6 +155,15 @@ describe("trace", () => {
       { icon: "terminal", text: "two" },
     ]);
     expect(marks.map((m) => m.text)).toEqual(["You: That one", "Picked up again", "Stop asked", "Stopped"]);
+    expect(runSteps(steps, marks).map((s) => [s.label, s.state, s.detail !== undefined])).toEqual([
+      ["Look around", "done", true],
+      ["Build", "stopped", true],
+    ]);
+  });
+
+  it("gives what came before the first step a line of its own", () => {
+    const { steps, marks } = traceOf([entry(1, { type: "failed", step: null, message: "No sandbox", retryable: false })], "failed");
+    expect(runSteps(steps, marks).map((s) => [s.label, s.state])).toEqual([["No sandbox", "failed"]]);
   });
 
   it("marks where a game paused, moved and let go of the run", () => {
@@ -159,7 +190,7 @@ describe("trace", () => {
   it("folds an ended run to one line that opens it", () => {
     const onOpen = vi.fn();
     render(<FoldedRun state="failed" title="Build it" elapsedMs={65_000} steps={3} failedSteps={1} onOpen={onOpen} />);
-    expect(screen.getByText("1m 5s · 3 steps · 1 failed")).toBeTruthy();
+    expect(screen.getByText("1m 05s · 3 steps · 1 failed")).toBeTruthy();
     fireEvent.click(screen.getByRole("button"));
     expect(onOpen).toHaveBeenCalled();
   });

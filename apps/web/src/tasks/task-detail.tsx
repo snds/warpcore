@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Button, Icon, Item, ItemContent, ItemGroup, ItemMain, ItemMedia, ItemTitle, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@unicron/ui";
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, formatRunDuration, Icon, Item, ItemContent, ItemGroup, ItemMain, ItemMedia, ItemTitle, RunTrace, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@unicron/ui";
 import { type FileChange, isTaskActive, isTaskEnded, splitDiff, type TaskTraceEntry, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { AgentPrompt } from "../ext/agent-prompt";
-import { RunTrace } from "../ext/run-trace";
-import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
 import { ContextChip } from "./context-chip";
 import { GamingMark } from "./gaming-mark";
 import { MonitorHold, releaseHold } from "./monitor-hold";
-import { repoName, wordsFor } from "./task-pane";
+import { repoName, Steps, wordsFor } from "./task-pane";
+import { TaskQuestion } from "./task-question";
+import { SpendBar, TaskOrb } from "./task-status";
 import { usePolling, useNeedsYou } from "./tasks-state";
-import { traceOf } from "./trace";
+import { runSteps, traceOf } from "./trace";
 
 const CHANGE_ICON = { added: "add", modified: "edit", deleted: "remove", renamed: "drive_file_move" } as const;
 const CHANGE_WORD = { added: "Added", modified: "Changed", deleted: "Deleted", renamed: "Renamed" } as const;
@@ -19,10 +18,10 @@ const CHANGE_WORD = { added: "Added", modified: "Changed", deleted: "Deleted", r
 function DiffText({ text }: { text: string }) {
   const lines = text.split("\n").filter((line, at, all) => !(at === all.length - 1 && line === ""));
   return (
-    <pre aria-label="Diff" className="overflow-x-auto rounded-md border bg-muted/40 py-1 font-mono text-xs leading-relaxed">
+    <pre aria-label="Diff" className="mt-1 overflow-x-auto rounded-md border bg-muted/40 py-1 font-mono text-xs leading-relaxed">
       {lines.map((line, at) => {
         const meta = /^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity|rename (from|to))/.test(line);
-        const tone = meta ? "text-muted-foreground" : line.startsWith("@@") ? "text-primary" : line.startsWith("+") ? "bg-primary/10" : line.startsWith("-") ? "bg-destructive/10" : "";
+        const tone = meta ? "text-muted-foreground" : line.startsWith("@@") ? "text-primary" : line.startsWith("+") ? "bg-success-surface" : line.startsWith("-") ? "bg-destructive/10" : "";
         return (
           <div key={at} className={`px-2 whitespace-pre ${tone}`}>
             {line || " "}
@@ -82,9 +81,10 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
       </div>
       <ItemGroup aria-label="Changed files">
         {listed.map((file) => (
-          <div role="listitem" key={file.path} className="flex flex-col gap-1">
+          <div role="listitem" key={file.path}>
+          <Collapsible open={shown === file.path} onOpenChange={(open) => setShown(open ? file.path : null)}>
             <Item size="xs">
-              <ItemMain aria-expanded={shown === file.path} onClick={() => setShown((now) => (now === file.path ? null : file.path))}>
+              <CollapsibleTrigger render={<ItemMain />}>
                 <ItemMedia>
                   <span className={`inline-flex ${file.change === "deleted" ? "text-destructive" : "text-muted-foreground"}`}>
                     <Icon name={CHANGE_ICON[file.change]} label={CHANGE_WORD[file.change]} />
@@ -100,9 +100,10 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
                 <span className="inline-flex shrink-0 text-muted-foreground">
                   <Icon name={shown === file.path ? "keyboard_arrow_up" : "keyboard_arrow_down"} />
                 </span>
-              </ItemMain>
+              </CollapsibleTrigger>
             </Item>
-            {open && shown === file.path && <DiffText text={open.text} />}
+            <CollapsibleContent>{open && shown === file.path && <DiffText text={open.text} />}</CollapsibleContent>
+          </Collapsible>
           </div>
         ))}
       </ItemGroup>
@@ -186,7 +187,11 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
       .finally(() => setBusy(false));
   };
 
-  const { steps, marks } = useMemo(() => (task ? traceOf(trace, task.state) : { steps: [], marks: [] }), [task, trace]);
+  const steps = useMemo(() => {
+    if (!task) return [];
+    const { steps, marks } = traceOf(trace, task.state);
+    return runSteps(steps, marks);
+  }, [task, trace]);
   const proposed = trace.some((entry) => entry.event.type === "proposal");
 
   return (
@@ -195,7 +200,7 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
         <Button variant="ghost" size="icon-sm" aria-label="Back to the conversation's things" onClick={onBack}>
           <Icon name="arrow_back" />
         </Button>
-        {task && <StatusOrb state={task.state} progress={task.progress} stopping={task.stopping} />}
+        {task && <TaskOrb state={task.state} progress={task.progress} stopping={task.stopping} />}
         <h3 className="min-w-0 flex-1 truncate font-medium">{task?.title ?? (missing ? "Task" : "")}</h3>
         {task && <GamingMark task={task} />}
         {task && !isTaskEnded(task.state) && task.state !== "planned" && (
@@ -212,18 +217,18 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <ContextChip context={task.context} />
-            <span>{orbLabel(task.state, task.progress, task.stopping)}</span>
-            {task.elapsedMs !== null && <span>{elapsed(task.elapsedMs)}</span>}
+            {task.elapsedMs !== null && <span>{formatRunDuration(task.elapsedMs)}</span>}
             <span title={task.repo.remote}>{repoName(task.repo)}</span>
-            {task.spentUsd !== null && (
-              <span>
-                ${task.spentUsd.toFixed(2)} of ${task.spendCapUsd}
-              </span>
-            )}
           </div>
+          {(task.progress || task.spentUsd !== null) && (
+            <div className="flex flex-col gap-2">
+              {task.progress && !isTaskEnded(task.state) && <Steps progress={task.progress} />}
+              {task.spentUsd !== null && <SpendBar spent={task.spentUsd} cap={task.spendCapUsd} />}
+            </div>
+          )}
 
           {task.waiting?.kind === "question" && (
-            <AgentPrompt
+            <TaskQuestion
               key={`${task.id}:${task.updatedAt}`}
               question={task.waiting.question}
               permission={task.waiting.permission}
@@ -264,8 +269,7 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
           {(proposed || task.waiting?.kind === "proposal") && <Changes key={`${task.id}:${task.state}`} task={task} waitingFiles={task.waiting?.kind === "proposal" ? task.waiting.files : null} onChange={changed} />}
 
           <section aria-label="Steps" className="flex flex-col gap-2">
-            <h4 className="font-medium">Steps</h4>
-            {steps.length || marks.length ? <RunTrace steps={steps} marks={marks} label="Steps" /> : <p className="text-muted-foreground">{task.state === "planned" ? task.plan.join(" · ") : "Starting."}</p>}
+            {steps.length ? <RunTrace steps={steps} live={isTaskActive(task.state) || task.state === "needs_you"} defaultOpen /> : <p className="text-muted-foreground">{task.state === "planned" ? task.plan.join(" · ") : "Starting."}</p>}
           </section>
         </div>
       ) : null}

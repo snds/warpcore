@@ -143,6 +143,8 @@ function propose(fake: Fake) {
 const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, trace: [], sent: [] });
 const places = (page: Page) => page.getByRole("navigation", { name: "Places" });
 const tasksNav = (page: Page) => places(page).getByRole("button", { name: /^Tasks/ });
+/** Unicron's attention mark, as drawn: a dot on the pivot, a count badge on the bottom bar. */
+const attention = (page: Page) => tasksNav(page).locator("[data-slot=indicator][data-kind=attention]:visible");
 const pane = (page: Page) => page.getByRole("region", { name: "Tasks" });
 
 test.describe("on a laptop", () => {
@@ -169,16 +171,16 @@ test.describe("on a laptop", () => {
     await expect(pane(page).getByRole("img", { name: "Working 1/2" })).toBeVisible();
 
     askQuestion(fake);
-    const prompt = pane(page).getByRole("group", { name: "Can I install vitest?" });
+    const prompt = pane(page).locator("[data-prompt]").filter({ hasText: "Can I install vitest?" });
     await expect(prompt).toBeVisible({ timeout: 10_000 });
     await expect(prompt.getByRole("timer")).toHaveAccessibleName(/^Deny in 2\d:\d\d$/);
-    await expect(tasksNav(page)).toHaveAttribute("data-needs-you", "true", { timeout: 20_000 });
-    await expect(tasksNav(page)).toHaveAccessibleName("Tasks, 1 needs you");
+    await expect(attention(page)).toHaveCount(1, { timeout: 20_000 });
+    await expect(tasksNav(page)).toHaveAccessibleName("Tasks, 1 waiting for you");
 
     await prompt.getByRole("button", { name: "Always for warpcore" }).click();
     expect(fake.sent.at(-1)).toEqual({ path: "answer", body: { how: "always" } });
     await expect(prompt).toHaveCount(0);
-    await expect(tasksNav(page)).not.toHaveAttribute("data-needs-you", "true");
+    await expect(attention(page)).toHaveCount(0);
 
     propose(fake);
     await pane(page).getByRole("button", { name: "Review" }).click({ timeout: 10_000 });
@@ -199,9 +201,9 @@ test.describe("on a laptop", () => {
 
     // Ended: one line, which opens the trace again.
     const folded = pane(page).locator('[data-run="done"]');
-    await expect(folded).toContainText("1m 5s · 2 steps");
+    await expect(folded).toContainText("1m 05s · 2 steps");
     await folded.getByRole("button").click();
-    await expect(page.getByRole("list", { name: "Steps" })).toContainText("Allowed for this project");
+    await expect(page.getByRole("region", { name: "Steps" })).toContainText("2 steps");
   });
 
   test("an honest stop says stopping until the run has ended", async ({ page }) => {
@@ -217,14 +219,14 @@ test.describe("on a laptop", () => {
     await expect(pane(page).locator('[data-run="stopped"]')).toBeVisible({ timeout: 10_000 });
   });
 
-  test("the conversation row shows the needs-you dot", async ({ page }) => {
+  test("the conversation row shows the attention dot", async ({ page }) => {
     const fake = newFake();
     await open(page, `/c/${OTHER}`, fake);
     fake.task = baseTask();
     askQuestion(fake);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     const row = page.getByRole("listitem").filter({ hasText: "Repo work" });
-    await expect(row.locator("[data-needs-you-dot]")).toBeVisible({ timeout: 20_000 });
+    await expect(row.locator("[data-slot=indicator][data-kind=attention]")).toBeVisible({ timeout: 20_000 });
   });
 });
 
@@ -242,13 +244,13 @@ for (const [name, width, height] of [
       const place = page.getByRole("region", { name: "Tasks" });
       await expect(place.getByRole("listitem")).toHaveCount(1);
       await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
-      await expect(tasksNav(page)).toHaveAttribute("data-needs-you", "true");
+      await expect(attention(page)).toHaveCount(1);
       const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(scrolls).toBe(false);
 
       await place.getByRole("listitem").first().getByRole("button").click();
       await expect(page).toHaveURL(new RegExp(`/c/${SESSION}$`));
-      await expect(page.getByRole("group", { name: "Can I install vitest?" })).toBeVisible();
+      await expect(page.locator("[data-prompt]").filter({ hasText: "Can I install vitest?" }).first()).toBeVisible();
       await page.screenshot({ path: `test-results/shots/task-question-${name.replace(/\s+/g, "-")}.png` });
     });
   });
@@ -307,7 +309,7 @@ for (const theme of ["light", "dark"] as const) {
         askQuestion(fake);
         await open(page, "/tasks", fake);
         await page.getByRole("region", { name: "Tasks" }).getByRole("listitem").first().getByRole("button").click();
-        await expect(page.getByRole("group", { name: "Can I install vitest?" })).toBeVisible();
+        await expect(page.locator("[data-prompt]").filter({ hasText: "Can I install vitest?" }).first()).toBeVisible();
         // Not waiting on animations: a live orb's pulse never ends.
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: `test-results/shots/task-${theme}-${name}.png` });

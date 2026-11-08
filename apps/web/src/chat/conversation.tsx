@@ -12,6 +12,8 @@ import {
   Spinner,
   Textarea,
   Toggle,
+  IndicatorMark,
+  indicatorLabel,
 } from "@unicron/ui";
 import { openSettings } from "../settings/open-settings";
 import { refocusIfLost } from "../shell/focus";
@@ -92,6 +94,9 @@ function OfflineMark() {
   );
 }
 
+/** A task here waits on the person. */
+const ATTENTION = { kind: "attention" } as const;
+
 function ConversationHeader() {
   const { session, startNew } = useConversation();
   const list = useListPanel();
@@ -114,12 +119,13 @@ function ConversationHeader() {
         <Button
           variant="ghost"
           size="icon"
-          aria-label={waitingHere ? "Show conversation panel, a task needs you" : "Show conversation panel"}
+          aria-label={waitingHere ? `Show conversation panel, ${indicatorLabel(ATTENTION)}` : "Show conversation panel"}
           aria-expanded={panel.open}
-          data-needs-you={waitingHere ? "true" : undefined}
+          data-indicator-host
           onClick={() => panel.setOpen(true)}
         >
           <Icon name="right_panel_open" />
+          <IndicatorMark indicator={waitingHere ? ATTENTION : undefined} />
         </Button>
       )}
       {list.mode !== "pinned" && (

@@ -50,26 +50,18 @@
 }
 
 /*
- * Needs you: a warning dot on whatever leads to a waiting task (the Tasks nav item, the panel button),
- * set by `data-needs-you` so no Unicron component needs a class. The label says it too.
+ * Unicron's indicator mark on a control that has no `indicator` prop of its own (a toggle, an icon
+ * button): at its top right, as AppFrameNavItem places it. The control's name says it too.
  */
-:root {
-  --c-needs-you-dot: 0.5rem;
-  --c-needs-you-inset: 0.375rem;
-  --c-needs-you-ring: 2px;
-}
-[data-needs-you="true"] {
+[data-indicator-host] {
   position: relative;
 }
-[data-needs-you="true"]::after {
-  content: "";
+[data-indicator-host] > [data-slot="indicator"] {
   position: absolute;
-  top: var(--c-needs-you-inset);
-  right: var(--c-needs-you-inset);
-  width: var(--c-needs-you-dot);
-  height: var(--c-needs-you-dot);
-  border-radius: 50%;
-  background: var(--warning);
-  box-shadow: 0 0 0 var(--c-needs-you-ring) var(--background);
+  top: var(--c-indicator-host-inset);
+  right: var(--c-indicator-host-inset);
   pointer-events: none;
+}
+:root {
+  --c-indicator-host-inset: 0.375rem;
 }
