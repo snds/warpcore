@@ -14,6 +14,7 @@ import { createSourceStore } from "./sources/store";
 import { createClaudeCodeAdapter } from "./engines/claude-code";
 import { createSandboxClient } from "./engines/sandbox-client";
 import { createTaskKeys } from "./engines/task-keys";
+import { createApplier, createGitHub } from "./tasks/apply";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 
@@ -31,7 +32,9 @@ const taskParts =
   config.sandbox && config.providerAdmin
     ? { adapter: createClaudeCodeAdapter(), sandboxes: createSandboxClient(config.sandbox), keys: createTaskKeys(config.providerAdmin) }
     : null;
-const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources });
+// Accept applies approved changes through GitHub, with a token only the server holds, never the VM.
+const applier = createApplier({ github: config.github ? createGitHub({ token: config.github.token }) : null, personalOwners: config.github?.personalOwners ?? [] });
+const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier });
 await runner.recover();
 const stopSweeping = runner.startSweeping();
 const app = createApp(

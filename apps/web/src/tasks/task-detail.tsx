@@ -109,7 +109,14 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
         </p>
       )}
       {proposal && (
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {proposal.applyAs && (
+            // What Accept does, by the repo's context profile.
+            <span className="mr-auto flex items-center gap-1 text-xs text-muted-foreground">
+              <Icon name={proposal.applyAs === "push" ? "upload" : "call_split"} />
+              {proposal.applyAs === "push" ? `Push to ${task.repo.baseRef}` : "Pull request"}
+            </span>
+          )}
           <Button variant="outline" size="sm" disabled={busy} onClick={() => act("reject")}>
             <Icon name="close" data-icon="inline-start" />
             Reject
@@ -223,6 +230,12 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
           )}
 
           {task.outcome && isTaskEnded(task.state) && <p className={`whitespace-pre-wrap wrap-anywhere ${task.state === "failed" ? "text-destructive" : ""}`}>{task.outcome}</p>}
+          {task.resultUrl && (
+            <a href={task.resultUrl} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 text-primary underline-offset-4 hover:underline">
+              <Icon name="open_in_new" />
+              {task.resultUrl.includes("/pull/") ? "Pull request" : "Commit"}
+            </a>
+          )}
 
           {problem && (
             <p role="alert" className="text-destructive">

@@ -3,12 +3,10 @@ import { runTask, type TaskParts } from "../engines/run-task";
 import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
 import type { TaskSource } from "../sources/store";
-import { APPLY_BLOCKED, type TaskRow, type TaskStore } from "./store";
+import { type Applier, GitHubError, PatchError } from "./apply";
+import type { TaskRow, TaskStore } from "./store";
 
 export { filesInDiff };
-
-/** w4-06 plugs in here: applies an approved diff outside the VM, treating it as untrusted. */
-export type TaskApplier = (task: TaskRow, diff: string) => Promise<void>;
 
 /** Something the person asked for that the task's state doesn't allow. The message is for them. */
 export class TaskConflict extends Error {
@@ -20,7 +18,8 @@ export type RunnerOptions = {
   /** Null when the server has no sandbox manager or key service: tasks can be planned, not run. */
   parts: TaskParts | null;
   sources?: { forTask(ownerSub: string, projectTag: string | null): Promise<TaskSource[]> } | null;
-  applier?: TaskApplier | null;
+  /** w4-06: applies an approved diff outside the VM. Without one, Accept says it isn't set up. */
+  applier?: Applier | null;
   limits?: SandboxLimits;
   /** Runs at once. The sandbox manager allows 4 VMs, and chat's second look at a question needs room too. */
   maxRunning?: number;
@@ -72,6 +71,8 @@ export function createTaskRunner(options: RunnerOptions) {
   const running = new Map<string, { stopAsked: boolean }>();
   const retries = new Map<string, ReturnType<typeof setTimeout>>();
   const idle = new Set<() => void>();
+  /** Accepts under way, so a second press can't apply the same changes twice. */
+  const applying = new Set<string>();
 
   /** Asked to run again while its last run is still winding down, as when it answers its own question. */
   const again = new Set<string>();
@@ -318,13 +319,31 @@ export function createTaskRunner(options: RunnerOptions) {
     async approve(id: string) {
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff) throw new TaskConflict("There are no changes waiting.");
-      if (!options.applier) throw new TaskConflict(APPLY_BLOCKED);
-      await options.applier(row, row.diff);
-      if (!(await end(id, ["needs_you"], "done", "Changes applied.", { resolution: "applied", diff: row.diff }))) throw new TaskConflict("There are no changes waiting.");
-      await store.append(id, { type: "applied" });
+      const applier = options.applier;
+      if (!applier) throw new TaskConflict("Accept isn't set up on this server. Save the patch to apply it yourself.");
+      const blocked = applier.blockedFor(row);
+      if (blocked) throw new TaskConflict(blocked);
+      if (applying.has(id)) throw new TaskConflict("Those changes are being applied already.");
+      applying.add(id);
+      try {
+        let applied;
+        try {
+          applied = await applier.apply(row, row.diff);
+        } catch (error) {
+          // Its own words for what went wrong. Nothing else from GitHub, which could quote the request.
+          if (error instanceof PatchError || error instanceof GitHubError) throw new TaskConflict(error.message);
+          throw error;
+        }
+        const outcome = applied.how === "push" ? `Pushed to ${row.repoBaseRef}.` : "Opened a pull request.";
+        if (!(await end(id, ["needs_you"], "done", outcome, { resolution: "applied", diff: row.diff, resultUrl: applied.url }))) throw new TaskConflict("There are no changes waiting.");
+        await store.append(id, { type: "applied" });
+      } finally {
+        applying.delete(id);
+      }
     },
 
-    canApply: Boolean(options.applier),
+    /** For the view: why Accept can't, or what it will do. */
+    apply: options.applier ?? null,
 
     /** Questions nobody answered in time get the safe answer. */
     async sweep() {

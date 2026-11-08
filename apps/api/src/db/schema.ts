@@ -148,6 +148,8 @@ export const tasks = pgTable(
     diff: text("diff"),
     outcome: text("outcome"),
     resolution: text("resolution"),
+    /** Where accepted changes went: the commit pushed, or the pull request opened. */
+    resultUrl: text("result_url"),
     lastSeq: integer("last_seq").notNull().default(0),
     stopAskedAt: timestamp("stop_asked_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),

@@ -13,6 +13,8 @@ import { parseTaskFile } from "../engines/task-file";
 import type { TaskKeys } from "../engines/task-keys";
 import { createSessionStore } from "../sessions/store";
 import type { TaskSource } from "../sources/store";
+import { type Applier, createApplier, createGitHub, NO_TOKEN } from "./apply";
+import { fakeGitHub } from "./fake-github";
 import { composeInstructions, createTaskRunner, filesInDiff } from "./runner";
 import { createTaskStore } from "./store";
 
@@ -113,7 +115,7 @@ const sandboxes: SandboxClient = {
 const keys: TaskKeys = { issue: async () => "sk-task", revoke: async () => 0.01 };
 const SOURCE: TaskSource = { id: "src", scheme: "https", host: "gitlab.example.com", pathPrefix: "/team/" };
 
-function setup(options: { parts?: boolean } = {}) {
+function setup(options: { parts?: boolean; applier?: Applier } = {}) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
@@ -127,6 +129,8 @@ function setup(options: { parts?: boolean } = {}) {
     busyRetryMs: 5,
     cancelRetryMs: 5,
     now: () => clock,
+    // As the server runs without a GitHub token.
+    applier: options.applier ?? createApplier({ github: null, personalOwners: [] }),
   });
   const app = createApp({ verify }, createSessionStore(db), null, null, null, undefined, null, { store, runner });
   const call = async (viewer: string, method: string, path: string, body?: unknown) => {
@@ -183,7 +187,7 @@ describe("tasks", () => {
 
     const shown = await call("alice", "GET", `/tasks/${id}`);
     expect(shown.body.task).toMatchObject({ state: "needs_you", stepsDone: 1, spentUsd: 0.01, waiting: { kind: "proposal", files: [{ path: "hello.txt", change: "added" }, { path: "README", change: "modified" }] } });
-    expect(shown.body.task.waiting).toMatchObject({ applyBlocked: expect.stringContaining("isn't built yet") });
+    expect(shown.body.task.waiting).toMatchObject({ applyBlocked: NO_TOKEN, applyAs: "pull_request" });
     const trace = shown.body.trace as { event: EngineEvent }[];
     expect(JSON.stringify(trace)).not.toContain("Hello Warpcore");
     expect((await call("alice", "GET", `/tasks/${id}/diff`)).body.diff).toBe(DIFF);
@@ -194,7 +198,7 @@ describe("tasks", () => {
 
     const approve = await call("alice", "POST", `/tasks/${id}/approve`);
     expect(approve.status).toBe(409);
-    expect(JSON.stringify(approve.body)).toContain("isn't built yet");
+    expect(JSON.stringify(approve.body)).toContain(NO_TOKEN);
 
     const rejected = await call("alice", "POST", `/tasks/${id}/reject`);
     expect(rejected.body.task).toMatchObject({ state: "done", resolution: "rejected", waiting: null });
@@ -202,6 +206,40 @@ describe("tasks", () => {
     expect(after.sessions.find((s) => s.id === sessionId)?.needsYou).toBe(false);
     // The patch can still be saved after a reject.
     expect((await call("alice", "GET", `/tasks/${id}/diff`)).body.diff).toBe(DIFF);
+  });
+
+  it("accepts by applying the diff through GitHub, as the repo's profile says", async () => {
+    const hub = fakeGitHub({ token: "ghp_test", owner: "octocat", repo: "Hello-World", files: { README: "Hello World!\n" }, branch: "master" });
+    const { call, runner } = setup({ applier: createApplier({ github: createGitHub({ token: "ghp_test" }, hub.fetchFn), personalOwners: [] }) });
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO })).body.task.id;
+    engine.scripts.push(proposes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    expect((await call("alice", "GET", `/tasks/${id}`)).body.task.waiting).toMatchObject({ applyBlocked: null, applyAs: "pull_request" });
+
+    const [first, second] = await Promise.all([call("alice", "POST", `/tasks/${id}/approve`), call("alice", "POST", `/tasks/${id}/approve`)]);
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const done = (await call("alice", "GET", `/tasks/${id}`)).body;
+    expect(done.task).toMatchObject({ state: "done", resolution: "applied", outcome: "Opened a pull request.", resultUrl: "https://github.com/octocat/Hello-World/pull/1" });
+    expect(hub.pulls).toHaveLength(1);
+    expect(hub.filesOn("master")).toEqual({ README: "Hello World!\n" });
+    expect(hub.filesOn("warpcore/task-" + id.slice(0, 8))).toEqual({ README: "Hello Warpcore\n", "hello.txt": "hi\n" });
+    expect(JSON.stringify(done)).not.toContain("ghp_test");
+  });
+
+  it("keeps the task waiting when the changes no longer apply", async () => {
+    const hub = fakeGitHub({ token: "ghp_test", owner: "octocat", repo: "Hello-World", files: { README: "Someone rewrote this\n" }, branch: "master" });
+    const { call, runner } = setup({ applier: createApplier({ github: createGitHub({ token: "ghp_test" }, hub.fetchFn), personalOwners: ["octocat"] }) });
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO })).body.task.id;
+    engine.scripts.push(proposes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    const refused = await call("alice", "POST", `/tasks/${id}/approve`);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain("moved on");
+    expect((await call("alice", "GET", `/tasks/${id}`)).body.task).toMatchObject({ state: "needs_you", waiting: { applyAs: "push" } });
   });
 
   it("carries a reply into the resumed run", async () => {

@@ -7,8 +7,8 @@ export type TaskRow = typeof tasks.$inferSelect;
 export type TaskEvent = EngineEvent | TaskLifecycleEvent;
 type StoredState = TaskRow["state"];
 
-/** Why Accept can't apply a diff yet (w4-06). Shown in its tooltip. */
-export const APPLY_BLOCKED = "Applying changes from the app isn't built yet. Save the patch to apply it yourself.";
+/** What the view needs to know about Accept for a task: why it can't, or what it will do. */
+export type ApplyInfo = { blockedFor(task: Pick<TaskRow, "repoRemote">): string | null; conductFor(task: Pick<TaskRow, "repoRemote">): "push" | "pull_request" | null };
 
 const TRACE_PAGE = 2000;
 
@@ -18,7 +18,7 @@ export function runStateOf(row: Pick<TaskRow, "state" | "openStep">): TaskRunSta
   return row.state;
 }
 
-export function toTaskView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now = Date.now(), canApply = false): TaskView {
+export function toTaskView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now = Date.now(), apply: ApplyInfo | null = null): TaskView {
   const state = runStateOf(row);
   const waiting = row.waiting;
   const running = row.runStartedAt ? Math.max(0, now - row.runStartedAt.getTime()) : 0;
@@ -43,9 +43,16 @@ export function toTaskView(row: TaskRow, session: { sessionTitle: string | null;
         ? null
         : waiting.kind === "question"
           ? { kind: "question", question: waiting.question, permission: isPermissionQuestion(waiting.question), expiresInMs: Math.max(0, new Date(waiting.expiresAt).getTime() - now) }
-          : { kind: "proposal", summary: waiting.summary, files: waiting.files, applyBlocked: canApply ? null : APPLY_BLOCKED },
+          : {
+              kind: "proposal",
+              summary: waiting.summary,
+              files: waiting.files,
+              applyBlocked: apply ? apply.blockedFor(row) : "Accept isn't set up on this server. Save the patch to apply it yourself.",
+              applyAs: apply?.conductFor(row) ?? null,
+            },
     outcome: row.outcome,
     resolution: row.resolution === "rejected" || row.resolution === "applied" ? row.resolution : null,
+    resultUrl: row.resultUrl,
     elapsedMs: row.startedAt ? Math.round(row.ranMs + running) : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

@@ -39,6 +39,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   waiting: null,
   outcome: null,
   resolution: null,
+  resultUrl: null,
   elapsedMs: null,
   createdAt: new Date(0).toISOString(),
   updatedAt: new Date(0).toISOString(),
@@ -174,7 +175,7 @@ describe("task pane", () => {
 describe("task detail", () => {
   it("lists changes beside the task, opens a diff, and explains why Accept is off", async () => {
     vi.spyOn(api, "task").mockResolvedValue({
-      task: task({ state: "needs_you", stepsDone: 1, waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: "Applying changes from the app isn't built yet." } }),
+      task: task({ state: "needs_you", stepsDone: 1, waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: "Accept needs a GitHub token on the server. Save the patch to apply it yourself.", applyAs: "pull_request" } }),
       trace: [entry(1, { type: "started" }), entry(2, { type: "step_started", step: 0, title: "Write" }), entry(3, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" }), entry(4, { type: "step_done", step: 0, summary: "Added hello" })],
     });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
@@ -185,8 +186,24 @@ describe("task detail", () => {
     expect(within(changes).getByLabelText("Diff").textContent).toContain("+hi");
     const accept = within(changes).getByRole("button", { name: "Accept" });
     expect(accept).toBeDisabled();
-    expect(within(changes).getByText("Applying changes from the app isn't built yet.", { selector: ".sr-only" })).toBeTruthy();
+    expect(within(changes).getByText("Accept needs a GitHub token on the server. Save the patch to apply it yourself.", { selector: ".sr-only" })).toBeTruthy();
+    expect(within(changes).getByText("Pull request")).toBeTruthy();
     fireEvent.click(within(changes).getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(reject).toHaveBeenCalledWith(TASK, "reject"));
+  });
+
+  it("accepts when it can, saying where the changes go, then links to them", async () => {
+    const waiting = task({ state: "needs_you", waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } });
+    const applied = task({ state: "done", resolution: "applied", outcome: "Pushed to main.", resultUrl: "https://github.com/snds/warpcore/commit/0123456789abcdef0123456789abcdef01234567" });
+    const shown = vi.spyOn(api, "task").mockResolvedValue({ task: waiting, trace: [entry(1, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" })] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
+    const approve = vi.spyOn(api, "taskAction").mockResolvedValue(applied);
+    render(withPanel(<TaskDetail taskId={TASK} onBack={() => {}} />));
+    const changes = await screen.findByRole("region", { name: "Changes" });
+    expect(within(changes).getByText("Push to main")).toBeTruthy();
+    shown.mockResolvedValue({ task: applied, trace: [] });
+    fireEvent.click(within(changes).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, "approve"));
+    expect(await screen.findByRole("link", { name: "Commit" })).toHaveAttribute("href", applied.resultUrl);
   });
 });

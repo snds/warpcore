@@ -10,7 +10,7 @@ const OTHER = "33333333-3333-4333-8333-333333333333";
 const TASK = "22222222-2222-4222-8222-222222222222";
 const NOW = new Date(0).toISOString();
 const DIFF = "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hi\n";
-const BLOCKED = "Applying changes from the app isn't built yet. Save the patch to apply it yourself.";
+const BLOCKED = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
 
 type Fake = { task: Record<string, unknown> | null; trace: { seq: number; at: string; event: Record<string, unknown> }[]; sent: { path: string; body: unknown }[] };
 
@@ -33,6 +33,7 @@ const baseTask = (over: Record<string, unknown> = {}) => ({
   waiting: null,
   outcome: null,
   resolution: null,
+  resultUrl: null,
   elapsedMs: null,
   createdAt: NOW,
   updatedAt: NOW,
@@ -121,7 +122,7 @@ function propose(fake: Fake) {
     state: "needs_you",
     stepsDone: 2,
     elapsedMs: 65_000,
-    waiting: { kind: "proposal", summary: "Added hello.txt.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: BLOCKED },
+    waiting: { kind: "proposal", summary: "Added hello.txt.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: BLOCKED, applyAs: "pull_request" },
     updatedAt: new Date().toISOString(),
   };
 }
@@ -176,7 +177,7 @@ test.describe("on a laptop", () => {
     await expect(accept).toBeDisabled();
     await accept.locator("..").hover();
     // Base UI's popup has no tooltip role; a screen reader gets the reason through aria-describedby.
-    await expect(page.locator("[data-slot=tooltip-content]")).toContainText("isn't built yet");
+    await expect(page.locator("[data-slot=tooltip-content]")).toContainText("needs a GitHub token");
     await expect(accept.locator("..")).toHaveAccessibleDescription(BLOCKED);
 
     await changes.getByRole("button", { name: "Reject" }).click();

@@ -31,6 +31,9 @@ services:
       SANDBOX_URL: http://sandbox:4200
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
       SOURCES_KEY: ${SOURCES_KEY:-}
+      # Accept on a task's changes. Off until the token is set; owners listed here get a push, others a pull request.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      TASK_PERSONAL_OWNERS: ${TASK_PERSONAL_OWNERS:-}
     volumes: ["./gateway/aliases.json:/app/aliases.json:ro"]
     depends_on:
       db: { condition: service_healthy }

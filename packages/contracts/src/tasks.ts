@@ -109,6 +109,8 @@ export const TaskWaiting = z.discriminatedUnion("kind", [
     files: z.array(FileChange),
     /** Null when Accept can apply the diff; otherwise why it can't. */
     applyBlocked: z.string().nullable(),
+    /** What Accept does, by the repo's context profile: push to the base branch, or open a pull request. */
+    applyAs: z.enum(["push", "pull_request"]).nullable().default(null),
   }),
 ]);
 export type TaskWaiting = z.infer<typeof TaskWaiting>;
@@ -135,6 +137,8 @@ export const TaskView = z.object({
   /** How it ended, in a line: its summary, why it failed, or what was decided. */
   outcome: z.string().nullable(),
   resolution: z.enum(["rejected", "applied"]).nullable(),
+  /** Where accepted changes went: the commit pushed, or the pull request opened. */
+  resultUrl: z.string().url().nullable().default(null),
   /** How long it has run, or ran, by the server's clock. Null before it starts. */
   elapsedMs: z.number().int().nonnegative().nullable(),
   createdAt: z.string().datetime(),

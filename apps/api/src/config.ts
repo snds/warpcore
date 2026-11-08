@@ -29,6 +29,10 @@ const Env = z
     /** apps/sandbox. Tasks are off without both. */
     SANDBOX_URL: z.string().url().optional(),
     SANDBOX_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /** A GitHub token that can write to task repos (contents and pull requests). Accept stays off without it. */
+    GITHUB_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /** GitHub owners whose repos are personal-solo: Accept may push to the base branch. Everyone else gets a pull request. */
+    TASK_PERSONAL_OWNERS: z.string().default(""),
     /** 32 bytes, base64: seals the keys users give their download sources. Without it, sources work but take no keys. */
     SOURCES_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   })
@@ -52,6 +56,8 @@ export type Config = {
   providerAdmin: { url: string; token: string } | null;
   sandbox: { url: string; token: string } | null;
   sourcesKey: string | null;
+  /** Null without a token: Accept is off, and says so. */
+  github: { token: string; personalOwners: string[] } | null;
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -90,6 +96,14 @@ export function loadConfig(
     providerAdmin: env.PROVIDER_ADMIN_URL && env.PROVIDER_ADMIN_TOKEN ? { url: env.PROVIDER_ADMIN_URL, token: env.PROVIDER_ADMIN_TOKEN } : null,
     sandbox: env.SANDBOX_URL && env.SANDBOX_TOKEN ? { url: env.SANDBOX_URL, token: env.SANDBOX_TOKEN } : null,
     sourcesKey: env.SOURCES_KEY ?? null,
+    github: env.GITHUB_TOKEN
+      ? {
+          token: env.GITHUB_TOKEN,
+          personalOwners: env.TASK_PERSONAL_OWNERS.split(",")
+            .map((owner) => owner.trim())
+            .filter(Boolean),
+        }
+      : null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

@@ -16,7 +16,7 @@ const STORED = { planned: "planned", queued: "queued", thinking: "running", work
 /** `/sessions/:id/tasks` to start one from its conversation, and `/tasks` for everything else. */
 export function taskRoutes(store: TaskStore, runner: TaskRunner) {
   const app = new Hono<{ Variables: AccessVariables }>();
-  const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.canApply);
+  const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.apply);
 
   /** Runs one of the runner's moves, and answers with the task as it now stands. */
   const act = async (c: Context<{ Variables: AccessVariables }>, move: (id: string) => Promise<void>) => {
