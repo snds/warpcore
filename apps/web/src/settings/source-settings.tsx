@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Badge, Button, Icon, Input, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, Label, SecretField, Spinner } from "@unicron/ui";
 import { type DownloadSourceView, parseSourceUrl, sourceRisk } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
-import { deferUntilUndoPasses } from "../shell/undo";
-import { refocusSoon } from "../shell/focus";
+import { UNDO_MS } from "../shell/undo";
 
 const FALLBACK_ERROR = "That didn't go through. Check your connection and try again.";
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : FALLBACK_ERROR);
@@ -160,6 +159,25 @@ function AddSource({ keysAllowed, onAdded, onCancel }: { keysAllowed: boolean; o
   );
 }
 
+/** Where a removed source was, with Undo in reach of the same finger or key. */
+function RemovedRow({ name, onUndo }: { name: string; onUndo: () => void }) {
+  const undo = useRef<HTMLButtonElement>(null);
+  // Focus was on Remove, which has gone. Undo is where it went.
+  useEffect(() => undo.current?.focus(), []);
+  return (
+    <Item variant="muted" size="sm">
+      <ItemContent>
+        <ItemDescription>Removed {name}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button ref={undo} variant="outline" size="sm" onClick={onUndo}>
+          Undo
+        </Button>
+      </ItemActions>
+    </Item>
+  );
+}
+
 const NPM: DownloadSourceView = { id: "npm", name: "npm registry", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: new Date(0).toISOString() };
 
 /** Where tasks may download from. Keys go in once and never come back. */
@@ -167,8 +185,22 @@ export function SourceSettings() {
   const [state, setState] = useState<{ sources: DownloadSourceView[]; keysAllowed: boolean } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  /** Removed on screen, still on the server until Undo has had its time. */
+  /**
+   * Removed on screen, still on the server until Undo has had its time: a source's key never comes
+   * back. Undo sits where the row was, since Settings is a sheet that a toast can't be reached through.
+   */
   const [removing, setRemoving] = useState<ReadonlySet<string>>(() => new Set());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  const forget = (id: string) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    setRemoving((ids) => {
+      const next = new Set(ids);
+      next.delete(id);
+      return next;
+    });
+  };
 
   const load = useCallback(async () => {
     setFailed(null);
@@ -182,6 +214,44 @@ export function SourceSettings() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const commit = useCallback(
+    (id: string) => {
+      timers.current.delete(id);
+      api.removeSource(id).then(
+        () => void load(),
+        (err: unknown) => {
+          setFailed(wordsFor(err));
+          setRemoving((ids) => {
+            const next = new Set(ids);
+            next.delete(id);
+            return next;
+          });
+        },
+      );
+    },
+    [load],
+  );
+
+  const remove = (id: string) => {
+    setRemoving((ids) => new Set(ids).add(id));
+    timers.current.set(
+      id,
+      setTimeout(() => commit(id), UNDO_MS),
+    );
+  };
+
+  // Closing Settings is moving on: anything waiting on Undo goes now.
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const [id, timer] of pending) {
+        clearTimeout(timer);
+        void api.removeSource(id).catch(() => {});
+      }
+      pending.clear();
+    };
+  }, []);
 
   return (
     <section aria-labelledby="settings-sources" className="flex flex-col gap-3">
@@ -223,34 +293,15 @@ export function SourceSettings() {
               </ItemActions>
             </Item>
             </div>
-            {state.sources
-              .filter((source) => !removing.has(source.id))
-              .map((source) => (
-                <div key={source.id} role="listitem">
-                  <SourceRow
-                    source={source}
-                    onRemove={() =>
-                      deferUntilUndoPasses({
-                        what: `Removed ${source.name}`,
-                        hide: () => {
-                          setRemoving((ids) => new Set(ids).add(source.id));
-                          refocusSoon(() => document.querySelector<HTMLElement>("[data-add-source]"));
-                        },
-                        show: () =>
-                          setRemoving((ids) => {
-                            const next = new Set(ids);
-                            next.delete(source.id);
-                            return next;
-                          }),
-                        commit: async () => {
-                          await api.removeSource(source.id);
-                          await load();
-                        },
-                      })
-                    }
-                  />
-                </div>
-              ))}
+            {state.sources.map((source) => (
+              <div key={source.id} role="listitem">
+                {removing.has(source.id) ? (
+                  <RemovedRow name={source.name} onUndo={() => forget(source.id)} />
+                ) : (
+                  <SourceRow source={source} onRemove={() => remove(source.id)} />
+                )}
+              </div>
+            ))}
           </ItemGroup>
           {adding ? (
             <AddSource
@@ -263,7 +314,7 @@ export function SourceSettings() {
             />
           ) : (
             <div className="flex">
-              <Button variant="outline" size="sm" data-add-source onClick={() => setAdding(true)}>
+              <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
                 <Icon name="add" data-icon="inline-start" />
                 Add a source
               </Button>

@@ -66,8 +66,9 @@ test("removes a source at once, with Undo, and only for real once Undo has passe
   await page.getByRole("button", { name: "Remove Archives" }).click();
   await expect(page.getByText("Archives", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Removed Archives")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
   expect(sources).toHaveLength(1);
-  // Its key would never come back, so nothing reaches the server until the toast has gone.
+  // Its key would never come back, so nothing reaches the server until Undo has had its time.
   await expect(page.getByText("Removed Archives")).toHaveCount(0, { timeout: 15_000 });
   await expect.poll(() => sources.length).toBe(0);
 });

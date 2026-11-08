@@ -49,36 +49,3 @@ export async function offerUndo(what: string, undo: () => Promise<void>) {
     },
   });
 }
-
-/**
- * Something the server can't take back, such as removing a source whose key never comes back. It
- * looks done at once, and is only done once Undo has had its time. Closing the app before then keeps it.
- * Returns nothing: `hide` and `show` put what's on screen right, and `commit` does it for real.
- */
-export async function deferUntilUndoPasses({ what, hide, show, commit }: { what: string; hide: () => void; show: () => void; commit: () => Promise<void> }) {
-  hide();
-  const toast = await toaster();
-  let undone = false;
-  let done = false;
-  const finish = () => {
-    if (undone || done) return;
-    done = true;
-    commit().catch(() => {
-      show();
-      toast.error(`${what} didn't go through. Check your connection and try again.`);
-    });
-  };
-  toast(what, {
-    duration: UNDO_MS,
-    action: {
-      label: "Undo",
-      onClick: () => {
-        if (done) return;
-        undone = true;
-        show();
-      },
-    },
-    onAutoClose: finish,
-    onDismiss: finish,
-  });
-}

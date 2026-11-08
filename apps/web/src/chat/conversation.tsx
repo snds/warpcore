@@ -342,9 +342,18 @@ function Composer({ centered }: { centered: boolean }) {
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [putBack]);
-  // Send turns into Stop and back. A click on one would leave focus on nothing, so it goes to the box.
+  // Send turns into Stop and back. Focus on one would be left on nothing, or on a button that's just
+  // been disabled, so it goes to the box. Not on arriving: that would open a phone's keyboard unasked.
   const replying = Boolean(live);
-  useEffect(() => refocusIfLost(box.current), [replying, waitingToSend]);
+  const swapped = useRef({ replying, waitingToSend });
+  useEffect(() => {
+    if (swapped.current.replying === replying && swapped.current.waitingToSend === waitingToSend) return;
+    swapped.current = { replying, waitingToSend };
+    const active = document.activeElement;
+    const onItsButton = active instanceof HTMLButtonElement && active.form === box.current?.form;
+    if (onItsButton) box.current?.focus({ preventScroll: true });
+    else refocusIfLost(box.current);
+  }, [replying, waitingToSend]);
   // On a touch keyboard, Return makes a new line and the button sends.
   const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
 

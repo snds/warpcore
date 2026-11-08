@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { UndoToaster } from "../shell/undo";
-import { toast } from "sonner";
+import { UNDO_MS } from "../shell/undo";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../chat/api";
 import { RiskBars, SourceSettings } from "./source-settings";
@@ -56,36 +55,40 @@ describe("download sources", () => {
     expect(screen.queryByRole("button", { name: "Add a key" })).toBeNull();
   });
 
-  const withToasts = () =>
-    render(
-      <>
-        <SourceSettings />
-        <UndoToaster />
-      </>,
-    );
-
-  it("removes one at once, and Undo keeps it, without ever asking the server", async () => {
+  it("removes one at once, and Undo in its place keeps it, without ever asking the server", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, "sources").mockResolvedValue({ sources: [source], keysAllowed: true });
     const remove = vi.spyOn(api, "removeSource").mockResolvedValue(undefined);
-    withToasts();
+    render(<SourceSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Work GitLab" }));
-    expect(screen.queryByText("Work GitLab")).toBeNull();
-    expect(await screen.findByText("Removed Work GitLab")).toBeInTheDocument();
+    expect(screen.getByText("Removed Work GitLab")).toBeVisible();
+    // Focus was on Remove, which went. It's on Undo now.
+    expect(screen.getByRole("button", { name: "Undo" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(await screen.findByText("Work GitLab")).toBeVisible();
-    act(() => void toast.dismiss());
-    await act(async () => {});
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS + 100));
     expect(remove).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("removes it on the server once Undo has passed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, "sources").mockResolvedValue({ sources: [source], keysAllowed: true });
     const remove = vi.spyOn(api, "removeSource").mockResolvedValue(undefined);
-    withToasts();
+    render(<SourceSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Work GitLab" }));
-    await screen.findByText("Removed Work GitLab");
     expect(remove).not.toHaveBeenCalled();
-    act(() => void toast.dismiss());
-    await waitFor(() => expect(remove).toHaveBeenCalledWith(source.id));
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS + 100));
+    expect(remove).toHaveBeenCalledWith(source.id);
+    vi.useRealTimers();
+  });
+
+  it("closing Settings while Undo waits removes it then", async () => {
+    vi.spyOn(api, "sources").mockResolvedValue({ sources: [source], keysAllowed: true });
+    const remove = vi.spyOn(api, "removeSource").mockResolvedValue(undefined);
+    const { unmount } = render(<SourceSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Work GitLab" }));
+    unmount();
+    expect(remove).toHaveBeenCalledWith(source.id);
   });
 });
