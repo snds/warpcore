@@ -8,9 +8,11 @@ import type { Duplex } from "node:stream";
 import { promisify } from "node:util";
 import type { SandboxHandle, SandboxOutput } from "@warpcore/contracts";
 import { AgentClient } from "./agent.js";
+import { CertificateAuthority } from "./certs.js";
 import { type EgressLogLine, createEgress } from "./egress.js";
+import { type GateLogLine, createGate, guestProxyEnv } from "./gate.js";
 import { CreateRequest, ExecRequest, Limits, type RepoSource } from "./limits.js";
-import { type GuestImage, MODEL_ROUTE, NPM_MIRROR, qemuArgs, socketsIn } from "./qemu.js";
+import { GATE, type GuestImage, MODEL_ROUTE, NPM_MIRROR, qemuArgs, socketsIn } from "./qemu.js";
 import { buildWorkDisk } from "./repo.js";
 
 const run = promisify(execFile);
@@ -63,7 +65,9 @@ export type ManagerOptions = {
   maxRunning?: number;
   bootTimeoutMs?: number;
   platform: Platform;
-  log?: (line: EgressLogLine | { sandbox: string; event: string; detail?: string }) => void;
+  log?: (line: EgressLogLine | GateLogLine | { sandbox: string; event: string; detail?: string }) => void;
+  /** Extra certificates the gate trusts upstream. Tests only. */
+  upstreamCa?: string[];
 };
 
 export class TooManySandboxes extends Error {}
@@ -173,7 +177,15 @@ export class SandboxManager {
         await platform.listen(gateway, sockets.gateway);
       }
 
-      const vm = platform.startVm(qemuArgs({ dir, image, limits, models }));
+      // Only a VM whose user listed sources has a gate, and only to those.
+      const authority = request.sources.length ? new CertificateAuthority(id) : null;
+      if (authority) {
+        const gate = createGate({ sandbox: id, sources: request.sources, authority, log: this.log, ...(this.options.upstreamCa ? { upstreamCa: this.options.upstreamCa } : {}) });
+        sandbox.servers.push(gate);
+        await platform.listen(gate, sockets.gate);
+      }
+
+      const vm = platform.startVm(qemuArgs({ dir, image, limits, models, gate: Boolean(authority) }));
       sandbox.vm = vm;
       const keepTail = (chunk: Buffer) => {
         sandbox.console = (sandbox.console + chunk.toString("utf8")).slice(-CONSOLE_TAIL);
@@ -206,6 +218,19 @@ export class SandboxManager {
         ]);
       } finally {
         clearTimeout(timer);
+      }
+      if (authority) {
+        let setupTimer: NodeJS.Timeout | undefined;
+        try {
+          await Promise.race([
+            sandbox.agent.setup(authority.certPem, guestProxyEnv(GATE.address, GATE.port, [NPM_MIRROR.address, MODEL_ROUTE.address])),
+            new Promise((_, reject) => {
+              setupTimer = setTimeout(() => reject(new Error("the guest didn't set up its gate in time")), bootTimeout);
+            }),
+          ]);
+        } finally {
+          clearTimeout(setupTimer);
+        }
       }
       this.running.set(id, sandbox);
       this.log({ sandbox: id, event: "started" });

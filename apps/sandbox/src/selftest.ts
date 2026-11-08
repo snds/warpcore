@@ -111,13 +111,32 @@ async function main(): Promise<void> {
   });
   await new Promise<void>((resolve) => stub.listen(4010, "127.0.0.1", resolve));
   const modelManager = environmentManager({ ...quiet, gatewayUrl: "http://127.0.0.1:4010" });
-  const withModels = await modelManager.create({ repo: REPO, gatewayKey: "test-key-not-real", limits: { memoryMb: 512, cpus: 1, workDiskGb: 1 } });
+  // With sources too, so the model route and the npm mirror are shown to bypass the gate.
+  const sources = [
+    { id: "archives", host: "codeload.github.com", pathPrefix: "/octocat/" },
+    { id: "git", host: "github.com", pathPrefix: "/octocat/" },
+  ];
+  const withModels = await modelManager.create({ repo: REPO, gatewayKey: "test-key-not-real", sources, limits: { memoryMb: 1024, cpus: 1, workDiskGb: 1 } });
   const base = withModels.gateway.baseUrl;
   const call = await sh(
     withModels,
     `curl -s -o /dev/null -w '%{http_code} ' -H 'authorization: Bearer stolen' -H 'content-type: application/json' -d '{}' ${base}/v1/messages; curl -s -o /dev/null -w '%{http_code} ' ${base}/key/list; env | grep -c test-key-not-real`,
   );
   check("the guest reaches models only, and the key is added outside", call.text.trim() === "200 403 0" && seen === "POST /v1/messages Bearer test-key-not-real", `${call.text} / ${seen.replace("test-key-not-real", "<key>")}`);
+
+  const archive = await sh(withModels, "curl -s -o /tmp/a.tgz -w '%{http_code} ' https://codeload.github.com/octocat/Hello-World/tar.gz/master; tar tzf /tmp/a.tgz | head -n 1");
+  check("a listed source downloads through the gate, trusted, over https", archive.text.startsWith("200 ") && archive.text.includes("Hello-World"), archive.text);
+  const fetched = await sh(withModels, "git ls-remote https://github.com/octocat/Hello-World.git 2>&1 | grep -c refs/heads/");
+  check("git fetches from a listed source", Number(fetched.text.trim()) > 0, fetched.text);
+  const outside = await sh(
+    withModels,
+    "curl -s -o /dev/null -w '%{http_code} ' https://codeload.github.com/torvalds/linux/tar.gz/master; curl -s -o /dev/null -w '%{http_connect} ' https://example.com; curl --noproxy '*' -s -o /dev/null -m 4 -w '%{http_code}' https://codeload.github.com/octocat/Hello-World/tar.gz/master; true",
+  );
+  check("other paths and hosts are refused, and nothing goes around the gate", outside.text.trim() === "403 403 000", outside.text);
+  const push = await sh(withModels, "cd /work && git push https://github.com/octocat/Hello-World.git HEAD:refs/heads/x 2>&1; true");
+  check("a source can't be pushed to", !/->|Everything up-to-date/.test(push.text), push.text);
+  const trust = await sh(withModels, "ls /usr/local/share/ca-certificates; grep -rl 'PRIVATE KEY' /etc/ssl /usr/local/share/ca-certificates 2>/dev/null | wc -l; npm view is-number version >/dev/null 2>&1 && echo npm-ok");
+  check("the VM trusts its gate's certificate but holds no key for it, and npm still uses its mirror", trust.text.trim() === "warpcore.crt\n0\nnpm-ok", trust.text);
   await withModels.stop("done");
   stub.close();
   await sandbox.stop("done");

@@ -6,6 +6,8 @@ export type GuestImage = { kernel: string; initrd: string; rootDisk: string };
 /** Where the guest finds what it's allowed to reach. Nothing else on its network answers. */
 export const NPM_MIRROR = { address: "10.0.2.100", port: 4873 };
 export const MODEL_ROUTE = { address: "10.0.2.101", port: 4000 };
+/** The gate to the sources a task's user listed. Only there when they listed some. */
+export const GATE = { address: "10.0.2.102", port: 3128 };
 
 /**
  * `elevateprivileges=deny` isn't here because it breaks `guestfwd=cmd:`, resetting every connection
@@ -17,6 +19,7 @@ export const socketsIn = (dir: string) => ({
   agent: join(dir, "agent.sock"),
   npm: join(dir, "npm.sock"),
   gateway: join(dir, "gateway.sock"),
+  gate: join(dir, "gate.sock"),
 });
 
 function forward(route: { address: string; port: number }, socket: string): string {
@@ -24,10 +27,15 @@ function forward(route: { address: string; port: number }, socket: string): stri
 }
 
 /** `dir` is made by the manager from a random id, so it has no comma for QEMU to misread. */
-export function qemuArgs(input: { dir: string; image: GuestImage; limits: Limits; models: boolean; accel?: string }): string[] {
+export function qemuArgs(input: { dir: string; image: GuestImage; limits: Limits; models: boolean; gate?: boolean; accel?: string }): string[] {
   const { dir, image, limits, models } = input;
   const sockets = socketsIn(dir);
-  const network = ["user,id=n0,restrict=on,ipv6=off", forward(NPM_MIRROR, sockets.npm), ...(models ? [forward(MODEL_ROUTE, sockets.gateway)] : [])].join(",");
+  const network = [
+    "user,id=n0,restrict=on,ipv6=off",
+    forward(NPM_MIRROR, sockets.npm),
+    ...(models ? [forward(MODEL_ROUTE, sockets.gateway)] : []),
+    ...(input.gate ? [forward(GATE, sockets.gate)] : []),
+  ].join(",");
   return [
     "-accel", input.accel ?? "kvm",
     "-cpu", "host",

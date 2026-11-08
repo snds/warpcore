@@ -418,11 +418,13 @@ describe("SandboxManager", () => {
   });
 
   /** A real process stands in for QEMU, so these tests prove it actually dies. */
-  function platform(input: { guest?: (guest: PassThrough) => void; failDisk?: boolean } = {}): Platform & { lastVm(): ChildProcess | undefined; args: string[][] } {
+  function platform(input: { guest?: (guest: PassThrough) => void; failDisk?: boolean } = {}): Platform & { lastVm(): ChildProcess | undefined; args: string[][]; sent: string[][] } {
     let last: ChildProcess | undefined;
     const args: string[][] = [];
+    const sent: string[][] = [];
     return {
       args,
+      sent,
       lastVm: () => last,
       buildWorkDisk: async (_repo, { file }) => {
         if (input.failDisk) throw new Error("no such repo");
@@ -436,7 +438,8 @@ describe("SandboxManager", () => {
         return last;
       },
       connectAgent: async () => {
-        const { host, guest } = channel();
+        const { host, guest, fromHost } = channel();
+        sent.push(fromHost);
         (input.guest ?? ((g) => say(g, { t: "ready" })))(guest);
         return host;
       },
@@ -458,6 +461,49 @@ describe("SandboxManager", () => {
       () => false,
     );
   const exited = (vm: ChildProcess | undefined) => new Promise<void>((resolve) => (vm?.exitCode !== null || vm?.signalCode !== null ? resolve() : vm?.once("exit", () => resolve())));
+
+  describe("with download sources", () => {
+    const sources = [{ id: "archives", host: "codeload.github.com", pathPrefix: "/snds/" }];
+    const readyThen = (reply: object) => (guest: PassThrough) => {
+      say(guest, { t: "ready" });
+      setTimeout(() => say(guest, reply), 10);
+    };
+
+    it("gives the VM a gate, and its certificate and proxy before any command", async () => {
+      const p = platform({ guest: readyThen({ t: "setup-done" }) });
+      const m = await manager(p);
+      const sandbox = await m.create({ repo, sources });
+      expect(p.args[0]?.join(" ")).toContain("guestfwd=tcp:10.0.2.102:3128");
+      const setup = JSON.parse(p.sent[0]?.[0] ?? "{}") as { t: string; ca: string; env: Record<string, string> };
+      expect(setup.t).toBe("setup");
+      expect(setup.ca).toMatch(/^-----BEGIN CERTIFICATE-----/);
+      expect(setup.ca).not.toContain("PRIVATE KEY");
+      expect(setup.env).toMatchObject({ HTTPS_PROXY: "http://10.0.2.102:3128", NO_PROXY: "10.0.2.100,10.0.2.101,localhost,127.0.0.1" });
+      await sandbox.stop("done");
+    });
+
+    it("fails to start, and cleans up, if the guest can't be set up", async () => {
+      const p = platform({ guest: readyThen({ t: "setup-failed", m: "read-only" }) });
+      const m = await manager(p);
+      await expect(m.create({ repo, sources })).rejects.toThrow("couldn't be set up: read-only");
+      await exited(p.lastVm());
+      expect(p.lastVm()?.signalCode).toBe("SIGKILL");
+    });
+
+    it("has no gate at all without sources", async () => {
+      const p = platform();
+      const m = await manager(p);
+      const sandbox = await m.create({ repo });
+      expect(p.args[0]?.join(" ")).not.toContain("10.0.2.102");
+      expect(p.sent[0] ?? []).toEqual([]);
+      await sandbox.stop("done");
+    });
+
+    it("refuses a source naming one of the server's own services", async () => {
+      const m = await manager(platform());
+      await expect(m.create({ repo, sources: [{ id: "x", host: "gateway" }] })).rejects.toThrow();
+    });
+  });
 
   it("kills the VM's own process and deletes its disks on stop", async () => {
     const p = platform();

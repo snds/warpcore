@@ -8,6 +8,8 @@ const FromGuest = z.discriminatedUnion("t", [
   z.object({ t: z.literal("ready") }).strict(),
   z.object({ t: z.literal("out"), id: z.number().int(), s: z.enum(["stdout", "stderr"]), d: z.string() }).strict(),
   z.object({ t: z.literal("exit"), id: z.number().int(), c: z.number().int() }).strict(),
+  z.object({ t: z.literal("setup-done") }).strict(),
+  z.object({ t: z.literal("setup-failed"), m: z.string().max(2000) }).strict(),
 ]);
 
 const MAX_LINE = 2 * 1024 * 1024;
@@ -27,6 +29,7 @@ export class AgentClient {
   private queuedBytes = 0;
   private closed: Error | null = null;
   private readonly decoder = new StringDecoder("utf8");
+  private settingUp: { resolve: () => void; reject: (error: Error) => void } | null = null;
 
   constructor(
     private readonly stream: Duplex,
@@ -73,6 +76,13 @@ export class AgentClient {
       this.markReady();
       return true;
     }
+    if (message.t === "setup-done" || message.t === "setup-failed") {
+      const waiting = this.settingUp;
+      this.settingUp = null;
+      if (message.t === "setup-done") waiting?.resolve();
+      else waiting?.reject(new Error(`the guest couldn't be set up: ${message.m}`));
+      return true;
+    }
     // A stale id is a command that's already been stopped.
     const running = this.running.get(message.id);
     if (!running) return true;
@@ -91,6 +101,8 @@ export class AgentClient {
     if (this.closed) return;
     this.closed = new Error(reason);
     this.failReady(this.closed);
+    this.settingUp?.reject(this.closed);
+    this.settingUp = null;
     for (const running of this.running.values()) {
       running.failure = this.closed;
       running.wake?.();
@@ -101,6 +113,16 @@ export class AgentClient {
 
   private write(message: unknown): void {
     if (!this.closed) this.stream.write(JSON.stringify(message) + "\n");
+  }
+
+  /** Run once, before any command: the guest trusts `ca` and every command it runs gets `env`. */
+  setup(ca: string, env: Record<string, string>): Promise<void> {
+    if (this.closed) return Promise.reject(this.closed);
+    if (this.settingUp) return Promise.reject(new Error("already setting up"));
+    return new Promise((resolve, reject) => {
+      this.settingUp = { resolve, reject };
+      this.write({ t: "setup", ca, env });
+    });
   }
 
   /**

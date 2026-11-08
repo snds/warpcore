@@ -1,6 +1,6 @@
 // Runs commands for the manager, over a serial port only root in the guest can open.
 import { spawn } from "node:child_process";
-import { createReadStream, createWriteStream, openSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, createReadStream, createWriteStream, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const name = readdirSync("/sys/class/virtio-ports").find((p) => readFileSync(`/sys/class/virtio-ports/${p}/name`, "utf8").trim() === "warpcore.agent");
 if (!name) process.exit(1);
@@ -55,12 +55,32 @@ function exec({ id, cmd, env, cwd }) {
   });
 }
 
+let setUp = false;
+/** Once, from the manager, before any command: trust this VM's gate and send everything through it. */
+function setup({ ca, env }) {
+  try {
+    if (setUp) throw new Error("already set up");
+    setUp = true;
+    if (typeof ca !== "string" || !ca.startsWith("-----BEGIN CERTIFICATE-----")) throw new Error("not a certificate");
+    mkdirSync("/usr/local/share/ca-certificates", { recursive: true });
+    writeFileSync("/usr/local/share/ca-certificates/warpcore.crt", ca, { mode: 0o644 });
+    appendFileSync("/etc/ssl/certs/ca-certificates.crt", `\n${ca}\n`);
+    for (const [name, value] of Object.entries(env ?? {})) {
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && typeof value === "string") BASE_ENV[name] = value;
+    }
+    send({ t: "setup-done" });
+  } catch (error) {
+    send({ t: "setup-failed", m: String(error.message).slice(0, 500) });
+  }
+}
+
 let buffered = "";
 input.on("data", (chunk) => {
   buffered += chunk;
   for (let at = buffered.indexOf("\n"); at >= 0; at = buffered.indexOf("\n")) {
     const message = JSON.parse(buffered.slice(0, at));
     buffered = buffered.slice(at + 1);
+    if (message.t === "setup") setup(message);
     if (message.t === "exec") exec(message);
     if (message.t === "kill") {
       const child = running.get(message.id);
