@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 /** Places in Settings that something else in the app can send a person straight to. */
-export type SettingsPlace = "spend";
+export type SettingsPlace = "spend" | "providers";
 
 const EVENT = "warpcore:open-settings";
 

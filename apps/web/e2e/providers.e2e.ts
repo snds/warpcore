@@ -174,3 +174,15 @@ for (const [name, width, height] of [
     });
   });
 }
+
+test("with no models, the composer's note opens Settings at Model providers", async ({ page }) => {
+  await open(page);
+  // Registered after `open`, so it wins over its aliases.
+  await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
+  await page.reload();
+  await expect(page.getByText("No models are connected yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Connect one" }).click();
+  const heading = page.getByRole("heading", { name: "Model providers" });
+  await expect(heading).toBeInViewport();
+  await expect(heading).toBeFocused();
+});

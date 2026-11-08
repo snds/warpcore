@@ -114,7 +114,7 @@ export function SettingsSheet({
           <AppearanceSettings theme={theme} onTheme={onTheme} />
           <UpdateSettings />
           {open && <SpendSettings focus={place === "spend"} />}
-          {open && <ProviderSettings />}
+          {open && <ProviderSettings focus={place === "providers"} />}
           {open && <SourceSettings />}
           {viewer && <p className="truncate text-xs text-muted-foreground">Signed in as {viewer}</p>}
         </div>

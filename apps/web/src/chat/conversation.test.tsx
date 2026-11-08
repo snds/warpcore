@@ -312,6 +312,12 @@ describe("when things go wrong", () => {
     fakeApi({ "GET /api/aliases": { body: { aliases: [] } } });
     show();
     expect(await screen.findByText("No models are connected yet.")).toBeVisible();
+    const asked: string[] = [];
+    const listen = (e: Event) => asked.push((e as CustomEvent<string>).detail);
+    window.addEventListener("warpcore:open-settings", listen);
+    fireEvent.click(screen.getByRole("button", { name: "Connect one" }));
+    window.removeEventListener("warpcore:open-settings", listen);
+    expect(asked).toEqual(["providers"]);
     expect(screen.getByRole("button", { name: "No aliases available" })).toBeDisabled();
   });
 });

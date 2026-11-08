@@ -500,7 +500,14 @@ export function Conversation() {
         )}
         <div className={`flex flex-col ${centered ? "flex-1 frame-tight:flex-none" : ""}`}>
           <div ref={bottom} className={`flex w-full flex-col ${centered ? "mx-auto max-w-2xl" : ""}`}>
-            {aliases.length === 0 && <p className="px-3 text-xs text-muted-foreground">No models are connected yet.</p>}
+            {aliases.length === 0 && (
+              <p className="flex flex-wrap items-center gap-1 px-3 text-xs text-muted-foreground">
+                No models are connected yet.
+                <Button variant="link" size="xs" onClick={() => openSettings("providers")}>
+                  Connect one
+                </Button>
+              </p>
+            )}
             <SendWaiting />
             <Composer centered={centered} />
           </div>

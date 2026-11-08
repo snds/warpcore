@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, SecretField, Spinner } from "@unicron/ui";
 import type { ProviderInfo } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
@@ -147,7 +147,14 @@ function ProviderRow({ provider, onChange }: { provider: ProviderInfo; onChange:
 }
 
 /** Where cloud accounts for open models are connected and removed. Keys go to the gateway and never come back. */
-export function ProviderSettings() {
+export function ProviderSettings({ focus = false }: { focus?: boolean }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Sent here from somewhere else: shown, and read out, so a screen reader starts where the eye does.
+  useEffect(() => {
+    if (!focus) return;
+    heading.current?.scrollIntoView({ block: "start" });
+    heading.current?.focus({ preventScroll: true });
+  }, [focus]);
   const { refreshAliases } = useConversation();
   const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -173,7 +180,7 @@ export function ProviderSettings() {
   return (
     <section aria-labelledby="settings-providers" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h3 id="settings-providers" className="font-medium">
+        <h3 id="settings-providers" ref={heading} tabIndex={-1} className="font-medium outline-none">
           Model providers
         </h3>
         <p className="text-xs text-muted-foreground">
