@@ -107,6 +107,7 @@ describe("the gate", () => {
     const { port } = await gateFor([source(up.port)]);
     expect((await viaGate(port, `${HOST}:${up.port}`, "/a/b.git/git-receive-pack", { method: "POST", body: "push" })).status).toBe(405);
     expect((await viaGate(port, `${HOST}:${up.port}`, "/a/b", { method: "PUT", body: "x" })).status).toBe(405);
+    expect((await viaGate(port, `${HOST}:${up.port}`, "/a/b.git/info/refs?service=git-receive-pack")).status).toBe(405);
     expect(up.seen).toHaveLength(0);
     const fetch = await viaGate(port, `${HOST}:${up.port}`, "/a/b.git/git-upload-pack", { method: "POST", body: "want abc", headers: { "content-type": "application/x-git-upload-pack-request" } });
     expect(fetch.status).toBe(200);
@@ -185,6 +186,8 @@ describe("sources", () => {
     expect(allowed("HEAD", "/a")).toBe(true);
     expect(allowed("POST", "/a.git/git-upload-pack")).toBe(true);
     expect(allowed("POST", "/a.git/git-receive-pack")).toBe(false);
+    expect(allowed("GET", "/a.git/info/refs", "service=git-receive-pack")).toBe(false);
+    expect(allowed("GET", "/a.git/info/refs", "service=git-upload-pack")).toBe(true);
     expect(allowed("DELETE", "/a")).toBe(false);
     expect(safePath("/a/b")).toBe(true);
     expect(safePath("/a/%2E%2E/b")).toBe(false);

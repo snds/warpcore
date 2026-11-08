@@ -26,3 +26,20 @@ describe("contracts", () => {
     expect(MessagesQuery.parse({ after: "2", limit: "10" })).toEqual({ after: 2, limit: 10 });
   });
 });
+
+describe("download source addresses", () => {
+  it("end every path in a slash, so a prefix can't match a longer name", async () => {
+    const { parseSourceUrl } = await import("./sources");
+    expect(parseSourceUrl("https://codeload.github.com/snds")).toEqual({ scheme: "https", host: "codeload.github.com", port: null, pathPrefix: "/snds/" });
+    expect(parseSourceUrl("http://git.home.example:3000")).toEqual({ scheme: "http", host: "git.home.example", port: 3000, pathPrefix: "/" });
+    expect(parseSourceUrl("https://x.example.com/%2e%2e/a")).toBeNull();
+    expect(parseSourceUrl("https://x.example.com/a%2fb")).toBeNull();
+  });
+
+  it("score risk by key and reach", async () => {
+    const { sourceRisk } = await import("./sources");
+    expect(sourceRisk({ url: "https://codeload.github.com/snds/", keyHeader: null })).toBe(1);
+    expect(sourceRisk({ url: "https://npm.example.com/scope/", keyHeader: "Authorization" })).toBe(2);
+    expect(sourceRisk({ url: "https://git.example.com/", keyHeader: "Authorization" })).toBe(3);
+  });
+});

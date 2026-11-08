@@ -7,6 +7,8 @@ import type { Gateway } from "./gateway";
 import { ProviderError, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { sessionRoutes } from "./sessions/routes";
+import { sourceRoutes } from "./sources/routes";
+import type { SourceStore } from "./sources/store";
 import type { SessionStore } from "./sessions/store";
 
 export const VERSION = "0.0.0";
@@ -26,6 +28,7 @@ export function createApp(
   providers: Providers | null = null,
   docs: DocStore | null = null,
   onDocDeleted?: (docId: string) => void,
+  sources: SourceStore | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -40,6 +43,7 @@ export function createApp(
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
+  if (sources) app.route("/sources", sourceRoutes(sources));
 
   app.get("/aliases", async (c) => {
     const hosted = (await providers?.hostedByAlias()) ?? {};

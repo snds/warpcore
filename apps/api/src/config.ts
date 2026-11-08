@@ -29,6 +29,8 @@ const Env = z
     /** apps/sandbox. Tasks are off without both. */
     SANDBOX_URL: z.string().url().optional(),
     SANDBOX_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /** 32 bytes, base64: seals the keys users give their download sources. Without it, sources work but take no keys. */
+    SOURCES_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -49,6 +51,7 @@ export type Config = {
   gateway: { url: string; keys: Record<string, string>; aliases: AliasInfo[] } | null;
   providerAdmin: { url: string; token: string } | null;
   sandbox: { url: string; token: string } | null;
+  sourcesKey: string | null;
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -86,6 +89,7 @@ export function loadConfig(
         : null,
     providerAdmin: env.PROVIDER_ADMIN_URL && env.PROVIDER_ADMIN_TOKEN ? { url: env.PROVIDER_ADMIN_URL, token: env.PROVIDER_ADMIN_TOKEN } : null,
     sandbox: env.SANDBOX_URL && env.SANDBOX_TOKEN ? { url: env.SANDBOX_URL, token: env.SANDBOX_TOKEN } : null,
+    sourcesKey: env.SOURCES_KEY ?? null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

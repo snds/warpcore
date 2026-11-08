@@ -134,7 +134,7 @@ async function main(): Promise<void> {
   );
   check("other paths and hosts are refused, and nothing goes around the gate", outside.text.trim() === "403 403 000", outside.text);
   const push = await sh(withModels, "cd /work && git push https://github.com/octocat/Hello-World.git HEAD:refs/heads/x 2>&1; true");
-  check("a source can't be pushed to", !/->|Everything up-to-date/.test(push.text), push.text);
+  check("a source can't be pushed to", /405/.test(push.text) && !/->|Everything up-to-date/.test(push.text), push.text);
   const trust = await sh(withModels, "ls /usr/local/share/ca-certificates; grep -rl 'PRIVATE KEY' /etc/ssl /usr/local/share/ca-certificates 2>/dev/null | wc -l; npm view is-number version >/dev/null 2>&1 && echo npm-ok");
   check("the VM trusts its gate's certificate but holds no key for it, and npm still uses its mirror", trust.text.trim() === "warpcore.crt\n0\nnpm-ok", trust.text);
   await withModels.stop("done");

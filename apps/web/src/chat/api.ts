@@ -1,4 +1,4 @@
-import { AliasesResponse, Doc, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, Spend, type AliasInfo, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
+import { AliasesResponse, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
 import { z } from "zod";
 
 export class ApiFailure extends Error {
@@ -71,6 +71,10 @@ export const api = {
   /** The key goes in the body only, so it's never in an address, a history or a log. */
   connectProvider: (id: string, apiKey: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, { apiKey }, "PUT").then((r) => r.providers),
   removeProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, undefined, "DELETE").then((r) => r.providers),
+  sources: () => request(SourcesResponse, "/sources"),
+  /** A key goes in the body only, and never comes back. */
+  createSource: (source: CreateSourceRequest) => request(z.object({ source: DownloadSourceView }), "/sources", source).then((r) => r.source),
+  removeSource: (id: string) => request(z.undefined(), `/sources/${encodeURIComponent(id)}`, undefined, "DELETE"),
   library: (opts: { q?: string; kind?: DocKind }) => {
     const query = new URLSearchParams();
     if (opts.q) query.set("q", opts.q);

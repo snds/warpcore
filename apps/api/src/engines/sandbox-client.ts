@@ -1,6 +1,7 @@
 import { request } from "node:http";
 import type { SandboxHandle, SandboxOutput } from "@warpcore/contracts";
 import { z } from "zod";
+import type { TaskSource } from "../sources/store";
 
 /** Talks to apps/sandbox over the two services' own Docker network. */
 export type RemoteSandbox = SandboxHandle & { stop(): Promise<void> };
@@ -9,7 +10,7 @@ export type SandboxLimits = { memoryMb?: number; cpus?: number; workDiskGb?: num
 
 export type SandboxClient = {
   /** The key goes to the manager, which adds it to model calls outside the VM. It doesn't come back. */
-  create(input: { repo: { remote: string; baseRef: string }; gatewayKey?: string; limits?: SandboxLimits }): Promise<RemoteSandbox>;
+  create(input: { repo: { remote: string; baseRef: string }; gatewayKey?: string; limits?: SandboxLimits; sources?: TaskSource[] }): Promise<RemoteSandbox>;
 };
 
 export class SandboxError extends Error {

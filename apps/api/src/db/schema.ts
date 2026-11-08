@@ -58,6 +58,30 @@ export const docs = pgTable(
   (t) => [index("docs_session").on(t.sessionId, t.createdAt), index("docs_search").using("gin", searchVector(t.text))],
 );
 
+/**
+ * Where a viewer's tasks may download from. The key is sealed with SOURCES_KEY, bound to its row and owner, and
+ * opened only to hand to the sandbox manager.
+ */
+export const downloadSources = pgTable(
+  "download_sources",
+  {
+    id: uuid("id").primaryKey(),
+    ownerSub: text("owner_sub").notNull(),
+    name: text("name").notNull(),
+    scheme: text("scheme").notNull(),
+    host: text("host").notNull(),
+    port: integer("port"),
+    pathPrefix: text("path_prefix").notNull(),
+    /** Project tags. Empty for every project. */
+    projects: jsonb("projects").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    keyHeader: text("key_header"),
+    keySealed: bytes("key_sealed"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("download_sources_owner").on(t.ownerSub, t.createdAt)],
+);
+
 /** One turn, including tool calls and their results. */
 export const messages = pgTable(
   "messages",

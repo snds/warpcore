@@ -41,8 +41,12 @@ export function sourceFor(sources: DownloadSource[], target: Target): DownloadSo
   return best;
 }
 
-/** Reads only. git's fetch is a POST, but to upload-pack, which sends nothing back to the server but what's wanted. */
-export function allowed(method: string, path: string): boolean {
+/**
+ * Reads only. git's fetch is a POST, but to upload-pack, which sends nothing back to the server but what's wanted.
+ * A push starts with a GET asking for receive-pack, so that's refused too, before any key could open it.
+ */
+export function allowed(method: string, path: string, query = ""): boolean {
+  if (/(^|&)service=git-receive-pack(&|$)/.test(query) || /\/git-receive-pack$/.test(path)) return false;
   if (method === "GET" || method === "HEAD") return true;
   return method === "POST" && /\/git-upload-pack$/.test(path);
 }
@@ -70,7 +74,7 @@ export function createGate(options: GateOptions): Server {
     const path = target.path.split("?", 1)[0] ?? "";
     if (!safePath(path)) return refuse(400, "bad path");
     if (!source) return refuse(403, "not a listed source");
-    if (!allowed(method, path)) return refuse(405, "downloads only");
+    if (!allowed(method, path, target.path.split("?")[1] ?? "")) return refuse(405, "downloads only");
 
     const headers: Record<string, string | string[]> = { host: target.port === defaultPort(target.scheme) ? target.host : `${target.host}:${target.port}` };
     for (const name of PASSED) {

@@ -9,6 +9,8 @@ import { createSync } from "./docs/sync";
 import { createGateway } from "./gateway";
 import { createProviders } from "./providers";
 import { createSessionStore } from "./sessions/store";
+import { createSealer } from "./sources/seal";
+import { createSourceStore } from "./sources/store";
 
 const config = loadConfig();
 // Beside dist/ in the image, and beside src/ in development.
@@ -24,6 +26,7 @@ const app = createApp(
   config.providerAdmin && createProviders(config.providerAdmin),
   docs,
   sync.close,
+  createSourceStore(db, config.sourcesKey ? createSealer(config.sourcesKey) : null),
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

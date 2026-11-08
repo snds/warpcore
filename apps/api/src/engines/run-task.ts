@@ -1,6 +1,7 @@
 import type { Checkpoint, EngineAdapter, EngineEvent, TaskSpec } from "@warpcore/contracts";
 import type { SandboxClient, SandboxLimits } from "./sandbox-client";
 import type { TaskKeys } from "./task-keys";
+import type { TaskSource } from "../sources/store";
 
 /** Half an hour past the sandbox's own limit, so the key never runs out first. */
 const KEY_MARGIN_SECONDS = 30 * 60;
@@ -16,7 +17,7 @@ export type TaskParts = { adapter: EngineAdapter; sandboxes: SandboxClient; keys
 export async function* runTask(
   task: TaskSpec,
   parts: TaskParts,
-  options: { limits?: SandboxLimits; resumeFrom?: Checkpoint; onSpend?: (spentUsd: number | null) => void } = {},
+  options: { limits?: SandboxLimits; resumeFrom?: Checkpoint; onSpend?: (spentUsd: number | null) => void; sources?: TaskSource[] } = {},
 ): AsyncGenerator<EngineEvent> {
   const deadline = options.limits?.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS;
   const key = await parts.keys.issue({ taskId: task.id, alias: task.alias, capUsd: task.spendCapUsd, ttlSeconds: deadline + KEY_MARGIN_SECONDS });
@@ -24,7 +25,7 @@ export async function* runTask(
   let failure: Extract<EngineEvent, { type: "failed" }> | null = null;
   let spent: number | null = null;
   try {
-    sandbox = await parts.sandboxes.create({ repo: task.repo, gatewayKey: key, limits: { ...options.limits, deadlineSeconds: deadline } });
+    sandbox = await parts.sandboxes.create({ repo: task.repo, gatewayKey: key, limits: { ...options.limits, deadlineSeconds: deadline }, ...(options.sources?.length ? { sources: options.sources } : {}) });
     const stream = options.resumeFrom ? parts.adapter.resume(options.resumeFrom, task.alias, sandbox) : parts.adapter.start(task, sandbox);
     for await (const event of stream) {
       // Held until the spend is known. It's always the last event.

@@ -30,6 +30,7 @@ services:
       # For the first engine, which is what starts sandboxes.
       SANDBOX_URL: http://sandbox:4200
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
+      SOURCES_KEY: ${SOURCES_KEY:-}
     volumes: ["./gateway/aliases.json:/app/aliases.json:ro"]
     depends_on:
       db: { condition: service_healthy }

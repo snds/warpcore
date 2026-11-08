@@ -15,6 +15,7 @@ import {
 import { readAutoUpdate, saveAutoUpdate, thisVersion } from "../shell/new-version";
 import type { Theme } from "../theme";
 import { ProviderSettings } from "./provider-settings";
+import { SourceSettings } from "./source-settings";
 
 const THEMES: { value: Theme; label: string; icon: "light_mode" | "dark_mode" | "contrast" }[] = [
   { value: "light", label: "Light", icon: "light_mode" },
@@ -102,12 +103,13 @@ export function SettingsSheet({
       <AdaptiveSheetContent>
         <SheetHeader>
           <SheetTitle>Settings</SheetTitle>
-          <SheetDescription>How Warpcore looks and updates, and the accounts behind its models.</SheetDescription>
+          <SheetDescription>How Warpcore looks and updates, the accounts behind its models, and where tasks download from.</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 px-4 pb-4">
           <AppearanceSettings theme={theme} onTheme={onTheme} />
           <UpdateSettings />
           {open && <ProviderSettings />}
+          {open && <SourceSettings />}
           {viewer && <p className="truncate text-xs text-muted-foreground">Signed in as {viewer}</p>}
         </div>
       </AdaptiveSheetContent>
