@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Button, Icon, Item, ItemContent, ItemGroup, ItemMain, ItemMedia, ItemTitle, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
+import { Button, Icon, Item, ItemContent, ItemGroup, ItemMain, ItemMedia, ItemTitle, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@unicron/ui";
 import { type FileChange, isTaskActive, isTaskEnded, splitDiff, type TaskTraceEntry, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { AgentPrompt } from "../ext/agent-prompt";
@@ -115,19 +115,21 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
             Reject
           </Button>
           {blocked ? (
-            <Tooltip>
-              {/* A disabled button gets no pointer or focus, so the tooltip hangs on what holds it. */}
-              <TooltipTrigger render={<span tabIndex={0} aria-describedby={reasonId} className="inline-flex rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50" />}>
-                <Button size="sm" disabled>
-                  <Icon name="check" data-icon="inline-start" />
-                  Accept
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{blocked}</TooltipContent>
-              <span id={reasonId} className="sr-only">
-                {blocked}
-              </span>
-            </Tooltip>
+            <TooltipProvider delay={0}>
+              <Tooltip>
+                {/* A disabled button takes no pointer or focus, so the tooltip hangs on what holds it, and the pointer passes through to that. */}
+                <TooltipTrigger render={<span tabIndex={0} aria-describedby={reasonId} className="inline-flex rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 *:pointer-events-none" />}>
+                  <Button size="sm" disabled>
+                    <Icon name="check" data-icon="inline-start" />
+                    Accept
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{blocked}</TooltipContent>
+                <span id={reasonId} className="sr-only">
+                  {blocked}
+                </span>
+              </Tooltip>
+            </TooltipProvider>
           ) : (
             <Button size="sm" disabled={busy} onClick={() => act("approve")}>
               <Icon name="check" data-icon="inline-start" />
