@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { createClaudeCodeAdapter } from "./claude-code";
-import { createCodexAdapter } from "./codex";
+import { createCodexAdapter, parseCodexLine } from "./codex";
 import { type NanocoderReport, createNanocoderAdapter } from "./nanocoder";
 import { CallGuard } from "./run-guard";
 import { checkEngine, installTrialEngine, trialBin } from "./check-engine";
@@ -86,7 +86,7 @@ function recording(sandbox: SandboxHandle, onLine: (text: string) => void): Sand
       }
       return (command: string[], options?: { env?: Record<string, string>; cwd?: string }): AsyncIterable<SandboxOutput> => {
         const inner = target.exec(command, options)[Symbol.asyncIterator]();
-        const isEngine = command.join(" ").includes("exec claude -p --output-format");
+        const isEngine = /exec claude -p --output-format|" exec --json/.test(command.join(" "));
         let buffered = "";
         const iterator: AsyncIterableIterator<SandboxOutput> = {
           [Symbol.asyncIterator]() {
@@ -130,6 +130,20 @@ function reportStory(report: NanocoderReport | null): string {
   return `tools=${report.toolCalls.length} turns=${steps} extra-calls=${parallel} repeat=${Math.max(0, ...times.values())}${storm ? " STORM" : ""} out=${report.usage?.outputTokens ?? "?"}`;
 }
 
+/** Codex's own stream, read the same way: its commands, the most repeats of one, and the longest quiet spell. */
+function codexStory(lines: { text: string }[], longestSilence: number): string {
+  const times = new Map<string, number>();
+  let calls = 0;
+  for (const { text } of lines) {
+    const line = parseCodexLine(text);
+    if (line?.type === "item.started" && line.item.type === "command_execution") {
+      calls++;
+      times.set(line.item.command ?? "", (times.get(line.item.command ?? "") ?? 0) + 1);
+    }
+  }
+  return `tools=${calls} repeat=${Math.max(0, ...times.values())} silence=${seconds(longestSilence)}`;
+}
+
 async function runCase(entry: TaskCase, round: number): Promise<boolean> {
   let lastReport: NanocoderReport | null = null;
   const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin, onReport: (report) => (lastReport = report) }) : checkEngine === "codex" ? createCodexAdapter({ bin: trialBin }) : createClaudeCodeAdapter();
@@ -168,7 +182,7 @@ async function runCase(entry: TaskCase, round: number): Promise<boolean> {
 
     const story = readRun(lines, ended);
     const took = story.slowest ? (story.slowest.finishedAt ?? ended) - story.slowest.startedAt : 0;
-    const stats = checkEngine === "nanocoder" ? reportStory(lastReport) : `tools=${story.tools.length} repeat=${story.mostRepeated} silence=${seconds(story.longestSilence)}`;
+    const stats = checkEngine === "nanocoder" ? reportStory(lastReport) : checkEngine === "codex" ? codexStory(lines, story.longestSilence) : `tools=${story.tools.length} repeat=${story.mostRepeated} silence=${seconds(story.longestSilence)}`;
     console.log(`${valid ? "ok  " : "MISS"} ${entry.id} r${round}: ${state} ${seconds(ended - started)} ${stats}${why ? ` | ${why}` : ""}`);
     if (took > 30_000 && story.slowest) console.log(`     slowest ${seconds(took)} ${story.slowest.name} ${flat(story.slowest.input, 200)}`);
     if (story.unfinished) console.log(`     UNFINISHED ${story.unfinished.name} ${flat(story.unfinished.input, 240)}`);

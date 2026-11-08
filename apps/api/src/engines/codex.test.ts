@@ -105,6 +105,9 @@ describe("codex adapter", () => {
     await drain(createCodexAdapter().start(TASK, sandbox));
     const run = sandbox.commands.find((entry) => entry.command.join(" ").includes("exec --json"));
     expect(run?.command[2]).toContain('--dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$@" - < "$p"');
+    // sh -c's first argument is $0, so only the binary is shifted off before the overrides.
+    expect(run?.command[2]).toMatch(/^p="\$0"; b="\$1"; shift; exec /);
+    expect(run?.command.slice(4, 6)).toEqual(["codex", "-c"]);
     expect(run?.env).toMatchObject({ CODEX_HOME: "/home/task/.codex", WARPCORE_GATEWAY_KEY: "placeholder" });
     const overrides = codexOverrides("http://10.0.2.101:4000", "coding").join(" ");
     expect(overrides).toContain('model_providers.warpcore.base_url="http://10.0.2.101:4000/v1"');

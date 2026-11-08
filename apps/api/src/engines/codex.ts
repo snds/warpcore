@@ -206,7 +206,7 @@ export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
       const command = [
         "sh",
         "-c",
-        'p="$0"; b="$1"; shift 2; exec "$b" exec --json --ephemeral --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$@" - < "$p"',
+        'p="$0"; b="$1"; shift; exec "$b" exec --json --ephemeral --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$@" - < "$p"',
         TASK_PATH,
         bin,
         ...codexOverrides(sandbox.gateway.baseUrl, input.alias),
