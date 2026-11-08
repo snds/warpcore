@@ -46,7 +46,13 @@ const COMPRESS = new Set([".html", ".js", ".css", ".json", ".webmanifest", ".svg
 /** dist/, gzipped where Cloudflare would, falling back to index.html as nginx does. */
 function serveDist(): Promise<Server> {
   const server = createServer((request, response) => {
-    const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname)).replace(/^([/\\])+/, "");
+    const pathname = new URL(request.url ?? "/", "http://x").pathname;
+    // Anything the test doesn't mock fails as the API would when it's down, never as a page.
+    if (pathname.startsWith("/api/")) {
+      response.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "unavailable", message: "Not in this test." } }));
+      return;
+    }
+    const path = normalize(decodeURIComponent(pathname)).replace(/^([/\\])+/, "");
     let file = join(dist, path);
     if (!file.startsWith(dist) || !statSync(file, { throwIfNoEntry: false })?.isFile()) file = join(dist, "index.html");
     const type = extname(file);
@@ -91,16 +97,15 @@ async function phone(browser: Browser) {
   return { page, close: () => context.close() };
 }
 
-/** The time on the page's clock when `selector` first matches, checked every frame. */
-const when = (page: Page, selector: string) =>
-  page.waitForFunction((s) => (document.querySelector(s) ? performance.now() : 0), selector, { polling: "raf", timeout: 60_000 }).then((handle) => handle.jsonValue());
-
-async function measure(browser: Browser, origin: string) {
+async function measure(browser: Browser, origin: string, run: number) {
   const { page, close } = await phone(browser);
   try {
     await page.goto(`${origin}/c/${SESSION_ID}`);
-    const readyMs = await when(page, 'textarea[aria-label="Message"], [role="textbox"][aria-label="Message"]');
+    // Ready to type: the composer is there and the conversation has drawn. Read on the page's clock, so it's
+    // a little late by however long the check takes, never early.
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText("Question number 38?")).toBeVisible({ timeout: 60_000 });
+    const readyMs = await page.evaluate(() => performance.now());
     const fcpMs = await page.evaluate(() => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0);
     const loaded = await page.evaluate(() => (window as unknown as { __perf: { lcp: number; longTask: number } }).__perf);
 
@@ -115,6 +120,11 @@ async function measure(browser: Browser, origin: string) {
     await page.waitForTimeout(500);
     const events = await page.evaluate(() => (window as unknown as { __perf: { events: number[] } }).__perf.events);
     return { fcpMs, lcpMs: loaded.lcp, longTaskMs: loaded.longTask, readyMs, interactionMs: Math.max(0, ...events) };
+  } catch (error) {
+    // CI uploads test-results/shots, the only way to see what the phone showed.
+    mkdirSync(join(web, "test-results", "shots"), { recursive: true });
+    await page.screenshot({ path: join(web, "test-results", "shots", `perf-run-${run + 1}.png`) }).catch(() => undefined);
+    throw error;
   } finally {
     await close();
   }
@@ -134,7 +144,7 @@ test.describe("on a mid-range phone", () => {
   test("loads and answers within its budgets", async ({ browser }) => {
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const runs: Awaited<ReturnType<typeof measure>>[] = [];
-    for (let run = 0; run < RUNS; run++) runs.push(await measure(browser, origin));
+    for (let run = 0; run < RUNS; run++) runs.push(await measure(browser, origin, run));
     const result = Object.fromEntries(Object.keys(runs[0]!).map((key) => [key, Math.round(median(runs.map((r) => r[key as keyof typeof r])))]));
     mkdirSync(join(web, "test-results"), { recursive: true });
     writeFileSync(join(web, "test-results", "perf.json"), `${JSON.stringify({ ...result, runs }, null, 2)}\n`);
