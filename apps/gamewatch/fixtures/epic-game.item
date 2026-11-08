@@ -1,0 +1,8 @@
+{
+	"FormatVersion": 0,
+	"DisplayName": "Hades",
+	"AppName": "Min",
+	"InstallLocation": "C:\\Program Files\\Epic Games\\Hades",
+	"LaunchExecutable": "x64\\Hades.exe",
+	"AppCategories": ["public", "games", "applications"]
+}

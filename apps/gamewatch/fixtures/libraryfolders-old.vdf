@@ -1,0 +1,7 @@
+"LibraryFolders"
+{
+	// Steam before 2021 wrote paths as plain values.
+	"TimeNextStatsReport"		"1636000000"
+	"ContentStatsID"		"-123"
+	"1"		"E:\\Steam Games"
+}

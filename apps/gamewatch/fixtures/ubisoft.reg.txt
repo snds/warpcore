@@ -1,0 +1,4 @@
+
+HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs\5059
+    InstallDir    REG_SZ    D:/Ubisoft/Assassins Creed Mirage/
+

@@ -1,0 +1,1 @@
+{"processes":[{"pid":4,"name":"System","path":null},{"pid":1200,"name":"explorer.exe","path":"C:\\Windows\\explorer.exe"},{"pid":4321,"name":"Cyberpunk2077.exe","path":"D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe"}],"foreground":{"pid":4321,"fullscreen":true},"gpu":{"4321":87.5,"1200":0.4},"steamRunningAppId":1091500}

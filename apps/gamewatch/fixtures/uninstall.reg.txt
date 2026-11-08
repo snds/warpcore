@@ -1,0 +1,32 @@
+
+HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{EA-APP}
+    DisplayName    REG_SZ    EA app
+    Publisher    REG_SZ    Electronic Arts
+    InstallLocation    REG_SZ    C:\Program Files\Electronic Arts\EA Desktop
+
+HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{EA-JEDI}
+    DisplayName    REG_SZ    STAR WARS Jedi: Survivor
+    Publisher    REG_SZ    Electronic Arts
+    InstallLocation    REG_SZ    "D:\EA Games\STAR WARS Jedi Survivor"
+
+HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Diablo IV
+    DisplayName    REG_SZ    Diablo IV
+    Publisher    REG_SZ    Blizzard Entertainment
+    InstallLocation    REG_SZ    D:\Battle.net\Diablo IV\
+    EstimatedSize    REG_DWORD    0x5f5e100
+
+HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Battle.net
+    DisplayName    REG_SZ    Battle.net
+    Publisher    REG_SZ    Blizzard Entertainment
+    InstallLocation    REG_SZ    C:\Program Files (x86)\Battle.net
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Uplay Install 5059
+    DisplayName    REG_SZ    Assassin's Creed Mirage
+    Publisher    REG_SZ    Ubisoft
+    InstallLocation    REG_SZ    D:\Ubisoft\Assassins Creed Mirage
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\7-Zip
+    DisplayName    REG_SZ    7-Zip 24.08 (x64)
+    Publisher    REG_SZ    Igor Pavlov
+    InstallLocation    REG_SZ    C:\Program Files\7-Zip\
+

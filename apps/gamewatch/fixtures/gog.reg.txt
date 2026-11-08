@@ -1,0 +1,12 @@
+
+HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\GOG.com\Games\1207658924
+    gameID    REG_SZ    1207658924
+    gameName    REG_SZ    The Witcher 3: Wild Hunt
+    exe    REG_SZ    D:\GOG Games\The Witcher 3\bin\x64\witcher3.exe
+    path    REG_SZ    D:\GOG Games\The Witcher 3
+    INSTALLDATE    REG_DWORD    0x67a1b2c3
+
+HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\GOG.com\Games\1495134320
+    gameName    REG_SZ    Disco Elysium
+    path    REG_SZ    D:\GOG Games\Disco Elysium
+

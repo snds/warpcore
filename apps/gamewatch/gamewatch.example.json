@@ -1,0 +1,16 @@
+{
+  "pollSeconds": 10,
+  "exitGraceSeconds": 300,
+  "heavyGpuPercent": 50,
+  "heavySamples": 2,
+  "libraryRefreshMinutes": 10,
+  "republishSeconds": 60,
+  "manual": ["Factorio.exe", "D:/Games/Itch"],
+  "ignore": [],
+  "homeAssistant": {
+    "url": "http://homeassistant.local:8123",
+    "tokenEnv": "HA_TOKEN",
+    "sensor": "sensor.warpcore_desktop",
+    "overrideEntity": "input_select.warpcore_desktop_mode"
+  }
+}

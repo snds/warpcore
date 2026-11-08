@@ -1,0 +1,11 @@
+{
+  "name": "@warpcore/gamewatch",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tells Home Assistant when the desktop is gaming.",
+  "bin": { "gamewatch": "./cli.mjs" },
+  "scripts": {
+    "test": "node --test"
+  }
+}

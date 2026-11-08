@@ -84,6 +84,8 @@ importers:
 
   apps/artifacts: {}
 
+  apps/gamewatch: {}
+
   apps/monitor:
     devDependencies:
       '@types/node':

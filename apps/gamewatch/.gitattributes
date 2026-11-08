@@ -1,0 +1,2 @@
+*.bin binary
+fixtures/*.txt text eol=crlf
