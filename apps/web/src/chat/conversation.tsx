@@ -59,10 +59,15 @@ function SpendFigure() {
     const paused = spend.state === "paused";
     return (
       <span className="flex shrink-0 items-center gap-1">
-        <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${paused ? "bg-destructive text-destructive-foreground" : "bg-warning text-warning-foreground"}`}>
-          {paused ? "Paused · " : ""}
-          {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
-        </span>
+        {paused ? (
+          <Badge variant="destructive">
+            Paused · {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
+          </Badge>
+        ) : (
+          <span className="rounded-md bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground">
+            {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
+          </span>
+        )}
         <Button variant="ghost" size="icon-sm" aria-label="Spend settings" onClick={() => openSettings("spend")}>
           <Icon name="tune" />
         </Button>

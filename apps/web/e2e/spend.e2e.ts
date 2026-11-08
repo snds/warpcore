@@ -75,7 +75,7 @@ async function open(page: Page, todayUsd: number, options: { replyFails?: boolea
 }
 
 const openSettings = async (page: Page) => {
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 };
 
