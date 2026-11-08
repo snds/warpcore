@@ -12,6 +12,10 @@
     "interactionMs": 280,
     "readyMs": 4410
   },
+  "calibration": {
+    "referenceBenchMs": 96,
+    "note": "scripts/cpu-bench.mjs on the reference phone: a fast desktop (24 ms) slowed 4x. Lowering it loosens the CPU-bound budgets, so the ratchet treats it as one."
+  },
   "margins": {
     "bundle": 0.03,
     "phone": 0.25

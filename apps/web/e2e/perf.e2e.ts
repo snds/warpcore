@@ -5,6 +5,7 @@ import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { expect, test, type Browser } from "@playwright/test";
+import { cpuBench } from "../scripts/cpu-bench.mjs";
 
 /**
  * Performance on a mid-range phone, against perf-budgets.json. Chromium only, so CI's Chrome; never on Windows.
@@ -14,10 +15,16 @@ import { expect, test, type Browser } from "@playwright/test";
  * itself doesn't compress), with a cold cache each run. The API is mocked by the same server, so its answers cross
  * the slow link too; it answers at once, so this measures the front end and the network, not the API.
  * Each figure is the median of three runs, written to test-results/perf.json for `perf-budget.mjs tighten`.
+ *
+ * CI runners differ in speed, and throttling slows each by the same factor, so a slower runner made a slower
+ * "phone": the same build measured 150 ms or 300 ms to respond depending on the machine (2026-11-08). So each run
+ * times a fixed piece of work (scripts/cpu-bench.mjs) on the throttled page, and the CPU-bound figures, blocking
+ * time and the slowest interaction, are scaled to the reference phone in perf-budgets.json. Scaling only ever
+ * lowers a figure. Load times are mostly the throttled network, so they're kept as measured.
  */
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(web, "dist");
-const budgets = JSON.parse(readFileSync(join(web, "perf-budgets.json"), "utf8")) as { phone: Record<string, number | undefined> };
+const budgets = JSON.parse(readFileSync(join(web, "perf-budgets.json"), "utf8")) as { phone: Record<string, number | undefined>; calibration: { referenceBenchMs: number } };
 const RUNS = 3;
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
@@ -112,6 +119,9 @@ async function measure(browser: Browser, origin: string, run: number) {
   const { page, close } = await phone(browser);
   apiLog.length = 0;
   try {
+    // How fast this runner's throttled CPU is, on the blank page before the app loads.
+    const benchMs = await page.evaluate(cpuBench);
+    const scale = Math.min(1, budgets.calibration.referenceBenchMs / benchMs);
     await page.goto(`${origin}/c/${SESSION_ID}`);
     // Ready to type: the composer is there and the conversation has drawn. Read on the page's clock, so it's
     // a little late by however long the check takes, never early.
@@ -131,7 +141,18 @@ async function measure(browser: Browser, origin: string, run: number) {
     // Event entries arrive after the paint they wait for.
     await page.waitForTimeout(500);
     const events = await page.evaluate(() => (window as unknown as { __perf: { events: number[] } }).__perf.events);
-    return { fcpMs, lcpMs: loaded.lcp, longTaskMs: loaded.longTask, readyMs, interactionMs: Math.max(0, ...events) };
+    const raw = { longTaskMs: loaded.longTask, interactionMs: Math.max(0, ...events) };
+    return {
+      fcpMs,
+      lcpMs: loaded.lcp,
+      readyMs,
+      longTaskMs: raw.longTaskMs * scale,
+      interactionMs: raw.interactionMs * scale,
+      benchMs,
+      scale,
+      rawLongTaskMs: raw.longTaskMs,
+      rawInteractionMs: raw.interactionMs,
+    };
   } catch (error) {
     // CI uploads test-results/shots, the only way to see what the phone showed.
     mkdirSync(join(web, "test-results", "shots"), { recursive: true });
@@ -158,7 +179,12 @@ test.describe("on a mid-range phone", () => {
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const runs: Awaited<ReturnType<typeof measure>>[] = [];
     for (let run = 0; run < RUNS; run++) runs.push(await measure(browser, origin, run));
-    const result = Object.fromEntries(Object.keys(runs[0]!).map((key) => [key, Math.round(median(runs.map((r) => r[key as keyof typeof r])))]));
+    const result = Object.fromEntries(
+      Object.keys(runs[0]!).map((key) => {
+        const value = median(runs.map((r) => r[key as keyof typeof r]));
+        return [key, key === "scale" ? Math.round(value * 100) / 100 : Math.round(value)];
+      }),
+    );
     mkdirSync(join(web, "test-results"), { recursive: true });
     writeFileSync(join(web, "test-results", "perf.json"), `${JSON.stringify({ ...result, runs }, null, 2)}\n`);
     console.log(`perf phone (ms, median of ${RUNS}): ${Object.entries(result).map(([key, value]) => `${key} ${value}${budgets.phone[key] ? `/${budgets.phone[key]}` : ""}`).join(", ")}`);

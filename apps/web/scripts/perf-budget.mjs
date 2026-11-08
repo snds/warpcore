@@ -54,6 +54,12 @@ export function loosened(before, now) {
       if (typeof next !== "number" || next > limit) found.push(`${group}.${key}: ${limit} → ${next ?? "removed"}`);
     }
   }
+  // CPU-bound figures are scaled by reference / measured, so a lower reference passes slower code.
+  const reference = before.calibration?.referenceBenchMs;
+  const nextReference = now.calibration?.referenceBenchMs;
+  if (typeof reference === "number" && !(typeof nextReference === "number" && nextReference >= reference)) {
+    found.push(`calibration.referenceBenchMs: ${reference} → ${nextReference ?? "removed"}`);
+  }
   return found;
 }
 
