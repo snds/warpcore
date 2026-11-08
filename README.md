@@ -37,6 +37,15 @@ Tests run against an in-process Postgres (PGlite), so they need no database.
 and axe. axe drives the Chrome already on the machine (Edge on Windows) and downloads nothing;
 set `A11Y_BROWSER` to use another Playwright channel.
 
+### Performance budgets
+
+`apps/web/perf-budgets.json` holds them, just above what was measured; CI fails past any of them.
+
+- **Bundle** (gzipped KB): what the first load fetches, the largest lazy chunk, and all JS. `pnpm perf:bundle`, in `pnpm check`.
+- **Phone** (ms): first paint, largest paint, blocking time, ready to type, and the slowest tap or keypress (as INP counts it), on a mid-range phone: 4× slower CPU, slow 4G. `e2e/perf.e2e.ts`, in CI only.
+
+Budgets only tighten. To lower them to today's figures, run `node apps/web/scripts/perf-budget.mjs tighten [perf.json]` (the `perf` artifact from a CI run). To raise one, add a `Perf-budget-raised: <why>` line to the commit message, or CI refuses it.
+
 ## Deploy on Unraid
 
 Unraid has no `docker compose` by default. Install the Compose Manager Plus plugin from the

@@ -17,6 +17,7 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: pnpm }
@@ -25,14 +26,20 @@ jobs:
       - run: pnpm lint:tokens
       - run: pnpm test
       - run: pnpm build
+      # Bundle sizes against apps/web/perf-budgets.json, and budgets only tighten. Needs the last commit too.
+      - run: pnpm perf:bundle
       # Fails when correct-use violations grow beyond .dsa/baseline.json.
       - run: pnpm ds:ratchet
-      # axe on every layout, in the runner's own Chrome.
+      # axe on every layout, and the phone's performance budgets (e2e/perf.e2e.ts), in the runner's own Chrome.
       - run: pnpm a11y
       # For looking at, because nothing can draw them on a Windows machine.
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screenshots, path: apps/web/test-results/shots, if-no-files-found: ignore, retention-days: 7 }
+      # The phone's figures, for `node apps/web/scripts/perf-budget.mjs tighten perf.json`.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf, path: apps/web/test-results/perf.json, if-no-files-found: ignore, retention-days: 30 }
   # Backup, restore and the drill, end to end, as deploy/compose.yaml runs them.
   backup:
     runs-on: ubuntu-latest

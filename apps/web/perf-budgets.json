@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "initialJsGzipKb": 285.5,
+    "initialCssGzipKb": 23.5,
+    "largestLazyChunkGzipKb": 451.5,
+    "totalJsGzipKb": 2176.5
+  },
+  "phone": {},
+  "margins": {
+    "bundle": 0.03,
+    "phone": 0.25
+  }
+}
