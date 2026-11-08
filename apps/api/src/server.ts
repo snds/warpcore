@@ -21,6 +21,7 @@ import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 import { createWorkspaceContext } from "./workspace/context";
+import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
 import { customerScrubber } from "@warpcore/monitor";
 import { createCollector, createWorkCollector } from "./monitor/collect";
@@ -52,8 +53,14 @@ const taskParts =
     : null;
 // Accept applies approved changes through GitHub, with a token only the server holds, never the VM.
 const applier = createApplier({ github: config.github ? createGitHub({ token: config.github.token }) : null, personalOwners: config.github?.personalOwners ?? [] });
-// w6-01: each task's workspace context, from Synapse's service when this server can reach it.
-const workspace = config.syServiceSocket ? createWorkspaceContext(syServiceSource(config.syServiceSocket)) : null;
+// w6-01: each task's workspace context, from Synapse: its local service beside this server, or its remote
+// context on another machine, scrubbed for customer data on arrival. Neither: no context, and no chip.
+const workspaceSource = config.syServiceSocket
+  ? syServiceSource(config.syServiceSocket)
+  : config.syRemote
+    ? syRemoteSource({ ...config.syRemote, clean: customerScrubber(config.monitor.customerTerms) })
+    : null;
+const workspace = workspaceSource ? createWorkspaceContext(workspaceSource) : null;
 // inf-10: gamewatch's sensor says when the desktop games. Read once first, so a restart mid-game keeps holding.
 const gamingSignal = config.gaming ? homeAssistantSignal({ url: config.gaming.haUrl, token: () => config.gaming?.haToken, sensor: config.gaming.sensor }) : null;
 await gamingSignal?.poll();

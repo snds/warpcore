@@ -7,12 +7,22 @@ import { quoteData } from "../prompt/quote";
  * quoted data. Anything that goes wrong leaves the task without context, never stops it.
  */
 
-/** Where the context comes from: Synapse's service, or a fake in tests. */
-export interface WorkspaceSource {
+/** Where the context comes from on this machine: Synapse's local service, or a fake in tests. */
+export interface RoutedSource {
   /** The skills a request matches and the files they load, in load order. */
   route(request: string): Promise<{ skills: string[]; paths: string[] }>;
   read(path: string): Promise<string>;
 }
+
+/**
+ * Where it comes from on another machine: Synapse's remote context, which routes and reads in one call and
+ * sends only what may leave its device. `left` is what it couldn't fit.
+ */
+export interface GatheredSource {
+  gather(request: string): Promise<{ skills: string[]; files: { path: string; text: string }[]; left: string[] }>;
+}
+
+export type WorkspaceSource = RoutedSource | GatheredSource;
 
 /** Synapse answered that it's locked: it shows nothing until it's unlocked on its device. */
 export class WorkspaceLocked extends Error {
@@ -42,19 +52,30 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 export type WorkspaceContext = { pick(request: string): Promise<StoredContext> };
 
 export function createWorkspaceContext(source: WorkspaceSource, budget: ContextBudget = CONTEXT_BUDGET): WorkspaceContext {
-  async function pick(request: string): Promise<StoredContext> {
+  /** The files in load order, each read when it's reached: one by one from a local source, all at once from a remote one. */
+  async function find(request: string): Promise<{ skills: string[]; paths: string[]; text: (path: string) => Promise<string>; left: string[] }> {
+    if ("gather" in source) {
+      const gathered = await source.gather(request);
+      const texts = new Map(gathered.files.map((file) => [file.path, file.text]));
+      return { skills: gathered.skills, paths: [...texts.keys()], text: async (path) => texts.get(path) ?? "", left: gathered.left };
+    }
     const routed = await source.route(request);
-    if (!routed.paths.length) return { ...empty("none"), skills: routed.skills };
-    const picked: StoredContext = { ...empty("attached"), skills: routed.skills };
+    return { ...routed, text: (path) => source.read(path), left: [] };
+  }
+
+  async function pick(request: string): Promise<StoredContext> {
+    const found = await find(request);
+    if (!found.paths.length) return { ...empty("none"), skills: found.skills, left: found.left };
+    const picked: StoredContext = { ...empty("attached"), skills: found.skills };
     let chars = 0;
-    for (const path of routed.paths) {
+    for (const path of found.paths) {
       if (picked.files.length >= budget.maxFiles) {
         picked.left.push(path);
         continue;
       }
       let text: string;
       try {
-        text = await source.read(path);
+        text = await found.text(path);
       } catch (error) {
         if (error instanceof WorkspaceLocked) throw error;
         picked.left.push(path);
@@ -70,6 +91,7 @@ export function createWorkspaceContext(source: WorkspaceSource, budget: ContextB
       picked.tokens += tokens;
       picked.text[path] = text;
     }
+    picked.left.push(...found.left);
     if (!picked.files.length) return { ...picked, state: "none" };
     return picked;
   }

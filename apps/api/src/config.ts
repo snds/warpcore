@@ -39,6 +39,13 @@ const Env = z
      * (`\\.\pipe\…`). Reachable only as the user who runs it, on the same machine. Unset: tasks carry no context.
      */
     SY_SERVICE_SOCKET: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /**
+     * w6-01 remote: Synapse's remote context on another machine, such as `http://100.101.102.103:7414` over
+     * Tailscale, and the token it shares with it (32+ characters, a secret). Used when there's no socket.
+     * Without both, tasks carry no context.
+     */
+    SY_REMOTE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+    SY_REMOTE_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     SOURCES_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     /** The session monitor builds each day's digest at this UTC hour. 15 is 7 am in California. */
     MONITOR_DIGEST_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(15),
@@ -88,6 +95,7 @@ export type Config = {
   sourcesKey: string | null;
   /** Null without Synapse: tasks carry no workspace context. */
   syServiceSocket: string | null;
+  syRemote: { url: string; token: string } | null;
   /** Null without a token: Accept is off, and says so. */
   github: { token: string; personalOwners: string[] } | null;
   monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string; workKey: string | null; customerTerms: string[] };
@@ -132,6 +140,7 @@ export function loadConfig(
     sandbox: env.SANDBOX_URL && env.SANDBOX_TOKEN ? { url: env.SANDBOX_URL, token: env.SANDBOX_TOKEN } : null,
     sourcesKey: env.SOURCES_KEY ?? null,
     syServiceSocket: env.SY_SERVICE_SOCKET ?? null,
+    syRemote: env.SY_REMOTE_URL && env.SY_REMOTE_TOKEN && env.SY_REMOTE_TOKEN.trim().length >= 32 ? { url: env.SY_REMOTE_URL, token: env.SY_REMOTE_TOKEN.trim() } : null,
     github: env.GITHUB_TOKEN
       ? {
           token: env.GITHUB_TOKEN,

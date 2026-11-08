@@ -42,6 +42,9 @@ services:
       GAMING_HA_URL: ${GAMING_HA_URL:-}
       GAMING_HA_TOKEN: ${GAMING_HA_TOKEN:-}
       TASK_MIGRATE_ALIASES: ${TASK_MIGRATE_ALIASES:-}
+      # w6-01: workspace context from Synapse on Sean's PC, over Tailscale. Off until both are set.
+      SY_REMOTE_URL: ${SY_REMOTE_URL:-}
+      SY_REMOTE_TOKEN: ${SY_REMOTE_TOKEN:-}
     volumes: ["./gateway/aliases.json:/app/aliases.json:ro"]
     depends_on:
       db: { condition: service_healthy }
