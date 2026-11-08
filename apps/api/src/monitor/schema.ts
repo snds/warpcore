@@ -53,6 +53,8 @@ export const monitorIssues = pgTable(
     receipt: jsonb("receipt").$type<{ kind: "check" | "confirmed"; by: string; at: string; detail: string }>(),
     digestedCount: integer("digested_count").notNull().default(0),
     linearId: text("linear_id"),
+    /** w6-03: when Sean opened its triage session from the banner. Null while it's only offered. */
+    triageOpenedAt: timestamp("triage_opened_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

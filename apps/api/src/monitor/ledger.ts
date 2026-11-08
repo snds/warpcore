@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { type Cluster, closeIssue, type Drafter, type LedgerIssue, ledgerId, mergeIssue, type Note, type Receipt, ruleDrafter, type RuleCode, type SessionReview } from "@warpcore/monitor";
 import type { Db } from "../db/client";
+import { attention, markTriageOpened } from "./attention";
 import { monitorIssues, monitorLinks, monitorReviews } from "./schema";
 
 type IssueRow = typeof monitorIssues.$inferSelect;
@@ -140,6 +141,10 @@ export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
       const [row] = await db.select({ id: monitorReviews.id }).from(monitorReviews).where(and(eq(monitorReviews.sessionId, sessionId), eq(monitorReviews.through, through))).limit(1);
       return Boolean(row);
     },
+
+    /** w6-03: what the banner shows. */
+    attention: (ownerSub: string, appUrl: string) => attention(db, ownerSub, appUrl),
+    triageOpened: (ownerSub: string, id: string, at: Date) => markTriageOpened(db, ownerSub, id, at),
 
     async latestReview(ownerSub: string, sessionId: string) {
       const [row] = await db

@@ -1,7 +1,8 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { ApiError } from "@warpcore/contracts";
-import { deepLinks, linearDraft, ReceiptRequired, triagePrompt } from "@warpcore/monitor";
+import { linearDraft, ReceiptRequired } from "@warpcore/monitor";
+import { triageFor } from "./attention";
 import { TaskConflict } from "../tasks/runner";
 import type { AccessVariables } from "../access";
 import type { Ledger } from "./ledger";
@@ -81,18 +82,26 @@ export function monitorRoutes(monitor: Monitor, ledger: Ledger, pauser: Pauser |
     const id = LedgerId.safeParse(c.req.param("id"));
     const found = id.success ? await ledger.get(c.get("identity").sub, id.data) : null;
     if (!found) return notFound(c, "No such issue.");
-    const first = found.links[0];
-    const prompt = triagePrompt({ issue: found.issue, sessionId: first?.sessionId ?? null, taskId: first?.taskId ?? null, paused: null, fetchUrl: `${appUrl.replace(/\/$/, "")}/api/monitor/issues/${found.issue.id}` });
-    return c.json({ prompt, links: deepLinks(prompt) });
+    return c.json(triageFor(found.issue, found.links[0], appUrl));
   });
+
+  /** w6-03: Sean opened the triage session from the banner, so the banner marks it as under way. */
+  app.post("/issues/:id/triage/opened", async (c) => {
+    const id = LedgerId.safeParse(c.req.param("id"));
+    const done = id.success && (await ledger.triageOpened(c.get("identity").sub, id.data, new Date()));
+    return done ? c.json({ opened: true }) : notFound(c, "No such issue.");
+  });
+
+  /** w6-03: what the banner shows: paused tasks, and open issues above batch with their triage sessions. */
+  app.get("/attention", async (c) => c.json(await ledger.attention(c.get("identity").sub, appUrl)));
 
   /** The Linear issue the monitor would file: IDs and summaries, no transcript text. Filing is Sean's to connect. */
   app.get("/issues/:id/linear", async (c) => {
     const id = LedgerId.safeParse(c.req.param("id"));
     const found = id.success ? await ledger.get(c.get("identity").sub, id.data) : null;
     if (!found) return notFound(c, "No such issue.");
-    const prompt = triagePrompt({ issue: found.issue, sessionId: found.links[0]?.sessionId ?? null, taskId: found.links[0]?.taskId ?? null, paused: null, fetchUrl: `${appUrl.replace(/\/$/, "")}/api/monitor/issues/${found.issue.id}` });
-    return c.json({ draft: linearDraft(found.issue, { sessionIds: [...new Set(found.links.map((l) => l.sessionId))], related: [], triageLink: deepLinks(prompt).chat }) });
+    const { links } = triageFor(found.issue, found.links[0], appUrl);
+    return c.json({ draft: linearDraft(found.issue, { sessionIds: [...new Set(found.links.map((l) => l.sessionId))], related: [], triageLink: links.chat }) });
   });
 
   /** Go on: the held question or changes come back. */

@@ -1,0 +1,1 @@
+ALTER TABLE "monitor_issues" ADD COLUMN "triage_opened_at" timestamp with time zone;

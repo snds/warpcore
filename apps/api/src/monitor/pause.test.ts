@@ -154,6 +154,33 @@ describe("monitor M3: notices and triage", () => {
     expect(sent).toEqual([]);
   });
 
+  it("gives the banner what's paused and flagged, and marks a triage session opened", async () => {
+    const { taskId, sessionId } = await taskWith({ state: "needs_you", waiting: QUESTION, checkpoint: { taskId: "x" } }, [leak]);
+    await taskWith({ state: "done" }, [{ type: "command_output", step: 0, stream: "stderr", text: "bash: foo: command not found" }]);
+    const { monitor, call } = setup();
+    expect((await call("GET", "/monitor/attention")).body).toEqual({ paused: [], flagged: [] });
+    await monitor.scan();
+
+    const seen = (await call("GET", "/monitor/attention")).body;
+    expect(seen.paused).toEqual([expect.objectContaining({ taskId, sessionId, code: "BND-001", resumable: true })]);
+    // Batch issues wait for the weekly report, so only the urgent one raises the banner.
+    expect(seen.flagged).toEqual([expect.objectContaining({ code: "BND-001", severity: "urgent", triageOpenedAt: null })]);
+    expect(seen.flagged[0].triage).toMatch(/^claude:\/\/claude\.ai\/new\?q=/);
+    expect(JSON.stringify(seen)).not.toContain(FAKE_KEY);
+
+    const issueId = seen.flagged[0].issueId as string;
+    expect((await call("POST", `/monitor/issues/${issueId}/triage/opened`)).status).toBe(200);
+    expect((await call("POST", "/monitor/issues/MON-9999/triage/opened")).status).toBe(404);
+    const after = (await call("GET", "/monitor/attention")).body;
+    expect(after.flagged[0].triageOpenedAt).toBe(new Date(after.flagged[0].triageOpenedAt).toISOString());
+
+    // Go on clears the pause; the issue stays flagged until it closes on a receipt.
+    await call("POST", `/monitor/holds/${taskId}/release`);
+    expect((await call("GET", "/monitor/attention")).body.paused).toEqual([]);
+    await call("POST", `/monitor/issues/${issueId}/close`);
+    expect((await call("GET", "/monitor/attention")).body.flagged).toHaveLength(1);
+  });
+
   it("gives a triage prompt and Desktop links, and the Linear draft, for an issue", async () => {
     await taskWith({ state: "done" }, [leak]);
     const { monitor, call } = setup();

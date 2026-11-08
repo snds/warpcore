@@ -31,6 +31,7 @@ import { useOpenSettingsRequests, type SettingsPlace } from "../settings/open-se
 import { SettingsSheet } from "../settings/settings-sheet";
 import { ConversationPanelProvider, ListPanelProvider, useConversationPanel, type ConversationPanelState } from "./list-panel";
 import { Library } from "../library/library";
+import { MonitorBanner } from "../monitor/monitor-banner";
 import { NewVersionBanner } from "./new-version";
 import { UndoToaster } from "./undo";
 import { TasksPlace } from "../tasks/tasks-place";
@@ -176,6 +177,7 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
       <AppFrameMain>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <NewVersionBanner />
+          <MonitorBanner />
           <div className="flex min-h-0 min-w-0 flex-1">{inConversations ? <ConversationArea /> : place === "tasks" ? <TasksPlace /> : <Library />}</div>
         </div>
       </AppFrameMain>
