@@ -33,7 +33,6 @@ import { ConversationPanelProvider, ListPanelProvider, useConversationPanel, typ
 import { Library } from "../library/library";
 import { MonitorBanner } from "../monitor/monitor-banner";
 import { NewVersionBanner } from "./new-version";
-import { UndoToaster } from "./undo";
 import { TasksPlace } from "../tasks/tasks-place";
 import { NeedsYouProvider, useNeedsYou } from "../tasks/tasks-state";
 
@@ -314,8 +313,6 @@ export function Shell() {
 
   return (
     <AppFrame data-width={widthClass}>
-      {/* Undo, after something reversible. At the bottom, where a thumb is, and the same on every size. */}
-      <UndoToaster theme={theme} position="bottom-center" />
       {/* Above the layout, so changing it never interrupts a reply. */}
       <ConversationProvider>
         <NeedsYouProvider>

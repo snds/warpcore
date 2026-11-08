@@ -8,7 +8,8 @@ import { Highlighted, ListRow, type RowAction } from "./list-row";
 import { arrange, DEFAULT_VIEW, isFiltered, projectsIn, readView, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
 import { useNeedsYou } from "../tasks/tasks-state";
-import { offerUndo } from "../shell/undo";
+import { UndoBar } from "../shell/undo";
+import { UNTITLED } from "./title";
 import { refocusSoon } from "../shell/focus";
 
 export { ago } from "./list-row";
@@ -63,6 +64,8 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
   const [dialog, setDialog] = useState<Dialog>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [changes, setChanges] = useState(0);
+  /** The last reversible thing done here, offered back until Undo has had its time. */
+  const [undoable, setUndoable] = useState<{ what: string; back: () => Promise<void> } | null>(null);
   const { results, failed, searching } = useSearch(query, changes);
   // Where focus goes when the row it was on goes away.
   const start = useRef<HTMLDivElement>(null);
@@ -105,17 +108,18 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
     // Archive and unpin happen at once. Undo puts it back as it was, open again if it was open.
     const undo =
       patch.archived === true
-        ? { what: "Archived", back: async () => {
+        ? { what: `Archived ${target.title ?? UNTITLED}`, back: async () => {
             await change(target.id, { archived: false });
             if (wasOpen) await open(target.id);
           } }
         : patch.pinned === false
-          ? { what: "Unpinned", back: () => change(target.id, { pinned: true }) }
+          ? { what: `Unpinned ${target.title ?? UNTITLED}`, back: () => change(target.id, { pinned: true }) }
           : null;
     change(target.id, patch).then(
       () => {
-        refocus();
-        if (undo) void offerUndo(undo.what, undo.back);
+        // Undo takes the focus that was on the row's menu; without one, it goes to the top.
+        if (undo) setUndoable(undo);
+        else refocus();
       },
       (err: unknown) => setProblem(wordsFor(err)),
     );
@@ -184,6 +188,19 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
         </div>
         <ListViewMenu view={view} projects={projects} hasWork={hasWork} onChange={setView} />
       </div>
+
+      {undoable && (
+        <UndoBar
+          what={undoable.what}
+          onDone={() => setUndoable(null)}
+          onUndo={() => {
+            const { back } = undoable;
+            setUndoable(null);
+            refocus();
+            back().catch((err: unknown) => setProblem(wordsFor(err)));
+          }}
+        />
+      )}
 
       {problem && (
         <p role="alert" className="shrink-0 px-2 text-sm text-destructive">

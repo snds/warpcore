@@ -97,7 +97,7 @@ test("send and stop by keyboard keep focus in the box", async ({ page }) => {
   await expect(box).toBeFocused();
 });
 
-test("archiving by keyboard leaves focus somewhere useful, and Undo is reachable", async ({ page }) => {
+test("archiving by keyboard puts focus on Undo, where it happened", async ({ page }) => {
   await serve(page);
   await page.goto(`/c/${OTHER}`);
   const row = page.getByRole("navigation", { name: "Conversations" }).getByRole("listitem").filter({ hasText: "First" });
@@ -106,10 +106,10 @@ test("archiving by keyboard leaves focus somewhere useful, and Undo is reachable
   await page.getByRole("menuitem", { name: "Archive", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(row).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New conversation" }).first()).toBeFocused();
-  // Sonner's own key goes to the toasts.
-  await page.keyboard.press("Alt+t");
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  // The row's menu went with the row. Undo, where it happened, has the focus.
+  const undo = page.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Archived First" })).toBeVisible();
   await expectNoBlockingViolations(page);
 });
 

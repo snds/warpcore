@@ -1,51 +1,29 @@
-import { lazy, Suspense, useEffect, type ComponentProps } from "react";
-import type { Toaster as ToasterType } from "@unicron/ui";
+import { useEffect, useRef } from "react";
+import { Button } from "@unicron/ui";
 
-/*
- * Toasts load after the app has: nothing needs one until someone's done something, and the first
- * screen shouldn't wait for them. What offers one waits until they're on screen to hear it.
- */
-const LazyToaster = lazy(() => import("@unicron/ui/sonner").then((m) => ({ default: m.Toaster })));
-let markShown = () => {};
-const shown = new Promise<void>((resolve) => (markShown = resolve));
-function Shown() {
-  useEffect(() => markShown(), []);
-  return null;
-}
-
-export function UndoToaster(props: ComponentProps<typeof ToasterType>) {
-  return (
-    <Suspense fallback={null}>
-      <LazyToaster {...props} />
-      <Shown />
-    </Suspense>
-  );
-}
-
-async function toaster() {
-  const [{ toast }] = await Promise.all([import("sonner"), shown]);
-  return toast;
-}
-
-/** Long enough to notice and reach; it pauses while hovered or focused. */
+/** Long enough to notice and reach. */
 export const UNDO_MS = 6_000;
 
-/** Said when an Undo itself doesn't go through, so the reader knows it's still done. */
-const UNDO_FAILED = "Couldn't undo that. Check your connection and try again.";
-
 /**
- * Something reversible has already happened. Says so, with Undo. Dialogs are only for what can't be
- * undone; everything else acts at once and offers this.
+ * Something reversible has already happened. Says so where it happened, with Undo, which takes focus:
+ * the control that did it has usually gone. Inline rather than a toast, because a toast outside a
+ * sheet or dialog can't be reached while that's open. Dialogs are only for what can't be undone.
  */
-export async function offerUndo(what: string, undo: () => Promise<void>) {
-  const toast = await toaster();
-  toast(what, {
-    duration: UNDO_MS,
-    action: {
-      label: "Undo",
-      onClick: () => {
-        undo().catch(() => toast.error(UNDO_FAILED));
-      },
-    },
-  });
+export function UndoBar({ what, onUndo, onDone }: { what: string; onUndo: () => void; onDone: () => void }) {
+  const undo = useRef<HTMLButtonElement>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    undo.current?.focus({ preventScroll: true });
+    const timer = setTimeout(() => done.current(), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [what]);
+  return (
+    <div role="status" className="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-muted px-3 py-1.5 text-sm">
+      <p className="min-w-0 truncate">{what}</p>
+      <Button ref={undo} variant="outline" size="sm" onClick={onUndo}>
+        Undo
+      </Button>
+    </div>
+  );
 }

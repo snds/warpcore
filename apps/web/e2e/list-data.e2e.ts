@@ -382,6 +382,15 @@ test.describe("on a phone", () => {
     await expect(row(page, "Renamed on the go")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Name" })).toHaveCount(0);
   });
+
+  test("Undo after archiving is in reach inside the sheet", async ({ page }) => {
+    await open(page, [make(1, "Keep"), make(2, "Tuck away")]);
+    await page.getByRole("button", { name: "Show conversations" }).click();
+    await act(page, "Tuck away", "Archive");
+    await expect(row(page, "Tuck away")).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).tap();
+    await expect(row(page, "Tuck away")).toBeVisible();
+  });
 });
 
 test.describe("accessibility", () => {
