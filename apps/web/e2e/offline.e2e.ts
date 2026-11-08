@@ -126,9 +126,25 @@ test.describe("with the app kept on the device", () => {
       )
       .toEqual([]);
 
+    const said: string[] = [];
+    page.on("console", (m) => said.push(`${m.type()}: ${m.text()}`));
+    page.on("pageerror", (e) => said.push(`pageerror: ${e.message}`));
     await goOffline(context, world, true);
     await page.reload();
-    await expect(page.getByText("Readable on the train")).toBeVisible();
+    try {
+      await expect(page.getByText("Readable on the train")).toBeVisible();
+    } catch (err) {
+      // What the kept page showed instead, for the CI log.
+      const shown = await page.evaluate(async () => ({
+        text: document.body.innerText.slice(0, 600),
+        controlled: Boolean(navigator.serviceWorker.controller),
+        dbs: (await indexedDB.databases?.())?.map((d) => d.name) ?? [],
+      }));
+      console.log("offline reload showed:", JSON.stringify(shown), "
+", said.join("
+"));
+      throw err;
+    }
     await expect(page.getByText("Offline", { exact: true })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeEditable();
 
