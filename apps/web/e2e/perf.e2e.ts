@@ -44,7 +44,7 @@ const MESSAGES = Array.from({ length: 40 }, (_, i) => ({
 /** The API, by path. Anything else gets a 503, as when the API is down. */
 const API: [RegExp, object][] = [
   [/^\/api\/me$/, { identity: { email: "viewer@example.com", sub: "u1" } }],
-  [/^\/api\/aliases$/, { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: null }] }],
+  [/^\/api\/aliases$/, { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" }] }],
   [/^\/api\/spend$/, { spend: { todayUsd: 1, capUsd: 10, warning: false } }],
   [/^\/api\/sessions$/, { sessions: [session] }],
   [new RegExp(`^/api/sessions/${SESSION_ID}$`), { session }],
