@@ -79,7 +79,7 @@ async function page(request) {
     if (response.ok && (response.headers.get("content-type") ?? "").includes("text/html")) await keepPage(response.clone()).catch(() => {});
     return response;
   } catch {
-    const kept = await caches.match(PAGE, { cacheName: SHELL });
+    const kept = await caches.match(PAGE, { cacheName: SHELL, ignoreVary: true });
     return kept ?? Response.error();
   }
 }
@@ -87,7 +87,9 @@ async function page(request) {
 /** Hashed, so a kept copy is always right. */
 async function asset(request) {
   const assets = await caches.open(ASSETS);
-  const kept = await assets.match(request);
+  // Hashed files never vary, and the page's requests carry headers (Origin, for modules) the kept copy
+  // was fetched without, so a Vary header mustn't turn a kept file into a miss.
+  const kept = await assets.match(request, { ignoreVary: true });
   if (kept) return kept;
   const response = await fetch(request);
   if (response.ok) await assets.put(request, response.clone()).catch(() => {});
@@ -97,7 +99,7 @@ async function asset(request) {
 /** Icons and the manifest: the kept copy at once, refreshed behind it. */
 async function staticFile(request) {
   const shell = await caches.open(SHELL);
-  const kept = await shell.match(request);
+  const kept = await shell.match(request, { ignoreVary: true });
   const fresh = fetch(request)
     .then((response) => {
       if (response.ok) void shell.put(request, response.clone());

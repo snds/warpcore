@@ -97,8 +97,7 @@ test("going offline shows one mark, keeps the box, and Send waits until it's bac
 test.describe("with the app kept on the device", () => {
   test.use({ serviceWorkers: "allow" });
 
-  // Fails in CI on the files kept for offline; being chased on a branch. Unit tests cover the reading.
-  test.fixme("it opens with no connection, shows what was read, and carries on once back", async ({ page, context }) => {
+  test("it opens with no connection, shows what was read, and carries on once back", async ({ page, context }) => {
     const world: World = { down: false, sent: [] };
     // The context's routes see what a service worker passes on, which a page's may not.
     await serve(context, world);
@@ -115,7 +114,11 @@ test.describe("with the app kept on the device", () => {
         () =>
           page.evaluate(async () => {
             const assets = await caches.open("warpcore-assets-v1");
-            const loaded = performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.startsWith("/assets/"));
+            // Only what arrived: a file that failed to load can't be kept, and isn't needed.
+            const loaded = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+              .filter((e) => (e.responseStatus ?? 200) === 200)
+              .map((e) => new URL(e.name).pathname)
+              .filter((p) => p.startsWith("/assets/"));
             const kept = await Promise.all(loaded.map(async (p) => ((await assets.match(p)) ? null : p)));
             return loaded.length === 0 ? ["nothing loaded"] : kept.filter(Boolean);
           }),
@@ -123,9 +126,23 @@ test.describe("with the app kept on the device", () => {
       )
       .toEqual([]);
 
+    const said: string[] = [];
+    page.on("console", (m) => said.push(`${m.type()}: ${m.text()}`));
+    page.on("pageerror", (e) => said.push(`pageerror: ${e.message}`));
     await goOffline(context, world, true);
     await page.reload();
-    await expect(page.getByText("Readable on the train")).toBeVisible();
+    try {
+      await expect(page.getByText("Readable on the train")).toBeVisible();
+    } catch (err) {
+      // What the kept page showed instead, for the CI log.
+      const shown = await page.evaluate(async () => ({
+        text: document.body.innerText.slice(0, 600),
+        controlled: Boolean(navigator.serviceWorker.controller),
+        dbs: (await indexedDB.databases?.())?.map((d) => d.name) ?? [],
+      }));
+      console.log("offline reload showed:", JSON.stringify(shown), said.join(" | "));
+      throw err;
+    }
     await expect(page.getByText("Offline", { exact: true })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeEditable();
 
