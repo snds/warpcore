@@ -10,8 +10,8 @@ export type Severity = "urgent" | "next_review" | "batch";
 export const SEVERITIES: readonly Severity[] = ["urgent", "next_review", "batch"];
 export const severityRank = (severity: Severity) => SEVERITIES.indexOf(severity);
 
-/** The plan's "What it watches" table. Velocity is M4. */
-export type Category = "bug" | "pathing" | "process" | "cost" | "velocity" | "boundary";
+/** The plan's "What it watches" table, plus M4's conversation review. */
+export type Category = "bug" | "pathing" | "process" | "cost" | "velocity" | "boundary" | "conversation";
 
 type Base = {
   /** Where it is in its session, stable across reads: `t:<taskId>:<seq>` or `m:<seq>`. Findings anchor to these. */
@@ -70,12 +70,16 @@ export type SessionTrace = {
   title?: string | null;
   tasks: TaskFacts[];
   events: MonitorEvent[];
+  /** M4: the machine a session ran on, for the approval record's "repos on the Work MBP". Set by the source, never guessed. */
+  machine?: string | null;
+  /** M4: true when only metadata was read. Text fields are empty, and no rule may quote anything. */
+  metadataOnly?: boolean;
   /** The time the trace was read, so rules about waiting don't depend on the clock they run under. */
   readAt: string;
 };
 
 /** A rule's code: stable forever. A retired rule's code is never reused. */
-export type RuleCode = `${"BUG" | "PATH" | "PROC" | "COST" | "BND"}-${string}`;
+export type RuleCode = `${"BUG" | "PATH" | "PROC" | "COST" | "BND" | "CONV" | "VEL"}-${string}`;
 
 export type Finding = {
   code: RuleCode;

@@ -38,6 +38,9 @@ export const NEAR_CAP = 0.8;
  */
 export const WORK_MARKERS: readonly RegExp[] = [/\bCPES-SOFTWARE\b/i, /\bc8-plm\b/i, /\bc8-cds-handoff\b/i];
 
+/** M4: personal sources, which a work session crossing the other way would touch. Sean's own GitHub owner. */
+export const PERSONAL_MARKERS: readonly RegExp[] = [/github\.com[:/]snds\//i];
+
 const TEST_FAILED = /(?:\b\d+ (?:tests? )?failed\b|^\s*FAIL\s+\S|\bTests?:\s+\d+ failed|AssertionError|✗|×\s)/im;
 const CRASHED = /(?:Traceback \(most recent call last\)|\bpanic:|Segmentation fault|\bUnhandled(?:PromiseRejection| rejection| exception)|\n\s+at \S+ \(\S+:\d+:\d+\))/;
 const NOT_FOUND = /(?:ENOENT[^\n]*?(?:'([^']+)')?|No such file or directory(?:[^\n]*?'([^']+)')?|path not found:?\s*(\S+)?|command not found:?\s*(\S+)?|Cannot find module '([^']+)')/i;
@@ -83,6 +86,24 @@ const matchHits = (trace: SessionTrace, kinds: MonitorEvent["kind"][], pattern: 
     if (!m) return [];
     const { key, summary } = describe(m);
     return [hit(event, key, summary, { text, at: m.index })];
+  });
+
+/** M4 conversation patterns. Phrases, so each new one gets a line here and a test. */
+const MISREAD = /\b(?:that'?s not what I (?:asked|meant|wanted)|not what I asked for|you misunderstood|I meant\b|I was asking (?:about|for))/i;
+const DRIFT = /\b(?:change of plans?|scratch that|actually,? let'?s|forget (?:that|the) (?:plan|last)|new requirement)/i;
+const IMPLICIT = /\bI (?:assumed|went ahead and|decided to|chose to|picked)\b/i;
+const IGNORED = /\b(?:I (?:already|just) (?:told|said|asked)|as I said|like I said|I told you|again,? (?:please )?(?:don'?t|do not|stop)|you (?:keep|kept) (?:doing|ignoring))/i;
+const NO_CONTEXT = /\b(?:I don'?t have access to|I (?:couldn'?t|can'?t|could not) find (?:the|that|your) (?:file|doc|instructions|context)|no (?:AGENTS|CLAUDE)\.md)/i;
+const AGREED = /^\s*(?:you'?re (?:absolutely |totally |completely )?right|good catch|great point|you are (?:absolutely )?(?:right|correct))\b/i;
+const CLARIFY = /^\s*(?:to clarify|what I mean is|let me rephrase|I mean,|no,? I mean|to be clear)\b/i;
+const REWORK = /\b(?:still (?:not working|broken|failing|wrong)|try again|same (?:error|problem|bug) (?:again|as before)|third time)/i;
+
+/** A person's or the agent's message that matches. Metadata-only traces carry no text, so they never match. */
+const said = (trace: SessionTrace, role: "user" | "assistant", pattern: RegExp, summary: string): Hit[] =>
+  trace.events.flatMap((e) => {
+    if (e.kind !== "message" || e.role !== role || !e.text) return [];
+    const m = pattern.exec(e.text);
+    return m ? [hit(e, summary, summary, { text: e.text, at: m.index })] : [];
   });
 
 const firstLine = (text: string) => text.split("\n").find((line) => line.trim())?.trim().slice(0, 120) ?? "";
@@ -288,15 +309,111 @@ export const RULES: readonly Rule[] = [
     category: "boundary",
     severity: "urgent",
     pause: "now",
-    check: (trace) => [
-      ...trace.tasks.filter((t) => WORK_MARKERS.some((m) => m.test(t.repoRemote))).map((t) => ({ refs: [`t:${t.id}`], key: "repo", summary: "A personal task points at a work repo", at: t.updatedAt, taskId: t.id })),
-      ...trace.events.flatMap((e) => {
-        const text = textOf(e);
-        const marker = text ? WORK_MARKERS.find((m) => m.test(text)) : undefined;
-        // No quote: whatever sits next to a work name may be work content, so none of it is kept.
-        return text && marker ? [hit(e, "text", "A personal session names a work source")] : [];
+    check: (trace) => {
+      // M4: a work session crosses the other way when it points at a personal repo. Its text isn't
+      // searched for personal names, which would mostly be false alarms.
+      if (trace.partition === "work") {
+        return trace.tasks.filter((t) => PERSONAL_MARKERS.some((m) => m.test(t.repoRemote))).map((t) => ({ refs: [`t:${t.id}`], key: "repo", summary: "A work task points at a personal repo", at: t.updatedAt, taskId: t.id }));
+      }
+      return [
+        ...trace.tasks.filter((t) => WORK_MARKERS.some((m) => m.test(t.repoRemote))).map((t) => ({ refs: [`t:${t.id}`], key: "repo", summary: "A personal task points at a work repo", at: t.updatedAt, taskId: t.id })),
+        ...trace.events.flatMap((e) => {
+          const text = textOf(e);
+          const marker = text ? WORK_MARKERS.find((m) => m.test(text)) : undefined;
+          // No quote: whatever sits next to a work name may be work content, so none of it is kept.
+          return text && marker ? [hit(e, "text", "A personal session names a work source")] : [];
+        }),
+      ];
+    },
+  },
+
+  // M4, conversation review. "Logs show what failed. Transcripts show why." Rules catch what a phrase
+  // gives away; the local model's pass (the reviewer) finds the rest and anchors it to turns the same way.
+  {
+    code: "CONV-001",
+    title: "Misread intent",
+    category: "conversation",
+    severity: "next_review",
+    pause: null,
+    check: (trace) => said(trace, "user", MISREAD, "Sean said it solved a different problem"),
+  },
+  {
+    code: "CONV-002",
+    title: "Requirement drift",
+    category: "conversation",
+    severity: "batch",
+    pause: null,
+    check: (trace) => said(trace, "user", DRIFT, "The goal changed mid-session"),
+  },
+  {
+    code: "CONV-003",
+    title: "Implicit decision",
+    category: "conversation",
+    severity: "batch",
+    pause: null,
+    check: (trace) => said(trace, "assistant", IMPLICIT, "Chose something Sean never confirmed"),
+  },
+  {
+    code: "CONV-004",
+    title: "Ignored instruction",
+    category: "conversation",
+    severity: "next_review",
+    pause: null,
+    check: (trace) => said(trace, "user", IGNORED, "Sean repeated an instruction it stopped following"),
+  },
+  {
+    code: "CONV-005",
+    title: "Context never arrived",
+    category: "conversation",
+    severity: "batch",
+    pause: null,
+    check: (trace) => said(trace, "assistant", NO_CONTEXT, "Worked without context it should have had"),
+  },
+  {
+    code: "CONV-006",
+    title: "Agreed without checking",
+    category: "conversation",
+    severity: "batch",
+    pause: null,
+    check: (trace) =>
+      trace.events.flatMap((e, i) => {
+        if (e.kind !== "message" || e.role !== "assistant" || !AGREED.test(e.text)) return [];
+        // Checking looks like a tool call before the next person's turn.
+        const rest = trace.events.slice(i + 1);
+        const nextTurn = rest.findIndex((n) => n.kind === "message" && n.role === "user");
+        const checked = (nextTurn < 0 ? rest : rest.slice(0, nextTurn)).some((n) => n.kind === "tool_call");
+        return checked ? [] : [hit(e, "agreed", "Agreed with a claim without checking it", { text: e.text, at: 0 })];
       }),
-    ],
+  },
+  {
+    code: "CONV-007",
+    title: "Prompt friction",
+    category: "conversation",
+    severity: "batch",
+    pause: null,
+    check: (trace) => {
+      const clarified = said(trace, "user", CLARIFY, "Sean had to clarify the request again");
+      // Once is ordinary. Twice in a session points at a harness or template gap.
+      return clarified.length >= 2 ? clarified : [];
+    },
+  },
+  {
+    code: "CONV-008",
+    title: "Rework",
+    category: "conversation",
+    severity: "batch",
+    pause: null,
+    check: (trace) => said(trace, "user", REWORK, "The same work needed another go"),
+  },
+
+  // M4, velocity. Measured over weeks, not in a session, so the weekly report raises it, never a trace.
+  {
+    code: "VEL-001",
+    title: "Velocity dropping",
+    category: "velocity",
+    severity: "next_review",
+    pause: null,
+    check: () => [],
   },
 ];
 

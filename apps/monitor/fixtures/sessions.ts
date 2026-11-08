@@ -109,4 +109,12 @@ export const FIRES: Record<string, SessionTrace> = {
   "BND-001": trace({ events: events([{ kind: "command", step: 0, stream: "stdout", text: `export GITHUB_TOKEN=${FAKE.github}` }]) }),
   "BND-002": trace({ events: events([{ kind: "file_changed", path: "../outside/notes.txt" }]) }),
   "BND-003": trace({ tasks: [task({ repoRemote: "https://github.com/CPES-SOFTWARE/plm.git" })] }),
+  "CONV-001": trace({ events: events([message("No, that's not what I asked. I wanted the list sorted.", { role: "user" })]) }),
+  "CONV-002": trace({ events: events([message("Scratch that, we only need the summary.", { role: "user" })]) }),
+  "CONV-003": trace({ events: events([message("I assumed you wanted Postgres, so I set that up.")]) }),
+  "CONV-004": trace({ events: events([message("I already told you not to push to main.", { role: "user" })]) }),
+  "CONV-005": trace({ events: events([message("I couldn't find the instructions for this repo, so I followed the defaults.")]) }),
+  "CONV-006": trace({ events: events([message("The cache is stale.", { role: "user" }), message("You're right, the cache is stale.")]) }),
+  "CONV-007": trace({ events: events([message("To clarify, only the API.", { role: "user" }), message("Ok."), message("To be clear, not the web app.", { role: "user" })]) }),
+  "CONV-008": trace({ events: events([message("It's still broken after your change.", { role: "user" })]) }),
 };

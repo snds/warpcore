@@ -92,6 +92,13 @@
       "when": 1794120380203,
       "tag": "0012_monitor_triage",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1794121389800,
+      "tag": "0013_monitor_work_store",
+      "breakpoints": true
     }
   ]
 }

@@ -43,6 +43,13 @@ const Env = z
     MONITOR_HA_WEBHOOK_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
     /** Where the app is, for links in notices and triage prompts. */
     MONITOR_APP_URL: z.string().url().default("https://warpcore.snds-server.com"),
+    /**
+     * M4: seals the monitor's work store, 32 bytes base64. A secret. Without it there is no work store,
+     * and work sessions aren't collected at all. Changing it loses what the store held.
+     */
+    MONITOR_WORK_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /** M4: customer and critical names to scrub from work text, comma-separated. Customer data itself, so a secret. */
+    MONITOR_CUSTOMER_TERMS: z.string().default(""),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -66,7 +73,7 @@ export type Config = {
   sourcesKey: string | null;
   /** Null without a token: Accept is off, and says so. */
   github: { token: string; personalOwners: string[] } | null;
-  monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string };
+  monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string; workKey: string | null; customerTerms: string[] };
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -113,7 +120,11 @@ export function loadConfig(
             .filter(Boolean),
         }
       : null,
-    monitor: { digestHourUtc: env.MONITOR_DIGEST_HOUR_UTC, pause: env.MONITOR_PAUSE === "1", haWebhookUrl: env.MONITOR_HA_WEBHOOK_URL ?? null, appUrl: env.MONITOR_APP_URL },
+    monitor: { digestHourUtc: env.MONITOR_DIGEST_HOUR_UTC, pause: env.MONITOR_PAUSE === "1", haWebhookUrl: env.MONITOR_HA_WEBHOOK_URL ?? null,
+      appUrl: env.MONITOR_APP_URL,
+      workKey: env.MONITOR_WORK_KEY ?? null,
+      customerTerms: env.MONITOR_CUSTOMER_TERMS.split(",").map((t) => t.trim()).filter(Boolean),
+    },
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

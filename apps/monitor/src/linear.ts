@@ -27,6 +27,15 @@ export const OUTCOMES: Record<RuleCode, string> = {
   "BND-001": "No secrets reach logs",
   "BND-002": "Tasks write only inside their workspace",
   "BND-003": "Personal sessions never touch work sources",
+  "CONV-001": "Agents solve the problem Sean asked about",
+  "CONV-002": "Changed goals are restated before work goes on",
+  "CONV-003": "Agents ask before choices later work builds on",
+  "CONV-004": "Standing rules and corrections hold for the whole session",
+  "CONV-005": "Sessions load the context the harness has for them",
+  "CONV-006": "Agents check claims before agreeing",
+  "CONV-007": "Requests land the first time",
+  "CONV-008": "Work like this takes one session",
+  "VEL-001": "Velocity holds week over week",
 };
 
 export type LinearDraft = {

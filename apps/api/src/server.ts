@@ -18,11 +18,13 @@ import { createTaskKeys } from "./engines/task-keys";
 import { createApplier, createGitHub } from "./tasks/apply";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
-import { createCollector } from "./monitor/collect";
-import { createLedger } from "./monitor/ledger";
+import { customerScrubber } from "@warpcore/monitor";
+import { createCollector, createWorkCollector } from "./monitor/collect";
+import { createLedger, workStore } from "./monitor/ledger";
 import { createAlerts, homeAssistant } from "./monitor/alerts";
 import { createPauser } from "./monitor/pause";
 import { createMonitor } from "./monitor/service";
+import { createWeekly } from "./monitor/weekly";
 
 const config = loadConfig();
 // Beside dist/ in the image, and beside src/ in development.
@@ -45,13 +47,21 @@ await runner.recover();
 const stopSweeping = runner.startSweeping();
 // The session monitor: reads personal sessions into its ledger, reviews each one that ends, and builds a digest each day.
 const ledger = createLedger(db);
-const pauser = createPauser({ db, tasks: taskStore, ledger, runner, appUrl: config.monitor.appUrl });
+// M4: the work store exists only with its key. No key: work sessions aren't collected at all.
+const workLedger = config.monitor.workKey ? createLedger(db, undefined, workStore(createSealer(config.monitor.workKey))) : null;
+const weekly = createWeekly(db, { personal: ledger, work: workLedger });
+const pauser = createPauser({ db, tasks: taskStore, ledger, workLedger, runner, appUrl: config.monitor.appUrl });
 const alerts = createAlerts({ send: config.monitor.haWebhookUrl ? homeAssistant(config.monitor.haWebhookUrl) : null, appUrl: config.monitor.appUrl });
 const monitor = createMonitor({
   db,
   collector: createCollector(db),
   ledger,
   digestHourUtc: config.monitor.digestHourUtc,
+  work: workLedger ? { collector: createWorkCollector(db), ledger: workLedger, clean: customerScrubber(config.monitor.customerTerms) } : null,
+  weekly,
+  // M4: the local model's pass and the Claude reviewer are Sean's to connect. Until then, rules only, and nothing is sent.
+  reviewer: null,
+  sender: null,
   // M3: urgent findings pause their tasks, and new issues above batch notify.
   onFindings: async (trace, findings, issues, changed) => {
     if (config.monitor.pause) await pauser.apply(trace, findings, issues);
@@ -69,7 +79,7 @@ const app = createApp(
   sync.close,
   sources,
   { store: taskStore, runner },
-  { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl },
+  { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
 );
 

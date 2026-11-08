@@ -6,12 +6,15 @@ import type { StoredMonitorHold } from "../db/schema";
 import { TaskConflict, type TaskRunner } from "../tasks/runner";
 import type { TaskStore } from "../tasks/store";
 import type { Ledger } from "./ledger";
+import { issueUrl } from "./attention";
 import { monitorHolds } from "./schema";
 
 export type PauserOptions = {
   db: Db;
   tasks: TaskStore;
   ledger: Ledger;
+  /** M4: the work store's ledger, for pauses on work tasks. */
+  workLedger?: Ledger | null;
   runner: Pick<TaskRunner, "stop">;
   /** Where the app is, for the triage prompt's fetch link. */
   appUrl: string;
@@ -38,7 +41,7 @@ export function createPauser(options: PauserOptions) {
     issueId: issue.id,
     code: issue.code,
     title: issue.title,
-    triage: deepLinks(triagePrompt({ issue, sessionId, taskId, paused, fetchUrl: `${options.appUrl.replace(/\/$/, "")}/api/monitor/issues/${issue.id}` })).chat,
+    triage: deepLinks(triagePrompt({ issue, sessionId, taskId, paused, fetchUrl: issueUrl(options.appUrl, issue.id) })).chat,
   });
 
   const setState = (id: string, state: string) => db.update(monitorHolds).set({ state, updatedAt: new Date(now()) }).where(eq(monitorHolds.id, id));
@@ -67,7 +70,7 @@ export function createPauser(options: PauserOptions) {
         if (!issue) continue;
         const [row] = await db
           .insert(monitorHolds)
-          .values({ ownerSub: trace.ownerSub, taskId: decision.taskId, issueId: issue.id, code: issue.code, action: decision.action, state: decision.action === "stop_at_step" ? "waiting_step" : "stopping" })
+          .values({ ownerSub: trace.ownerSub, partition: trace.partition, taskId: decision.taskId, issueId: issue.id, code: issue.code, action: decision.action, state: decision.action === "stop_at_step" ? "waiting_step" : "stopping" })
           .onConflictDoNothing()
           .returning();
         if (!row) continue;
@@ -90,7 +93,8 @@ export function createPauser(options: PauserOptions) {
           await setState(pause.id, "released");
           continue;
         }
-        const issue = (await options.ledger.get(pause.ownerSub, pause.issueId))?.issue;
+        const ledger = pause.partition === "work" ? options.workLedger : options.ledger;
+        const issue = ledger ? (await ledger.get(pause.ownerSub, pause.issueId))?.issue : undefined;
         if (!issue) {
           await setState(pause.id, "released");
           continue;

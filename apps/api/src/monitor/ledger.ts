@@ -1,20 +1,21 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { type Cluster, closeIssue, type Drafter, type LedgerIssue, ledgerId, mergeIssue, type Note, type Receipt, ruleDrafter, type RuleCode, type SessionReview } from "@warpcore/monitor";
 import type { Db } from "../db/client";
 import { attention, markTriageOpened } from "./attention";
-import { monitorIssues, monitorLinks, monitorReviews } from "./schema";
+import type { Sealer } from "../sources/seal";
+import { monitorIssues, monitorLinks, monitorReviews, monitorWorkIssues, monitorWorkLinks, monitorWorkReviews } from "./schema";
 
 type IssueRow = typeof monitorIssues.$inferSelect;
 
-export function toIssue(row: IssueRow): LedgerIssue {
+export function toIssue(row: IssueRow, prefix = "MON", excerpt: (row: IssueRow) => string | null = (r) => r.excerpt): LedgerIssue {
   return {
-    id: ledgerId(row.number),
+    id: `${prefix}${ledgerId(row.number).slice(3)}`,
     signature: row.signature,
     code: row.code as RuleCode,
     severity: row.severity as LedgerIssue["severity"],
     category: row.category as LedgerIssue["category"],
     title: row.title,
-    excerpt: row.excerpt,
+    excerpt: excerpt(row),
     count: row.count,
     sessions: row.sessions,
     firstSeen: row.firstSeen.toISOString(),
@@ -27,16 +28,52 @@ export function toIssue(row: IssueRow): LedgerIssue {
   };
 }
 
-/** `MON-0012` to 12, or null for anything else. */
-export const ledgerNumber = (id: string) => (/^MON-\d{1,9}$/.test(id) ? Number(id.slice(4)) : null);
+/** `MON-0012` to 12, or null for anything else. Work issues are `WRK-0012`. */
+export const ledgerNumber = (id: string, prefix = "MON") => (new RegExp(`^${prefix}-[0-9]{1,9}$`).test(id) ? Number(id.slice(prefix.length + 1)) : null);
+
+/**
+ * Which store a ledger keeps: the personal one, or M4's sealed work store. The work tables have the same
+ * columns as the personal ones, so the same queries serve both; only names, checks and sealing differ.
+ */
+export type LedgerStore = {
+  partition: "personal" | "work";
+  prefix: "MON" | "WRK";
+  issues: typeof monitorIssues;
+  links: typeof monitorLinks;
+  reviews: typeof monitorReviews;
+  /** Seals quotes and review text. Required for work, absent for personal. */
+  sealer: Sealer | null;
+};
+
+export const PERSONAL_STORE: LedgerStore = { partition: "personal", prefix: "MON", issues: monitorIssues, links: monitorLinks, reviews: monitorReviews, sealer: null };
+
+/** The work store. It exists only with MONITOR_WORK_KEY: no key, no work store. */
+export const workStore = (sealer: Sealer): LedgerStore => ({
+  partition: "work",
+  prefix: "WRK",
+  // Same columns, different table: see `issueColumns`.
+  issues: monitorWorkIssues as unknown as typeof monitorIssues,
+  links: monitorWorkLinks as unknown as typeof monitorLinks,
+  reviews: monitorWorkReviews as unknown as typeof monitorReviews,
+  sealer,
+});
 
 const PENDING = "MON-pending";
 
-/** The ledger in Postgres: always through its owner, personal only. */
-export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
-  const mine = (ownerSub: string) => and(eq(monitorIssues.ownerSub, ownerSub), eq(monitorIssues.partition, "personal"));
+/** The ledger in Postgres: always through its owner, and only in its own store. */
+export function createLedger(db: Db, draft: Drafter = ruleDrafter, store: LedgerStore = PERSONAL_STORE) {
+  const { issues: monitorIssues, links: monitorLinks, reviews: monitorReviews, sealer, prefix } = store;
+  if (store.partition === "work" && !sealer) throw new Error("The work store needs MONITOR_WORK_KEY.");
+  const mine = (ownerSub: string) => and(eq(monitorIssues.ownerSub, ownerSub), eq(monitorIssues.partition, store.partition));
+  // Sealed text is base64 in a text column, bound to its owner and row so it opens nowhere else.
+  const seal = (plain: string | null, binding: string) => (plain === null || !sealer ? plain : Buffer.from(sealer.seal(plain, binding)).toString("base64"));
+  const open = (stored: string | null, binding: string) => (stored === null || !sealer ? stored : sealer.open(new Uint8Array(Buffer.from(stored, "base64")), binding));
+  const excerptBinding = (row: { ownerSub: string; signature: string }) => `monitor:${row.ownerSub}:${row.signature}:excerpt`;
+  const reviewBinding = (ownerSub: string, sessionId: string, through: string) => `monitor:${ownerSub}:${sessionId}:${through}:review`;
+  const issueOf = (row: IssueRow) => toIssue(row, prefix, (r) => open(r.excerpt, excerptBinding(r)));
+  const cols = (ownerSub: string, issue: LedgerIssue) => ({ ...columns(ownerSub, issue), partition: store.partition, excerpt: seal(issue.excerpt, excerptBinding({ ownerSub, signature: issue.signature })) });
   const byNumber = async (ownerSub: string, id: string) => {
-    const n = ledgerNumber(id);
+    const n = ledgerNumber(id, prefix);
     if (n === null) return null;
     const [row] = await db.select().from(monitorIssues).where(and(mine(ownerSub), eq(monitorIssues.number, n)));
     return row ?? null;
@@ -49,8 +86,8 @@ export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
         const [found] = await tx.select().from(monitorIssues).where(and(mine(ownerSub), eq(monitorIssues.signature, cluster.signature)));
         const knownSessions = found ? new Set((await tx.selectDistinct({ s: monitorLinks.sessionId }).from(monitorLinks).where(eq(monitorLinks.issueId, found.id))).map((r) => r.s)) : new Set<string>();
 
-        const prior = found ? toIssue(found) : null;
-        const row = found ?? (await tx.insert(monitorIssues).values(columns(ownerSub, mergeIssue(null, cluster, { links: 0, sessions: 0 }, draft, () => PENDING, now.toISOString()).issue)).returning())[0]!;
+        const prior = found ? issueOf(found) : null;
+        const row = found ?? (await tx.insert(monitorIssues).values(cols(ownerSub, mergeIssue(null, cluster, { links: 0, sessions: 0 }, draft, () => PENDING, now.toISOString()).issue)).returning())[0]!;
 
         const inserted = await tx
           .insert(monitorLinks)
@@ -64,10 +101,10 @@ export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
         const merged = mergeIssue(base, cluster, added, draft, () => PENDING, now.toISOString());
         const [saved] = await tx
           .update(monitorIssues)
-          .set({ ...columns(ownerSub, merged.issue), updatedAt: now })
+          .set({ ...cols(ownerSub, merged.issue), updatedAt: now })
           .where(eq(monitorIssues.id, row.id))
           .returning();
-        return { issue: toIssue(saved!), change: merged.change };
+        return { issue: issueOf(saved!), change: merged.change };
       });
     },
 
@@ -77,14 +114,14 @@ export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
         .from(monitorIssues)
         .where(status ? and(mine(ownerSub), eq(monitorIssues.status, status)) : mine(ownerSub))
         .orderBy(desc(monitorIssues.lastSeen));
-      return rows.map(toIssue);
+      return rows.map(issueOf);
     },
 
     async get(ownerSub: string, id: string): Promise<{ issue: LedgerIssue; links: { sessionId: string; taskId: string | null; ref: string }[] } | null> {
       const row = await byNumber(ownerSub, id);
       if (!row) return null;
       const links = await db.select({ sessionId: monitorLinks.sessionId, taskId: monitorLinks.taskId, ref: monitorLinks.ref }).from(monitorLinks).where(eq(monitorLinks.issueId, row.id));
-      return { issue: toIssue(row), links };
+      return { issue: issueOf(row), links };
     },
 
     async note(ownerSub: string, id: string, note: Note): Promise<LedgerIssue | null> {
@@ -95,14 +132,14 @@ export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
         .set({ notes: sql`${monitorIssues.notes} || ${JSON.stringify([note])}::jsonb`, updatedAt: new Date() })
         .where(eq(monitorIssues.id, row.id))
         .returning();
-      return toIssue(saved!);
+      return issueOf(saved!);
     },
 
     /** Closes on a receipt only, and releases what it kept: its links and its excerpt. */
     async close(ownerSub: string, id: string, receipt: Receipt | null): Promise<LedgerIssue | null> {
       const row = await byNumber(ownerSub, id);
       if (!row) return null;
-      const closed = closeIssue(toIssue(row), receipt);
+      const closed = closeIssue(issueOf(row), receipt);
       return db.transaction(async (tx) => {
         await tx.delete(monitorLinks).where(eq(monitorLinks.issueId, row.id));
         const [saved] = await tx
@@ -110,20 +147,20 @@ export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
           .set({ status: "closed", receipt: closed.receipt, notes: closed.notes, excerpt: null, sessions: 0, updatedAt: new Date() })
           .where(eq(monitorIssues.id, row.id))
           .returning();
-        return toIssue(saved!);
+        return issueOf(saved!);
       });
     },
 
     /** After a digest shows them. */
     async markDigested(ownerSub: string, issues: LedgerIssue[]) {
       for (const issue of issues) {
-        const n = ledgerNumber(issue.id);
+        const n = ledgerNumber(issue.id, prefix);
         if (n !== null) await db.update(monitorIssues).set({ digestedCount: issue.count }).where(and(mine(ownerSub), eq(monitorIssues.number, n)));
       }
     },
 
     async setLinearId(ownerSub: string, id: string, linearId: string) {
-      const n = ledgerNumber(id);
+      const n = ledgerNumber(id, prefix);
       if (n !== null) await db.update(monitorIssues).set({ linearId }).where(and(mine(ownerSub), eq(monitorIssues.number, n)));
     },
 
@@ -131,7 +168,7 @@ export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
     async saveReview(ownerSub: string, review: SessionReview): Promise<boolean> {
       const rows = await db
         .insert(monitorReviews)
-        .values({ ownerSub, sessionId: review.sessionId, through: new Date(review.through), worst: review.worst, issueIds: review.issueIds, body: review.text })
+        .values({ ownerSub, partition: store.partition, sessionId: review.sessionId, through: new Date(review.through), worst: review.worst, issueIds: review.issueIds, body: seal(review.text, reviewBinding(ownerSub, review.sessionId, new Date(review.through).toISOString()))! })
         .onConflictDoNothing()
         .returning({ id: monitorReviews.id });
       return rows.length > 0;
@@ -143,18 +180,33 @@ export function createLedger(db: Db, draft: Drafter = ruleDrafter) {
     },
 
     /** w6-03: what the banner shows. */
-    attention: (ownerSub: string, appUrl: string) => attention(db, ownerSub, appUrl),
-    triageOpened: (ownerSub: string, id: string, at: Date) => markTriageOpened(db, ownerSub, id, at),
+    attention: (ownerSub: string, appUrl: string, withWork = false) => (store.partition === "personal" ? attention(db, ownerSub, appUrl, withWork) : Promise.resolve({ paused: [], flagged: [] })),
+    triageOpened: (ownerSub: string, id: string, at: Date, withWork = false) => (store.partition === "personal" ? markTriageOpened(db, ownerSub, id, at, withWork) : Promise.resolve(false)),
 
     async latestReview(ownerSub: string, sessionId: string) {
       const [row] = await db
         .select()
         .from(monitorReviews)
-        .where(and(eq(monitorReviews.ownerSub, ownerSub), eq(monitorReviews.sessionId, sessionId), eq(monitorReviews.partition, "personal")))
+        .where(and(eq(monitorReviews.ownerSub, ownerSub), eq(monitorReviews.sessionId, sessionId), eq(monitorReviews.partition, store.partition)))
         .orderBy(desc(monitorReviews.through))
         .limit(1);
-      return row ? { sessionId: row.sessionId, through: row.through.toISOString(), worst: row.worst, issueIds: row.issueIds, text: row.body, sentAt: row.sentAt?.toISOString() ?? null } : null;
+      return row ? { sessionId: row.sessionId, through: row.through.toISOString(), worst: row.worst, issueIds: row.issueIds, text: open(row.body, reviewBinding(ownerSub, row.sessionId, row.through.toISOString()))!, sentAt: row.sentAt?.toISOString() ?? null } : null;
     },
+
+    /** M4: reviews not yet sent to a Claude review session, oldest first, opened for sending. */
+    async unsentReviews(limit = 20): Promise<{ id: string; ownerSub: string; text: string }[]> {
+      const rows = await db.select().from(monitorReviews).where(and(eq(monitorReviews.partition, store.partition), isNull(monitorReviews.sentAt))).orderBy(monitorReviews.createdAt).limit(limit);
+      return rows.map((row) => ({ id: row.id, ownerSub: row.ownerSub, text: open(row.body, reviewBinding(row.ownerSub, row.sessionId, row.through.toISOString()))! }));
+    },
+
+    async markReviewSent(id: string, at: Date) {
+      await db.update(monitorReviews).set({ sentAt: at }).where(eq(monitorReviews.id, id));
+    },
+
+    /** Which store this is, and its sealing, for the weekly report kept beside it. */
+    partition: store.partition,
+    seal,
+    open,
   };
 }
 

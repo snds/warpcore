@@ -6,13 +6,15 @@ import { excerpt, findSecrets, normalize, scrub } from "./scrub";
 import { WallError } from "./types";
 
 /** Every code there has ever been. A code is never renumbered or reused: add to the end. */
-const CODES = ["BUG-001", "BUG-002", "BUG-003", "BUG-004", "PATH-001", "PATH-002", "PATH-003", "PROC-001", "PROC-002", "PROC-003", "COST-001", "COST-002", "COST-003", "COST-004", "BND-001", "BND-002", "BND-003"];
+const CODES = ["BUG-001", "BUG-002", "BUG-003", "BUG-004", "PATH-001", "PATH-002", "PATH-003", "PROC-001", "PROC-002", "PROC-003", "COST-001", "COST-002", "COST-003", "COST-004", "BND-001", "BND-002", "BND-003", "CONV-001", "CONV-002", "CONV-003", "CONV-004", "CONV-005", "CONV-006", "CONV-007", "CONV-008", "VEL-001"];
+/** VEL-001 is measured over weeks, so the weekly report raises it, never a session. */
+const TRACE_CODES = CODES.filter((code) => code !== "VEL-001");
 
 describe("rule codes", () => {
   it("are the stable list, unique, and each has a firing fixture", () => {
     expect(RULES.map((r) => r.code)).toEqual(CODES);
     expect(new Set(CODES).size).toBe(CODES.length);
-    expect(Object.keys(FIRES).sort()).toEqual([...CODES].sort());
+    expect(Object.keys(FIRES).sort()).toEqual([...TRACE_CODES].sort());
   });
 
   it("make urgent rules say how to pause, and only urgent rules", () => {
@@ -25,7 +27,7 @@ describe("classify", () => {
     expect(classify(clean)).toEqual([]);
   });
 
-  for (const code of CODES) {
+  for (const code of TRACE_CODES) {
     it(`fires ${code} on its fixture, and only rules that belong there`, () => {
       const found = classify(FIRES[code]!);
       expect(found.map((f) => f.code)).toContain(code);
