@@ -23,6 +23,17 @@ npm install -g --silent --ignore-scripts --prefix "$R/usr/local" @nanocollective
 # dec-05's second engine, behind its own id. Read at this version; no install scripts, and its musl binary comes as
 # an optional dependency. It needs the gateway's /v1/responses, which the sandbox's route has to allow.
 npm install -g --silent --ignore-scripts --prefix "$R/usr/local" @openai/codex@0.167.0
+# dec-05's third engine, behind its own id: the OpenHands SDK and tools, which the adapter drives with a short runner.
+# Read at SDK 1.21.0 before it went in. Every package is pinned with its hashes (see openhands-requirements.txt). The
+# three with no musl wheel build from source here, in this stage, with tools that never reach the guest. The venv
+# sees the system's packages only so those builds find setuptools; the guest has none, and everything is installed.
+apk add --no-cache --root "$R" python3
+apk add --no-cache python3 py3-pip py3-setuptools py3-wheel gcc musl-dev linux-headers python3-dev
+python3 -m venv --system-site-packages --without-pip /opt/openhands
+python3 -m pip --python /opt/openhands/bin/python install --quiet --no-cache-dir --require-hashes --no-deps \
+  --no-build-isolation --ignore-installed --only-binary=:all: --no-binary=psutil,func-timeout,pyperclip \
+  -r "$SRC/openhands-requirements.txt"
+cp -a /opt/openhands "$R/opt/openhands"
 # Repos that use pnpm. It switches itself to a repo's own packageManager version, through the npm mirror.
 npm install -g --silent --prefix "$R/usr/local" pnpm@10.28.0
 

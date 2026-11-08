@@ -3,11 +3,13 @@ import { CODEX_VERSION } from "./codex";
 import { NANOCODER_VERSION } from "./nanocoder";
 
 /** Which engine the checks run: CHECK_ENGINE, claude-code if not given. */
-export const checkEngine = process.env.CHECK_ENGINE === "nanocoder" ? "nanocoder" : process.env.CHECK_ENGINE === "codex" ? "codex" : "claude-code";
+const ENGINES = ["nanocoder", "codex", "openhands"] as const;
+export const checkEngine: (typeof ENGINES)[number] | "claude-code" = ENGINES.find((engine) => engine === process.env.CHECK_ENGINE) ?? "claude-code";
 
 /**
  * Until a guest image with the trial engine is deployed, CHECK_INSTALL_TRIAL=1 installs its pinned version into each
- * VM, outside the repo, through the npm mirror, with scripts off. The time it takes isn't counted.
+ * VM, outside the repo, through the npm mirror, with scripts off. The time it takes isn't counted. OpenHands is
+ * Python, which the mirror doesn't serve, so it runs only from a guest image that has it.
  */
 const PACKAGES: Record<string, { name: string; bin: string }> = {
   nanocoder: { name: `@nanocollective/nanocoder@${NANOCODER_VERSION}`, bin: "nanocoder" },

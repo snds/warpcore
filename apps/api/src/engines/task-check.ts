@@ -5,6 +5,7 @@ import { type EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, tas
 import { createClaudeCodeAdapter } from "./claude-code";
 import { createCodexAdapter, parseCodexLine } from "./codex";
 import { type NanocoderReport, createNanocoderAdapter } from "./nanocoder";
+import { createOpenHandsAdapter, parseOpenHandsLine } from "./openhands";
 import { CallGuard } from "./run-guard";
 import { checkEngine, installTrialEngine, trialBin } from "./check-engine";
 import { createSandboxClient } from "./sandbox-client";
@@ -86,7 +87,7 @@ function recording(sandbox: SandboxHandle, onLine: (text: string) => void): Sand
       }
       return (command: string[], options?: { env?: Record<string, string>; cwd?: string }): AsyncIterable<SandboxOutput> => {
         const inner = target.exec(command, options)[Symbol.asyncIterator]();
-        const isEngine = /exec claude -p --output-format|" exec --json/.test(command.join(" "));
+        const isEngine = /exec claude -p --output-format|" exec --json|openhands_run\.py/.test(command.join(" "));
         let buffered = "";
         const iterator: AsyncIterableIterator<SandboxOutput> = {
           [Symbol.asyncIterator]() {
@@ -144,9 +145,26 @@ function codexStory(lines: { text: string }[], longestSilence: number): string {
   return `tools=${calls} repeat=${Math.max(0, ...times.values())} silence=${seconds(longestSilence)}`;
 }
 
+/** OpenHands' events, read the same way: its tool calls, the most repeats of one, and the longest quiet spell. */
+function openHandsStory(lines: { text: string }[], longestSilence: number): string {
+  const times = new Map<string, number>();
+  let calls = 0;
+  let stuck = false;
+  for (const { text } of lines) {
+    const line = parseOpenHandsLine(text.trim());
+    if (line?.kind === "ActionEvent" && line.action && line.tool_name !== "finish" && line.tool_name !== "think") {
+      calls++;
+      const key = JSON.stringify(line.action);
+      times.set(key, (times.get(key) ?? 0) + 1);
+    }
+    if (line?.kind === "WarpcoreEnd" && line.status === "stuck") stuck = true;
+  }
+  return `tools=${calls} repeat=${Math.max(0, ...times.values())} silence=${seconds(longestSilence)}${stuck ? " STUCK" : ""}`;
+}
+
 async function runCase(entry: TaskCase, round: number): Promise<boolean> {
   let lastReport: NanocoderReport | null = null;
-  const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin, onReport: (report) => (lastReport = report) }) : checkEngine === "codex" ? createCodexAdapter({ bin: trialBin }) : createClaudeCodeAdapter();
+  const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin, onReport: (report) => (lastReport = report) }) : checkEngine === "codex" ? createCodexAdapter({ bin: trialBin }) : checkEngine === "openhands" ? createOpenHandsAdapter() : createClaudeCodeAdapter();
   const spec = TaskSpec.parse({ id: randomUUID(), sessionId: randomUUID(), engine: checkEngine, alias, spendCapUsd: 0.25, instructions: entry.instructions, repo: REPOS[entry.repo ?? "unicron"] });
   const sandbox = await openBox(entry);
   const lines: { at: number; text: string }[] = [];
@@ -182,7 +200,7 @@ async function runCase(entry: TaskCase, round: number): Promise<boolean> {
 
     const story = readRun(lines, ended);
     const took = story.slowest ? (story.slowest.finishedAt ?? ended) - story.slowest.startedAt : 0;
-    const stats = checkEngine === "nanocoder" ? reportStory(lastReport) : checkEngine === "codex" ? codexStory(lines, story.longestSilence) : `tools=${story.tools.length} repeat=${story.mostRepeated} silence=${seconds(story.longestSilence)}`;
+    const stats = checkEngine === "nanocoder" ? reportStory(lastReport) : checkEngine === "codex" ? codexStory(lines, story.longestSilence) : checkEngine === "openhands" ? openHandsStory(lines, story.longestSilence) : `tools=${story.tools.length} repeat=${story.mostRepeated} silence=${seconds(story.longestSilence)}`;
     console.log(`${valid ? "ok  " : "MISS"} ${entry.id} r${round}: ${state} ${seconds(ended - started)} ${stats}${why ? ` | ${why}` : ""}`);
     if (took > 30_000 && story.slowest) console.log(`     slowest ${seconds(took)} ${story.slowest.name} ${flat(story.slowest.input, 200)}`);
     if (story.unfinished) console.log(`     UNFINISHED ${story.unfinished.name} ${flat(story.unfinished.input, 240)}`);

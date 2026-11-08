@@ -4,6 +4,7 @@ import { createClaudeCodeAdapter } from "./claude-code";
 import { createCodexAdapter } from "./codex";
 import { checkEngine, installTrialEngine, trialBin } from "./check-engine";
 import { createNanocoderAdapter } from "./nanocoder";
+import { createOpenHandsAdapter } from "./openhands";
 import { createSandboxClient } from "./sandbox-client";
 
 /**
@@ -41,7 +42,7 @@ const CASES: Case[] = [
   { name: "file of questions", asks: false, instructions: "Create FAQ.md with three questions about this repo and an answer to each. Then stop." },
 ];
 
-const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin }) : checkEngine === "codex" ? createCodexAdapter({ bin: trialBin }) : createClaudeCodeAdapter();
+const adapter = checkEngine === "nanocoder" ? createNanocoderAdapter({ bin: trialBin }) : checkEngine === "codex" ? createCodexAdapter({ bin: trialBin }) : checkEngine === "openhands" ? createOpenHandsAdapter() : createClaudeCodeAdapter();
 const sandboxes = createSandboxClient({ url: required("SANDBOX_URL"), token: required("SANDBOX_TOKEN") });
 const key = required("CHECK_KEY");
 const alias = required("CHECK_ALIAS");
