@@ -19,6 +19,7 @@ import type { WeeklyStore } from "./monitor/weekly";
 import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
+import type { WorkspaceContext } from "./workspace/context";
 
 export const VERSION = "0.0.0";
 
@@ -38,7 +39,7 @@ export function createApp(
   docs: DocStore | null = null,
   onDocDeleted?: (docId: string) => void,
   sources: SourceStore | null = null,
-  tasks: { store: TaskStore; runner: TaskRunner } | null = null,
+  tasks: { store: TaskStore; runner: TaskRunner; workspace?: WorkspaceContext | null } | null = null,
   monitor: { service: Monitor; ledger: Ledger; pauser?: Pauser; appUrl?: string; workLedger?: Ledger | null; weekly?: WeeklyStore | null } | null = null,
   caps: SpendCapsClient | null = null,
 ) {
@@ -55,7 +56,7 @@ export function createApp(
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
-  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined));
+  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (sources) app.route("/sources", sourceRoutes(sources));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));

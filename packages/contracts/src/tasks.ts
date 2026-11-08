@@ -128,6 +128,24 @@ export const TaskWaiting = z.discriminatedUnion("kind", [
 ]);
 export type TaskWaiting = z.infer<typeof TaskWaiting>;
 
+/**
+ * w6-01: the workspace context a task carries, picked by Synapse's router from what it's asked to do.
+ * `attached`: these go in with the task, as quoted data. `none`: nothing matched. `locked`: Synapse is
+ * locked on its device. `unreachable`: Synapse's service didn't answer. The files' text stays on the server.
+ */
+export const WorkspaceContextState = z.enum(["attached", "none", "locked", "unreachable"]);
+export type WorkspaceContextState = z.infer<typeof WorkspaceContextState>;
+export const WorkspaceContextView = z.object({
+  state: WorkspaceContextState,
+  /** The skills whose triggers matched, in load order. */
+  skills: z.array(z.string()),
+  files: z.array(z.object({ path: z.string(), tokens: z.number().int().nonnegative() })),
+  tokens: z.number().int().nonnegative(),
+  /** Files the router picked that didn't fit the budget, so they stay out. */
+  left: z.array(z.string()),
+});
+export type WorkspaceContextView = z.infer<typeof WorkspaceContextView>;
+
 export const TaskView = z.object({
   id: z.string().uuid(),
   sessionId: z.string().uuid(),
@@ -152,6 +170,8 @@ export const TaskView = z.object({
   resolution: z.enum(["rejected", "applied"]).nullable(),
   /** Where accepted changes went: the commit pushed, or the pull request opened. */
   resultUrl: z.string().url().nullable().default(null),
+  /** Null when this server isn't connected to Synapse. */
+  context: WorkspaceContextView.nullable().default(null),
   /** How long it has run, or ran, by the server's clock. Null before it starts. */
   elapsedMs: z.number().int().nonnegative().nullable(),
   createdAt: z.string().datetime(),

@@ -6,6 +6,7 @@ import { AgentPrompt, type PromptAnswer } from "../ext/agent-prompt";
 import { FoldedRun } from "../ext/run-trace";
 import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
 import { useConversationPanel } from "../shell/list-panel";
+import { ContextChip } from "./context-chip";
 import { MonitorHold, releaseHold } from "./monitor-hold";
 import { useSessionTasks } from "./tasks-state";
 
@@ -140,6 +141,7 @@ function PlanCard({ task, available, onChange }: { task: TaskView; available: bo
           <Icon name="add" data-icon="inline-start" />
           Step
         </Button>
+        <ContextChip context={task.context} />
         <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground" title={task.repo.remote}>
           {repoName(task.repo)} · ${task.spendCapUsd} cap
         </span>

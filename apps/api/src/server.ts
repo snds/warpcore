@@ -19,6 +19,8 @@ import { createTaskKeys } from "./engines/task-keys";
 import { createApplier, createGitHub } from "./tasks/apply";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
+import { createWorkspaceContext } from "./workspace/context";
+import { syServiceSource } from "./workspace/sy-service";
 import { customerScrubber } from "@warpcore/monitor";
 import { createCollector, createWorkCollector } from "./monitor/collect";
 import { createLedger, workStore } from "./monitor/ledger";
@@ -50,6 +52,8 @@ const taskParts =
 // Accept applies approved changes through GitHub, with a token only the server holds, never the VM.
 const applier = createApplier({ github: config.github ? createGitHub({ token: config.github.token }) : null, personalOwners: config.github?.personalOwners ?? [] });
 const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier });
+// w6-01: each task's workspace context, from Synapse's service when this server can reach it.
+const workspace = config.syServiceSocket ? createWorkspaceContext(syServiceSource(config.syServiceSocket)) : null;
 await runner.recover();
 const stopSweeping = runner.startSweeping();
 // The session monitor: reads personal sessions into its ledger, reviews each one that ends, and builds a digest each day.
@@ -85,7 +89,7 @@ const app = createApp(
   docs,
   sync.close,
   sources,
-  { store: taskStore, runner },
+  { store: taskStore, runner, workspace },
   { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
 );

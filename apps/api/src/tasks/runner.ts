@@ -4,6 +4,7 @@ import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
 import { DATA_RULE, quoteData } from "../prompt/quote";
 import type { TaskSource } from "../sources/store";
+import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
 import type { TaskRow, TaskStore } from "./store";
 
@@ -40,18 +41,25 @@ const ANSWERS: Record<Exclude<AnswerTaskRequest["how"], "reply"> | "timeout", st
   timeout: "No answer came in time, so: no. Don't do that. Carry on without it if you can; if you can't, stop and say why.",
 };
 
+/** The engine takes up to this many characters of instructions (TaskSpec). */
+const MAX_INSTRUCTIONS = 100_000;
+
 const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
  * What the engine is given. The person's words come first and are the only instructions. Anything a model wrote, such
  * as questions tasks asked before, is quoted data, and the rule for that comes last.
  */
-export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan">, allowed: string[]): string {
+export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { context?: TaskRow["context"] }, allowed: string[]): string {
   const parts = [task.instructions.trim(), `Plan:\n${task.plan.map((step, at) => `${at + 1}. ${step}`).join("\n")}`];
   if (allowed.length) {
     const asked = allowed.map((question) => `- ${question}`).join("\n");
     parts.push(`Already allowed in this project, so there's no need to ask:\n${quoteData("questions tasks asked before, answered yes for this project", asked)}`);
   }
+  // w6-01: the workspace's context, quoted, in whatever room the engine's limit leaves, a whole file at a time.
+  const used = [...parts, DATA_RULE].join("\n\n").length + 2;
+  const context = quoteContext(task.context ?? null, MAX_INSTRUCTIONS - used);
+  if (context) parts.push(context);
   parts.push(DATA_RULE);
   return parts.join("\n\n");
 }

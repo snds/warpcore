@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { type Checkpoint, type CreateTaskRequest, draftPlan, type EngineEvent, isPermissionQuestion, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
 import type { Db } from "../db/client";
+import { contextView, type StoredContext } from "../workspace/context";
 import { sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
 
 export type TaskRow = typeof tasks.$inferSelect;
@@ -55,6 +56,7 @@ export function toTaskView(row: TaskRow, session: { sessionTitle: string | null;
     outcome: row.outcome,
     resolution: row.resolution === "rejected" || row.resolution === "applied" ? row.resolution : null,
     resultUrl: row.resultUrl,
+    context: contextView(row.context),
     elapsedMs: row.startedAt ? Math.round(row.ranMs + running) : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -79,7 +81,7 @@ export function createTaskStore(db: Db) {
 
   return {
     /** Null if the conversation isn't the viewer's. */
-    async create(ownerSub: string, sessionId: string, request: CreateTaskRequest): Promise<TaskRow | null> {
+    async create(ownerSub: string, sessionId: string, request: CreateTaskRequest, context: StoredContext | null = null): Promise<TaskRow | null> {
       const [session] = await db
         .select({ id: sessions.id })
         .from(sessions)
@@ -97,6 +99,7 @@ export function createTaskStore(db: Db) {
           spendCapUsd: String(request.spendCapUsd),
           repoRemote: request.repo.remote,
           repoBaseRef: request.repo.baseRef,
+          context,
         })
         .returning();
       return row!;
@@ -135,10 +138,10 @@ export function createTaskStore(db: Db) {
     },
 
     /** Only while it's still planned. */
-    async updatePlan(ownerSub: string, id: string, change: { plan?: string[]; instructions?: string }): Promise<TaskRow | null> {
+    async updatePlan(ownerSub: string, id: string, change: { plan?: string[]; instructions?: string; context?: StoredContext | null }): Promise<TaskRow | null> {
       const [row] = await db
         .update(tasks)
-        .set({ ...(change.plan ? { plan: change.plan } : {}), ...(change.instructions ? { instructions: change.instructions, title: taskTitle(change.instructions) } : {}), updatedAt: sql`now()` })
+        .set({ ...(change.plan ? { plan: change.plan } : {}), ...(change.instructions ? { instructions: change.instructions, title: taskTitle(change.instructions) } : {}), ...(change.context !== undefined ? { context: change.context } : {}), updatedAt: sql`now()` })
         .where(and(owned(ownerSub, id), eq(tasks.state, "planned")))
         .returning();
       return row ?? null;

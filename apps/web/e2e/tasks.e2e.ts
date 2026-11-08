@@ -12,6 +12,18 @@ const NOW = new Date(0).toISOString();
 const DIFF = "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hi\n";
 const BLOCKED = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
 
+/** w6-01: what Synapse picked for the task, as the server shows it. */
+const CONTEXT = {
+  state: "attached",
+  skills: ["readme", "voice"],
+  files: [
+    { path: "03-skills/readme/SKILL.md", tokens: 840 },
+    { path: "02-shared-references/voice-and-tone.md", tokens: 2400 },
+  ],
+  tokens: 3240,
+  left: [],
+};
+
 type Fake = { task: Record<string, unknown> | null; trace: { seq: number; at: string; event: Record<string, unknown> }[]; sent: { path: string; body: unknown }[] };
 
 const baseTask = (over: Record<string, unknown> = {}) => ({
@@ -34,6 +46,7 @@ const baseTask = (over: Record<string, unknown> = {}) => ({
   outcome: null,
   resolution: null,
   resultUrl: null,
+  context: CONTEXT,
   elapsedMs: null,
   createdAt: NOW,
   updatedAt: NOW,
@@ -237,6 +250,44 @@ for (const [name, width, height] of [
       await expect(page).toHaveURL(new RegExp(`/c/${SESSION}$`));
       await expect(page.getByRole("group", { name: "Can I install vitest?" })).toBeVisible();
       await page.screenshot({ path: `test-results/shots/task-question-${name.replace(/\s+/g, "-")}.png` });
+    });
+  });
+}
+
+for (const [name, width, height] of [
+  ["laptop", 1440, 900],
+  ["iPhone", 390, 844],
+  ["iPad portrait", 820, 1180],
+] as const) {
+  test.describe(`workspace context, ${name}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("a planned task shows its context as a chip that opens to what's in it", async ({ page }) => {
+      const fake = newFake(baseTask());
+      await open(page, `/c/${SESSION}`, fake);
+      // Beside and already open, the panel offers no button.
+      await expect(page.getByRole("region", { name: "Conversation" })).toBeVisible();
+      const opener = page.getByRole("button", { name: /^Show conversation panel/ });
+      if (await opener.isVisible()) await opener.click();
+      const chip = page.getByRole("button", { name: "Workspace context: 2 files, about 3k tokens. Show what's in it" });
+      await expect(chip).toBeVisible();
+      const box = await chip.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(24);
+
+      await chip.focus();
+      await page.keyboard.press("Enter");
+      const files = page.getByRole("list", { name: "Files" });
+      await expect(files.getByRole("listitem")).toHaveCount(2);
+      await expect(page.getByRole("list", { name: "Skills" })).toContainText("voice");
+      const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(scrolls).toBe(false);
+      await page.screenshot({ path: `test-results/shots/task-context-${name.replace(/\s+/g, "-")}.png` });
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
+
+      await page.keyboard.press("Escape");
+      await expect(files).toHaveCount(0);
+      await expect(chip).toBeFocused();
     });
   });
 }

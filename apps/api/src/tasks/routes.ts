@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AnswerTaskRequest, type ApiError, CreateTaskRequest, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import { TaskConflict, type TaskRunner } from "./runner";
+import type { WorkspaceContext } from "../workspace/context";
 import { toTaskView, type TaskStore } from "./store";
 
 const Id = z.string().uuid();
@@ -15,9 +16,10 @@ const STORED = { planned: "planned", queued: "queued", thinking: "running", work
 
 /**
  * `/sessions/:id/tasks` to start one from its conversation, and `/tasks` for everything else.
- * `taskCap` is the per-task cap from Settings: a task's default, and its most.
+ * `taskCap` is the per-task cap from Settings: a task's default, and its most. `workspace` picks each task's
+ * context from Synapse when it's made, and again when its instructions change, so it's shown before Start.
  */
-export function taskRoutes(store: TaskStore, runner: TaskRunner, taskCap?: () => Promise<number | null>) {
+export function taskRoutes(store: TaskStore, runner: TaskRunner, taskCap?: () => Promise<number | null>, workspace: WorkspaceContext | null = null) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.apply);
 
@@ -49,7 +51,8 @@ export function taskRoutes(store: TaskStore, runner: TaskRunner, taskCap?: () =>
       body.data.spendCapUsd = Math.min(asked, cap);
     }
     const sub = c.get("identity").sub;
-    const row = await store.create(sub, sessionId.data, body.data);
+    const context = workspace ? await workspace.pick(body.data.instructions) : null;
+    const row = await store.create(sub, sessionId.data, body.data, context);
     if (!row) return c.json<ApiError>({ error: { code: "not_found", message: "No such session." } }, 404);
     const found = await store.get(sub, row.id);
     return c.json({ task: view(found!) }, 201);
@@ -84,8 +87,11 @@ export function taskRoutes(store: TaskStore, runner: TaskRunner, taskCap?: () =>
     const body = UpdateTaskRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c, "A plan has 1 to 30 steps, each up to 500 characters.");
     const sub = c.get("identity").sub;
-    if (!(await store.get(sub, id.data))) return notFound(c);
-    if (!(await store.updatePlan(sub, id.data, body.data))) return conflict(c, "It has already started, so its plan is set.");
+    const found = await store.get(sub, id.data);
+    if (!found) return notFound(c);
+    const repick = workspace && body.data.instructions && found.task.state === "planned" && body.data.instructions !== found.task.instructions;
+    const change = repick ? { ...body.data, context: await workspace.pick(body.data.instructions!) } : body.data;
+    if (!(await store.updatePlan(sub, id.data, change))) return conflict(c, "It has already started, so its plan is set.");
     return c.json({ task: view((await store.get(sub, id.data))!) });
   });
 

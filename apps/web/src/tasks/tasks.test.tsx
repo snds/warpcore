@@ -40,6 +40,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   outcome: null,
   resolution: null,
   resultUrl: null,
+  context: null,
   elapsedMs: null,
   createdAt: new Date(0).toISOString(),
   updatedAt: new Date(0).toISOString(),

@@ -34,6 +34,11 @@ const Env = z
     /** GitHub owners whose repos are personal-solo: Accept may push to the base branch. Everyone else gets a pull request. */
     TASK_PERSONAL_OWNERS: z.string().default(""),
     /** 32 bytes, base64: seals the keys users give their download sources. Without it, sources work but take no keys. */
+    /**
+     * w6-01: Synapse's service, for each task's workspace context: its Unix socket path, or a Windows pipe name
+     * (`\\.\pipe\…`). Reachable only as the user who runs it, on the same machine. Unset: tasks carry no context.
+     */
+    SY_SERVICE_SOCKET: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     SOURCES_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     /** The session monitor builds each day's digest at this UTC hour. 15 is 7 am in California. */
     MONITOR_DIGEST_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(15),
@@ -71,6 +76,8 @@ export type Config = {
   providerAdmin: { url: string; token: string } | null;
   sandbox: { url: string; token: string } | null;
   sourcesKey: string | null;
+  /** Null without Synapse: tasks carry no workspace context. */
+  syServiceSocket: string | null;
   /** Null without a token: Accept is off, and says so. */
   github: { token: string; personalOwners: string[] } | null;
   monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string; workKey: string | null; customerTerms: string[] };
@@ -112,6 +119,7 @@ export function loadConfig(
     providerAdmin: env.PROVIDER_ADMIN_URL && env.PROVIDER_ADMIN_TOKEN ? { url: env.PROVIDER_ADMIN_URL, token: env.PROVIDER_ADMIN_TOKEN } : null,
     sandbox: env.SANDBOX_URL && env.SANDBOX_TOKEN ? { url: env.SANDBOX_URL, token: env.SANDBOX_TOKEN } : null,
     sourcesKey: env.SOURCES_KEY ?? null,
+    syServiceSocket: env.SY_SERVICE_SOCKET ?? null,
     github: env.GITHUB_TOKEN
       ? {
           token: env.GITHUB_TOKEN,

@@ -5,6 +5,7 @@ import { api } from "../chat/api";
 import { AgentPrompt } from "../ext/agent-prompt";
 import { RunTrace } from "../ext/run-trace";
 import { elapsed, orbLabel, StatusOrb } from "../ext/status-orb";
+import { ContextChip } from "./context-chip";
 import { MonitorHold, releaseHold } from "./monitor-hold";
 import { repoName, wordsFor } from "./task-pane";
 import { usePolling, useNeedsYou } from "./tasks-state";
@@ -207,7 +208,8 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
         <p className="p-3 text-muted-foreground">That task isn't here any more.</p>
       ) : task ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-          <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <ContextChip context={task.context} />
             <span>{orbLabel(task.state, task.progress, task.stopping)}</span>
             {task.elapsedMs !== null && <span>{elapsed(task.elapsedMs)}</span>}
             <span title={task.repo.remote}>{repoName(task.repo)}</span>
@@ -216,7 +218,7 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
                 ${task.spentUsd.toFixed(2)} of ${task.spendCapUsd}
               </span>
             )}
-          </p>
+          </div>
 
           {task.waiting?.kind === "question" && (
             <AgentPrompt

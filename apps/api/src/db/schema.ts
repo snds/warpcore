@@ -1,3 +1,4 @@
+import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { customType, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ToolCall } from "@warpcore/contracts";
@@ -150,6 +151,8 @@ export const tasks = pgTable(
     resolution: text("resolution"),
     /** Where accepted changes went: the commit pushed, or the pull request opened. */
     resultUrl: text("result_url"),
+    /** w6-01: the workspace context picked for it, with the files' text for the run. Null without Synapse. */
+    context: jsonb("context").$type<StoredContext>(),
     lastSeq: integer("last_seq").notNull().default(0),
     stopAskedAt: timestamp("stop_asked_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
