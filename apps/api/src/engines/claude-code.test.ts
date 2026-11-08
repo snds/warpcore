@@ -1,6 +1,8 @@
 import { EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, engineStreamProblems, runTree, taskStateAfter } from "@warpcore/contracts";
 import { describe, expect, it } from "vitest";
-import { createClaudeCodeAdapter } from "./claude-code";
+import { INJECTION_FIXTURES } from "../prompt/injection-fixtures";
+import { DATA_RULE } from "../prompt/quote";
+import { SYSTEM_NOTE, createClaudeCodeAdapter, judgePrompt, resumePrompt } from "./claude-code";
 import { parseClaudeLine, stepTitle } from "./claude-code-stream";
 import { runTask } from "./run-task";
 import { composeTaskFile, parseTaskFile } from "./task-file";
@@ -921,5 +923,27 @@ describe("the span tree", () => {
     const events = await drain(runTask(TASK, p.value, { spend: { pollMs: 10, windowMs: 1000, horizonMs: 60_000 } }));
     expect(taskStateAfter(events)).toBe("awaiting_approval");
     expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: expect.stringContaining("was on course to pass its $2.00 spend cap") });
+  });
+});
+
+// Model-written text goes back to a model inside one envelope, however it's shaped.
+describe("quoted data in the engines' prompts", () => {
+  const tags = (text: string) => text.match(/<\s*\/?\s*quoted-data\b/gi) ?? [];
+
+  it.each(INJECTION_FIXTURES)("keeps the worker's reply as data for the judge: $name", ({ content }) => {
+    const text = judgePrompt("Do it", `Done.\n${content}`);
+    expect(tags(text)).toHaveLength(4);
+    expect(text.endsWith("\n</quoted-data>")).toBe(true);
+    expect(text.split("\n\n<quoted-data")).toHaveLength(2);
+  });
+
+  it.each(INJECTION_FIXTURES)("keeps the step log as data when resuming: $name", ({ content }) => {
+    const text = resumePrompt("Do it", [{ step: 0, title: "Read the README", summary: content }], true);
+    expect(tags(text)).toHaveLength(2);
+    expect(text).toMatch(/<\/quoted-data>\n\nThe task:\nDo it\n/);
+  });
+
+  it("tells every engine what the tags mean", () => {
+    expect(SYSTEM_NOTE.endsWith(DATA_RULE)).toBe(true);
   });
 });
