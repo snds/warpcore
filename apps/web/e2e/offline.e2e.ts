@@ -47,7 +47,11 @@ async function serve(page: Page | BrowserContext, world: World) {
       world.sent.push(content);
       return r.fulfill({ status: 201, json: { message: message(2, content, "user") } });
     }
-    if (path === `/api/sessions/${ID}/messages`) return r.fulfill({ json: { messages: [message(1, "Readable on the train")] } });
+    // What a real server holds, so a refresh on coming back agrees with what's on screen.
+    if (path === `/api/sessions/${ID}/messages`) {
+      const said = world.sent.length ? [message(2, world.sent.at(-1)!, "user"), message(3, "Answered once back")] : [];
+      return r.fulfill({ json: { messages: [message(1, "Readable on the train"), ...said] } });
+    }
     if (path === `/api/sessions/${ID}/replies/active`) return r.fulfill({ json: { reply: null } });
     if (path === `/api/sessions/${ID}/replies`) return r.fulfill({ status: 202, json: { reply: { id: REPLY, sessionId: ID, alias: "draft", state: "running" } } });
     if (path.startsWith(`/api/sessions/${ID}/replies/${REPLY}/events`)) {
@@ -82,6 +86,9 @@ test("going offline shows one mark, keeps the box, and Send waits until it's bac
   expect(world.sent).toEqual([]);
 
   await goOffline(context, world, false);
+  // In steps, so a failure says which one didn't happen.
+  await expect(page.getByText("Offline", { exact: true })).toHaveCount(0, BACK);
+  await expect.poll(() => world.sent, BACK).toEqual(["Written in the tunnel, and then some"]);
   await expect(page.getByText("Answered once back")).toBeVisible(BACK);
   expect(world.sent).toEqual(["Written in the tunnel, and then some"]);
   await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
@@ -101,7 +108,19 @@ test.describe("with the app kept on the device", () => {
       await navigator.serviceWorker.ready;
       if (!navigator.serviceWorker.controller) await new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }));
     });
-    await expect.poll(() => page.evaluate(async () => (await caches.open("warpcore-assets-v1").then((c) => c.keys())).length)).toBeGreaterThan(0);
+    // Everything the page loaded, lazy files included, is kept before the connection goes.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const assets = await caches.open("warpcore-assets-v1");
+            const loaded = performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.startsWith("/assets/"));
+            const kept = await Promise.all(loaded.map((p) => assets.match(p)));
+            return loaded.length > 0 && kept.every(Boolean);
+          }),
+        { timeout: 15_000 },
+      )
+      .toBe(true);
 
     await goOffline(context, world, true);
     await page.reload();

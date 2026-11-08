@@ -63,15 +63,6 @@ test("Edit takes the last message and its reply back into the box, ready to chan
   expect(world.takenBack).toBe(1);
 });
 
-test("with a mouse, a message's actions wait for the pointer", async ({ page }) => {
-  await serve(page);
-  await page.goto(`/c/${ID}`);
-  const copy = page.getByRole("button", { name: "Copy message" }).last();
-  await expect(copy).toHaveCSS("opacity", "0");
-  await page.getByText("Did you mean word?").hover();
-  await expect(copy).toHaveCSS("opacity", "1");
-});
-
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

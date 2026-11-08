@@ -59,6 +59,19 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/**
+ * The page names what it loaded before this worker was in charge, lazy files included, so they're
+ * kept too. Only this build's hashed files, from this origin.
+ */
+self.addEventListener("message", (event) => {
+  const paths = event.data?.type === "keep-assets" && Array.isArray(event.data.paths) ? event.data.paths : [];
+  const wanted = paths.filter((p) => typeof p === "string" && /^\/assets\/[\w.-]+$/.test(p));
+  if (wanted.length === 0) return;
+  event.waitUntil(
+    caches.open(ASSETS).then((assets) => Promise.all(wanted.map((path) => assets.match(path).then((hit) => hit ?? assets.add(path).catch(() => {}))))),
+  );
+});
+
 /** The newest page when there's a connection, so a deploy shows at once; the kept one when there isn't. */
 async function page(request) {
   try {
