@@ -67,6 +67,7 @@ export type SessionTrace = {
   ownerSub: string;
   partition: Partition;
   projectTag: string | null;
+  title?: string | null;
   tasks: TaskFacts[];
   events: MonitorEvent[];
   /** The time the trace was read, so rules about waiting don't depend on the clock they run under. */

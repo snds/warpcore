@@ -19,6 +19,7 @@ import { createApplier, createGitHub } from "./tasks/apply";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 import { createCollector } from "./monitor/collect";
+import { createLedger } from "./monitor/ledger";
 import { createMonitor } from "./monitor/service";
 
 const config = loadConfig();
@@ -40,8 +41,9 @@ const applier = createApplier({ github: config.github ? createGitHub({ token: co
 const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier });
 await runner.recover();
 const stopSweeping = runner.startSweeping();
-// The session monitor: reads personal sessions, and builds a digest each day.
-const monitor = createMonitor({ db, collector: createCollector(db), digestHourUtc: config.monitor.digestHourUtc });
+// The session monitor: reads personal sessions into its ledger, reviews each one that ends, and builds a digest each day.
+const ledger = createLedger(db);
+const monitor = createMonitor({ db, collector: createCollector(db), ledger, digestHourUtc: config.monitor.digestHourUtc });
 const stopMonitor = monitor.startSweeping();
 const app = createApp(
   auth,
@@ -52,7 +54,7 @@ const app = createApp(
   sync.close,
   sources,
   { store: taskStore, runner },
-  monitor,
+  { service: monitor, ledger },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
 );
 

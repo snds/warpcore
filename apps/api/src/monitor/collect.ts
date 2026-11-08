@@ -104,6 +104,7 @@ export function createCollector(db: Db) {
         ownerSub: session.ownerSub,
         partition: session.partition,
         projectTag: session.projectTag,
+        title: session.title,
         tasks: facts,
         events: timed.map((t) => t.event),
         readAt: readAt.toISOString(),
