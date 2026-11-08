@@ -175,7 +175,9 @@ test.describe("on a laptop", () => {
     const accept = changes.getByRole("button", { name: "Accept" });
     await expect(accept).toBeDisabled();
     await accept.locator("..").hover();
-    await expect(page.getByRole("tooltip")).toContainText("isn't built yet");
+    // Base UI's popup has no tooltip role; a screen reader gets the reason through aria-describedby.
+    await expect(page.locator("[data-slot=tooltip-content]")).toContainText("isn't built yet");
+    await expect(accept.locator("..")).toHaveAccessibleDescription(BLOCKED);
 
     await changes.getByRole("button", { name: "Reject" }).click();
     await expect(page.getByText("Changes rejected.", { exact: true })).toBeVisible();
