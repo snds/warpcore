@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type FrameLocator, type Page } from "@playwright/test";
+import { expect, test, type FrameLocator, type Page, type Request } from "@playwright/test";
 
 /**
  * Artifacts run on their own origin (apps/artifacts), and can't reach the app: not its cookies, its
@@ -84,7 +84,7 @@ const message = (seq: number, role: string, content: string) => ({
 });
 const session = { id: ID, title: "A page", projectTag: null, partition: "personal", lastSeq: 2, createdAt: NOW, updatedAt: NOW };
 
-/** What reached the app's API from anywhere but the app itself. */
+/** What reached the app from the artifact: sent to the network, or answered. */
 type Leaks = string[];
 
 async function open(page: Page, theme: "light" | "dark" = "light"): Promise<Leaks> {
@@ -100,14 +100,18 @@ async function open(page: Page, theme: "light" | "dark" = "light"): Promise<Leak
     },
     [STORAGE_SECRET, theme],
   );
-  page.on("request", (request) => {
-    let fromApp = true;
+  const fromFrame = (request: Request) => {
     try {
-      fromApp = request.frame() === page.mainFrame();
+      return request.frame() !== page.mainFrame();
     } catch {
       // A service worker's request has no frame, and is the app's.
+      return false;
     }
-    if (!fromApp && request.url().startsWith(APP)) leaks.push(request.url());
+  };
+  // Chrome's network log lists what CSP blocked, too, as attempts that never leave the page. So a leak
+  // is a request that reached the network (a route sees it) or got an answer, not one that was tried.
+  page.on("requestfinished", (request) => {
+    if (fromFrame(request) && request.url().startsWith(APP)) leaks.push(`answered: ${request.url()}`);
   });
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] } }));
@@ -116,6 +120,11 @@ async function open(page: Page, theme: "light" | "dark" = "light"): Promise<Leak
   await page.route(`**/api/sessions/${ID}`, (r) => r.fulfill({ json: { session } }));
   await page.route(`**/api/sessions/${ID}/messages*`, (r) => r.fulfill({ json: { messages: [message(1, "user", "Make me a page"), message(2, "assistant", REPLY)] } }));
   await page.route(`**/api/sessions/${ID}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
+  // Last, so it sees every request to the app first, then lets the fakes above answer.
+  await page.route(`${APP}/**`, (route) => {
+    if (fromFrame(route.request())) leaks.push(`sent: ${route.request().url()}`);
+    return route.fallback();
+  });
   await page.goto(`/c/${ID}`);
   await expect(page.getByRole("group", { name: "Messages" })).toBeVisible();
   return leaks;
@@ -162,6 +171,22 @@ test.describe("isolation", () => {
     await expect(element).toHaveAttribute("src", `${HOST}/frame`);
     // And the app still has its own.
     expect(await page.evaluate(() => localStorage.getItem("secret"))).toBe(STORAGE_SECRET);
+  });
+
+  test("the leak check sees a frame's request when nothing blocks it", async ({ page }) => {
+    // A frame like the artifact's, sandboxed, but without the host's policy: its image does go out.
+    await page.route("http://unguarded.test/", (r) =>
+      r.fulfill({ contentType: "text/html", body: `<!doctype html><title>Unguarded</title><img alt="" src="${APP}/favicon.png">` }),
+    );
+    const leaks = await open(page);
+    await page.evaluate(() => {
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.title = "Unguarded";
+      frame.src = "http://unguarded.test/";
+      document.body.append(frame);
+    });
+    await expect.poll(() => leaks).toContain(`sent: ${APP}/favicon.png`);
   });
 
   test("opened directly, the host's page is still sandboxed and sets no cookies", async ({ page }) => {
