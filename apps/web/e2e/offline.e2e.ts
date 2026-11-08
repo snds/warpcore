@@ -1,6 +1,9 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 /** Losing the connection and getting it back, against a fake API that can go quiet. */
+
+/** The app looks for the server every 5 s while it's away, if the browser doesn't say it's back first. */
+const BACK = { timeout: 15_000 };
 const ID = "11111111-1111-4111-8111-111111111111";
 const REPLY = "44444444-4444-4444-8444-444444444444";
 const AT = new Date(Date.UTC(2026, 10, 5, 12, 0)).toISOString();
@@ -79,7 +82,7 @@ test("going offline shows one mark, keeps the box, and Send waits until it's bac
   expect(world.sent).toEqual([]);
 
   await goOffline(context, world, false);
-  await expect(page.getByText("Answered once back")).toBeVisible();
+  await expect(page.getByText("Answered once back")).toBeVisible(BACK);
   expect(world.sent).toEqual(["Written in the tunnel, and then some"]);
   await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
 });
@@ -107,7 +110,7 @@ test.describe("with the app kept on the device", () => {
     await expect(page.getByRole("textbox", { name: "Message" })).toBeEditable();
 
     await goOffline(context, world, false);
-    await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Offline", { exact: true })).toHaveCount(0, BACK);
     await page.getByRole("textbox", { name: "Message" }).fill("Back on land");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByText("Answered once back")).toBeVisible();

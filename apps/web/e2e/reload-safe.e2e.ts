@@ -165,7 +165,7 @@ test.describe("an expired sign-in", () => {
     await expect(box(page)).toHaveValue("Worth keeping");
   });
 
-  test("a dropped connection still says it's the connection", async ({ page }) => {
+  test("a dropped connection says it's the connection, and waits for it", async ({ page }) => {
     await fakeApi(page);
     await page.goto(`/c/${FIRST}`);
     await expect(page.getByText("Inside The newest one")).toBeVisible();
@@ -174,7 +174,8 @@ test.describe("an expired sign-in", () => {
     );
     await box(page).fill("Worth keeping");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByRole("alert")).toContainText("Check your connection");
+    await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
+    await expect(page.getByText("Sends when you're back online.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
     await expect(box(page)).toHaveValue("Worth keeping");
   });
