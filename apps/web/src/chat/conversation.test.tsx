@@ -5,6 +5,7 @@ import { Conversation } from "./conversation";
 import { ConversationProvider, useConversation } from "./conversation-state";
 import { StreamingText } from "./streaming-text";
 import { reportDown, reportUp, resetConnection } from "./connection";
+import { offline, resetOfflineStore } from "./offline-store";
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const REPLY_ID = "22222222-2222-4222-8222-222222222222";
@@ -128,6 +129,7 @@ const ROUTING: ReplyEvent = { type: "routing", alias: "draft", model: "ollama_ch
 
 beforeEach(() => {
   resetConnection();
+  resetOfflineStore();
   FakeSource.opened = [];
   nextSeq = 1;
   localStorage.clear();
@@ -402,6 +404,7 @@ describe("connection", () => {
     await startReplying();
     expect(screen.queryByText("Offline")).toBeNull();
     // fetch is the fake API; the health check finds nothing there to answer, then nothing at all.
+    const working = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
     act(() => {
       source().readyState = 0;
@@ -412,6 +415,7 @@ describe("connection", () => {
     // The box still takes words.
     type("still here");
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("still here");
+    vi.mocked(fetch).mockImplementation(working);
     act(() => reportUp());
     await waitFor(() => expect(screen.queryByText("Offline")).toBeNull());
     expect(screen.getByText("Back online.")).toBeInTheDocument();
@@ -467,5 +471,38 @@ describe("connection", () => {
     expect(await screen.findByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("hello");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("reading offline", () => {
+  it("opens with no connection to the conversations this device kept, read-only until it's back", async () => {
+    const kept = session({ lastSeq: 2 });
+    await offline.keepSessions([kept]);
+    await offline.keepAliases(ALIASES);
+    await offline.keepConversation(kept, [message({ role: "user", content: "Asked on wifi" }), message({ content: "Answered on wifi" })]);
+    const { calls } = fakeApi();
+    const working = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+    window.history.replaceState(null, "", `/c/${SESSION_ID}`);
+    show();
+    expect(await screen.findByText("Answered on wifi")).toBeVisible();
+    expect(screen.getByText("Offline")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("No models are connected yet.")).toBeNull();
+
+    // Back: the server's copy replaces the kept one, with no reload.
+    calls.length = 0;
+    vi.mocked(fetch).mockImplementation(working);
+    act(() => reportUp());
+    await waitFor(() => expect(calls.some((c) => c.path === `/api/sessions/${SESSION_ID}/messages`)).toBe(true));
+    await waitFor(() => expect(screen.queryByText("Answered on wifi")).toBeNull());
+  });
+
+  it("keeps what it opened, for next time", async () => {
+    fakeApi({ [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: [message({ content: "Worth keeping" })] } }, "GET /api/sessions": { body: { sessions: [session()] } } });
+    show();
+    expect(await screen.findByText("Worth keeping")).toBeVisible();
+    await waitFor(async () => expect((await offline.conversation(SESSION_ID))?.messages[0]?.content).toBe("Worth keeping"));
+    expect((await offline.sessions())?.[0]?.id).toBe(SESSION_ID);
   });
 });

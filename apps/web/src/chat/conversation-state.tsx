@@ -5,6 +5,7 @@ import { isOnline, onConnection } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
+import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
 import { goTo, LIBRARY_PATH, NEW_PATH, routeFor, sessionPath, TASKS_PATH } from "./route";
 
@@ -141,14 +142,20 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const typed = useRef(draft);
   typed.current = draft;
 
-  const remember = useCallback((list: Session[]) => {
+  const remember = useCallback((list: Session[], fromServer = true) => {
+    if (fromServer) void offline.keepSessions(list);
     setSessions(list);
     setPositions((current) => current ?? allRead(list));
     seenNewest.current = list[0] ? { id: list[0].id, updatedAt: list[0].updatedAt } : null;
   }, []);
 
   const setNotice = useCallback((message: string | null) => setFailure(message ? { message, signIn: false } : null), []);
-  const fail = useCallback((err: unknown) => setFailure({ message: wordsFor(err), signIn: err instanceof ApiFailure && err.status === 401 }), []);
+  const fail = useCallback((err: unknown) => {
+    const signIn = err instanceof ApiFailure && err.status === 401;
+    // Whoever signs in next on this device shouldn't find these.
+    if (signIn) void offline.forgetAll();
+    setFailure({ message: wordsFor(err), signIn });
+  }, []);
 
   const setDraft = useCallback((text: string) => {
     setDraftState(text);
@@ -161,8 +168,19 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reload = useCallback(async (sessionId: string) => {
-    const fresh = await api.session(sessionId);
-    const list = await api.messages(fresh);
+    let fresh: Session;
+    let list: Message[];
+    try {
+      fresh = await api.session(sessionId);
+      list = await api.messages(fresh);
+      void offline.keepConversation(fresh, list);
+    } catch (err) {
+      // With no connection, what this device kept will do for reading.
+      const kept = err instanceof Offline ? await offline.conversation(sessionId) : undefined;
+      if (!kept) throw err;
+      fresh = kept.session;
+      list = kept.messages;
+    }
     if (openedId.current !== sessionId) return;
     setSession(fresh);
     setMessages(list);
@@ -270,7 +288,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         const running = await api.activeReply(sessionId);
         if (running && openedId.current === sessionId) follow(running);
       } catch (err) {
+        // Shown from what's kept. The mark says offline, and coming back looks for a reply then.
+        if (err instanceof Offline) return;
         if (err instanceof ApiFailure && err.status === 404) {
+          void offline.forgetConversation(sessionId);
           // An old link, or one from before it was deleted. Say so, rather than an empty screen.
           showNew();
           goTo(NEW_PATH, "replace");
@@ -319,9 +340,22 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     void (async () => {
       try {
-        const [list, available] = await Promise.all([api.sessions(), api.aliases()]);
+        let list: Session[];
+        let available: AliasInfo[];
+        let fromServer = true;
+        try {
+          [list, available] = await Promise.all([api.sessions(), api.aliases()]);
+          void offline.keepAliases(available);
+        } catch (err) {
+          // Opened with no connection: the list as it was last seen, to read until it's back.
+          const kept = err instanceof Offline ? await offline.sessions() : undefined;
+          if (!kept) throw err;
+          list = kept;
+          available = (await offline.aliases()) ?? [];
+          fromServer = false;
+        }
         if (cancelled) return;
-        remember(list);
+        remember(list, fromServer);
         setAliases(available);
         // A choice that's no longer offered goes back to Auto.
         setAliasChoice((choice) => (choice === AUTO || available.some((a) => a.alias === choice) ? choice : AUTO));
@@ -329,6 +363,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         await showRoute(list);
         if (!cancelled) setStatus("ready");
       } catch (err) {
+        if (err instanceof ApiFailure && err.status === 401) void offline.forgetAll();
         if (!cancelled) setStatus(err instanceof ApiFailure && err.status === 401 ? "signed-out" : "failed");
       }
     })();
@@ -417,6 +452,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     window.addEventListener("pageshow", onReturn);
     window.addEventListener("focus", onReturn);
     window.addEventListener("online", onReturn);
+    // The server answering again counts as coming back: what was missed is fetched, and a reply followed.
+    const offConnection = onConnection((up) => {
+      if (up) {
+        last = 0;
+        onReturn();
+      }
+    });
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void catchUp(false).catch(() => {});
     }, CHECK_MS);
@@ -425,6 +467,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("pageshow", onReturn);
       window.removeEventListener("focus", onReturn);
       window.removeEventListener("online", onReturn);
+      offConnection();
       clearInterval(timer);
     };
   }, [catchUp, fail]);
@@ -588,6 +631,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const deleteSession = useCallback(
     async (sessionId: string) => {
       await api.deleteSession(sessionId);
+      void offline.forgetConversation(sessionId);
       saveDraft(sessionId, "");
       setSessions((list) => list.filter((s) => s.id !== sessionId));
       setPositions((current) => {

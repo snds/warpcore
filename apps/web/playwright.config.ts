@@ -18,6 +18,8 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:5191",
     channel: process.env.A11Y_BROWSER ?? (process.platform === "win32" ? "msedge" : "chrome"),
+    // A service worker answers some requests before page.route can see them. The offline tests turn it on.
+    serviceWorkers: "block",
   },
   webServer: [
     {

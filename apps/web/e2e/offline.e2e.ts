@@ -26,7 +26,7 @@ const message = (seq: number, content: string, role = "assistant") => ({
 
 type World = { down: boolean; sent: string[] };
 
-async function serve(page: Page, world: World) {
+async function serve(page: Page | BrowserContext, world: World) {
   // Everything under /api goes quiet while the world is down, as it does in a tunnel.
   await page.route("**/api/**", async (r) => {
     if (world.down) return r.abort("internetdisconnected");
@@ -82,4 +82,35 @@ test("going offline shows one mark, keeps the box, and Send waits until it's bac
   await expect(page.getByText("Answered once back")).toBeVisible();
   expect(world.sent).toEqual(["Written in the tunnel, and then some"]);
   await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
+});
+
+test.describe("with the app kept on the device", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("it opens with no connection, shows what was read, and carries on once back", async ({ page, context }) => {
+    const world: World = { down: false, sent: [] };
+    // The context's routes see what a service worker passes on, which a page's may not.
+    await serve(context, world);
+    await page.goto(`/c/${ID}`);
+    await expect(page.getByText("Readable on the train")).toBeVisible();
+    // The worker has taken over and kept the app's files.
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) await new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }));
+    });
+    await expect.poll(() => page.evaluate(async () => (await caches.open("warpcore-assets-v1").then((c) => c.keys())).length)).toBeGreaterThan(0);
+
+    await goOffline(context, world, true);
+    await page.reload();
+    await expect(page.getByText("Readable on the train")).toBeVisible();
+    await expect(page.getByText("Offline", { exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeEditable();
+
+    await goOffline(context, world, false);
+    await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Message" }).fill("Back on land");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText("Answered once back")).toBeVisible();
+    expect(world.sent).toEqual(["Back on land"]);
+  });
 });

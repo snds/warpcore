@@ -11,3 +11,13 @@ createRoot(root).render(
     <Shell />
   </StrictMode>,
 );
+
+// Keeps the app's own files on the device, so it opens with no connection. Not on a dev server,
+// whose files change with every save.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Refused, as in a private window. The app works as before, online only.
+    });
+  });
+}
