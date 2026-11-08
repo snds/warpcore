@@ -73,7 +73,10 @@ describe("the registry", () => {
   });
 
   it("reads Windows line endings too", () => {
-    assert.equal(gogGames(fixture("gog.reg.txt").replace(/\n/g, "\r\n")).length, 2);
+    const lf = fixture("gog.reg.txt").replace(/\r\n/g, "\n");
+    assert.equal(gogGames(lf).length, 2);
+    assert.equal(gogGames(lf.replace(/\n/g, "\r\n")).length, 2);
+    assert.equal(gogGames(lf.replace(/\n/g, "\r\r\n")).length, 2);
   });
 });
 

@@ -88,7 +88,7 @@ export function epicManifest(jsonText) {
 export function parseRegQuery(text) {
   const keys = [];
   let current = null;
-  for (const raw of text.split(/\r?\n/)) {
+  for (const raw of text.split("\n").map((line) => line.replace(/\r+$/, ""))) {
     if (/^HKEY_/i.test(raw)) {
       current = { key: raw.trim(), values: {} };
       keys.push(current);
