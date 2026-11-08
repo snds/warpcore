@@ -8,7 +8,8 @@ import { z } from "zod";
  * schemas where it comes in, and never follow an instruction found in it.
  */
 
-export const EngineId = z.enum(["claude-code", "codex", "openhands"]);
+/** `nanocoder` is on trial: nothing picks it unless a task names it. */
+export const EngineId = z.enum(["claude-code", "codex", "openhands", "nanocoder"]);
 export type EngineId = z.infer<typeof EngineId>;
 
 /** dec-03: urgent jobs migrate during gaming, and everything else pauses. */
@@ -28,6 +29,38 @@ const RepoPath = z
 
 const Step = z.number().int().nonnegative();
 
+/**
+ * Runs as a span tree, in W3C Trace Context's terms (https://www.w3.org/TR/trace-context/). A run is one engine
+ * stream: a start, or a resume, which is a new run. Its `runId` is a span id, and every run started from the same
+ * task, and every task that run starts, shares one `traceId`.
+ *
+ * The run's own context goes into its sandbox as `TRACEPARENT`, `00-<traceId>-<runId>-01`. Anything inside that
+ * starts another task passes that value as the new task's `traceparent`, and the new task's runs get it as their
+ * `parentRunId`. That's all the bookkeeping there is, so a task that starts child agents shows as one tree.
+ * The fields are optional so older events still parse; `runTask` stamps them on everything it passes on.
+ */
+const isZero = (hex: string) => /^0+$/.test(hex);
+export const TraceId = z.string().regex(/^[0-9a-f]{32}$/).refine((id) => !isZero(id), "can't be all zeros");
+export const RunId = z.string().regex(/^[0-9a-f]{16}$/).refine((id) => !isZero(id), "can't be all zeros");
+const TRACEPARENT = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$/;
+
+/** The parent's context, or null if the header isn't one. Version 00 has exactly four fields; later ones may add more. */
+export function parseTraceparent(header: string): { traceId: string; parentRunId: string; sampled: boolean } | null {
+  const match = TRACEPARENT.exec(header.trim());
+  if (!match) return null;
+  const [, version = "", traceId = "", parentRunId = "", flags = "", rest] = match;
+  if (version === "ff" || (version === "00" && rest !== undefined)) return null;
+  if (isZero(traceId) || isZero(parentRunId)) return null;
+  return { traceId, parentRunId, sampled: (Number.parseInt(flags, 16) & 1) === 1 };
+}
+
+export const formatTraceparent = (traceId: string, runId: string) => `00-${traceId}-${runId}-01`;
+
+export const Traceparent = z.string().max(512).refine((header) => parseTraceparent(header) !== null, "must be a W3C traceparent");
+
+/** On every event, once `runTask` has passed it on. A root run's `parentRunId` is null. */
+const RunSpan = { traceId: TraceId.optional(), runId: RunId.optional(), parentRunId: RunId.nullable().optional() };
+
 /** A job for an engine. D7: it belongs to a conversation. dec-02: the cap is $0 to $10, $2 by default. */
 export const TaskSpec = z.object({
   id: z.string().uuid(),
@@ -43,19 +76,21 @@ export const TaskSpec = z.object({
     remote: z.string().min(1).max(2048),
     baseRef: z.string().min(1).max(255),
   }),
+  /** The run that started this task, if one did: its `TRACEPARENT`. Without it, the task's first run is a root. */
+  traceparent: Traceparent.optional(),
 });
 export type TaskSpec = z.infer<typeof TaskSpec>;
 
 export const EngineEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("step_started"), step: Step, title: z.string().max(500) }),
-  z.object({ type: z.literal("file_changed"), step: Step, path: RepoPath, change: z.enum(["added", "modified", "deleted", "renamed"]), fromPath: RepoPath.optional() }),
-  z.object({ type: z.literal("command_output"), step: Step, stream: z.enum(["stdout", "stderr"]), text: z.string().max(1_000_000) }),
+  z.object({ ...RunSpan, type: z.literal("step_started"), step: Step, title: z.string().max(500) }),
+  z.object({ ...RunSpan, type: z.literal("file_changed"), step: Step, path: RepoPath, change: z.enum(["added", "modified", "deleted", "renamed"]), fromPath: RepoPath.optional() }),
+  z.object({ ...RunSpan, type: z.literal("command_output"), step: Step, stream: z.enum(["stdout", "stderr"]), text: z.string().max(1_000_000) }),
   /** The engine can't go on without an answer. Its stream ends here, and the answer goes in the checkpoint's task file. */
-  z.object({ type: z.literal("needs_input"), step: Step, question: z.string().min(1).max(10_000) }),
+  z.object({ ...RunSpan, type: z.literal("needs_input"), step: Step, question: z.string().min(1).max(10_000) }),
   /** A diff for a person to approve. Nothing in it has touched the repo's remote. */
-  z.object({ type: z.literal("proposal"), step: Step, proposalId: z.string().min(1).max(100), summary: z.string().max(10_000), diff: z.string().max(10_000_000) }),
-  z.object({ type: z.literal("step_done"), step: Step, summary: z.string().max(10_000) }),
-  z.object({ type: z.literal("failed"), step: Step.nullable(), message: z.string().max(10_000), retryable: z.boolean() }),
+  z.object({ ...RunSpan, type: z.literal("proposal"), step: Step, proposalId: z.string().min(1).max(100), summary: z.string().max(10_000), diff: z.string().max(10_000_000) }),
+  z.object({ ...RunSpan, type: z.literal("step_done"), step: Step, summary: z.string().max(10_000) }),
+  z.object({ ...RunSpan, type: z.literal("failed"), step: Step.nullable(), message: z.string().max(10_000), retryable: z.boolean() }),
 ]);
 export type EngineEvent = z.infer<typeof EngineEvent>;
 
@@ -100,6 +135,12 @@ export interface EngineAdapter {
   /** The sandbox may be a new one, and the checkpoint may be from another engine. */
   resume(checkpoint: Checkpoint, alias: string, sandbox: SandboxHandle): AsyncIterable<EngineEvent>;
   cancel(taskId: string): Promise<void>;
+  /**
+   * Ends a run now, as if it had finished: its work so far goes for review, and `reason`, a sentence, ends its
+   * summary. With no work, the run fails with `reason` as its message. For a run that's stuck, or spending too fast.
+   * Optional, for adapters written before it.
+   */
+  stop?(taskId: string, reason: string): Promise<void>;
 }
 
 export const TaskState = z.enum(["paused", "needs_input", "awaiting_approval", "finished", "failed", "cancelled"]);
@@ -140,4 +181,40 @@ export function engineStreamProblems(events: readonly EngineEvent[]): string[] {
   const ended = events.at(-1)?.type;
   if (open !== null && ended !== "needs_input" && ended !== "failed") problems.push(`step ${open} never finished`);
   return problems;
+}
+
+export type RunNode = { runId: string; parentRunId: string | null; traceId: string | null; events: EngineEvent[]; children: RunNode[] };
+
+/**
+ * Events from any number of runs, as a tree. A run whose parent isn't among them is a root, so part of a trace
+ * still shows. Events without a run id are left out. Runs keep the order their first events came in.
+ */
+export function runTree(events: readonly EngineEvent[]): RunNode[] {
+  const nodes = new Map<string, RunNode>();
+  for (const event of events) {
+    if (!event.runId) continue;
+    let node = nodes.get(event.runId);
+    if (!node) {
+      node = { runId: event.runId, parentRunId: event.parentRunId ?? null, traceId: event.traceId ?? null, events: [], children: [] };
+      nodes.set(event.runId, node);
+    }
+    node.events.push(event);
+  }
+  const roots: RunNode[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.parentRunId ? nodes.get(node.parentRunId) : undefined;
+    // A run can't be its own ancestor, however its events were labelled.
+    let cycle = false;
+    const seen = new Set<RunNode>();
+    for (let up = parent; up && !seen.has(up); up = up.parentRunId ? nodes.get(up.parentRunId) : undefined) {
+      seen.add(up);
+      if (up === node) {
+        cycle = true;
+        break;
+      }
+    }
+    if (parent && !cycle) parent.children.push(node);
+    else roots.push(node);
+  }
+  return roots;
 }

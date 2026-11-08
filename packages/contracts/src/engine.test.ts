@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Checkpoint, EngineEvent, engineStreamProblems, TaskSpec, taskStateAfter, type EngineAdapter } from "./index";
+import { Checkpoint, EngineEvent, engineStreamProblems, formatTraceparent, parseTraceparent, runTree, TaskSpec, taskStateAfter, type EngineAdapter } from "./index";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const task = { id: ID, sessionId: ID, engine: "claude-code", alias: "code", instructions: "Fix it", repo: { remote: "git@github.com:snds/example.git", baseRef: "main" } };
@@ -136,5 +136,58 @@ describe("EngineAdapter", () => {
     for await (const event of engine.start(TaskSpec.parse(task), sandbox)) seen.push(EngineEvent.parse(event));
     expect(engineStreamProblems(seen)).toEqual([]);
     expect(taskStateAfter(seen)).toBe("awaiting_approval");
+  });
+});
+
+describe("the span tree", () => {
+  const TRACE = "4bf92f3577b34da6a3ce929d0e0e4736";
+  const span = (runId: string, parentRunId: string | null) => ({ traceId: TRACE, runId, parentRunId });
+  const A = "00f067aa0ba902b7";
+  const B = "1111111111111111";
+  const C = "2222222222222222";
+
+  it("reads a W3C traceparent, and refuses what isn't one", () => {
+    expect(parseTraceparent(`00-${TRACE}-${A}-01`)).toEqual({ traceId: TRACE, parentRunId: A, sampled: true });
+    expect(parseTraceparent(`01-${TRACE}-${A}-00-more`)).toEqual({ traceId: TRACE, parentRunId: A, sampled: false });
+    for (const bad of [`00-${TRACE}-${A}-01-more`, `ff-${TRACE}-${A}-01`, `00-${"0".repeat(32)}-${A}-01`, `00-${TRACE}-${"0".repeat(16)}-01`, `00-${TRACE.toUpperCase()}-${A}-01`, "nonsense", ""]) {
+      expect(parseTraceparent(bad), bad).toBeNull();
+    }
+    expect(formatTraceparent(TRACE, A)).toBe(`00-${TRACE}-${A}-01`);
+  });
+
+  it("takes a traceparent on a task, and only a real one", () => {
+    expect(TaskSpec.safeParse({ ...task, traceparent: `00-${TRACE}-${A}-01` }).success).toBe(true);
+    expect(TaskSpec.safeParse({ ...task, traceparent: "00-nope" }).success).toBe(false);
+  });
+
+  it("lets every event carry its run, and still takes events without one", () => {
+    for (const event of [started, done, proposal, question, failed]) {
+      expect(EngineEvent.parse({ ...event, ...span(A, null) })).toMatchObject({ runId: A, parentRunId: null });
+      expect(EngineEvent.safeParse(event).success).toBe(true);
+    }
+    expect(EngineEvent.safeParse({ ...started, runId: "short" }).success).toBe(false);
+    expect(EngineEvent.safeParse({ ...started, traceId: "0".repeat(32) }).success).toBe(false);
+  });
+
+  it("puts runs in a tree by their parents, in the order they came", () => {
+    const events = [
+      { ...started, ...span(A, null) },
+      { ...started, ...span(B, A) },
+      { ...done, ...span(B, A) },
+      { ...started, ...span(C, A) },
+      { ...done, ...span(A, null) },
+      { ...done }, // no run: left out
+    ] as EngineEvent[];
+    const tree = runTree(events);
+    expect(tree).toHaveLength(1);
+    expect(tree[0]?.events).toHaveLength(2);
+    expect(tree[0]?.children.map((child) => child.runId)).toEqual([B, C]);
+    expect(tree[0]?.children[0]?.events).toHaveLength(2);
+  });
+
+  it("shows a run whose parent isn't there as a root, and survives runs that claim each other", () => {
+    expect(runTree([{ ...started, ...span(B, A) }] as EngineEvent[]).map((node) => node.runId)).toEqual([B]);
+    const loop = runTree([{ ...started, ...span(A, B) }, { ...started, ...span(B, C) }, { ...started, ...span(C, B) }] as EngineEvent[]);
+    expect(loop.length).toBeGreaterThan(0);
   });
 });

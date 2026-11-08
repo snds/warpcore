@@ -1,4 +1,4 @@
-import { type EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, engineStreamProblems, taskStateAfter } from "@warpcore/contracts";
+import { EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, engineStreamProblems, runTree, taskStateAfter } from "@warpcore/contracts";
 import { describe, expect, it } from "vitest";
 import { createClaudeCodeAdapter } from "./claude-code";
 import { parseClaudeLine, stepTitle } from "./claude-code-stream";
@@ -793,5 +793,120 @@ describe("runTask", () => {
     await stream.next();
     await stream.return(undefined);
     expect(p.log.slice(-2)).toEqual(["stop", "revoke"]);
+  });
+});
+
+describe("a stuck run", () => {
+  const adapter = () => createClaudeCodeAdapter();
+  const failing = (count: number) =>
+    Array.from({ length: count }, (_, at) => [turn(`m${at}`, text(at === 0 ? "Trying the tests." : ""), bash(`t${at}`, `npm test -- --grep thing${at % 3 ? " --bail" : ""}`)), toolResult(`t${at}`, "Error: 1 failing", true)]).flat();
+
+  it("stops a retry storm, and sends the work for review saying why", async () => {
+    const sandbox = new FakeSandbox({ lines: failing(20), hang: true });
+    sandbox.diff = "diff --git a/x b/x\n";
+    const events = await drain(adapter().start(TASK, sandbox));
+    expect(engineStreamProblems(events)).toEqual([]);
+    expect(taskStateAfter(events)).toBe("awaiting_approval");
+    expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: expect.stringMatching(/Trying the tests\.[\s\S]*retried a failing call 6 times/) });
+    expect(events.filter((event) => event.type === "step_started")).toHaveLength(6);
+  });
+
+  it("fails a retry storm visibly when there's nothing to review", async () => {
+    const events = await drain(adapter().start(TASK, new FakeSandbox({ lines: failing(20), hang: true })));
+    expect(events.at(-1)).toMatchObject({ type: "failed", retryable: true, message: expect.stringMatching(/^The model retried a failing call 6 times with small changes, starting with `npm test -- --grep thing`, so the run was stopped.$/) });
+  });
+
+  it("stops a model that goes quiet, and keeps its work", async () => {
+    const sandbox = new FakeSandbox({ lines: [turn("m1", text("Writing it."), write("t1", "/work/a.txt")), toolResult("t1", "ok"), turn("m2", text("Now the rest."))], hang: true });
+    sandbox.diff = "diff --git a/a.txt b/a.txt\n";
+    const started = Date.now();
+    const events = await drain(createClaudeCodeAdapter({ silence: { modelMs: 30, toolMs: 5000 } }).start(TASK, sandbox));
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(engineStreamProblems(events)).toEqual([]);
+    expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: expect.stringContaining("went quiet for 0 seconds") });
+  });
+
+  it("gives a running command longer than the model", async () => {
+    const sandbox = new FakeSandbox({ lines: [turn("m1", bash("t1", "npm install"))], hang: true });
+    const instance = createClaudeCodeAdapter({ silence: { modelMs: 20, toolMs: 300 } });
+    let ended = 0;
+    const started = Date.now();
+    const events = await drain(instance.start(TASK, sandbox)).finally(() => {
+      ended = Date.now() - started;
+    });
+    expect(ended).toBeGreaterThanOrEqual(250);
+    expect(events.at(-1)).toMatchObject({ type: "failed", message: expect.stringContaining("a command that printed nothing") });
+  });
+
+  it("can be stopped by the API, keeping the work, and isn't judged", async () => {
+    const sandbox = new FakeSandbox({ lines: [turn("m1", text("Working."), write("t1", "/work/a.txt"))], hang: true, judge: "NEEDS_INPUT: should not be asked" });
+    sandbox.diff = "diff --git a/a.txt b/a.txt\n";
+    const instance = createClaudeCodeAdapter();
+    const draining = drain(instance.start(TASK, sandbox));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    await instance.stop?.(TASK.id, "It was spending too fast.");
+    const events = await draining;
+    expect(taskStateAfter(events)).toBe("awaiting_approval");
+    expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: "Working.\n\nIt was spending too fast." });
+    expect(sandbox.commands.some((entry) => entry.command.join(" ").includes("exec timeout"))).toBe(false);
+  });
+
+  it("ignores a stop for a task that isn't running", async () => {
+    await expect(adapter().stop?.("nope", "why")).resolves.toBeUndefined();
+  });
+});
+
+describe("the span tree", () => {
+  function parts(script: Script, spend?: (key: string) => Promise<number | null>) {
+    const sandbox = Object.assign(new FakeSandbox(script), { stop: async () => undefined });
+    return {
+      sandbox,
+      value: {
+        adapter: createClaudeCodeAdapter(),
+        keys: { issue: async () => "task-key", revoke: async (): Promise<number | null> => 0 },
+        sandboxes: { create: async () => sandbox },
+        ...(spend ? { spendOf: spend } : {}),
+      },
+    };
+  }
+
+  it("stamps every event with the run's span, a root when nothing started the task", async () => {
+    const p = parts({ lines: [turn("m1", bash("t1", "ls")), toolResult("t1", "x"), result("Done.")] });
+    const events = await drain(runTask(TASK, p.value));
+    const runId = events[0]?.runId;
+    expect(runId).toMatch(/^[0-9a-f]{16}$/);
+    for (const event of events) expect(event).toMatchObject({ runId, parentRunId: null, traceId: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    expect(events.every((event) => EngineEvent.safeParse(event).success)).toBe(true);
+  });
+
+  it("passes the run's own context into every command in the sandbox", async () => {
+    const p = parts({ lines: [result("Done.")] });
+    const events = await drain(runTask(TASK, p.value));
+    const { traceId, runId } = events[0] as EngineEvent;
+    const engine = p.sandbox.commands.find((entry) => entry.command.join(" ").includes("exec claude"));
+    expect(engine?.env?.TRACEPARENT).toBe(`00-${traceId}-${runId}-01`);
+    expect(engine?.env?.ANTHROPIC_MODEL).toBe("coding");
+    expect(p.sandbox.commands.every((entry) => entry.env?.TRACEPARENT === `00-${traceId}-${runId}-01`)).toBe(true);
+  });
+
+  it("puts a task started from another run under it, and a child's TRACEPARENT gives one tree", async () => {
+    const parent = await drain(runTask(TASK, parts({ lines: [result("Started a helper.")] }).value));
+    const { traceId, runId } = parent[0] as EngineEvent;
+    const child = TaskSpec.parse({ ...TASK, id: "1b4e28ba-2fa1-41d2-883f-0016d3cca427", traceparent: `00-${traceId}-${runId}-01` });
+    const childEvents = await drain(runTask(child, parts({ lines: [result("Helped.")] }).value));
+    for (const event of childEvents) expect(event).toMatchObject({ traceId, parentRunId: runId });
+    expect(childEvents[0]?.runId).not.toBe(runId);
+    const tree = runTree([...childEvents, ...parent]);
+    expect(tree).toHaveLength(1);
+    expect(tree[0]).toMatchObject({ runId, children: [{ runId: childEvents[0]?.runId, children: [] }] });
+  });
+
+  it("stops a run that's spending too fast, keeping its work", async () => {
+    const spends = [0.5, 1.0, 1.5];
+    const p = parts({ lines: [turn("m1", text("Busy."), write("t1", "/work/a.txt"))], hang: true }, async () => spends.shift() ?? 1.9);
+    p.sandbox.diff = "diff --git a/a.txt b/a.txt\n";
+    const events = await drain(runTask(TASK, p.value, { spend: { pollMs: 10, windowMs: 1000, horizonMs: 60_000 } }));
+    expect(taskStateAfter(events)).toBe("awaiting_approval");
+    expect(events.find((event) => event.type === "proposal")).toMatchObject({ summary: expect.stringContaining("was on course to pass its $2.00 spend cap") });
   });
 });

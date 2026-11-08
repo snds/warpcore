@@ -1,32 +1,33 @@
 import { Checkpoint, EngineEvent, type EngineAdapter, type SandboxHandle, type TaskSpec } from "@warpcore/contracts";
 import { type ClaudeLine, parseClaudeLine, stepTitle } from "./claude-code-stream";
+import { CallGuard, type Halt, haltFor, watchSilence } from "./run-guard";
 import { composeTaskFile, parseTaskFile } from "./task-file";
 
-const TASK_PATH = "/home/task/.warpcore/task.md";
+export const TASK_PATH = "/home/task/.warpcore/task.md";
 const PATCH_PATH = "/home/task/.warpcore/work-so-far.patch";
 const JUDGE_DIR = "/home/task/.warpcore";
 const JUDGE_PATH = `${JUDGE_DIR}/judge.md`;
 const MAX_LINE = 16 * 1024 * 1024;
-const MAX_DIFF = 10_000_000;
+export const MAX_DIFF = 10_000_000;
 /**
  * The aliases hide which model is behind them, and Claude Code can't size a window for a name it doesn't
  * know. `coding`'s comes from its local deployment's num_ctx: past that, Ollama cuts the prompt off silently.
  */
-const CONTEXT_TOKENS: Record<string, string> = { coding: "65536" };
-const DEFAULT_CONTEXT_TOKENS = "200000";
+export const CONTEXT_TOKENS: Record<string, string> = { coding: "65536" };
+export const DEFAULT_CONTEXT_TOKENS = "200000";
 /**
  * Claude Code keeps room for its longest reply, which on 65,536 left about 33,000 tokens to work in, 12,000
  * of them its own prompt. It compacted every few files, and the model lost its way (tested 2026-11-07).
  */
-const OUTPUT_TOKENS: Record<string, string> = { coding: "8192" };
+export const OUTPUT_TOKENS: Record<string, string> = { coding: "8192" };
 /** A local model can print a tool call without its opening tag. Ollama then passes it on as text, so nothing runs. */
-const PRINTED_TOOL_CALL = /<\/(?:tool_call|function)>\s*$/;
+export const PRINTED_TOOL_CALL = /<\/(?:tool_call|function)>\s*$/;
 /** Models dress it up in bold or code, with the colon inside or outside. */
-const QUESTION = /^[*_`\s]*NEEDS_INPUT[*_`\s]*:[*_`\s]*(.+?)[*_`\s]*$/;
+export const QUESTION = /^[*_`\s]*NEEDS_INPUT[*_`\s]*:[*_`\s]*(.+?)[*_`\s]*$/;
 /** In the task itself as well as the system prompt, because not every model behind an alias heeds the system prompt. */
-const QUESTION_NOTE = "If you can't go on without an answer from me, stop, and make the last line of your final message exactly: NEEDS_INPUT: your question";
+export const QUESTION_NOTE = "If you can't go on without an answer from me, stop, and make the last line of your final message exactly: NEEDS_INPUT: your question";
 /** A local model can end a finished reply on the opening tag of a tool call it never makes. */
-const STRAY_TOOL_TAG = /\s*<tool_call>\s*$/;
+export const STRAY_TOOL_TAG = /\s*<tool_call>\s*$/;
 /** Long enough for a loaded model to read a short prompt, short enough that a stalled one can't hold a finished task up. */
 const JUDGE_SECONDS = "90";
 const JUDGE_QUOTE = 4000;
@@ -49,21 +50,10 @@ const JUDGE_SYSTEM = [
  * the run open past its final result until the sandbox's deadline (2026-11-07).
  */
 const ENGINE_TOOLS = "Bash,Read,Edit,Write,Glob,Grep";
-/**
- * A local model can finish its work and then fail to end its turn: it ran the same check 47 times, or announced it
- * was done through 40 different `echo` commands, until the deadline. Healthy runs repeated a call at most 3 times.
- */
-const LOOP_LIMIT = 8;
-/** A command that only prints a message, perhaps several chained, perhaps after a cd: the model talking through a tool. */
-const SAYS_PART = /^(?:cd\s+[^\s;&|`$<>]+|(?:echo|printf)\b[^>|;&`$<]*)$/;
-const onlySays = (command: string) => {
-  const parts = command.split(/&&|;|\n/).map((part) => part.trim()).filter(Boolean);
-  return parts.some((part) => /^(?:echo|printf)\b/.test(part)) && parts.every((part) => SAYS_PART.test(part));
-};
 /** Claude Code waits for background work after its final result. Past this, the result stands and the run is stopped. */
 const AFTER_RESULT_MS = 10_000;
 
-const SYSTEM_NOTE = [
+export const SYSTEM_NOTE = [
   "You're working in a disposable VM with one repo. There's no internet, and no way to push: your changes leave as a diff that a person reviews.",
   "npm installs work. Nothing else on the network does, so don't spend time trying.",
   "Leave your changes in the working tree. There's no need to commit them.",
@@ -96,12 +86,12 @@ function engineEnv(sandbox: SandboxHandle, alias: string): Record<string, string
   };
 }
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+export const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 /** The gateway's errors can quote part of a key. */
-const scrub = (text: string) => text.replace(/sk-[A-Za-z0-9_.*-]+/g, "[key]");
+export const scrub = (text: string) => text.replace(/sk-[A-Za-z0-9_.*-]+/g, "[key]");
 
 /** Runs a command to its end. `limit` stops it there, because a guest can print without end. */
-async function collect(sandbox: SandboxHandle, command: string[], limit = 64 * 1024 * 1024): Promise<{ code: number; text: string; overLimit: boolean }> {
+export async function collect(sandbox: SandboxHandle, command: string[], limit = 64 * 1024 * 1024): Promise<{ code: number; text: string; overLimit: boolean }> {
   let text = "";
   let code = -1;
   const output = sandbox.exec(command, { cwd: sandbox.workdir })[Symbol.asyncIterator]();
@@ -119,7 +109,7 @@ async function collect(sandbox: SandboxHandle, command: string[], limit = 64 * 1
 }
 
 /** In base64, so a task's own words can't be read as anything by the shell, and in pieces, since one argument is limited to 128 KB. */
-async function writeFile(sandbox: SandboxHandle, path: string, text: string): Promise<void> {
+export async function writeFile(sandbox: SandboxHandle, path: string, text: string): Promise<void> {
   const encoded = Buffer.from(text, "utf8").toString("base64");
   const pieces: string[] = [];
   for (let at = 0; at < encoded.length; at += 100_000) pieces.push(encoded.slice(at, at + 100_000));
@@ -130,7 +120,7 @@ async function writeFile(sandbox: SandboxHandle, path: string, text: string): Pr
 type Change = "added" | "modified" | "deleted" | "renamed";
 
 /** What git says changed against the base. An engine's own account of its edits isn't used. */
-async function changedFiles(sandbox: SandboxHandle, base: string): Promise<Map<string, { change: Change; fromPath?: string }>> {
+export async function changedFiles(sandbox: SandboxHandle, base: string): Promise<Map<string, { change: Change; fromPath?: string }>> {
   const changed = new Map<string, { change: Change; fromPath?: string }>();
   const tracked = await collect(sandbox, ["git", "diff", "--name-status", "-z", "-M", "--no-ext-diff", base]);
   const parts = tracked.text.split("\0");
@@ -151,14 +141,14 @@ async function changedFiles(sandbox: SandboxHandle, base: string): Promise<Map<s
 }
 
 /** Everything against the base, whether or not the engine committed it, and with new files. Reading it needs no config from the repo. */
-async function captureDiff(sandbox: SandboxHandle, base: string): Promise<{ diff: string; overLimit: boolean }> {
+export async function captureDiff(sandbox: SandboxHandle, base: string): Promise<{ diff: string; overLimit: boolean }> {
   await collect(sandbox, ["git", "add", "-A"]);
   const diff = await collect(sandbox, ["git", "diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", base], MAX_DIFF);
   return { diff: diff.text, overLimit: diff.overLimit };
 }
 
 /** A resumed task's sandbox may be new, or the one it was already in. Returns the base to diff against. */
-async function restoreWork(sandbox: SandboxHandle, work: { base: string; diff: string } | null): Promise<string> {
+export async function restoreWork(sandbox: SandboxHandle, work: { base: string; diff: string } | null): Promise<string> {
   const head = (await collect(sandbox, ["git", "rev-parse", "HEAD"])).text.trim();
   if (!/^[0-9a-f]{7,64}$/.test(head)) throw new Error("the sandbox's repo has no commit to start from");
   if (!work) return head;
@@ -176,7 +166,7 @@ async function restoreWork(sandbox: SandboxHandle, work: { base: string; diff: s
 }
 
 /** The question a reply without the marker is really asking, if any. If this can't tell, the task ends as it would have. */
-async function judgedQuestion(sandbox: SandboxHandle, alias: string, task: string, reply: string, run: Run): Promise<string | null> {
+export async function judgedQuestion(sandbox: SandboxHandle, alias: string, task: string, reply: string, run: { stop: () => Promise<void> }): Promise<string | null> {
   try {
     await writeFile(sandbox, JUDGE_PATH, `<task>\n${task.slice(0, JUDGE_QUOTE)}\n</task>\n\n<reply>\n${reply.slice(-JUDGE_QUOTE)}\n</reply>`);
     const command = ["sh", "-c", 'p="$0"; exec timeout "$1" claude -p --tools "" --max-turns 1 --system-prompt "$2" < "$p"', JUDGE_PATH, JUDGE_SECONDS, JUDGE_SYSTEM];
@@ -194,11 +184,15 @@ async function judgedQuestion(sandbox: SandboxHandle, alias: string, task: strin
   }
 }
 
-type StepLog = Checkpoint["stepLog"];
+export type StepLog = Checkpoint["stepLog"];
 
 type Run = {
   pauseAsked: boolean;
   cancelAsked: boolean;
+  /** Set when a check or the API ended the run early. Its work still goes for review. */
+  halted: Halt | null;
+  /** Ends the engine's command now, wherever it is. */
+  halt: (why: Halt) => void;
   stop: () => Promise<void>;
   /** Set once the stream has ended somewhere it can be picked up from. */
   checkpoint: Checkpoint | null;
@@ -207,12 +201,30 @@ type Run = {
 
 type RunInput = { taskId: string; alias: string; text: string; work: { base: string; diff: string } | null; stepLog: StepLog; firstStep: number };
 
-export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}): EngineAdapter {
+export type AdapterOptions = {
+  afterResultMs?: number;
+  /** How long the model may write, or a tool run, with nothing heard. */
+  silence?: { modelMs?: number; toolMs?: number };
+  /** How many repeats of one call, and failed retries of one call, end a run. */
+  guard?: { loop?: number; retry?: number };
+};
+
+export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAdapter {
   const afterResultMs = options.afterResultMs ?? AFTER_RESULT_MS;
   const runs = new Map<string, Run>();
 
   async function* execute(input: RunInput, sandbox: SandboxHandle): AsyncGenerator<EngineEvent> {
-    const run: Run = { pauseAsked: false, cancelAsked: false, stop: async () => undefined, checkpoint: null, pending: [] };
+    const run: Run = {
+      pauseAsked: false,
+      cancelAsked: false,
+      halted: null,
+      halt(why) {
+        run.halted ??= why;
+      },
+      stop: async () => undefined,
+      checkpoint: null,
+      pending: [],
+    };
     runs.set(input.taskId, run);
 
     const stepLog: StepLog = [...input.stepLog];
@@ -280,6 +292,12 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
       run.stop = async () => {
         await output.return?.();
       };
+      run.halt = (why) => {
+        if (run.halted) return;
+        run.halted = why;
+        void output.return?.();
+      };
+      if (run.halted) void output.return?.();
 
       const toolNames = new Map<string, string>();
       let result: Extract<ClaudeLine, { kind: "result" }> | null = null;
@@ -289,10 +307,12 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
       let broken: string | null = null;
       let stoppedAtBoundary = false;
       let stoppedAfterResult = false;
-      const repeats = new Map<string, number>();
-      let looped: string | null = null;
+      const guard = new CallGuard(options.guard);
+      const running = new Set<string>();
       let lastText = "";
       let afterResult: ReturnType<typeof setTimeout> | null = null;
+      // Stopped as soon as a result is in: from there, the wait after it is what ends the run.
+      const silence = watchSilence((trip) => run.halt(haltFor(trip)), options.silence);
 
       try {
         reading: for (let next = await output.next(); !next.done; next = await output.next()) {
@@ -301,6 +321,7 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
             exitCode = part.code;
             continue;
           }
+          if (!result) silence.heard(running.size > 0);
           if (part.type === "stderr") {
             stderrTail = (stderrTail + part.text).slice(-2000);
             continue;
@@ -317,11 +338,18 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
             for (const line of parseClaudeLine(raw)) {
               if (line.kind === "result") {
                 result = line;
+                silence.stop();
                 afterResult ??= setTimeout(() => {
                   stoppedAfterResult = true;
                   void output.return?.();
                 }, afterResultMs);
               } else if (line.kind === "tool_result") {
+                running.delete(line.toolUseId);
+                const trip = guard.result(line.toolUseId, line.isError);
+                if (trip) {
+                  run.halt(haltFor(trip));
+                  break reading;
+                }
                 if (open && toolNames.get(line.toolUseId) === "Bash" && line.text) {
                   yield { type: "command_output", step: open.step, stream: line.isError ? "stderr" : "stdout", text: clip(line.text, 1_000_000) };
                 }
@@ -329,19 +357,12 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
                 for (const tool of line.tools) toolNames.set(tool.id, tool.name);
                 if (line.text.trim()) lastText = line.text;
                 for (const tool of line.tools) {
-                  const command = tool.name === "Bash" && typeof tool.input.command === "string" ? tool.input.command : null;
-                  const talking = command !== null && onlySays(command);
-                  const key = talking ? "say" : `${tool.name} ${JSON.stringify(tool.input)}`;
-                  const times = (repeats.get(key) ?? 0) + 1;
-                  repeats.set(key, times);
-                  if (times >= LOOP_LIMIT && !looped) {
-                    looped = talking ? "commands that only print a message" : command !== null ? `\`${clip(command.trim(), 200)}\`` : `${tool.name} with the same input`;
-                  }
+                  running.add(tool.id);
+                  // Only Bash's command is a command: another tool's `command` field is just input.
+                  const trip = guard.call(tool.name === "Bash" || typeof tool.input.command !== "string" ? tool : { ...tool, input: { ...tool.input, command: null } });
+                  if (trip) run.halt(haltFor(trip));
                 }
-                if (looped) {
-                  await output.return?.();
-                  break reading;
-                }
+                if (run.halted) break reading;
                 const sameTurn = open !== null && line.messageId !== null && open.messageId === line.messageId;
                 if (sameTurn && open) {
                   open.text += line.text;
@@ -360,10 +381,13 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
               }
             }
           }
+          // Armed again once the lines are read, so a tool that just started gets a tool's time.
+          if (!result) silence.heard(running.size > 0);
         }
       } catch (error) {
         // Stopped while it waited on background work after its result: the work is done, and the result stands.
-        if (!stoppedAfterResult) {
+        // Stopped by a check or the API: the work so far goes for review.
+        if (!stoppedAfterResult && !run.halted) {
           if (!run.cancelAsked) {
             yield { type: "failed", step: open ? (open as { step: number }).step : null, message: clip(scrub(error instanceof Error ? error.message : "the sandbox stopped"), 10_000), retryable: true };
           }
@@ -371,6 +395,8 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
         }
       } finally {
         if (afterResult) clearTimeout(afterResult);
+        silence.stop();
+        if (run.halted) await output.return?.();
       }
 
       if (run.cancelAsked) return;
@@ -383,9 +409,10 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
         return;
       }
       const failedStep = open ? (open as { step: number }).step : null;
+      const halted = run.halted as Halt | null;
       // The work so far still goes to review, saying how the run ended. With no work, it fails.
-      if (looped && !result) {
-        result = { kind: "result", isError: false, costUsd: null, text: `${lastText.trim()}\n\nThe run was stopped here: the model ran ${looped} ${LOOP_LIMIT} times without finishing.`.trim() };
+      if (halted && !result) {
+        result = { kind: "result", isError: false, costUsd: null, text: `${lastText.trim()}\n\n${halted.note}`.trim() };
       }
       if (!result) {
         const detail = scrub(stderrTail.trim());
@@ -417,7 +444,7 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
 
       const lastLine = said.trim().split("\n").at(-1) ?? "";
       // A pause wants this stopped now, and the end of the resumed work gets its own look.
-      const question = QUESTION.exec(lastLine)?.[1] ?? (run.pauseAsked || looped ? null : await judgedQuestion(sandbox, input.alias, input.text, said, run));
+      const question = QUESTION.exec(lastLine)?.[1] ?? (run.pauseAsked || halted ? null : await judgedQuestion(sandbox, input.alias, input.text, said, run));
       if (run.cancelAsked) return;
       if (question) {
         yield* fileEvents(finalStep.step);
@@ -433,8 +460,8 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
         yield { type: "failed", step: finalStep.step, message: "The changes are too large to review as one diff.", retryable: false };
         return;
       }
-      if (looped && !diff) {
-        yield { type: "failed", step: finalStep.step, message: `The model ran ${looped} ${LOOP_LIMIT} times without finishing, so the run was stopped.`, retryable: true };
+      if (halted && !diff) {
+        yield { type: "failed", step: finalStep.step, message: clip(halted.failure, 10_000), retryable: true };
         return;
       }
       if (diff) {
@@ -481,6 +508,10 @@ export function createClaudeCodeAdapter(options: { afterResultMs?: number } = {}
       return execute({ taskId: parsed.taskId, alias, text, work, stepLog: parsed.stepLog, firstStep: parsed.step + 1 }, sandbox);
     },
 
+    async stop(taskId: string, reason: string): Promise<void> {
+      runs.get(taskId)?.halt({ note: reason, failure: reason });
+    },
+
     async cancel(taskId: string): Promise<void> {
       const run = runs.get(taskId);
       if (!run) return;
@@ -496,7 +527,7 @@ async function* refuse(message: string): AsyncGenerator<EngineEvent> {
 }
 
 /** What a resuming engine reads. It has no transcript, so it's told what happened in plain words. */
-function resumePrompt(text: string, stepLog: StepLog, hasWork: boolean): string {
+export function resumePrompt(text: string, stepLog: StepLog, hasWork: boolean): string {
   if (stepLog.length === 0 && !hasWork) return `${text}\n\n${QUESTION_NOTE}`;
   const steps = stepLog.map((entry) => `- ${entry.title}: ${entry.summary}`).join("\n");
   return [
