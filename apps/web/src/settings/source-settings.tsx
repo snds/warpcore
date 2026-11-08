@@ -232,6 +232,7 @@ export function SourceSettings() {
       {state && (
         <>
           <ItemGroup>
+            <div role="listitem">
             <Item variant="outline" size="sm" data-source="npm">
               <ItemMedia>
                 <Icon name="deployed_code" />
@@ -247,8 +248,11 @@ export function SourceSettings() {
                 <RiskBars risk={1} />
               </ItemActions>
             </Item>
+            </div>
             {state.sources.map((source) => (
-              <SourceRow key={source.id} source={source} onRemoved={() => void load()} />
+              <div key={source.id} role="listitem">
+                <SourceRow source={source} onRemoved={() => void load()} />
+              </div>
             ))}
           </ItemGroup>
           {adding ? (

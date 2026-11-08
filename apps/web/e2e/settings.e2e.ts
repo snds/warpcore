@@ -8,6 +8,7 @@ async function open(page: Page) {
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
   await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions: [] } }));
   await page.route("**/api/providers", (r) => r.fulfill({ json: { providers: [] } }));
+  await page.route("**/api/sources", (r) => r.fulfill({ json: { sources: [], keysAllowed: true } }));
   await page.goto("/new");
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);

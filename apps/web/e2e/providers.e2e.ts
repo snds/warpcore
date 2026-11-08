@@ -30,6 +30,8 @@ async function open(page: Page, providers = start()) {
     return r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted }] } });
   });
   await page.route("**/api/providers", (r) => r.fulfill({ json: { providers } }));
+  // Settings also lists download sources, which have their own test.
+  await page.route("**/api/sources", (r) => r.fulfill({ json: { sources: [], keysAllowed: true } }));
   await page.route("**/api/providers/*", async (r) => {
     const id = r.request().url().split("/").pop();
     const provider = providers.find((p) => p.id === id)!;
