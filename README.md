@@ -54,6 +54,8 @@ Apps tab to get it.
    gateway. This needs `cloudflared` on Docker's default network. The app isn't published on the
    LAN, so a LAN address won't work here.
 
+Backups, restores and the restore drill: [deploy/backup/README.md](deploy/backup/README.md).
+
 To update, run `git pull` in the clone and repeat step 4. To restart the stack, run
 `docker compose -f deploy/compose.yaml restart`; the Docker tab restarts one container at a time.
 
