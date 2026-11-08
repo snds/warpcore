@@ -4,14 +4,15 @@ import type { AddressInfo } from "node:net";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser } from "@playwright/test";
 
 /**
  * Performance on a mid-range phone, against perf-budgets.json. Chromium only, so CI's Chrome; never on Windows.
  *
  * The phone is Lighthouse's mobile profile: a 412 × 823 screen at 1.75×, touch, the CPU slowed 4×, and a slow 4G
  * link (150 ms round trip, 1.6 Mbps down, 750 kbps up). The app is served gzipped, as Cloudflare serves it (nginx
- * itself doesn't compress), with a cold cache each run. API answers are local mocks, so this measures the front end.
+ * itself doesn't compress), with a cold cache each run. The API is mocked by the same server, so its answers cross
+ * the slow link too; it answers at once, so this measures the front end and the network, not the API.
  * Each figure is the median of three runs, written to test-results/perf.json for `perf-budget.mjs tighten`.
  */
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,7 +28,7 @@ const MESSAGES = Array.from({ length: 40 }, (_, i) => ({
   sessionId: SESSION_ID,
   seq: i + 1,
   role: i % 2 ? "assistant" : "user",
-  content: i % 2 ? `A longer answer, with a list:\n\n- one point\n- another point\n\nAnd **some** \`code\`. `.repeat(4) : `Question number ${i}?`,
+  content: i % 2 ? "A longer answer, with a list:\n\n- one point\n- another point\n\nAnd **some** `code`. ".repeat(4) : `Question number ${i}?`,
   status: "complete",
   toolCalls: null,
   toolCallId: null,
@@ -40,34 +41,53 @@ const MESSAGES = Array.from({ length: 40 }, (_, i) => ({
   createdAt: NOW,
 }));
 
+/** The API, by path. Anything else gets a 503, as when the API is down. */
+const API: [RegExp, object][] = [
+  [/^\/api\/me$/, { identity: { email: "viewer@example.com", sub: "u1" } }],
+  [/^\/api\/aliases$/, { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: null }] }],
+  [/^\/api\/spend$/, { spend: { todayUsd: 1, capUsd: 10, warning: false } }],
+  [/^\/api\/sessions$/, { sessions: [session] }],
+  [new RegExp(`^/api/sessions/${SESSION_ID}$`), { session }],
+  [new RegExp(`^/api/sessions/${SESSION_ID}/messages$`), { messages: MESSAGES }],
+  [/\/replies\/active$/, { reply: null }],
+  [/^\/api\/sessions\/[0-9a-f-]{36}\/docs$/, { docs: [] }],
+  [/^\/api\/sessions\/[0-9a-f-]{36}\/tasks$/, { tasks: [], available: false }],
+  [/^\/api\/tasks$/, { tasks: [], available: false }],
+  [/^\/api\/docs$/, { items: [] }],
+];
+/** Every API call and what it got, printed when a run fails. */
+const apiLog: string[] = [];
+
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
 const COMPRESS = new Set([".html", ".js", ".css", ".json", ".webmanifest", ".svg"]);
 
-/** dist/, gzipped where Cloudflare would, falling back to index.html as nginx does. */
-function serveDist(): Promise<Server> {
+/** dist/, gzipped where Cloudflare would, falling back to index.html as nginx does, and the mocked API. */
+function serve(): Promise<Server> {
   const server = createServer((request, response) => {
+    const gzip = /\bgzip\b/.test(String(request.headers["accept-encoding"]));
+    const send = (status: number, type: string, raw: Buffer, compress: boolean) => {
+      const body = compress && gzip ? gzipSync(raw, { level: 6 }) : raw;
+      const headers: Record<string, string> = { "content-type": type, "cache-control": "no-store", "content-length": String(body.length) };
+      if (compress && gzip) headers["content-encoding"] = "gzip";
+      response.writeHead(status, headers).end(body);
+    };
     const pathname = new URL(request.url ?? "/", "http://x").pathname;
-    // Anything the test doesn't mock fails as the API would when it's down, never as a page.
     if (pathname.startsWith("/api/")) {
-      response.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "unavailable", message: "Not in this test." } }));
+      const answer = API.find(([pattern]) => pattern.test(pathname))?.[1];
+      apiLog.push(`${request.method} ${request.url} ${answer ? 200 : 503}`);
+      send(answer ? 200 : 503, "application/json", Buffer.from(JSON.stringify(answer ?? { error: { code: "unavailable", message: "Not in this test." } })), true);
       return;
     }
-    const path = normalize(decodeURIComponent(pathname)).replace(/^([/\\])+/, "");
-    let file = join(dist, path);
+    let file = join(dist, normalize(decodeURIComponent(pathname)).replace(/^([/\\])+/, ""));
     if (!file.startsWith(dist) || !statSync(file, { throwIfNoEntry: false })?.isFile()) file = join(dist, "index.html");
     const type = extname(file);
-    let body = readFileSync(file);
-    const headers: Record<string, string> = { "content-type": TYPES[type] ?? "application/octet-stream", "cache-control": "no-store" };
-    if (COMPRESS.has(type) && /\bgzip\b/.test(String(request.headers["accept-encoding"]))) {
-      body = gzipSync(body, { level: 6 });
-      headers["content-encoding"] = "gzip";
-    }
-    response.writeHead(200, { ...headers, "content-length": String(body.length) }).end(body);
+    send(200, TYPES[type] ?? "application/octet-stream", readFileSync(file), COMPRESS.has(type));
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
 async function phone(browser: Browser) {
+  // Service workers blocked, as in playwright.config.ts: a first visit has none.
   const context = await browser.newContext({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true, serviceWorkers: "block" });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
@@ -76,15 +96,6 @@ async function phone(browser: Browser) {
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
-  await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
-  await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: null }] } }));
-  await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 1, capUsd: 10, warning: false } } }));
-  await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: [session] } }));
-  await page.route(`**/api/sessions/${SESSION_ID}`, (r) => r.fulfill({ json: { session } }));
-  await page.route(`**/api/sessions/${SESSION_ID}/messages*`, (r) => r.fulfill({ json: { messages: MESSAGES } }));
-  await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
-  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/(docs|tasks)(\?.*)?$/, (r) => r.fulfill({ json: { docs: [], tasks: [], available: false } }));
-  await page.route(/\/api\/(docs|tasks)(\?.*)?$/, (r) => r.fulfill({ json: { items: [], tasks: [], available: false } }));
   await page.addInitScript(() => {
     const w = window as unknown as { __perf: { lcp: number; longTask: number; events: number[] } };
     w.__perf = { lcp: 0, longTask: 0, events: [] };
@@ -99,6 +110,7 @@ async function phone(browser: Browser) {
 
 async function measure(browser: Browser, origin: string, run: number) {
   const { page, close } = await phone(browser);
+  apiLog.length = 0;
   try {
     await page.goto(`${origin}/c/${SESSION_ID}`);
     // Ready to type: the composer is there and the conversation has drawn. Read on the page's clock, so it's
@@ -124,6 +136,7 @@ async function measure(browser: Browser, origin: string, run: number) {
     // CI uploads test-results/shots, the only way to see what the phone showed.
     mkdirSync(join(web, "test-results", "shots"), { recursive: true });
     await page.screenshot({ path: join(web, "test-results", "shots", `perf-run-${run + 1}.png`) }).catch(() => undefined);
+    console.log(`perf run ${run + 1} failed. API calls:\n  ${apiLog.join("\n  ")}`);
     throw error;
   } finally {
     await close();
@@ -137,7 +150,7 @@ test.describe("on a mid-range phone", () => {
   test.setTimeout(240_000);
   let server: Server;
   test.beforeAll(async () => {
-    server = await serveDist();
+    server = await serve();
   });
   test.afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
