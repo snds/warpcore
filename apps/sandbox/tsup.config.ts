@@ -9,4 +9,6 @@ export default defineConfig({
   clean: true,
   splitting: false,
   noExternal: [/.*/],
+  // node-forge is CommonJS and requires Node's own modules, which an ESM bundle can't do without a real require.
+  banner: { js: 'import { createRequire as __wcCreateRequire } from "node:module"; const require = __wcCreateRequire(import.meta.url);' },
 });
