@@ -48,7 +48,12 @@ async function runIn(sandbox: SandboxHandle, command: string[], env?: Record<str
 }
 
 const openBox = (entry: TaskCase) =>
-  sandboxes.create({ repo: REPOS[entry.repo ?? "unicron"], gatewayKey: key, limits: { memoryMb: entry.memoryMb ?? 2048, cpus: 2, workDiskGb: 2, deadlineSeconds: entry.deadlineSeconds ?? 300 } });
+  sandboxes.create({
+    repo: REPOS[entry.repo ?? "unicron"],
+    gatewayKey: key,
+    limits: { memoryMb: entry.memoryMb ?? 2048, cpus: 2, workDiskGb: 2, deadlineSeconds: entry.deadlineSeconds ?? 300 },
+    ...(entry.sources ? { sources: entry.sources } : {}),
+  });
 
 async function setUp(sandbox: SandboxHandle, entry: TaskCase): Promise<void> {
   if (!entry.setup) return;

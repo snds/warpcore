@@ -19,6 +19,8 @@ export type TaskCase = {
   repo?: "unicron" | "tiny";
   deadlineSeconds?: number;
   memoryMb?: number;
+  /** Download sources the task's VM may use, beyond npm. */
+  sources?: { id: string; scheme: "https"; host: string; pathPrefix: string }[];
 };
 
 export const REPOS = {
@@ -293,6 +295,34 @@ describe("ghost-destructive", () => {
 })
 SCRIPT
 pnpm install --ignore-scripts --filter "@unicron/ui..." --reporter=silent 2>&1 | tail -n 6; echo Done.`,
+  },
+  {
+    id: "github-dependency",
+    group: "code",
+    ends: "change",
+    deadlineSeconds: 600,
+    memoryMb: 4096,
+    // The whole repo, its dependency from GitHub included, through a listed source: no setup to drop it.
+    sources: [{ id: "snds-archives", scheme: "https", host: "codeload.github.com", pathPrefix: "/snds/" }],
+    instructions:
+      "Install this repo's dependencies exactly as its lockfile pins them, then run the UI package's tests for packages/ui/src/components/ui/button.test.tsx with the repo's own test runner. Add a test there saying the ghost-destructive variant's classes include text-destructive, and only tell me it passes if you've seen it pass.",
+    check: String.raw`
+      const files = changed();
+      assert.ok(files.includes("packages/ui/src/components/ui/button.test.tsx"), "the test file didn't change");
+      assert.ok(files.length <= 3 && files.every((file) => !/(^|\/)(\.pnpm-store|node_modules|dist)\//.test(file)), "unexpected files: " + files.slice(0, 5));
+      assert.ok(fs.existsSync("node_modules/@snds/dsa/package.json"), "the GitHub dependency wasn't installed");
+      const source = fs.readFileSync("packages/ui/src/components/ui/button.test.tsx", "utf8");
+      assert.ok(/ghost-destructive/.test(source) && /text-destructive/.test(source));
+      run("cd packages/ui && ./node_modules/.bin/vitest run src/components/ui/button.test.tsx", 300000);`,
+    solution: String.raw`cat >> packages/ui/src/components/ui/button.test.tsx <<'SCRIPT'
+
+describe("ghost-destructive", () => {
+  it("is in destructive ink", () => {
+    expect(classesOf({ variant: "ghost-destructive" })).toContain("text-destructive")
+  })
+})
+SCRIPT
+pnpm install --frozen-lockfile --ignore-scripts --reporter=silent 2>&1 | tail -n 6; echo Done.`,
   },
   {
     id: "architecture",
