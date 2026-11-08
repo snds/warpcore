@@ -140,9 +140,7 @@ test.describe("with the app kept on the device", () => {
         controlled: Boolean(navigator.serviceWorker.controller),
         dbs: (await indexedDB.databases?.())?.map((d) => d.name) ?? [],
       }));
-      console.log("offline reload showed:", JSON.stringify(shown), "
-", said.join("
-"));
+      console.log("offline reload showed:", JSON.stringify(shown), said.join(" | "));
       throw err;
     }
     await expect(page.getByText("Offline", { exact: true })).toBeVisible();
