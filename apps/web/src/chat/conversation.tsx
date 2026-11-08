@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import {
   Badge,
   Button,
@@ -143,16 +143,17 @@ function ElsewhereBar() {
 }
 
 function LiveMessage({ live }: { live: LiveReply }) {
-  const waiting = live.text === "";
+  const { takingBack } = useConversation();
+  const waiting = live.text === "" || takingBack;
   return (
     <div className="flex flex-col gap-1">
-      {!waiting && <StreamingText text={live.text} streaming />}
+      {live.text !== "" && <StreamingText text={live.text} streaming={!takingBack} />}
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         {live.route && <ProvenanceLabel alias={live.route.alias} model={live.route.model} routing={live.route.routing} inputTokens={null} outputTokens={null} costUsd={null} />}
         {waiting && (
           <span className="flex items-center gap-1">
             <Spinner />
-            {live.route ? "Thinking" : `Waiting for ${live.reply.alias}`}
+            {takingBack ? "Stopping" : live.route ? "Thinking" : `Waiting for ${live.reply.alias}`}
           </span>
         )}
       </div>
@@ -173,7 +174,9 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList() {
-  const { messages, live, notice, signInNeeded, canRetry, retry, session } = useConversation();
+  const { messages, live, notice, signInNeeded, canRetry, retry, session, editLast } = useConversation();
+  const lastMine = useMemo(() => [...messages].reverse().find((m) => m.role === "user")?.id, [messages]);
+  const edit = useCallback(() => void editLast(), [editLast]);
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
@@ -261,7 +264,7 @@ function MessageList() {
         }}
       >
         {messages.map((message) => (
-          <MessageBubble key={message.id} message={message} />
+          <MessageBubble key={message.id} message={message} onEdit={message.id === lastMine ? edit : undefined} />
         ))}
         {live && <LiveMessage live={live} />}
         {(notice || canRetry) && (
@@ -297,7 +300,15 @@ function MessageList() {
 }
 
 function Composer({ centered }: { centered: boolean }) {
-  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live, session, partition, setPartition, waitingToSend, cancelWaiting } = useConversation();
+  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live, session, partition, setPartition, waitingToSend, cancelWaiting, takingBack, putBack } = useConversation();
+  const box = useRef<HTMLTextAreaElement>(null);
+  // A message put back to edit: the box takes it, with the caret at the end, ready to change.
+  useEffect(() => {
+    const el = box.current;
+    if (!putBack || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [putBack]);
   // On a touch keyboard, Return makes a new line and the button sends.
   const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
 
@@ -319,6 +330,7 @@ function Composer({ centered }: { centered: boolean }) {
       {/* The box grows with its text. A long draft scrolls here rather than pushing the messages away. */}
       <div className="max-h-[var(--c-composer-max-height)] min-w-0 flex-1 overflow-y-auto p-0.5 short:max-h-[var(--c-composer-max-height-short)] frame-minimal:max-h-[var(--c-composer-max-height-short)]">
         <Textarea
+          ref={box}
           aria-label="Message"
           placeholder="Message"
           rows={2}
@@ -339,9 +351,9 @@ function Composer({ centered }: { centered: boolean }) {
           )}
         </div>
         {live ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void stop()}>
+          <Button type="button" variant="outline" size="sm" disabled={takingBack} onClick={() => void stop()}>
             <Icon name="stop" data-icon="inline-start" />
-            Stop
+            {takingBack ? "Stopping" : "Stop"}
           </Button>
         ) : waitingToSend ? (
           // Pressing it again changes its mind. The words stay in the box either way.
@@ -394,7 +406,12 @@ export function Conversation() {
   // Announces the end of a reply, rather than reading out every token as it arrives.
   const announcement = useRef("");
   const wasLive = useRef(false);
-  if (wasLive.current && !live) announcement.current = "Reply finished.";
+  const { putBack } = useConversation();
+  const lastPutBack = useRef(putBack);
+  if (putBack !== lastPutBack.current) {
+    lastPutBack.current = putBack;
+    announcement.current = "Your message is back in the box, to edit.";
+  } else if (wasLive.current && !live) announcement.current = "Reply finished.";
   else if (live) announcement.current = "";
   wasLive.current = Boolean(live);
 

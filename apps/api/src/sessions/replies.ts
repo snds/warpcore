@@ -23,6 +23,9 @@ type Running = Reply & {
   events: ReplyEvent[];
   waiting: Set<() => void>;
   abort: AbortController;
+  /** Settles once the reply has stopped and anything it had to save is saved. */
+  settled: Promise<void>;
+  settle: () => void;
 };
 
 export type StartResult = { reply: Reply } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
@@ -68,6 +71,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     reply.state = state;
     activeBySession.delete(reply.sessionId);
     emit(reply, last);
+    reply.settle();
     setTimeout(() => replies.delete(reply.id), KEEP_FINISHED_MS).unref();
   };
 
@@ -160,7 +164,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
       // Nothing awaits between this check and registering the reply, so two devices can't both start.
       if (activeBySession.has(sessionId)) return { refused: "conflict" };
 
+      let settle = () => {};
+      const settled = new Promise<void>((resolve) => (settle = resolve));
       const reply: Running = {
+        settled,
+        settle,
         id: randomUUID(),
         sessionId,
         alias,
@@ -194,6 +202,17 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
       const reply = activeBySession.get(sessionId);
       if (reply?.ownerSub === ownerSub) reply.abort.abort();
       stoppedEarly.delete(sessionId);
+    },
+
+    /**
+     * Stops whatever's answering the conversation, and waits until what it had to save is saved, so
+     * nothing it writes can land after what's about to change.
+     */
+    async stopAndWait(ownerSub: string, sessionId: string): Promise<void> {
+      const reply = activeBySession.get(sessionId);
+      if (reply?.ownerSub !== ownerSub) return;
+      reply.abort.abort();
+      await reply.settled;
     },
 
     cancel(ownerSub: string, sessionId: string, replyId: string): Reply | null {

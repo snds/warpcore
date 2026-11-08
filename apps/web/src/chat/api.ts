@@ -73,6 +73,8 @@ export const api = {
     request(z.object({ messages: z.array(Message) }), `/sessions/${session.id}/messages?after=${Math.max(0, session.lastSeq - OPEN_PAGE)}`).then((r) => r.messages),
   send: (sessionId: string, content: string, alias: string) =>
     request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias }).then((r) => r.message),
+  /** Takes back the newest message of the person's and its reply, stopping one being written. */
+  takeBackLastTurn: (sessionId: string) => request(z.object({ message: Message }), `/sessions/${sessionId}/turns/last`, undefined, "DELETE").then((r) => r.message),
   startReply: (sessionId: string, alias: string) => request(z.object({ reply: Reply }), `/sessions/${sessionId}/replies`, { alias }).then((r) => r.reply),
   activeReply: (sessionId: string) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies/active`).then((r) => r.reply),
   cancelReply: (reply: Reply) => request(z.object({ reply: Reply }), `/sessions/${reply.sessionId}/replies/${reply.id}/cancel`, {}),

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { messages, searchVector, sessions, tasks } from "../db/schema";
@@ -160,6 +160,28 @@ export function createSessionStore(db: Db) {
         .orderBy(asc(messages.seq))
         .limit(opts.limit ?? MESSAGE_PAGE);
       return rows.map(toMessage);
+    },
+
+    /**
+     * Takes back the newest person's message and everything after it, its reply included, so it can be
+     * edited and sent again. `seq` keeps counting up, so no device mistakes a new message for one it saw.
+     * Returns what was taken back, or `null` if the session isn't the owner's or has nothing to take.
+     */
+    async removeLastTurn(ownerSub: string, sessionId: string): Promise<Message | null> {
+      return db.transaction(async (tx) => {
+        // Locks the session's row, so a message can't be added halfway through.
+        const [session] = await tx.update(sessions).set({ updatedAt: sql`now()` }).where(owned(ownerSub, sessionId)).returning({ id: sessions.id });
+        if (!session) return null;
+        const [last] = await tx
+          .select()
+          .from(messages)
+          .where(and(eq(messages.sessionId, sessionId), eq(messages.role, "user")))
+          .orderBy(desc(messages.seq))
+          .limit(1);
+        if (!last) return null;
+        await tx.delete(messages).where(and(eq(messages.sessionId, sessionId), gte(messages.seq, last.seq)));
+        return toMessage(last);
+      });
     },
 
     /**

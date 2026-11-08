@@ -506,3 +506,67 @@ describe("reading offline", () => {
     expect((await offline.sessions())?.[0]?.id).toBe(SESSION_ID);
   });
 });
+
+describe("editing and copying", () => {
+  it("stops a running reply without asking, and puts the message and its reply back into the box", async () => {
+    let release: () => void = () => {};
+    const taken = new Promise<void>((r) => (release = r));
+    const { calls } = fakeApi({
+      [`DELETE /api/sessions/${SESSION_ID}/turns/last`]: { body: { message: message({ seq: 1, role: "user", content: "hello", alias: "draft" }) } },
+    });
+    const working = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === "DELETE") await taken;
+      return working(url as string, init);
+    });
+    await startReplying();
+    source().emit(ROUTING);
+    source().emit({ type: "token", text: "Half an ans" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    // Visibly stopping, with no dialog in the way.
+    expect(await screen.findByRole("button", { name: "Stopping" })).toBeDisabled();
+    expect(screen.getAllByText("Stopping")).toHaveLength(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => release());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("hello"));
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    expect(screen.queryByText("Half an ans")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeVisible();
+    expect(screen.getByText("Your message is back in the box, to edit.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/sessions/${SESSION_ID}/turns/last`)).toBe(true);
+  });
+
+  it("keeps anything already typed, after the message", async () => {
+    fakeApi({
+      "GET /api/sessions": { body: { sessions: [session({ lastSeq: 2 })] } },
+      [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: [message({ role: "user", content: "first" }), message({ content: "answer" })] } },
+      [`DELETE /api/sessions/${SESSION_ID}/turns/last`]: { body: { message: message({ seq: 1, role: "user", content: "first" }) } },
+    });
+    show();
+    await screen.findByText("answer");
+    type("half typed");
+    fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("first\n\nhalf typed"));
+    expect(screen.queryByText("answer")).toBeNull();
+  });
+
+  it("offers Edit only on the newest message of yours, and Copy on every message", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    fakeApi({
+      "GET /api/sessions": { body: { sessions: [session({ lastSeq: 4 })] } },
+      [`GET /api/sessions/${SESSION_ID}/messages`]: {
+        body: { messages: [message({ role: "user", content: "one" }), message({ content: "**two**" }), message({ role: "user", content: "three" }), message({ content: "four" })] },
+      },
+    });
+    show();
+    await screen.findByText("four");
+    expect(screen.getAllByRole("button", { name: "Edit message" })).toHaveLength(1);
+    const copies = screen.getAllByRole("button", { name: "Copy message" });
+    expect(copies).toHaveLength(4);
+    fireEvent.click(copies[1]!);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("**two**"));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
+  });
+});

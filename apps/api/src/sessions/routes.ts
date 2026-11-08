@@ -87,6 +87,21 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     return message ? c.json({ message }, 201) : notFound(c);
   });
 
+  /**
+   * Takes back the newest person's message and its reply, to edit and send again. A reply still being
+   * written is stopped first, and anything it saved goes too.
+   */
+  app.delete("/:id/turns/last", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const sub = c.get("identity").sub;
+    if (!(await store.get(sub, id.data))) return notFound(c);
+    await replies.stopAndWait(sub, id.data);
+    const message = await store.removeLastTurn(sub, id.data);
+    if (!message) return invalid(c, "There's no message of yours to take back.");
+    return c.json({ message });
+  });
+
   /** Starts answering the session's newest message. Follow it at the events route below. */
   app.post("/:id/replies", async (c) => {
     const id = SessionId.safeParse(c.req.param("id"));

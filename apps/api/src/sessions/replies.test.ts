@@ -79,7 +79,8 @@ function setup(gateway: Gateway | null) {
     return Reply.parse(((await response.json()) as { reply: unknown }).reply);
   };
   const remove = (viewer: string, sessionId: string) => app.request(`/api/sessions/${sessionId}`, { method: "DELETE", headers: { [ACCESS_HEADER]: viewer } });
-  return { call, newSession, startReply, remove };
+  const takeBack = (viewer: string, sessionId: string) => app.request(`/api/sessions/${sessionId}/turns/last`, { method: "DELETE", headers: { [ACCESS_HEADER]: viewer } });
+  return { call, newSession, startReply, remove, takeBack };
 }
 
 type Frame = { id: number; event: ReplyEvent };
@@ -487,5 +488,60 @@ describe("contextFor", () => {
   it("leaves out partial replies and tool turns", () => {
     const context = contextFor([message(1, "q"), message(2, "half", "assistant", "interrupted"), message(3, "stopped", "assistant", "cancelled"), message(4, "tool", "tool"), message(5, "q2")]);
     expect(context.map((m) => m.content)).toEqual(["q", "q2"]);
+  });
+});
+
+describe("taking back the last turn", () => {
+  const messagesOf = async (call: ReturnType<typeof setup>["call"], sessionId: string) =>
+    ((await (await call(ALICE, `/sessions/${sessionId}/messages`)).json()) as { messages: Message[] }).messages;
+  const answer = async (fake: ReturnType<typeof fakeGateway>, { call, startReply }: ReturnType<typeof setup>, sessionId: string) => {
+    const reply = await startReply(sessionId);
+    fake.feed(...COMPLETE);
+    await read(await call(ALICE, `/sessions/${sessionId}/replies/${reply.id}/events`));
+  };
+
+  it("removes the newest message of yours and its reply, and gives the message back", async () => {
+    const fake = fakeGateway();
+    const app = setup(fake.gateway);
+    const session = await app.newSession();
+    await answer(fake, app, session.id);
+    await app.call(ALICE, `/sessions/${session.id}/messages`, { content: "and then?" });
+    await answer(fake, app, session.id);
+    expect(await messagesOf(app.call, session.id)).toHaveLength(4);
+
+    const response = await app.takeBack(ALICE, session.id);
+    expect(response.status).toBe(200);
+    expect(Message.parse(((await response.json()) as { message: unknown }).message)).toMatchObject({ role: "user", content: "and then?" });
+    expect((await messagesOf(app.call, session.id)).map((m) => m.content)).toEqual(["hello", "hi there"]);
+
+    // A message sent next numbers after anything a device saw.
+    const next = Message.parse(((await (await app.call(ALICE, `/sessions/${session.id}/messages`, { content: "again" })).json()) as { message: unknown }).message);
+    expect(next.seq).toBe(5);
+  });
+
+  it("stops a reply being written first, and takes what it saved too", async () => {
+    const fake = fakeGateway();
+    const app = setup(fake.gateway);
+    const session = await app.newSession();
+    const reply = await app.startReply(session.id);
+    const events = app.call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`);
+    fake.feed({ text: "half a" });
+    await new Promise((r) => setTimeout(r, 5));
+
+    const response = await app.takeBack(ALICE, session.id);
+    expect(response.status).toBe(200);
+    const frames = await read(await events);
+    expect(frames.at(-1)!.event).toMatchObject({ type: "done", message: { status: "cancelled" } });
+    expect(await messagesOf(app.call, session.id)).toEqual([]);
+    expect(((await (await app.call(ALICE, `/sessions/${session.id}/replies/active`)).json()) as { reply: unknown }).reply).toBeNull();
+  });
+
+  it("refuses with nothing to take back, and for someone else's session", async () => {
+    const app = setup(null);
+    const empty = Session.parse(((await (await app.call(ALICE, "/sessions", {})).json()) as { session: unknown }).session);
+    expect((await app.takeBack(ALICE, empty.id)).status).toBe(400);
+    const mine = await app.newSession();
+    expect((await app.takeBack(BOB, mine.id)).status).toBe(404);
+    expect(await messagesOf(app.call, mine.id)).toHaveLength(1);
   });
 });

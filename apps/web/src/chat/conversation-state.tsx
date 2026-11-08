@@ -77,6 +77,12 @@ export type ConversationState = {
   /** Send was pressed while offline. It goes when the server's back, with whatever the box holds then. */
   waitingToSend: boolean;
   cancelWaiting: () => void;
+  /** Takes the person's newest message and its reply back into the box, stopping the reply if it's running. */
+  editLast: () => Promise<void>;
+  /** An edit is on its way: a reply being written is stopping. */
+  takingBack: boolean;
+  /** Goes up each time something's put back in the box, so the box can take focus. */
+  putBack: number;
   /** The newest finished message is a person's, with nothing answering it. */
   canRetry: boolean;
   setDraft: (draft: string) => void;
@@ -134,6 +140,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
   const [elsewhere, setElsewhere] = useState<Session | null>(null);
   const [waitingToSend, setWaitingToSend] = useState(false);
+  const [takingBack, setTakingBack] = useState(false);
+  const [putBack, setPutBack] = useState(0);
 
   const unfollow = useRef<(() => void) | null>(null);
   const openedId = useRef<string | null>(null);
@@ -591,6 +599,30 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     }
   }, [fail, live]);
 
+  const editLast = useCallback(async () => {
+    const id = openedId.current;
+    if (!id || takingBack) return;
+    setTakingBack(true);
+    setNotice(null);
+    try {
+      const taken = await api.takeBackLastTurn(id);
+      if (openedId.current !== id) return;
+      stopFollowing();
+      setLive(null);
+      // A stopped reply's last words may have arrived first. They were taken back too.
+      setMessages((list) => list.filter((m) => m.seq < taken.seq));
+      // Anything typed meanwhile stays, after the message.
+      const now = typed.current;
+      setDraft(now.trim() ? `${taken.content}\n\n${now}` : taken.content);
+      setPutBack((n) => n + 1);
+      void api.sessions().then(remember, () => {});
+    } catch (err) {
+      fail(err);
+    } finally {
+      setTakingBack(false);
+    }
+  }, [fail, remember, setDraft, setNotice, stopFollowing, takingBack]);
+
   const startNew = useCallback(() => {
     goTo(NEW_PATH, "push");
     showNew();
@@ -660,8 +692,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, place, openLibrary, openTasks, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
-    [status, place, openLibrary, openTasks, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
+    () => ({ status, place, openLibrary, openTasks, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
+    [status, place, openLibrary, openTasks, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
