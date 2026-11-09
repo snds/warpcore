@@ -5,9 +5,9 @@ import { api } from "../chat/api";
 import { ConversationPanelProvider, type ConversationPanelState } from "../shell/list-panel";
 import { TaskDetail } from "./task-detail";
 import { TaskPane } from "./task-pane";
-import { countdown, TaskQuestion } from "./task-question";
+import { TaskQuestion } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
-import { runSteps, traceOf } from "./trace";
+import { runOf, traceOf } from "./trace";
 
 afterEach(() => {
   cleanup();
@@ -65,7 +65,7 @@ describe("status orb", () => {
     expect(screen.getByRole("img", { name: "Failed" })).toBeTruthy();
   });
 
-  it("draws the states Unicron's orb lacks as still, with their own words", () => {
+  it("draws queued, stopped and needs-you with Unicron's own orbs, and only planned as idle", () => {
     render(
       <>
         <TaskOrb state="queued" />
@@ -73,8 +73,8 @@ describe("status orb", () => {
         <TaskOrb state="needs_you" />
       </>,
     );
-    expect(screen.getByRole("img", { name: "Queued" })).toHaveAttribute("data-state", "idle");
-    expect(screen.getByRole("img", { name: "Stopped" })).toHaveAttribute("data-state", "idle");
+    expect(screen.getByRole("img", { name: "Queued" })).toHaveAttribute("data-state", "queued");
+    expect(screen.getByRole("img", { name: "Stopped" })).toHaveAttribute("data-state", "stopped");
     expect(screen.getByRole("img", { name: "Needs you" })).toHaveAttribute("data-state", "needs-you");
   });
 
@@ -123,9 +123,10 @@ describe("agent prompt", () => {
     act(() => {
       vi.advanceTimersByTime(3_000);
     });
-    expect(screen.getByRole("timer", { name: "Denying" })).toBeTruthy();
+    // The server denies; the prompt shows it and doesn't answer twice.
+    expect(screen.getByRole("timer", { name: "Timed out" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Allow once/ })).toBeDisabled();
-    expect(countdown(61_000)).toBe("1:01");
+    expect(onAnswer).not.toHaveBeenCalled();
   });
 });
 
@@ -155,15 +156,33 @@ describe("trace", () => {
       { icon: "terminal", text: "two" },
     ]);
     expect(marks.map((m) => m.text)).toEqual(["You: That one", "Picked up again", "Stop asked", "Stopped"]);
-    expect(runSteps(steps, marks).map((s) => [s.label, s.state, s.detail !== undefined])).toEqual([
+    const run = runOf(steps, marks);
+    expect(run.steps.map((s) => [s.label, s.state, s.detail !== undefined])).toEqual([
       ["Look around", "done", true],
-      ["Build", "stopped", true],
+      ["Build", "stopped", false],
+    ]);
+    // Answers and stops sit between the steps, not inside a step's popover.
+    expect(run.marks.map((m) => [m.label, m.after])).toEqual([
+      ["You: That one", steps[0]!.id],
+      ["Picked up again", steps[0]!.id],
+      ["Stop asked", steps[1]!.id],
+      ["Stopped", steps[1]!.id],
     ]);
   });
 
-  it("gives what came before the first step a line of its own", () => {
+  it("keeps what came before the first step a mark, not a fake step", () => {
     const { steps, marks } = traceOf([entry(1, { type: "failed", step: null, message: "No sandbox", retryable: false })], "failed");
-    expect(runSteps(steps, marks).map((s) => [s.label, s.state])).toEqual([["No sandbox", "failed"]]);
+    const run = runOf(steps, marks);
+    expect(run.steps).toEqual([]);
+    expect(run.marks.map((m) => [m.label, m.icon, m.after])).toEqual([["No sandbox", "error", undefined]]);
+  });
+
+  it("shows a step waiting on an answer as needs-you", () => {
+    const { steps, marks } = traceOf(
+      [entry(1, { type: "step_started", step: 0, title: "Install" }), entry(2, { type: "needs_input", step: 0, question: "May I?" })],
+      "needs_you",
+    );
+    expect(runOf(steps, marks).steps.map((s) => s.state)).toEqual(["needs-you"]);
   });
 
   it("marks where a game paused, moved and let go of the run", () => {

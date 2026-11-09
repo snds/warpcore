@@ -12,8 +12,6 @@ import {
   Spinner,
   Textarea,
   Toggle,
-  IndicatorMark,
-  indicatorLabel,
 } from "@unicron/ui";
 import { openSettings } from "../settings/open-settings";
 import { refocusIfLost } from "../shell/focus";
@@ -119,13 +117,12 @@ function ConversationHeader() {
         <Button
           variant="ghost"
           size="icon"
-          aria-label={waitingHere ? `Show conversation panel, ${indicatorLabel(ATTENTION)}` : "Show conversation panel"}
+          aria-label="Show conversation panel"
           aria-expanded={panel.open}
-          data-indicator-host
+          indicator={waitingHere ? ATTENTION : undefined}
           onClick={() => panel.setOpen(true)}
         >
           <Icon name="right_panel_open" />
-          <IndicatorMark indicator={waitingHere ? ATTENTION : undefined} />
         </Button>
       )}
       {list.mode !== "pinned" && (

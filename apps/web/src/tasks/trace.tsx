@@ -1,4 +1,4 @@
-import { Icon, type IconName, type RunStep } from "@unicron/ui";
+import { Icon, type IconName, type RunMark, type RunStep } from "@unicron/ui";
 import type { TaskRunState, TaskTraceEntry } from "@warpcore/contracts";
 
 /** A step as the task's events tell it, before it becomes one of RunTrace's steps. */
@@ -138,14 +138,13 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
   return { steps, marks };
 }
 
-const RUN_STATE: Record<TraceStep["state"], RunStep["state"]> = { working: "running", needs_you: "running", done: "done", failed: "failed", stopped: "stopped" };
+const RUN_STATE: Record<TraceStep["state"], RunStep["state"]> = { working: "running", needs_you: "needs-you", done: "done", failed: "failed", stopped: "stopped" };
 
-function Notes({ step, marks }: { step: TraceStep | null; marks: TraceMark[] }) {
-  const lines = [...(step?.notes ?? []), ...marks.map((mark) => ({ icon: mark.icon, text: mark.text }))];
+function Notes({ step }: { step: TraceStep }) {
   return (
     <div className="flex flex-col gap-1 text-sm">
-      {step?.detail && <p className="whitespace-pre-wrap wrap-anywhere">{step.detail}</p>}
-      {lines.map((line, n) => (
+      {step.detail && <p className="whitespace-pre-wrap wrap-anywhere">{step.detail}</p>}
+      {step.notes?.map((line, n) => (
         <span key={n} className="flex items-start gap-1 text-muted-foreground">
           <Icon name={line.icon} />
           <span className="min-w-0 wrap-anywhere">{line.text}</span>
@@ -156,19 +155,19 @@ function Notes({ step, marks }: { step: TraceStep | null; marks: TraceMark[] }) 
 }
 
 /**
- * The steps as Unicron's RunTrace draws them. A step's summary, files, last command line and whatever
- * happened after it (an answer, a stop) go in its detail; something before the first step is a line of its own.
+ * The run as Unicron's RunTrace draws it: steps, with a step's summary, files and last command line in
+ * its detail, and marks (answers, stops, games) between the steps, in plain sight.
  */
-export function runSteps(steps: TraceStep[], marks: TraceMark[]): RunStep[] {
-  const before: RunStep[] = marks
-    .filter((mark) => mark.afterStep === null)
-    .map((mark) => ({ id: mark.id, label: mark.text, state: mark.icon === "error" ? "failed" : "done", startedAt: mark.at, endedAt: mark.at }));
-  return [
-    ...before,
-    ...steps.map((step) => {
-      const after = marks.filter((mark) => mark.afterStep === step.id);
-      const detail = step.detail || step.notes?.length || after.length ? <Notes step={step} marks={after} /> : undefined;
-      return { id: step.id, label: step.title, state: RUN_STATE[step.state], startedAt: step.startedAt, endedAt: step.endedAt, detail };
-    }),
-  ];
+export function runOf(steps: TraceStep[], marks: TraceMark[]): { steps: RunStep[]; marks: RunMark[] } {
+  return {
+    steps: steps.map((step) => ({
+      id: step.id,
+      label: step.title,
+      state: RUN_STATE[step.state],
+      startedAt: step.startedAt,
+      endedAt: step.endedAt,
+      detail: step.detail || step.notes?.length ? <Notes step={step} /> : undefined,
+    })),
+    marks: marks.map((mark) => ({ id: mark.id, after: mark.afterStep ?? undefined, label: mark.text, icon: mark.icon, at: mark.at })),
+  };
 }

@@ -19,8 +19,6 @@ import {
   ToggleGroup,
   ToggleGroupItem,
   useViewport,
-  IndicatorMark,
-  indicatorLabel,
 } from "@unicron/ui";
 import { MeResponse } from "@warpcore/contracts";
 import { Conversation } from "../chat/conversation";
@@ -162,9 +160,8 @@ function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, set
               }}
             >
               <ToggleGroupItem value="conversations">Conversations</ToggleGroupItem>
-              <ToggleGroupItem value="tasks" aria-label={waiting ? `Tasks, ${indicatorLabel(waiting)}` : undefined} data-indicator-host>
+              <ToggleGroupItem value="tasks" indicator={waiting}>
                 Tasks
-                <IndicatorMark indicator={waiting} />
               </ToggleGroupItem>
               <ToggleGroupItem value="library">Library</ToggleGroupItem>
             </ToggleGroup>

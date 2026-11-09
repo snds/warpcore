@@ -49,19 +49,3 @@
   text-decoration: underline;
 }
 
-/*
- * Unicron's indicator mark on a control that has no `indicator` prop of its own (a toggle, an icon
- * button): at its top right, as AppFrameNavItem places it. The control's name says it too.
- */
-[data-indicator-host] {
-  position: relative;
-}
-[data-indicator-host] > [data-slot="indicator"] {
-  position: absolute;
-  top: var(--c-indicator-host-inset);
-  right: var(--c-indicator-host-inset);
-  pointer-events: none;
-}
-:root {
-  --c-indicator-host-inset: 0.375rem;
-}

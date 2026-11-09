@@ -3,7 +3,7 @@ import type { TaskRunState, TaskView } from "@warpcore/contracts";
 
 /**
  * Where a task is, drawn with Unicron's StatusOrb, Progress and RunTrace words. Warpcore only maps its
- * run lifecycle onto them: nine states onto the orb's seven, with the task's own words as the name.
+ * run lifecycle onto them, with the task's own words as the name.
  */
 export const ORB_COPY: Record<TaskRunState, string> = {
   planned: "Planned",
@@ -17,16 +17,16 @@ export const ORB_COPY: Record<TaskRunState, string> = {
   failed: "Failed",
 };
 
-/** Planned, queued, paused and stopped have no orb of their own: still, a small dot, and their word. */
+/** Only planned has no orb of its own: a plan not yet started is idle. */
 const ORB: Record<TaskRunState, StatusOrbState> = {
   planned: "idle",
-  queued: "idle",
+  queued: "queued",
   thinking: "thinking",
   working: "working",
-  paused: "idle",
+  paused: "paused",
   needs_you: "needs-you",
   done: "done",
-  stopped: "idle",
+  stopped: "stopped",
   failed: "failed",
 };
 

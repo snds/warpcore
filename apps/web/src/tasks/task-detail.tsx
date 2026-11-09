@@ -9,7 +9,7 @@ import { repoName, Steps, wordsFor } from "./task-pane";
 import { TaskQuestion } from "./task-question";
 import { SpendBar, TaskOrb } from "./task-status";
 import { usePolling, useNeedsYou } from "./tasks-state";
-import { runSteps, traceOf } from "./trace";
+import { runOf, traceOf } from "./trace";
 
 const CHANGE_ICON = { added: "add", modified: "edit", deleted: "remove", renamed: "drive_file_move" } as const;
 const CHANGE_WORD = { added: "Added", modified: "Changed", deleted: "Deleted", renamed: "Renamed" } as const;
@@ -187,10 +187,10 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
       .finally(() => setBusy(false));
   };
 
-  const steps = useMemo(() => {
-    if (!task) return [];
+  const run = useMemo(() => {
+    if (!task) return { steps: [], marks: [] };
     const { steps, marks } = traceOf(trace, task.state);
-    return runSteps(steps, marks);
+    return runOf(steps, marks);
   }, [task, trace]);
   const proposed = trace.some((entry) => entry.event.type === "proposal");
 
@@ -269,7 +269,7 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
           {(proposed || task.waiting?.kind === "proposal") && <Changes key={`${task.id}:${task.state}`} task={task} waitingFiles={task.waiting?.kind === "proposal" ? task.waiting.files : null} onChange={changed} />}
 
           <section aria-label="Steps" className="flex flex-col gap-2">
-            {steps.length ? <RunTrace steps={steps} live={isTaskActive(task.state) || task.state === "needs_you"} defaultOpen /> : <p className="text-muted-foreground">{task.state === "planned" ? task.plan.join(" · ") : "Starting."}</p>}
+            {run.steps.length || run.marks.length ? <RunTrace steps={run.steps} marks={run.marks} live={isTaskActive(task.state) || task.state === "needs_you"} defaultOpen /> : <p className="text-muted-foreground">{task.state === "planned" ? task.plan.join(" · ") : "Starting."}</p>}
           </section>
         </div>
       ) : null}
