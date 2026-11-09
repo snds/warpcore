@@ -11,3 +11,6 @@ coverage/
 !.dsa/baseline.json
 test-results/
 playwright-report/
+
+# The restart helper override, copied from deploy/host-helper/ on the server only.
+deploy/compose.override.yaml

@@ -78,6 +78,16 @@ const Env = z
     WARPCORE_OWNERS: z.string().default(""),
     /** D12: the server's checkout, for the update command Settings shows. */
     WARPCORE_SRC_DIR: z.string().min(1).default("/mnt/user/appdata/warpcore/src"),
+    /** D12 step 4: the backups folder, read-only, to name the one taken before each update. */
+    WARPCORE_BACKUPS_DIR: z.string().min(1).default("/backups"),
+    /**
+     * D12 step 4: snds/app-updates' restart helper, for one-click Update and Reload. Its address, this stack's
+     * name in its allow-list, and the stack's key (64 hex, a secret, written into deploy/.env by its keygen).
+     * Without all three, Settings shows the command instead.
+     */
+    HOST_HELPER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+    HOST_HELPER_STACK: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[a-z0-9][a-z0-9._-]{0,62}$/).optional()),
+    HOST_HELPER_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -108,7 +118,7 @@ export type Config = {
   /** inf-10. Null without Home Assistant: tasks carry on through games. */
   gaming: { haUrl: string; haToken: string; sensor: string; migrateAliases: string[] } | null;
   /** D12. Owners empty: nobody sees Settings → Updates (in development, the local viewer does). */
-  updates: { version: string | null; owners: string[]; srcDir: string };
+  updates: { version: string | null; owners: string[]; srcDir: string; backupsDir: string; helper: { url: string; stack: string; key: string } | null };
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -170,6 +180,11 @@ export function loadConfig(
       version: env.WARPCORE_VERSION ?? null,
       owners: [...env.WARPCORE_OWNERS.split(","), ...(env.WARPCORE_DEV_NO_AUTH === "1" ? ["dev@localhost.test"] : [])].map((e) => e.trim()).filter(Boolean),
       srcDir: env.WARPCORE_SRC_DIR,
+      backupsDir: env.WARPCORE_BACKUPS_DIR,
+      helper:
+        env.HOST_HELPER_URL && env.HOST_HELPER_STACK && env.HOST_HELPER_KEY && /^[0-9a-fA-F]{64}$/.test(env.HOST_HELPER_KEY.trim())
+          ? { url: env.HOST_HELPER_URL, stack: env.HOST_HELPER_STACK, key: env.HOST_HELPER_KEY.trim() }
+          : null,
     },
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"

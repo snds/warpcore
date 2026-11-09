@@ -92,6 +92,9 @@ export const api = {
   /** D12: the server's own updates. Owners only; a 404 to anyone else. */
   updates: () => request(z.object({ status: UpdateStatus }), "/updates").then((r) => r.status),
   checkUpdates: () => request(z.object({ status: UpdateStatus }), "/updates/check", {}).then((r) => r.status),
+  /** D12 step 4: through the restart helper. Both answer at once; the API restarts, and the page waits for it. */
+  updateServer: () => request(z.object({ status: UpdateStatus }), "/updates/update", {}).then((r) => r.status),
+  reloadServer: () => request(z.object({ status: UpdateStatus }), "/updates/reload", {}).then((r) => r.status),
   setUpdateAutoCheck: (on: boolean) => request(z.object({ status: UpdateStatus }), "/updates/auto", { on }, "PUT").then((r) => r.status),
   sources: () => request(SourcesResponse, "/sources"),
   /** A key goes in the body only, and never comes back. */

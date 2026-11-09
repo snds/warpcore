@@ -56,7 +56,8 @@ services:
       # D12: Settings → Updates, for these sign-ins only (comma-separated emails), and the checkout its command updates.
       WARPCORE_OWNERS: ${WARPCORE_OWNERS:-}
       WARPCORE_SRC_DIR: ${WARPCORE_SRC_DIR:-/mnt/user/appdata/warpcore/src}
-    volumes: ["./gateway/aliases.json:/app/aliases.json:ro"]
+    # The backups, read-only, so Settings can name the one taken before each update.
+    volumes: ["./gateway/aliases.json:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro"]
     depends_on:
       db: { condition: service_healthy }
     networks: [default, sandboxes]

@@ -1,0 +1,22 @@
+# Warpcore's block for the restart helper's allow-list (snds/app-updates, host-helper/). Add it to
+# /mnt/user/appdata/host-helper/config/allow-list.toml, then check the list: deploy/updates.md.
+
+[stack.warpcore]
+# The folder with compose.yaml, and its project name (`name: warpcore`, not the folder's).
+directory = "/mnt/user/appdata/warpcore/src/deploy"
+project = "warpcore"
+# The only services it recreates or restarts: never db, and backup only as the `before` step.
+services = ["web", "api", "sandbox"]
+# Three images, updated together. Each update names a version and every image's digest from latest.json.
+images = [
+  "ghcr.io/snds/warpcore-web",
+  "ghcr.io/snds/warpcore-api",
+  "ghcr.io/snds/warpcore-sandbox",
+]
+compose_tag = "main"
+tags = ["main"]
+main_versions = true
+# A backup first. If it fails, nothing is recreated.
+before = { service = "backup", command = ["sh", "/backup/backup.sh", "once"] }
+# The sandbox self-test once the new containers are up. Reported in Settings; nothing is rolled back.
+after = { service = "sandbox", command = ["node", "dist/selftest.js"], no_deps = true }

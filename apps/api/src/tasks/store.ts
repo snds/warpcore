@@ -199,6 +199,11 @@ export function createTaskStore(db: Db) {
     },
 
     /** Held for a game, oldest first, to go on when it ends. */
+    /** D12: tasks that hold a VM, paused ones included, which an update or reload waits for. Every owner's. */
+    async holdingVms(): Promise<{ id: string; title: string }[]> {
+      return db.select({ id: tasks.id, title: tasks.title }).from(tasks).where(inArray(tasks.state, ["running", "paused"])).orderBy(asc(tasks.createdAt));
+    },
+
     async pausedForGaming(): Promise<string[]> {
       const rows = await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.state, "paused")).orderBy(asc(tasks.updatedAt));
       return rows.map((row) => row.id);

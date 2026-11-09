@@ -21,7 +21,13 @@ const STATUS: UpdateStatus = {
   checkedAt: "2026-11-08T01:00:00.000Z",
   link: "https://github.com/snds/releases/releases/tag/warpcore-main",
   install: null,
+  step: null,
+  canReload: false,
+  blockers: [],
+  history: [],
 };
+const NEWER = "0.1.0-main.20261109010203";
+const WITH_HELPER: UpdateStatus = { ...STATUS, state: "available", offered: NEWER, install: { kind: "helper" }, canReload: true };
 const COMMAND = "cd /mnt/user/appdata/warpcore/src && git pull && WARPCORE_VERSION=$(sh deploy/version.sh) docker compose -f deploy/compose.yaml up -d --build";
 
 describe("server updates", () => {
@@ -68,5 +74,54 @@ describe("server updates", () => {
     render(<ServerUpdates />);
     expect((await screen.findByRole("status")).textContent).toMatch(/source/);
     expect(screen.getByRole("button", { name: "Check for updates" })).toHaveProperty("disabled", true);
+  });
+
+  it("updates in one click, follows the helper's steps, and loads the new build when it's back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    const get = vi.spyOn(api, "updates").mockResolvedValue(WITH_HELPER);
+    vi.spyOn(api, "updateServer").mockResolvedValue({ ...WITH_HELPER, state: "updating", step: "request" });
+    render(<ServerUpdates />);
+    fireEvent.click(await screen.findByRole("button", { name: `Update to ${NEWER}` }));
+    expect(await screen.findByText("Updating · Starting")).toBeTruthy();
+    // The API is restarting: a failed look is expected, and the page keeps waiting.
+    get.mockRejectedValueOnce(new ApiFailure(502, "Bad gateway"));
+    await vi.advanceTimersByTimeAsync(3_000);
+    get.mockResolvedValueOnce({ ...WITH_HELPER, state: "updating", step: "before" });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await screen.findByText("Updating · Backing up")).toBeTruthy();
+    const record = { version: NEWER, from: STATUS.version, at: "2026-11-09T01:00:00.000Z", ok: true, failedStep: null, error: null, backup: "2026-11-09T010030Z", selfTest: { ok: true, output: "" } };
+    get.mockResolvedValue({ ...STATUS, version: NEWER, canReload: true, history: [record] });
+    await vi.advanceTimersByTimeAsync(3_000);
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("waits for tasks holding a VM, and names them", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue({ ...WITH_HELPER, blockers: [{ id: "t1", title: "Fix the login" }] });
+    render(<ServerUpdates />);
+    expect(await screen.findByText("Waits for Fix the login")).toBeTruthy();
+    expect(screen.getByRole("button", { name: `Update to ${NEWER}` })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Reload server" })).toHaveProperty("disabled", true);
+  });
+
+  it("shows the command, not Update, for a build that needs hands", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue({ ...WITH_HELPER, byHand: true, install: { kind: "command", command: COMMAND } });
+    render(<ServerUpdates />);
+    expect(await screen.findByRole("textbox", { name: /Update command/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Update to/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reload server" })).toBeTruthy();
+  });
+
+  it("names the backup for each update, and a failure", async () => {
+    const ok = { version: NEWER, from: STATUS.version, at: "2026-11-09T01:00:00.000Z", ok: true, failedStep: null, error: null, backup: "2026-11-09T010030Z", selfTest: { ok: false, output: "escape" } };
+    const stopped = { ...ok, version: "0.1.0-main.20261109020000", ok: false, failedStep: "before", error: "The backup failed.", backup: null, selfTest: null };
+    vi.spyOn(api, "updates").mockResolvedValue({ ...STATUS, history: [stopped, ok] });
+    render(<ServerUpdates />);
+    const list = await screen.findByRole("list", { name: "Recent updates" });
+    expect(list.textContent).toContain("stopped at backing up: The backup failed.");
+    expect(list.textContent).toContain(`${NEWER} · self-test failed · backup 2026-11-09T010030Z`);
   });
 });

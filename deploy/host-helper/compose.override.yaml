@@ -1,0 +1,15 @@
+# Copy to deploy/compose.override.yaml once the restart helper runs (deploy/updates.md). Compose reads it on
+# its own, and so does the helper. It puts the API on its private network with the helper, with the key
+# that keygen wrote into deploy/.env.
+services:
+  api:
+    environment:
+      HOST_HELPER_URL: http://host-helper:7480
+      HOST_HELPER_STACK: warpcore
+      HOST_HELPER_KEY: ${HOST_HELPER_KEY:?run the helper's keygen into deploy/.env (deploy/updates.md)}
+    networks: [default, sandboxes, host-helper]
+
+networks:
+  host-helper:
+    name: host-helper-warpcore
+    external: true

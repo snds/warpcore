@@ -360,6 +360,22 @@ describe("tasks", () => {
     expect((await call("alice", "POST", `/tasks/${asking}/stop`)).body.task).toMatchObject({ state: "stopped", waiting: null });
   });
 
+  it("starts nothing new while Warpcore updates, then carries on (D12)", async () => {
+    const { call, runner, store } = setup();
+    const sessionId = await newSession(call);
+    const first = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO })).body.task.id;
+    runner.hold(true);
+    const refused = await call("alice", "POST", `/tasks/${first}/start`);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain("updating");
+    runner.hold(false);
+    engine.scripts.push(finishes);
+    await call("alice", "POST", `/tasks/${first}/start`);
+    await runner.settled();
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${first}`)).body.task.state).toBe("done");
+    expect(await store.holdingVms()).toEqual([]);
+  });
+
   it("waits for a free sandbox rather than failing", async () => {
     const { call, runner } = setup();
     const sessionId = await newSession(call);

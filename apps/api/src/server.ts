@@ -31,7 +31,8 @@ import { createPauser } from "./monitor/pause";
 import { createMonitor } from "./monitor/service";
 import { createWeekly } from "./monitor/weekly";
 import { ownersFrom } from "./updates/routes";
-import { createUpdates, dbSwitch } from "./updates/service";
+import { createHelperClient } from "./updates/helper";
+import { backupsIn, createUpdates, dbMemory } from "./updates/service";
 
 const config = loadConfig();
 // Beside dist/ in the image, and beside src/ in development.
@@ -98,7 +99,15 @@ const monitor = createMonitor({
 const stopMonitor = monitor.startSweeping();
 const stopPausing = pauser.startTicking();
 // D12: checks for a newer published build at start and every 6 hours (a switch), and when asked.
-const updates = createUpdates({ version: config.updates.version, srcDir: config.updates.srcDir, switch: dbSwitch(db) });
+// Step 4: with the restart helper, Update and Reload in one click. They wait for tasks holding a VM, and hold new ones.
+const updates = createUpdates({
+  version: config.updates.version,
+  srcDir: config.updates.srcDir,
+  memory: dbMemory(db),
+  helper: config.updates.helper && createHelperClient(config.updates.helper),
+  tasks: { holdingVms: () => taskStore.holdingVms(), hold: (on) => runner.hold(on) },
+  backups: backupsIn(config.updates.backupsDir),
+});
 const stopUpdates = await updates.start();
 const app = createApp(
   auth,

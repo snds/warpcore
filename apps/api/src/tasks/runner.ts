@@ -115,8 +115,11 @@ export function createTaskRunner(options: RunnerOptions) {
     pump();
   }
 
+  /** D12: while the stack updates or reloads, nothing new starts; the queue waits for it. */
+  let held = false;
+
   function pump() {
-    while (running.size < maxRunning && queue.length) {
+    while (!held && running.size < maxRunning && queue.length) {
       const id = queue.shift()!;
       const handle: RunHandle = { stopAsked: false, task: null, hold: null };
       running.set(id, handle);
@@ -357,8 +360,15 @@ export function createTaskRunner(options: RunnerOptions) {
     /** The runner's clock, so what's shown agrees with when a question runs out. */
     now,
 
+    /** D12: holds new runs while Warpcore updates or reloads, and lets the queue go on after. */
+    hold(on: boolean) {
+      held = on;
+      if (!on) pump();
+    },
+
     async start(id: string) {
       if (!parts) throw new TaskConflict("Tasks aren't set up on this server.");
+      if (held) throw new TaskConflict("Warpcore is updating. Start it once it's back.");
       const moved = await store.transition(id, ["planned"], { state: "queued" });
       if (!moved) throw new TaskConflict("It has already started.");
       enqueue(id);
