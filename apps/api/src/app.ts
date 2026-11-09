@@ -20,6 +20,9 @@ import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
 import type { WorkspaceContext } from "./workspace/context";
+import { updateRoutes } from "./updates/routes";
+import type { Updates } from "./updates/service";
+import type { Identity } from "@warpcore/contracts";
 
 export const VERSION = "0.0.0";
 
@@ -42,6 +45,8 @@ export function createApp(
   tasks: { store: TaskStore; runner: TaskRunner; workspace?: WorkspaceContext | null } | null = null,
   monitor: { service: Monitor; ledger: Ledger; pauser?: Pauser; appUrl?: string; workLedger?: Ledger | null; weekly?: WeeklyStore | null } | null = null,
   caps: SpendCapsClient | null = null,
+  /** D12: the server's own updates, for its owners. */
+  updates: { service: Updates; isOwner: (identity: Identity) => boolean } | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -59,6 +64,7 @@ export function createApp(
   if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (sources) app.route("/sources", sourceRoutes(sources));
+  if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));
 
   app.get("/aliases", async (c) => {

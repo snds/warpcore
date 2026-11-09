@@ -72,6 +72,12 @@ const Env = z
      * the gateway team's models, or its task key is refused. Empty: `migrate` holds instead.
      */
     TASK_MIGRATE_ALIASES: z.string().default(""),
+    /** D12: this build's version (deploy/version.sh), baked into the image. Empty: Settings can't compare. */
+    WARPCORE_VERSION: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().optional()),
+    /** D12: the sign-ins (emails, comma-separated) that see Settings → Updates. Empty: nobody does. */
+    WARPCORE_OWNERS: z.string().default(""),
+    /** D12: the server's checkout, for the update command Settings shows. */
+    WARPCORE_SRC_DIR: z.string().min(1).default("/mnt/user/appdata/warpcore/src"),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -101,6 +107,8 @@ export type Config = {
   monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string; workKey: string | null; customerTerms: string[] };
   /** inf-10. Null without Home Assistant: tasks carry on through games. */
   gaming: { haUrl: string; haToken: string; sensor: string; migrateAliases: string[] } | null;
+  /** D12. Owners empty: nobody sees Settings → Updates (in development, the local viewer does). */
+  updates: { version: string | null; owners: string[]; srcDir: string };
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -158,6 +166,11 @@ export function loadConfig(
       env.GAMING_HA_URL && env.GAMING_HA_TOKEN
         ? { haUrl: env.GAMING_HA_URL, haToken: env.GAMING_HA_TOKEN, sensor: env.GAMING_SENSOR, migrateAliases: env.TASK_MIGRATE_ALIASES.split(",").map((a) => a.trim()).filter(Boolean) }
         : null,
+    updates: {
+      version: env.WARPCORE_VERSION ?? null,
+      owners: [...env.WARPCORE_OWNERS.split(","), ...(env.WARPCORE_DEV_NO_AUTH === "1" ? ["dev@localhost.test"] : [])].map((e) => e.trim()).filter(Boolean),
+      srcDir: env.WARPCORE_SRC_DIR,
+    },
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

@@ -30,6 +30,8 @@ import { createAlerts, homeAssistant } from "./monitor/alerts";
 import { createPauser } from "./monitor/pause";
 import { createMonitor } from "./monitor/service";
 import { createWeekly } from "./monitor/weekly";
+import { ownersFrom } from "./updates/routes";
+import { createUpdates, dbSwitch } from "./updates/service";
 
 const config = loadConfig();
 // Beside dist/ in the image, and beside src/ in development.
@@ -95,6 +97,9 @@ const monitor = createMonitor({
 });
 const stopMonitor = monitor.startSweeping();
 const stopPausing = pauser.startTicking();
+// D12: checks for a newer published build at start and every 6 hours (a switch), and when asked.
+const updates = createUpdates({ version: config.updates.version, srcDir: config.updates.srcDir, switch: dbSwitch(db) });
+const stopUpdates = await updates.start();
 const app = createApp(
   auth,
   createSessionStore(db),
@@ -106,6 +111,7 @@ const app = createApp(
   { store: taskStore, runner, workspace },
   { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
+  { service: updates, isOwner: ownersFrom(config.updates.owners) },
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
@@ -123,5 +129,6 @@ process.on("SIGTERM", () => {
   stopGamingPoll();
   stopMonitor();
   stopPausing();
+  stopUpdates();
   setTimeout(() => process.exit(0), 500);
 });

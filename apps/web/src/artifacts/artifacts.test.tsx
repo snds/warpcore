@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ArtifactFrame } from "./artifact-frame";
 import { htmlSource } from "./html-block";
-import { artifactOrigin } from "./origin";
+import { artifactOrigin, servedArtifactOrigin } from "./origin";
 import { forgetTokenNames, themeSnapshot } from "./theme-snapshot";
 
 const HOST = "https://artifacts.example.com";
@@ -23,6 +23,19 @@ describe("artifactOrigin", () => {
     expect(artifactOrigin("https://app.example.com", here("https://app.example.com/"))).toBeNull();
     expect(artifactOrigin("not a url", here("https://app.example.com/"))).toBeNull();
     expect(artifactOrigin("data:text/html,x", here("https://app.example.com/"))).toBeNull();
+  });
+});
+
+describe("servedArtifactOrigin", () => {
+  const page = (content: string | null) => {
+    const doc = document.implementation.createHTMLDocument("");
+    if (content !== null) doc.head.innerHTML = `<meta name="warpcore-artifact-origin" content="${content}">`;
+    return doc;
+  };
+  it("reads what the server filled in, and nothing when it filled in nothing", () => {
+    expect(servedArtifactOrigin(page(HOST))).toBe(HOST);
+    expect(servedArtifactOrigin(page(""))).toBeUndefined();
+    expect(servedArtifactOrigin(page(null))).toBeUndefined();
   });
 });
 

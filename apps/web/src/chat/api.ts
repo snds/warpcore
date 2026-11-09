@@ -1,4 +1,4 @@
-import { AliasesResponse, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest } from "@warpcore/contracts";
+import { AliasesResponse, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus } from "@warpcore/contracts";
 import { z } from "zod";
 import { reportDown, reportUp } from "./connection";
 
@@ -89,6 +89,10 @@ export const api = {
   /** The key goes in the body only, so it's never in an address, a history or a log. */
   connectProvider: (id: string, apiKey: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, { apiKey }, "PUT").then((r) => r.providers),
   removeProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, undefined, "DELETE").then((r) => r.providers),
+  /** D12: the server's own updates. Owners only; a 404 to anyone else. */
+  updates: () => request(z.object({ status: UpdateStatus }), "/updates").then((r) => r.status),
+  checkUpdates: () => request(z.object({ status: UpdateStatus }), "/updates/check", {}).then((r) => r.status),
+  setUpdateAutoCheck: (on: boolean) => request(z.object({ status: UpdateStatus }), "/updates/auto", { on }, "PUT").then((r) => r.status),
   sources: () => request(SourcesResponse, "/sources"),
   /** A key goes in the body only, and never comes back. */
   createSource: (source: CreateSourceRequest) => request(z.object({ source: DownloadSourceView }), "/sources", source).then((r) => r.source),

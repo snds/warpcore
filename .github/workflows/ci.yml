@@ -46,20 +46,92 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh deploy/backup/ci-drill.sh
+  # Builds the images, tests them, and on main publishes them (D12, deploy/updates.md). An image whose
+  # inputs were built before is already in the registry, so it's neither built nor tested again.
   images:
     runs-on: ubuntu-latest
-    needs: check
+    needs: [check, backup]
+    permissions:
+      contents: read
+      packages: write
+    # One publish at a time, oldest first: a later run waits rather than racing.
+    concurrency:
+      group: images-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      REGISTRY: ghcr.io/snds
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f deploy/Dockerfile --target api -t warpcore-api .
-      - run: docker build -f deploy/Dockerfile --target web -t warpcore-web .
-      - run: docker build -f deploy/Dockerfile --target sandbox -t warpcore-sandbox .
-      - run: docker build -f deploy/Dockerfile --target artifacts -t warpcore-artifacts .
+        # The history back to the published build, for what changed since.
+        with: { fetch-depth: 0 }
+      - uses: docker/setup-buildx-action@v3
+      - name: Sign in to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Plan
+        id: plan
+        run: sh deploy/release/plan.sh
+      # Layers come from the Actions cache; only main writes it.
+      - name: Build web
+        if: steps.plan.outputs.build-web == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: web
+          load: true
+          provenance: false
+          sbom: false
+          tags: ${{ env.REGISTRY }}/warpcore-web:inputs-${{ steps.plan.outputs.hash-web }}
+          cache-from: |
+            type=gha,scope=web
+            type=gha,scope=api
+          cache-to: ${{ env.PUBLISH == 'true' && 'type=gha,mode=max,scope=web' || '' }}
+      - name: Build api
+        if: steps.plan.outputs.build-api == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: api
+          load: true
+          provenance: false
+          sbom: false
+          tags: ${{ env.REGISTRY }}/warpcore-api:inputs-${{ steps.plan.outputs.hash-api }}
+          cache-from: |
+            type=gha,scope=api
+            type=gha,scope=web
+          cache-to: ${{ env.PUBLISH == 'true' && 'type=gha,mode=max,scope=api' || '' }}
+      - name: Build sandbox
+        if: steps.plan.outputs.build-sandbox == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: sandbox
+          load: true
+          provenance: false
+          sbom: false
+          tags: ${{ env.REGISTRY }}/warpcore-sandbox:inputs-${{ steps.plan.outputs.hash-sandbox }}
+          cache-from: |
+            type=gha,scope=sandbox
+            type=gha,scope=api
+          cache-to: ${{ env.PUBLISH == 'true' && 'type=gha,mode=max,scope=sandbox' || '' }}
+      # Not published: the server builds it from its checkout. One small file, so always built.
+      - name: Build artifacts
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: artifacts
+          load: true
+          provenance: false
+          sbom: false
+          tags: warpcore-artifacts
       # Locked down as deploy/compose.yaml runs it: the policy is there and no cookie is set.
       - name: Artifact host check
         run: |
-          docker run -d --name artifacts --cap-drop ALL --security-opt no-new-privileges --read-only -p 127.0.0.1:8091:8080 \
-            -e ARTIFACT_APP_ORIGINS=https://warpcore.example.com warpcore-artifacts
+          docker run -d --name artifacts --cap-drop ALL --security-opt no-new-privileges --read-only -p 127.0.0.1:8091:8080             -e ARTIFACT_APP_ORIGINS=https://warpcore.example.com warpcore-artifacts
           for i in $(seq 30); do curl -fs http://127.0.0.1:8091/health && break; sleep 1; done
           headers=$(curl -fsSI http://127.0.0.1:8091/frame)
           echo "$headers"
@@ -67,8 +139,49 @@ jobs:
           ! echo "$headers" | grep -i '^set-cookie'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8091/api/sessions)" = 404
           docker rm -f artifacts
+      # The page gets the server's artifact origin at start, so one image fits every server.
+      - name: Web fills in the artifact origin
+        if: steps.plan.outputs.build-web == 'true'
+        run: |
+          docker run -d --name web -p 127.0.0.1:8092:8080 -e WARPCORE_ARTIFACT_ORIGIN=https://artifacts.example.com             --add-host api:127.0.0.1 ${{ env.REGISTRY }}/warpcore-web:inputs-${{ steps.plan.outputs.hash-web }}
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8092/ > /dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:8092/ | grep -F '<meta name="warpcore-artifact-origin" content="https://artifacts.example.com">'
+          curl -fs http://127.0.0.1:8092/c/anything | grep -F 'content="https://artifacts.example.com"'
+          docker rm -f web
       # Boots real VMs and tries to get out of them, in the locked-down way deploy/compose.yaml runs it.
       - name: Sandbox self-test
+        if: steps.plan.outputs.build-sandbox == 'true'
         run: |
           sudo chmod 666 /dev/kvm
-          docker run --rm --device /dev/kvm --cap-drop ALL --security-opt no-new-privileges --read-only --init             --tmpfs /tmp:size=256m -v warpcore-sandbox-disks:/var/lib/warpcore-sandboxes             warpcore-sandbox node dist/selftest.js
+          docker run --rm --device /dev/kvm --cap-drop ALL --security-opt no-new-privileges --read-only --init             --tmpfs /tmp:size=256m -v warpcore-sandbox-disks:/var/lib/warpcore-sandboxes             ${{ env.REGISTRY }}/warpcore-sandbox:inputs-${{ steps.plan.outputs.hash-sandbox }} node dist/selftest.js
+      - name: Publish
+        if: env.PUBLISH == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          PUB_DATE: ${{ steps.plan.outputs.pub-date }}
+          HASH_WEB: ${{ steps.plan.outputs.hash-web }}
+          HASH_API: ${{ steps.plan.outputs.hash-api }}
+          HASH_SANDBOX: ${{ steps.plan.outputs.hash-sandbox }}
+          BUILD_WEB: ${{ steps.plan.outputs.build-web }}
+          BUILD_API: ${{ steps.plan.outputs.build-api }}
+          BUILD_SANDBOX: ${{ steps.plan.outputs.build-sandbox }}
+          RELEASES_REPO: snds/releases
+          FEED: https://github.com/snds/releases/releases/download/warpcore-main/latest.json
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: sh deploy/release/publish.sh
+      # Private packages count against storage, so only recent versions stay. Never fails the run.
+      - name: Prune web
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        uses: actions/delete-package-versions@v5
+        with: { package-name: warpcore-web, package-type: container, min-versions-to-keep: 10 }
+      - name: Prune api
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        uses: actions/delete-package-versions@v5
+        with: { package-name: warpcore-api, package-type: container, min-versions-to-keep: 20 }
+      - name: Prune sandbox
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        uses: actions/delete-package-versions@v5
+        with: { package-name: warpcore-sandbox, package-type: container, min-versions-to-keep: 6 }

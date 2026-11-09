@@ -215,3 +215,10 @@ export const taskAllowances = pgTable(
   },
   (t) => [unique("task_allowances_question").on(t.ownerSub, t.projectTag, t.question)],
 );
+
+/** Server-wide settings, one row each, such as D12's every-6-hours update check. Nothing secret goes here. */
+export const appSettings = pgTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

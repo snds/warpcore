@@ -15,6 +15,7 @@ import {
 import { readAutoUpdate, saveAutoUpdate, thisVersion } from "../shell/new-version";
 import type { Theme } from "../theme";
 import { ProviderSettings } from "./provider-settings";
+import { ServerUpdates } from "./server-updates";
 import type { SettingsPlace } from "./open-settings";
 import { SourceSettings } from "./source-settings";
 import { SpendSettings } from "./spend-settings";
@@ -50,10 +51,12 @@ function AppearanceSettings({ theme, onTheme }: { theme: Theme; onTheme: (theme:
   );
 }
 
-function UpdateSettings() {
+function UpdateSettings({ open }: { open: boolean }) {
   const [auto, setAuto] = useState(readAutoUpdate);
   const switchId = useId();
-  const version = thisVersion();
+  // The server's version, for its owners; this page's build otherwise.
+  const [serverVersion, setServerVersion] = useState<string | null>(null);
+  const version = serverVersion ?? thisVersion();
 
   return (
     <section aria-labelledby="settings-updates" className="flex flex-col gap-3">
@@ -82,6 +85,7 @@ function UpdateSettings() {
           Reload app
         </Button>
       </div>
+      {open && <ServerUpdates onVersion={setServerVersion} />}
     </section>
   );
 }
@@ -112,7 +116,7 @@ export function SettingsSheet({
         </SheetHeader>
         <div className="flex flex-col gap-6 px-4 pb-4">
           <AppearanceSettings theme={theme} onTheme={onTheme} />
-          <UpdateSettings />
+          <UpdateSettings open={open} />
           {open && <SpendSettings focus={place === "spend"} />}
           {open && <ProviderSettings focus={place === "providers"} />}
           {open && <SourceSettings />}
