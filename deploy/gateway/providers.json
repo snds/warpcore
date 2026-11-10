@@ -1,40 +1,87 @@
 {
+  "$notice": "inf-13. Free tiers and data terms checked on each provider's own pages on 2026-11-09; FreeLLMAPI (MIT, github.com/tashfeenahmed/freellmapi) was a cross-check only. Limits here keep us under each free tier; ones marked unverified in docs/help/providers.md are conservative guesses. Order is routing order within a group.",
+  "groq": {
+    "label": "Groq",
+    "keysUrl": "https://console.groq.com/keys",
+    "verifyUrl": "https://api.groq.com/openai/v1/models",
+    "plans": {
+      "free": {
+        "trains": false,
+        "limits": { "rpm": 30, "tpm": 6000 },
+        "deployments": [
+          { "alias": "general", "model": "groq/openai/gpt-oss-120b" },
+          { "alias": "coding", "model": "groq/qwen/qwen3.8-27b" }
+        ]
+      }
+    }
+  },
+  "cloudflare": {
+    "label": "Cloudflare Workers AI",
+    "keysUrl": "https://dash.cloudflare.com/profile/api-tokens",
+    "verifyUrl": "https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1/models",
+    "apiBase": "https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1",
+    "needsAccountId": true,
+    "plans": {
+      "free": {
+        "trains": false,
+        "limits": { "rpm": 60 },
+        "deployments": [
+          { "alias": "general", "model": "openai/@cf/openai/gpt-oss-120b" },
+          { "alias": "coding", "model": "openai/@cf/qwen/qwen2.5-coder-32b-instruct" }
+        ]
+      }
+    }
+  },
   "openrouter": {
     "label": "OpenRouter",
+    "signIn": "openrouter",
     "keysUrl": "https://openrouter.ai/keys",
     "verifyUrl": "https://openrouter.ai/api/v1/key",
-    "deployments": [
-      {
-        "alias": "general",
-        "model": "openrouter/qwen/qwen3.6-35b-a3b",
-        "inputCostPerToken": 1e-07,
-        "outputCostPerToken": 9e-07
+    "plans": {
+      "free": {
+        "trains": true,
+        "limits": { "rpm": 20 },
+        "deployments": [
+          { "alias": "general", "model": "openrouter/google/gemma-4-26b-a4b-it:free" },
+          { "alias": "coding", "model": "openrouter/cohere/north-mini-code:free" }
+        ]
       },
-      {
-        "alias": "coding",
-        "model": "openrouter/qwen/qwen3-coder-30b-a3b-instruct",
-        "inputCostPerToken": 1.5e-07,
-        "outputCostPerToken": 6e-07
+      "paid": {
+        "trains": false,
+        "deployments": [
+          { "alias": "general", "model": "openrouter/qwen/qwen3.6-35b-a3b", "inputCostPerToken": 1e-7, "outputCostPerToken": 9e-7 },
+          { "alias": "coding", "model": "openrouter/qwen/qwen3-coder-30b-a3b-instruct", "inputCostPerToken": 1.5e-7, "outputCostPerToken": 6e-7 }
+        ]
       }
-    ]
+    }
+  },
+  "gemini": {
+    "label": "Google AI Studio",
+    "keysUrl": "https://aistudio.google.com/apikey",
+    "verifyUrl": "https://generativelanguage.googleapis.com/v1beta/openai/models",
+    "plans": {
+      "free": {
+        "trains": true,
+        "limits": { "rpm": 10, "tpm": 250000 },
+        "deployments": [
+          { "alias": "general", "model": "gemini/gemini-3.8-flash" },
+          { "alias": "coding", "model": "gemini/gemini-3.8-flash" }
+        ]
+      }
+    }
   },
   "deepinfra": {
     "label": "DeepInfra",
     "keysUrl": "https://deepinfra.com/dash/api_keys",
     "verifyUrl": "https://api.deepinfra.com/v1/openai/models",
-    "deployments": [
-      {
-        "alias": "general",
-        "model": "deepinfra/Qwen/Qwen3.6-35B-A3B",
-        "inputCostPerToken": 1e-07,
-        "outputCostPerToken": 9.5e-07
-      },
-      {
-        "alias": "coding",
-        "model": "deepinfra/Qwen/Qwen3.6-35B-A3B",
-        "inputCostPerToken": 1e-07,
-        "outputCostPerToken": 9.5e-07
+    "plans": {
+      "paid": {
+        "trains": false,
+        "deployments": [
+          { "alias": "general", "model": "deepinfra/Qwen/Qwen3.6-35B-A3B", "inputCostPerToken": 1e-7, "outputCostPerToken": 9.5e-7 },
+          { "alias": "coding", "model": "deepinfra/Qwen/Qwen3.6-35B-A3B", "inputCostPerToken": 1e-7, "outputCostPerToken": 9.5e-7 }
+        ]
       }
-    ]
+    }
   }
 }

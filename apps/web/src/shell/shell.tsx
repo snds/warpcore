@@ -27,7 +27,7 @@ import { ConversationPanel } from "../chat/conversation-panel";
 import { ConversationProvider, useConversation } from "../chat/conversation-state";
 import { listModeFor, navigationFor } from "../layout/layout";
 import { useTheme } from "../theme";
-import { useOpenSettingsRequests, type SettingsPlace } from "../settings/open-settings";
+import { placeFromAddress, useOpenSettingsRequests, type SettingsPlace } from "../settings/open-settings";
 import { SettingsSheet } from "../settings/settings-sheet";
 import { ConversationPanelProvider, ListPanelProvider, useConversationPanel, type ConversationPanelState } from "./list-panel";
 import { Library } from "../library/library";
@@ -225,8 +225,10 @@ function PanelProvider({
 export function Shell() {
   const { width, widthClass, short, detailPlacement } = useViewport();
   const [theme, setTheme] = useTheme();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPlace, setSettingsPlace] = useState<SettingsPlace | null>(null);
+  // Back from a provider's sign-in page: Settings opens where it was left.
+  const [arrivedAt] = useState(placeFromAddress);
+  const [settingsOpen, setSettingsOpen] = useState(arrivedAt !== null);
+  const [settingsPlace, setSettingsPlace] = useState<SettingsPlace | null>(arrivedAt);
   useOpenSettingsRequests(
     useCallback((place: SettingsPlace) => {
       setSettingsPlace(place);

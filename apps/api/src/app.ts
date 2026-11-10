@@ -1,10 +1,11 @@
 import { Hono, type Context } from "hono";
-import { ConnectProviderRequest, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
+import { z } from "zod";
+import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import { docRoutes } from "./docs/routes";
 import type { DocStore } from "./docs/store";
 import type { Gateway } from "./gateway";
-import { ProviderError, type Providers } from "./providers";
+import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { sessionRoutes } from "./sessions/routes";
@@ -26,11 +27,14 @@ import type { Identity } from "@warpcore/contracts";
 
 export const VERSION = "0.0.0";
 
-const PROVIDER_FAILURE: Record<ProviderError["code"], { status: 400 | 404 | 422 | 502 | 503; code: ApiError["error"]["code"]; message: string }> = {
+const PROVIDER_FAILURE: Record<ProviderError["code"], { status: 400 | 404 | 409 | 422 | 502 | 503; code: ApiError["error"]["code"]; message: string }> = {
   key_rejected: { status: 422, code: "key_rejected", message: "The provider refused that key. Check it and try again." },
   provider_unreachable: { status: 502, code: "provider_unreachable", message: "The provider couldn't be reached, so the key hasn't been checked or saved. Try again." },
   not_found: { status: 404, code: "not_found", message: "No such provider." },
-  invalid: { status: 400, code: "invalid_request", message: "That doesn't look like an API key." },
+  invalid: { status: 400, code: "invalid_request", message: "Check what you entered." },
+  local_address: { status: 400, code: "invalid_request", message: "That's a local address. Allow the local network to use it." },
+  unresolvable: { status: 400, code: "invalid_request", message: "That address can't be found." },
+  needs_key: { status: 409, code: "conflict", message: "Connect again with the key to add that alias." },
   unavailable: { status: 503, code: "gateway_unavailable", message: "Providers can't be changed right now. Try again in a moment." },
 };
 
@@ -47,6 +51,8 @@ export function createApp(
   caps: SpendCapsClient | null = null,
   /** D12: the server's own updates, for its owners. */
   updates: { service: Updates; isOwner: (identity: Identity) => boolean } | null = null,
+  /** inf-13: who may change providers (owners only), and where OpenRouter's sign-in comes back to. */
+  providerAccess: { isOwner: (identity: Identity) => boolean; appUrl: string } | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -79,33 +85,56 @@ export function createApp(
   };
   const notSetUp = (c: Context) => c.json<ApiError>({ error: { code: "gateway_unavailable", message: PROVIDER_FAILURE.unavailable.message } }, 503);
 
-  app.get("/providers", async (c) => {
-    if (!providers) return notSetUp(c);
+  const canEditProviders = (c: Context<{ Variables: AccessVariables }>) => (providerAccess?.isOwner ?? updates?.isOwner ?? (() => false))(c.get("identity"));
+  const respond = async (c: Context<{ Variables: AccessVariables }>, work: () => Promise<ProviderList>) => {
     try {
-      return c.json<ProvidersResponse>({ providers: await providers.list() });
+      return c.json<ProvidersResponse>({ ...(await work()), canEdit: canEditProviders(c) });
+    } catch (err) {
+      return providerFailure(c, err);
+    }
+  };
+  /** Changes are for owners. Zod's message can quote the value, which may be a key, so it never goes back. */
+  const change = <T,>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } }, work: (c: Context<{ Variables: AccessVariables }>, body: T) => Promise<ProviderList>) =>
+    async (c: Context<{ Variables: AccessVariables }>) => {
+      if (!providers) return notSetUp(c);
+      if (!canEditProviders(c)) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can change providers." } }, 403);
+      const body = schema.safeParse(await c.req.json().catch(() => (c.req.method === "DELETE" ? {} : null)));
+      if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: PROVIDER_FAILURE.invalid.message } }, 400);
+      return respond(c, () => work(c, body.data));
+    };
+  const Nothing = z.object({}).passthrough();
+  const Restore = z.object({ id: z.string().max(40).optional() }).strict();
+
+  app.get("/providers", async (c) => (providers ? respond(c, () => providers.list()) : notSetUp(c)));
+  app.post("/providers", change(AddProviderRequest, (_c, body) => providers!.add(body)));
+  app.post("/providers/restore", change(Restore, (_c, body) => providers!.restore(body.id)));
+  app.put("/providers/:id", change(ConnectProviderRequest, (c, body) => providers!.connect(c.req.param("id") ?? "", body)));
+  app.patch("/providers/:id", change(EditProviderRequest, (c, body) => providers!.edit(c.req.param("id") ?? "", body)));
+  app.delete("/providers/:id", change(Nothing, (c) => providers!.remove(c.req.param("id") ?? "")));
+  app.delete("/providers/:id/key", change(Nothing, (c) => providers!.disconnect(c.req.param("id") ?? "")));
+
+  /** Sign in with OpenRouter. The browser goes there and comes back to the callback below, which finishes on the server. */
+  const callbackUrl = () => `${(providerAccess?.appUrl ?? "").replace(/\/$/, "")}/api/providers/openrouter/callback`;
+  app.post("/providers/openrouter/sign-in", async (c) => {
+    if (!providers || !providerAccess) return notSetUp(c);
+    if (!canEditProviders(c)) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can change providers." } }, 403);
+    try {
+      return c.json({ url: await providers.startSignIn(callbackUrl()) });
     } catch (err) {
       return providerFailure(c, err);
     }
   });
-
-  app.put("/providers/:id", async (c) => {
-    if (!providers) return notSetUp(c);
-    const body = ConnectProviderRequest.safeParse(await c.req.json().catch(() => null));
-    // Zod's message can quote the value, which here is a key.
-    if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: PROVIDER_FAILURE.invalid.message } }, 400);
+  app.get("/providers/openrouter/callback", async (c) => {
+    const back = (outcome: "connected" | "failed") => c.redirect(`/?settings=providers&signin=${outcome}`, 302);
+    if (!providers || !providerAccess || !canEditProviders(c)) return back("failed");
+    const state = c.req.query("state") ?? "";
+    const code = c.req.query("code") ?? "";
+    if (!/^[0-9a-f]{32}$/.test(state) || !/^[!-~]{1,512}$/.test(code)) return back("failed");
     try {
-      return c.json<ProvidersResponse>({ providers: await providers.connect(c.req.param("id"), body.data.apiKey) });
-    } catch (err) {
-      return providerFailure(c, err);
-    }
-  });
-
-  app.delete("/providers/:id", async (c) => {
-    if (!providers) return notSetUp(c);
-    try {
-      return c.json<ProvidersResponse>({ providers: await providers.remove(c.req.param("id")) });
-    } catch (err) {
-      return providerFailure(c, err);
+      await providers.finishSignIn(state, code);
+      return back("connected");
+    } catch {
+      return back("failed");
     }
   });
 

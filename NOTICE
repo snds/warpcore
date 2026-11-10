@@ -1,0 +1,6 @@
+Warpcore
+
+deploy/gateway/providers.json and docs/help/providers.md were cross-checked against FreeLLMAPI's
+provider notes (https://github.com/tashfeenahmed/freellmapi, MIT License, Copyright (c) Tashfeen Ahmed).
+Each provider's limits and data terms were verified on that provider's own pages; no FreeLLMAPI code is
+included or run.

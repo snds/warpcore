@@ -16,6 +16,7 @@ const fakeFetch = async (url, init = {}) => {
   if (parsed.pathname === "/team/update") return Response.json({ data: {} });
   if (parsed.pathname === "/key/list") return Response.json({ keys });
   if (parsed.pathname === "/key/update") return Response.json({});
+  if (parsed.pathname === "/model/info") return Response.json({ data: [] });
   if (parsed.pathname === "/key/generate") return Response.json({ key: "sk-task" });
   return new Response("{}", { status: 404 });
 };

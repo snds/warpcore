@@ -80,7 +80,10 @@
     ],
     "num_retries": 0,
     "allowed_fails": 1,
-    "cooldown_time": 60
+    "cooldown_time": 60,
+    "optional_pre_call_checks": [
+      "enforce_model_rate_limits"
+    ]
   },
   "litellm_settings": {
     "drop_params": true,

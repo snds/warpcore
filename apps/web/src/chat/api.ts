@@ -1,4 +1,4 @@
-import { AliasesResponse, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus } from "@warpcore/contracts";
+import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus } from "@warpcore/contracts";
 import { z } from "zod";
 import { reportDown, reportUp } from "./connection";
 
@@ -85,10 +85,18 @@ export const api = {
   spend: () => request(z.object({ spend: Spend }), "/spend").then((r) => r.spend),
   spendCaps: () => request(z.object({ caps: SpendCaps }), "/spend/caps").then((r) => r.caps),
   setSpendCaps: (caps: SpendCaps) => request(z.object({ caps: SpendCaps }), "/spend/caps", caps, "PUT").then((r) => r.caps),
-  providers: () => request(ProvidersResponse, "/providers").then((r) => r.providers),
+  providers: () => request(ProvidersResponse, "/providers"),
   /** The key goes in the body only, so it's never in an address, a history or a log. */
-  connectProvider: (id: string, apiKey: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, { apiKey }, "PUT").then((r) => r.providers),
-  removeProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, undefined, "DELETE").then((r) => r.providers),
+  connectProvider: (id: string, apiKey: string, accountId?: string) =>
+    request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, { apiKey, ...(accountId ? { accountId } : {}) }, "PUT"),
+  editProvider: (id: string, change: EditProviderRequest) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, change, "PATCH"),
+  /** Off the list, and out of the gateway. */
+  removeProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, undefined, "DELETE"),
+  disconnectProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}/key`, undefined, "DELETE"),
+  restoreProviders: (id?: string) => request(ProvidersResponse, "/providers/restore", id ? { id } : {}),
+  addProvider: (endpoint: AddProviderRequest) => request(ProvidersResponse, "/providers", endpoint),
+  /** Where to send the browser to sign in. It comes back to the app with `?settings=providers&signin=…`. */
+  startOpenRouterSignIn: () => request(z.object({ url: z.string().url() }), "/providers/openrouter/sign-in", {}).then((r) => r.url),
   /** D12: the server's own updates. Owners only; a 404 to anyone else. */
   updates: () => request(z.object({ status: UpdateStatus }), "/updates").then((r) => r.status),
   checkUpdates: () => request(z.object({ status: UpdateStatus }), "/updates/check", {}).then((r) => r.status),

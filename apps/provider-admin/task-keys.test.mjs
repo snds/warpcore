@@ -13,6 +13,7 @@ const fakeFetch = async (url, init = {}) => {
   const parsed = new URL(url);
   calls.push({ path: parsed.pathname, search: parsed.search, body: init.body ? JSON.parse(init.body) : undefined });
   if (parsed.pathname === "/team/list") return Response.json([{ team_alias: "other", team_id: "t0", models: ["strongest"] }, { team_alias: "warpcore", team_id: "t1", models: ["general", "coding"] }]);
+  if (parsed.pathname === "/model/info") return Response.json({ data: ["general", "general-fallback", "coding", "coding-fallback"].map((model_name) => ({ model_name, model_info: { id: model_name } })) });
   if (parsed.pathname === "/key/generate") return Response.json({ key: KEY });
   if (parsed.pathname === "/key/info") return info ? Response.json({ info }) : Response.json({ echoed: KEY }, { status: 404 });
   if (parsed.pathname === "/key/delete") return Response.json({ deleted_keys: [KEY] });
@@ -47,6 +48,9 @@ describe("task keys", () => {
     assert.equal(generated.max_budget, 2);
     assert.equal(generated.duration, "9000s");
     assert.equal(generated.key_alias, `warpcore-task-${TASK}`);
+    // A task carries workspace and private code: never a group that may train on it.
+    assert.deepEqual(generated.router_settings.fallbacks, [{ general: ["general-hosted", "general-fallback"] }, { coding: ["coding-hosted", "coding-fallback"] }]);
+    assert.ok(!JSON.stringify(generated.router_settings.fallbacks).includes("trains"));
   });
 
   it("refuses without the token", async () => {

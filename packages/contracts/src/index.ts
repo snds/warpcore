@@ -204,7 +204,10 @@ export const AliasInfo = z.object({
 });
 export type AliasInfo = z.infer<typeof AliasInfo>;
 
-/** A cloud account for open models. Its key stays in the gateway and never comes back. */
+/** A cloud account for open models, or any OpenAI-compatible endpoint. Its key stays in the gateway and never comes back. */
+export const ProviderPlan = z.enum(["free", "paid"]);
+export type ProviderPlan = z.infer<typeof ProviderPlan>;
+
 export const ProviderInfo = z.object({
   id: z.string(),
   label: z.string(),
@@ -212,16 +215,56 @@ export const ProviderInfo = z.object({
   connected: z.boolean(),
   /** The aliases it backs, and the model it would run for each. */
   aliases: z.array(z.object({ alias: z.string(), model: z.string() })),
+  plan: ProviderPlan.default("paid"),
+  plans: z.array(ProviderPlan).default([]),
+  /** Its terms let it train on prompts. Tasks never route to it. */
+  trains: z.boolean().default(false),
+  /** Refused a call for its limits in the last few minutes. */
+  rateLimited: z.boolean().default(false),
+  /** Connects through a sign-in instead of a pasted key. */
+  signIn: z.literal("openrouter").nullable().default(null),
+  /** Its address needs an account ID beside the key. */
+  needsAccountId: z.boolean().default(false),
+  custom: z.boolean().default(false),
+  baseUrl: z.string().optional(),
 });
 export type ProviderInfo = z.infer<typeof ProviderInfo>;
 
-/** GET /api/providers, and what connecting or removing one returns. */
-export const ProvidersResponse = z.object({ providers: z.array(ProviderInfo) });
+/** GET /api/providers, and what every change returns. `hidden`: catalog providers taken off the list, to add back. */
+export const ProvidersResponse = z.object({
+  providers: z.array(ProviderInfo),
+  hidden: z.array(z.object({ id: z.string(), label: z.string() })).default([]),
+  /** Owners (WARPCORE_OWNERS) can change providers; everyone else only sees them. */
+  canEdit: z.boolean().default(false),
+});
 export type ProvidersResponse = z.infer<typeof ProvidersResponse>;
 
 /** PUT /api/providers/:id. */
-export const ConnectProviderRequest = z.object({ apiKey: z.string().min(1).max(512) });
+export const ConnectProviderRequest = z.object({ apiKey: z.string().min(1).max(512), accountId: z.string().regex(/^[0-9a-f]{32}$/).optional() });
 export type ConnectProviderRequest = z.infer<typeof ConnectProviderRequest>;
+
+const ProviderModel = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/);
+const ProviderLabel = z.string().trim().min(1).max(60).regex(/^[^\x00-\x1f\x7f]+$/);
+
+/** PATCH /api/providers/:id. A model of null takes that alias off it. */
+export const EditProviderRequest = z
+  .object({ label: ProviderLabel.optional(), plan: ProviderPlan.optional(), models: z.record(z.string(), ProviderModel.nullable()).optional() })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, "nothing to change");
+export type EditProviderRequest = z.infer<typeof EditProviderRequest>;
+
+/** POST /api/providers: any OpenAI-compatible endpoint. Public https only, unless `allowLocal`. */
+export const AddProviderRequest = z
+  .object({
+    label: ProviderLabel,
+    baseUrl: z.string().url().max(300),
+    apiKey: z.string().min(8).max(512).optional(),
+    trains: z.boolean(),
+    allowLocal: z.boolean(),
+    models: z.record(z.string(), ProviderModel).refine((m) => Object.keys(m).length > 0, "at least one alias"),
+  })
+  .strict();
+export type AddProviderRequest = z.infer<typeof AddProviderRequest>;
 
 /** GET /api/aliases. Empty until a gateway is connected. */
 export const AliasesResponse = z.object({ aliases: z.array(AliasInfo) });

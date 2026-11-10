@@ -2,15 +2,19 @@
 //
 // Warpcore's API faces the internet, and LiteLLM's model routes accept any api_base and resolve
 // os.environ references, so a caller with the master key could send any stored key anywhere. This
-// service can do a few fixed things and nothing else: connect or remove a provider listed in a
-// generated file, issue or revoke a capped key for one task, and read or set the two spend caps. A
+// service can do a few fixed things and nothing else: connect, edit or remove a provider from a
+// generated catalog, add an OpenAI-compatible endpoint at a public address (or, if the owner allows
+// it, a local one), issue or revoke a capped key for one task, and read or set the two spend caps.
+// No key ever takes an `os.environ/` reference, so none can carry a stored secret anywhere. A
 // compromised API can do those, and can't reach anything else. A task's key sits under the team's
-// overall daily cap.
+// overall daily cap, and never routes to a provider that may train on prompts.
 //
 // No dependencies, and no logging of bodies. Runs in the gateway stack: deploy/gateway/compose.yaml.
-import { timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { lookup } from "node:dns/promises";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { BlockList, isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 
 const MAX_BODY_BYTES = 8192;
@@ -18,6 +22,43 @@ const TIMEOUT_MS = 15_000;
 /** Printable, with no spaces or line breaks, so a key can't add a header or smuggle anything. */
 const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
 const PROVIDER_FIELD = "warpcore_provider";
+const PLAN_FIELD = "warpcore_plan";
+/** What's been changed in Settings: hidden, renamed or re-mapped providers, and custom endpoints. */
+const PROVIDERS_FIELD = "warpcore_providers";
+/** LiteLLM resolves these to its own environment, which holds other providers' keys. */
+const SECRET_REFERENCE = /^\s*(os\.environ|oidc)\//i;
+const ACCOUNT_ID = /^[0-9a-f]{32}$/;
+const LABEL = /^[^\x00-\x1f\x7f]{1,60}$/;
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:\/@+-]{0,199}$/;
+const MAX_CUSTOM = 10;
+const RATE_LIMITED_WINDOW_MS = 5 * 60_000;
+/** A 429 moves on to another deployment in the group this many times, then to the next group. */
+const RATE_LIMIT_RETRIES = 2;
+const OPENROUTER_AUTH_URL = "https://openrouter.ai/auth";
+const OPENROUTER_KEYS_URL = "https://openrouter.ai/api/v1/auth/keys";
+const SIGN_IN_MS = 10 * 60_000;
+const MAX_PENDING_SIGN_INS = 20;
+
+/** Loopback, private, link-local, carrier-grade NAT (Tailscale), and the like: never, unless the owner allows it. */
+const LOCAL = new BlockList();
+for (const [net, prefix] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]]) LOCAL.addSubnet(net, prefix, "ipv4");
+for (const [net, prefix] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["64:ff9b::", 96]]) LOCAL.addSubnet(net, prefix, "ipv6");
+
+export function isPrivateAddress(address) {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return LOCAL.check(mapped[1], "ipv4");
+  const family = isIP(address);
+  if (family === 0) return true;
+  return LOCAL.check(address, family === 4 ? "ipv4" : "ipv6");
+}
+
+const lookupAll = async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+
+/** The prefix a catalog provider's models share, such as `groq/`, so a re-mapped model can't take its key elsewhere. */
+const modelPrefix = (def) => {
+  const first = Object.values(def.plans).flatMap((p) => p.deployments)[0]?.model ?? "";
+  return first.slice(0, first.indexOf("/") + 1);
+};
 const TEAM = "warpcore";
 const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** dec-02: a daily cap of $0 to $50 (default $10), and a task's cap of $0 to $10 (default $2). */
@@ -58,10 +99,10 @@ function readBody(req) {
   });
 }
 
-export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetchFn = fetch }) {
-  const gateway = async (path, body) => {
+export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetchFn = fetch, lookupFn = lookupAll }) {
+  const gateway = async (path, body, method) => {
     const response = await fetchFn(`${gatewayUrl}${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: method ?? (body === undefined ? "GET" : "POST"),
       headers: { authorization: `Bearer ${masterKey}`, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -71,34 +112,130 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     return response.json();
   };
 
-  /** Our deployments, with the provider each belongs to. Nothing else in the gateway is ever touched. */
+  // ── Providers (inf-13) ──────────────────────────────────────────────────────────────────────
+  //
+  // The catalog (providers.json) lists trusted providers, each with a free and/or paid plan. What a
+  // person changes in Settings — a provider hidden, renamed, re-mapped, switched to paid, or a custom
+  // endpoint — lives in the team's metadata. Keys live only in the gateway's own deployments.
+  //
+  // Each connected alias becomes one deployment in `<alias>-hosted`, or `<alias>-hosted-trains` when
+  // the plan may train on prompts. Chat falls back through both; a task's key only through the first,
+  // so workspace and private code never reach a provider that may train on it.
+
+  /** Our deployments, with the provider and plan each belongs to. Nothing else in the gateway is touched. */
   const deployments = async () => {
     const { data = [] } = await gateway("/model/info");
     return data
       .filter((m) => m.model_info?.[PROVIDER_FIELD] && m.model_info?.id)
-      .map((m) => ({ id: m.model_info.id, provider: m.model_info[PROVIDER_FIELD] }));
+      .map((m) => ({ id: m.model_info.id, provider: m.model_info[PROVIDER_FIELD], plan: m.model_info[PLAN_FIELD] ?? null, group: m.model_name }));
   };
 
-  const status = async () => {
-    const live = await deployments();
+  /** Aliases a hosted model can stand in for: those whose local model has a cloud fallback after it. */
+  const hostableAliases = async () => {
+    const { data = [] } = await gateway("/model/info");
+    const names = new Set(data.map((m) => m.model_name));
+    return [...names].filter((n) => typeof n === "string" && n.endsWith("-fallback")).map((n) => n.slice(0, -"-fallback".length)).filter((a) => names.has(a));
+  };
+
+  const readState = (team) => {
+    const raw = team.metadata?.[PROVIDERS_FIELD] ?? {};
     return {
-      providers: Object.entries(providers).map(([id, p]) => ({
-        id,
-        label: p.label,
-        keysUrl: p.keysUrl,
-        connected: live.some((d) => d.provider === id),
-        aliases: p.deployments.map((d) => ({ alias: d.alias, model: d.model })),
-      })),
+      hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id) => typeof id === "string") : [],
+      overrides: raw.overrides && typeof raw.overrides === "object" ? raw.overrides : {},
+      custom: raw.custom && typeof raw.custom === "object" ? raw.custom : {},
     };
   };
 
-  const verify = async (provider, apiKey) => {
+  const writeState = async (team, state) => {
+    await gateway("/team/update", { team_id: team.team_id, metadata: { ...(team.metadata ?? {}), [PROVIDERS_FIELD]: state } });
+  };
+
+  /** A catalog entry or a custom endpoint, with what's been changed in Settings applied. */
+  const definition = (state, id) => {
+    if (Object.hasOwn(state.custom, id)) {
+      const c = state.custom[id];
+      return {
+        id,
+        label: c.label,
+        custom: true,
+        baseUrl: c.baseUrl,
+        allowLocal: c.allowLocal === true,
+        keysUrl: null,
+        plans: { [c.plan ?? "free"]: { trains: c.trains !== false, deployments: Object.entries(c.models ?? {}).map(([alias, model]) => ({ alias, model: `openai/${model}` })) } },
+      };
+    }
+    if (!Object.hasOwn(providers, id) || id.startsWith("$")) return null;
+    const p = providers[id];
+    const o = state.overrides[id] ?? {};
+    const plans = {};
+    for (const [name, plan] of Object.entries(p.plans ?? {})) {
+      const models = o.models?.[name] ?? {};
+      plans[name] = {
+        ...plan,
+        deployments: plan.deployments
+          .map((d) => (Object.hasOwn(models, d.alias) ? (models[d.alias] === null ? null : { ...d, model: models[d.alias] }) : d))
+          .filter(Boolean),
+      };
+    }
+    return { id, label: o.label ?? p.label, custom: false, keysUrl: p.keysUrl, verifyUrl: p.verifyUrl, apiBase: p.apiBase ?? null, needsAccountId: p.needsAccountId === true, signIn: p.signIn ?? null, plans, preferredPlan: o.plan ?? null };
+  };
+
+  /** Free unless chosen otherwise; a deployment from before plans existed was a paid one. */
+  const planOf = (def, connected) => {
+    const names = Object.keys(def.plans);
+    const live = connected.find((d) => d.plan)?.plan ?? (connected.length > 0 && def.plans.paid ? "paid" : null);
+    const wanted = def.preferredPlan ?? live;
+    return names.includes(wanted) ? wanted : names.includes("free") ? "free" : names[0];
+  };
+
+  /** Deployments that failed with a 429 in the last few minutes. Quiet when the logs can't say. */
+  const rateLimitedIds = async (team) => {
+    const stamp = (t) => new Date(t).toISOString().slice(0, 19).replace("T", " ");
+    const now = Date.now();
+    try {
+      const query = new URLSearchParams({ team_id: team.team_id, status_filter: "failure", error_code: "429", start_date: stamp(now - RATE_LIMITED_WINDOW_MS), end_date: stamp(now + 60_000), page_size: "100" });
+      const { data = [] } = await gateway(`/spend/logs/ui?${query}`);
+      return new Set(data.map((row) => row.model_id).filter(Boolean));
+    } catch {
+      return new Set();
+    }
+  };
+
+  const status = async () => {
+    const team = await warpcoreTeam();
+    const state = readState(team);
+    const live = await deployments();
+    const limited = await rateLimitedIds(team);
+    const ids = [...Object.keys(providers).filter((id) => !id.startsWith("$") && !state.hidden.includes(id)), ...Object.keys(state.custom)];
+    return {
+      providers: ids.map((id) => {
+        const def = definition(state, id);
+        const connected = live.filter((d) => d.provider === id);
+        const plan = planOf(def, connected);
+        return {
+          id,
+          label: def.label,
+          keysUrl: def.keysUrl ?? "",
+          connected: connected.length > 0,
+          plan,
+          plans: Object.keys(def.plans),
+          trains: def.plans[plan].trains === true,
+          rateLimited: connected.some((d) => limited.has(d.id)),
+          signIn: def.signIn ?? null,
+          needsAccountId: def.needsAccountId === true,
+          custom: def.custom,
+          ...(def.custom ? { baseUrl: def.baseUrl } : {}),
+          aliases: def.plans[plan].deployments.map((d) => ({ alias: d.alias, model: d.model })),
+        };
+      }),
+      hidden: state.hidden.filter((id) => Object.hasOwn(providers, id)).map((id) => ({ id, label: definition(state, id).label })),
+    };
+  };
+
+  const verify = async (url, apiKey) => {
     let response;
     try {
-      response = await fetchFn(provider.verifyUrl, {
-        headers: { authorization: `Bearer ${apiKey}` },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      response = await fetchFn(url, { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
       throw new Refusal(502, "provider_unreachable");
     }
@@ -110,23 +247,62 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     for (const id of ids) await gateway("/model/delete", { id });
   };
 
-  const connect = async (id, provider, apiKey) => {
-    await verify(provider, apiKey);
-    const before = (await deployments()).filter((d) => d.provider === id).map((d) => d.id);
+  /** One deployment's settings. Free plans cost nothing and carry the provider's limits. */
+  const paramsFor = (def, plan, d, extra) => {
+    const p = def.plans[plan];
+    return {
+      model_name: `${d.alias}-hosted${p.trains ? "-trains" : ""}`,
+      litellm_params: {
+        model: d.model,
+        ...extra,
+        // Set here because a model missing from LiteLLM's price map costs $0, which caps can't see.
+        input_cost_per_token: plan === "free" ? 0 : d.inputCostPerToken ?? 0,
+        output_cost_per_token: plan === "free" ? 0 : d.outputCostPerToken ?? 0,
+        ...(p.limits?.rpm ? { rpm: p.limits.rpm } : {}),
+        ...(p.limits?.tpm ? { tpm: p.limits.tpm } : {}),
+        // Free first, then paid; a 429 cools a deployment for a minute rather than being retried at it.
+        order: plan === "free" ? 1 : 2,
+        cooldown_time: 60,
+      },
+      model_info: { [PROVIDER_FIELD]: def.id, [PLAN_FIELD]: plan },
+    };
+  };
+
+  /** Fallbacks for chat (both groups) and for tasks (never the group that may train), with a 429 retried on another deployment. */
+  const routing = (aliases, { trains }) => ({
+    fallbacks: aliases.map((a) => ({ [a]: [`${a}-hosted`, ...(trains ? [`${a}-hosted-trains`] : []), `${a}-fallback`] })),
+    model_group_retry_policy: Object.fromEntries(aliases.flatMap((a) => [`${a}-hosted`, `${a}-hosted-trains`].map((g) => [g, { RateLimitErrorRetries: RATE_LIMIT_RETRIES }]))),
+  });
+
+  const applyRouting = async () => {
+    const team = await warpcoreTeam();
+    await gateway("/team/update", { team_id: team.team_id, router_settings: routing(await hostableAliases(), { trains: true }) });
+  };
+
+  const connect = async (id, { apiKey, accountId }) => {
+    if (typeof apiKey !== "string" || !KEY_SHAPE.test(apiKey) || SECRET_REFERENCE.test(apiKey)) throw new Refusal(400, "invalid");
+    const team = await warpcoreTeam();
+    const state = readState(team);
+    const def = definition(state, id);
+    if (!def || (!def.custom && state.hidden.includes(id))) throw new Refusal(404, "not_found");
+    let apiBase = null;
+    if (def.needsAccountId) {
+      if (typeof accountId !== "string" || !ACCOUNT_ID.test(accountId)) throw new Refusal(400, "invalid");
+      apiBase = def.apiBase.replace("{accountId}", accountId);
+    } else if (def.custom) {
+      await checkAddress(def.baseUrl, def.allowLocal);
+      apiBase = def.baseUrl;
+    }
+    // A custom endpoint isn't called here: the address check is all it gets before the gateway uses it.
+    if (!def.custom) await verify(def.verifyUrl.replace("{accountId}", accountId ?? ""), apiKey);
+    const hostable = await hostableAliases();
+    const before = (await deployments()).filter((d) => d.provider === id);
+    const plan = planOf(def, before);
     const added = [];
     try {
-      for (const d of provider.deployments) {
-        const created = await gateway("/model/new", {
-          model_name: `${d.alias}-hosted`,
-          litellm_params: {
-            model: d.model,
-            api_key: apiKey,
-            // Set here because a model missing from LiteLLM's price map costs $0, which caps can't see.
-            input_cost_per_token: d.inputCostPerToken,
-            output_cost_per_token: d.outputCostPerToken,
-          },
-          model_info: { [PROVIDER_FIELD]: id },
-        });
+      for (const d of def.plans[plan].deployments) {
+        if (!hostable.includes(d.alias)) continue;
+        const created = await gateway("/model/new", paramsFor(def, plan, d, { api_key: apiKey, ...(apiBase ? { api_base: apiBase } : {}) }));
         const createdId = created?.model_id ?? created?.model_info?.id;
         if (createdId) added.push(createdId);
       }
@@ -136,11 +312,183 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
       throw err;
     }
     // A replaced key goes only once its replacement is in place.
-    await remove(before);
+    await remove(before.map((d) => d.id));
+    await applyRouting();
   };
 
   const disconnect = async (id) => {
     await remove((await deployments()).filter((d) => d.provider === id).map((d) => d.id));
+  };
+
+  /**
+   * Rename, re-map, or switch plan. A connected provider's deployments are changed in place, which
+   * keeps their stored key; an alias with no deployment yet needs the key again.
+   */
+  const edit = async (id, body) => {
+    const team = await warpcoreTeam();
+    const state = readState(team);
+    const def = definition(state, id);
+    if (!def) throw new Refusal(404, "not_found");
+    const { label, plan, models } = body ?? {};
+    if (label !== undefined && (typeof label !== "string" || !LABEL.test(label.trim()))) throw new Refusal(400, "invalid");
+    if (plan !== undefined && !Object.hasOwn(def.plans, plan)) throw new Refusal(400, "invalid");
+    const connected = (await deployments()).filter((d) => d.provider === id);
+    const targetPlan = plan ?? planOf(def, connected);
+    const prefix = def.custom ? "" : modelPrefix(def);
+    if (models !== undefined) {
+      if (!models || typeof models !== "object" || Array.isArray(models)) throw new Refusal(400, "invalid");
+      const hostable = await hostableAliases();
+      for (const [alias, model] of Object.entries(models)) {
+        if (!hostable.includes(alias)) throw new Refusal(400, "invalid");
+        if (model !== null && (typeof model !== "string" || !MODEL.test(model) || (prefix && !model.startsWith(prefix)))) throw new Refusal(400, "invalid");
+      }
+    }
+
+    if (def.custom) {
+      const c = state.custom[id];
+      if (label !== undefined) c.label = label.trim();
+      if (models !== undefined) for (const [alias, model] of Object.entries(models)) model === null ? delete c.models[alias] : (c.models[alias] = model);
+    } else {
+      const o = (state.overrides[id] ??= {});
+      if (label !== undefined) o.label = label.trim();
+      if (plan !== undefined) o.plan = plan;
+      if (models !== undefined) o.models = { ...(o.models ?? {}), [targetPlan]: { ...(o.models?.[targetPlan] ?? {}), ...models } };
+    }
+    const next = definition(state, id);
+    if (connected.length > 0) {
+      const wanted = next.plans[targetPlan].deployments;
+      const byAlias = new Map(connected.map((d) => [d.group.replace(/-hosted(-trains)?$/, ""), d]));
+      if (wanted.some((d) => !byAlias.has(d.alias))) throw new Refusal(409, "needs_key");
+      for (const d of wanted) {
+        const live = byAlias.get(d.alias);
+        await gateway(`/model/${encodeURIComponent(live.id)}/update`, paramsFor(next, targetPlan, d, {}), "PATCH");
+        byAlias.delete(d.alias);
+      }
+      await remove([...byAlias.values()].map((d) => d.id));
+      await applyRouting();
+    }
+    await writeState(team, state);
+  };
+
+  /** Off the list, and disconnected. A catalog provider comes back with Restore; a custom one is gone. */
+  const hide = async (id) => {
+    const team = await warpcoreTeam();
+    const state = readState(team);
+    if (!definition(state, id)) throw new Refusal(404, "not_found");
+    await disconnect(id);
+    if (Object.hasOwn(state.custom, id)) delete state.custom[id];
+    else if (!state.hidden.includes(id)) state.hidden.push(id);
+    await writeState(team, state);
+  };
+
+  /** One catalog provider back on the list, or, without an id, the catalog as shipped. Keys stay. */
+  const restore = async (id) => {
+    const team = await warpcoreTeam();
+    const state = readState(team);
+    if (id === undefined) {
+      state.hidden = [];
+      state.overrides = {};
+    } else {
+      if (typeof id !== "string" || !Object.hasOwn(providers, id) || id.startsWith("$")) throw new Refusal(404, "not_found");
+      state.hidden = state.hidden.filter((h) => h !== id);
+    }
+    await writeState(team, state);
+  };
+
+  /** Any OpenAI-compatible endpoint. Public https only, unless the owner allows the local network. */
+  const addCustom = async (body) => {
+    const { label, baseUrl, apiKey, trains, allowLocal, models } = body ?? {};
+    if (typeof label !== "string" || !LABEL.test(label.trim())) throw new Refusal(400, "invalid");
+    if (typeof trains !== "boolean" || typeof allowLocal !== "boolean") throw new Refusal(400, "invalid");
+    if (!models || typeof models !== "object" || Array.isArray(models) || Object.keys(models).length === 0) throw new Refusal(400, "invalid");
+    const hostable = await hostableAliases();
+    for (const [alias, model] of Object.entries(models)) if (!hostable.includes(alias) || typeof model !== "string" || !MODEL.test(model)) throw new Refusal(400, "invalid");
+    if (apiKey !== undefined && (typeof apiKey !== "string" || !KEY_SHAPE.test(apiKey) || SECRET_REFERENCE.test(apiKey))) throw new Refusal(400, "invalid");
+    const url = await checkAddress(baseUrl, allowLocal);
+    const team = await warpcoreTeam();
+    const state = readState(team);
+    if (Object.keys(state.custom).length >= MAX_CUSTOM) throw new Refusal(400, "invalid");
+    const id = `c-${randomBytes(4).toString("hex")}`;
+    state.custom[id] = { label: label.trim(), baseUrl: url, trains, allowLocal, models: { ...models } };
+    await writeState(team, state);
+    // Keyless endpoints (a local server) still need a value, which the gateway sends as-is.
+    await connect(id, { apiKey: apiKey ?? "no-key-needed" });
+    return id;
+  };
+
+  // ── Sign in with OpenRouter: OAuth PKCE, with the code exchanged here so the key never reaches a browser.
+  const pending = new Map();
+
+  const startSignIn = (body) => {
+    const { callbackUrl } = body ?? {};
+    let callback;
+    try {
+      callback = new URL(callbackUrl);
+    } catch {
+      throw new Refusal(400, "invalid");
+    }
+    const local = callback.hostname === "localhost" || callback.hostname === "127.0.0.1";
+    if (callback.protocol !== "https:" && !(local && callback.protocol === "http:")) throw new Refusal(400, "invalid");
+    const now = Date.now();
+    for (const [state, entry] of pending) if (entry.expires < now) pending.delete(state);
+    if (pending.size >= MAX_PENDING_SIGN_INS) throw new Refusal(429, "busy");
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const state = randomBytes(16).toString("hex");
+    pending.set(state, { verifier, expires: now + SIGN_IN_MS });
+    callback.searchParams.set("state", state);
+    const url = new URL(OPENROUTER_AUTH_URL);
+    url.searchParams.set("callback_url", callback.href);
+    url.searchParams.set("code_challenge", challenge);
+    url.searchParams.set("code_challenge_method", "S256");
+    url.searchParams.set("key_label", "Warpcore");
+    return { url: url.href };
+  };
+
+  const finishSignIn = async (body) => {
+    const { state, code } = body ?? {};
+    const entry = typeof state === "string" ? pending.get(state) : undefined;
+    pending.delete(state);
+    if (!entry || entry.expires < Date.now() || typeof code !== "string" || !KEY_SHAPE.test(code)) throw new Refusal(400, "invalid");
+    let response;
+    try {
+      response = await fetchFn(OPENROUTER_KEYS_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code, code_verifier: entry.verifier, code_challenge_method: "S256" }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch {
+      throw new Refusal(502, "provider_unreachable");
+    }
+    if (response.status === 400 || response.status === 401 || response.status === 403) throw new Refusal(422, "key_rejected");
+    if (!response.ok) throw new Refusal(502, "provider_unreachable");
+    const key = (await response.json().catch(() => null))?.key;
+    if (typeof key !== "string") throw new Refusal(502, "provider_unreachable");
+    await connect("openrouter", { apiKey: key });
+  };
+
+  const checkAddress = async (baseUrl, allowLocal) => {
+    let url;
+    try {
+      url = new URL(baseUrl);
+    } catch {
+      throw new Refusal(400, "invalid");
+    }
+    if (url.username || url.password || url.search || url.hash) throw new Refusal(400, "invalid");
+    if (url.protocol !== "https:" && !(allowLocal && url.protocol === "http:")) throw new Refusal(400, "invalid");
+    if (!allowLocal) {
+      const host = url.hostname.replace(/^\[|\]$/g, "");
+      if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) throw new Refusal(400, "local_address");
+      let addresses;
+      try {
+        addresses = await lookupFn(host);
+      } catch {
+        throw new Refusal(400, "unresolvable");
+      }
+      if (addresses.length === 0 || addresses.some(isPrivateAddress)) throw new Refusal(400, "local_address");
+    }
+    return url.href.replace(/\/$/, "");
   };
 
   const taskKeyAlias = (taskId) => `warpcore-task-${taskId}`;
@@ -208,6 +556,8 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
       models: [alias],
       max_budget: granted,
       duration: `${ttlSeconds}s`,
+      // Never the group that may train on prompts: a task carries workspace and private code.
+      router_settings: routing(await hostableAliases(), { trains: false }),
     });
     return { key, capUsd: granted };
   };
@@ -244,25 +594,40 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
       return { status: 200, body: await revokeTaskKey(revoke[1], (await readJson(req)).key) };
     }
 
-    const match = /^\/providers\/([a-z0-9-]+)$/.exec(pathname);
-    // Object.hasOwn, so "constructor" and friends aren't providers.
-    const id = match?.[1];
-    if (!id || !Object.hasOwn(providers, id)) throw new Refusal(404, "not_found");
+    if (pathname === "/providers" && req.method === "POST") {
+      await addCustom(await readJson(req));
+      return { status: 201, body: await status() };
+    }
+    if (pathname === "/providers/restore" && req.method === "POST") {
+      await restore((await readJson(req)).id);
+      return { status: 200, body: await status() };
+    }
+    if (pathname === "/sign-in/openrouter" && req.method === "POST") return { status: 200, body: startSignIn(await readJson(req)) };
+    if (pathname === "/sign-in/openrouter/finish" && req.method === "POST") {
+      await finishSignIn(await readJson(req));
+      return { status: 200, body: await status() };
+    }
 
-    if (req.method === "DELETE") {
+    const match = /^\/providers\/([a-z0-9-]{1,40})(\/key)?$/.exec(pathname);
+    const id = match?.[1];
+    if (!id) throw new Refusal(404, "not_found");
+    if (match[2]) {
+      if (req.method !== "DELETE") throw new Refusal(405, "method_not_allowed");
       await disconnect(id);
+      await applyRouting();
+      return { status: 200, body: await status() };
+    }
+    if (req.method === "DELETE") {
+      await hide(id);
+      await applyRouting();
       return { status: 200, body: await status() };
     }
     if (req.method === "PUT") {
-      let apiKey;
-      try {
-        apiKey = JSON.parse(await readBody(req)).apiKey;
-      } catch (err) {
-        if (err instanceof Refusal) throw err;
-        throw new Refusal(400, "invalid");
-      }
-      if (typeof apiKey !== "string" || !KEY_SHAPE.test(apiKey)) throw new Refusal(400, "invalid");
-      await connect(id, providers[id], apiKey);
+      await connect(id, await readJson(req));
+      return { status: 200, body: await status() };
+    }
+    if (req.method === "PATCH") {
+      await edit(id, await readJson(req));
       return { status: 200, body: await status() };
     }
     throw new Refusal(405, "method_not_allowed");

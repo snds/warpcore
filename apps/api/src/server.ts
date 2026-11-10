@@ -121,6 +121,7 @@ const app = createApp(
   { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
   { service: updates, isOwner: ownersFrom(config.updates.owners) },
+  { isOwner: ownersFrom(config.updates.owners), appUrl: config.monitor.appUrl },
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
