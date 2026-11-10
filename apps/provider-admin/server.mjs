@@ -112,7 +112,7 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     return response.json();
   };
 
-  // ── Providers (inf-13) ──────────────────────────────────────────────────────────────────────
+  // ── Providers (inf-14) ──────────────────────────────────────────────────────────────────────
   //
   // The catalog (providers.json) lists trusted providers, each with a free and/or paid plan. What a
   // person changes in Settings — a provider hidden, renamed, re-mapped, switched to paid, or a custom

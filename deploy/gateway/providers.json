@@ -1,5 +1,5 @@
 {
-  "$notice": "inf-13. Free tiers and data terms checked on each provider's own pages on 2026-11-09; FreeLLMAPI (MIT, github.com/tashfeenahmed/freellmapi) was a cross-check only. Limits here keep us under each free tier; ones marked unverified in docs/help/providers.md are conservative guesses. Order is routing order within a group.",
+  "$notice": "inf-14. Free tiers and data terms checked on each provider's own pages on 2026-11-09; FreeLLMAPI (MIT, github.com/tashfeenahmed/freellmapi) was a cross-check only. Limits here keep us under each free tier; ones marked unverified in docs/help/providers.md are conservative guesses. Order is routing order within a group.",
   "groq": {
     "label": "Groq",
     "keysUrl": "https://console.groq.com/keys",

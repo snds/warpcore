@@ -26,10 +26,7 @@ function Marks({ provider }: { provider: ProviderInfo }) {
   return (
     <span className="flex flex-wrap items-center justify-end gap-1">
       {provider.connected ? (
-        <Badge>
-          <Icon name="check_circle" data-icon="inline-start" />
-          Connected
-        </Badge>
+        <Badge>Connected</Badge>
       ) : (
         <Badge variant="outline">Not connected</Badge>
       )}

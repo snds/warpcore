@@ -51,7 +51,7 @@ export function createApp(
   caps: SpendCapsClient | null = null,
   /** D12: the server's own updates, for its owners. */
   updates: { service: Updates; isOwner: (identity: Identity) => boolean } | null = null,
-  /** inf-13: who may change providers (owners only), and where OpenRouter's sign-in comes back to. */
+  /** inf-14: who may change providers (owners only), and where OpenRouter's sign-in comes back to. */
   providerAccess: { isOwner: (identity: Identity) => boolean; appUrl: string } | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
