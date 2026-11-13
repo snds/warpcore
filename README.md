@@ -46,6 +46,16 @@ set `A11Y_BROWSER` to use another Playwright channel.
 
 Budgets only tighten. To lower them to today's figures, run `node apps/web/scripts/perf-budget.mjs tighten [perf.json]` (the `perf` artifact from a CI run). To raise one, add a `Perf-budget-raised: <why>` line to the commit message, or CI refuses it.
 
+### Screenshots
+
+`pnpm shots` builds the app and takes a picture of every main screen, at 1440 × 900 and 390 × 844, in light and dark:
+100 pictures in about a minute. Take them before and after a change to how the app looks, and look. Nothing is
+compared, and `pnpm check` doesn't run it. Never on Windows, as with the browser tests.
+
+- They go to `apps/web/test-results/screens`, which the next browser-test run clears. `pnpm shots --out <folder>` keeps them.
+- `pnpm shots -g tasks` takes only the screens with "tasks" in their name.
+- The screens are in `apps/web/e2e/shots/screens.shots.ts`. What they show comes from `world.ts` beside it, which stands in for the API.
+
 ## Deploy on Unraid
 
 Unraid has no `docker compose` by default. Install the Compose Manager Plus plugin from the

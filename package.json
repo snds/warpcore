@@ -16,6 +16,7 @@
     "ds:ratchet": "dsa ratchet",
     "perf:bundle": "node apps/web/scripts/perf-budget.mjs bundle",
     "a11y": "pnpm --filter @warpcore/web a11y",
+    "shots": "pnpm --filter @warpcore/web shots",
     "check": "pnpm typecheck && pnpm lint:tokens && pnpm test && pnpm build && pnpm perf:bundle && pnpm ds:ratchet && pnpm a11y"
   },
   "devDependencies": {
