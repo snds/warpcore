@@ -1,6 +1,33 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { createHash } from "node:crypto";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+
+/**
+ * Names this build, so an open page can tell when the server has another (src/shell/build-watch.ts).
+ * The name is a hash of the built files' names, which are hashed from their contents: it changes when
+ * the front end does, and only then. A server release that left the front end alone asks nobody to
+ * reload. The same name goes in two places: the page, as a meta tag, and `build.json` beside it.
+ * Not a `define`: a name inside the bundle would change the bundle it names.
+ */
+function buildStamp(): Plugin {
+  return {
+    name: "warpcore-build-stamp",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      const page = bundle["index.html"];
+      if (!page || page.type !== "asset") this.error("build stamp: the build has no index.html to name");
+      const names = Object.keys(bundle).filter((name) => name !== "index.html").sort();
+      const build = createHash("sha256").update(names.join("\n")).digest("hex").slice(0, 16);
+      const html = String(page.source);
+      if (!html.includes("</head>")) this.error("build stamp: index.html has no </head>");
+      page.source = html.replace("</head>", `  <meta name="warpcore-build" content="${build}">\n  </head>`);
+      this.emitFile({ type: "asset", fileName: "build.json", source: `${JSON.stringify({ build })}\n` });
+    },
+  };
+}
 
 export default defineConfig(({ command }) => {
   // A build for browser tests on another port (WARPCORE_E2E_PORT, e2e/support/ports.ts) runs its artifacts on that
@@ -12,7 +39,7 @@ export default defineConfig(({ command }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), buildStamp()],
     server: {
       port: 5190,
       // Local dev: the API runs on 8787 with WARPCORE_DEV_NO_AUTH=1.
