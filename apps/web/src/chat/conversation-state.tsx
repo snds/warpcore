@@ -3,6 +3,7 @@ import { isLocalModel, type AliasInfo, type Message, type Partition, type Reply,
 import { api, ApiFailure, EARLIER_PAGE, Offline } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
+import { holdReload, useReloadHold } from "../shell/can-reload";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
@@ -142,6 +143,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const seenNewest = useRef<{ id: string; updatedAt: string } | null>(null);
   const typed = useRef(draft);
   typed.current = draft;
+
+  // What a reload would cost here (shell/can-reload.ts). A reply picks up again after one, but text
+  // arriving is no moment to pull the page away. A draft is saved as it's typed, so it only holds
+  // when that didn't work: a private window can refuse storage.
+  useReloadHold("a reply is being written", live !== null);
+  useReloadHold("a message is waiting to send", waitingToSend);
+  useEffect(() => holdReload(() => (typed.current && readDraft(openedId.current ?? NEW_DRAFT) !== typed.current ? "a draft isn't saved" : null)), []);
 
   const remember = useCallback((list: Session[], fromServer = true) => {
     if (fromServer) void offline.keepSessions(list);
