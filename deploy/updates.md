@@ -25,7 +25,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  click[Update to version] --> tasks{task holding a VM?}
+  click[Update] --> tasks{task holding a VM?}
   tasks -- yes --> wait[named, wait]
   tasks -- no --> helper[restart helper]
   helper --> pull[pull 3 images · check digests] --> backup["before: backup.sh once"]
@@ -34,14 +34,34 @@ flowchart LR
   selftest --> settings[Settings: result + backup name]
 ```
 
-- **With the restart helper:** **Update to {version}** and **Reload server**. Both wait for tasks holding a VM (paused ones too) and name them. While an update runs, no new task starts; the page follows the helper's steps through the restart and loads the new build. Settings keeps the last updates, each with the backup taken before it: to go back, `restore.sh` that backup and update to the older version.
-- **Without it, or when the build needs hands (`byHand`):** the command to paste:
+### Settings → Updates, state by state
+
+One button, in one place, follows the state. The line beside it says where things stand.
+
+| State | Line | Button |
+|---|---|---|
+| Not checked, or a check failed | Not checked yet · the reason it failed | **Check for updates** |
+| Checking | Checking… (spinner) | **Check for updates**, busy |
+| Up to date | Up to date | **Check for updates** |
+| Newer build, helper can install it | Update ready · {version} | **Update** (primary) |
+| Newer build, no helper | Update ready · {version}, then "Needs one-time server setup" and a link here | **Check for updates** |
+| Newer build that needs hands (`byHand`) | Update ready · {version}, then "This update needs a step on the server" and a link here | **Check for updates** |
+| Updating | Updating · {step} (spinner) | **Update**, busy |
+
+The API says which of the last two it is: `install.reason` is `no-helper` or `by-hand`. In both, the command is behind **Show the command**, wrapped so it reads whole on a phone, with a copy button. It's never the main thing on screen.
+
+- **With the restart helper:** **Update** and **Restart server**. Both wait for tasks holding a VM (paused ones too) and name them. While an update runs, no new task starts; the page follows the helper's steps through the restart and loads the new build. Settings keeps the last updates, each with the backup taken before it: to go back, `restore.sh` that backup and update to the older version. **Restart server** shows only with the helper.
+- **Without it:** set the helper up once ([Turn it on](#turn-it-on-sean), steps 4 to 7). Until then, the command under **Show the command** updates the server:
 
   ```sh
   cd /mnt/user/appdata/warpcore/src && git pull && WARPCORE_VERSION=$(sh deploy/version.sh) docker compose -f deploy/compose.yaml up -d --build
   ```
 
   Without `WARPCORE_VERSION` at build time, Settings says the build has no version to compare.
+
+### When an update needs a step on the server
+
+Some builds change files no image carries (see **By hand** above), so the checkout on the server has to be pulled too. The helper only swaps images, so it can't take these, even when it's set up. Run the command above on the server, as root. It pulls the checkout and rebuilds. Tasks holding a VM aren't waited for here: let them finish first.
 
 ## What an open page does
 
@@ -121,4 +141,4 @@ Then on Unraid, as root. The helper's own install is in [snds/app-updates](https
    cd /mnt/user/appdata/warpcore/src/deploy && cp host-helper/compose.override.yaml compose.override.yaml && docker compose up -d api
    ```
 
-Settings → Updates now shows **Reload server**, and **Update to {version}** for the next build. To turn it off: delete `deploy/compose.override.yaml` and `docker compose up -d api`.
+Settings → Updates now shows **Restart server**, and **Update** for the next build. To turn it off: delete `deploy/compose.override.yaml` and `docker compose up -d api`.

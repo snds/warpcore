@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { Button, Icon, IconButton, InputGroup, InputGroupAddon, InputGroupInput, Label, Spinner, Switch } from "@unicron/ui";
-import type { UpdateRecord, UpdateStatus } from "@warpcore/contracts";
+import { Button, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, Label, Spinner, Switch } from "@unicron/ui";
+import type { UpdateCommandReason, UpdateRecord, UpdateStatus } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 
 /** The helper's steps, in a word or two each. */
@@ -17,6 +17,11 @@ const STEPS: Record<string, string> = {
 /** How often to look while the server updates or restarts. */
 const WAIT_MS = 3_000;
 
+/** Where the server's setup help lives: the help docs, not this row. */
+const HELP = "https://github.com/snds/warpcore/blob/main/deploy/updates.md";
+const SETUP_HELP = `${HELP}#turn-it-on-sean`;
+const BY_HAND_HELP = `${HELP}#when-an-update-needs-a-step-on-the-server`;
+
 /** One line, with a mark to read at a glance. */
 function StatusLine({ status }: { status: UpdateStatus }) {
   const [icon, text, tone] = ((): [React.ReactNode, string, string] => {
@@ -29,7 +34,7 @@ function StatusLine({ status }: { status: UpdateStatus }) {
       case "up_to_date":
         return [<Icon name="checkmark--outline" />, "Up to date", "text-muted-foreground"];
       case "available":
-        return [<Icon name="download" />, `${status.offered} available`, "text-foreground"];
+        return [<Icon name="download" />, `Update ready · ${status.offered}`, "text-foreground"];
       case "failed":
         return [<Icon name="warning" />, status.error ?? "Couldn't check.", "text-destructive"];
       default:
@@ -41,29 +46,41 @@ function StatusLine({ status }: { status: UpdateStatus }) {
       <span aria-hidden className="flex shrink-0">
         {icon}
       </span>
-      <span className="min-w-0 truncate">{text}</span>
+      {/* Wraps rather than cuts off: a version is one long word on a phone. */}
+      <span className="min-w-0 wrap-anywhere">{text}</span>
     </p>
   );
 }
 
-/** What to paste on the server, with a copy button. */
-function PasteCommand({ command, byHand }: { command: string; byHand: boolean }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () =>
-    void navigator.clipboard?.writeText(command).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      },
-      () => {},
-    );
+/**
+ * An update this page can't install: why, in a few words, the help that fixes it, and the command
+ * behind a disclosure, wrapped so it reads whole on a phone.
+ */
+function ManualUpdate({ command, reason }: { command: string; reason: UpdateCommandReason }) {
+  const [shown, setShown] = useState(false);
+  const byHand = reason === "by-hand";
   return (
-    <InputGroup>
-      <InputGroupInput readOnly aria-label={byHand ? "Update command (pulls the checkout too)" : "Update command"} value={command} onFocus={(e) => e.currentTarget.select()} />
-      <InputGroupAddon align="inline-end">
-        <IconButton label={copied ? "Copied" : "Copy command"} icon={copied ? "checkmark" : "copy"} size="icon-sm" onClick={copy} />
-      </InputGroupAddon>
-    </InputGroup>
+    <div className="flex flex-col gap-2">
+      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <span aria-hidden className="flex shrink-0">
+          <Icon name={byHand ? "terminal" : "settings"} />
+        </span>
+        <span>{byHand ? "This update needs a step on the server" : "Needs one-time server setup"}</span>
+        <a href={byHand ? BY_HAND_HELP : SETUP_HELP} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 text-primary-text underline-offset-4 hover:underline">
+          {byHand ? "What to do" : "How to set up"}
+          <Icon name="launch" />
+        </a>
+      </p>
+      <Collapsible open={shown} onOpenChange={setShown}>
+        <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+          <Icon name={shown ? "chevron--up" : "chevron--down"} data-icon="inline-start" />
+          {shown ? "Hide the command" : "Show the command"}
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <CodeBlock code={command} label="Run on the server" language="shell" copyLabel="Copy command" wrap className="mt-2" />
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   );
 }
 
@@ -93,8 +110,10 @@ function History({ records }: { records: UpdateRecord[] }) {
 
 /**
  * D12: the server's own updates, for its owners. Nothing renders for anyone else: the API answers them
- * 404. With the restart helper, Update and Reload take one click and the page waits through the restart;
- * without it, or for a build that changes files no image carries, the command to paste.
+ * 404. One button, in one place, follows the state: Check for updates, then Update once a newer build is
+ * ready and the restart helper can install it; the page waits through the restart. Without the helper,
+ * or for a build that changes files no image carries, it says so in a line, links the help, and keeps
+ * the command behind "Show the command".
  */
 export function ServerUpdates({ onVersion }: { onVersion?: (version: string | null) => void }) {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
@@ -147,39 +166,43 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
 
   const busy = waiting !== null || status.state === "updating" || status.state === "reloading";
   const blocked = status.blockers.length > 0;
+  const checking = status.state === "checking";
+  const install = status.install;
+  // The one primary action: Update once the helper can take the offer; Check for updates otherwise.
+  const canUpdate = install?.kind === "helper" && !!status.offered;
+  const check = () => void act(() => (setStatus({ ...status, state: "checking" }), api.checkUpdates()));
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <StatusLine status={status} />
-        <Button variant="outline" size="sm" disabled={!status.enabled || busy || status.state === "checking"} onClick={() => void act(() => (setStatus({ ...status, state: "checking" }), api.checkUpdates()))}>
-          Check for updates
-        </Button>
+        {canUpdate || status.state === "updating" ? (
+          <Button size="sm" aria-busy={status.state === "updating" || undefined} disabled={busy || blocked} onClick={() => void act(() => api.updateServer(), "update")}>
+            Update
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" aria-busy={checking || undefined} disabled={!status.enabled || busy || checking} onClick={check}>
+            Check for updates
+          </Button>
+        )}
       </div>
-      {status.install?.kind === "command" && <PasteCommand command={status.install.command} byHand={status.byHand} />}
-      {(status.install?.kind === "helper" || status.canReload) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {status.install?.kind === "helper" && status.offered && (
-            <Button size="sm" disabled={busy || blocked} onClick={() => void act(() => api.updateServer(), "update")}>
-              Update to {status.offered}
-            </Button>
-          )}
-          {status.canReload && (
-            <Button variant="outline" size="sm" disabled={busy || blocked} onClick={() => void act(() => api.reloadServer(), "reload")}>
-              Reload server
-            </Button>
-          )}
-        </div>
-      )}
+      {install?.kind === "command" && status.offered && !busy && <ManualUpdate command={install.command} reason={install.reason} />}
       {blocked && !busy && (
         <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <span aria-hidden className="flex shrink-0">
             <Icon name="hourglass" />
           </span>
-          <span className="min-w-0 truncate">Waits for {status.blockers.map((b) => b.title).join(", ")}</span>
+          <span className="min-w-0 wrap-anywhere">Waits for {status.blockers.map((b) => b.title).join(", ")}</span>
         </p>
       )}
       {status.history.length > 0 && <History records={status.history} />}
+      {status.canReload && (
+        <div className="flex">
+          <Button variant="outline" size="sm" disabled={busy || blocked} onClick={() => void act(() => api.reloadServer(), "reload")}>
+            Restart server
+          </Button>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor={switchId}>Check every 6 hours</Label>
         <Switch id={switchId} checked={status.autoCheck} disabled={!status.enabled} onCheckedChange={(on: boolean) => void act(() => api.setUpdateAutoCheck(on))} />
