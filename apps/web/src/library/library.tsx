@@ -14,7 +14,7 @@ const KIND_LABEL: Record<DocKind, string> = { canvas: "Canvas", note: "Note" };
 
 function Row({ item, query, onOpen }: { item: LibraryItem; query: string; onOpen: () => void }) {
   return (
-    <div role="listitem">
+    <div>
       <Item size="xs">
         <ItemMain onClick={onOpen}>
           <div className="min-w-0 flex-1">
@@ -133,7 +133,7 @@ export function Library() {
             <Empty className="flex-1">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
-                  <Icon name="library_books" />
+                  <Icon name="document" />
                 </EmptyMedia>
                 <EmptyTitle>Nothing here yet</EmptyTitle>
                 <EmptyDescription>Canvases and notes from your conversations will appear here. Start one from a conversation's panel.</EmptyDescription>

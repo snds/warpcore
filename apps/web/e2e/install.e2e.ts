@@ -43,7 +43,7 @@ test("the status bar follows the app's theme, not just the system's", async ({ p
   await page.addInitScript(() => localStorage.setItem("warpcore.theme", "dark"));
   await page.goto("/");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  const dark = "#111316";
+  const dark = "#18191d";
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).toHaveAttribute("content", dark);
 
   await page.getByRole("button", { name: "Settings" }).click();
@@ -68,7 +68,7 @@ test.describe("before the app has loaded", () => {
     await stored(page, "dark");
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
-    expect(await firstPaint(page)).toEqual({ dark: true, scheme: "dark", metas: [[null, "#111316"], [null, "#111316"]] });
+    expect(await firstPaint(page)).toEqual({ dark: true, scheme: "dark", metas: [[null, "#18191d"], [null, "#18191d"]] });
   });
 
   test("a chosen light theme beats a dark system", async ({ page }) => {
@@ -76,14 +76,14 @@ test.describe("before the app has loaded", () => {
     await stored(page, "light");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/");
-    expect(await firstPaint(page)).toEqual({ dark: false, scheme: "light", metas: [[null, "#f5f6f8"], [null, "#f5f6f8"]] });
+    expect(await firstPaint(page)).toEqual({ dark: false, scheme: "light", metas: [[null, "#eff0f5"], [null, "#eff0f5"]] });
   });
 
   test("with no choice, it follows the system", async ({ page }) => {
     await noApp(page);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/");
-    expect((await firstPaint(page)).metas[0]).toEqual([null, "#111316"]);
+    expect((await firstPaint(page)).metas[0]).toEqual([null, "#18191d"]);
   });
 
   test("a reload keeps the same colour, with no flash to the system's", async ({ page }) => {
@@ -91,14 +91,14 @@ test.describe("before the app has loaded", () => {
     await stored(page, "dark");
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
-    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#111316");
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#18191d");
     await page.reload();
-    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#111316");
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#18191d");
     expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe("dark");
   });
 });
 
-for (const [theme, hex] of [["dark", "#111316"], ["light", "#f5f6f8"]] as const) {
+for (const [theme, hex] of [["dark", "#18191d"], ["light", "#eff0f5"]] as const) {
   // The script in index.html can't read a token, so it holds a copy. This catches a token changing.
   test(`the first paint's ${theme} colour is the token's, and it's plain hex for iOS`, async ({ page }) => {
     await signedIn(page);
@@ -111,14 +111,19 @@ for (const [theme, hex] of [["dark", "#111316"], ["light", "#f5f6f8"]] as const)
   });
 }
 
-test("the edges of the screen show the header's colour", async ({ page }) => {
+test("the edges of the screen show the app's own ground", async ({ page }) => {
   await signedIn(page);
   await page.goto("/");
+  // Unicron 1.0's bars have no fill of their own: they sit on the frame's ground, which the edges must match.
+  await expect(page.locator('[data-slot="app-frame-top-bar"]')).toBeVisible();
   const colors = await page.evaluate(() => ({
     body: getComputedStyle(document.body).backgroundColor,
-    header: getComputedStyle(document.querySelector('[data-slot="app-frame-pivot"], header')!).backgroundColor,
+    ground: getComputedStyle(document.querySelector('[data-slot="app-frame-body"]')!).backgroundColor,
+    bar: getComputedStyle(document.querySelector('[data-slot="app-frame-top-bar"]')!).backgroundColor,
   }));
-  expect(colors.body).toBe(colors.header);
+  expect(colors.body).not.toBe("rgba(0, 0, 0, 0)");
+  expect(colors.body).toBe(colors.ground);
+  expect(colors.bar).toBe("rgba(0, 0, 0, 0)");
 });
 
 test("offers a way back when nothing can load, since an installed app has no reload button", async ({ page }) => {

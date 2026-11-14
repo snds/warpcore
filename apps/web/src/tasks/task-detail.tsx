@@ -11,7 +11,7 @@ import { SpendBar, TaskOrb } from "./task-status";
 import { usePolling, useNeedsYou } from "./tasks-state";
 import { runOf, traceOf } from "./trace";
 
-const CHANGE_ICON = { added: "add", modified: "edit", deleted: "remove", renamed: "drive_file_move" } as const;
+const CHANGE_ICON = { added: "add", modified: "edit", deleted: "subtract", renamed: "folder--move-to" } as const;
 const CHANGE_WORD = { added: "Added", modified: "Changed", deleted: "Deleted", renamed: "Renamed" } as const;
 
 /** One file's part of the diff, with added and removed lines marked by more than colour. */
@@ -21,7 +21,7 @@ function DiffText({ text }: { text: string }) {
     <pre aria-label="Diff" className="mt-1 overflow-x-auto rounded-md border bg-muted/40 py-1 font-mono text-xs leading-relaxed">
       {lines.map((line, at) => {
         const meta = /^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity|rename (from|to))/.test(line);
-        const tone = meta ? "text-muted-foreground" : line.startsWith("@@") ? "text-primary" : line.startsWith("+") ? "bg-success-surface" : line.startsWith("-") ? "bg-destructive/10" : "";
+        const tone = meta ? "text-muted-foreground" : line.startsWith("@@") ? "text-foreground" : line.startsWith("+") ? "bg-success-surface" : line.startsWith("-") ? "bg-destructive/10" : "";
         return (
           <div key={at} className={`px-2 whitespace-pre ${tone}`}>
             {line || " "}
@@ -81,7 +81,7 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
       </div>
       <ItemGroup aria-label="Changed files">
         {listed.map((file) => (
-          <div role="listitem" key={file.path}>
+          <div key={file.path}>
           <Collapsible open={shown === file.path} onOpenChange={(open) => setShown(open ? file.path : null)}>
             <Item size="xs">
               <CollapsibleTrigger render={<ItemMain />}>
@@ -98,7 +98,7 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
                   </ItemContent>
                 </div>
                 <span className="inline-flex shrink-0 text-muted-foreground">
-                  <Icon name={shown === file.path ? "keyboard_arrow_up" : "keyboard_arrow_down"} />
+                  <Icon name={shown === file.path ? "chevron--up" : "chevron--down"} />
                 </span>
               </CollapsibleTrigger>
             </Item>
@@ -117,7 +117,7 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
           {proposal.applyAs && (
             // What Accept does, by the repo's context profile.
             <span className="mr-auto flex items-center gap-1 text-xs text-muted-foreground">
-              <Icon name={proposal.applyAs === "push" ? "upload" : "call_split"} />
+              <Icon name={proposal.applyAs === "push" ? "upload" : "branch"} />
               {proposal.applyAs === "push" ? `Push to ${task.repo.baseRef}` : "Pull request"}
             </span>
           )}
@@ -131,7 +131,7 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
                 {/* A disabled button takes no pointer or focus, so the tooltip hangs on what holds it, and the pointer passes through to that. */}
                 <TooltipTrigger render={<span tabIndex={0} aria-describedby={reasonId} className="inline-flex rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 *:pointer-events-none" />}>
                   <Button size="sm" disabled>
-                    <Icon name="check" data-icon="inline-start" />
+                    <Icon name="checkmark" data-icon="inline-start" />
                     Accept
                   </Button>
                 </TooltipTrigger>
@@ -143,7 +143,7 @@ function Changes({ task, waitingFiles, onChange }: { task: TaskView; waitingFile
             </TooltipProvider>
           ) : (
             <Button size="sm" disabled={busy} onClick={() => act("approve")}>
-              <Icon name="check" data-icon="inline-start" />
+              <Icon name="checkmark" data-icon="inline-start" />
               Accept
             </Button>
           )}
@@ -198,14 +198,14 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
     <div className="flex min-h-0 flex-1 flex-col text-sm">
       <div className="flex items-center gap-2 border-b p-2">
         <Button variant="ghost" size="icon-sm" aria-label="Back to the conversation's things" onClick={onBack}>
-          <Icon name="arrow_back" />
+          <Icon name="arrow--left" />
         </Button>
         {task && <TaskOrb state={task.state} progress={task.progress} stopping={task.stopping} />}
         <h3 className="min-w-0 flex-1 truncate font-medium">{task?.title ?? (missing ? "Task" : "")}</h3>
         {task && <GamingMark task={task} />}
         {task && !isTaskEnded(task.state) && task.state !== "planned" && (
           <Button variant="ghost" size="sm" disabled={busy || task.stopping} onClick={() => act(() => api.taskAction(task.id, "stop"))}>
-            <Icon name={task.stopping ? "hourglass_top" : "stop"} data-icon="inline-start" />
+            <Icon name={task.stopping ? "hourglass" : "stop--filled"} data-icon="inline-start" />
             {task.stopping ? "Stopping" : "Stop"}
           </Button>
         )}
@@ -254,8 +254,8 @@ export function TaskDetail({ taskId, onBack }: { taskId: string; onBack: () => v
 
           {task.outcome && isTaskEnded(task.state) && <p className={`whitespace-pre-wrap wrap-anywhere ${task.state === "failed" ? "text-destructive" : ""}`}>{task.outcome}</p>}
           {task.resultUrl && (
-            <a href={task.resultUrl} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 text-primary underline-offset-4 hover:underline">
-              <Icon name="open_in_new" />
+            <a href={task.resultUrl} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 text-primary-text underline-offset-4 hover:underline">
+              <Icon name="launch" />
               {task.resultUrl.includes("/pull/") ? "Pull request" : "Commit"}
             </a>
           )}

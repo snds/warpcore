@@ -85,8 +85,8 @@ const UNICRON_COMPONENTS = {
 
 const syncUrl = () => `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/api/docs/sync`;
 
-/** What another device's cursor is coloured. It comes from a token, read off the page, as Yjs needs a plain colour. */
-const cursorColor = () => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() || "currentColor";
+/** What another device's cursor is coloured: the body ink. It comes from a role, read off the page, as Yjs needs a plain colour. */
+const cursorColor = () => getComputedStyle(document.documentElement).getPropertyValue("--foreground").trim() || "currentColor";
 
 type Connection = { document: Y.Doc; provider: HocuspocusProvider };
 
@@ -117,7 +117,7 @@ function Editor({ connection, viewer, dark, comments, onHandle }: { connection: 
       subtext: "A flowchart or sequence, written as text",
       group: "Advanced",
       aliases: ["mermaid", "flowchart", "chart"],
-      icon: <Icon name="account_tree" />,
+      icon: <Icon name="flow" />,
       onItemClick: () => {
         const at = editor.getTextCursorPosition().block;
         editor.insertBlocks([{ type: "mermaid", props: { source: STARTING_DIAGRAM } }], at, "after");

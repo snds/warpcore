@@ -63,13 +63,18 @@ describe("themeSnapshot", () => {
     style.textContent = `
       :root { --background: white; --c-composer-max-height: 1px; --tw-ring: x; }
       .dark { --background: black; --primary: blue; }
+      [data-theme="warpcore"] { --g-theme-stone-ground: white; --g-theme-graphite-ground: black; }
+      :root, .light, [data-theme] { --surface-ground: white; --primary-fill: blue; }
+      .dark, .dark [data-theme]:not(.light):not(.dark .light *) { --surface-ground: black; }
       .other { --not-a-token: red; }
     `;
     document.head.append(style);
+    document.documentElement.dataset.theme = "warpcore";
   });
   afterEach(() => {
     style.remove();
     document.documentElement.classList.remove("dark");
+    delete document.documentElement.dataset.theme;
   });
 
   it("carries the tokens and the theme, but not the app's own knobs", () => {
@@ -84,6 +89,17 @@ describe("themeSnapshot", () => {
     const dark = themeSnapshot();
     expect(dark.theme).toBe("dark");
     expect(dark.tokens["--background"]).toBe("black");
+  });
+
+  it("carries Unicron 1.0's roles and the app's theme slots, as the ground showing has them", () => {
+    const stone = themeSnapshot();
+    expect(stone.tokens["--surface-ground"]).toBe("white");
+    expect(stone.tokens["--primary-fill"]).toBe("blue");
+    // Declared only in the app's theme block, which is on <html>.
+    expect(stone.tokens["--g-theme-stone-ground"]).toBe("white");
+
+    document.documentElement.classList.add("dark");
+    expect(themeSnapshot().tokens["--surface-ground"]).toBe("black");
   });
 });
 

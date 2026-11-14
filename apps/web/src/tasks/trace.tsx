@@ -17,10 +17,10 @@ export type TraceStep = {
 /** Something the person or the server did between steps: an answer, a stop. */
 export type TraceMark = { id: string; icon: IconName; text: string; at: number; afterStep: string | null };
 
-const FILE_ICON: Record<"added" | "modified" | "deleted" | "renamed", IconName> = { added: "add", modified: "edit", deleted: "remove", renamed: "drive_file_move" };
+const FILE_ICON: Record<"added" | "modified" | "deleted" | "renamed", IconName> = { added: "add", modified: "edit", deleted: "subtract", renamed: "folder--move-to" };
 
 /** inf-10: what a game did to the run. */
-export const GAMING_ICON = { paused: "pause_circle", migrated: "swap_horiz", resumed: "sports_esports" } as const satisfies Record<string, IconName>;
+export const GAMING_ICON = { paused: "pause--outline", migrated: "arrows--horizontal", resumed: "game--console" } as const satisfies Record<string, IconName>;
 export const GAMING_COPY = { paused: "Paused for a game", migrated: "Moved for a game to", resumed: "Game over: going on" } as const;
 
 const ANSWERED: Record<string, string> = {
@@ -91,7 +91,7 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
         break;
       }
       case "proposal": {
-        byStep.get(event.step)?.notes?.push({ icon: "difference", text: "Changes to review" });
+        byStep.get(event.step)?.notes?.push({ icon: "compare", text: "Changes to review" });
         break;
       }
       case "failed": {
@@ -99,31 +99,31 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
         if (step) {
           end(step, "failed");
           step.detail = event.message;
-        } else mark(seq, "error", event.message);
+        } else mark(seq, "warning", event.message);
         break;
       }
       case "started":
-        if (started++ > 0) mark(seq, "play_arrow", "Picked up again");
+        if (started++ > 0) mark(seq, "play", "Picked up again");
         break;
       case "answered":
         for (const step of steps) if (step.state === "needs_you") end(step, "done");
-        mark(seq, event.how === "deny" || event.how === "timeout" ? "block" : "reply", event.how === "reply" ? `You: ${event.answer}` : ANSWERED[event.how]!);
+        mark(seq, event.how === "deny" || event.how === "timeout" ? "error" : "reply", event.how === "reply" ? `You: ${event.answer}` : ANSWERED[event.how]!);
         break;
       case "stop_asked":
-        mark(seq, "pan_tool", "Stop asked");
+        mark(seq, "stop-sign", "Stop asked");
         break;
       case "stopped":
         for (const step of steps) if (step.state === "working" || step.state === "needs_you") end(step, "stopped");
-        mark(seq, "stop_circle", "Stopped");
+        mark(seq, "stop--outline", "Stopped");
         break;
       case "rejected":
         mark(seq, "close", "Changes rejected");
         break;
       case "applied":
-        mark(seq, "check", "Changes applied");
+        mark(seq, "checkmark", "Changes applied");
         break;
       case "note":
-        mark(seq, "info", event.message);
+        mark(seq, "information", event.message);
         break;
       case "gaming":
         mark(seq, GAMING_ICON[event.how], event.how === "migrated" ? `${GAMING_COPY.migrated} ${event.alias ?? ""}`.trim() : GAMING_COPY[event.how]);

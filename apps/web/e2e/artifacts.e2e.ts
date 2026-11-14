@@ -258,7 +258,7 @@ for (const theme of ["light", "dark"] as const) {
       });
       // The app's own face, sent as files, since the frame can't fetch it.
       await expect
-        .poll(() => frame.locator("#swatch").evaluate(() => document.fonts.check('16px "Inter Variable"') && [...document.fonts].some((f) => f.family.includes("Inter") && f.status === "loaded")))
+        .poll(() => frame.locator("#swatch").evaluate(() => document.fonts.check('16px "Geist Variable"') && [...document.fonts].some((f) => f.family.includes("Geist Variable") && f.status === "loaded")))
         .toBe(true);
     });
 

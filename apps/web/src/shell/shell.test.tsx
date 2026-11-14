@@ -37,20 +37,21 @@ describe("Shell", () => {
     expect(screen.queryByRole("separator")).toBeNull();
   });
 
-  it("has two places in the pivot, with one active", () => {
+  it("has its places in the top bar, with one active", () => {
     setViewport(1440, 900);
     render(<Shell />);
     const places = screen.getByRole("navigation", { name: "Places" });
+    expect(places.closest('[data-slot="app-frame-top-bar"]')).not.toBeNull();
     expect(within(places).getByRole("button", { name: "Conversations" })).toHaveAttribute("aria-current", "page");
     expect(within(places).getByRole("button", { name: "Library" })).not.toHaveAttribute("aria-current");
     expect(within(places).queryByRole("button", { name: "Canvas" })).toBeNull();
   });
 
-  it("puts the places in the capsule on a phone", () => {
+  it("puts the places in the bottom row on a phone", () => {
     setViewport(390, 844);
     render(<Shell />);
     const places = screen.getByRole("navigation", { name: "Places" });
-    expect(places.getAttribute("data-slot")).toBe("app-frame-nav");
+    expect(places.closest('[data-slot="app-frame-bottom-row"]')).not.toBeNull();
     expect(within(places).getByRole("button", { name: "Library" })).toBeInTheDocument();
   });
 

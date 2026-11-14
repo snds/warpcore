@@ -86,7 +86,7 @@ export function ListRow({
   onAction: (action: RowAction) => void;
 }) {
   return (
-    <div role="listitem">
+    <div>
       <Item size="xs" data-selected={current ? "true" : undefined} indicator={needsYou ? { kind: "attention" } : unread ? { kind: "unread" } : undefined}>
         <ItemMain aria-current={current ? "page" : undefined} onClick={onOpen}>
           {/* ItemContent has no minimum width of its own, so a long title would run under the actions. */}
@@ -114,7 +114,7 @@ export function ListRow({
           <div className="pointer-fine:opacity-0 group-hover/item:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100">
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Conversation actions" />}>
-                <Icon name="more_horiz" />
+                <Icon name="overflow-menu--horizontal" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" width="auto">
                 <DropdownMenuItem onClick={() => onAction("rename")}>
@@ -126,16 +126,16 @@ export function ListRow({
                   Project
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onAction("pin")}>
-                  <Icon name="keep" />
+                  <Icon name="pin" />
                   {session.pinnedAt ? "Unpin" : "Pin"}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onAction("archive")}>
-                  <Icon name={session.archivedAt ? "unarchive" : "archive"} />
+                  <Icon name={session.archivedAt ? "reset" : "archive"} />
                   {session.archivedAt ? "Unarchive" : "Archive"}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={() => onAction("delete")}>
-                  <Icon name="delete" />
+                  <Icon name="trash-can" />
                   Delete
                 </DropdownMenuItem>
               </DropdownMenuContent>

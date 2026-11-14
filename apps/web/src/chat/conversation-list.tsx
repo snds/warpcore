@@ -151,7 +151,7 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
         <div className="flex shrink-0 items-center justify-between gap-2 px-2 py-1">
           <span className="font-semibold tracking-tight">Warpcore</span>
           <Button variant="ghost" size="icon" aria-label="Hide conversations" aria-expanded onClick={onCollapse}>
-            <Icon name="left_panel_close" />
+            <Icon name="side-panel--close" />
           </Button>
         </div>
       )}

@@ -143,8 +143,8 @@ function propose(fake: Fake) {
 const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, trace: [], sent: [] });
 const places = (page: Page) => page.getByRole("navigation", { name: "Places" });
 const tasksNav = (page: Page) => places(page).getByRole("button", { name: /^Tasks/ });
-/** Unicron's attention mark, as drawn: a dot on the pivot, a count badge on the bottom bar. */
-const attention = (page: Page) => tasksNav(page).locator("[data-slot=indicator][data-kind=attention]:visible");
+/** Unicron's mark on a place that waits on the person, as drawn: the count, on the needs-you yellow. */
+const attention = (page: Page) => tasksNav(page).locator("[data-slot=nav-mark][data-tone=needs-you]:visible");
 const pane = (page: Page) => page.getByRole("region", { name: "Tasks" });
 
 test.describe("on a laptop", () => {

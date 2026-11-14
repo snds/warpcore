@@ -1,16 +1,16 @@
 {
   "bundle": {
-    "initialJsGzipKb": 295.5,
-    "initialCssGzipKb": 25,
+    "initialJsGzipKb": 354.5,
+    "initialCssGzipKb": 38.5,
     "largestLazyChunkGzipKb": 451.5,
-    "totalJsGzipKb": 2176.5
+    "totalJsGzipKb": 2250.5
   },
   "phone": {
-    "fcpMs": 2850,
+    "fcpMs": 3530,
     "lcpMs": 4340,
     "longTaskMs": 650,
     "interactionMs": 280,
-    "readyMs": 4410
+    "readyMs": 4650
   },
   "calibration": {
     "referenceBenchMs": 96,

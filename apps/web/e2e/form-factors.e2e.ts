@@ -6,6 +6,10 @@ import { expect, test, type Page } from "@playwright/test";
  * https://webkit.org/blog/18486/webkit-features-for-safari-27-1/. A desktop browser checks the layout
  * at these sizes; what iOS itself does on a rotation still needs a real device.
  */
+/**
+ * Where the places are. Unicron 1.0's frame decides: `bar` is its bottom row on a phone, `rail` its
+ * trailing column where height is scarce, `top` its top bar from 600 wide.
+ */
 const SIZES = [
   { name: "small iPhone", width: 375, height: 667, nav: "bar" },
   { name: "iPhone", width: 390, height: 844, nav: "bar" },
@@ -14,15 +18,19 @@ const SIZES = [
   { name: "large iPhone in landscape", width: 956, height: 440, nav: "rail" },
   { name: "iPhone Duo folded", width: 382, height: 580, nav: "rail" },
   { name: "iPhone Duo folded, in landscape", width: 594, height: 368, nav: "rail" },
-  { name: "iPhone Duo open", width: 669, height: 867, nav: "none" },
-  { name: "iPhone Duo open, in landscape", width: 951, height: 585, nav: "none" },
+  { name: "iPhone Duo open", width: 669, height: 867, nav: "top" },
+  { name: "iPhone Duo open, in landscape", width: 951, height: 585, nav: "top" },
   { name: "iPhone Duo, two windows", width: 385, height: 571, nav: "rail" },
   { name: "Android foldable, cover", width: 344, height: 882, nav: "bar" },
-  { name: "Android foldable, open", width: 884, height: 1104, nav: "none" },
-  { name: "iPad mini", width: 744, height: 1133, nav: "none" },
-  { name: "iPad in portrait", width: 820, height: 1180, nav: "none" },
-  { name: "iPad in landscape", width: 1180, height: 820, nav: "none" },
+  { name: "Android foldable, open", width: 884, height: 1104, nav: "top" },
+  { name: "iPad mini", width: 744, height: 1133, nav: "top" },
+  { name: "iPad in portrait", width: 820, height: 1180, nav: "top" },
+  { name: "iPad in landscape", width: 1180, height: 820, nav: "top" },
 ] as const;
+
+/** The phone's two floating rows. They go when a keyboard leaves too little room, and the top one on a short screen. */
+const topRow = (page: Page) => page.locator('[data-slot="app-frame-top-row"]');
+const bottomRow = (page: Page) => page.locator('[data-slot="app-frame-bottom-row"]');
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date(0).toISOString();
@@ -100,35 +108,41 @@ for (const size of SIZES) {
       await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
 
       const nav = page.getByRole("navigation", { name: "Places" });
-      if (size.nav === "none") {
-        // A pivot column, down the left.
-        const box = (await nav.boundingBox())!;
-        expect(box.x).toBe(0);
-        expect(box.height).toBe(size.height);
+      const box = (await nav.boundingBox())!;
+      const edge = 16; // What Unicron's frame keeps between its floating rows and the screen.
+      if (size.nav === "top") {
+        // In the top bar, which runs the width of the page between its gutters, above the content.
+        const bar = (await page.locator('[data-slot="app-frame-top-bar"]').boundingBox())!;
+        expect(bar.y).toBe(0);
+        expect(bar.x + bar.width / 2).toBeCloseTo(size.width / 2, 0);
+        expect(box.y).toBeGreaterThanOrEqual(bar.y);
+        expect(box.y + box.height).toBeLessThanOrEqual(bar.y + bar.height);
+        const content = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
+        expect(content.y).toBeGreaterThanOrEqual(bar.y + bar.height);
       } else {
-        const box = (await nav.boundingBox())!;
-        const gap = 12; // --c-app-frame-nav-gap
         // Floating: clear of every edge, and all of it on screen.
-        expect(box.y + box.height).toBeCloseTo(size.height - gap, 0);
+        expect(box.y + box.height).toBeCloseTo(size.height - edge, 0);
         if (size.nav === "bar") {
           expect(box.x + box.width / 2).toBeCloseTo(size.width / 2, 0);
           expect(box.height).toBeLessThan(60);
         } else {
           // At the foot of the right edge, as iOS has it on iPhone Duo. Never centred.
-          expect(box.x + box.width).toBeCloseTo(size.width - gap, 0);
+          expect(box.x + box.width).toBeCloseTo(size.width - edge, 0);
           expect(box.width).toBeLessThan(60);
           expect(box.height).toBeGreaterThan(box.width);
         }
-        // Nothing of the content's sits under it.
-        const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
-        const overlaps = send.x < box.x + box.width && box.x < send.x + send.width && send.y < box.y + box.height && box.y < send.y + send.height;
-        expect(overlaps).toBe(false);
-        for (const name of ["Conversations", "Library"]) {
-          const item = nav.getByRole("button", { name });
-          await expect(item).toBeInViewport();
-          // WCAG 2.5.5, and Apple's minimum.
-          expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-        }
+      }
+      // Nothing of the content's sits under it.
+      const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
+      const overlaps = send.x < box.x + box.width && box.x < send.x + send.width && send.y < box.y + box.height && box.y < send.y + send.height;
+      expect(overlaps).toBe(false);
+      for (const name of ["Conversations", "Tasks", "Library"]) {
+        const item = nav.getByRole("button", { name });
+        await expect(item).toBeInViewport();
+        // WCAG 2.5.5, and Apple's minimum.
+        const target = (await item.boundingBox())!;
+        expect(target.height).toBeGreaterThanOrEqual(44);
+        expect(target.width).toBeGreaterThanOrEqual(44);
       }
     });
 
@@ -187,10 +201,13 @@ test.describe("turning and folding", () => {
     await expect(page.getByRole("navigation", { name: "Places" })).toBeInViewport();
   });
 
-  test("settings stay reachable on the rail, with the header gone", async ({ page }) => {
+  test("settings stay reachable on the rail, with the top row gone", async ({ page }) => {
     await open(page);
+    await expect(topRow(page)).toBeVisible();
     await page.setViewportSize({ width: 844, height: 390 });
-    await expect(page.locator("header")).toBeHidden();
+    // On a short screen the top row is only the strip of ground above the content: its lockup and buttons are gone.
+    await expect(topRow(page).locator('[data-slot="app-lockup"]')).toHaveCount(0);
+    await expect(topRow(page).getByRole("button")).toHaveCount(0);
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   });
@@ -207,7 +224,24 @@ test.describe("turning and folding", () => {
     }
   });
 
+  // An iPad turned sideways: the panel's place goes from a sheet to beside the conversation, which rebuilds both.
+  // The list is hidden, as the person left it, so the rebuild is all that changes.
   test("the reader keeps their place when a rotation rebuilds the layout", async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.addInitScript(() => localStorage.setItem("warpcore.listCollapsed", "1"));
+    await open(page, { withMessages: true });
+    const list = page.getByRole("group", { name: "Messages" });
+    await list.evaluate((el) => {
+      el.scrollTop = 400;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect(page.getByRole("navigation", { name: "Places" })).toBeVisible();
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(400);
+  });
+
+  // An open Duo turned sideways: Unicron 1.0 keeps one layout from 600 to 1023 wide, so the text only wraps again.
+  test("the reader keeps their place when a rotation only wraps the text again", async ({ page }) => {
     await page.setViewportSize({ width: 669, height: 867 });
     await open(page, { withMessages: true });
     const list = page.getByRole("group", { name: "Messages" });
@@ -215,9 +249,18 @@ test.describe("turning and folding", () => {
       el.scrollTop = 400;
       el.dispatchEvent(new Event("scroll"));
     });
+    /** The message being read: the first one with any of it under the top of the list. */
+    const reading = () =>
+      list.evaluate((el) => {
+        const top = el.getBoundingClientRect().top;
+        const first = [...el.querySelectorAll("p")].find((p) => p.getBoundingClientRect().bottom > top + 1);
+        return /Message number (\d+)/.exec(first?.textContent ?? "")?.[1] ?? null;
+      });
+    const before = await reading();
+    expect(before).not.toBeNull();
     await page.setViewportSize({ width: 951, height: 585 });
     await expect(page.getByRole("navigation", { name: "Places" })).toBeVisible();
-    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(400);
+    await expect.poll(reading).toBe(before);
   });
 
   test("on a phone in landscape, the composer is one line beside its controls", async ({ page }) => {
@@ -226,7 +269,8 @@ test.describe("turning and folding", () => {
     const box = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
     expect(send.x).toBeGreaterThan(box.x + box.width - 1);
-    expect(box.height).toBeLessThanOrEqual(44);
+    // One line of a Unicron field: its control height.
+    expect(box.height).toBeLessThanOrEqual(48);
   });
 });
 
@@ -261,7 +305,10 @@ test.describe("with a keyboard up", () => {
       expect(box.y).toBeGreaterThanOrEqual(0);
       await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
-      if (barsGo) await expect(page.locator("header")).toBeHidden();
+      if (barsGo) {
+        await expect(topRow(page)).toBeHidden();
+        await expect(bottomRow(page)).toBeHidden();
+      }
 
       // Bars gone, and the reader can still see some of the conversation.
       const list = (await page.getByRole("group", { name: "Messages" }).boundingBox())!;

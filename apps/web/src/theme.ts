@@ -27,8 +27,9 @@ export function toHex(color: string): string {
 }
 
 /**
- * Keeps the browser's own bar, and a phone's status bar, the colour of the app's header. The script
- * in index.html does this before anything paints; this keeps it right as the theme changes.
+ * Keeps the browser's own bar, and a phone's status bar, the colour of the app's ground
+ * (`--c-app-frame-edge`, which Unicron 1.0 points at the ground). The script in index.html does this
+ * before anything paints; this keeps it right as the ground changes.
  */
 function matchBrowserChrome(dark: boolean) {
   const root = document.documentElement;
@@ -44,7 +45,11 @@ function matchBrowserChrome(dark: boolean) {
   }
 }
 
-/** Unicron themes by the `dark` class on <html> (docs/05-consuming.md §4). */
+/**
+ * Unicron has two axes on <html> (its docs/05-consuming.md §4). The app is `data-theme="warpcore"`, set
+ * once in index.html: nothing here touches it. The ground is this hook's: the `dark` class is graphite,
+ * no class is stone. The stored choice stays light, dark or system.
+ */
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(stored);
   useEffect(() => {

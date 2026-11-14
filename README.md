@@ -56,7 +56,8 @@ compared, and `pnpm check` doesn't run it. Never on Windows, as with the browser
 - `pnpm shots -g tasks` takes only the screens with "tasks" in their name. `--sizes phone` takes one size
   (`phone`, `desktop`, or `medium` and `short` for the screens that ask for them).
 - `pnpm shots --sean` takes the pictures for Sean instead: twice the pixel density, named
-  `<drawn|undrawn>/<area>--<screen>__<phone|desktop>__<graphite|stone>.png`, in `SHOTS_SEAN_OUT` (or `--out`).
+  `<drawn|undrawn>/<area>--<screen>__<phone|desktop>__<graphite|stone>.png`, in `SHOTS_SEAN_OUT` or `--out`
+  (else `apps/web/shots-sean`, which git ignores).
   Never at medium width; at 844 × 390 (`__short__`) only for a screen that asks. Screens marked `after-merge` wait
   for `--after-merge`, which whoever merges the lanes passes.
 - Each area's screens are in `apps/web/e2e/shots/scenes/`. What they show comes from `e2e/shots/world/`, which

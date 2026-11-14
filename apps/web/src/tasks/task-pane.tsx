@@ -88,7 +88,7 @@ function NewTask({ sessionId, last, onMade, onCancel }: { sessionId: string; las
           Cancel
         </Button>
         <Button type="submit" size="sm" disabled={busy || !instructions.trim() || !remote.trim()}>
-          <Icon name="checklist" data-icon="inline-start" />
+          <Icon name="list--checked" data-icon="inline-start" />
           Plan
         </Button>
       </div>
@@ -157,7 +157,7 @@ function PlanCard({ task, available, onChange }: { task: TaskView; available: bo
           Cancel
         </Button>
         <Button size="sm" disabled={busy || cleaned.length === 0 || !available} onClick={start}>
-          <Icon name="play_arrow" data-icon="inline-start" />
+          <Icon name="play" data-icon="inline-start" />
           Start
         </Button>
       </div>
@@ -169,7 +169,8 @@ function PlanCard({ task, available, onChange }: { task: TaskView; available: bo
 /** A cell per step of the plan. */
 export function Steps({ progress }: { progress: NonNullable<TaskView["progress"]> }) {
   const steps = stepsDone(progress);
-  return <Progress aria-label="Steps" value={steps.value} max={steps.max} variant={steps.variant} getAriaValueText={steps.text} />;
+  // Unicron cuts a segmented bar into 32 cells unless told, so the count is passed with the bar.
+  return <Progress aria-label="Steps" value={steps.value} max={steps.max} variant={steps.variant} segments={steps.variant === "segmented" ? steps.max : undefined} getAriaValueText={steps.text} />;
 }
 
 export function TaskCard({ task, available, listen = true, onChange }: { task: TaskView; available: boolean; listen?: boolean; onChange: (task: TaskView) => void }) {
@@ -204,10 +205,10 @@ export function TaskCard({ task, available, listen = true, onChange }: { task: T
           </span>
         )}
         <Button variant="ghost" size="icon-sm" aria-label={task.stopping ? "Stopping" : "Stop task"} disabled={busy || task.stopping} onClick={() => act(() => api.taskAction(task.id, "stop"))}>
-          <Icon name={task.stopping ? "hourglass_top" : "stop"} />
+          <Icon name={task.stopping ? "hourglass" : "stop--filled"} />
         </Button>
         <Button variant="ghost" size="icon-sm" aria-label="Open task" onClick={() => setTaskId(task.id)}>
-          <Icon name="chevron_right" />
+          <Icon name="chevron--right" />
         </Button>
       </div>
 
@@ -242,7 +243,7 @@ export function TaskCard({ task, available, listen = true, onChange }: { task: T
       {waiting?.kind === "proposal" && (
         <div className="flex items-center gap-2 text-sm">
           <span className="inline-flex text-muted-foreground">
-            <Icon name="difference" />
+            <Icon name="compare" />
           </span>
           <span className="min-w-0 flex-1">
             {waiting.files.length} {waiting.files.length === 1 ? "file" : "files"} changed

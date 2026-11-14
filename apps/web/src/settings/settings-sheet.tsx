@@ -6,6 +6,7 @@ import {
   Label,
   Sheet,
   SheetDescription,
+  SheetBody,
   SheetHeader,
   SheetTitle,
   Switch,
@@ -20,9 +21,9 @@ import type { SettingsPlace } from "./open-settings";
 import { SourceSettings } from "./source-settings";
 import { SpendSettings } from "./spend-settings";
 
-const THEMES: { value: Theme; label: string; icon: "light_mode" | "dark_mode" | "contrast" }[] = [
-  { value: "light", label: "Light", icon: "light_mode" },
-  { value: "dark", label: "Dark", icon: "dark_mode" },
+const THEMES: { value: Theme; label: string; icon: "sun" | "moon" | "contrast" }[] = [
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "dark", label: "Dark", icon: "moon" },
   { value: "system", label: "System", icon: "contrast" },
 ];
 
@@ -114,14 +115,17 @@ export function SettingsSheet({
           <SheetTitle>Settings</SheetTitle>
           <SheetDescription>How Warpcore looks and updates, what it may spend, the accounts behind its models, and where tasks download from.</SheetDescription>
         </SheetHeader>
-        <div className="flex flex-col gap-6 px-4 pb-4">
-          <AppearanceSettings theme={theme} onTheme={onTheme} />
-          <UpdateSettings open={open} />
-          {open && <SpendSettings focus={place === "spend"} />}
-          {open && <ProviderSettings focus={place === "providers"} />}
-          {open && <SourceSettings />}
-          {viewer && <p className="truncate text-xs text-muted-foreground">Signed in as {viewer}</p>}
-        </div>
+        {/* Unicron's sheet keeps its header and close button still, and its body scrolls under them. */}
+        <SheetBody>
+          <div className="flex flex-col gap-6">
+            <AppearanceSettings theme={theme} onTheme={onTheme} />
+            <UpdateSettings open={open} />
+            {open && <SpendSettings focus={place === "spend"} />}
+            {open && <ProviderSettings focus={place === "providers"} />}
+            {open && <SourceSettings />}
+            {viewer && <p className="truncate text-xs text-muted-foreground">Signed in as {viewer}</p>}
+          </div>
+        </SheetBody>
       </AdaptiveSheetContent>
     </Sheet>
   );

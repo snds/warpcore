@@ -22,18 +22,18 @@ function StatusLine({ status }: { status: UpdateStatus }) {
   const [icon, text, tone] = ((): [React.ReactNode, string, string] => {
     if (status.state === "updating") return [<Spinner />, `Updating · ${STEPS[status.step ?? ""] ?? "Restarting"}`, "text-foreground"];
     if (status.state === "reloading") return [<Spinner />, "Restarting…", "text-foreground"];
-    if (!status.enabled) return [<Icon name="block" />, status.off ?? "Updates are off.", "text-muted-foreground"];
+    if (!status.enabled) return [<Icon name="error" />, status.off ?? "Updates are off.", "text-muted-foreground"];
     switch (status.state) {
       case "checking":
         return [<Spinner />, "Checking…", "text-muted-foreground"];
       case "up_to_date":
-        return [<Icon name="check_circle" />, "Up to date", "text-muted-foreground"];
+        return [<Icon name="checkmark--outline" />, "Up to date", "text-muted-foreground"];
       case "available":
         return [<Icon name="download" />, `${status.offered} available`, "text-foreground"];
       case "failed":
-        return [<Icon name="error" />, status.error ?? "Couldn't check.", "text-destructive"];
+        return [<Icon name="warning" />, status.error ?? "Couldn't check.", "text-destructive"];
       default:
-        return [<Icon name="schedule" />, "Not checked yet", "text-muted-foreground"];
+        return [<Icon name="time" />, "Not checked yet", "text-muted-foreground"];
     }
   })();
   return (
@@ -61,7 +61,7 @@ function PasteCommand({ command, byHand }: { command: string; byHand: boolean })
     <InputGroup>
       <InputGroupInput readOnly aria-label={byHand ? "Update command (pulls the checkout too)" : "Update command"} value={command} onFocus={(e) => e.currentTarget.select()} />
       <InputGroupAddon align="inline-end">
-        <IconButton label={copied ? "Copied" : "Copy command"} icon={copied ? "check" : "content_copy"} size="icon-sm" onClick={copy} />
+        <IconButton label={copied ? "Copied" : "Copy command"} icon={copied ? "checkmark" : "copy"} size="icon-sm" onClick={copy} />
       </InputGroupAddon>
     </InputGroup>
   );
@@ -76,7 +76,7 @@ function History({ records }: { records: UpdateRecord[] }) {
         return (
           <li key={`${r.version}-${r.at}`} className="flex min-w-0 items-center gap-2">
             <span aria-hidden className={`flex shrink-0 ${failed ? "text-destructive" : ""}`}>
-              <Icon name={failed ? "error" : "check_circle"} />
+              <Icon name={failed ? "warning" : "checkmark--outline"} />
             </span>
             <span className="min-w-0 truncate">
               {r.version}
@@ -174,7 +174,7 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
       {blocked && !busy && (
         <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <span aria-hidden className="flex shrink-0">
-            <Icon name="hourglass_top" />
+            <Icon name="hourglass" />
           </span>
           <span className="min-w-0 truncate">Waits for {status.blockers.map((b) => b.title).join(", ")}</span>
         </p>

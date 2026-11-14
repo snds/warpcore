@@ -1,11 +1,65 @@
 import { useEffect, useId, useState } from "react";
 import { createReactBlockSpec } from "@blocknote/react";
 import { Button, Icon, Textarea } from "@unicron/ui";
+import { toHex } from "../theme";
 
 export const STARTING_DIAGRAM = "flowchart TD\n  A[Start] --> B[Finish]";
 
 /** How long after typing stops a diagram redraws, so each key doesn't flash an error from half a line. */
 const REDRAW_MS = 300;
+
+/** Mermaid's theme variables, each from the Unicron role that does the same job on the page. */
+const DIAGRAM_ROLES = {
+  background: "--surface-ground",
+  mainBkg: "--surface-raised",
+  primaryColor: "--surface-raised",
+  primaryBorderColor: "--line-rule",
+  primaryTextColor: "--text-body",
+  secondaryColor: "--primary-soft",
+  secondaryBorderColor: "--line-rule",
+  secondaryTextColor: "--text-body",
+  tertiaryColor: "--surface-ground",
+  tertiaryBorderColor: "--line-rule",
+  tertiaryTextColor: "--text-body",
+  textColor: "--text-body",
+  lineColor: "--text-label",
+  edgeLabelBackground: "--surface-ground",
+  clusterBkg: "--surface-ground",
+  clusterBorder: "--line-rule",
+  noteBkgColor: "--primary-soft",
+  noteBorderColor: "--line-rule",
+  noteTextColor: "--text-body",
+  actorBkg: "--surface-raised",
+  actorBorder: "--line-rule",
+  actorTextColor: "--text-body",
+  actorLineColor: "--text-label",
+  signalColor: "--text-label",
+  signalTextColor: "--text-body",
+  labelBoxBkgColor: "--surface-raised",
+  labelBoxBorderColor: "--line-rule",
+  labelTextColor: "--text-body",
+  loopTextColor: "--text-body",
+  activationBkgColor: "--primary-soft",
+  activationBorderColor: "--line-rule",
+} as const;
+
+/**
+ * The diagram's colours and type, read from Unicron's roles as the page has them now, so a diagram
+ * follows Warpcore's theme on either ground. Mermaid reads plain hex only, so each colour is converted.
+ * Null where the roles can't be read (no stylesheet): Mermaid's own theme stands in.
+ */
+function diagramTheme(): Record<string, string> | null {
+  const style = getComputedStyle(document.documentElement);
+  const theme: Record<string, string> = {};
+  for (const [variable, role] of Object.entries(DIAGRAM_ROLES)) {
+    const color = style.getPropertyValue(role).trim();
+    if (!color) return null;
+    theme[variable] = toHex(color);
+  }
+  const family = style.getPropertyValue("--font-sans").trim();
+  if (family) theme.fontFamily = family;
+  return theme;
+}
 
 /**
  * Text to a drawing. `strict` has Mermaid clean what it produces, which matters more once agents can
@@ -13,7 +67,12 @@ const REDRAW_MS = 300;
  */
 async function draw(id: string, source: string, dark: boolean) {
   const { default: mermaid } = await import("mermaid");
-  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral" });
+  const roles = diagramTheme();
+  mermaid.initialize(
+    roles
+      ? { startOnLoad: false, securityLevel: "strict", theme: "base", themeVariables: { darkMode: dark, ...roles } }
+      : { startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral" },
+  );
   // Parsing first, because a failed render leaves its error drawing behind in the page.
   await mermaid.parse(source);
   const { svg } = await mermaid.render(id, source);
@@ -60,7 +119,7 @@ function Diagram({ source, editable, onChange }: { source: string; editable: boo
       {editable && (
         <div className="self-end">
           <Button variant="ghost" size="sm" onClick={() => setEditing((on) => !on)}>
-            <Icon name={editing ? "check" : "edit"} data-icon="inline-start" />
+            <Icon name={editing ? "checkmark" : "edit"} data-icon="inline-start" />
             {editing ? "Done" : "Edit diagram"}
           </Button>
         </div>

@@ -1,7 +1,7 @@
 import { Chip, ChipAction, Icon, Popover, PopoverContent, PopoverTrigger } from "@unicron/ui";
 import type { WorkspaceContextView } from "@warpcore/contracts";
 
-const ICON = { attached: "library_books", none: "search_off", locked: "lock", unreachable: "cloud_off" } as const;
+const ICON = { attached: "document", none: "search", locked: "locked", unreachable: "cloud--offline" } as const;
 /** Why there's none, in a line, for when the chip is opened. */
 const WHY = {
   none: "Nothing in your workspace matched this task.",
@@ -58,7 +58,7 @@ export function ContextChip({ context }: { context: WorkspaceContextView | null 
                 {context.files.map((file) => (
                   <li key={file.path} className="flex items-center gap-2" title={file.path}>
                     <span className="inline-flex text-muted-foreground">
-                      <Icon name="description" />
+                      <Icon name="document" />
                     </span>
                     <span aria-hidden className="min-w-0 flex-1 truncate font-mono text-xs">
                       {fileName(file.path)}

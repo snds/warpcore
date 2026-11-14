@@ -20,7 +20,7 @@ export function ListViewMenu({ view, projects, hasWork, onChange }: { view: List
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant={isFiltered(view) ? "secondary" : "ghost"} size="icon" aria-label={isFiltered(view) ? "Sort and filter, filtered" : "Sort and filter"} />}>
-        <Icon name="tune" />
+        <Icon name="settings--adjust" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" width="auto">
         <DropdownMenuGroup>

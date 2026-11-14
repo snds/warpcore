@@ -5,7 +5,8 @@ import { api, ApiFailure } from "../chat/api";
 
 const FALLBACK_ERROR = "That didn't go through. Try again.";
 const usd = (value: number) => `$${value.toFixed(2)}`;
-const FILL: Record<SpendState, string> = { ok: "bg-primary", warning: "bg-warning", paused: "bg-destructive" };
+// Ink while there's room: Unicron's primary is the app's identity colour now, and on graphite it sits under 3:1 on this track.
+const FILL: Record<SpendState, string> = { ok: "bg-foreground", warning: "bg-warning", paused: "bg-destructive" };
 
 /** A bar to the cap, with a tick where the warning starts. The words are for screen readers. */
 export function SpendMeter({ label, todayUsd, capUsd, state }: { label: string; todayUsd: number; capUsd: number; state: SpendState }) {
@@ -40,7 +41,7 @@ function stateMark(state: SpendState) {
   if (state === "warning")
     return (
       <span className="flex items-center gap-1 rounded-md bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground">
-        <Icon name="warning" />
+        <Icon name="warning--alt" />
         Near cap
       </span>
     );

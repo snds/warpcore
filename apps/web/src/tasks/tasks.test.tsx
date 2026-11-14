@@ -91,7 +91,7 @@ describe("agent prompt", () => {
     const answers = (["Allow once", "Deny", "Always for warpcore"] as const).map((name) => {
       const onAnswer = vi.fn();
       render(<TaskQuestion question="Can I install vitest?" permission expiresInMs={90_000} scope="warpcore" onAnswer={onAnswer} />);
-      expect(screen.getByRole("timer", { name: "Deny in 1:30" })).toBeTruthy();
+      expect(screen.getByRole("timer", { name: "Deny in 01:30" })).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name }));
       cleanup();
       return onAnswer.mock.calls[0]![0];
@@ -100,8 +100,15 @@ describe("agent prompt", () => {
   });
 
   it("puts Deny on N, so no single key allows for good", () => {
+    vi.useFakeTimers();
     const onAnswer = vi.fn();
     render(<TaskQuestion question="Can I?" permission expiresInMs={90_000} scope="warpcore" onAnswer={onAnswer} />);
+    // Unicron's prompt hears no key for its first half second, so one already on its way down answers nothing.
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(onAnswer).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
     fireEvent.keyDown(document.body, { key: "n" });
     expect(onAnswer).toHaveBeenCalledWith({ how: "deny" });
   });
@@ -174,7 +181,7 @@ describe("trace", () => {
     const { steps, marks } = traceOf([entry(1, { type: "failed", step: null, message: "No sandbox", retryable: false })], "failed");
     const run = runOf(steps, marks);
     expect(run.steps).toEqual([]);
-    expect(run.marks.map((m) => [m.label, m.icon, m.after])).toEqual([["No sandbox", "error", undefined]]);
+    expect(run.marks.map((m) => [m.label, m.icon, m.after])).toEqual([["No sandbox", "warning", undefined]]);
   });
 
   it("shows a step waiting on an answer as needs-you", () => {
@@ -199,10 +206,10 @@ describe("trace", () => {
       "queued",
     );
     expect(marks.map((mark) => [mark.icon, mark.text])).toEqual([
-      ["pause_circle", "Paused for a game"],
-      ["sports_esports", "Game over: going on"],
-      ["play_arrow", "Picked up again"],
-      ["swap_horiz", "Moved for a game to coding-fallback"],
+      ["pause--outline", "Paused for a game"],
+      ["game--console", "Game over: going on"],
+      ["play", "Picked up again"],
+      ["arrows--horizontal", "Moved for a game to coding-fallback"],
     ]);
   });
 

@@ -70,7 +70,7 @@ export function TasksPlace() {
           ) : shown.length > 0 ? (
             <ItemGroup aria-label="Tasks">
               {shown.map((task) => (
-                <div role="listitem" key={task.id} data-task={task.id} data-state={task.state}>
+                <div key={task.id} data-task={task.id} data-state={task.state}>
                   <Item size="xs">
                     <ItemMain onClick={() => showTask(task.sessionId, task.id)}>
                       <ItemMedia>
@@ -98,7 +98,7 @@ export function TasksPlace() {
             <Empty>
               <EmptyHeader>
                 <EmptyMedia variant="icon">
-                  <Icon name="task_alt" />
+                  <Icon name="task" />
                 </EmptyMedia>
                 <EmptyTitle>No tasks yet</EmptyTitle>
                 <EmptyDescription>Start one from a conversation's panel.</EmptyDescription>

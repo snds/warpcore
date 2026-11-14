@@ -21,7 +21,7 @@ export function MonitorHold({ hold, busy, onGoOn }: { hold: Hold; busy: boolean;
   return (
     <div data-monitor-hold={hold.issueId} className="flex items-center gap-2 text-sm">
       <span className="inline-flex text-warning" aria-label="Paused by the monitor" role="img">
-        <Icon name="gpp_maybe" />
+        <Icon name="shield--alert" />
       </span>
       <span className="shrink-0 rounded border px-1 font-mono text-xs text-muted-foreground" title={hold.issueId}>
         {hold.code}

@@ -36,7 +36,7 @@ function Code({ code, id }: { code: string; id: string }) {
 function triageButton(issueId: string, link: string, opened: boolean) {
   return (
     <Button size="sm" variant="outline" onClick={() => openTriage(issueId, link)} aria-label={opened ? "Triage, opened" : "Triage"}>
-      {opened && <Icon name="check_circle" />}
+      {opened && <Icon name="checkmark--outline" />}
       Triage
     </Button>
   );
@@ -44,12 +44,12 @@ function triageButton(issueId: string, link: string, opened: boolean) {
 
 function PausedRow({ paused, opened, onOpen }: { paused: MonitorPaused; opened: boolean; onOpen: () => void }) {
   return (
-    <div role="listitem" data-paused={paused.taskId}>
+    <div data-paused={paused.taskId}>
       <Item size="xs">
         <ItemMain onClick={onOpen}>
           <ItemMedia>
             <span className="inline-flex text-warning" role="img" aria-label="Paused">
-              <Icon name="pause_circle" />
+              <Icon name="pause--outline" />
             </span>
           </ItemMedia>
           <div className="min-w-0 flex-1">
@@ -72,11 +72,11 @@ function PausedRow({ paused, opened, onOpen }: { paused: MonitorPaused; opened: 
 function FlagRow({ flag }: { flag: MonitorFlag }) {
   const urgent = flag.severity === "urgent";
   return (
-    <div role="listitem" data-flag={flag.issueId} data-severity={flag.severity}>
+    <div data-flag={flag.issueId} data-severity={flag.severity}>
       <Item size="xs">
         <ItemMedia>
           <span className={urgent ? "inline-flex text-destructive" : "inline-flex text-muted-foreground"} role="img" aria-label={urgent ? "Urgent" : "Next review"}>
-            <Icon name={urgent ? "priority_high" : "flag"} />
+            <Icon name={urgent ? "important" : "flag"} />
           </span>
         </ItemMedia>
         <div className="min-w-0 flex-1">
@@ -164,7 +164,7 @@ export function MonitorBanner() {
       {!hidden && (
         <div role="status" data-monitor-banner="" className="flex shrink-0 items-center gap-2 border-b bg-muted px-3 py-1.5 text-sm">
           <span className={paused + urgent > 0 ? "inline-flex text-warning" : "inline-flex text-muted-foreground"} aria-hidden="true">
-            <Icon name="gpp_maybe" />
+            <Icon name="shield--alert" />
           </span>
           <span className="sr-only">Session monitor:</span>
           {paused > 0 && (

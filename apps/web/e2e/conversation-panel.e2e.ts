@@ -78,10 +78,10 @@ test.describe("on a laptop", () => {
   test("opening and closing it doesn't rebuild the conversation", async ({ page }) => {
     await open(page);
     await page.getByRole("textbox", { name: "Message" }).fill("half a thought");
-    await page.locator('[data-slot="app-frame-detail-main"]').evaluate((el) => el.setAttribute("data-kept", "yes"));
+    await page.locator('[data-slot="app-frame-companion-main"]').evaluate((el) => el.setAttribute("data-kept", "yes"));
     await opener(page).click();
     await page.getByRole("button", { name: "Close Conversation panel" }).click();
-    await expect(page.locator('[data-slot="app-frame-detail-main"]')).toHaveAttribute("data-kept", "yes");
+    await expect(page.locator('[data-slot="app-frame-companion-main"]')).toHaveAttribute("data-kept", "yes");
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
   });
 

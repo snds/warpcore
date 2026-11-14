@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** The pivot column, the conversation list and the centered composer, at the sizes that change them. */
+/** The places, the conversation list and the centered composer, at the sizes that change them. */
 const ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date(0).toISOString();
 const session = { id: ID, title: "Planning the shell", projectTag: null, partition: "personal", lastSeq: 1, createdAt: NOW, updatedAt: NOW };
@@ -41,13 +41,18 @@ const row = (page: Page) => list(page).getByRole("button", { name: /Planning the
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("reads left to right: places, list, content", async ({ page }) => {
+  test("reads top to bottom, then left to right: places, then list and content", async ({ page }) => {
     await open(page);
+    const bar = (await page.locator('[data-slot="app-frame-top-bar"]').boundingBox())!;
     const places = (await pivot(page).boundingBox())!;
     const conversations = (await list(page).boundingBox())!;
     const content = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
-    expect(places.x).toBe(0);
-    expect(conversations.x).toBeGreaterThanOrEqual(places.x + places.width);
+    // The places are in the top bar, which is above everything else.
+    expect(bar.y).toBe(0);
+    expect(places.y).toBeGreaterThanOrEqual(bar.y);
+    expect(places.y + places.height).toBeLessThanOrEqual(bar.y + bar.height);
+    expect(conversations.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(content.y).toBeGreaterThanOrEqual(bar.y + bar.height);
     expect(content.x).toBeGreaterThanOrEqual(conversations.x + conversations.width);
   });
 
@@ -80,9 +85,11 @@ test.describe("on a laptop", () => {
     await expect(list(page)).toBeVisible();
   });
 
-  test("the pivot shows one active place, and brings the list back", async ({ page }) => {
+  test("the places show one active, and bring the list back", async ({ page }) => {
     await open(page);
-    await expect(pivot(page).getByRole("button")).toHaveCount(4);
+    // Three places. Settings sits beside them in the same bar, and isn't a place.
+    await expect(pivot(page).getByRole("button")).toHaveCount(3);
+    await expect(page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "Settings" })).toBeVisible();
     await expect(pivot(page).locator('[aria-current="page"]')).toHaveCount(1);
     await page.getByRole("button", { name: "Hide conversations" }).click();
     await pivot(page).getByRole("button", { name: "Conversations" }).click();
@@ -158,9 +165,11 @@ test.describe("a new conversation on a phone turned sideways", () => {
     await open(page);
     const box = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     const area = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
-    const middle = area.y + area.height / 2;
-    expect(box.y).toBeGreaterThan(middle - 80);
-    expect(box.y).toBeLessThan(middle + 40);
+    // It starts at the middle of the room under the conversation's own header, however tall that header's controls are.
+    const headerFoot = await page.getByRole("heading", { name: "New conversation" }).evaluate((el) => el.parentElement!.getBoundingClientRect().bottom);
+    const middle = headerFoot + (area.y + area.height - headerFoot) / 2;
+    expect(box.y).toBeGreaterThan(middle - 20);
+    expect(box.y).toBeLessThan(middle + 20);
   });
 });
 

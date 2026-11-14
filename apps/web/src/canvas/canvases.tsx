@@ -69,18 +69,18 @@ function OpenCanvas({ doc, onBack, onRenamed, onDeleted }: { doc: Doc; onBack: (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b p-2">
         <Button variant="ghost" size="icon" aria-label="Back to this conversation's items" onClick={onBack}>
-          <Icon name="arrow_back" />
+          <Icon name="arrow--left" />
         </Button>
         <div className="min-w-0 flex-1">
           <Input aria-label={`Title of this ${words.one}`} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} />
         </div>
         {doc.kind === "note" && (
           <Button variant="ghost" size="icon" aria-label="Add to message" onClick={() => void addToMessage()}>
-            <Icon name="post_add" />
+            <Icon name="document--add" />
           </Button>
         )}
         <Button variant="ghost" size="icon" aria-label={`Delete ${words.one}`} onClick={() => setAsking(true)}>
-          <Icon name="delete" />
+          <Icon name="trash-can" />
         </Button>
       </div>
       {problem && (
@@ -133,7 +133,7 @@ function Section({ kind, docs, disabled, onOpen, onCreate }: { kind: DocKind; do
       {mine?.length ? (
         <ItemGroup>
           {mine.map((doc) => (
-            <div key={doc.id} role="listitem">
+            <div key={doc.id}>
               <Item size="xs">
                 <ItemMain onClick={() => onOpen(doc.id)}>
                   <div className="min-w-0 flex-1">
