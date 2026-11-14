@@ -153,8 +153,13 @@ export function ChatSection({ viewer }: { viewer: string | null | undefined }) {
         </AppFrameList>
       )}
       <AppFrameColumn>
-        {/* A tabletop fold measures up from what sits under the content, and 1.0's frame no longer says what that is. */}
-        <div ref={sectionRef} className={`flex h-full min-h-0 min-w-0 flex-col ${mode === "pushed" ? ALONE : ""} ${phone ? "[--app-frame-below:var(--app-frame-bottom-clear)]" : "[--app-frame-below:--spacing(6)]"}`}>
+        {/*
+          A tabletop fold measures up from what sits under the content, and 1.0's frame no longer says what that is.
+          On a phone the column is the frame's scroller, but the chat is a fixed screen whose one scroller is the
+          message list: the clip keeps anything that hangs past the screen from giving the column a scroll, so
+          dragging on the composer never moves the conversation.
+        */}
+        <div ref={sectionRef} className={`flex h-full min-h-0 min-w-0 flex-col ${mode === "pushed" ? ALONE : ""} ${phone ? "overflow-clip [--app-frame-below:var(--app-frame-bottom-clear)]" : "[--app-frame-below:--spacing(6)]"}`}>
           <ShellNotices />
           <div className="flex min-h-0 min-w-0 flex-1">
             <ConversationArea />

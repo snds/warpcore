@@ -225,7 +225,10 @@ function MessageList() {
         tabIndex={0}
         role="group"
         aria-label="Messages"
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 outline-none"
+        // The one scroller in the chat. `relative` makes it the box of every screen-reader-only label in the
+        // messages: positioned against the wrapper instead, they hung below the list, outside its clip, and gave
+        // the phone's column something to scroll. `overscroll-contain` keeps iOS's bounce from carrying on to the page.
+        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-3 outline-none"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
         onWheel={stopSkipping}
@@ -392,7 +395,10 @@ export function Conversation() {
   wasLive.current = Boolean(live);
 
   // A new conversation is just the composer, in the middle. It settles at the bottom once there's something to read.
-  const centered = !session && messages.length === 0 && !live && !notice;
+  // On a phone held upright it starts at the bottom, on the bottom row, where the thumb and the keyboard are.
+  const { layout } = useAppFrame();
+  const fresh = !session && messages.length === 0 && !live && !notice;
+  const centered = fresh && layout !== "phone";
   const bottom = useRef<HTMLDivElement>(null);
   const lastTop = useRef<number | null>(null);
   const wasCentered = useRef(centered);
@@ -419,7 +425,7 @@ export function Conversation() {
       <ElsewhereBar />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
-        {centered ? (
+        {fresh ? (
           // The spacer stays on a short screen, so the composer is still centered. Only the words go.
           <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-3 pb-3 text-center">
             <p className="font-medium text-balance short:hidden frame-tight:hidden">What's next?</p>
