@@ -77,7 +77,9 @@ function ManualUpdate({ command, reason }: { command: string; reason: UpdateComm
           {shown ? "Hide the command" : "Show the command"}
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <CodeBlock code={command} label="Run on the server" language="shell" copyLabel="Copy command" wrap className="mt-2" />
+          <div className="pt-2">
+            <CodeBlock code={command} label="Run on the server" language="shell" copyLabel="Copy command" wrap />
+          </div>
         </CollapsibleContent>
       </Collapsible>
     </div>
