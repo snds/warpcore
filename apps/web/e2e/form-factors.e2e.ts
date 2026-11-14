@@ -107,7 +107,7 @@ for (const size of SIZES) {
       await expect(page.getByRole("button", { name: "Send" })).toBeInViewport();
       await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
 
-      const nav = page.getByRole("navigation", { name: "Places" });
+      const nav = page.getByRole("navigation", { name: "Sections" });
       const box = (await nav.boundingBox())!;
       const edge = 16; // What Unicron's frame keeps between its floating rows and the screen.
       if (size.nav === "top") {
@@ -136,8 +136,9 @@ for (const size of SIZES) {
       const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
       const overlaps = send.x < box.x + box.width && box.x < send.x + send.width && send.y < box.y + box.height && box.y < send.y + send.height;
       expect(overlaps).toBe(false);
-      for (const name of ["Conversations", "Tasks", "Library"]) {
-        const item = nav.getByRole("button", { name });
+      for (const name of ["Chat", "Docs", "Tasks"]) {
+        // A link in the top bar, a button in a phone's row.
+        const item = nav.getByRole("link", { name }).or(nav.getByRole("button", { name }));
         await expect(item).toBeInViewport();
         // WCAG 2.5.5, and Apple's minimum.
         const target = (await item.boundingBox())!;
@@ -178,7 +179,7 @@ test.describe("when the browser's CSS units are wrong", () => {
     await open(page);
     const frame = (await page.locator('[data-slot="app-frame"]').boundingBox())!;
     expect(frame.height).toBe(793);
-    const nav = (await page.getByRole("navigation", { name: "Places" }).boundingBox())!;
+    const nav = (await page.getByRole("navigation", { name: "Sections" }).boundingBox())!;
     expect(nav.y + nav.height).toBeLessThanOrEqual(793);
     const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
     expect(send.y + send.height).toBeLessThanOrEqual(nav.y);
@@ -198,7 +199,7 @@ test.describe("turning and folding", () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expectFitsTheScreen(page);
     await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
-    await expect(page.getByRole("navigation", { name: "Places" })).toBeInViewport();
+    await expect(page.getByRole("navigation", { name: "Sections" })).toBeInViewport();
   });
 
   test("settings stay reachable on the rail, with the top row gone", async ({ page }) => {
@@ -236,7 +237,7 @@ test.describe("turning and folding", () => {
       el.dispatchEvent(new Event("scroll"));
     });
     await page.setViewportSize({ width: 1180, height: 820 });
-    await expect(page.getByRole("navigation", { name: "Places" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
     await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(400);
   });
 
@@ -259,7 +260,7 @@ test.describe("turning and folding", () => {
     const before = await reading();
     expect(before).not.toBeNull();
     await page.setViewportSize({ width: 951, height: 585 });
-    await expect(page.getByRole("navigation", { name: "Places" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
     await expect.poll(reading).toBe(before);
   });
 

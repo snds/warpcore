@@ -57,6 +57,9 @@ const UPDATES = UpdateStatus.parse({
   history: [],
 });
 
+/** The server has a newer build on offer: the mark on the way into Settings. */
+export const UPDATE_OFFERED = UpdateStatus.parse({ ...UPDATES, state: "available", offered: "0.1.0-main.20261112140000" });
+
 export type SettingsWorld = { me: MeResponse; health: HealthResponse; updates: UpdateStatus; providers: ProvidersResponse; sources: SourcesResponse };
 
 export const settings: Area<SettingsWorld> = {

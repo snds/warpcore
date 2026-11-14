@@ -2,8 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Spend caps (inf-06, dec-02) in Settings, in a real browser, against a fake API. The API's own tests cover the
- * server. What a conversation shows near and at the cap is in conversation.e2e.ts.
+ * Spend caps (inf-06, dec-02) on the Spend page, in a real browser, against a fake API. The API's own tests cover
+ * the server. What the top bar's status shows near and at the cap is in conversation.e2e.ts.
  */
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const REPLY_ID = "22222222-2222-4222-8222-222222222222";
@@ -68,9 +68,17 @@ async function open(page: Page, todayUsd: number): Promise<Opened> {
   return opened;
 }
 
-const openSettings = async (page: Page) => {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+/** Spend opens from the top bar's status. A phone has no top bar: there it's the first thing in Settings. */
+const openSpend = async (page: Page, phone: boolean) => {
+  if (phone) {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await page.getByRole("button", { name: "Spend", exact: true }).click();
+  } else {
+    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("link", { name: /^Spend \/\/ / }).click();
+  }
+  await expect(page).toHaveURL("/spend");
+  await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
 };
 
 async function expectNoBlockingViolations(page: Page) {
@@ -88,9 +96,11 @@ for (const viewport of [
   test.describe(viewport.name, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
-    test("Settings shows today's spend, each alias, and which is paused", async ({ page }) => {
+    const phone = viewport.name === "phone";
+
+    test("Spend shows today's spend, each alias, and which is paused", async ({ page }) => {
       await open(page, 10);
-      await openSettings(page);
+      await openSpend(page, phone);
       const spend = page.locator("#settings-spend");
       await expect(spend.getByRole("heading", { name: "Spend" })).toBeVisible();
       await expect(spend.getByRole("heading", { name: "Spend" }).locator("..")).toContainText("Paused");
@@ -102,9 +112,9 @@ for (const viewport of [
       await expectNoBlockingViolations(page);
     });
 
-    test("both caps are set from Settings, and a cap out of range is refused before it's sent", async ({ page }) => {
+    test("both caps are set from Spend, and a cap out of range is refused before it's sent", async ({ page }) => {
       const opened = await open(page, 1);
-      await openSettings(page);
+      await openSpend(page, phone);
       const daily = page.getByLabel("Daily cap");
       const task = page.getByLabel("Per task");
       await expect(daily).toHaveValue("10");
@@ -120,6 +130,12 @@ for (const viewport of [
       await expect(page.getByRole("button", { name: "Save caps" })).toHaveCount(0);
       expect(opened.puts).toEqual([{ dailyUsd: 25, taskUsd: 0.5 }]);
       await expect(page.locator("#settings-spend").getByText("$1.00 / $25.00")).toBeVisible();
+      // The status in the top bar reads against the new cap too, and marks Spend as the place showing.
+      if (!phone) {
+        const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
+        await expect(status.getByRole("link", { name: "Spend // $1.00 of $25.00" })).toBeVisible();
+        await expect(status).toHaveAttribute("aria-current", "page");
+      }
     });
   });
 }

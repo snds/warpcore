@@ -1,7 +1,7 @@
+import { expect } from "@playwright/test";
 import type { Scene } from "../support/scene";
-import { openSettings } from "./settings";
 
-/** Spend: today, a part of the Settings sheet; it becomes its own page. */
+/** Spend: a page of its own at `/spend`, holding what the Settings sheet's Spend part held. */
 export const scenes: Scene[] = [
   {
     name: "settings-spend",
@@ -9,6 +9,12 @@ export const scenes: Scene[] = [
     screen: "overview",
     kind: "drawn",
     frames: ["37:1970", "38:3768"],
-    draw: (page) => openSettings(page, "Spend"),
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await page.goto("/spend");
+      const spend = page.getByRole("region", { name: "Spend", exact: true }).first();
+      await expect(spend.getByRole("meter", { name: "Today" })).toBeVisible();
+      await expect(spend.getByLabel("Daily cap")).toHaveValue("10");
+    },
   },
 ];

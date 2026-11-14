@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo } from "react";
 import { isLocalModel } from "@warpcore/contracts";
 import { Canvases } from "../canvas/canvases";
-import { useConversationPanel } from "../shell/list-panel";
+import { useConversationPanel } from "./panel-state";
 import { TaskPane } from "../tasks/task-pane";
 import { aliasLabel } from "./auto-alias";
 import { useConversation } from "./conversation-state";

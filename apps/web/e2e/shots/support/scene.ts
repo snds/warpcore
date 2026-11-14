@@ -31,7 +31,7 @@ export type Scene = {
 /** Where a scene is drawn. */
 export type At = {
   size: Size & { name: SizeName };
-  /** Narrower than the desktop: the conversation list and the panel open as sheets. */
+  /** Narrower than the desktop: the conversation list is a sheet or a screen of its own, and the panel a sheet. */
   narrow: boolean;
   /** Stops something the scene started, such as a sync server, once the picture is taken. */
   after: (stop: () => Promise<unknown>) => void;
@@ -46,7 +46,7 @@ export async function conversation(page: Page, sessionId: string) {
   await expect(page.getByRole("group", { name: "Messages" })).toBeVisible();
 }
 
-/** The list is pinned on a desktop. Narrower, it's a sheet. */
+/** The list is pinned on a desktop. On a phone it's a sheet, and at medium width a screen of its own. */
 export async function conversationList(page: Page, narrow: boolean) {
   if (narrow) await page.getByRole("button", { name: "Show conversations" }).click();
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TaskTraceEntry, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { ConversationPanelProvider, type ConversationPanelState } from "../shell/list-panel";
+import { ConversationPanelProvider, type ConversationPanelState } from "../chat/panel-state";
 import { TaskDetail } from "./task-detail";
 import { TaskPane } from "./task-pane";
 import { TaskQuestion } from "./task-question";
@@ -52,7 +52,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
 const entry = (seq: number, event: TaskTraceEntry["event"]): TaskTraceEntry => ({ seq, at: new Date(0).toISOString(), event });
 
 function withPanel(ui: React.ReactNode, over: Partial<ConversationPanelState> = {}) {
-  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, viewer: null, ...over };
+  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, requestDoc: () => {}, pendingCreate: null, requestCreate: () => {}, clearPendingCreate: () => {}, viewer: null, ...over };
   return <ConversationPanelProvider value={panel}>{ui}</ConversationPanelProvider>;
 }
 

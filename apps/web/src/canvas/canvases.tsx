@@ -3,7 +3,7 @@ import { Button, Dialog, DialogAction, DialogActions, DialogContent, DialogDescr
 import type { Doc, DocKind } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
-import { useConversationPanel } from "../shell/list-panel";
+import { useConversationPanel } from "../chat/panel-state";
 import type { DocHandle } from "./canvas-editor";
 
 const CanvasEditor = lazy(() => import("./canvas-editor"));

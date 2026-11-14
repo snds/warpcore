@@ -229,11 +229,12 @@ test.describe("turning it off", () => {
     await toggle.click();
     await expect(toggle).not.toBeChecked();
 
+    // Settings is a page with its own address, so a reload comes back to it.
     await page.reload();
-    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-    await openSettings(page);
+    await expect(page).toHaveURL("/settings");
     await expect(page.getByRole("switch", { name: "Update automatically" })).not.toBeChecked();
-    await page.keyboard.press("Escape");
+    await page.goBack();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Settings" })).toHaveCount(0);
 
     await page.evaluate(() => ((window as never as { stillHere: boolean }).stillHere = true));
@@ -253,7 +254,9 @@ test.describe("Settings", () => {
     await openSettings(page);
     await page.getByRole("button", { name: "Reload app" }).click();
     await expect.poll(() => stillHere(page)).toBe(false);
-    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    // It comes back where it was: Settings.
+    await expect(page).toHaveURL("/settings");
+    await expect(page.getByRole("button", { name: "Reload app" })).toBeVisible();
   });
 
   test("names this build", async ({ page }) => {

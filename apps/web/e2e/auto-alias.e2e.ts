@@ -198,7 +198,8 @@ test.describe("with model providers", () => {
     await openrouter.getByLabel("OpenRouter API key", { exact: true }).fill(KEY);
     await openrouter.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(openrouter.getByText("Connected", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
+    // Settings is a page now: Back is the chat again.
+    await page.goBack();
 
     await page.getByRole("button", { name: /^Alias:/ }).click();
     await expect(page.getByText("Fallback: qwen/qwen3.6-35b-a3b, then claude-haiku-5-5")).toBeVisible();

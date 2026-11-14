@@ -6,11 +6,11 @@ import { EMPTY, SESSION, TASK } from "../world";
 
 const tasksPlace = (page: Page) => page.getByRole("region", { name: "Tasks" });
 
-/** From the Tasks place, as a person gets there: the task opens in its conversation's panel. */
+/** From the Tasks list, as a person gets there: the task opens at its own address, beside the list where there's room. */
 async function openTask(page: Page, taskId: string) {
   await page.goto("/tasks");
   await tasksPlace(page).locator(`[data-task="${taskId}"]`).getByRole("button").click();
-  await expect(page).toHaveURL(/\/c\//);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
 }
 
 export const scenes: Scene[] = [
@@ -61,6 +61,7 @@ export const scenes: Scene[] = [
     screen: "running",
     kind: "drawn",
     frames: ["37:1425", "38:1585"],
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await openTask(page, TASK.drift);
       await expect(page.getByRole("region", { name: "Steps" })).toContainText("Read the visual QA config");
@@ -73,7 +74,7 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["37:1180", "38:1252"],
     draw: async (page) => {
-      await openTask(page, TASK.opaque);
+      await page.goto(`/tasks/${TASK.opaque}/review`);
       const changes = page.getByRole("region", { name: "Changes" });
       await changes.getByRole("button", { name: /server\/auth\/login\.ts/ }).click();
       await expect(changes.getByLabel("Diff")).toContainText("envelopes.has(account.id)");
@@ -96,6 +97,7 @@ export const scenes: Scene[] = [
     screen: "list",
     kind: "drawn",
     frames: ["37:666", "38:756"],
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/tasks");
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(7);

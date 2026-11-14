@@ -2,7 +2,8 @@ import { useCallback, useState } from "react";
 import { Badge, Button, Icon, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMain, ItemMedia, ItemTitle, Sheet, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
 import { MonitorAttention, type MonitorFlag, type MonitorPaused } from "@warpcore/contracts";
 import { ago } from "../chat/list-row";
-import { useConversationPanel } from "../shell/list-panel";
+import { taskPath } from "../chat/route";
+import { navigate } from "../shell/navigation";
 import { usePolling } from "../tasks/tasks-state";
 
 /** Often enough that a pause shows on every open device within a minute. */
@@ -100,7 +101,6 @@ function FlagRow({ flag }: { flag: MonitorFlag }) {
 
 /** The sheet behind the banner: paused tasks, then flagged issues, each with its triage session. */
 export function MonitorSheet({ seen, open, onOpenChange }: { seen: MonitorAttention; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { showTask } = useConversationPanel();
   const openedFor = new Set(seen.flagged.filter((f) => f.triageOpenedAt !== null).map((f) => f.issueId));
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -118,7 +118,7 @@ export function MonitorSheet({ seen, open, onOpenChange }: { seen: MonitorAttent
                   opened={openedFor.has(paused.issueId)}
                   onOpen={() => {
                     onOpenChange(false);
-                    showTask(paused.sessionId, paused.taskId);
+                    navigate(taskPath(paused.taskId));
                   }}
                 />
               ))}

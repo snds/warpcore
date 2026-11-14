@@ -56,6 +56,8 @@ function safeToReload(): boolean {
   const active = document.activeElement;
   if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return false;
   if (active instanceof HTMLElement && active.isContentEditable) return false;
+  // Settings and Spend are pages of forms now, where they were a sheet: a key or a cap half typed there is saved nowhere either.
+  if (/^\/(settings|spend)(\/|$)/.test(window.location.pathname)) return false;
   return !document.querySelector('[role="dialog"]');
 }
 
@@ -76,7 +78,7 @@ function reloadOnceFor(offered: string): boolean {
  * The newer build on offer, if there is one. Coming back to the app is when it updates by itself: the
  * screen was out of view, so nothing moves under anyone. While it's in view, it only says so.
  */
-function useNewerBuild(): string | null {
+export function useNewerBuild(): string | null {
   const [newer, setNewer] = useState<string | null>(null);
 
   useEffect(() => {

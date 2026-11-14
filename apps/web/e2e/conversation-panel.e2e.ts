@@ -110,10 +110,10 @@ test.describe("on a laptop", () => {
     await expect(beside(page)).toBeVisible();
   });
 
-  test("the pivot stays on one place whatever's beside the messages", async ({ page }) => {
+  test("one section stays marked whatever's beside the messages", async ({ page }) => {
     await open(page);
     await opener(page).click();
-    await expect(page.getByRole("navigation", { name: "Places" }).locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(page.getByRole("navigation", { name: "Sections" }).locator('[aria-current="page"]')).toHaveCount(1);
   });
 });
 

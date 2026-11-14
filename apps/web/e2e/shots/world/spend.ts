@@ -16,6 +16,19 @@ const SPEND = Spend.parse({
 });
 const CAPS = SpendCaps.parse({ dailyUsd: 10, taskUsd: 2 });
 
+/** The day's cap is spent: paid models are paused until 00:00 UTC. */
+export const PAUSED = Spend.parse({
+  todayUsd: 10,
+  capUsd: 10,
+  warning: true,
+  state: "paused",
+  aliases: [
+    { alias: "general", todayUsd: 0, capUsd: 10, state: "ok" },
+    { alias: "coding", todayUsd: 3.9, capUsd: 10, state: "ok" },
+    { alias: "strongest", todayUsd: 6.1, capUsd: 10, state: "ok" },
+  ],
+});
+
 export type SpendWorld = { spend: Spend; caps: SpendCaps };
 
 export const spend: Area<SpendWorld> = {

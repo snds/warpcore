@@ -141,7 +141,8 @@ for (const viewport of VIEWPORTS) {
       test("a full conversation has no blocking violations", async ({ page }) => {
         await open(page, { theme, messages: EARLIER, warning: true });
         await expect(page.getByText("half a thou")).toBeVisible();
-        await expect(page.getByText("$8.50 of $10.00 today")).toBeVisible();
+        // Today's spend, near the cap: the top bar's status, or the top row's on a phone.
+        await expect(page.getByRole("link", { name: /^Spend \/\/ \$8\.50/ })).toBeVisible();
         await expectNoBlockingViolations(page);
       });
 
@@ -211,11 +212,16 @@ test.describe("laptop", () => {
     await expect(page.getByText("half a thou")).toBeVisible();
   });
 
-  test("uses Unicron's warning colours near the cap", async ({ page }) => {
+  test("uses Unicron's warning mark near the cap", async ({ page }) => {
     await open(page, { messages: EARLIER, warning: true });
-    const badge = page.getByText("$8.50 of $10.00 today");
-    const background = await badge.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(background).not.toBe("rgba(0, 0, 0, 0)");
+    // The spend is the top bar's status now, a Unicron part. Near the cap it carries Unicron's warning mark,
+    // in Unicron's own ink: nothing here is coloured by hand. (Its warning ink waits on Unicron: see shell.tsx.)
+    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
+    await expect(status.getByRole("link", { name: "Spend // $8.50 of $10.00" })).toBeVisible();
+    const mark = status.locator('[data-slot="status-item-glyph"]');
+    await expect(mark.locator('[data-icon-name="warning--alt"]')).toBeVisible();
+    const ink = (el: Element) => getComputedStyle(el).color;
+    expect(await mark.evaluate(ink)).toBe(await status.locator('[data-slot="status-item-text"]').evaluate(ink));
   });
 });
 
@@ -365,18 +371,22 @@ test.describe("in a conversation", () => {
     await page.evaluate(() => document.fonts.ready);
   }
 
-  test("near the cap, the warning opens Settings at Spend", async ({ page }) => {
+  test("near the cap, the top bar's status warns, and opens Spend", async ({ page }) => {
     await open(page, 8.5);
-    await expect(page.getByText("$8.50 of $10.00 today")).toBeVisible();
-    await page.getByRole("button", { name: "Spend settings" }).click();
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
+    await expect(status.locator('[data-icon-name="warning--alt"]')).toBeVisible();
+    await status.getByRole("link", { name: "Spend // $8.50 of $10.00" }).click();
+    await expect(page).toHaveURL("/spend");
+    await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
     await expect(page.locator("#settings-spend")).toBeInViewport();
     await expect(page.getByText("Near cap")).toBeVisible();
   });
 
   test("paused, it says so in a word, and a refused reply says why", async ({ page }) => {
     await open(page, 10, { replyFails: true });
-    await expect(page.getByText("Paused · $10.00 of $10.00 today")).toBeVisible();
+    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
+    await expect(status.getByRole("link", { name: "Spend // paused // $10.00 of $10.00" })).toBeVisible();
+    await expect(status).toHaveAttribute("data-tone", "critical");
     await page.getByRole("textbox", { name: "Message" }).fill("Hi");
     await page.keyboard.press("Enter");
     await expect(page.getByText("Paused: today's spend cap is reached. It resets at midnight UTC.")).toBeVisible();

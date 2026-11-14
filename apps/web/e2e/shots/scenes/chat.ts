@@ -34,6 +34,7 @@ export const scenes: Scene[] = [
     screen: "conversation",
     kind: "drawn",
     frames: ["37:45", "38:2857", "45:2087", "45:3928"],
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
       await expect(page.getByText("They keep the old record")).toBeVisible();
@@ -47,6 +48,8 @@ export const scenes: Scene[] = [
     brief: "U-06",
     // Nearest: the list column of Desktop 07 and Chat workspace 01. No phone frame shows the list.
     frames: ["38:2857", "45:2087"],
+    // At medium width the list is a screen of its own, `/chats`.
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page, at) => {
       await conversation(page, SESSION.opaque);
       await conversationList(page, at.narrow);
@@ -59,6 +62,7 @@ export const scenes: Scene[] = [
     screen: "context-panel",
     kind: "drawn",
     frames: ["45:2087", "45:2630", "45:3003", "47:3311"],
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
       await openPanel(page);

@@ -4,7 +4,8 @@ import { searchWords, type DocKind, type LibraryItem } from "@warpcore/contracts
 import { api } from "../chat/api";
 import { ago, Highlighted } from "../chat/list-row";
 import { UNTITLED } from "../chat/title";
-import { useConversationPanel } from "../shell/list-panel";
+import { docPath } from "../chat/route";
+import { navigate } from "../shell/navigation";
 
 /** Long enough that typing a word asks once, short enough to feel like it's keeping up. */
 const SEARCH_DELAY_MS = 200;
@@ -39,11 +40,10 @@ function Row({ item, query, onOpen }: { item: LibraryItem; query: string; onOpen
 }
 
 /**
- * Everything conversations have made, for finding it again. It owns nothing: opening an item goes to
- * its conversation, with the item open in the panel.
+ * Everything conversations have made, for finding it again. Opening an item goes to its own address,
+ * `/docs/<id>?chat=<conversation>`.
  */
-export function Library() {
-  const { showDoc } = useConversationPanel();
+export function DocsList() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [items, setItems] = useState<LibraryItem[] | null>(null);
@@ -81,9 +81,9 @@ export function Library() {
   }, [kind, query, searchable, searching]);
 
   return (
-    <section aria-label="Library" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface-slot">
+    <section aria-label="Docs" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface-slot">
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 p-3">
-        <h2 className="shrink-0 text-lg font-semibold tracking-tight">Library</h2>
+        <h2 className="shrink-0 text-lg font-semibold tracking-tight">Docs</h2>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <div className="min-w-48 flex-1">
@@ -91,7 +91,7 @@ export function Library() {
               <InputGroupAddon>
                 <Icon name="search" />
               </InputGroupAddon>
-              <InputGroupInput role="searchbox" enterKeyHint="search" aria-label="Search the library" placeholder="Search titles and what's written" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
+              <InputGroupInput role="searchbox" enterKeyHint="search" aria-label="Search docs" placeholder="Search titles and what's written" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
               {query && (
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setQuery("")}>
@@ -117,14 +117,14 @@ export function Library() {
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {failed ? (
             <p role="alert" className="py-4 text-center text-sm text-destructive">
-              The library couldn't be loaded. Check your connection and try again.
+              Docs couldn't be loaded. Check your connection and try again.
             </p>
           ) : items === null ? (
             <p className="py-4 text-center text-sm text-muted-foreground">Loading.</p>
           ) : items.length > 0 ? (
             <ItemGroup>
               {items.map((item) => (
-                <Row key={item.id} item={item} query={query} onOpen={() => showDoc(item.sessionId, item.id)} />
+                <Row key={item.id} item={item} query={query} onOpen={() => navigate(docPath(item.id, item.sessionId))} />
               ))}
             </ItemGroup>
           ) : searching || kind !== "all" ? (

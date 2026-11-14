@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { conversation, conversationList, type Scene } from "../support/scene";
 import { SESSION } from "../world";
 
-/** Search: today, two searches, one in the chats list and one in the Library. Both become the Search page. */
+/** Search: today, two searches, one in the chats list and one in Docs. Both become the Search page. */
 export const scenes: Scene[] = [
   {
     name: "conversation-search",
@@ -24,11 +24,11 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["37:1784", "38:3535"],
     draw: async (page) => {
-      const library = page.getByRole("region", { name: "Library" });
-      await page.goto("/library");
-      await page.getByRole("searchbox", { name: "Search the library" }).fill("opaque");
-      await expect(library.getByRole("listitem")).toHaveCount(2);
-      await expect(library.locator("mark").first()).toBeVisible();
+      const docs = page.getByRole("region", { name: "Docs" });
+      await page.goto("/docs");
+      await page.getByRole("searchbox", { name: "Search docs" }).fill("opaque");
+      await expect(docs.getByRole("listitem")).toHaveCount(2);
+      await expect(docs.locator("mark").first()).toBeVisible();
     },
   },
 ];

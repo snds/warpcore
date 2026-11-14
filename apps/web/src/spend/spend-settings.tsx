@@ -63,7 +63,7 @@ function CapField({ label, value, max, onChange, disabled }: { label: string; va
 }
 
 /** Today's spend against the caps, and the two caps (dec-02). The gateway enforces both. */
-export function SpendSettings({ focus = false }: { focus?: boolean }) {
+export function SpendSettings({ focus = false, onSaved }: { focus?: boolean; /** The caps changed, so today's figure reads against a new cap wherever else it shows. */ onSaved?: () => void }) {
   const [spend, setSpend] = useState<Spend | null>(null);
   const [saved, setSaved] = useState<SpendCaps | null>(null);
   const [daily, setDaily] = useState("");
@@ -99,6 +99,7 @@ export function SpendSettings({ focus = false }: { focus?: boolean }) {
     try {
       show(await api.setSpendCaps(wanted.data));
       void api.spend().then(setSpend, () => {});
+      onSaved?.();
     } catch (err) {
       setError(err instanceof ApiFailure ? err.message : FALLBACK_ERROR);
     } finally {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, formatRunDuration, Icon, Input, ItemGroup, Progress, Textarea } from "@unicron/ui";
 import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
-import { useConversationPanel } from "../shell/list-panel";
+import { useConversationPanel } from "../chat/panel-state";
 import { ContextChip } from "./context-chip";
 import { MonitorHold, releaseHold } from "./monitor-hold";
 import { GamingMark } from "./gaming-mark";

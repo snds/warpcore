@@ -17,13 +17,12 @@ import {
 } from "@unicron/ui";
 import { openSettings } from "../settings/open-settings";
 import { refocusIfLost } from "../shell/focus";
-import { useConversationPanel, useListPanel } from "../shell/list-panel";
+import { useConversationPanel, useListPanel } from "./panel-state";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { AliasPicker } from "./alias-picker";
 import { useOnline } from "./connection";
 import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
-import { usd } from "./provenance";
 import { StreamingText } from "./streaming-text";
 import { UNTITLED } from "./title";
 
@@ -54,32 +53,6 @@ function Notice({ icon, title, description, children }: { icon: ComponentProps<t
  */
 const reload = () => window.location.reload();
 
-/** Quiet until today's spend nears the cap. */
-function SpendFigure() {
-  const { messages, spend } = useConversation();
-  const sessionCost = useMemo(() => messages.reduce((sum, m) => sum + Number(m.costUsd ?? 0), 0), [messages]);
-  if (spend?.warning) {
-    const paused = spend.state === "paused";
-    return (
-      <span className="flex shrink-0 items-center gap-1">
-        {paused ? (
-          <Badge variant="destructive">
-            Paused · {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
-          </Badge>
-        ) : (
-          <span className="rounded-md bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground">
-            {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
-          </span>
-        )}
-        <Button variant="ghost" size="icon-sm" aria-label="Spend settings" onClick={() => openSettings("spend")}>
-          <Icon name="settings--adjust" />
-        </Button>
-      </span>
-    );
-  }
-  return <span className="shrink-0 text-xs text-muted-foreground">{usd(sessionCost)}</span>;
-}
-
 /** The one sign of being offline: there from the moment nothing arrives, gone when something does. */
 function OfflineMark() {
   const online = useOnline();
@@ -104,9 +77,12 @@ function ConversationHeader() {
   const offerPanel = session !== null && panel.placement !== "fold" && !(panel.placement === "beside" && panel.open);
   const waiting = useNeedsYou().sessions;
   const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
+  // At medium width the conversation has the one column: the list is a screen of its own, the panel
+  // a sheet, and the two ways to them are float buttons at the end of the head.
+  const alone = list.mode === "pushed";
   return (
     <div className="flex min-h-12 shrink-0 items-center gap-2 border-b px-3 py-2 short:min-h-0 short:py-1 frame-minimal:hidden">
-      {!(list.mode === "pinned" && list.open) && (
+      {!alone && !(list.mode === "pinned" && list.open) && (
         <Button variant="ghost" size="icon" aria-label="Show conversations" aria-expanded={list.open} onClick={list.toggle}>
           <Icon name="side-panel--open" />
         </Button>
@@ -114,8 +90,17 @@ function ConversationHeader() {
       <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
       {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
       <OfflineMark />
-      <SpendFigure />
-      {offerPanel && (
+      {alone && <FloatButton icon="chat" label="Show conversations" onClick={list.show} />}
+      {offerPanel && alone && (
+        <FloatButton
+          icon="open-panel--right"
+          label="Show conversation panel"
+          aria-expanded={panel.open}
+          mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+          onClick={() => panel.setOpen(true)}
+        />
+      )}
+      {offerPanel && !alone && (
         <Button
           variant="ghost"
           size="icon"
@@ -127,7 +112,7 @@ function ConversationHeader() {
           <Icon name="open-panel--right" />
         </Button>
       )}
-      {list.mode !== "pinned" && (
+      {list.mode === "sheet" && (
         <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
           <Icon name="add" />
         </Button>

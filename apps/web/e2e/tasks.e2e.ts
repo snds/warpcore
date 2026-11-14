@@ -141,9 +141,10 @@ function propose(fake: Fake) {
 }
 
 const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, trace: [], sent: [] });
-const places = (page: Page) => page.getByRole("navigation", { name: "Places" });
-const tasksNav = (page: Page) => places(page).getByRole("button", { name: /^Tasks/ });
-/** Unicron's mark on a place that waits on the person, as drawn: the count, on the needs-you yellow. */
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+/** The Tasks section's way in: a link in the top bar, a button in a phone's bottom row. */
+const tasksNav = (page: Page) => sections(page).getByRole("link", { name: /^Tasks/ }).or(sections(page).getByRole("button", { name: /^Tasks/ }));
+/** Unicron's mark on a section that waits on the person: a square in the needs-you yellow, with the count in the name. */
 const attention = (page: Page) => tasksNav(page).locator("[data-slot=nav-mark][data-tone=needs-you]:visible");
 const pane = (page: Page) => page.getByRole("region", { name: "Tasks" });
 
@@ -175,7 +176,7 @@ test.describe("on a laptop", () => {
     await expect(prompt).toBeVisible({ timeout: 10_000 });
     await expect(prompt.getByRole("timer")).toHaveAccessibleName(/^Deny in 2\d:\d\d$/);
     await expect(attention(page)).toHaveCount(1, { timeout: 20_000 });
-    await expect(tasksNav(page)).toHaveAccessibleName("Tasks, 1 waiting for you");
+    await expect(tasksNav(page)).toHaveAccessibleName("Tasks, 1 needs you");
 
     await prompt.getByRole("button", { name: "Always for warpcore" }).click();
     expect(fake.sent.at(-1)).toEqual({ path: "answer", body: { how: "always" } });
@@ -227,7 +228,7 @@ for (const [name, width, height] of [
   test.describe(name, () => {
     test.use({ viewport: { width, height } });
 
-    test("the Tasks place lists what needs you, and opens it in its conversation", async ({ page }) => {
+    test("the Tasks section lists what needs you, and opens it at its own address", async ({ page }) => {
       const fake = newFake(baseTask());
       askQuestion(fake);
       await open(page, "/tasks", fake);
@@ -239,9 +240,15 @@ for (const [name, width, height] of [
       expect(scrolls).toBe(false);
 
       await place.getByRole("listitem").first().getByRole("button").click();
-      await expect(page).toHaveURL(new RegExp(`/c/${SESSION}$`));
+      await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+      // A pushed screen on a phone has no row of sections, as the design draws it. The top bar keeps Tasks marked.
+      if (width >= 600) await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
       await expect(page.locator("[data-prompt]").filter({ hasText: "Can I install vitest?" }).first()).toBeVisible();
       await page.screenshot({ path: `test-results/shots/task-question-${name.replace(/\s+/g, "-")}.png` });
+      // The task is a pushed screen here: Back is the list again.
+      await page.goBack();
+      await expect(page).toHaveURL(/\/tasks$/);
+      await expect(place.getByRole("listitem")).toHaveCount(1);
     });
   });
 }

@@ -4,7 +4,8 @@ import { isTaskActive, isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { ago } from "../chat/list-row";
 import { UNTITLED } from "../chat/title";
-import { useConversationPanel } from "../shell/list-panel";
+import { taskPath } from "../chat/route";
+import { navigate } from "../shell/navigation";
 import { GamingMark } from "./gaming-mark";
 import { TaskOrb } from "./task-status";
 import { usePolling } from "./tasks-state";
@@ -18,11 +19,10 @@ const SHOWS: Record<Show, (task: TaskView) => boolean> = {
 };
 
 /**
- * Every conversation's tasks in one place (w4-08). It owns nothing: opening one goes to its
- * conversation, with the task open in the panel.
+ * Every conversation's tasks in one place (w4-08). Opening one goes to its own address,
+ * `/tasks/<id>`, and the one that's open is marked.
  */
-export function TasksPlace() {
-  const { showTask } = useConversationPanel();
+export function TasksPlace({ openId = null }: { openId?: string | null }) {
   const [tasks, setTasks] = useState<TaskView[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [show, setShow] = useState<Show>("all");
@@ -70,9 +70,9 @@ export function TasksPlace() {
           ) : shown.length > 0 ? (
             <ItemGroup aria-label="Tasks">
               {shown.map((task) => (
-                <div key={task.id} data-task={task.id} data-state={task.state}>
+                <div key={task.id} data-task={task.id} data-state={task.state} data-open={task.id === openId ? "" : undefined}>
                   <Item size="xs">
-                    <ItemMain onClick={() => showTask(task.sessionId, task.id)}>
+                    <ItemMain aria-current={task.id === openId ? "true" : undefined} onClick={() => navigate(taskPath(task.id))}>
                       <ItemMedia>
                         <TaskOrb state={task.state} progress={task.progress} stopping={task.stopping} />
                       </ItemMedia>

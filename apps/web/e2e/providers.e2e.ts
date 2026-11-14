@@ -164,6 +164,8 @@ test("Sign in with OpenRouter comes back to Settings, connected, with nothing le
   await openrouter.getByRole("button", { name: "Sign in with OpenRouter" }).click();
   await expect(page.getByRole("status").filter({ hasText: "OpenRouter connected." })).toBeVisible();
   await expect(row(page, "openrouter").getByText("Connected", { exact: true })).toBeVisible();
+  // The server still sends the browser back to `?settings=providers&signin=…`, which opens the models section.
+  expect(new URL(page.url()).pathname).toBe("/settings/models");
   expect(new URL(page.url()).search).toBe("");
 });
 
