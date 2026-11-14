@@ -17,21 +17,23 @@ import { AppLoading, CantReach, FirstRun, SignedOut, useFirstRun } from "./focus
 import { OwnNeedsYouProvider } from "./needs-you";
 import { useNewerBuild } from "./new-version";
 import { OFFLINE_SAID, ShellNoticesProvider, useShellNotices } from "./notices";
+import { loadAgain } from "./load-again";
 import { PhoneChrome } from "./phone-chrome";
 import { RefreshProvider } from "./refresh";
 import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
 import { ToastsProvider } from "./toasts";
 
-// Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to.
-const DocsSection = lazy(() => import("../docs/docs-section").then((m) => ({ default: m.DocsSection })));
-const TasksSection = lazy(() => import("../tasks/tasks-section").then((m) => ({ default: m.TasksSection })));
-const SpendPage = lazy(() => import("../spend/spend-page").then((m) => ({ default: m.SpendPage })));
-const SettingsPage = lazy(() => import("../settings/settings-page").then((m) => ({ default: m.SettingsPage })));
-const SearchPage = lazy(() => import("../search/search-page").then((m) => ({ default: m.SearchPage })));
+// Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to,
+// and again once the device is back if the network dropped while it was on its way (./load-again.ts).
+const DocsSection = lazy(() => loadAgain(() => import("../docs/docs-section")).then((m) => ({ default: m.DocsSection })));
+const TasksSection = lazy(() => loadAgain(() => import("../tasks/tasks-section")).then((m) => ({ default: m.TasksSection })));
+const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then((m) => ({ default: m.SpendPage })));
+const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-page")).then((m) => ({ default: m.SettingsPage })));
+const SearchPage = lazy(() => loadAgain(() => import("../search/search-page")).then((m) => ({ default: m.SearchPage })));
 // The two layers the keyboard opens are not in the first load. They are fetched once the app is idle,
 // so the first press finds them there.
-const loadCommandMenu = () => import("./command-menu");
-const loadKeysList = () => import("./keys-list");
+const loadCommandMenu = () => loadAgain(() => import("./command-menu"));
+const loadKeysList = () => loadAgain(() => import("./keys-list"));
 const CommandMenu = lazy(() => loadCommandMenu().then((m) => ({ default: m.CommandMenu })));
 const KeysList = lazy(() => loadKeysList().then((m) => ({ default: m.KeysList })));
 
