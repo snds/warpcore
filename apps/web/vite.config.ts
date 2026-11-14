@@ -6,8 +6,8 @@ import { defineConfig } from "vitest/config";
 
 /**
  * Names this build, so an open page can tell when the server has another (src/shell/build-watch.ts).
- * The name is a hash of the built files' names, which are hashed from their contents: it changes when
- * the front end does, and only then. A server release that left the front end alone asks nobody to
+ * The name is a hash of the page and the built files' names, which are hashed from their contents: it
+ * changes when the front end does, and only then. A server release that left the front end alone asks nobody to
  * reload. The same name goes in two places: the page, as a meta tag, and `build.json` beside it.
  * Not a `define`: a name inside the bundle would change the bundle it names.
  */
@@ -20,9 +20,10 @@ function buildStamp(): Plugin {
       const page = bundle["index.html"];
       if (!page || page.type !== "asset") this.error("build stamp: the build has no index.html to name");
       const names = Object.keys(bundle).filter((name) => name !== "index.html").sort();
-      const build = createHash("sha256").update(names.join("\n")).digest("hex").slice(0, 16);
       const html = String(page.source);
       if (!html.includes("</head>")) this.error("build stamp: index.html has no </head>");
+      // The page too, as it stands before the name goes in: a change to it alone is still a new front end.
+      const build = createHash("sha256").update(names.join("\n")).update("\n").update(html).digest("hex").slice(0, 16);
       page.source = html.replace("</head>", `  <meta name="warpcore-build" content="${build}">\n  </head>`);
       this.emitFile({ type: "asset", fileName: "build.json", source: `${JSON.stringify({ build })}\n` });
     },

@@ -28,7 +28,7 @@ export function useReloadHold(reason: string, held: boolean) {
   }, [reason, held]);
 }
 
-/** What the page itself shows: a field being typed in, a form that saves nowhere, an open dialog. */
+/** What the page itself shows: a field being typed in, a form that saves nowhere, an open dialog, an open editor. */
 function pageHolds(): string[] {
   const found: string[] = [];
   const active = document.activeElement;
@@ -37,6 +37,9 @@ function pageHolds(): string[] {
   // Settings and Spend are pages of forms: a key or a cap half typed there is saved nowhere.
   if (/^\/(settings|spend)(\/|$)/.test(window.location.pathname)) found.push("a settings page is open");
   if (document.querySelector('[role="dialog"], [role="alertdialog"]')) found.push("a dialog is open");
+  // A live doc keeps its edits only in the page until they reach the server, and while the connection is
+  // away it says "keep this open". So an editor on the page holds, focused or not.
+  if (document.querySelector('[contenteditable]:not([contenteditable="false"])')) found.push("an editor is open");
   return found;
 }
 

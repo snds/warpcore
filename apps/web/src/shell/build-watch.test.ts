@@ -147,6 +147,17 @@ describe("the build watch", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("counts scrolling with the wheel as use: someone reading isn't away", async () => {
+    make().start();
+    await settle();
+    served = "new";
+    await watch.checkNow();
+    await vi.advanceTimersByTimeAsync(IDLE_MS - 60_000);
+    window.dispatchEvent(new Event("wheel"));
+    await vi.advanceTimersByTimeAsync(IDLE_MS - 60_000);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("reloads by itself once the tab has been hidden for a minute", async () => {
     make().start();
     await settle();

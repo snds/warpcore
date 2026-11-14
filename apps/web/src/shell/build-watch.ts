@@ -14,10 +14,12 @@ import { canReloadNow } from "./can-reload";
 export const CHECK_MS = 15 * 60 * 1000;
 /** Out of view this long is a quiet moment. */
 export const HIDDEN_MS = 60 * 1000;
-/** No key, click or touch for this long is one too. */
+/** No key, click, touch or scroll for this long is one too. */
 export const IDLE_MS = 5 * 60 * 1000;
 /** How often to ask whether the quiet moment has come, while a new version waits. */
 const TICK_MS = 30 * 1000;
+/** What counts as someone using the page. The wheel too: reading down a long reply is use, with no key or click. */
+const INPUTS = ["keydown", "pointerdown", "touchstart", "wheel"];
 
 const AUTO_KEY = "warpcore.autoUpdate";
 const RELOADED_FOR_KEY = "warpcore.reloadedFor";
@@ -173,7 +175,7 @@ export function createBuildWatch(env: WatchEnv) {
       document.addEventListener("visibilitychange", onVisibility);
       window.addEventListener("pageshow", onShown);
       window.addEventListener("online", onOnline);
-      for (const kind of ["keydown", "pointerdown", "touchstart"]) window.addEventListener(kind, onInput, { capture: true, passive: true });
+      for (const kind of INPUTS) window.addEventListener(kind, onInput, { capture: true, passive: true });
       timer = setInterval(onTick, TICK_MS);
       void check();
     },
@@ -183,7 +185,7 @@ export function createBuildWatch(env: WatchEnv) {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pageshow", onShown);
       window.removeEventListener("online", onOnline);
-      for (const kind of ["keydown", "pointerdown", "touchstart"]) window.removeEventListener(kind, onInput, { capture: true });
+      for (const kind of INPUTS) window.removeEventListener(kind, onInput, { capture: true });
       if (timer) clearInterval(timer);
       timer = null;
     },

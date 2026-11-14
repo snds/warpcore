@@ -47,6 +47,15 @@ describe("canReloadNow", () => {
     expect(reloadHolds()).toEqual(["a dialog is open"]);
   });
 
+  it("says no with an editor on the page, focused or not: a live doc's edits may not have reached the server", () => {
+    const editor = document.body.appendChild(document.createElement("div"));
+    editor.setAttribute("contenteditable", "true");
+    expect(reloadHolds()).toEqual(["an editor is open"]);
+    // A doc that's only being read holds nothing.
+    editor.setAttribute("contenteditable", "false");
+    expect(canReloadNow()).toBe(true);
+  });
+
   it("says no on Settings and Spend, whose forms are saved nowhere", () => {
     window.history.replaceState(null, "", "/settings/providers");
     expect(canReloadNow()).toBe(false);
