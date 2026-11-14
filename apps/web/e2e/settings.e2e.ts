@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-/** Settings, and how the app updates itself. A deploy is the server starting to offer other files. */
+/** Settings, and how the app updates itself. A deploy is the server naming another build. */
 async function open(page: Page) {
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] } }));
@@ -19,27 +19,30 @@ async function open(page: Page) {
 // Asking during the reload itself gets an error, and the answer is the same: this page is on its way out.
 const stillHere = (page: Page) => page.evaluate(() => Boolean((window as never as { stillHere?: boolean }).stillHere)).catch(() => false);
 
+/** The server names another build in build.json, which is how an open page learns of one (src/shell/build-watch.ts). */
 async function deploy(page: Page) {
-  await page.route("**/", async (r) => {
-    if (r.request().resourceType() !== "fetch") return r.fallback();
-    // A reload can overtake this look at the page, which then has nowhere to go.
-    await r
-      .fetch()
-      .then(async (response) => r.fulfill({ response, body: (await response.text()).replace(/\/assets\/index-[^"]+\.js/, "/assets/index-newbuild.js") }))
-      .catch(() => {});
-  });
+  await page.route("**/build.json", (r) => r.fulfill({ json: { build: "newbuild" }, headers: { "cache-control": "no-cache" } }));
 }
 
-async function leaveAndReturn(page: Page) {
-  await page.evaluate(() => {
+/**
+ * Out of view and back. A minute away is the quiet moment the app reloads in, so by default the page's
+ * clock moves on by a little more than that while it's hidden. `awayMs: 0` is a glance elsewhere.
+ */
+async function leaveAndReturn(page: Page, awayMs = 61_000) {
+  await page.evaluate((away) => {
     const set = (state: string) => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
       document.dispatchEvent(new Event("visibilitychange"));
     };
     set("hidden");
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + away;
     set("visible");
-  });
+  }, awayMs);
 }
+
+/** The connection coming back, which is one of the times the app looks for a new build. */
+const lookAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("online")));
 
 const banner = (page: Page) => page.getByRole("status").filter({ hasText: "A new version of Warpcore is ready." });
 const openSettings = async (page: Page) => {
@@ -79,9 +82,34 @@ test.describe("updating by itself", () => {
   test("in view, it only says so", async ({ page }) => {
     await open(page);
     await deploy(page);
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await lookAgain(page);
     await expect(banner(page)).toBeVisible();
     expect(await stillHere(page)).toBe(true);
+  });
+
+  test("a glance away isn't long enough: it only says so", async ({ page }) => {
+    await open(page);
+    await page.getByRole("textbox", { name: "Message" }).blur();
+    await deploy(page);
+    await leaveAndReturn(page, 0);
+    await expect(banner(page)).toBeVisible();
+    expect(await stillHere(page)).toBe(true);
+  });
+
+  test("a lazy file gone with the old build reloads onto the new one", async ({ page }) => {
+    await open(page);
+    await page.getByRole("textbox", { name: "Message" }).blur();
+    await deploy(page);
+    // The old build's files are gone from the server, until the page reloads onto the new build's.
+    let gone = true;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) gone = false;
+    });
+    await page.route("**/assets/*.js", (r) => (gone ? r.fulfill({ status: 404, body: "" }) : r.fallback()));
+    // Docs is a lazy file. Asking for it now finds nothing, and the page reloads there by itself.
+    await page.getByRole("link", { name: /^Docs/ }).first().click();
+    await expect.poll(() => stillHere(page)).toBe(false);
+    await expect(page).toHaveURL(/\/docs/);
   });
 
   test("a reload that doesn't land on the new version falls back to asking, rather than looping", async ({ page }) => {
@@ -149,38 +177,18 @@ test.describe("a new deploy", () => {
 
   const box = (page: Page) => page.getByRole("textbox", { name: "Message" });
 
-  /**
-   * The server starts offering other files, as it does after a deploy. Only the check sees it. Unlike deploy()
-   * above, it can be ended: `end()` stops the offer, once every look already under way has been read and answered.
-   * Playwright drops what a route fetched when the test ends ("Response has been disposed"), so a test ends the
-   * offer before the page moves on, rather than leave a look half read. (It flaked that way when this test was
-   * at reload-safe.e2e.ts:205.)
-   */
+  /** The server names another build, as it does after a deploy. `end()` stops it, so a reload lands on a current build. */
   async function offerNewBuild(page: Page) {
-    const reading = new Set<Promise<void>>();
-    const offer = async (r: Route) => {
-      if (r.request().resourceType() !== "fetch") return r.fallback();
-      const read = (async () => {
-        const response = await r.fetch();
-        await r.fulfill({ response, body: (await response.text()).replace(/\/assets\/index-[^"]+\.js/, "/assets/index-newbuild.js") });
-      })();
-      reading.add(read);
-      await read.finally(() => reading.delete(read));
-    };
-    await page.route("**/", offer);
-    return {
-      end: async () => {
-        await page.unroute("**/", offer);
-        await Promise.all(reading);
-      },
-    };
+    const offer = (r: Route) => r.fulfill({ json: { build: "newbuild" } });
+    await page.route("**/build.json", offer);
+    return { end: () => page.unroute("**/build.json", offer) };
   }
 
   test("shows nothing while the build is current", async ({ page }) => {
     await fakeApi(page);
     await page.goto(`/c/${FIRST}`);
     await expect(page.getByText("Inside The newest one")).toBeVisible();
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await lookAgain(page);
     await page.waitForTimeout(300);
     await expect(banner(page)).toHaveCount(0);
   });
@@ -192,7 +200,7 @@ test.describe("a new deploy", () => {
     await page.evaluate(() => ((window as never as { stillHere: boolean }).stillHere = true));
 
     const newBuild = await offerNewBuild(page);
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await lookAgain(page);
     await expect(banner(page)).toBeVisible();
     expect(await page.evaluate(() => (window as never as { stillHere?: boolean }).stillHere)).toBe(true);
     await expect(box(page)).toHaveValue("Mid-task");
@@ -209,10 +217,10 @@ test.describe("a new deploy", () => {
     await page.goto(`/c/${FIRST}`);
     await expect(page.getByText("Inside The newest one")).toBeVisible();
     const newBuild = await offerNewBuild(page);
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await lookAgain(page);
     await banner(page).getByRole("button", { name: "Not now" }).click();
     await expect(banner(page)).toHaveCount(0);
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await lookAgain(page);
     await page.waitForTimeout(300);
     await expect(banner(page)).toHaveCount(0);
     // Nothing left half read when the test ends.
