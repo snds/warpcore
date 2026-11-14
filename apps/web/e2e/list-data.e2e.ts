@@ -437,3 +437,89 @@ test.describe("accessibility", () => {
     await check(page);
   });
 });
+
+/**
+ * A conversation whose task waits on the person, marked in the list. From e2e/tasks.e2e.ts, with the stand-in it ran
+ * against: in this describe, open() is that file's, whose task the test moves along by hand.
+ */
+test.describe("a task that needs you", () => {
+  const SESSION = "11111111-1111-4111-8111-111111111111";
+  const OTHER = "33333333-3333-4333-8333-333333333333";
+  const TASK = "22222222-2222-4222-8222-222222222222";
+  const EPOCH = new Date(0).toISOString();
+
+  type Fake = { task: Record<string, unknown> | null; trace: { seq: number; at: string; event: Record<string, unknown> }[] };
+
+  const baseTask = (over: Record<string, unknown> = {}) => ({
+    id: TASK,
+    sessionId: SESSION,
+    sessionTitle: "Repo work",
+    title: "Say hello",
+    instructions: "Say hello\n- add hello.txt\n- tidy the README",
+    plan: ["add hello.txt", "tidy the README"],
+    state: "planned",
+    stopping: false,
+    progress: null,
+    stepsDone: 0,
+    alias: "coding",
+    spendCapUsd: 2,
+    spentUsd: null,
+    repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" },
+    projectTag: "warpcore",
+    waiting: null,
+    outcome: null,
+    resolution: null,
+    resultUrl: null,
+    context: { state: "attached", skills: ["readme", "voice"], files: [{ path: "03-skills/readme/SKILL.md", tokens: 840 }, { path: "02-shared-references/voice-and-tone.md", tokens: 2400 }], tokens: 3240, left: [] },
+    elapsedMs: null,
+    createdAt: EPOCH,
+    updatedAt: EPOCH,
+    ...over,
+  });
+
+  const session = (id: string, title: string, needsYou: boolean) => ({ id, title, projectTag: "warpcore", partition: "personal", lastSeq: 0, createdAt: EPOCH, updatedAt: EPOCH, needsYou });
+
+  async function open(page: Page, path: string, fake: Fake) {
+    const view = () => (fake.task ? [fake.task] : []);
+    await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
+    await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+    await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
+    await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
+    await page.route(/\/api\/sessions(\?.*)?$/, (r) =>
+      r.fulfill({ json: { sessions: [session(SESSION, "Repo work", fake.task?.state === "needs_you"), session(OTHER, "Something else", false)] } }),
+    );
+    await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => {
+      const id = r.request().url().split("/sessions/")[1]!.slice(0, 36);
+      return r.fulfill({ json: { session: session(id, id === SESSION ? "Repo work" : "Something else", false) } });
+    });
+    await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages/, (r) => r.fulfill({ json: { messages: [] } }));
+    await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
+    await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/docs$/, (r) => r.fulfill({ json: { docs: [] } }));
+    await page.route(/\/api\/tasks(\?.*)?$/, (r) => {
+      const url = new URL(r.request().url());
+      const state = url.searchParams.get("state");
+      const sessionId = url.searchParams.get("sessionId");
+      return r.fulfill({ json: { tasks: view().filter((t) => (!state || t.state === state) && (!sessionId || t.sessionId === sessionId)), available: true } });
+    });
+    await page.route(/\/api\/tasks\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { task: fake.task, trace: fake.trace } }));
+    await page.goto(path);
+  }
+
+  /** What the run would do next, as the server would report it on the next look. */
+  function askQuestion(fake: Fake) {
+    fake.trace.push({ seq: fake.trace.length + 1, at: EPOCH, event: { type: "needs_input", step: 0, question: "Can I install vitest?" } });
+    fake.task = { ...fake.task!, state: "needs_you", progress: null, waiting: { kind: "question", question: "Can I install vitest?", permission: true, expiresInMs: 29 * 60_000 }, updatedAt: new Date().toISOString() };
+  }
+
+  const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, trace: [] });
+
+  test("the conversation row shows the attention dot", async ({ page }) => {
+    const fake = newFake();
+    await open(page, `/c/${OTHER}`, fake);
+    fake.task = baseTask();
+    askQuestion(fake);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const row = page.getByRole("listitem").filter({ hasText: "Repo work" });
+    await expect(row.locator("[data-slot=indicator][data-kind=attention]")).toBeVisible({ timeout: 20_000 });
+  });
+});

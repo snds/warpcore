@@ -53,8 +53,17 @@ Budgets only tighten. To lower them to today's figures, run `node apps/web/scrip
 compared, and `pnpm check` doesn't run it. Never on Windows, as with the browser tests.
 
 - They go to `apps/web/test-results/screens`, which the next browser-test run clears. `pnpm shots --out <folder>` keeps them.
-- `pnpm shots -g tasks` takes only the screens with "tasks" in their name.
-- The screens are in `apps/web/e2e/shots/screens.shots.ts`. What they show comes from `world.ts` beside it, which stands in for the API.
+- `pnpm shots -g tasks` takes only the screens with "tasks" in their name. `--sizes phone` takes one size
+  (`phone`, `desktop`, or `medium` and `short` for the screens that ask for them).
+- `pnpm shots --sean` takes the pictures for Sean instead: twice the pixel density, named
+  `<drawn|undrawn>/<area>--<screen>__<phone|desktop>__<graphite|stone>.png`, in `SHOTS_SEAN_OUT` (or `--out`).
+  Never at medium width; at 844 × 390 (`__short__`) only for a screen that asks. Screens marked `after-merge` wait
+  for `--after-merge`, which whoever merges the lanes passes.
+- Each area's screens are in `apps/web/e2e/shots/scenes/`. What they show comes from `e2e/shots/world/`, which
+  stands in for the API: each area's data and calls in its own file.
+- The browser tests and the pictures serve the app on port 5191 and its artifact host on 5192. Set
+  `WARPCORE_E2E_PORT` to move both (the host is always one port up), so two checkouts can run at once. Build
+  and test with the same value: a build made with it set looks for its artifact host there.
 
 ## Deploy on Unraid
 

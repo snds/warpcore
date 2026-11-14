@@ -1,13 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type FrameLocator, type Page, type Request } from "@playwright/test";
+import { APP_ORIGIN, APP_PORT, ARTIFACT_ORIGIN } from "./support/ports";
 
 /**
  * Artifacts run on their own origin (apps/artifacts), and can't reach the app: not its cookies, its
  * storage or its API. They look like the app, in both themes. The host is a second web server in
- * playwright.config.ts, on 127.0.0.1:5192; the app is on :5191.
+ * playwright.config.ts, on the port after the app's: 5192 and 5191, unless WARPCORE_E2E_PORT moves them.
  */
-const APP = "http://127.0.0.1:5191";
-const HOST = "http://127.0.0.1:5192";
+const APP = APP_ORIGIN;
+const HOST = ARTIFACT_ORIGIN;
 const ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date(0).toISOString();
 const COOKIE_SECRET = "cookie-secret-4f1c";
@@ -91,14 +92,14 @@ async function open(page: Page, theme: "light" | "dark" = "light"): Promise<Leak
   const leaks: Leaks = [];
   await page.context().addCookies([{ name: "wc_secret", value: COOKIE_SECRET, url: APP }]);
   await page.addInitScript(
-    ([secret, chosen]) => {
+    ([secret, chosen, appPort]) => {
       // Init scripts run in every frame; this is for the app's.
-      if (location.port !== "5191") return;
+      if (location.port !== appPort) return;
       localStorage.setItem("secret", secret!);
       sessionStorage.setItem("secret", secret!);
       localStorage.setItem("warpcore.theme", chosen!);
     },
-    [STORAGE_SECRET, theme],
+    [STORAGE_SECRET, theme, String(APP_PORT)],
   );
   const fromFrame = (request: Request) => {
     try {

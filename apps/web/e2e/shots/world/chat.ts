@@ -1,0 +1,196 @@
+import { AliasesResponse, Message, SearchResult, Session } from "@warpcore/contracts";
+import { ago, DAY, HOUR, id, MINUTE, type Area } from "./kit";
+
+/**
+ * Chat's part of the stand-in: the conversations, their messages, the aliases, and searching them. The sample
+ * content follows the 2026-11 designs, so a picture can be read against its frame. Checked against
+ * @warpcore/contracts as it loads.
+ */
+
+export const SESSION = {
+  opaque: id(1, 1),
+  drift: id(1, 2),
+  popover: id(1, 3),
+  vale: id(1, 4),
+  audit: id(1, 5),
+  review: id(1, 6),
+  plan: id(1, 7),
+  page: id(1, 8),
+  tides: id(1, 9),
+};
+
+const ALIASES = AliasesResponse.parse({
+  aliases: [
+    { alias: "general", description: "Everyday questions and first drafts", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted: ["openrouter/qwen/qwen3.6-35b-a3b"] },
+    { alias: "coding", description: "Harder coding problems", model: "ollama_chat/qwen3-coder:30b", fallback: "anthropic/claude-sonnet-5-5" },
+    { alias: "strongest", description: "The strongest model, billed per token", model: "anthropic/claude-opus-5-5", fallback: "anthropic/claude-opus-5-5" },
+  ],
+});
+
+const session = (sessionId: string, title: string, updated: number, fields: Partial<Session> = {}) =>
+  Session.parse({ id: sessionId, title, projectTag: null, partition: "personal", lastSeq: 2, createdAt: ago(updated + 20 * MINUTE), updatedAt: ago(updated), ...fields });
+
+/** Newest first, as the server lists them. */
+export const SESSIONS = [
+  session(SESSION.opaque, "OPAQUE login", 21 * MINUTE, { projectTag: "lockdown", lastSeq: 6, needsYou: true }),
+  session(SESSION.drift, "Baseline drift check", 46 * MINUTE, { projectTag: "unicron" }),
+  session(SESSION.popover, "Promote Popover", 166 * MINUTE, { projectTag: "unicron", needsYou: true }),
+  session(SESSION.vale, "Vale decisions index", 5 * HOUR, { projectTag: "vale" }),
+  session(SESSION.review, "Quarterly review notes", 20 * HOUR, { partition: "work" }),
+  session(SESSION.audit, "Nightly dependency audit", 35 * HOUR, { projectTag: "warpcore" }),
+  session(SESSION.page, "Login flow, as a page", 2 * DAY, { projectTag: "lockdown" }),
+  session(SESSION.plan, "Where the plan lives", 3 * DAY, { projectTag: "warpcore", pinnedAt: ago(3 * DAY) }),
+  session(SESSION.tides, "How do tides work?", 12 * DAY),
+];
+
+/** A conversation's title, as the server puts it beside a task or a doc. */
+export const titleOf = (sessions: Session[], sessionId: string) => sessions.find((s) => s.id === sessionId)?.title ?? null;
+
+/** A minute apart, the last one landing when its conversation was last updated. */
+const sentAt = (sessionId: string, seq: number) => {
+  const { updatedAt, lastSeq } = SESSIONS.find((s) => s.id === sessionId)!;
+  return new Date(Date.parse(updatedAt) - (lastSeq - seq) * MINUTE).toISOString();
+};
+
+const message = (sessionId: string, seq: number, role: "user" | "assistant", content: string, fields: Partial<Message> = {}) =>
+  Message.parse({
+    id: id(3, Number(sessionId.slice(-2)) * 100 + seq),
+    sessionId,
+    seq,
+    role,
+    content,
+    status: "complete",
+    toolCalls: null,
+    toolCallId: null,
+    alias: role === "assistant" ? "general" : null,
+    model: null,
+    routing: null,
+    inputTokens: null,
+    outputTokens: null,
+    costUsd: null,
+    createdAt: sentAt(sessionId, seq),
+    ...fields,
+  });
+
+const LOCAL = { model: "ollama_chat/qwen3.6:35b", routing: "primary", costUsd: "0.000000" } as const;
+
+const OPAQUE_PLAN = `Yes. OPAQUE keeps the password on the device: the server stores an envelope it can't open, and both sides end up with the same session key.
+
+A move that locks nobody out has three parts:
+
+1. **Add OPAQUE beside the old login.** New routes, the same session cookie.
+2. **Re-enrol on the next sign-in.** The old login proves the password once, then the SDK registers an envelope.
+3. **Retire the old route** once every active account has an envelope.
+
+The server's half of step 1 is small:
+
+\`\`\`ts
+export async function loginStart(email: string, request: Uint8Array) {
+  const record = await envelopes.find(email);
+  // The same answer for an unknown account, so the reply doesn't say who has one.
+  return opaque.startLogin(serverSetup, record ?? fakeRecord(email), request);
+}
+\`\`\`
+
+| | Old login | OPAQUE |
+|---|---|---|
+| Password leaves the device | As a hash | Never |
+| Server can test guesses offline | Yes | No |`;
+
+const OPAQUE_TASK = `Started as a task: **Migrate vault login to OPAQUE**. Its plan is in the panel, and nothing merges until you've reviewed the changes.
+
+Two things it won't do on its own:
+
+- Remove \`server/auth/login.ts\`. The old route stays until the last account has an envelope.
+- Change the session cookie. Both logins issue the same one.`;
+
+/** A page for the artifact frame, drawn with the app's own tokens as the frame hands them over. */
+const LOGIN_FLOW_PAGE = `<main style="font-family: var(--font-sans); color: var(--foreground); background: var(--background)">
+<h1>Login flow</h1>
+<ol>
+<li><code>loginStart(msg1)</code> SDK to auth service</li>
+<li>Look up the envelope: auth service to vault database</li>
+<li><code>msg2</code> Auth service to SDK</li>
+<li><code>loginFinish(msg3)</code> SDK to auth service</li>
+<li>Session cookie: auth service to SDK</li>
+</ol>
+<p>The password never leaves the SDK.</p>
+</main>`;
+
+const MESSAGES: Record<string, Message[]> = {
+  [SESSION.opaque]: [
+    message(SESSION.opaque, 1, "user", "The vault login still sends a password hash to the server. Can we move it to OPAQUE without locking anyone out?", { alias: "coding" }),
+    message(SESSION.opaque, 2, "assistant", OPAQUE_PLAN, { alias: "coding", model: "ollama_chat/qwen3-coder:30b", routing: "primary", inputTokens: 1840, outputTokens: 412, costUsd: "0.000000" }),
+    message(SESSION.opaque, 3, "user", "Do it as a task. Keep the old login until every account has re-enrolled.", { alias: "strongest" }),
+    message(SESSION.opaque, 4, "assistant", OPAQUE_TASK, { alias: "strongest", model: "anthropic/claude-opus-5-5", routing: "primary", inputTokens: 2950, outputTokens: 268, costUsd: "0.184200" }),
+    message(SESSION.opaque, 5, "user", "What about accounts that never sign in again?", { alias: "coding" }),
+    message(
+      SESSION.opaque,
+      6,
+      "assistant",
+      "They keep the old record and can't use the new route. After a cut-off you choose, their next sign-in goes through a reset by email, which enrols them. `docs/rollback.md` has the steps if the cut-off has to move.",
+      { alias: "coding", model: "anthropic/claude-sonnet-5-5", routing: "fallback", inputTokens: 3410, outputTokens: 96, costUsd: "0.011700" },
+    ),
+  ],
+  [SESSION.drift]: [
+    message(SESSION.drift, 1, "user", "The visual baselines drift a little on every run. Add a check that says when one has moved too far."),
+    message(SESSION.drift, 2, "assistant", "I'll compare each new baseline with the last accepted one and fail past a threshold per theme. Started as a task.", LOCAL),
+  ],
+  [SESSION.popover]: [
+    message(SESSION.popover, 1, "user", "Popover is used in three apps now. Promote it into the core set."),
+    message(SESSION.popover, 2, "assistant", "It needs an accessibility test before it can move. The task will ask before it adds a dependency.", LOCAL),
+  ],
+  [SESSION.vale]: [
+    message(SESSION.vale, 1, "user", "Vale's decisions are scattered across notes. Build one index of them."),
+    message(SESSION.vale, 2, "assistant", "I've queued a task to index them by date and by topic. It starts when the running one ends.", LOCAL),
+  ],
+  [SESSION.review]: [
+    message(SESSION.review, 1, "user", "Turn my notes from this quarter into five points for the review."),
+    message(SESSION.review, 2, "assistant", "Here are five, each with the note it came from. This conversation stays on your desktop.", LOCAL),
+  ],
+  [SESSION.audit]: [
+    message(SESSION.audit, 1, "user", "Run the dependency audit every night and open a pull request with what's safe to update."),
+    message(SESSION.audit, 2, "assistant", "Last night's run stopped at its spend cap while resolving updates. Nothing was changed.", LOCAL),
+  ],
+  [SESSION.page]: [
+    message(SESSION.page, 1, "user", "Show me the login flow as a page."),
+    message(SESSION.page, 2, "assistant", `Here's the flow, step by step.\n\n\`\`\`html\n${LOGIN_FLOW_PAGE}\n\`\`\``, LOCAL),
+  ],
+  [SESSION.plan]: [
+    message(SESSION.plan, 1, "user", "Where should the plan for the OPAQUE move live?"),
+    message(SESSION.plan, 2, "assistant", "In a canvas, so a model can read and edit it with you. I've started one called The plan.", LOCAL),
+  ],
+  [SESSION.tides]: [
+    message(SESSION.tides, 1, "user", "How do tides work?"),
+    message(SESSION.tides, 2, "assistant", "The moon pulls the ocean towards it, and the earth turns under the bulge. Most coasts see two high tides a day.", LOCAL),
+  ],
+};
+
+export type ChatWorld = { aliases: AliasesResponse; sessions: Session[]; messages: Record<string, Message[]> };
+
+export const holds = (text: string | null, q: string) => Boolean(text?.toLowerCase().includes(q.toLowerCase()));
+
+function searchSessions(world: ChatWorld, q: string) {
+  return world.sessions.flatMap((found) => {
+    const line = world.messages[found.id]?.flatMap((m) => m.content.split("\n")).find((text) => holds(text, q)) ?? null;
+    if (!holds(found.title, q) && !line) return [];
+    return [SearchResult.parse({ session: found, snippet: holds(found.title, q) ? null : line!.slice(0, 160) })];
+  });
+}
+
+export const chat: Area<ChatWorld> = {
+  world: { aliases: ALIASES, sessions: SESSIONS, messages: MESSAGES },
+  /** A first visit: signed in, models connected, nothing made yet. */
+  empty: { sessions: [], messages: {} },
+  handlers: {
+    "GET /aliases": ({ world }) => world.aliases,
+    "GET /sessions": ({ world, query }) => ({ sessions: query.get("archived") === "true" ? [] : world.sessions }),
+    "GET /sessions/search": ({ world, query }) => ({ results: searchSessions(world, query.get("q") ?? "") }),
+    "GET /sessions/:id": ({ world, params }) => {
+      const match = world.sessions.find((s) => s.id === params.id);
+      return match && { session: match };
+    },
+    "GET /sessions/:id/messages": ({ world, params }) => ({ messages: world.messages[params.id!] ?? [] }),
+    "GET /sessions/:id/replies/active": () => ({ reply: null }),
+  },
+};

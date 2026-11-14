@@ -174,24 +174,6 @@ test("someone who isn't an owner sees providers, and nothing to change", async (
   await expect(page.getByRole("button", { name: /Connect|Remove|Restore defaults|Endpoint/ })).toHaveCount(0);
 });
 
-test("the alias picker tells the truth about where a fallback goes", async ({ page }) => {
-  await open(page);
-  await page.getByRole("button", { name: /^Alias:/ }).click();
-  await expect(page.getByText("Fallback: claude-haiku-5-5")).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  await settings(page);
-  const openrouter = row(page, "openrouter");
-  await openrouter.getByRole("button", { name: "Connect OpenRouter" }).click();
-  await openrouter.getByLabel("OpenRouter API key", { exact: true }).fill(KEY);
-  await openrouter.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(openrouter.getByText("Connected", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  await page.getByRole("button", { name: /^Alias:/ }).click();
-  await expect(page.getByText("Fallback: qwen/qwen3.6-35b-a3b, then claude-haiku-5-5")).toBeVisible();
-});
-
 test("when the setting can't load, it says so and offers another go", async ({ page }) => {
   await open(page);
   await page.route("**/api/providers", (r) => r.fulfill({ status: 503, json: { error: { code: "gateway_unavailable", message: "Providers can't be changed right now. Try again in a moment." } } }));
@@ -221,15 +203,3 @@ for (const [name, width, height] of [
     });
   });
 }
-
-test("with no models, the composer's note opens Settings at Model providers", async ({ page }) => {
-  await open(page);
-  // Registered after `open`, so it wins over its aliases.
-  await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
-  await page.reload();
-  await expect(page.getByText("No models are connected yet.")).toBeVisible();
-  await page.getByRole("button", { name: "Connect one" }).click();
-  const heading = page.getByRole("heading", { name: "Model providers" });
-  await expect(heading).toBeInViewport();
-  await expect(heading).toBeFocused();
-});

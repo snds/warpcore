@@ -1,0 +1,269 @@
+import { MonitorAttention, TaskTraceEntry, TaskView } from "@warpcore/contracts";
+import { SESSION, SESSIONS, titleOf } from "./chat";
+import { ago, HOUR, id, MINUTE, type Area } from "./kit";
+
+/** Tasks' part of the stand-in: tasks in every state the app draws, their runs and diffs, and the Monitor's list. */
+
+export const TASK = { opaque: id(2, 1), rollback: id(2, 2), drift: id(2, 3), popover: id(2, 4), index: id(2, 5), token: id(2, 6), audit: id(2, 7) };
+
+/** w6-01: what Synapse picked for a task, as the server shows it. */
+const CONTEXT = {
+  state: "attached",
+  skills: ["readme", "voice"],
+  files: [
+    { path: "03-skills/readme/SKILL.md", tokens: 840 },
+    { path: "02-shared-references/voice-and-tone.md", tokens: 2400 },
+  ],
+  tokens: 3240,
+  left: [],
+};
+
+const task = (taskId: string, sessionId: string, instructions: string, updated: number, fields: Partial<TaskView>) => {
+  const [title = "", ...rest] = instructions.split("\n");
+  return TaskView.parse({
+    id: taskId,
+    sessionId,
+    sessionTitle: titleOf(SESSIONS, sessionId),
+    title,
+    instructions,
+    plan: rest.map((line) => line.replace(/^- /, "")),
+    state: "planned",
+    stopping: false,
+    progress: null,
+    stepsDone: 0,
+    alias: "coding",
+    spendCapUsd: 2,
+    spentUsd: null,
+    repo: { remote: "https://github.com/snds/lockdown.git", baseRef: "main" },
+    projectTag: SESSIONS.find((s) => s.id === sessionId)?.projectTag ?? null,
+    waiting: null,
+    outcome: null,
+    resolution: null,
+    resultUrl: null,
+    context: CONTEXT,
+    elapsedMs: null,
+    createdAt: ago(updated + 10 * MINUTE),
+    updatedAt: ago(updated),
+    ...fields,
+  });
+};
+
+const OPAQUE_FILES = [
+  { path: "server/auth/opaque.ts", change: "added" },
+  { path: "server/auth/login.ts", change: "modified" },
+  { path: "server/auth/routes.ts", change: "modified" },
+  { path: "server/db/migrations/0042_opaque_envelopes.sql", change: "added" },
+  { path: "sdk/src/sign-in.ts", change: "modified" },
+  { path: "server/auth/opaque.test.ts", change: "added" },
+] as const;
+
+const TASKS = [
+  task(TASK.opaque, SESSION.opaque, "Migrate vault login to OPAQUE\n- add the OPAQUE registration and login routes\n- re-enrol an account the next time it signs in\n- move the SDK's sign-in to the new routes\n- run the full test suite", 6 * MINUTE, {
+    state: "needs_you",
+    stepsDone: 4,
+    spentUsd: 1.18,
+    elapsedMs: 6 * MINUTE + 12_000,
+    waiting: { kind: "proposal", summary: "Added OPAQUE beside the old login. All 128 tests pass.", files: [...OPAQUE_FILES], applyBlocked: null, applyAs: "pull_request" },
+  }),
+  task(TASK.drift, SESSION.drift, "Add baseline drift check\n- read the visual QA config\n- add baseline/drift.ts\n- add tests for the drift check\n- run the tests", 1 * MINUTE, {
+    state: "working",
+    progress: { step: 3, of: 4 },
+    stepsDone: 2,
+    spentUsd: 0.42,
+    elapsedMs: 4 * MINUTE + 12_000,
+    repo: { remote: "https://github.com/snds/unicron.git", baseRef: "main" },
+  }),
+  task(TASK.rollback, SESSION.opaque, "Write the rollback steps\n- add docs/rollback.md", 55 * MINUTE, {
+    state: "done",
+    stepsDone: 1,
+    spentUsd: 0.06,
+    elapsedMs: 65_000,
+    outcome: "Added docs/rollback.md.",
+    resolution: "applied",
+    resultUrl: "https://github.com/snds/lockdown/pull/212",
+  }),
+  task(TASK.popover, SESSION.popover, "Promote Popover\n- move Popover into the core set\n- add its accessibility test\n- update the docs page", 1 * MINUTE, {
+    state: "needs_you",
+    spentUsd: 0.09,
+    elapsedMs: 107_000,
+    repo: { remote: "https://github.com/snds/unicron.git", baseRef: "main" },
+    waiting: { kind: "question", question: "Can I add @axe-core/playwright to the dev dependencies?", permission: true, expiresInMs: 29 * MINUTE },
+  }),
+  task(TASK.index, SESSION.vale, "Index Vale decisions\n- collect every decision note\n- write the index by date and by topic", 5 * HOUR, {
+    state: "queued",
+    repo: { remote: "https://github.com/snds/vale.git", baseRef: "main" },
+  }),
+  task(TASK.token, SESSION.vale, "Rotate the Vale IMAP token\n- find where the token is read\n- read it from the keychain instead\n- update the setup notes", 5 * HOUR + 2 * MINUTE, {
+    repo: { remote: "https://github.com/snds/vale.git", baseRef: "main" },
+  }),
+  task(TASK.audit, SESSION.audit, "Nightly dependency audit\n- scan the lockfiles\n- resolve the updates\n- run the tests\n- open a pull request", 35 * HOUR, {
+    state: "failed",
+    stepsDone: 1,
+    spentUsd: 2,
+    elapsedMs: 11 * MINUTE + 40_000,
+    outcome: "The task reached its spend cap.",
+    repo: { remote: "https://github.com/snds/warpcore.git", baseRef: "main" },
+  }),
+  // Most recently updated first, as the server lists them.
+].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+/** A run's events, spread evenly over how long it ran, the last one `ended` ago. */
+const trace = (ended: number, ran: number, events: object[]) =>
+  events.map((event, at) => TaskTraceEntry.parse({ seq: at + 1, at: ago(ended + ran - Math.round((ran * at) / (events.length - 1))), event }));
+
+const TRACES: Record<string, TaskTraceEntry[]> = {
+  [TASK.opaque]: trace(6 * MINUTE, 6 * MINUTE + 12_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Add the OPAQUE registration and login routes" },
+    { type: "file_changed", step: 0, path: "server/auth/opaque.ts", change: "added" },
+    { type: "file_changed", step: 0, path: "server/auth/routes.ts", change: "modified" },
+    { type: "file_changed", step: 0, path: "server/db/migrations/0042_opaque_envelopes.sql", change: "added" },
+    { type: "step_done", step: 0, summary: "Added the routes and the envelopes table." },
+    { type: "step_started", step: 1, title: "Re-enrol an account the next time it signs in" },
+    { type: "file_changed", step: 1, path: "server/auth/login.ts", change: "modified" },
+    { type: "step_done", step: 1, summary: "The old login registers an envelope after it succeeds." },
+    { type: "step_started", step: 2, title: "Move the SDK's sign-in to the new routes" },
+    { type: "file_changed", step: 2, path: "sdk/src/sign-in.ts", change: "modified" },
+    { type: "step_done", step: 2, summary: "The SDK tries OPAQUE first and falls back to the old login." },
+    { type: "step_started", step: 3, title: "Run the full test suite" },
+    { type: "file_changed", step: 3, path: "server/auth/opaque.test.ts", change: "added" },
+    { type: "command_output", step: 3, stream: "stdout", text: "Tests  128 passed (128)" },
+    { type: "proposal", step: 3, proposalId: "p1", summary: "Added OPAQUE beside the old login. All 128 tests pass.", diff: "" },
+    { type: "step_done", step: 3, summary: "All 128 tests pass." },
+  ]),
+  [TASK.drift]: trace(20_000, 4 * MINUTE - 8_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Read the visual QA config" },
+    { type: "step_done", step: 0, summary: "The harness keeps one baseline per theme." },
+    { type: "step_started", step: 1, title: "Add baseline/drift.ts" },
+    { type: "file_changed", step: 1, path: "harness/visual-qa/baseline/drift.ts", change: "added" },
+    { type: "step_done", step: 1, summary: "Wrote baseline/drift.ts." },
+    { type: "step_started", step: 2, title: "Add tests for the drift check" },
+    { type: "file_changed", step: 2, path: "harness/visual-qa/baseline/drift.test.ts", change: "added" },
+    { type: "command_output", step: 2, stream: "stdout", text: "Running tests: 41 of 57" },
+  ]),
+  [TASK.rollback]: trace(55 * MINUTE, 65_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Add docs/rollback.md" },
+    { type: "file_changed", step: 0, path: "docs/rollback.md", change: "added" },
+    { type: "proposal", step: 0, proposalId: "p1", summary: "Added docs/rollback.md.", diff: "" },
+    { type: "step_done", step: 0, summary: "Added docs/rollback.md." },
+    { type: "applied" },
+  ]),
+  [TASK.popover]: trace(1 * MINUTE, 107_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Move Popover into the core set" },
+    { type: "file_changed", step: 0, path: "packages/ui/src/core/popover.tsx", change: "renamed", fromPath: "packages/ui/src/labs/popover.tsx" },
+    { type: "step_done", step: 0, summary: "Moved it, and updated the exports." },
+    { type: "step_started", step: 1, title: "Add its accessibility test" },
+    { type: "needs_input", step: 1, question: "Can I add @axe-core/playwright to the dev dependencies?" },
+  ]),
+  [TASK.index]: [],
+  [TASK.token]: [],
+  [TASK.audit]: trace(35 * HOUR, 11 * MINUTE + 40_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Scan the lockfiles" },
+    { type: "step_done", step: 0, summary: "31 packages have updates." },
+    { type: "step_started", step: 1, title: "Resolve the updates" },
+    { type: "command_output", step: 1, stream: "stdout", text: "Resolved 17 of 31" },
+    { type: "failed", step: 1, message: "The task reached its spend cap.", retryable: false },
+  ]),
+};
+
+const OPAQUE_DIFF = `diff --git a/server/auth/opaque.ts b/server/auth/opaque.ts
+new file mode 100644
+--- /dev/null
++++ b/server/auth/opaque.ts
+@@ -0,0 +1,12 @@
++import * as opaque from "@serenity-kit/opaque";
++import { envelopes } from "../db/envelopes";
++import { fakeRecord, serverSetup } from "./setup";
++
++export async function loginStart(email: string, request: Uint8Array) {
++  const record = await envelopes.find(email);
++  // The same answer for an unknown account, so the reply doesn't say who has one.
++  return opaque.startLogin(serverSetup, record ?? fakeRecord(email), request);
++}
++
++export const loginFinish = (state: Uint8Array, finish: Uint8Array) =>
++  opaque.finishLogin(state, finish);
+diff --git a/server/auth/login.ts b/server/auth/login.ts
+--- a/server/auth/login.ts
++++ b/server/auth/login.ts
+@@ -18,9 +18,11 @@ export async function login(email: string, hash: string) {
+   const account = await accounts.find(email);
+-  if (!account || !verify(account.hash, hash)) return null;
+-  return sessions.issue(account.id);
++  if (!account || !verify(account.hash, hash)) return { session: null, enrol: false };
++  // Proved once the old way: the SDK registers an envelope before it goes on.
++  const enrol = !(await envelopes.has(account.id));
++  return { session: await sessions.issue(account.id), enrol };
+ }
+diff --git a/server/auth/routes.ts b/server/auth/routes.ts
+--- a/server/auth/routes.ts
++++ b/server/auth/routes.ts
+@@ -4,6 +4,9 @@ import { login } from "./login";
+ export const auth = new Hono();
+ auth.post("/login", (c) => handle(c, login));
++auth.post("/opaque/register", (c) => handle(c, register));
++auth.post("/opaque/login/start", (c) => handle(c, loginStart));
++auth.post("/opaque/login/finish", (c) => handle(c, loginFinish));
+diff --git a/server/db/migrations/0042_opaque_envelopes.sql b/server/db/migrations/0042_opaque_envelopes.sql
+new file mode 100644
+--- /dev/null
++++ b/server/db/migrations/0042_opaque_envelopes.sql
+@@ -0,0 +1,5 @@
++CREATE TABLE opaque_envelopes (
++  account_id uuid PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
++  record bytea NOT NULL,
++  created_at timestamptz NOT NULL DEFAULT now()
++);
+diff --git a/sdk/src/sign-in.ts b/sdk/src/sign-in.ts
+--- a/sdk/src/sign-in.ts
++++ b/sdk/src/sign-in.ts
+@@ -9,5 +9,8 @@ export async function signIn(email: string, password: string) {
+-  return post("/login", { email, hash: await hashPassword(password) });
++  const session = await opaqueSignIn(email, password);
++  if (session) return session;
++  const old = await post("/login", { email, hash: await hashPassword(password) });
++  if (old.enrol) await opaqueRegister(email, password);
++  return old.session;
+ }
+diff --git a/server/auth/opaque.test.ts b/server/auth/opaque.test.ts
+new file mode 100644
+--- /dev/null
++++ b/server/auth/opaque.test.ts
+@@ -0,0 +1,6 @@
++it("answers an unknown account the way it answers a known one", async () => {
++  const known = await loginStart("known@example.com", request);
++  const unknown = await loginStart("nobody@example.com", request);
++  expect(unknown.byteLength).toBe(known.byteLength);
++});
+`;
+
+const DIFFS: Record<string, string> = {
+  [TASK.opaque]: OPAQUE_DIFF,
+  [TASK.rollback]: "diff --git a/docs/rollback.md b/docs/rollback.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/rollback.md\n@@ -0,0 +1,3 @@\n+# Rolling back OPAQUE\n+\n+Turn the old route back on, then drop the envelopes table.\n",
+};
+
+/** The Monitor's paused tasks and flagged issues: none, so no banner. */
+const ATTENTION = MonitorAttention.parse({ paused: [], flagged: [] });
+
+export type TasksWorld = { tasks: TaskView[]; traces: Record<string, TaskTraceEntry[]>; diffs: Record<string, string>; attention: MonitorAttention };
+
+export const tasks: Area<TasksWorld> = {
+  world: { tasks: TASKS, traces: TRACES, diffs: DIFFS, attention: ATTENTION },
+  empty: { tasks: [], traces: {}, diffs: {} },
+  handlers: {
+    "GET /tasks": ({ world, query }) => {
+      const found = world.tasks.filter((t) => (!query.get("state") || t.state === query.get("state")) && (!query.get("sessionId") || t.sessionId === query.get("sessionId")));
+      return { tasks: found, available: true };
+    },
+    "GET /tasks/:id": ({ world, params }) => {
+      const match = world.tasks.find((t) => t.id === params.id);
+      return match && { task: match, trace: world.traces[params.id!] ?? [] };
+    },
+    "GET /tasks/:id/diff": ({ world, params }) => (world.diffs[params.id!] === undefined ? undefined : { diff: world.diffs[params.id!] }),
+    "GET /monitor/attention": ({ world }) => world.attention,
+  },
+};

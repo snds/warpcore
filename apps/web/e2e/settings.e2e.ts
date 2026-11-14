@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 /** Settings, and how the app updates itself. A deploy is the server starting to offer other files. */
 async function open(page: Page) {
@@ -104,6 +104,119 @@ test.describe("updating by itself", () => {
     await page.waitForTimeout(500);
     expect(await stillHere(page)).toBe(true);
     await expect(banner(page)).toHaveCount(0);
+  });
+});
+
+/** A deploy while a conversation is open. From e2e/reload-safe.e2e.ts, with the conversation it ran in. */
+test.describe("a new deploy", () => {
+  const FIRST = "11111111-1111-4111-8111-111111111111";
+  const SECOND = "22222222-2222-4222-8222-222222222222";
+  const NOW = new Date(0).toISOString();
+  const session = (id: string, title: string) => ({ id, title, projectTag: null, partition: "personal", lastSeq: 2, createdAt: NOW, updatedAt: NOW });
+  const SESSIONS = [session(FIRST, "The newest one"), session(SECOND, "An older one")];
+
+  const message = (sessionId: string, content: string) => ({
+    id: "33333333-3333-4333-8333-000000000001",
+    sessionId,
+    seq: 1,
+    role: "assistant",
+    content,
+    status: "complete",
+    toolCalls: null,
+    toolCallId: null,
+    alias: "draft",
+    model: null,
+    routing: null,
+    inputTokens: null,
+    outputTokens: null,
+    costUsd: null,
+    createdAt: NOW,
+  });
+
+  async function fakeApi(page: Page, { sessions = SESSIONS }: { sessions?: object[] } = {}) {
+    await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+    await page.route("**/api/aliases", (r) =>
+      r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/a", fallback: "anthropic/b" }] } }),
+    );
+    await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
+    await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions } }));
+    for (const s of SESSIONS) {
+      await page.route(`**/api/sessions/${s.id}`, (r) => r.fulfill({ json: { session: s } }));
+      await page.route(`**/api/sessions/${s.id}/messages*`, (r) => r.fulfill({ json: { messages: [message(s.id, `Inside ${s.title}`)] } }));
+      await page.route(`**/api/sessions/${s.id}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
+    }
+  }
+
+  const box = (page: Page) => page.getByRole("textbox", { name: "Message" });
+
+  /**
+   * The server starts offering other files, as it does after a deploy. Only the check sees it. Unlike deploy()
+   * above, it can be ended: `end()` stops the offer, once every look already under way has been read and answered.
+   * Playwright drops what a route fetched when the test ends ("Response has been disposed"), so a test ends the
+   * offer before the page moves on, rather than leave a look half read. (It flaked that way when this test was
+   * at reload-safe.e2e.ts:205.)
+   */
+  async function offerNewBuild(page: Page) {
+    const reading = new Set<Promise<void>>();
+    const offer = async (r: Route) => {
+      if (r.request().resourceType() !== "fetch") return r.fallback();
+      const read = (async () => {
+        const response = await r.fetch();
+        await r.fulfill({ response, body: (await response.text()).replace(/\/assets\/index-[^"]+\.js/, "/assets/index-newbuild.js") });
+      })();
+      reading.add(read);
+      await read.finally(() => reading.delete(read));
+    };
+    await page.route("**/", offer);
+    return {
+      end: async () => {
+        await page.unroute("**/", offer);
+        await Promise.all(reading);
+      },
+    };
+  }
+
+  test("shows nothing while the build is current", async ({ page }) => {
+    await fakeApi(page);
+    await page.goto(`/c/${FIRST}`);
+    await expect(page.getByText("Inside The newest one")).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForTimeout(300);
+    await expect(banner(page)).toHaveCount(0);
+  });
+
+  test("offers a reload, and never reloads by itself", async ({ page }) => {
+    await fakeApi(page);
+    await page.goto(`/c/${FIRST}`);
+    await box(page).fill("Mid-task");
+    await page.evaluate(() => ((window as never as { stillHere: boolean }).stillHere = true));
+
+    const newBuild = await offerNewBuild(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(banner(page)).toBeVisible();
+    expect(await page.evaluate(() => (window as never as { stillHere?: boolean }).stillHere)).toBe(true);
+    await expect(box(page)).toHaveValue("Mid-task");
+
+    // The reload lands on the build the server offers by then, so its own look at the page has nothing to wait for.
+    await newBuild.end();
+    await banner(page).getByRole("button", { name: "Reload" }).click();
+    await expect(box(page)).toHaveValue("Mid-task");
+    await expect(page).toHaveURL(`/c/${FIRST}`);
+  });
+
+  test("can wait", async ({ page }) => {
+    await fakeApi(page);
+    await page.goto(`/c/${FIRST}`);
+    await expect(page.getByText("Inside The newest one")).toBeVisible();
+    const newBuild = await offerNewBuild(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await banner(page).getByRole("button", { name: "Not now" }).click();
+    await expect(banner(page)).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForTimeout(300);
+    await expect(banner(page)).toHaveCount(0);
+    // Nothing left half read when the test ends.
+    await newBuild.end();
   });
 });
 

@@ -1,7 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-/** Spend caps (inf-06, dec-02) in a real browser, against a fake API. The API's own tests cover the server. */
+/**
+ * Spend caps (inf-06, dec-02) in Settings, in a real browser, against a fake API. The API's own tests cover the
+ * server. What a conversation shows near and at the cap is in conversation.e2e.ts.
+ */
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const REPLY_ID = "22222222-2222-4222-8222-222222222222";
 const NOW = new Date(0).toISOString();
@@ -28,7 +31,7 @@ const spendOf = (todayUsd: number, capUsd = 10) => {
 
 type Opened = { puts: unknown[] };
 
-async function open(page: Page, todayUsd: number, options: { replyFails?: boolean; viewport?: { width: number; height: number } } = {}): Promise<Opened> {
+async function open(page: Page, todayUsd: number): Promise<Opened> {
   const opened: Opened = { puts: [] };
   let caps = { dailyUsd: 10, taskUsd: 2 };
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
@@ -59,15 +62,6 @@ async function open(page: Page, todayUsd: number, options: { replyFails?: boolea
   );
   await page.route(`**/api/sessions/${SESSION_ID}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
   await page.route(`**/api/sessions/${SESSION_ID}/replies`, (r) => r.fulfill({ status: 202, json: { reply: { id: REPLY_ID, sessionId: SESSION_ID, alias: "strongest", state: "running" } } }));
-  if (options.replyFails) {
-    await page.route(`**/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events*`, (r) =>
-      r.fulfill({
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-        body: `id: 1\ndata: ${JSON.stringify({ type: "error", code: "budget_exceeded", message: "Paused: today's spend cap is reached. It resets at midnight UTC.", partial: null })}\n\n`,
-      }),
-    );
-  }
   await page.goto("/new");
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -129,25 +123,3 @@ for (const viewport of [
     });
   });
 }
-
-test.describe("in a conversation", () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
-
-  test("near the cap, the warning opens Settings at Spend", async ({ page }) => {
-    await open(page, 8.5);
-    await expect(page.getByText("$8.50 of $10.00 today")).toBeVisible();
-    await page.getByRole("button", { name: "Spend settings" }).click();
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-    await expect(page.locator("#settings-spend")).toBeInViewport();
-    await expect(page.getByText("Near cap")).toBeVisible();
-  });
-
-  test("paused, it says so in a word, and a refused reply says why", async ({ page }) => {
-    await open(page, 10, { replyFails: true });
-    await expect(page.getByText("Paused · $10.00 of $10.00 today")).toBeVisible();
-    await page.getByRole("textbox", { name: "Message" }).fill("Hi");
-    await page.keyboard.press("Enter");
-    await expect(page.getByText("Paused: today's spend cap is reached. It resets at midnight UTC.")).toBeVisible();
-    await expectNoBlockingViolations(page);
-  });
-});

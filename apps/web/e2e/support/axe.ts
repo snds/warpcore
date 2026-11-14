@@ -1,0 +1,25 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+
+/**
+ * The one axe check for browser tests: every new test uses this, not an AxeBuilder of its own. WCAG 2.0, 2.1 and
+ * 2.2 at A and AA; only what's serious or critical fails, the same bar every existing test in e2e/ holds.
+ */
+export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+export type Blocking = { rule: string; impact: string; nodes: string[] };
+
+/** What axe finds that blocks someone, by rule, with where. `within` narrows it to part of the page, such as "[role='dialog']". */
+export async function blockingViolations(page: Page, within?: string): Promise<Blocking[]> {
+  let axe = new AxeBuilder({ page }).withTags(WCAG_TAGS);
+  if (within) axe = axe.include(within);
+  const { violations } = await axe.analyze();
+  return violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => ({ rule: v.id, impact: v.impact ?? "", nodes: v.nodes.map((n) => n.target.join(" ")) }));
+}
+
+/** Fails the test on anything serious or critical, and says what and where. */
+export async function expectNoBlockingViolations(page: Page, within?: string) {
+  expect(await blockingViolations(page, within)).toEqual([]);
+}

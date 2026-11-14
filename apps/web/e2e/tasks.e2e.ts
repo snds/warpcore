@@ -218,16 +218,6 @@ test.describe("on a laptop", () => {
     fake.task = { ...fake.task!, state: "stopped", stopping: false, outcome: "Stopped." };
     await expect(pane(page).locator('[data-run="stopped"]')).toBeVisible({ timeout: 10_000 });
   });
-
-  test("the conversation row shows the attention dot", async ({ page }) => {
-    const fake = newFake();
-    await open(page, `/c/${OTHER}`, fake);
-    fake.task = baseTask();
-    askQuestion(fake);
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    const row = page.getByRole("listitem").filter({ hasText: "Repo work" });
-    await expect(row.locator("[data-slot=indicator][data-kind=attention]")).toBeVisible({ timeout: 20_000 });
-  });
 });
 
 for (const [name, width, height] of [
