@@ -1,5 +1,5 @@
 import { HealthResponse, MeResponse, ProvidersResponse, SourcesResponse, UpdateStatus } from "@warpcore/contracts";
-import { ago, DAY, id, MINUTE, type Area } from "./kit";
+import { ago, answer, DAY, id, MINUTE, type Area } from "./kit";
 
 /**
  * Settings' part of the stand-in: who's signed in, the server, its updates, the model providers and the download
@@ -60,12 +60,15 @@ const UPDATES = UpdateStatus.parse({
 /** The server has a newer build on offer: the mark on the way into Settings. */
 export const UPDATE_OFFERED = UpdateStatus.parse({ ...UPDATES, state: "available", offered: "0.1.0-main.20261112140000" });
 
-export type SettingsWorld = { me: MeResponse; health: HealthResponse; updates: UpdateStatus; providers: ProvidersResponse; sources: SourcesResponse };
+/** Nobody signed in: who's asking is answered 401, as Cloudflare Access's server does once a sign-in runs out. */
+export const SIGNED_OUT = null;
+
+export type SettingsWorld = { me: MeResponse | null; health: HealthResponse; updates: UpdateStatus; providers: ProvidersResponse; sources: SourcesResponse };
 
 export const settings: Area<SettingsWorld> = {
   world: { me: ME, health: HEALTH, updates: UPDATES, providers: PROVIDERS, sources: SOURCES },
   handlers: {
-    "GET /me": ({ world }) => world.me,
+    "GET /me": ({ world }) => world.me ?? answer(401, { error: { code: "unauthenticated", message: "Sign in through Cloudflare Access." } }),
     "GET /health": ({ world }) => world.health,
     "GET /updates": ({ world }) => ({ status: world.updates }),
     "GET /providers": ({ world }) => world.providers,

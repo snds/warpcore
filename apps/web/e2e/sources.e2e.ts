@@ -65,8 +65,10 @@ test("removes a source at once, with Undo, and only for real once Undo has passe
   const { sources } = await open(page, [ARCHIVES]);
   await page.getByRole("button", { name: "Remove Archives" }).click();
   await expect(page.getByText("Archives", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Removed Archives")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
+  // Said in a toast that names it, with Undo, which takes the focus Remove had (Warpcore U-04).
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Removed Archives" });
+  await expect(toast).toBeVisible();
+  await expect(toast.getByRole("button", { name: "Undo" })).toBeFocused();
   expect(sources).toHaveLength(1);
   // Its key would never come back, so nothing reaches the server until Undo has had its time.
   await expect(page.getByText("Removed Archives")).toHaveCount(0, { timeout: 15_000 });
@@ -76,6 +78,19 @@ test("removes a source at once, with Undo, and only for real once Undo has passe
 test("Undo keeps a source that was removed", async ({ page }) => {
   const { sources } = await open(page, [ARCHIVES]);
   await page.getByRole("button", { name: "Remove Archives" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Archives", { exact: true })).toBeVisible();
+  await page.waitForTimeout(7_000);
+  expect(sources).toHaveLength(1);
+});
+
+test("Undo's time runs above the page: leaving Settings neither brings the row back nor ends Undo", async ({ page }) => {
+  const { sources } = await open(page, [ARCHIVES]);
+  await page.getByRole("button", { name: "Remove Archives" }).click();
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("button", { name: "Remove Archives" })).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("Archives", { exact: true })).toBeVisible();
   await page.waitForTimeout(7_000);

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Spend, TaskView, UpdateStatus } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
-import { resetConnection } from "../chat/connection";
+import { reportDown, reportUp, resetConnection } from "../chat/connection";
 import { navigate } from "./navigation";
 import { Shell } from "./shell";
 
@@ -67,9 +67,10 @@ describe("the frame", () => {
     serve();
     setViewport(width, height);
     render(<Shell />);
+    // Once the app has loaded: until then the page shows its head and skeleton rows (States 04).
+    await screen.findByRole("textbox", { name: "Message" });
     expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Conversation"]);
     expect(screen.queryByRole("separator")).toBeNull();
-    await screen.findByRole("textbox", { name: "Message" });
   });
 
   it("says who's signed in", async () => {
@@ -461,21 +462,24 @@ describe("old addresses", () => {
 });
 
 describe("on a phone", () => {
-  it("keeps the sections in the bottom row, with the one showing marked, and Settings in the top row", async () => {
+  it("keeps the sections in the bottom row as links, with the one showing marked, and Settings in the top row", async () => {
     serve({ waiting: 2 });
     setViewport(390, 844);
     render(<Shell />);
     expect(document.querySelector('[data-slot="app-frame-top-bar"]')).toBeNull();
     expect(sections().closest('[data-slot="app-frame-bottom-row"]')).not.toBeNull();
-    expect(within(sections()).getAllByRole("button").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Chat", "Docs", "Tasks"]);
-    expect(within(sections()).getByRole("button", { name: "Chat" })).toHaveAttribute("aria-current", "page");
-    expect(await within(sections()).findByRole("button", { name: "Tasks, 2 need you" })).toBeInTheDocument();
-    fireEvent.click(within(sections()).getByRole("button", { name: "Docs" }));
+    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Chat", "Docs", "Tasks"]);
+    expect(within(sections()).getByRole("link", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+    expect(await within(sections()).findByRole("link", { name: "Tasks, 2 need you" })).toBeInTheDocument();
+    fireEvent.click(within(sections()).getByRole("link", { name: "Docs" }));
     expect(window.location.pathname).toBe("/docs");
-    expect(within(sections()).getByRole("button", { name: "Docs" })).toHaveAttribute("aria-current", "page");
+    expect(within(sections()).getByRole("link", { name: "Docs" })).toHaveAttribute("aria-current", "page");
+    // Settings is a pushed screen there: a way back, and no tab rows.
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(window.location.pathname).toBe("/settings");
-    expect(within(sections()).queryAllByRole("button", { current: "page" })).toEqual([]);
+    expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/docs"));
   });
 
   it("has Search at the start of the bottom row, marked while it's the place showing, with no section marked", async () => {
@@ -489,6 +493,77 @@ describe("on a phone", () => {
     fireEvent.click(search);
     expect(window.location.pathname).toBe("/search");
     expect(within(row).getByRole("button", { name: "Search" })).toHaveAttribute("aria-current", "page");
-    expect(within(sections()).queryAllByRole("button", { current: "page" })).toEqual([]);
+    expect(within(sections()).queryAllByRole("link", { current: "page" })).toEqual([]);
+  });
+
+  it("ends the bottom row with create, which names what the section makes, opens a menu, and holds nothing else primary", async () => {
+    serve();
+    setViewport(390, 844);
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    const row = () => document.querySelector<HTMLElement>('[data-slot="app-frame-bottom-row"]')!;
+    const make = within(row()).getByRole("button", { name: "New chat" });
+    expect(make).toHaveAttribute("aria-haspopup", "menu");
+    expect(row().querySelectorAll('[data-kind="primary"]')).toHaveLength(1);
+    await go("/tasks");
+    expect(within(row()).getByRole("button", { name: "New task" })).toBeInTheDocument();
+    await go("/settings");
+    expect(document.querySelector('[data-slot="app-frame-bottom-row"]')).toBeNull();
+  });
+});
+
+describe("the states that close the whole app (Warpcore U-26)", () => {
+  it("signed out: the focus frame, the lockup at its top, and one primary, Sign in", async () => {
+    serve();
+    vi.spyOn(api, "sessions").mockRejectedValue(new ApiFailure(401, "Sign in."));
+    render(<Shell />);
+    const frame = await screen.findByRole("main", { name: "Sign in" });
+    expect(within(frame).getByText("Sign in to Warpcore.")).toBeInTheDocument();
+    expect(within(frame).getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in"]);
+    expect(bar()).toBeNull();
+  });
+
+  it("nothing could load: the focus frame with Try again", async () => {
+    serve();
+    vi.spyOn(api, "sessions").mockRejectedValue(new ApiFailure(500, "Broken."));
+    render(<Shell />);
+    const frame = await screen.findByRole("main", { name: "Can't reach Warpcore" });
+    expect(within(frame).getByText("Can't reach Warpcore.")).toBeInTheDocument();
+    expect(within(frame).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("the first run asks for a model only of someone who can connect one, and Not now is kept", async () => {
+    serve();
+    vi.spyOn(api, "providers").mockResolvedValue({ providers: [], hidden: [], canEdit: true });
+    const { unmount } = render(<Shell />);
+    const frame = await screen.findByRole("main", { name: "Welcome" });
+    fireEvent.click(within(frame).getByRole("button", { name: "Not now" }));
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    unmount();
+    render(<Shell />);
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(screen.queryByRole("main", { name: "Welcome" })).toBeNull();
+  });
+
+  it("someone who can't connect a model goes straight in", async () => {
+    serve();
+    vi.spyOn(api, "providers").mockResolvedValue({ providers: [], hidden: [], canEdit: false });
+    render(<Shell />);
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(screen.queryByRole("main", { name: "Welcome" })).toBeNull();
+  });
+});
+
+describe("offline (Warpcore U-01, U-04)", () => {
+  it("is the top bar's status, not a link, said once, and coming back is said too", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    act(() => reportDown());
+    // jsdom has no layout: the bar's status is in the page; its words are the status's own.
+    await waitFor(() => expect(within(bar()).getByText("Offline")).toBeInTheDocument());
+    expect(within(bar()).queryByRole("link", { name: /Offline/ })).toBeNull();
+    act(() => reportUp());
+    expect(await screen.findByText("Back online.")).toBeInTheDocument();
   });
 });

@@ -2,7 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 
 /** What installing to a home screen relies on. Adding it on a real iPhone or iPad is still a person's job. */
 
-const signedIn = (page: Page) => page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+/**
+ * Signed in, with the app able to open: who's signed in, the chats and a model. Nothing could load
+ * without the chats, and that closes the whole app (Warpcore U-26).
+ */
+async function signedIn(page: Page) {
+  await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+  await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions: [] } }));
+  await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] } }));
+}
 
 /** A PNG's size, from its header, so a mislabelled icon fails here rather than on a home screen. */
 const pngSize = (bytes: Buffer) => ({ width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) });
@@ -51,6 +59,37 @@ test("the status bar follows the app's theme, not just the system's", async ({ p
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).not.toHaveAttribute("content", dark);
 });
+
+/** "rgb(24, 25, 29)" as "#18191d", the form a theme-color meta holds. */
+const hex = (rgb: string) =>
+  `#${rgb
+    .match(/\d+/g)!
+    .slice(0, 3)
+    .map((n) => Number(n).toString(16).padStart(2, "0"))
+    .join("")}`;
+
+/**
+ * On a phone the status bar sits over the top row, whose band is the page's ground. An installed app's status
+ * bar takes the theme-color, so the two must be one colour, or a seam shows under the clock.
+ */
+for (const [theme, color] of [["dark", "#18191d"], ["light", "#eff0f5"]] as const) {
+  test.describe(`on a phone, ${theme}`, () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("the status bar is the top row's own colour", async ({ page }) => {
+      await signedIn(page);
+      await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+      await page.goto("/search");
+      const row = page.locator('[data-slot="app-frame-top-row"]');
+      await expect(row).toBeVisible();
+      const band = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(hex(band)).toBe(color);
+      for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).toHaveAttribute("content", color);
+      // And the frame's ground behind it: the same colour edge to edge.
+      expect(hex(await page.evaluate(() => getComputedStyle(document.body).backgroundColor))).toBe(color);
+    });
+  });
+}
 
 /** The moment that matters on iOS: the page has parsed, and none of the app has run. */
 test.describe("before the app has loaded", () => {
@@ -131,7 +170,12 @@ test("offers a way back when nothing can load, since an installed app has no rel
   await page.route("**/api/sessions", (r) => r.abort());
   await page.route("**/api/aliases", (r) => r.abort());
   await page.goto("/");
-  const reload = page.getByRole("button", { name: "Reload" });
+  // The whole app is closed: the focus frame, with the lockup at the top and one primary (Warpcore U-26).
+  const frame = page.getByRole("main", { name: "Can't reach Warpcore" });
+  await expect(frame.getByText("Can't reach Warpcore.")).toBeVisible();
+  await expect(frame.locator('[data-slot="app-lockup"]')).toBeVisible();
+  await expect(page.locator('[data-slot="app-frame-top-bar"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
+  const reload = frame.getByRole("button", { name: "Try again" });
   await expect(reload).toBeVisible();
   await page.unroute("**/api/sessions");
   await page.unroute("**/api/aliases");
@@ -146,5 +190,9 @@ test("offers sign-in when the API says so", async ({ page }) => {
   await page.route("**/api/sessions", (r) => r.fulfill({ status: 401, json: { error: { code: "unauthenticated", message: "Sign in." } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  // The focus frame: the whole app waits on the sign-in.
+  const frame = page.getByRole("main", { name: "Sign in" });
+  await expect(frame.getByText("Sign in to Warpcore.")).toBeVisible();
+  await expect(frame.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator('[data-slot="app-frame-top-bar"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
 });

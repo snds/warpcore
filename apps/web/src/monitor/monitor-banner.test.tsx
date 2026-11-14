@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonitorAttention } from "@warpcore/contracts";
-import { MonitorBanner } from "./monitor-banner";
+import { MonitorNotice, MonitorProvider } from "./monitor-banner";
 
 const TASK = "11111111-1111-4111-8111-111111111111";
 const SESSION = "22222222-2222-4222-8222-222222222222";
@@ -25,7 +25,12 @@ function answer(seen: MonitorAttention | null) {
   });
 }
 
-const show = () => render(<MonitorBanner />);
+const show = (compact = false) =>
+  render(
+    <MonitorProvider>
+      <MonitorNotice compact={compact} />
+    </MonitorProvider>,
+  );
 
 const assign = vi.fn();
 beforeEach(() => {
@@ -38,7 +43,7 @@ afterEach(() => {
   assign.mockReset();
 });
 
-describe("MonitorBanner", () => {
+describe("MonitorNotice", () => {
   it("shows nothing when the monitor has nothing, or isn't there", async () => {
     answer({ paused: [], flagged: [] });
     const { container } = show();
@@ -51,12 +56,13 @@ describe("MonitorBanner", () => {
     expect(second.container.querySelector("[data-monitor-banner]")).toBeNull();
   });
 
-  it("shows counts, not sentences, and opens the sheet", async () => {
+  it("shows counts, not sentences, in the warning tone while something is paused, and opens the sheet", async () => {
     answer(SEEN);
     show();
     const banner = await screen.findByRole("status");
-    expect(within(banner).getByLabelText("1 paused")).toBeTruthy();
-    expect(within(banner).getByLabelText("2 flagged")).toBeTruthy();
+    expect(banner.textContent).toContain("Monitor");
+    expect(banner.textContent).toContain("01 paused // 02 flagged");
+    expect(banner.getAttribute("data-tone")).toBe("warning");
     fireEvent.click(within(banner).getByRole("button", { name: "Review" }));
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByRole("list", { name: "Paused" })).toBeTruthy();
@@ -93,5 +99,15 @@ describe("MonitorBanner", () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("is info when nothing is paused or urgent, and compact when asked", async () => {
+    answer({ paused: [], flagged: [SEEN.flagged[1]!] });
+    show(true);
+    const banner = await screen.findByRole("status");
+    expect(banner.textContent).toContain("01 flagged");
+    expect(banner.textContent).not.toContain("paused");
+    expect(banner.getAttribute("data-tone")).toBe("info");
+    expect(banner.getAttribute("data-size")).toBe("compact");
   });
 });

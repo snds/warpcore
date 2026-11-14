@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isLocalModel, type AliasInfo, type Message, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
-import { api, ApiFailure, EARLIER_PAGE, Offline } from "./api";
+import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { holdReload, useReloadHold } from "../shell/can-reload";
@@ -66,6 +66,15 @@ export type ConversationState = {
   notice: string | null;
   /** The notice is about an expired sign-in, which a reload puts right. */
   signInNeeded: boolean;
+  /**
+   * The sign-in ran out after the app had loaded: this conversation's notice said so, or any other
+   * request was answered 401 (Warpcore U-04). Every section needs it, so the shell says it once.
+   */
+  signInExpired: boolean;
+  /** An answer from the server failed this copy's schema: with a newer build on offer, this copy is too old. */
+  unreadable: boolean;
+  /** Every model the server offers, whichever kind of chat is open: none means nothing can answer yet. */
+  modelCount: number;
   /** A conversation that moved on elsewhere, offered rather than opened because something's in the way here. */
   elsewhere: Session | null;
   dismissElsewhere: () => void;
@@ -128,6 +137,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   });
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
   const [elsewhere, setElsewhere] = useState<Session | null>(null);
+  const [expired, setExpired] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
   const [waitingToSend, setWaitingToSend] = useState(false);
   const [takingBack, setTakingBack] = useState(false);
   /** Seen to the start, for the open conversation. Reset whenever another opens. */
@@ -143,6 +154,17 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const seenNewest = useRef<{ id: string; updatedAt: string } | null>(null);
   const typed = useRef(draft);
   typed.current = draft;
+
+  // Any request answered 401 once the app is open: the sign-in ran out (U-04). Before that, the start
+  // itself says so, as the signed-out screen. A reply this copy can't read is said as it happens.
+  useEffect(
+    () =>
+      onApiTrouble((trouble) => {
+        if (trouble === "unreadable") setUnreadable(true);
+        else if (loaded.current) setExpired(true);
+      }),
+    [],
+  );
 
   // What a reload would cost here (shell/can-reload.ts). A reply picks up again after one, but text
   // arriving is no moment to pull the page away. A draft is saved as it's typed, so it only holds
@@ -713,9 +735,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
+  const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
-    [status, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
@@ -723,13 +746,20 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
 /**
  * What the app's frame shows of the app as a whole, wherever the person is: whether it loaded, what
- * today has cost, whether the sign-in ran out, whether the server answers, and a chat that moved on
- * on another device.
+ * today has cost, whether the sign-in ran out, whether the server answers, whether this copy could
+ * read the server's answers, the models there are, and a chat that moved on on another device.
  */
-export type AppStatus = Pick<ConversationState, "status" | "spend" | "refreshSpend" | "signInNeeded" | "elsewhere"> & { online: boolean };
+export type AppStatus = Pick<ConversationState, "status" | "spend" | "refreshSpend" | "signInNeeded" | "signInExpired" | "unreadable" | "elsewhere" | "dismissElsewhere"> & {
+  online: boolean;
+  /** How many models are connected, once the start has said. */
+  models: number;
+};
 
 export function useAppStatus(): AppStatus {
-  const { status, spend, refreshSpend, signInNeeded, elsewhere } = useConversation();
+  const { status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, elsewhere, dismissElsewhere, modelCount: models } = useConversation();
   const online = useOnline();
-  return useMemo(() => ({ status, spend, refreshSpend, signInNeeded, online, elsewhere }), [status, spend, refreshSpend, signInNeeded, online, elsewhere]);
+  return useMemo(
+    () => ({ status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, online, elsewhere, dismissElsewhere, models }),
+    [status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, online, elsewhere, dismissElsewhere, models],
+  );
 }

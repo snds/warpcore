@@ -132,12 +132,12 @@ test("an archived chat is found too, and says it's archived; a chat's row keeps 
   // The results are asked for again, so the row has its new name.
   await expect.poll(() => titles(page, "Chats")).toEqual(["Tide notes", "Tides, last year"]);
 
-  // Archive happens at once, and can be undone from where it happened.
+  // Archive happens at once, and can be undone from its toast (Warpcore U-04).
   await rows(page, "Chats").nth(0).hover();
   await rows(page, "Chats").nth(0).getByRole("button", { name: /^Conversation actions/ }).click();
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await expect(rows(page, "Chats").nth(0)).toContainText("// archived");
-  await search(page).getByRole("button", { name: "Undo" }).click();
+  await page.locator("[data-sonner-toast]").filter({ hasText: "Archived Tide notes" }).getByRole("button", { name: "Undo" }).click();
   await expect(rows(page, "Chats").nth(0)).not.toContainText("archived");
 });
 

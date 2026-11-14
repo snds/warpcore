@@ -1,25 +1,331 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-
-const HostContext = createContext<HTMLElement | null>(null);
+import { Accessory, AppFrameAccessory, AppFrameInset, Banner, Button, useAppFrame, useViewport, type AccessoryProps } from "@unicron/ui";
+import { isTaskEnded, type TaskView } from "@warpcore/contracts";
+import { api } from "../chat/api";
+import { useAppStatus, useConversation } from "../chat/conversation-state";
+import { usd } from "../chat/provenance";
+import { SPEND_PATH, taskPath, type Route, type Section } from "../chat/route";
+import { UNTITLED } from "../chat/title";
+import { MonitorNotice, useMonitorShowing } from "../monitor/monitor-banner";
+import { reload } from "./focus-frame";
+import { count, meta, runClock } from "./format";
+import { NeedsYouBlock, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
+import { navigate, useRoute, useSection } from "./navigation";
+import { useTooOld } from "./new-version";
+import { useRunningTasks } from "./running";
+import { useToastsPending } from "./toasts";
 
 /**
- * The app's own notices (a new version, the monitor) show at the top of whichever section is on
- * screen, inside its column, so they keep clear of a phone's floating rows as the content does.
- * They are drawn once, here, into a box of their own, and each section's `ShellNotices` takes that
- * box in. So going from one section to another moves them and never rebuilds them: a notice the
- * person put away stays away.
+ * The shell's notices (Warpcore U-04; cross-app decisions §1, five channels), as slots in the shell:
+ *
+ * - **Banners**, at the top of whichever section shows, one at a time: the expired sign-in, then
+ *   the Monitor, then a copy too old to read its server (`pickBanner`). A section's own failed list
+ *   is its own banner (convention 4.0).
+ * - **Needs you** on a desktop and at medium width: the one `NeedsYou` block under the banner, on
+ *   every screen (./needs-you.tsx).
+ * - **The phone's status strip**, one at a time, by `pickStrip`'s order.
+ * - Toasts are ./toasts.tsx; the top bar's status (spend, Offline) is the shell's.
+ *
+ * The banners and the block are drawn once, into a box of their own, and each section's
+ * `ShellNotices` takes that box in. So going from one section to another moves them and never
+ * rebuilds them: a notice the person put away stays away.
  */
-export function ShellNoticesProvider({ notices, children }: { notices: ReactNode; children: ReactNode }) {
+
+/* ── Which strip, which banner: pure, so the order is tested (notices.test.ts) ─────────────────── */
+
+export type StripKind = "needs-you" | "offline" | "spend-paused" | "spend-near-cap" | "new-activity" | "finished" | "running" | "chat-context";
+
+/** One strip shows on a phone, the first of these that applies (U-04, "Strip priority on a phone"). */
+export const STRIP_ORDER: readonly StripKind[] = ["needs-you", "offline", "spend-paused", "spend-near-cap", "new-activity", "finished", "running", "chat-context"];
+
+/** Only these can be put away. A waiting task, being offline, paid models paused and a running task stay until they end. */
+export const DISMISSABLE_STRIPS: ReadonlySet<StripKind> = new Set(["spend-near-cap", "new-activity", "finished"]);
+
+/** Which strips apply now, and whether a keyboard is up (no strip shows then). */
+export type StripState = Partial<Record<StripKind, boolean>> & { keyboard?: boolean };
+
+export function pickStrip(state: StripState): StripKind | null {
+  if (state.keyboard) return null;
+  return STRIP_ORDER.find((kind) => state[kind]) ?? null;
+}
+
+export type BannerKind = "sign-in" | "monitor" | "too-old";
+
+/** One banner at a time, in this order. With the keyboard up only the sign-in banner stays. */
+export const BANNER_ORDER: readonly BannerKind[] = ["sign-in", "monitor", "too-old"];
+
+export type BannerState = Partial<Record<BannerKind, boolean>> & { keyboard?: boolean };
+
+export function pickBanner(state: BannerState): BannerKind | null {
+  if (state.keyboard) return state["sign-in"] ? "sign-in" : null;
+  return BANNER_ORDER.find((kind) => state[kind]) ?? null;
+}
+
+/* ── The strips' contents ───────────────────────────────────────────────────────────────────── */
+
+type Strip = AccessoryProps;
+
+/** A strip that only says where it opens: its action repeats the press on the strip. */
+const opens = (label: string, go: () => void): Pick<Strip, "action" | "onOpen" | "openLabel"> => ({ action: { label, onClick: go }, onOpen: go, openLabel: label === "Open" ? undefined : label });
+
+/** The running task this screen is not about, the one that has run longest first. */
+function useRunningStrip(running: Running | null, route: Route): Strip | null {
+  const { minimized } = useAppFrame();
+  const own = screenTaskOf(route);
+  const tasks = useMemo(
+    () => (running?.tasks ?? []).filter((t) => t.id !== own && !(route.kind === "session" && route.id === t.sessionId)).sort((a, b) => (b.elapsedMs ?? -1) - (a.elapsedMs ?? -1)),
+    [own, route, running],
+  );
+  const task = tasks[0];
+  const now = useNow(task !== undefined && task.elapsedMs !== null);
+  if (!task || !running) return null;
+  const clock = task.elapsedMs !== null ? runClock(task.elapsedMs + Math.max(0, now - running.at)) : null;
+  const more = tasks.length - 1;
+  const open = () => navigate(taskPath(task.id));
+  return {
+    tone: "live",
+    meta: minimized ? meta("Tasks", `${count(tasks.length)} running`) : meta("Running", clock, more > 0 && `+${more}`),
+    title: task.title,
+    ...opens("Open", open),
+    openLabel: "Open the task",
+    announce: more > 0 ? `${task.title} and ${more} more are running.` : `${task.title} is running.`,
+  };
+}
+
+/**
+ * A task of the chat on screen ended while this device watched it run: `Finished 14:26 // $0.61`.
+ * It goes once opened or put away.
+ */
+function useFinishedStrip(running: Running | null, route: Route): Strip | null {
+  const chat = route.kind === "session" ? route.id : null;
+  const seen = useRef<Map<string, TaskView>>(new Map());
+  const [ended, setEnded] = useState<TaskView | null>(null);
+  useEffect(() => {
+    if (!running) return;
+    const now = new Map(running.tasks.map((t) => [t.id, t]));
+    const gone = [...seen.current.values()].filter((t) => !now.has(t.id) && t.sessionId === chat);
+    seen.current = now;
+    for (const task of gone) {
+      api.task(task.id).then(
+        (r) => {
+          if (isTaskEnded(r.task.state)) setEnded(r.task);
+        },
+        () => undefined,
+      );
+    }
+  }, [chat, running]);
+  // Another chat: what ended in the last one is no news here.
+  useEffect(() => setEnded((task) => (task && task.sessionId === chat ? task : null)), [chat]);
+  if (!ended || ended.sessionId !== chat) return null;
+  const word = ended.state === "done" ? "Finished" : ended.state === "failed" ? "Failed" : "Stopped";
+  const at = new Date(ended.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const open = () => {
+    setEnded(null);
+    navigate(taskPath(ended.id));
+  };
+  return {
+    tone: "live",
+    meta: meta(`${word} ${at}`, ended.spentUsd !== null && usd(ended.spentUsd)),
+    title: ended.title,
+    ...opens("Open task", open),
+    onDismiss: () => setEnded(null),
+    announce: `${ended.title}: ${word.toLowerCase()}.`,
+  };
+}
+
+/** Today's spend near the cap, put away until the next reply moves it. */
+function useSpendStrips(): { paused: Strip | null; nearCap: Strip | null } {
+  const { spend } = useAppStatus();
+  const [awayAt, setAwayAt] = useState<number | null>(null);
+  if (!spend) return { paused: null, nearCap: null };
+  const toSpend = () => navigate(SPEND_PATH);
+  if (spend.state === "paused") {
+    return {
+      paused: { tone: "critical", meta: "Spend // paused", title: "Paid models wait until 00:00 UTC", ...opens("Open", toSpend), openLabel: "Open Spend" },
+      nearCap: null,
+    };
+  }
+  if (!spend.warning || awayAt === spend.todayUsd) return { paused: null, nearCap: null };
+  return {
+    paused: null,
+    nearCap: {
+      tone: "neutral",
+      meta: `Spend // ${usd(spend.todayUsd)} of ${usd(spend.capUsd)}`,
+      title: "Near today's cap",
+      ...opens("Open", toSpend),
+      openLabel: "Open Spend",
+      onDismiss: () => setAwayAt(spend.todayUsd),
+    },
+  };
+}
+
+type Running = { tasks: TaskView[]; at: number };
+
+/** Every strip that applies now, and the one that shows (`kind`). */
+function useStrips(running: Running | null, route: Route, section: Section | null) {
+  const { online, elsewhere, dismissElsewhere } = useAppStatus();
+  const { open } = useConversation();
+  const { keyboardOpen } = useViewport();
+  const needsYou = useNeedsYouStrip();
+  const spend = useSpendStrips();
+  const finished = useFinishedStrip(running, route);
+  const runningStrip = useRunningStrip(running, route);
+  const strips: Partial<Record<StripKind, Strip | null>> = {
+    "needs-you": needsYou,
+    offline: online ? null : { tone: "neutral", meta: "Offline", title: "Drafts are kept. Messages send when you're back.", announce: OFFLINE_SAID },
+    "spend-paused": spend.paused,
+    "spend-near-cap": spend.nearCap,
+    "new-activity": elsewhere
+      ? {
+          tone: "neutral",
+          meta: "New activity",
+          title: elsewhere.title ?? UNTITLED,
+          ...opens("Open", () => void open(elsewhere.id)),
+          openLabel: "Open that chat",
+          onDismiss: dismissElsewhere,
+          dismissLabel: "Not now",
+          announce: `New activity in ${elsewhere.title ?? UNTITLED}.`,
+        }
+      : null,
+    finished,
+    // A chat ends in its composer, so its strips are the chat's own (lane B): the running strip shows elsewhere.
+    running: section === "chat" ? null : runningStrip,
+  };
+  const kind = pickStrip({ ...Object.fromEntries(Object.entries(strips).map(([k, v]) => [k, v !== null])), keyboard: keyboardOpen });
+  const strip = kind ? strips[kind] ?? null : null;
+  return { kind, strip: strip && kind && !DISMISSABLE_STRIPS.has(kind) ? { ...strip, onDismiss: undefined } : strip };
+}
+
+/* ── The provider, the slot, and what goes in it ────────────────────────────────────────────── */
+
+type Notices = { kind: StripKind | null; strip: Strip | null; reloadRunning: () => Promise<void> };
+
+const HostContext = createContext<HTMLElement | null>(null);
+const NoticesContext = createContext<Notices>({ kind: null, strip: null, reloadRunning: async () => {} });
+
+/** The strip a phone shows now, and the read of what's running, for the shell's refresh. */
+export const useShellNotices = () => useContext(NoticesContext);
+
+/** What a screen reader hears on going offline: the status and the strip say it as they show. */
+export const OFFLINE_SAID = "You're offline. Your draft is kept.";
+
+/**
+ * Says out loud coming back online. Going offline is said by what shows it (the top bar's status, the
+ * phone's strip), except where neither shows: then it's said here.
+ */
+function ConnectionAnnouncer({ kind }: { kind: StripKind | null }) {
+  const { online } = useAppStatus();
+  const { phone } = useAppFrame();
+  // A desktop's top bar says Offline, and so does a phone's strip when it's the one showing.
+  const shown = !phone || kind === "offline";
+  const was = useRef(online);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (was.current === online) return;
+    was.current = online;
+    setSaid(online ? "Back online." : shown ? "" : OFFLINE_SAID);
+  }, [online, shown]);
+  return (
+    <p className="sr-only" role="status">
+      {said}
+    </p>
+  );
+}
+
+function SignInExpired({ compact }: { compact: boolean }) {
+  return (
+    <Banner
+      tone="critical"
+      size={compact ? "compact" : "default"}
+      title="Your sign-in has expired."
+      body="Your draft is saved."
+      action={
+        <Button variant="secondary" size="sm" onClick={reload}>
+          Sign in
+        </Button>
+      }
+    />
+  );
+}
+
+function OutOfDate({ compact, notNow }: { compact: boolean; notNow: () => void }) {
+  return (
+    <Banner
+      tone="info"
+      size={compact ? "compact" : "default"}
+      title="This copy of Warpcore is out of date."
+      action={
+        <Button variant="secondary" size="sm" onClick={reload}>
+          Reload app
+        </Button>
+      }
+      onDismiss={notNow}
+      dismissLabel="Not now"
+    />
+  );
+}
+
+/** What stands at the top of a section: one banner, then (on a desktop) the one needs-you block, or (a phone in a chat) its strip. */
+function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | null }) {
+  const { signInExpired } = useAppStatus();
+  const { short, keyboardOpen } = useViewport();
+  const { phone } = useAppFrame();
+  const section = useSection();
+  const monitor = useMonitorShowing();
+  const tooOld = useTooOld();
+  const banner = pickBanner({ "sign-in": signInExpired, monitor, "too-old": tooOld.show, keyboard: keyboardOpen });
+  // A chat ends in its composer: a strip at its foot would be a third bar there, so a phone shows it at the top (lane B moves it into the row).
+  const chatStrip = phone && section === "chat" && strip && kind !== "running" && !keyboardOpen;
+  const block = !phone && !keyboardOpen;
+  return (
+    <AppFrameInset data-shell-notices="">
+      <div className="flex flex-col gap-4 pb-6 empty:hidden">
+        {banner === "sign-in" && <SignInExpired compact={short} />}
+        {banner === "monitor" && <MonitorNotice compact={short} />}
+        {banner === "too-old" && <OutOfDate compact={short} notNow={tooOld.notNow} />}
+        {block && <NeedsYouBlock />}
+        {chatStrip && (
+          <Accessory
+            role="status"
+            tone={strip.tone}
+            meta={strip.meta}
+            title={strip.title}
+            action={strip.action}
+            onOpen={strip.onOpen}
+            openLabel={strip.openLabel}
+            onDismiss={strip.onDismiss}
+            dismissLabel={strip.dismissLabel}
+            announce={strip.announce}
+          />
+        )}
+      </div>
+    </AppFrameInset>
+  );
+}
+
+/**
+ * Above every section: the notices' box, the strip a phone shows, and the screen reader's word on the
+ * connection. `phone` says whether the phone's chrome shows, so what's running is only asked for then.
+ */
+export function ShellNoticesProvider({ phone, children }: { phone: boolean; children: ReactNode }) {
+  const route = useRoute();
+  const section = useSection();
+  const { running, reload: reloadRunning } = useRunningTasks(phone);
+  const { kind, strip } = useStrips(running, route, section);
   const [host] = useState(() => {
     const el = document.createElement("div");
     el.className = "contents";
     return el;
   });
+  const value = useMemo(() => ({ kind, strip, reloadRunning }), [kind, strip, reloadRunning]);
   return (
     <HostContext.Provider value={host}>
-      {createPortal(notices, host)}
-      {children}
+      <NoticesContext.Provider value={value}>
+        {createPortal(<TopOfSection strip={strip} kind={kind} />, host)}
+        <ConnectionAnnouncer kind={kind} />
+        {children}
+      </NoticesContext.Provider>
     </HostContext.Provider>
   );
 }
@@ -37,4 +343,33 @@ export function ShellNotices() {
     };
   }, [host]);
   return <div ref={slot} className="contents" />;
+}
+
+/**
+ * The phone's one status strip, above the bottom row (or in it, scrolled). Not in a chat, whose
+ * strip stands at the top for now. While a toast is up or waiting, a strip whose action only repeats
+ * a press on it sets the action aside, so the toast can take the strip's slot (Unicron C6).
+ */
+export function ShellStrip() {
+  const { kind, strip } = useShellNotices();
+  const section = useSection();
+  const toasts = useToastsPending();
+  const { status } = useAppStatus();
+  // While the app loads, the page's head and skeleton rows are the screen (States 04): the strip comes after.
+  if (!strip || !kind || section === "chat" || status !== "ready") return null;
+  const yields = toasts && strip.tone !== "needs-you" && strip.tone !== "critical";
+  return (
+    <AppFrameAccessory
+      role="status"
+      tone={strip.tone}
+      meta={strip.meta}
+      title={strip.title}
+      action={yields ? undefined : strip.action}
+      onOpen={strip.onOpen}
+      openLabel={strip.openLabel}
+      onDismiss={strip.onDismiss}
+      dismissLabel={strip.dismissLabel}
+      announce={strip.announce}
+    />
+  );
 }

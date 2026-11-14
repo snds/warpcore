@@ -163,8 +163,12 @@ test.describe("an expired sign-in", () => {
 
     await box(page).fill("Worth keeping");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByRole("alert")).toHaveText("Your sign-in has expired. Your draft is saved.");
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    // One critical banner, at the top of the section, said at once (Warpcore U-04): not a line in the conversation too.
+    const alert = page.getByRole("alert");
+    await expect(alert).toHaveCount(1);
+    await expect(alert).toContainText("Your sign-in has expired.");
+    await expect(alert).toContainText("Your draft is saved.");
+    await expect(alert.getByRole("button", { name: "Sign in" })).toBeVisible();
     await expect(box(page)).toHaveValue("Worth keeping");
   });
 

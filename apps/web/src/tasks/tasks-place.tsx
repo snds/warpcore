@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, ToggleGroup, ToggleGroupItem, useAppFrame } from "@unicron/ui";
+import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
 import { isTaskActive, isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { taskPath } from "../chat/route";
@@ -24,8 +24,6 @@ export function TasksPlace({ openId = null }: { openId?: string | null }) {
   const [failed, setFailed] = useState(false);
   const [show, setShow] = useState<Show>("all");
   const openCreate = useOpenCreate();
-  const { layout } = useAppFrame();
-  const phone = layout === "phone" || layout === "rail";
 
   const load = useCallback(() => {
     api.tasks().then(
@@ -46,13 +44,6 @@ export function TasksPlace({ openId = null }: { openId?: string | null }) {
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 p-3">
         <div className="flex shrink-0 items-center justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight">Tasks</h2>
-          {/* A phone has no top bar, and its own create button comes with the phone chrome. Until then the form opens from here, unless the empty list below already offers it. */}
-          {phone && tasks?.length !== 0 && (
-            <Button variant="outline" size="sm" onClick={() => openCreate("task")}>
-              <Icon name="add" data-icon="inline-start" />
-              New task
-            </Button>
-          )}
         </div>
         <div className="shrink-0 overflow-x-auto">
           <ToggleGroup

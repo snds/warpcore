@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppFrameColumn, AppFrameCompanion, AppFrameList, Sheet, SheetContent, SheetHeader, SheetTitle, useAppFrame } from "@unicron/ui";
 import { navigate, useRoute } from "../shell/navigation";
 import { ShellNotices } from "../shell/notices";
+import { useReselect } from "../shell/refresh";
 import { Conversation } from "./conversation";
 import { ConversationList } from "./conversation-list";
 import { ConversationPanel } from "./conversation-panel";
@@ -106,6 +107,13 @@ export function ChatSection({ viewer }: { viewer: string | null | undefined }) {
   const phone = layout === "phone" || layout === "rail";
   const { mode, show } = list;
   const listScreen = route.kind === "chats";
+  // A second press on the Chat tab (decisions §8): a chat's root is the end of it, so it goes to the newest message.
+  const sectionRef = useRef<HTMLDivElement>(null);
+  useReselect("chat", () => {
+    const messages = sectionRef.current?.querySelector<HTMLElement>('[role="group"][aria-label="Messages"]');
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    messages?.scrollTo({ top: messages.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+  });
 
   // `/chats` is a screen only where the list has no column. Anywhere else it's the chat, with its list showing.
   useEffect(() => {
@@ -146,7 +154,7 @@ export function ChatSection({ viewer }: { viewer: string | null | undefined }) {
       )}
       <AppFrameColumn>
         {/* A tabletop fold measures up from what sits under the content, and 1.0's frame no longer says what that is. */}
-        <div className={`flex h-full min-h-0 min-w-0 flex-col ${mode === "pushed" ? ALONE : ""} ${phone ? "[--app-frame-below:var(--app-frame-bottom-clear)]" : "[--app-frame-below:--spacing(6)]"}`}>
+        <div ref={sectionRef} className={`flex h-full min-h-0 min-w-0 flex-col ${mode === "pushed" ? ALONE : ""} ${phone ? "[--app-frame-below:var(--app-frame-bottom-clear)]" : "[--app-frame-below:--spacing(6)]"}`}>
           <ShellNotices />
           <div className="flex min-h-0 min-w-0 flex-1">
             <ConversationArea />

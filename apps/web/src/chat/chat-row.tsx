@@ -9,8 +9,8 @@ import { UNTITLED } from "./title";
 export type RowAction = "rename" | "project" | "pin" | "archive" | "delete";
 
 /**
- * What the list around a chat row does for it: run a menu action (its dialogs and Undo live in the
- * list), and hear that a chat was chosen (a sheet closes). A row outside any list, in Search say, has
+ * What the list around a chat row does for it: run a menu action (its dialogs live in the list, its Undo in a
+ * toast), and hear that a chat was chosen (a sheet closes). A row outside any list, in Search say, has
  * neither: it still opens its chat, and shows no menu.
  */
 export type ChatRowHost = {

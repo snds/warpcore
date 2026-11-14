@@ -26,21 +26,40 @@
   --c-thread-mark: var(--primary-soft);
 
   /*
-   * Stand-ins, until the shell and chat workspace slices of the redesign. Both re-map a Unicron knob
-   * for today's screens, and go when those screens are rebuilt.
+   * A stand-in, until the chat workspace slice of the redesign: it re-maps a Unicron knob for
+   * today's screens, and goes when that screen is rebuilt.
    *
-   * Unicron's phone content scrolls under the bottom row and fades out above it, so the frame keeps
-   * 120px clear for that fade. Today's screens end in a composer or a list that scrolls by itself:
-   * nothing runs under the row, and the fade would only be empty space.
-   */
-  --c-app-frame-scroll-edge: 0rem;
-  --c-app-frame-scroll-edge-solid: 0.5rem;
-  /*
    * Today's one conversation panel does two jobs that Unicron draws apart: the context panel (400) and
    * the pane beside the chat (696). It keeps the width it had, the context panel's.
    */
   --c-app-frame-beside: 25rem;
   --c-app-frame-beside-min: 20rem;
+}
+
+/*
+ * A stand-in, until the chat workspace slice (lane B) puts the composer in the phone's chrome.
+ * Unicron's phone content scrolls under the bottom row and fades out above it (AppFrameScrollEdge),
+ * so the frame keeps 120px clear for that fade. Today's chat ends in its composer, at the foot of
+ * the column: nothing runs under the row there, and the fade would only be empty space over it.
+ * The shell marks the chat section's frame with this attribute.
+ */
+[data-composer-foot] {
+  --c-app-frame-scroll-edge: 0rem;
+  --c-app-frame-scroll-edge-solid: 0.5rem;
+}
+
+/*
+ * A stand-in for a Unicron gap (Warpcore U-03, F6's hand-off): on a book-pose fold the shell keeps
+ * the phone's frame, whose content lands either side of the fold, but Unicron's bottom row runs the
+ * whole width, so its tab bar would sit across the hinge. Nothing is drawn across a fold: the row,
+ * and a strip with no row under it, keep to the second half. The top row's two clusters already
+ * sit one in each half. Remove when AppFrameBottomRow keeps off the fold itself.
+ */
+@media (horizontal-viewport-segments: 2) {
+  [data-slot="app-frame"][data-layout="phone"] [data-slot="app-frame-bottom-row"],
+  [data-slot="app-frame"][data-layout="phone"] [data-slot="app-frame-strip"]:not([data-slot="app-frame-bottom-row"] *) {
+    inset-inline-start: env(viewport-segment-left 1 0);
+  }
 }
 
 @theme inline {

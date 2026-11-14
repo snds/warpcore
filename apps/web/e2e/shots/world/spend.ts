@@ -29,6 +29,19 @@ export const PAUSED = Spend.parse({
   ],
 });
 
+/** Near today's cap: the warning, before anything is paused. */
+export const NEAR_CAP = Spend.parse({
+  todayUsd: 8.2,
+  capUsd: 10,
+  warning: true,
+  state: "ok",
+  aliases: [
+    { alias: "general", todayUsd: 0, capUsd: 10, state: "ok" },
+    { alias: "coding", todayUsd: 3.1, capUsd: 10, state: "ok" },
+    { alias: "strongest", todayUsd: 5.1, capUsd: 10, state: "ok" },
+  ],
+});
+
 export type SpendWorld = { spend: Spend; caps: SpendCaps };
 
 export const spend: Area<SpendWorld> = {

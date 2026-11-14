@@ -35,6 +35,19 @@ async function signInExpired(): Promise<boolean> {
   }
 }
 
+/**
+ * What every answer can tell the shell about the app as a whole (Warpcore U-04): the sign-in ran out
+ * (any 401), or the server sent something this copy can't read (a schema failed), which with a newer
+ * build on offer means this copy is too old. Said to whoever listens; nothing changes here.
+ */
+export type ApiTrouble = "signed-out" | "unreadable";
+const troubleListeners = new Set<(trouble: ApiTrouble) => void>();
+export function onApiTrouble(listener: (trouble: ApiTrouble) => void): () => void {
+  troubleListeners.add(listener);
+  return () => troubleListeners.delete(listener);
+}
+const tell = (trouble: ApiTrouble) => troubleListeners.forEach((listener) => listener(trouble));
+
 /** Sends under way: a message, a task, an answer, a setting. A reload now could drop one half done. */
 let sending = 0;
 holdReload(() => (sending > 0 ? "something is being sent" : null));
@@ -59,18 +72,27 @@ async function exchange<T>(schema: { parse: (value: unknown) => T }, path: strin
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (err) {
-    if (await signInExpired()) throw new ApiFailure(401, SIGNED_OUT_ERROR);
+    if (await signInExpired()) {
+      tell("signed-out");
+      throw new ApiFailure(401, SIGNED_OUT_ERROR);
+    }
     reportDown();
     throw new Offline(err);
   }
   reportUp();
   if (!response.ok) {
+    if (response.status === 401) tell("signed-out");
     const failure = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
     throw new ApiFailure(response.status, failure?.error?.message ?? FALLBACK_ERROR);
   }
   // Nothing to read, as when something's been deleted.
-  if (response.status === 204) return schema.parse(undefined);
-  return schema.parse(await response.json());
+  const answer: unknown = response.status === 204 ? undefined : await response.json();
+  try {
+    return schema.parse(answer);
+  } catch (err) {
+    tell("unreadable");
+    throw err;
+  }
 }
 
 /** The newest messages a session opens with. */

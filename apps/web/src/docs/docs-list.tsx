@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, SectionHeader, ToggleGroup, ToggleGroupItem, useAppFrame } from "@unicron/ui";
+import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, SectionHeader, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
 import type { DocKind, LibraryItem } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { docPath } from "../chat/route";
@@ -22,8 +22,6 @@ export function DocsList() {
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const openCreate = useOpenCreate();
-  const { layout } = useAppFrame();
-  const phone = layout === "phone" || layout === "rail";
 
   /** No docs at all: the empty state, with New doc as its one action. */
   const nothingYet = !failed && items?.length === 0 && kind === "all";
@@ -50,13 +48,6 @@ export function DocsList() {
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 p-3">
         <div className="flex shrink-0 items-center justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight">Docs</h2>
-          {/* A phone has no top bar, and its own create button comes with the phone chrome. Until then the form opens from here, unless the empty list below already offers it. */}
-          {phone && !nothingYet && (
-            <Button variant="outline" size="sm" onClick={() => openCreate("doc")}>
-              <Icon name="add" data-icon="inline-start" />
-              New doc
-            </Button>
-          )}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">

@@ -2,6 +2,7 @@ import { createContext, useContext, useState } from "react";
 import { Button, Icon, Input, Progress } from "@unicron/ui";
 import type { TaskView } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
+import { useOwnNeedsYou } from "../shell/needs-you";
 import { openBeside } from "../shell/navigation";
 import { ContextChip } from "./context-chip";
 import { MonitorHold, releaseHold } from "./monitor-hold";
@@ -109,8 +110,11 @@ export function PlanCard({ task, available }: { task: TaskView; available: boole
  * Nothing when it waits on nothing. `more` is how many other things wait besides this one; the
  * redesigned block says it after its title (`// +1`), and today's parts have no title to say it in.
  */
-export function TaskNeedsYouBlock({ task, more = 0 }: { task: TaskView; more?: number }) {
+export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?: number }) {
   const { onChange, listen } = useTaskBlockHost();
+  // This block is the screen's one needs-you while it shows: the shell's top block and strip stand down (Warpcore U-04).
+  const own = useOwnNeedsYou(task.waiting ? task.id : null);
+  const more = given ?? own.more;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const waiting = task.waiting;

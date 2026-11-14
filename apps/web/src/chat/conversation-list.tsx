@@ -8,7 +8,7 @@ import { ChatRow, ChatRowHostProvider, type ChatRowHost, type RowAction } from "
 import { sessionPath } from "./route";
 import { arrange, DEFAULT_VIEW, isFiltered, projectsIn, readView, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
-import { UndoBar } from "../shell/undo";
+import { useUndoToast } from "../shell/toasts";
 import { UNTITLED } from "./title";
 import { refocusSoon } from "../shell/focus";
 
@@ -23,11 +23,12 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
   const [archived, setArchived] = useState<Session[]>([]);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  /** The last reversible thing done here, offered back until Undo has had its time. */
-  const [undoable, setUndoable] = useState<{ what: string; back: () => Promise<void> } | null>(null);
+  // A reversible thing done here is offered back in a toast, with Undo (Warpcore U-04).
+  const offerUndo = useUndoToast();
   // Where focus goes when the row it was on goes away.
   const start = useRef<HTMLDivElement>(null);
   const refocus = () => refocusSoon(() => start.current?.querySelector("button"));
+  const firstControl = () => start.current?.querySelector<HTMLElement>("button") ?? null;
 
   const setView = (next: ListView) => {
     setViewState(next);
@@ -74,9 +75,23 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
           : null;
     change(target.id, patch).then(
       () => {
-        // Undo takes the focus that was on the row's menu; without one, it goes to the top.
-        if (undo) setUndoable(undo);
-        else refocus();
+        if (!undo) {
+          refocus();
+          return;
+        }
+        // A toast can't be reached through an open sheet's scrim (Unicron's Toaster stands in the frame,
+        // under every layer), so a list in a sheet makes way for its Undo.
+        onChosen?.();
+        // The row's menu went with the row: Undo takes the focus, and when the toast leaves focus comes back to the list.
+        offerUndo({
+          what: undo.what,
+          takeFocus: true,
+          returnFocus: firstControl,
+          undo: () => {
+            refocus();
+            undo.back().catch((err: unknown) => setProblem(wordsFor(err)));
+          },
+        });
       },
       (err: unknown) => setProblem(wordsFor(err)),
     );
@@ -114,19 +129,6 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
         </div>
         <ListViewMenu view={view} projects={projects} hasWork={hasWork} onChange={setView} />
       </div>
-
-      {undoable && (
-        <UndoBar
-          what={undoable.what}
-          onDone={() => setUndoable(null)}
-          onUndo={() => {
-            const { back } = undoable;
-            setUndoable(null);
-            refocus();
-            back().catch((err: unknown) => setProblem(wordsFor(err)));
-          }}
-        />
-      )}
 
       {problem && (
         <p role="alert" className="shrink-0 px-2 text-sm text-destructive">

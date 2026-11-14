@@ -11,10 +11,17 @@ type NeedsYou = {
   /** Conversations with a task waiting on a person. Null until first known. */
   sessions: Set<string> | null;
   count: number;
+  /**
+   * The tasks that wait on the person, the one waiting longest first: the shell's needs-you block
+   * and strip show the first (Warpcore U-04). Empty until first known.
+   */
+  tasks: TaskView[];
+  /** When `tasks` arrived on this device, for the time a question has left (its `expiresInMs` is from then). */
+  at: number;
   refresh: () => void;
 };
 
-const NeedsYouContext = createContext<NeedsYou>({ sessions: null, count: 0, refresh: () => {} });
+const NeedsYouContext = createContext<NeedsYou>({ sessions: null, count: 0, tasks: [], at: 0, refresh: () => {} });
 export const useNeedsYou = () => useContext(NeedsYouContext);
 
 /** Calls `run` now, every `ms` while the page is showing, and whenever the person comes back to it. */
@@ -40,21 +47,27 @@ export function usePolling(run: () => void, ms: number | null) {
   }, [ms]);
 }
 
+/** The task that has waited longest first: its last change is when it started to wait. */
+export const oldestFirst = (tasks: TaskView[]) => [...tasks].sort((a, b) => String(a.updatedAt ?? "").localeCompare(String(b.updatedAt ?? "")) || String(a.id).localeCompare(String(b.id)));
+
 /**
  * What needs a person, across every conversation, for the nav and the list's dots. It's the server's
  * state, so answering on one device clears the dot on all of them by their next look.
  */
-export function NeedsYouProvider({ children }: { children: ReactNode }) {
-  const [waiting, setWaiting] = useState<TaskView[] | null>(null);
+export function WaitingTasksProvider({ children }: { children: ReactNode }) {
+  const [waiting, setWaiting] = useState<{ tasks: TaskView[]; at: number } | null>(null);
   const refresh = useCallback(() => {
     // Quiet when it fails: offline is normal, and the next look will do.
     api.tasks({ state: "needs_you" }).then(
-      (r) => setWaiting(r.tasks),
+      (r) => setWaiting({ tasks: oldestFirst(r.tasks), at: Date.now() }),
       () => undefined,
     );
   }, []);
   usePolling(refresh, WAITING_MS);
-  const value = useMemo<NeedsYou>(() => ({ sessions: waiting ? new Set(waiting.map((task) => task.sessionId)) : null, count: waiting?.length ?? 0, refresh }), [refresh, waiting]);
+  const value = useMemo<NeedsYou>(
+    () => ({ sessions: waiting ? new Set(waiting.tasks.map((task) => task.sessionId)) : null, count: waiting?.tasks.length ?? 0, tasks: waiting?.tasks ?? [], at: waiting?.at ?? 0, refresh }),
+    [refresh, waiting],
+  );
   return <NeedsYouContext.Provider value={value}>{children}</NeedsYouContext.Provider>;
 }
 

@@ -1,0 +1,198 @@
+import { useEffect, useState } from "react";
+import { AppFrameColumn, AppFrameFocus, AppFrameInset, AppFramePageHead, AppLockup, Button, EmptyState, PageHead, Skeleton, useViewport } from "@unicron/ui";
+import { api } from "../chat/api";
+import { useAppStatus } from "../chat/conversation-state";
+import { settingsPath, type Route } from "../chat/route";
+import { navigate } from "./navigation";
+
+/**
+ * The states that close the whole app (Warpcore U-26, cross-app decisions §4): signed out, nothing
+ * could load, and the first run with no model. Each is the focus frame (`AppFrameFocus`, 432 wide,
+ * the lockup at the top of the column, one primary), the same column at every width. On a short
+ * screen the body line goes; the title and the action stay. And the app loading: the shell and the
+ * page head with skeleton rows, as States 04 draws it.
+ */
+
+/**
+ * Installed to a home screen, the app has no browser controls to reload with. Reloading is also the
+ * way back from an expired sign-in: Cloudflare Access only answers a whole-page request with its form.
+ */
+export const reload = () => window.location.reload();
+
+/** On the device once the person chose Not now on the first run. */
+export const FIRST_RUN_KEY = "warpcore.firstRun";
+
+function readFirstRunDone(): boolean {
+  try {
+    return localStorage.getItem(FIRST_RUN_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function saveFirstRunDone() {
+  try {
+    localStorage.setItem(FIRST_RUN_KEY, "not-now");
+  } catch {
+    // A private window can refuse storage: the step shows again next time.
+  }
+}
+
+/** The lockup, on the same line as the text under it: Unicron's EmptyState keeps 16 in from its sides. */
+const LOCKUP = (
+  <div className="px-4">
+    <AppLockup name="Warpcore" />
+  </div>
+);
+
+function Frame({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <AppFrameFocus lockup={LOCKUP} aria-label={label}>
+      {children}
+    </AppFrameFocus>
+  );
+}
+
+/** Signed out at the start: sign in through Cloudflare Access, which a reload brings up. */
+export function SignedOut() {
+  const { short } = useViewport();
+  return (
+    <Frame label="Sign in">
+      <EmptyState
+        overline="Sign-in // Cloudflare Access"
+        title="Sign in to Warpcore."
+        body={short ? undefined : "Your drafts are kept on this device."}
+        action={<Button onClick={reload}>Sign in</Button>}
+      />
+    </Frame>
+  );
+}
+
+/** Nothing could load: the server didn't answer, or answered with an error. */
+export function CantReach() {
+  const { short } = useViewport();
+  return (
+    <Frame label="Can't reach Warpcore">
+      <EmptyState
+        tone="critical"
+        overline="Connection"
+        title="Can't reach Warpcore."
+        body={short ? undefined : "Check your connection. You may need to sign in again."}
+        action={<Button onClick={reload}>Try again</Button>}
+      />
+    </Frame>
+  );
+}
+
+/**
+ * The first run's one step, so no folio: no model is connected, the person can connect one, and they
+ * haven't chosen Not now on this device. Connect goes to the models; Not now goes into the app.
+ */
+export function FirstRun({ onDone }: { onDone: () => void }) {
+  const { short } = useViewport();
+  return (
+    <Frame label="Welcome">
+      <EmptyState
+        overline="Welcome"
+        title="Connect a model."
+        body={short ? undefined : "Your desktop's, or a provider's. Nothing answers until one is connected."}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={() => {
+                onDone();
+                navigate(settingsPath("models"));
+              }}
+            >
+              Connect
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                saveFirstRunDone();
+                onDone();
+              }}
+            >
+              Not now
+            </Button>
+          </div>
+        }
+      />
+    </Frame>
+  );
+}
+
+/**
+ * Whether the first run's step shows: once the app has loaded with no model, for someone who can
+ * connect one (`canEdit` from GET /api/providers, asked only then), who hasn't chosen Not now on this
+ * device. Never on a settings address, where Connect leads. Connect or Not now ends it for this visit.
+ */
+export function useFirstRun(route: Route): { show: boolean; done: () => void } {
+  const { status, models } = useAppStatus();
+  const [ended, setEnded] = useState(readFirstRunDone);
+  const [canEdit, setCanEdit] = useState<boolean | null>(null);
+  const ask = status === "ready" && models === 0 && !ended;
+  useEffect(() => {
+    if (!ask || canEdit !== null) return;
+    let current = true;
+    api.providers().then(
+      (r) => current && setCanEdit(r.canEdit),
+      // Unknown: the app opens as it would for someone who can't.
+      () => current && setCanEdit(false),
+    );
+    return () => {
+      current = false;
+    };
+  }, [ask, canEdit]);
+  return { show: ask && canEdit === true && route.kind !== "settings", done: () => setEnded(true) };
+}
+
+const PLACE: Record<string, string> = { chat: "Chat", docs: "Docs", tasks: "Tasks", search: "Search", spend: "Spend", settings: "Settings" };
+
+/** How many rows the loading frame draws (States 04). */
+const ROWS = 5;
+
+/** Five skeleton rows. */
+function Rows({ title }: { title: string }) {
+  return (
+    <AppFrameInset role="status" aria-label={`Loading ${title}`}>
+      {Array.from({ length: ROWS }, (_, at) => (
+        <Skeleton key={at} variant="row" />
+      ))}
+    </AppFrameInset>
+  );
+}
+
+/**
+ * The page's head and skeleton rows, while the app loads (States 04), for the chat's own column. The
+ * head is a plain `PageHead`: the frame's page head would hand its title to the phone's chrome and
+ * take it back the moment the chat arrives, two extra draws of the whole frame at the slowest moment
+ * of a phone's start (the browser tests' mid-range phone budget).
+ */
+export function LoadingRows({ place }: { place: string }) {
+  const title = PLACE[place] ?? "Warpcore";
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4 pt-6">
+      <AppFrameInset>
+        <PageHead overline={`${title} // Loading`} title={title} />
+      </AppFrameInset>
+      <Rows title={title} />
+    </div>
+  );
+}
+
+/**
+ * The app loading (States 04, `51:6352`): the shell stands, and the page under it shows its head and
+ * skeleton rows until the app has what it needs. The drawn `Syncing // 3 agents` strip is left out:
+ * nothing like it is known while loading. Chat draws the same in its own column, so the chat is
+ * there, mounted, the moment the app has loaded (chat/conversation.tsx).
+ */
+export function AppLoading({ place }: { place: string }) {
+  const title = PLACE[place] ?? "Warpcore";
+  return (
+    <AppFrameColumn aria-label={title} aria-busy="true">
+      <AppFramePageHead overline={`${title} // Loading`} title={title} />
+      <Rows title={title} />
+    </AppFrameColumn>
+  );
+}
