@@ -27,9 +27,24 @@ const UNREAD: NavMarkResolved = { kind: "square", tone: "neutral", words: "Unrea
 /**
  * One chat, in any list of chats: its title, then `3h // Lockdown // Work`, and one status word
  * when it has one. Needs you comes before Running, which comes before Failed. A chat with a reply
- * the person hasn't seen carries a square after its title. The row is a link to the chat.
+ * the person hasn't seen carries a square after its title. The row is a link to the chat. In
+ * Search, which finds archived chats too, an archived one ends its line with `// archived`.
  */
-export function ChatRow({ session, selected = false, href, snippet }: { session: Session; selected?: boolean; href: string; /** What a search matched, in place of nothing. */ snippet?: ReactNode }) {
+export function ChatRow({
+  session,
+  selected = false,
+  href,
+  snippet,
+  sayArchived = false,
+}: {
+  session: Session;
+  selected?: boolean;
+  href: string;
+  /** What a search matched, in place of nothing. */
+  snippet?: ReactNode;
+  /** Among chats that aren't all archived (Search), an archived one says so at the end of its meta line. */
+  sayArchived?: boolean;
+}) {
   const { unread, live } = useConversation();
   // What the tasks say now, once known, since an answer here clears it before the list is next fetched.
   const waiting = useNeedsYou().sessions;
@@ -54,7 +69,7 @@ export function ChatRow({ session, selected = false, href, snippet }: { session:
           // One line. With no status word beside it, a mouse's overflow button comes up over the row's end, so the title makes room for it then.
           <span className={`line-clamp-1 wrap-anywhere ${act && !status ? "pointer-fine:group-focus-within/chat-row:me-8 pointer-fine:group-hover/chat-row:me-8 pointer-fine:group-has-aria-expanded/chat-row:me-8" : ""}`}>{session.title ?? UNTITLED}</span>
         }
-        meta={meta(ago(session.updatedAt), session.projectTag, session.partition === "work" && "Work")}
+        meta={meta(ago(session.updatedAt), session.projectTag, session.partition === "work" && "Work", sayArchived && session.archivedAt && "archived")}
         status={status}
         tone={!needsYou && running ? "live" : "neutral"}
         detail={snippet}

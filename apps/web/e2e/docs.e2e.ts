@@ -195,32 +195,16 @@ test.describe("on a laptop", () => {
     expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled canvas", kind: "canvas" } }]);
   });
 
-  test("searches, marks what matched, and filters by kind", async ({ page }) => {
+  // Finding a doc by its words is Search's job now: those tests are in search.e2e.ts.
+  test("filters by kind, and has no search field of its own", async ({ page }) => {
     const asked = await open(page);
     await expect(rows(page)).toHaveCount(2);
-    const box = page.getByRole("searchbox", { name: "Search docs" });
-    await box.fill("tides");
-    await expect(docs(page).locator("mark")).toHaveText(["tides", "tides"]);
-    await box.fill("reminder");
-    await expect(rows(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "Clear search" }).click();
-    await expect(rows(page)).toHaveCount(2);
+    await expect(page.getByRole("searchbox")).toHaveCount(0);
 
     await docs(page).getByRole("radio", { name: "Notes" }).or(docs(page).getByRole("button", { name: "Notes" })).click();
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("A reminder");
     expect(asked).toContain("?kind=note");
-  });
-
-  test("says when nothing matches, doesn't search on punctuation alone, and explains when it's empty", async ({ page }) => {
-    const asked = await open(page);
-    await expect(rows(page)).toHaveCount(2);
-    const before = asked.length;
-    const box = page.getByRole("searchbox", { name: "Search docs" });
-    await box.fill("???");
-    await expect(docs(page)).toContainText("Nothing matches that.");
-    await page.waitForTimeout(400);
-    expect(asked.length).toBe(before);
   });
 
   test("explains itself when there's nothing in it yet", async ({ page }) => {

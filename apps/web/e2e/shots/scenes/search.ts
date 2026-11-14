@@ -1,34 +1,103 @@
-import { expect } from "@playwright/test";
-import { conversation, conversationList, type Scene } from "../support/scene";
-import { SESSION } from "../world";
+import { expect, type Page } from "@playwright/test";
+import type { Scene } from "../support/scene";
+import { TASK } from "../world";
 
-/** Search: today, two searches, one in the chats list and one in Docs. Both become the Search page. */
+/**
+ * Search: one page for tasks, docs and chats (it took the place of the chat list's search and the Docs
+ * search, whose scenes were `conversation-search` and `library-search`). And the two layers the keyboard
+ * opens from anywhere, the command menu and the list of keys, which have no phone form.
+ */
+const field = (page: Page) => page.getByRole("searchbox", { name: "Search tasks, docs, chats" });
+const section = (page: Page, name: string) => page.getByRole("region", { name: "Search" }).getByRole("region", { name });
+
 export const scenes: Scene[] = [
   {
-    name: "conversation-search",
+    name: "search--results",
     area: "search",
-    screen: "chats",
+    screen: "results",
     kind: "drawn",
-    frames: ["37:1784", "38:3535"],
-    draw: async (page, at) => {
-      await conversation(page, SESSION.opaque);
-      await conversationList(page, at.narrow);
-      await page.getByRole("searchbox", { name: "Search conversations" }).fill("opaque");
-      await expect(page.getByRole("navigation", { name: "Conversations" }).locator("mark").first()).toBeVisible();
+    frames: ["37:1784", "38:3535", "53:7288", "53:7736"],
+    sizes: ["desktop", "phone", "medium"],
+    draw: async (page) => {
+      await page.goto("/search?q=opaque");
+      await expect(field(page)).toHaveValue("opaque");
+      await expect(section(page, "Tasks").getByRole("listitem")).toHaveCount(1);
+      await expect(section(page, "Canvases").getByRole("listitem")).toHaveCount(1);
+      await expect(section(page, "Notes").locator("mark").first()).toBeVisible();
+      await expect(section(page, "Chats").getByRole("listitem")).toHaveCount(2);
     },
   },
   {
-    name: "library-search",
+    name: "search--nothing-typed",
     area: "search",
-    screen: "docs",
-    kind: "drawn",
+    screen: "nothing-typed",
+    kind: "undrawn",
+    brief: "U-19",
     frames: ["37:1784", "38:3535"],
+    sizes: ["desktop", "phone", "medium"],
     draw: async (page) => {
-      const docs = page.getByRole("region", { name: "Docs" });
-      await page.goto("/docs");
-      await page.getByRole("searchbox", { name: "Search docs" }).fill("opaque");
-      await expect(docs.getByRole("listitem")).toHaveCount(2);
-      await expect(docs.locator("mark").first()).toBeVisible();
+      await page.goto("/search");
+      await expect(field(page)).toBeFocused();
+      await expect(page.getByRole("radio", { name: "All" })).toBeChecked();
+    },
+  },
+  {
+    name: "search--nothing-found",
+    area: "search",
+    screen: "nothing-found",
+    kind: "undrawn",
+    brief: "U-19",
+    frames: ["37:1784", "38:3535"],
+    sizes: ["desktop", "phone", "medium"],
+    draw: async (page) => {
+      await page.goto("/search?q=zeppelin");
+      await expect(page.getByText("Nothing matches.")).toBeVisible();
+    },
+  },
+  {
+    // The search of chats fails. Tasks, canvases and notes still show what they found.
+    name: "search--section-failed",
+    area: "search",
+    screen: "section-failed",
+    kind: "undrawn",
+    brief: "U-19",
+    frames: ["37:1784", "38:3535"],
+    sizes: ["desktop", "phone", "medium"],
+    world: { chatSearchFails: true },
+    draw: async (page) => {
+      await page.goto("/search?q=opaque");
+      await expect(section(page, "Chats").getByRole("button", { name: "Try again" })).toBeVisible();
+      await expect(section(page, "Tasks").getByRole("listitem")).toHaveCount(1);
+    },
+  },
+  {
+    name: "shell--command-menu",
+    area: "shell",
+    screen: "command-menu",
+    kind: "undrawn",
+    brief: "U-27",
+    frames: [],
+    sizes: ["desktop", "medium"],
+    draw: async (page) => {
+      await page.goto(`/tasks/${TASK.opaque}`);
+      await expect(page.getByRole("region", { name: "Task" }).getByRole("heading").first()).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+k");
+      await expect(page.getByRole("dialog", { name: "Commands" }).getByRole("option", { name: /^Search everything for/ })).toBeAttached();
+    },
+  },
+  {
+    name: "shell--keys-list",
+    area: "shell",
+    screen: "keys-list",
+    kind: "undrawn",
+    brief: "U-27",
+    frames: [],
+    sizes: ["desktop", "medium"],
+    draw: async (page) => {
+      await page.goto(`/tasks/${TASK.opaque}`);
+      await expect(page.getByRole("region", { name: "Task" }).getByRole("heading").first()).toBeVisible();
+      await page.keyboard.press("?");
+      await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" }).getByRole("heading", { name: "Everywhere" })).toBeVisible();
     },
   },
 ];

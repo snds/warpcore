@@ -112,7 +112,7 @@ describe("the top bar's sections", () => {
       go(path);
       expect(current()).toEqual([tab]);
     }
-    for (const path of ["/spend", "/settings", "/settings/models"]) {
+    for (const path of ["/search", "/search?q=opaque&in=docs", "/spend", "/settings", "/settings/models"]) {
       go(path);
       expect(current()).toEqual([]);
     }
@@ -270,6 +270,26 @@ describe("the create button", () => {
   });
 });
 
+describe("the Search button", () => {
+  it("sits between the create button and Settings, opens Search, and is the place showing there", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    const search = within(bar()).getByRole("button", { name: "Search" });
+    const settings = within(bar()).getByRole("button", { name: "Settings" });
+    expect(createButton().compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search).not.toHaveAttribute("aria-current");
+    fireEvent.click(search);
+    expect(window.location.pathname).toBe("/search");
+    expect(within(bar()).getByRole("button", { name: "Search" })).toHaveAttribute("aria-current", "page");
+    expect(current()).toEqual([]);
+    expect(await screen.findByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveFocus();
+    // On Search the create button makes a chat.
+    expect(createButton()).toHaveAccessibleName("New chat");
+  });
+});
+
 describe("the Settings button", () => {
   const settings = () => within(bar()).getByRole("button", { name: /^Settings/ });
 
@@ -360,6 +380,66 @@ describe("keys", () => {
   });
 });
 
+describe("keys for Search and the two layers", () => {
+  it("/ goes to Search, and from Search puts the caret back in its field", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    go("/tasks");
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(window.location.pathname).toBe("/search");
+    const field = await screen.findByRole("searchbox", { name: "Search tasks, docs, chats" });
+    act(() => screen.getByRole("radio", { name: "Chats" }).focus());
+    fireEvent.keyDown(document.activeElement!, { key: "/" });
+    expect(field).toHaveFocus();
+    expect(window.location.pathname).toBe("/search");
+  });
+
+  // First of the tests that open the menu: only its first opening has to wait for it to load.
+  it("keys typed while the command menu is on its way go nowhere, not to the page behind", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("dialog", { name: "Commands" })).toBeNull();
+    // fireEvent answers false when the key was taken.
+    expect(fireEvent.keyDown(document.body, { key: "y" })).toBe(false);
+    expect(await screen.findByRole("dialog", { name: "Commands" })).toBeInTheDocument();
+    // Once it's there, keys are its own again.
+    expect(fireEvent.keyDown(document.body, { key: "y" })).toBe(true);
+  });
+
+  it("Ctrl or Cmd + K opens the command menu, and the same keys close it", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(await screen.findByRole("dialog", { name: "Commands" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Commands" })).toBeNull());
+  });
+
+  it("? opens the keys list", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    go("/tasks");
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+    expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+  });
+
+  it("a phone has neither layer", async () => {
+    serve();
+    setViewport(390, 844);
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("old addresses", () => {
   it.each([
     ["/library", "", "/docs", ""],
@@ -395,6 +475,20 @@ describe("on a phone", () => {
     expect(within(sections()).getByRole("button", { name: "Docs" })).toHaveAttribute("aria-current", "page");
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(window.location.pathname).toBe("/settings");
+    expect(within(sections()).queryAllByRole("button", { current: "page" })).toEqual([]);
+  });
+
+  it("has Search at the start of the bottom row, marked while it's the place showing, with no section marked", async () => {
+    serve();
+    setViewport(390, 844);
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    const row = document.querySelector<HTMLElement>('[data-slot="app-frame-bottom-row"]')!;
+    const search = within(row).getByRole("button", { name: "Search" });
+    expect(search.compareDocumentPosition(sections()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(search);
+    expect(window.location.pathname).toBe("/search");
+    expect(within(row).getByRole("button", { name: "Search" })).toHaveAttribute("aria-current", "page");
     expect(within(sections()).queryAllByRole("button", { current: "page" })).toEqual([]);
   });
 });

@@ -86,6 +86,7 @@ async function serve(page: Page, world: World = {}) {
       return json({ status: { version: "0.1.0", enabled: true, off: null, autoCheck: true, state: "available", step: null, offered: "0.2.0", byHand: false, error: null, checkedAt: NOW, link: null, install: null, canReload: false, blockers: [], history: [] } });
     }
     if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") ? [] : SESSIONS });
+    if (path === "/sessions/search") return json({ results: [] });
     if (path === "/docs") return json({ items: [{ ...CANVAS, sessionTitle: "An older chat", snippet: null }] });
     if (path === "/tasks") {
       const sessionId = url.searchParams.get("sessionId");
@@ -110,6 +111,7 @@ const bar = (page: Page) => page.locator('[data-slot="app-frame-top-bar"]');
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 const tab = (page: Page, name: string) => sections(page).getByRole("link", { name: new RegExp(`^${name}`) });
 const settingsButton = (page: Page) => bar(page).getByRole("button", { name: /^Settings/ });
+const searchButton = (page: Page) => bar(page).getByRole("button", { name: "Search", exact: true });
 const spendStatus = (page: Page) => bar(page).locator('[data-slot="status-item"]');
 const chatList = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
 const docsList = (page: Page) => page.getByRole("region", { name: "Docs" });
@@ -117,12 +119,14 @@ const tasksList = (page: Page) => page.getByRole("region", { name: "Tasks" });
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
 
 type Section = "Chat" | "Docs" | "Tasks" | null;
-/** Where the frame says the person is. It's true: one tab under a section, none on Spend and Settings, which mark their own way in. */
-async function expectPlace(page: Page, section: Section, also: "settings" | "spend" | null = null) {
+/** Where the frame says the person is. It's true: one tab under a section, none on Search, Spend and Settings, which mark their own way in. */
+async function expectPlace(page: Page, section: Section, also: "settings" | "spend" | "search" | null = null) {
   await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(section ? 1 : 0);
   if (section) await expect(tab(page, section)).toHaveAttribute("aria-current", "page");
   if (also === "settings") await expect(settingsButton(page)).toHaveAttribute("aria-current", "page");
   else await expect(settingsButton(page)).not.toHaveAttribute("aria-current");
+  if (also === "search") await expect(searchButton(page)).toHaveAttribute("aria-current", "page");
+  else await expect(searchButton(page)).not.toHaveAttribute("aria-current");
   if (also === "spend") await expect(spendStatus(page)).toHaveAttribute("aria-current", "page");
   else await expect(spendStatus(page)).not.toHaveAttribute("aria-current");
 }
@@ -136,7 +140,7 @@ for (const size of [DESKTOP, MEDIUM]) {
     test.use({ viewport: { width: size.width, height: size.height } });
 
     /** Every address: where it lands, what proves it's there, and which section is marked. */
-    const PLACES: { address: string; lands: string | RegExp; section: Section; also?: "settings" | "spend"; /** It opens the chat's panel, which is a sheet at medium width. */ panel?: true; /** It opens this form over the place. */ layer?: string; there: (page: Page) => Promise<unknown> }[] = [
+    const PLACES: { address: string; lands: string | RegExp; section: Section; also?: "settings" | "spend" | "search"; /** It opens the chat's panel, which is a sheet at medium width. */ panel?: true; /** It opens this form over the place. */ layer?: string; there: (page: Page) => Promise<unknown> }[] = [
       { address: "/", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(page.getByText("Inside The newest chat")).toBeVisible() },
       { address: "/new", lands: "/new", section: "Chat", there: (page) => expect(page.getByText("What's next?")).toBeVisible() },
       { address: `/c/${OLDER}`, lands: `/c/${OLDER}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
@@ -161,9 +165,9 @@ for (const size of [DESKTOP, MEDIUM]) {
           await expect(openTask(page).getByRole("region", { name: "Steps" })).toHaveCount(0);
         },
       },
-      // The search page isn't built yet: its address lands on today's two searches.
-      { address: "/search?q=plan&in=docs", lands: "/docs", section: "Docs", there: (page) => expect(page.getByRole("searchbox", { name: "Search docs" })).toBeVisible() },
-      { address: "/search?q=plan", lands: medium ? "/chats" : `/c/${NEWEST}`, section: "Chat", there: (page) => expect(page.getByRole("searchbox", { name: "Search conversations" })).toBeVisible() },
+      // Search is a place under no section: its own button is the one marked.
+      { address: "/search?q=plan&in=docs", lands: "/search?q=plan&in=docs", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveValue("plan") },
+      { address: "/search", lands: "/search", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toBeFocused() },
       { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByLabel("Daily cap")).toHaveValue("10") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
       { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Model providers" })) },

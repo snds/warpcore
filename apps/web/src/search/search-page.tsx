@@ -1,0 +1,189 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { AppFrameColumn, Banner, Button, EmptyState, FilterChip, FilterChipGroup, Highlight, SearchField, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
+import { searchWords } from "@warpcore/contracts";
+import { ChatRow, ChatRowHostProvider } from "../chat/chat-row";
+import { docPath, pathFor, sessionPath, taskPath, type Route } from "../chat/route";
+import { DocRow } from "../docs/doc-row";
+import { count } from "../shell/format";
+import { goBack, navigate } from "../shell/navigation";
+import { ShellNotices } from "../shell/notices";
+import { TaskRow } from "../tasks/task-row";
+import { useChatActions } from "./chat-actions";
+import { useSearch, type Found } from "./use-search";
+import { scopeOf, SECTION_LIMIT, TASK_CAP, type Scope } from "./words";
+
+/** The field's id, so `/` can put the caret in it from anywhere (shell/shell.tsx names the same one). */
+export const SEARCH_FIELD_ID = "search-words";
+
+const CHIPS: { scope: Scope; label: string }[] = [
+  { scope: "all", label: "All" },
+  { scope: "tasks", label: "Tasks" },
+  { scope: "docs", label: "Docs" },
+  { scope: "chats", label: "Chats" },
+];
+
+/** How many a search found, once it has: a section at its limit says `30+`, and so does a sum that holds one. */
+type Tally = { n: number; more: boolean };
+const tallyOf = (...found: Found<unknown>[]): Tally | null =>
+  found.every((one) => one.state === "done") ? found.reduce<Tally>((sum, one) => (one.state === "done" ? { n: sum.n + one.items.length, more: sum.more || one.more } : sum), { n: 0, more: false }) : null;
+const shown = (tally: Tally | null) => (tally ? `${count(tally.n)}${tally.more ? "+" : ""}` : undefined);
+
+/**
+ * One kind of result, under its header and count. While it's being asked for, rows' outlines. When
+ * its search failed, that alone, with a way to try again; the other sections are not held up by it.
+ * With nothing found it leaves no trace.
+ */
+function ResultSection<T>({ title, found, onRetry, foot, children }: { title: string; found: Found<T>; onRetry: () => void; foot?: ReactNode; children: (item: T) => ReactNode }) {
+  if (found.state === "idle" || (found.state === "done" && found.items.length === 0)) return null;
+  return (
+    <section aria-label={title} aria-busy={found.state === "searching" || undefined} className="flex flex-col">
+      <SectionHeader title={title} level={2} count={found.state === "done" ? shown({ n: found.items.length, more: found.more }) : undefined} />
+      {found.state === "searching" ? (
+        <div className="flex flex-col gap-5 py-5">
+          <Skeleton variant="row" />
+          <Skeleton variant="row" />
+        </div>
+      ) : found.state === "failed" ? (
+        <div className="py-4">
+          <Banner
+            tone="critical"
+            size="compact"
+            body={`${title} couldn't be searched. Check your connection and try again.`}
+            action={
+              <Button variant="secondary" size="sm" onClick={onRetry}>
+                Try again
+              </Button>
+            }
+          />
+        </div>
+      ) : (
+        <>
+          <div role="list" aria-label={title}>
+            {found.items.map(children)}
+          </div>
+          {found.more && <p className="type-meta text-muted-foreground pt-3">Showing the first {SECTION_LIMIT}. Add words to narrow it.</p>}
+          {foot}
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Search, for everything: tasks, canvases, notes and chats, by their words. One field, a chip for
+ * each kind with how many it found, and the results in sections. The words and the chip are in the
+ * address (`/search?q=opaque&in=docs`), so a result's way back is the same results.
+ *
+ * Keys: Arrow Down goes from the field into the results and along them, Arrow Up comes back.
+ * Escape empties the field, and with nothing in it leaves Search.
+ */
+export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }> }) {
+  const { phone } = useAppFrame();
+  const scope = scopeOf(route.in);
+  const [text, setText] = useState(route.q);
+  const search = useSearch(text);
+  const { host, notices, dialogs } = useChatActions(search.refreshChats);
+  const results = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+
+  // Words that arrive by the address (Back, the command menu's last row) are the field's words.
+  useEffect(() => setText((now) => (now === route.q ? now : route.q)), [route.q]);
+
+  const write = (q: string, to: Scope) => navigate(pathFor({ kind: "search", q, in: to === "all" ? null : to }), { replace: true });
+  const type = (q: string) => {
+    setText(q);
+    write(q, scope);
+  };
+
+  const { tasks, canvases, notes, chats } = search;
+  const tallies: Record<Scope, Tally | null> = {
+    all: tallyOf(tasks, canvases, notes, chats),
+    tasks: tallyOf(tasks),
+    docs: tallyOf(canvases, notes),
+    chats: tallyOf(chats),
+  };
+  const here = tallies[scope];
+  const words = searchWords(search.query ?? "");
+  const marked = (snippet: string | null) => (snippet ? <Highlight text={snippet} query={words} /> : undefined);
+  const said = !here ? "" : here.n === 0 ? "No results" : `${here.n}${here.more ? "+" : ""} ${here.n === 1 && !here.more ? "result" : "results"}`;
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // A menu or a dialog opened from a row is drawn elsewhere on the page, and has its own keys.
+    if (event.defaultPrevented || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (text) {
+        type("");
+        field.current?.focus();
+      } else goBack("/");
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const links = [...(results.current?.querySelectorAll<HTMLElement>('[role="list"] a[href]') ?? [])];
+    const at = links.indexOf(document.activeElement as HTMLElement);
+    const inField = document.activeElement === field.current;
+    if (!inField && at === -1) return;
+    const next = event.key === "ArrowDown" ? (inField ? links[0] : links[at + 1]) : at === 0 ? field.current : links[at - 1];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  };
+
+  return (
+    <AppFrameColumn aria-label="Search">
+      <div onKeyDown={onKeyDown} className={`flex w-full max-w-(--c-search-column) flex-col gap-4 pb-6 ${phone ? "px-4" : ""}`}>
+        <ShellNotices />
+        <h1 className="sr-only">Search</h1>
+        <SearchField id={SEARCH_FIELD_ID} ref={field} label="Search tasks, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
+        <FilterChipGroup label="Show" scroll={phone} value={scope} onValueChange={(next) => write(text, scopeOf(next))}>
+          {CHIPS.map((chip) => (
+            <FilterChip key={chip.scope} value={chip.scope} count={shown(tallies[chip.scope])}>
+              {chip.label}
+            </FilterChip>
+          ))}
+        </FilterChipGroup>
+        <p role="status" aria-live="polite" className="sr-only">
+          {said}
+        </p>
+        {notices}
+
+        <div ref={results} className="flex flex-col gap-2 pt-4">
+          {here?.n === 0 ? (
+            <EmptyState overline="Search // 00" title="Nothing matches." body="Try fewer or different words." />
+          ) : (
+            <>
+              {(scope === "all" || scope === "tasks") && (
+                <ResultSection
+                  title="Tasks"
+                  found={tasks}
+                  onRetry={search.retry.tasks}
+                  foot={search.tasksCapped ? <p className="type-meta text-muted-foreground pt-3">Searches the newest {TASK_CAP} tasks.</p> : undefined}
+                >
+                  {(task) => <TaskRow key={task.id} task={task} href={taskPath(task.id)} />}
+                </ResultSection>
+              )}
+              {(scope === "all" || scope === "docs") && (
+                <>
+                  <ResultSection title="Canvases" found={canvases} onRetry={search.retry.canvases}>
+                    {(doc) => <DocRow key={doc.id} doc={doc} href={docPath(doc.id, doc.sessionId)} snippet={marked(doc.snippet)} />}
+                  </ResultSection>
+                  <ResultSection title="Notes" found={notes} onRetry={search.retry.notes}>
+                    {(doc) => <DocRow key={doc.id} doc={doc} href={docPath(doc.id, doc.sessionId)} snippet={marked(doc.snippet)} />}
+                  </ResultSection>
+                </>
+              )}
+              {(scope === "all" || scope === "chats") && (
+                <ChatRowHostProvider value={host}>
+                  <ResultSection title="Chats" found={chats} onRetry={search.retry.chats}>
+                    {(result) => <ChatRow key={result.session.id} session={result.session} href={sessionPath(result.session.id)} snippet={marked(result.snippet)} sayArchived />}
+                  </ResultSection>
+                </ChatRowHostProvider>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {dialogs}
+    </AppFrameColumn>
+  );
+}

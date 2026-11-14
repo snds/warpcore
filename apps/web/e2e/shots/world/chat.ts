@@ -1,5 +1,5 @@
 import { AliasesResponse, Message, SearchResult, Session } from "@warpcore/contracts";
-import { ago, DAY, HOUR, id, MINUTE, type Area } from "./kit";
+import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /**
  * Chat's part of the stand-in: the conversations, their messages, the aliases, and searching them. The sample
@@ -166,7 +166,8 @@ const MESSAGES: Record<string, Message[]> = {
   ],
 };
 
-export type ChatWorld = { aliases: AliasesResponse; sessions: Session[]; messages: Record<string, Message[]> };
+/** `chatSearchFails`: the search of chats answers with an error, for the picture of one failed section of Search. */
+export type ChatWorld = { aliases: AliasesResponse; sessions: Session[]; messages: Record<string, Message[]>; chatSearchFails?: boolean };
 
 export const holds = (text: string | null, q: string) => Boolean(text?.toLowerCase().includes(q.toLowerCase()));
 
@@ -185,7 +186,8 @@ export const chat: Area<ChatWorld> = {
   handlers: {
     "GET /aliases": ({ world }) => world.aliases,
     "GET /sessions": ({ world, query }) => ({ sessions: query.get("archived") === "true" ? [] : world.sessions }),
-    "GET /sessions/search": ({ world, query }) => ({ results: searchSessions(world, query.get("q") ?? "") }),
+    "GET /sessions/search": ({ world, query }) =>
+      world.chatSearchFails ? answer(500, { error: { code: "internal", message: "The server couldn't do that." } }) : { results: searchSessions(world, query.get("q") ?? "") },
     "GET /sessions/:id": ({ world, params }) => {
       const match = world.sessions.find((s) => s.id === params.id);
       return match && { session: match };

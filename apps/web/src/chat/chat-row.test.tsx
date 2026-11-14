@@ -83,6 +83,16 @@ describe("a chat row", () => {
     expect(row().querySelector("[data-slot=list-row-detail]")).toHaveTextContent("an opaque token");
   });
 
+  it("says an archived chat is archived only where it's asked to", () => {
+    const archived = session({ archivedAt: new Date().toISOString() });
+    const { rerender } = render(<ChatRow session={archived} href="/c/x" />);
+    expect(row()).not.toHaveTextContent("archived");
+    rerender(<ChatRow session={archived} href="/c/x" sayArchived />);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(/\/\/ archived$/);
+    rerender(<ChatRow session={session()} href="/c/x" sayArchived />);
+    expect(row()).not.toHaveTextContent("archived");
+  });
+
   it("has no menu outside a list, and today's menu inside one", () => {
     const { unmount } = render(<ChatRow session={session()} href="/c/x" />);
     expect(screen.queryByRole("button", { name: /Conversation actions/ })).toBeNull();

@@ -308,31 +308,7 @@ test("starts with everything read, then marks what's new until it's opened", asy
   await expect(row(page, "Talkative")).not.toContainText("Unread");
 });
 
-test("searches titles and message text, marks the match, and opens the result", async ({ page }) => {
-  const state = await open(page, [make(1, "Ocean notes"), make(2, "Recipes")]);
-  const box = page.getByRole("searchbox", { name: "Search conversations" });
-  await box.fill("rec");
-  await expect.poll(() => titles(page)).toEqual(["Recipes"]);
-  expect(state.searches).toEqual(["rec"]);
-
-  await box.fill("tides");
-  await expect(list(page).locator("mark")).toHaveText("tides");
-
-  await row(page, "Ocean notes").getByRole("link", { name: /Ocean notes/ }).click();
-  await expect(page.getByRole("heading", { name: "Ocean notes" })).toBeVisible();
-  await page.getByRole("button", { name: "Clear search" }).click();
-  await expect.poll(() => titles(page)).toEqual(["Ocean notes", "Recipes"]);
-});
-
-test("says when a search finds nothing, and doesn't search on punctuation alone", async ({ page }) => {
-  const state = await open(page, [make(1, "Ocean notes")]);
-  const box = page.getByRole("searchbox", { name: "Search conversations" });
-  await box.fill("???");
-  await page.waitForTimeout(400);
-  expect(state.searches).toEqual([]);
-  await box.fill("zzz");
-  await expect(list(page)).toContainText("Nothing matches that.");
-});
+// Finding a chat by its words is Search's job now: those tests are in search.e2e.ts.
 
 test("a new work conversation is created as work, with cloud aliases off the menu", async ({ page }) => {
   const state = await open(page, [make(1, "Earlier")]);
@@ -428,13 +404,6 @@ test.describe("accessibility", () => {
       await check(page);
       await page.getByRole("button", { name: "Cancel" }).click();
     }
-  });
-
-  test("a search with a marked match", async ({ page }) => {
-    await open(page, [make(1, "Ocean notes")]);
-    await page.getByRole("searchbox", { name: "Search conversations" }).fill("tides");
-    await expect(list(page).locator("mark")).toBeVisible();
-    await check(page);
   });
 });
 
