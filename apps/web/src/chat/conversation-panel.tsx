@@ -26,7 +26,7 @@ function Detail({ term, children }: { term: string; children: React.ReactNode })
  */
 export function ConversationPanel() {
   const { session, messages, canRetry } = useConversation();
-  const { docId, taskId, setTaskId } = useConversationPanel();
+  const { docId, taskId } = useConversationPanel();
   const lastReply = useMemo(() => [...messages].reverse().find((m) => m.role === "assistant" && m.model), [messages]);
   const cost = useMemo(() => messages.reduce((sum, m) => sum + Number(m.costUsd ?? 0), 0), [messages]);
 
@@ -35,7 +35,7 @@ export function ConversationPanel() {
   if (taskId)
     return (
       <Suspense fallback={null}>
-        <TaskDetail key={taskId} taskId={taskId} onBack={() => setTaskId(null)} />
+        <TaskDetail key={taskId} taskId={taskId} layout="beside" />
       </Suspense>
     );
   if (docId) return <Canvases sessionId={session.id} />;

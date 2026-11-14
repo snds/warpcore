@@ -40,7 +40,38 @@ export const scenes: Scene[] = [
     world: EMPTY,
     draw: async (page) => {
       await page.goto("/docs");
-      await expect(docs(page)).toContainText("Start one from a conversation's panel");
+      await expect(docs(page).getByRole("button", { name: "New doc" })).toBeVisible();
+    },
+  },
+  {
+    name: "doc-new",
+    area: "docs",
+    screen: "new",
+    kind: "undrawn",
+    brief: "U-16",
+    frames: [],
+    draw: async (page) => {
+      await page.goto("/docs");
+      await expect(docs(page).getByRole("listitem")).toHaveCount(6);
+      await page.getByRole("button", { name: "New doc", exact: true }).first().click();
+      const form = page.getByRole("dialog", { name: "New doc" });
+      await form.getByRole("textbox", { name: "Title" }).fill("Rollout notes");
+      await expect(form.getByRole("button", { name: "Create canvas" })).toBeVisible();
+    },
+  },
+  {
+    name: "chat-picker",
+    area: "docs",
+    screen: "chat-picker",
+    kind: "undrawn",
+    brief: "U-11",
+    frames: [],
+    draw: async (page) => {
+      await page.goto("/docs");
+      await expect(docs(page).getByRole("listitem")).toHaveCount(6);
+      await page.getByRole("button", { name: "New doc", exact: true }).first().click();
+      await page.getByRole("dialog", { name: "New doc" }).getByRole("button", { name: /^Chat / }).click();
+      await expect(page.getByRole("dialog", { name: "Chat" }).getByRole("option").first()).toHaveText(/New chat/);
     },
   },
   {
@@ -53,7 +84,8 @@ export const scenes: Scene[] = [
       // The editor needs a real sync server to open at all.
       at.after(await syncServer(page));
       await page.goto("/docs");
-      await docs(page).getByRole("listitem").filter({ hasText: "OPAQUE login migration" }).getByRole("button").click();
+      await docs(page).getByRole("listitem").filter({ hasText: "OPAQUE login migration" }).getByRole("link").click();
+      await expect(page).toHaveURL(/\/docs\/[0-9a-f-]{36}\?chat=/);
       await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("OPAQUE login migration");
       const body = page.locator(".bn-editor");
       await body.click();

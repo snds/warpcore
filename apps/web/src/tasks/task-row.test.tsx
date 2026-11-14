@@ -1,0 +1,95 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { TaskView } from "@warpcore/contracts";
+import { TaskRow, taskStatusWord } from "./task-row";
+
+afterEach(cleanup);
+
+const TASK = "22222222-2222-4222-8222-222222222222";
+const HOURS = 3_600_000;
+
+const task = (over: Partial<TaskView> = {}): TaskView => ({
+  id: TASK,
+  sessionId: "11111111-1111-4111-8111-111111111111",
+  sessionTitle: "Repo work",
+  title: "Say hello",
+  instructions: "Say hello",
+  plan: ["Say hello"],
+  state: "planned",
+  stopping: false,
+  progress: null,
+  stepsDone: 0,
+  alias: "coding",
+  policy: "auto",
+  urgent: false,
+  gaming: null,
+  spendCapUsd: 2,
+  spentUsd: null,
+  repo: { remote: "https://github.com/snds/warpcore.git", baseRef: "main" },
+  projectTag: "warpcore",
+  waiting: null,
+  outcome: null,
+  resolution: null,
+  resultUrl: null,
+  context: null,
+  elapsedMs: null,
+  createdAt: new Date(Date.now() - 5 * HOURS).toISOString(),
+  updatedAt: new Date(Date.now() - 3 * HOURS - 60_000).toISOString(),
+  ...over,
+});
+
+const row = () => screen.getByRole("listitem");
+
+describe("a task row", () => {
+  it("is a link to the task, named by its title alone, with no number in front", () => {
+    render(<TaskRow task={task()} href={`/tasks/${TASK}`} />);
+    const link = screen.getByRole("link", { name: "Say hello" });
+    expect(link).toHaveAttribute("href", `/tasks/${TASK}`);
+    expect(row().querySelector("[data-slot=list-row-index]")).toBeNull();
+  });
+
+  it("says its chat, its alias and when it last moved, with // between them", () => {
+    render(<TaskRow task={task()} href="/tasks/x" />);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Repo work // Coding // 3h");
+    expect(screen.getByRole("link")).toHaveAccessibleDescription("Repo work // Coding // 3h Planned");
+  });
+
+  it("says the state's word", () => {
+    const words = { planned: "Planned", paused: "Paused", needs_you: "Needs you", done: "Done", stopped: "Stopped", failed: "Failed" } as const;
+    for (const [state, word] of Object.entries(words)) {
+      expect(taskStatusWord({ state: state as TaskView["state"], stopping: false, elapsedMs: 9_000 })).toBe(word);
+    }
+    expect(taskStatusWord({ state: "working", stopping: true, elapsedMs: 9_000 })).toBe("Stopping");
+  });
+
+  it("shows a running task in the live tone, with how long it has run and a cell per step", () => {
+    render(<TaskRow task={task({ state: "working", elapsedMs: 252_000, progress: { step: 3, of: 4 } })} href="/tasks/x" />);
+    expect(row()).toHaveAttribute("data-tone", "live");
+    expect(row().querySelector("[data-slot=list-row-status]")).toHaveTextContent("+ Running 04:12");
+    const bar = screen.getByRole("progressbar");
+    expect(bar).toHaveAttribute("aria-valuenow", "2");
+    expect(bar).toHaveAttribute("aria-valuemax", "4");
+  });
+
+  it("says Running without a clock before the run has one, for a queued or thinking task too", () => {
+    expect(taskStatusWord({ state: "queued", stopping: false, elapsedMs: null })).toBe("+ Running");
+    expect(taskStatusWord({ state: "thinking", stopping: false, elapsedMs: 61_000 })).toBe("+ Running 01:01");
+  });
+
+  it("is quiet, with no bar, once it is not running", () => {
+    render(<TaskRow task={task({ state: "needs_you", progress: { step: 3, of: 4 } })} href="/tasks/x" />);
+    expect(row()).toHaveAttribute("data-tone", "neutral");
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("marks the one that's open", () => {
+    render(<TaskRow task={task()} selected href="/tasks/x" />);
+    expect(row()).toHaveAttribute("data-selected");
+    expect(screen.getByRole("link")).toHaveAttribute("aria-current", "true");
+  });
+
+  it("falls back to a plain name when its chat has no title", () => {
+    render(<TaskRow task={task({ sessionTitle: null })} href="/tasks/x" />);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Untitled conversation // Coding // 3h");
+  });
+});

@@ -1,13 +1,10 @@
 import { useCallback, useState } from "react";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, Item, ItemContent, ItemDescription, ItemGroup, ItemMain, ItemMedia, ItemTitle, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
+import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, ToggleGroup, ToggleGroupItem, useAppFrame } from "@unicron/ui";
 import { isTaskActive, isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { ago } from "../chat/list-row";
-import { UNTITLED } from "../chat/title";
 import { taskPath } from "../chat/route";
-import { navigate } from "../shell/navigation";
-import { GamingMark } from "./gaming-mark";
-import { TaskOrb } from "./task-status";
+import { useOpenCreate } from "../shell/create";
+import { TaskRow } from "./task-row";
 import { usePolling } from "./tasks-state";
 
 type Show = "all" | "needs_you" | "running" | "ended";
@@ -26,6 +23,9 @@ export function TasksPlace({ openId = null }: { openId?: string | null }) {
   const [tasks, setTasks] = useState<TaskView[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [show, setShow] = useState<Show>("all");
+  const openCreate = useOpenCreate();
+  const { layout } = useAppFrame();
+  const phone = layout === "phone" || layout === "rail";
 
   const load = useCallback(() => {
     api.tasks().then(
@@ -44,7 +44,16 @@ export function TasksPlace({ openId = null }: { openId?: string | null }) {
   return (
     <section aria-label="Tasks" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface-slot">
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 p-3">
-        <h2 className="shrink-0 text-lg font-semibold tracking-tight">Tasks</h2>
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold tracking-tight">Tasks</h2>
+          {/* A phone has no top bar, and its own create button comes with the phone chrome. Until then the form opens from here, unless the empty list below already offers it. */}
+          {phone && tasks?.length !== 0 && (
+            <Button variant="outline" size="sm" onClick={() => openCreate("task")}>
+              <Icon name="add" data-icon="inline-start" />
+              New task
+            </Button>
+          )}
+        </div>
         <div className="shrink-0 overflow-x-auto">
           <ToggleGroup
             aria-label="Show"
@@ -68,30 +77,11 @@ export function TasksPlace({ openId = null }: { openId?: string | null }) {
           ) : tasks === null ? (
             <p className="py-4 text-center text-sm text-muted-foreground">Loading.</p>
           ) : shown.length > 0 ? (
-            <ItemGroup aria-label="Tasks">
+            <div role="list" aria-label="Tasks">
               {shown.map((task) => (
-                <div key={task.id} data-task={task.id} data-state={task.state} data-open={task.id === openId ? "" : undefined}>
-                  <Item size="xs">
-                    <ItemMain aria-current={task.id === openId ? "true" : undefined} onClick={() => navigate(taskPath(task.id))}>
-                      <ItemMedia>
-                        <TaskOrb state={task.state} progress={task.progress} stopping={task.stopping} />
-                      </ItemMedia>
-                      <div className="min-w-0 flex-1">
-                        <ItemContent>
-                          <ItemTitle>
-                            <span className="line-clamp-1 wrap-anywhere">{task.title}</span>
-                            <GamingMark task={task} />
-                          </ItemTitle>
-                          <ItemDescription>
-                            {task.sessionTitle ?? UNTITLED} · {ago(task.updatedAt)}
-                          </ItemDescription>
-                        </ItemContent>
-                      </div>
-                    </ItemMain>
-                  </Item>
-                </div>
+                <TaskRow key={task.id} task={task} selected={task.id === openId} href={taskPath(task.id)} />
               ))}
-            </ItemGroup>
+            </div>
           ) : show !== "all" ? (
             <p className="py-4 text-center text-sm text-muted-foreground">None.</p>
           ) : (
@@ -101,8 +91,13 @@ export function TasksPlace({ openId = null }: { openId?: string | null }) {
                   <Icon name="task" />
                 </EmptyMedia>
                 <EmptyTitle>No tasks yet</EmptyTitle>
-                <EmptyDescription>Start one from a conversation's panel.</EmptyDescription>
+                <EmptyDescription>Give an agent coding work. You check the plan, then review the changes.</EmptyDescription>
               </EmptyHeader>
+              <EmptyContent>
+                <Button variant="secondary" onClick={() => openCreate("task")}>
+                  New task
+                </Button>
+              </EmptyContent>
             </Empty>
           )}
         </div>

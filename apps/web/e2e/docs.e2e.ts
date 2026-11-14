@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-/** Docs, and getting from it to a canvas inside its own conversation. Runs in CI, never on Windows. */
+/** Docs: the list, a doc open at its own address, and the New doc form. Runs in CI, never on Windows. */
 const FIRST = "11111111-1111-4111-8111-111111111111";
 const SECOND = "22222222-2222-4222-8222-222222222222";
 const PLAN = "44444444-4444-4444-8444-444444444444";
@@ -16,8 +16,12 @@ const ITEMS = [
   { ...doc(REMINDER, FIRST, "A reminder", "note"), sessionTitle: "Newest chat", snippet: null },
 ];
 
+const MADE = "99999999-9999-4999-8999-999999999999";
+const made: { chat: string; body: unknown }[] = [];
+
 async function open(page: Page, path = "/docs", items: object[] = ITEMS) {
   const asked: string[] = [];
+  made.length = 0;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
@@ -28,6 +32,11 @@ async function open(page: Page, path = "/docs", items: object[] = ITEMS) {
   await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/docs$/, (r) => {
     const id = r.request().url().split("/sessions/")[1]!.slice(0, 36);
+    if (r.request().method() === "POST") {
+      const body = r.request().postDataJSON() as { title: string; kind: string };
+      made.push({ chat: id, body });
+      return r.fulfill({ status: 201, json: { doc: doc(MADE, id, body.title, body.kind) } });
+    }
     return r.fulfill({ json: { docs: ITEMS.filter((i) => i.sessionId === id).map(({ sessionTitle: _s, snippet: _n, ...d }) => d) } });
   });
   await page.route(/\/api\/docs(\?.*)?$/, (r) => {
@@ -62,9 +71,11 @@ test.describe("on a laptop", () => {
     await expect(section(page, "Chat")).not.toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
     await expect(message(page)).toHaveCount(0);
-    await expect(rows(page).first()).toContainText("Where the plan lives");
-    await expect(rows(page).first()).toContainText("Canvas");
-    await expect(rows(page).last()).toContainText("Note");
+    // A row says its chat and when it was edited. Its kind is the section it's under, with its count.
+    await expect(rows(page).first()).toContainText("Where the plan lives // edited");
+    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("link", { name: "The plan" })).toBeVisible();
+    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*01/);
+    await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("link", { name: "A reminder" })).toBeVisible();
   });
 
   test("goes there from the top bar and back, and the address follows", async ({ page }) => {
@@ -98,28 +109,90 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(/\/docs$/);
   });
 
-  test("opens an item inside its own conversation, with the panel open on it", async ({ page }) => {
+  test("opens a doc in Docs, at its own address, and Back is the list again", async ({ page }) => {
     await open(page);
-    await rows(page).first().getByRole("button").click();
-    await expect(page).toHaveURL(new RegExp(`/c/${SECOND}$`));
-    await expect(page.getByRole("heading", { name: "Where the plan lives" })).toBeVisible();
-    const panel = page.getByRole("complementary", { name: "Conversation panel" });
-    await expect(panel).toBeVisible();
-    await expect(panel.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
-    // The doc's own address stood in for the conversation, so Back is the list again.
+    await rows(page).first().getByRole("link", { name: "The plan" }).click();
+    await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}\\?chat=${SECOND}$`));
+    await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
+    // It stays in Docs: no chat opens, and no panel.
+    await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
+    await expect(message(page)).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: "Conversation panel" })).toHaveCount(0);
     await page.goBack();
+    await expect(page).toHaveURL(/\/docs$/);
+    await expect(rows(page)).toHaveCount(2);
+
+    // Its own back button does the same.
+    await rows(page).last().getByRole("link", { name: "A reminder" }).click();
+    await expect(page.getByRole("textbox", { name: "Title of this note" })).toHaveValue("A reminder");
+    await page.getByRole("button", { name: "Back to Docs" }).click();
     await expect(page).toHaveURL(/\/docs$/);
     await expect(rows(page)).toHaveCount(2);
   });
 
-  test("a doc's own address opens it in its conversation, with or without the conversation named", async ({ page }) => {
+  test("a doc's own address opens it, with or without its chat named", async ({ page }) => {
     await open(page, `/docs/${PLAN}?chat=${SECOND}`);
-    const panel = page.getByRole("complementary", { name: "Conversation panel" });
-    await expect(panel.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
-    await expect(page).toHaveURL(new RegExp(`/c/${SECOND}$`));
+    await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
+    await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}\\?chat=${SECOND}$`));
     await page.goto(`/docs/${REMINDER}`);
-    await expect(panel.getByRole("textbox", { name: "Title of this note" })).toHaveValue("A reminder");
-    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
+    await expect(page.getByRole("textbox", { name: "Title of this note" })).toHaveValue("A reminder");
+    await expect(page).toHaveURL(new RegExp(`/docs/${REMINDER}$`));
+    // Arrived at from a link, with none of this app's screens behind it: Back is the list, not out of the app.
+    await page.getByRole("button", { name: "Back to Docs" }).click();
+    await expect(page).toHaveURL(/\/docs$/);
+    await expect(rows(page)).toHaveCount(2);
+  });
+
+  test("New doc asks for a chat, a kind and a title, makes it there, and opens it", async ({ page }) => {
+    await open(page);
+    await expect(rows(page)).toHaveCount(2);
+    const steps = await page.evaluate(() => window.history.length);
+    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New doc", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "New doc" });
+    await expect(form).toBeVisible();
+    // A layer adds no step to go back through.
+    expect(await page.evaluate(() => window.history.length)).toBe(steps);
+
+    // It starts on the newest chat. The picker lists "New chat" first, then every chat.
+    await form.getByRole("button", { name: "Chat Newest chat" }).click();
+    const picker = page.getByRole("dialog", { name: "Chat" });
+    await expect(picker.getByRole("option")).toHaveText([/New chat/, /Newest chat/, /Where the plan lives/]);
+    await picker.getByRole("combobox").fill("plan");
+    await expect(picker.getByRole("option")).toHaveText([/New chat/, /Where the plan lives/]);
+    await picker.getByRole("option", { name: /Where the plan lives/ }).click();
+    await expect(form.getByRole("button", { name: "Chat Where the plan lives" })).toBeVisible();
+
+    // The kind names the button and says what it means.
+    await expect(form.getByRole("button", { name: "Create canvas" })).toBeVisible();
+    await expect(form).toContainText("Shared work, for you and models to edit together.");
+    // Two chips, one choice: a radio group.
+    await expect(form.getByRole("radio", { name: "Canvas" })).toBeChecked();
+    await form.getByRole("radio", { name: "Note" }).click();
+    await expect(form).toContainText("A model sees it only if you add it to a message.");
+    await form.getByRole("textbox", { name: "Title" }).fill("Things to check");
+    await form.getByRole("button", { name: "Create note" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}\\?chat=${SECOND}$`));
+    expect(made).toEqual([{ chat: SECOND, body: { title: "Things to check", kind: "note" } }]);
+    await expect(form).toHaveCount(0);
+  });
+
+  test("New doc keeps what was typed when it's closed any way but Cancel, and names an untitled one by its kind", async ({ page }) => {
+    await open(page);
+    const create = page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New doc", exact: true });
+    await create.click();
+    const form = page.getByRole("dialog", { name: "New doc" });
+    await form.getByRole("textbox", { name: "Title" }).fill("Half a title");
+    await page.keyboard.press("Escape");
+    await expect(form).toHaveCount(0);
+    await create.click();
+    await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("Half a title");
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await create.click();
+    await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("");
+    await form.getByRole("button", { name: "Create canvas" }).click();
+    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}\\?chat=${FIRST}$`));
+    expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled canvas", kind: "canvas" } }]);
   });
 
   test("searches, marks what matched, and filters by kind", async ({ page }) => {
@@ -152,7 +225,10 @@ test.describe("on a laptop", () => {
 
   test("explains itself when there's nothing in it yet", async ({ page }) => {
     await open(page, "/docs", []);
-    await expect(docs(page)).toContainText("Start one from a conversation's panel");
+    await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");
+    // The one action there is the way to start one.
+    await docs(page).getByRole("button", { name: "New doc" }).click();
+    await expect(page.getByRole("dialog", { name: "New doc" })).toBeVisible();
   });
 
   test("something new elsewhere doesn't pull you out of it", async ({ page }) => {
@@ -174,19 +250,35 @@ for (const [name, width, height] of [
   test.describe(name, () => {
     test.use({ viewport: { width, height } });
 
-    test("can be reached, opens an item in the panel, and can be left", async ({ page }) => {
+    test("with no docs yet, offers New doc once, and with some, wherever this size keeps its create button", async ({ page }) => {
+      await open(page, "/docs", []);
+      await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");
+      // The empty list's own action. A phone's heading doesn't repeat it.
+      await expect(docs(page).getByRole("button", { name: "New doc" })).toHaveCount(1);
+      await page.unroute(/\/api\/docs(\?.*)?$/);
+      await page.route(/\/api\/docs(\?.*)?$/, (r) => r.fulfill({ json: { items: ITEMS } }));
+      await page.reload();
+      await expect(rows(page)).toHaveCount(2);
+      // Exactly one way to start a doc is on screen: the top bar's button, or a phone's beside the heading.
+      await expect(page.getByRole("button", { name: "New doc", exact: true }).filter({ visible: true })).toHaveCount(1);
+    });
+
+    test("can be reached, opens a doc as a screen of its own, and can be left", async ({ page }) => {
       await open(page, `/c/${FIRST}`);
       await expect(message(page)).toBeVisible();
       await section(page, "Docs").click();
       await expect(rows(page)).toHaveCount(2);
       await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
 
-      await rows(page).first().getByRole("button").click();
-      const panel = page.getByRole("dialog", { name: "Conversation panel" });
-      await expect(panel.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
-      await panel.getByRole("button", { name: "Close" }).click();
+      await rows(page).first().getByRole("link", { name: "The plan" }).click();
+      await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}\\?chat=${SECOND}$`));
+      await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
+      const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(scrolls).toBe(false);
+      await page.getByRole("button", { name: "Back to Docs" }).click();
+      await expect(rows(page)).toHaveCount(2);
+      await section(page, "Chat").click();
       await expect(message(page)).toBeVisible();
-      await expect(page).toHaveURL(new RegExp(`/c/${SECOND}$`));
     });
   });
 }
@@ -232,6 +324,45 @@ for (const theme of ["light", "dark"] as const) {
         const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
         expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+      });
+    });
+  }
+}
+
+for (const theme of ["light", "dark"] as const) {
+  for (const [name, width, height] of [
+    ["laptop", 1440, 900],
+    ["phone", 390, 844],
+  ] as const) {
+    test.describe(`the New doc form, ${theme}, ${name}`, () => {
+      test.use({ viewport: { width, height } });
+
+      test("passes axe, and so does its chat picker", async ({ page }) => {
+        await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+        await open(page);
+        await expect(rows(page)).toHaveCount(2);
+        // The create button: in the top bar, or a phone's own.
+        await page.getByRole("button", { name: "New doc", exact: true }).first().click();
+        const form = page.getByRole("dialog", { name: "New doc" });
+        await expect(form.getByRole("button", { name: /^Create/ })).toBeVisible();
+        const check = async () => {
+          await page.evaluate(async () => {
+            await document.fonts.ready;
+            await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          });
+          const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+          expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+        };
+        await check();
+        await page.screenshot({ path: `test-results/shots/new-doc-${theme}-${name}.png` });
+
+        await form.getByRole("button", { name: /^Chat / }).click();
+        const picker = page.getByRole("dialog", { name: "Chat" });
+        await expect(picker.getByRole("option").first()).toHaveText(/New chat/);
+        // On a phone it is a sheet, as wide as the screen.
+        if (width < 600) expect((await picker.boundingBox())!.width).toBe(width);
+        await check();
+        await page.screenshot({ path: `test-results/shots/chat-picker-${theme}-${name}.png` });
       });
     });
   }

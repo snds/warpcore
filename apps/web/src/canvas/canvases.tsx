@@ -1,14 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Dialog, DialogAction, DialogActions, DialogContent, DialogDescription, DialogHeader, DialogTitle, Icon, Input, Item, ItemContent, ItemGroup, ItemMain, ItemTitle } from "@unicron/ui";
 import type { Doc, DocKind } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { useConversationPanel } from "../chat/panel-state";
+import { useViewer } from "../shell/status";
 import type { DocHandle } from "./canvas-editor";
 
 const CanvasEditor = lazy(() => import("./canvas-editor"));
 
-const WORDS: Record<DocKind, { one: string; title: string; heading: string; add: string; empty: string }> = {
+export const DOC_WORDS: Record<DocKind, { one: string; title: string; heading: string; add: string; empty: string }> = {
   canvas: { one: "canvas", title: "Untitled canvas", heading: "Canvases", add: "New canvas", empty: "Shared work, for you and models to edit together." },
   note: { one: "note", title: "Untitled note", heading: "Notes", add: "New note", empty: "Yours, for keeping track. A model sees one only if you add it to a message." },
 };
@@ -18,16 +19,36 @@ function isDark() {
   return document.documentElement.classList.contains("dark");
 }
 
-/** The title's saved when you leave the field, so a half-typed one isn't sent on every key. */
-function OpenCanvas({ doc, onBack, onRenamed, onDeleted }: { doc: Doc; onBack: () => void; onRenamed: (doc: Doc) => void; onDeleted: () => void }) {
-  const { viewer, placement, setOpen } = useConversationPanel();
-  const { draft, setDraft } = useConversation();
+/**
+ * One canvas or note, open: its title, its actions and the editor. It runs wherever it's put, in a
+ * chat's panel or on a page of its own: the person's name for other devices' cursors comes from the
+ * shell, and whoever holds it says where Back goes and where "Add to message" puts the text.
+ *
+ * The title's saved when you leave the field, so a half-typed one isn't sent on every key.
+ */
+export function OpenCanvas({
+  doc,
+  backLabel,
+  onBack,
+  onRenamed,
+  onDeleted,
+  onAddToMessage,
+}: {
+  doc: Doc;
+  backLabel: string;
+  onBack: () => void;
+  onRenamed: (doc: Doc) => void;
+  onDeleted: () => void;
+  /** Puts a note's text in a message box, unsent. It answers with what to say about it, or null when the box is now on screen. */
+  onAddToMessage: (text: string) => ReactNode;
+}) {
+  const viewer = useViewer();
   const handle = useRef<DocHandle | null>(null);
   const setHandle = useCallback((next: DocHandle | null) => {
     handle.current = next;
   }, []);
-  const [added, setAdded] = useState(false);
-  const words = WORDS[doc.kind];
+  const [added, setAdded] = useState<ReactNode>(null);
+  const words = DOC_WORDS[doc.kind];
   const [title, setTitle] = useState(doc.title);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -53,9 +74,7 @@ function OpenCanvas({ doc, onBack, onRenamed, onDeleted }: { doc: Doc; onBack: (
       return;
     }
     setProblem(null);
-    setDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
-    if (placement === "sheet") setOpen(false);
-    else setAdded(true);
+    setAdded(onAddToMessage(text));
   };
 
   const remove = () => {
@@ -68,7 +87,7 @@ function OpenCanvas({ doc, onBack, onRenamed, onDeleted }: { doc: Doc; onBack: (
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b p-2">
-        <Button variant="ghost" size="icon" aria-label="Back to this conversation's items" onClick={onBack}>
+        <Button variant="ghost" size="icon" aria-label={backLabel} onClick={onBack}>
           <Icon name="arrow--left" />
         </Button>
         <div className="min-w-0 flex-1">
@@ -90,7 +109,7 @@ function OpenCanvas({ doc, onBack, onRenamed, onDeleted }: { doc: Doc; onBack: (
       )}
       {added && (
         <p role="status" className="shrink-0 px-3 py-1 text-xs text-muted-foreground">
-          Added to your message. It isn't sent yet.
+          {added}
         </p>
       )}
       <Suspense fallback={<p className="p-3 text-sm text-muted-foreground">Opening.</p>}>
@@ -119,7 +138,7 @@ function OpenCanvas({ doc, onBack, onRenamed, onDeleted }: { doc: Doc; onBack: (
 }
 
 function Section({ kind, docs, disabled, onOpen, onCreate }: { kind: DocKind; docs: Doc[] | null; disabled: boolean; onOpen: (id: string) => void; onCreate: (kind: DocKind) => void }) {
-  const words = WORDS[kind];
+  const words = DOC_WORDS[kind];
   const mine = docs?.filter((d) => d.kind === kind);
   return (
     <section aria-label={words.heading} className="flex shrink-0 flex-col gap-2 border-t p-3 first:border-t-0">
@@ -157,7 +176,8 @@ function Section({ kind, docs, disabled, onOpen, onCreate }: { kind: DocKind; do
 
 /** This conversation's canvases and notes. Opening one takes over the panel, because a doc needs the room. */
 export function Canvases({ sessionId }: { sessionId: string }) {
-  const { docId, setDocId } = useConversationPanel();
+  const { docId, setDocId, placement, setOpen } = useConversationPanel();
+  const { draft, setDraft } = useConversation();
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -181,7 +201,7 @@ export function Canvases({ sessionId }: { sessionId: string }) {
     setCreating(true);
     setProblem(null);
     api
-      .createDoc(sessionId, WORDS[kind].title, kind)
+      .createDoc(sessionId, DOC_WORDS[kind].title, kind)
       .then(
         (doc) => {
           setDocs((list) => [...(list ?? []), doc]);
@@ -197,7 +217,15 @@ export function Canvases({ sessionId }: { sessionId: string }) {
     return (
       <OpenCanvas
         doc={open}
+        backLabel="Back to this conversation's items"
         onBack={() => setDocId(null)}
+        // Into the box, not sent. In a sheet the panel closes, so the box with the text in it is what shows.
+        onAddToMessage={(text) => {
+          setDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
+          if (placement !== "sheet") return "Added to your message. It isn't sent yet.";
+          setOpen(false);
+          return null;
+        }}
         onRenamed={(doc) => setDocs((list) => list?.map((d) => (d.id === doc.id ? doc : d)) ?? null)}
         onDeleted={() => {
           setDocs((list) => list?.filter((d) => d.id !== open.id) ?? null);

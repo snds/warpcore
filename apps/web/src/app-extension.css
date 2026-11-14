@@ -45,6 +45,17 @@
   --color-surface-slot: var(--surface-slot);
 }
 
+/*
+ * A stand-in for a Unicron gap, and the one place this file re-points a role. A selected ListRow
+ * sits on primary-soft and keeps the label ink for its meta line and status word. On stone that is
+ * 4.1 to 1 (#67696E on #D5DDFF), under the 4.5 to 1 this app's checks hold small text to. So inside
+ * a selected row the label ink is the secondary ink, on both grounds. Take this rule out when
+ * ListRow darkens them itself.
+ */
+[data-slot="list-row"][data-selected] {
+  --muted-foreground: var(--text-secondary);
+}
+
 /* BlockNote: the app's own type, and a toolbar that fits a phone by scrolling rather than squashing its controls. */
 .bn-container {
   --bn-font-family: inherit;

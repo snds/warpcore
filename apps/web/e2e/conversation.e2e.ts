@@ -208,7 +208,7 @@ test.describe("laptop", () => {
     await page.getByRole("button", { name: "New conversation" }).click();
     await expect(page.getByText("half a thou")).toHaveCount(0);
     await expect(page.getByText("What's next?")).toBeVisible();
-    await page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: /Earlier conversation/ }).click();
+    await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /Earlier conversation/ }).click();
     await expect(page.getByText("half a thou")).toBeVisible();
   });
 

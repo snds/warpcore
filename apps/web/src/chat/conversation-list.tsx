@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Icon, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, ItemGroup } from "@unicron/ui";
+import { Button, Highlight, Icon, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@unicron/ui";
 import { searchWords, type SearchResult, type Session, type UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure } from "./api";
 import { useConversation } from "./conversation-state";
 import { DeleteDialog, ProjectDialog, RenameDialog } from "./list-dialogs";
-import { Highlighted, ListRow, type RowAction } from "./list-row";
+import { ChatRow, ChatRowHostProvider, type ChatRowHost, type RowAction } from "./chat-row";
+import { sessionPath } from "./route";
 import { arrange, DEFAULT_VIEW, isFiltered, projectsIn, readView, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
-import { useNeedsYou } from "../tasks/tasks-state";
 import { UndoBar } from "../shell/undo";
 import { UNTITLED } from "./title";
 import { refocusSoon } from "../shell/focus";
-
-export { ago } from "./list-row";
 
 /** Long enough that typing a word asks once, short enough to feel like it's keeping up. */
 const SEARCH_DELAY_MS = 200;
@@ -57,7 +55,7 @@ function useSearch(query: string, version: number) {
 
 /** Every conversation, with New at the top. Shown beside the content, or in a sheet where there's no room. */
 export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: string | null | undefined; onChosen?: () => void; onCollapse?: () => void }) {
-  const { sessions, session, live, unread, open, startNew, changeSession, deleteSession } = useConversation();
+  const { sessions, session, open, startNew, changeSession, deleteSession } = useConversation();
   const [view, setViewState] = useState<ListView>(readView);
   const [archived, setArchived] = useState<Session[]>([]);
   const [query, setQuery] = useState("");
@@ -125,24 +123,9 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
     );
   };
 
-  // What the tasks say now, once known, since an answer here clears it before the list is next fetched.
-  const waiting = useNeedsYou().sessions;
-  const row = (s: Session, detail?: React.ReactNode) => (
-    <ListRow
-      key={s.id}
-      session={s}
-      current={s.id === session?.id}
-      unread={unread.has(s.id) && s.id !== session?.id}
-      needsYou={waiting ? waiting.has(s.id) : s.needsYou}
-      live={live?.reply.sessionId === s.id}
-      detail={detail}
-      onOpen={() => {
-        void open(s.id);
-        onChosen?.();
-      }}
-      onAction={(action) => onAction(s, action)}
-    />
-  );
+  // A row is a link to its chat. The list does the rest for it: its menu's actions, and closing a sheet once one is chosen.
+  const host: ChatRowHost = { onAction, onChosen: () => onChosen?.() };
+  const row = (s: Session, snippet?: React.ReactNode) => <ChatRow key={s.id} session={s} selected={s.id === session?.id} href={sessionPath(s.id)} snippet={snippet} />;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
@@ -217,36 +200,38 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
         </div>
       )}
 
-      <nav aria-label="Conversations" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-        {searching ? (
-          failed ? (
-            <p role="alert" className="px-2 py-4 text-center text-sm text-destructive">
-              Search didn't go through. Check your connection and try again.
+      <ChatRowHostProvider value={host}>
+        <nav aria-label="Conversations" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+          {searching ? (
+            failed ? (
+              <p role="alert" className="px-2 py-4 text-center text-sm text-destructive">
+                Search didn't go through. Check your connection and try again.
+              </p>
+            ) : results === null ? (
+              <p className="px-2 py-4 text-center text-sm text-muted-foreground">Searching.</p>
+            ) : results.length === 0 ? (
+              <p className="px-2 py-4 text-center text-sm text-muted-foreground">Nothing matches that.</p>
+            ) : (
+              <div role="list">{results.map((r) => row(r.session, r.snippet ? <Highlight text={r.snippet} query={searchWords(query)} /> : undefined))}</div>
+            )
+          ) : sections.length === 0 ? (
+            <p className="px-2 py-4 text-center text-sm text-muted-foreground">
+              {isFiltered(view) ? "Nothing here with these filters." : "Your conversations will appear here."}
             </p>
-          ) : results === null ? (
-            <p className="px-2 py-4 text-center text-sm text-muted-foreground">Searching.</p>
-          ) : results.length === 0 ? (
-            <p className="px-2 py-4 text-center text-sm text-muted-foreground">Nothing matches that.</p>
           ) : (
-            <ItemGroup>{results.map((r) => row(r.session, r.snippet ? <Highlighted text={r.snippet} query={query} /> : undefined))}</ItemGroup>
-          )
-        ) : sections.length === 0 ? (
-          <p className="px-2 py-4 text-center text-sm text-muted-foreground">
-            {isFiltered(view) ? "Nothing here with these filters." : "Your conversations will appear here."}
-          </p>
-        ) : (
-          sections.map((section) => (
-            <div key={section.label ?? "all"} role="group" aria-label={section.label ?? undefined} className="flex flex-col gap-1">
-              {section.label && (
-                <p aria-hidden className="truncate px-2 text-xs font-medium text-muted-foreground">
-                  {section.label}
-                </p>
-              )}
-              <ItemGroup>{section.sessions.map((s) => row(s))}</ItemGroup>
-            </div>
-          ))
-        )}
-      </nav>
+            sections.map((section) => (
+              <div key={section.label ?? "all"} role="group" aria-label={section.label ?? undefined} className="flex flex-col gap-1">
+                {section.label && (
+                  <p aria-hidden className="truncate px-2 text-xs font-medium text-muted-foreground">
+                    {section.label}
+                  </p>
+                )}
+                <div role="list">{section.sessions.map((s) => row(s))}</div>
+              </div>
+            ))
+          )}
+        </nav>
+      </ChatRowHostProvider>
 
       {viewer !== undefined && <p className="shrink-0 truncate px-2 py-1 text-xs text-muted-foreground">{viewer ?? "Not signed in"}</p>}
 

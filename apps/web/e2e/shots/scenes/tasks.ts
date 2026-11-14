@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
-import { conversation, openPanel, type Scene } from "../support/scene";
-import { EMPTY, SESSION, TASK } from "../world";
+import type { Scene } from "../support/scene";
+import { EMPTY, TASK } from "../world";
 
 /** Tasks: the list and its filters, and a task in each state, from the form to the review. */
 
@@ -9,7 +9,7 @@ const tasksPlace = (page: Page) => page.getByRole("region", { name: "Tasks" });
 /** From the Tasks list, as a person gets there: the task opens at its own address, beside the list where there's room. */
 async function openTask(page: Page, taskId: string) {
   await page.goto("/tasks");
-  await tasksPlace(page).locator(`[data-task="${taskId}"]`).getByRole("button").click();
+  await tasksPlace(page).locator(`[data-task="${taskId}"]`).getByRole("link").click();
   await expect(page).toHaveURL(`/tasks/${taskId}`);
 }
 
@@ -21,12 +21,13 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["37:1377", "38:2387"],
     draw: async (page) => {
-      await conversation(page, SESSION.vale);
-      await openPanel(page);
-      await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "New task" }).click();
-      const form = page.getByRole("form", { name: "New task" });
-      await form.getByRole("textbox", { name: "What should it do?" }).fill("Archive decisions older than a year\n- move them to decisions/archive\n- update the index");
-      await expect(form.getByRole("textbox", { name: "Repo" })).toHaveValue("https://github.com/snds/vale.git");
+      // The form over the Tasks list, as the create button opens it, with a chat picked.
+      await page.goto("/tasks/new");
+      const form = page.getByRole("dialog", { name: "New task" });
+      await form.getByRole("button", { name: "Chat New chat" }).click();
+      await page.getByRole("dialog", { name: "Chat" }).getByRole("option").nth(1).click();
+      await form.getByRole("textbox", { name: "Task" }).fill("Archive decisions older than a year\n- move them to decisions/archive\n- update the index");
+      await expect(form.getByRole("textbox", { name: "Repo" })).not.toHaveValue("");
     },
   },
   {
@@ -37,8 +38,7 @@ export const scenes: Scene[] = [
     brief: "U-12",
     frames: [],
     draw: async (page) => {
-      await conversation(page, SESSION.vale);
-      await openPanel(page);
+      await openTask(page, TASK.token);
       await expect(page.getByRole("list", { name: "Plan" }).getByRole("textbox", { name: "Step 1" })).toHaveValue("find where the token is read");
     },
   },

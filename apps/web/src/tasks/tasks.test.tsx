@@ -280,7 +280,7 @@ describe("task detail", () => {
     });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const reject = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "rejected" }));
-    render(withPanel(<TaskDetail taskId={TASK} onBack={() => {}} />));
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
     const changes = await screen.findByRole("region", { name: "Changes" });
     fireEvent.click(await within(changes).findByRole("button", { name: /hello\.txt/ }));
     expect(within(changes).getByLabelText("Diff").textContent).toContain("+hi");
@@ -298,7 +298,7 @@ describe("task detail", () => {
     const shown = vi.spyOn(api, "task").mockResolvedValue({ task: waiting, trace: [entry(1, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" })] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const approve = vi.spyOn(api, "taskAction").mockResolvedValue(applied);
-    render(withPanel(<TaskDetail taskId={TASK} onBack={() => {}} />));
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
     const changes = await screen.findByRole("region", { name: "Changes" });
     expect(within(changes).getByText("Push to main")).toBeTruthy();
     shown.mockResolvedValue({ task: applied, trace: [] });

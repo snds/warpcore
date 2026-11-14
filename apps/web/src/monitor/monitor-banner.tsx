@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Badge, Button, Icon, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMain, ItemMedia, ItemTitle, Sheet, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
 import { MonitorAttention, type MonitorFlag, type MonitorPaused } from "@warpcore/contracts";
-import { ago } from "../chat/list-row";
+import { ago } from "../shell/format";
 import { taskPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { usePolling } from "../tasks/tasks-state";

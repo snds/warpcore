@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from "react";
 import { AppFrame, AppFrameBottomRow, AppFrameMain, AppFrameTopBar, AppFrameTopRow, AppLockup, FloatButton, StatusItem, TopTab, TopTabs, useAppFrame, useViewport, type NavMarkProp } from "@unicron/ui";
+import type { Spend } from "@warpcore/contracts";
 import { ChatSection } from "../chat/chat-section";
 import { ConversationProvider, useAppStatus } from "../chat/conversation-state";
 import { ChatPanelsProvider, useListPanel } from "../chat/panel-state";
@@ -8,12 +9,12 @@ import { CHATS_PATH, DOCS_PATH, SETTINGS_PATH_ROOT, SPEND_PATH, TASKS_PATH, type
 import { MonitorBanner } from "../monitor/monitor-banner";
 import { NeedsYouProvider, useNeedsYou } from "../tasks/tasks-state";
 import { useTheme } from "../theme";
-import { CREATE_LABEL, createKindFor, useOpenCreate } from "./create";
+import { CREATE_LABEL, CreateProvider, createKindFor, useOpenCreate } from "./create";
 import { moveAlong, useShellKeys } from "./keys";
 import { goBack, navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
 import { NewVersionBanner, useNewerBuild } from "./new-version";
 import { ShellNoticesProvider } from "./notices";
-import { useServerUpdateOffer, useViewer } from "./status";
+import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
 
 // Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to.
 const DocsSection = lazy(() => import("../docs/docs-section").then((m) => ({ default: m.DocsSection })));
@@ -49,8 +50,7 @@ const needYou = (count: number) => (count === 1 ? "1 needs you" : `${count} need
  * contrast this app's checks hold small text to (4.5 to 1), so until Unicron's warning ink passes on
  * both grounds, near the cap keeps the quiet ink and says it with the warning mark.
  */
-function SpendStatus({ current }: { current: boolean }) {
-  const { spend } = useAppStatus();
+function SpendStatus({ spend, current }: { spend: Spend | null; current: boolean }) {
   if (!spend) return null;
   const paused = spend.state === "paused";
   const amount = `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}`;
@@ -111,6 +111,9 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const list = useListPanel();
   const { layout } = useAppFrame();
   const { count: waiting } = useNeedsYou();
+  // Read here, not inside the status: Unicron's bar fits itself to its content when the bar draws, so
+  // the bar has to draw again when the spend arrives and its status gets its words.
+  const { spend } = useAppStatus();
   const [theme, setTheme] = useTheme();
   const openCreate = useOpenCreate();
   const newerBuild = useNewerBuild();
@@ -182,7 +185,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       <AppFrameTopBar
         lockup={lockup}
         tabs={tabs}
-        status={<SpendStatus current={route.kind === "spend"} />}
+        status={<SpendStatus spend={spend} current={route.kind === "spend"} />}
         action={{ label: CREATE_LABEL[create], icon: "add", onClick: () => openCreate(create) }}
         actions={settings("m")}
         back={back}
@@ -245,7 +248,12 @@ export function Shell() {
         <NeedsYouProvider>
           <ChatPanelsProvider viewer={viewer}>
             <ShellNoticesProvider notices={NOTICES}>
-              <Frame viewer={viewer} />
+              {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
+              <ViewerProvider value={viewer}>
+                <CreateProvider>
+                  <Frame viewer={viewer} />
+                </CreateProvider>
+              </ViewerProvider>
             </ShellNoticesProvider>
           </ChatPanelsProvider>
         </NeedsYouProvider>

@@ -115,7 +115,6 @@ const chatList = (page: Page) => page.getByRole("navigation", { name: "Conversat
 const docsList = (page: Page) => page.getByRole("region", { name: "Docs" });
 const tasksList = (page: Page) => page.getByRole("region", { name: "Tasks" });
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
-const panelTasks = (page: Page) => page.getByRole("complementary", { name: "Conversation panel" }).or(page.getByRole("dialog", { name: "Conversation panel" })).getByRole("region", { name: "Tasks" });
 
 type Section = "Chat" | "Docs" | "Tasks" | null;
 /** Where the frame says the person is. It's true: one tab under a section, none on Spend and Settings, which mark their own way in. */
@@ -137,29 +136,29 @@ for (const size of [DESKTOP, MEDIUM]) {
     test.use({ viewport: { width: size.width, height: size.height } });
 
     /** Every address: where it lands, what proves it's there, and which section is marked. */
-    const PLACES: { address: string; lands: string | RegExp; section: Section; also?: "settings" | "spend"; /** It opens the chat's panel, which is a sheet at medium width. */ panel?: true; there: (page: Page) => Promise<unknown> }[] = [
+    const PLACES: { address: string; lands: string | RegExp; section: Section; also?: "settings" | "spend"; /** It opens the chat's panel, which is a sheet at medium width. */ panel?: true; /** It opens this form over the place. */ layer?: string; there: (page: Page) => Promise<unknown> }[] = [
       { address: "/", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(page.getByText("Inside The newest chat")).toBeVisible() },
       { address: "/new", lands: "/new", section: "Chat", there: (page) => expect(page.getByText("What's next?")).toBeVisible() },
       { address: `/c/${OLDER}`, lands: `/c/${OLDER}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
       // What stands beside a chat is in its address already. The pane that reads it comes with the chat workspace.
       { address: `/c/${OLDER}?beside=task:${TASK}`, lands: `/c/${OLDER}?beside=task:${TASK}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
       medium
-        ? { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("button", { name: /An older chat/ })).toBeVisible() }
-        : { address: "/chats", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(chatList(page).getByRole("button", { name: /An older chat/ })).toBeVisible() },
+        ? { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() }
+        : { address: "/chats", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
       { address: "/docs", lands: "/docs", section: "Docs", there: (page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1) },
-      { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/c/${OLDER}`, section: "Chat", panel: true, there: (page) => expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan") },
+      { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Docs", there: (page) => expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan") },
       { address: "/tasks", lands: "/tasks", section: "Tasks", there: (page) => expect(tasksList(page).getByRole("listitem")).toHaveCount(1) },
-      // A task is still made inside a chat, so its address hands over to the newest one, with the panel on its tasks.
-      { address: "/tasks/new", lands: `/c/${NEWEST}`, section: "Chat", panel: true, there: (page) => expect(panelTasks(page).getByRole("button", { name: "New task" })).toBeFocused() },
+      // The New task form is a layer over the list, so its address becomes the list's.
+      { address: "/tasks/new", lands: "/tasks", section: "Tasks", layer: "New task", there: (page) => expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused() },
       { address: `/tasks/${TASK}`, lands: `/tasks/${TASK}`, section: "Tasks", there: (page) => expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible() },
       {
         address: `/tasks/${TASK}/review`,
         lands: `/tasks/${TASK}/review`,
         section: "Tasks",
         there: async (page) => {
-          const changes = openTask(page).getByRole("region", { name: "Changes" });
-          await expect(changes).toBeInViewport();
-          await expect(changes).toBeFocused();
+          // The review is a screen of its own: the changes, and the way back to the task.
+          await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeInViewport();
+          await expect(openTask(page).getByRole("region", { name: "Steps" })).toHaveCount(0);
         },
       },
       // The search page isn't built yet: its address lands on today's two searches.
@@ -184,6 +183,11 @@ for (const size of [DESKTOP, MEDIUM]) {
           // A sheet is on top, and the frame behind it is out of reach until it's closed.
           await page.keyboard.press("Escape");
           await expect(page.getByRole("dialog", { name: "Conversation panel" })).toHaveCount(0);
+        }
+        if (place.layer) {
+          // A form is on top, and the frame behind it is out of reach until it's closed.
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog", { name: place.layer })).toHaveCount(0);
         }
         await expectPlace(page, place.section, place.also ?? null);
         // The page itself never scrolls: each place scrolls inside the frame.
@@ -240,7 +244,7 @@ for (const size of [DESKTOP, MEDIUM]) {
 
       await tab(page, "Tasks").click();
       await expect(page).toHaveURL("/tasks");
-      await tasksList(page).getByRole("listitem").first().getByRole("button").click();
+      await tasksList(page).getByRole("listitem").first().getByRole("link", { name: "Say hello" }).click();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       await expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible();
       await settingsButton(page).click();
@@ -280,7 +284,7 @@ for (const size of [DESKTOP, MEDIUM]) {
     test("a task opened from the list closes back to the list; one opened from a link has the list behind it", async ({ page }) => {
       await serve(page);
       await page.goto("/tasks");
-      await tasksList(page).getByRole("listitem").first().getByRole("button").click();
+      await tasksList(page).getByRole("listitem").first().getByRole("link", { name: "Say hello" }).click();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       const steps = await page.evaluate(() => window.history.length);
       // The way back pops the screen, as the browser's Back does. Pushed at medium width it's the bar's button, and the only one.
@@ -293,8 +297,13 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(page).toHaveURL(`/tasks/${TASK}`);
 
       // Arrived at straight from a link, there's no screen of this app behind it: it goes to the list, not out of the app.
+      // The review's way back is the task; the task's is the list.
       await page.goto(`/tasks/${TASK}/review`);
       await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(1);
+      await back.click();
+      await expect(page).toHaveURL(`/tasks/${TASK}`);
+      await expect(openTask(page).getByRole("region", { name: "Steps" })).toBeVisible();
       await back.click();
       await expect(page).toHaveURL("/tasks");
       await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
@@ -330,7 +339,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(page.getByText("Inside An older chat")).toBeVisible();
     });
 
-    test("the create button follows the section, and starts today's way of making each", async ({ page }) => {
+    test("the create button follows the section, and opens the form that makes each", async ({ page }) => {
       await serve(page);
       await page.goto(`/c/${OLDER}`);
       const create = (name: string) => bar(page).getByRole("button", { name, exact: true });
@@ -342,21 +351,29 @@ for (const size of [DESKTOP, MEDIUM]) {
       await settingsButton(page).click();
       await expect(create("New chat")).toBeVisible();
 
-      // A task is made in a chat's panel. From outside any chat, that's the newest one.
+      // A task and a doc each have a form, which opens over the section and adds no step to go back through.
       await tab(page, "Tasks").click();
+      const steps = await page.evaluate(() => window.history.length);
       await create("New task").click();
-      await expect(page).toHaveURL(`/c/${NEWEST}`);
-      await expect(panelTasks(page).getByRole("button", { name: "New task" })).toBeFocused();
-      if (medium) await page.keyboard.press("Escape");
+      const newTask = page.getByRole("dialog", { name: "New task" });
+      await expect(newTask.getByRole("textbox", { name: "Task" })).toBeFocused();
+      await expect(page).toHaveURL("/tasks");
+      // Outside any chat it starts on a new one.
+      await expect(newTask.getByRole("button", { name: "Chat New chat" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(newTask).toHaveCount(0);
+      await expect(create("New task")).toBeFocused();
 
-      // A doc is made in a chat's panel too.
       await tab(page, "Docs").click();
       await create("New doc").click();
-      await expect(page).toHaveURL(`/c/${NEWEST}`);
-      const panel = page.getByRole("complementary", { name: "Conversation panel" }).or(page.getByRole("dialog", { name: "Conversation panel" }));
-      await expect(panel.getByRole("region", { name: "Canvases" }).getByRole("button", { name: "New canvas" })).toBeFocused();
-      if (medium) await page.keyboard.press("Escape");
+      const newDoc = page.getByRole("dialog", { name: "New doc" });
+      await expect(newDoc.getByRole("button", { name: "Create canvas" })).toBeVisible();
+      await expect(page).toHaveURL("/docs");
+      await newDoc.getByRole("button", { name: "Cancel" }).click();
+      await expect(newDoc).toHaveCount(0);
+      expect(await page.evaluate(() => window.history.length)).toBe(steps + 1);
 
+      await settingsButton(page).click();
       await create("New chat").click();
       await expect(page).toHaveURL("/new");
       await expect(page.getByText("What's next?")).toBeVisible();

@@ -36,7 +36,8 @@ async function open(page: Page, path = "/new", sessions: object[] = [session]) {
 
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 const list = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
-const row = (page: Page) => list(page).getByRole("button", { name: /Planning the shell/ });
+/** A chat's row is a link to it. (Its overflow button carries the title in its name too, so the role matters.) */
+const row = (page: Page) => list(page).getByRole("link", { name: /Planning the shell/ });
 
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });

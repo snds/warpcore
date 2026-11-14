@@ -66,7 +66,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
       await openPanel(page);
-      await expect(page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Review", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Review diff", exact: true })).toBeVisible();
       await expect(page.getByRole("region", { name: "Canvases" }).getByText("OPAQUE login migration")).toBeVisible();
       await expect(page.getByRole("region", { name: "Notes" }).getByText("Rollback steps")).toBeVisible();
     },

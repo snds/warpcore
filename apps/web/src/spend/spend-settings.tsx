@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Badge, Button, Icon, InputGroup, InputGroupAddon, InputGroupInput, Label, Spinner } from "@unicron/ui";
-import { SPEND_CAP_LIMITS, SPEND_WARN_AT, SpendCaps, type Spend, type SpendState } from "@warpcore/contracts";
-import { api, ApiFailure } from "../chat/api";
+import { useEffect, useRef, useState } from "react";
+import { Badge, Icon } from "@unicron/ui";
+import { SPEND_WARN_AT, type Spend, type SpendState } from "@warpcore/contracts";
+import { api } from "../chat/api";
+import { CapsForm } from "./caps-layer";
 
-const FALLBACK_ERROR = "That didn't go through. Try again.";
 const usd = (value: number) => `$${value.toFixed(2)}`;
 // Ink while there's room: Unicron's primary is the app's identity colour now, and on graphite it sits under 3:1 on this track.
 const FILL: Record<SpendState, string> = { ok: "bg-foreground", warning: "bg-warning", paused: "bg-destructive" };
@@ -48,64 +48,18 @@ function stateMark(state: SpendState) {
   return null;
 }
 
-function CapField({ label, value, max, onChange, disabled }: { label: string; value: string; max: number; onChange: (value: string) => void; disabled: boolean }) {
-  const id = useId();
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <Label htmlFor={id}>{label}</Label>
-      <InputGroup>
-        <InputGroupAddon>$</InputGroupAddon>
-        <InputGroupInput id={id} type="number" inputMode="decimal" min={0} max={max} step={0.01} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
-        <InputGroupAddon align="inline-end">/ {max}</InputGroupAddon>
-      </InputGroup>
-    </div>
-  );
-}
-
 /** Today's spend against the caps, and the two caps (dec-02). The gateway enforces both. */
 export function SpendSettings({ focus = false, onSaved }: { focus?: boolean; /** The caps changed, so today's figure reads against a new cap wherever else it shows. */ onSaved?: () => void }) {
   const [spend, setSpend] = useState<Spend | null>(null);
-  const [saved, setSaved] = useState<SpendCaps | null>(null);
-  const [daily, setDaily] = useState("");
-  const [task, setTask] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
   const section = useRef<HTMLElement>(null);
-
-  const show = (caps: SpendCaps) => {
-    setSaved(caps);
-    setDaily(String(caps.dailyUsd));
-    setTask(String(caps.taskUsd));
-  };
 
   useEffect(() => {
     void api.spend().then(setSpend, () => {});
-    api.spendCaps().then(show, () => setUnavailable(true));
   }, []);
 
   useEffect(() => {
     if (focus) section.current?.scrollIntoView({ block: "start" });
   }, [focus]);
-
-  const wanted = SpendCaps.safeParse({ dailyUsd: Number(daily), taskUsd: Number(task) });
-  const invalid = saved !== null && (daily.trim() === "" || task.trim() === "" || !wanted.success);
-  const changed = saved !== null && (invalid || (wanted.success && (wanted.data.dailyUsd !== saved.dailyUsd || wanted.data.taskUsd !== saved.taskUsd)));
-
-  const save = async () => {
-    if (!wanted.success) return;
-    setBusy(true);
-    setError(null);
-    try {
-      show(await api.setSpendCaps(wanted.data));
-      void api.spend().then(setSpend, () => {});
-      onSaved?.();
-    } catch (err) {
-      setError(err instanceof ApiFailure ? err.message : FALLBACK_ERROR);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <section ref={section} id="settings-spend" aria-labelledby="settings-spend-title" className="flex scroll-mt-4 flex-col gap-3">
@@ -144,39 +98,12 @@ export function SpendSettings({ focus = false, onSaved }: { focus?: boolean; /**
         </div>
       )}
 
-      {unavailable ? (
-        <p className="text-sm text-muted-foreground">Caps can't be changed right now.</p>
-      ) : saved === null ? (
-        <Spinner aria-label="Loading caps" />
-      ) : (
-        <form
-          aria-label="Spend caps"
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (changed && !invalid && !busy) void save();
-          }}
-        >
-          <div className="flex flex-wrap gap-3">
-            <CapField label="Daily cap" value={daily} max={SPEND_CAP_LIMITS.dailyUsd.max} onChange={setDaily} disabled={busy} />
-            <CapField label="Per task" value={task} max={SPEND_CAP_LIMITS.taskUsd.max} onChange={setTask} disabled={busy} />
-          </div>
-          <p className="text-xs text-muted-foreground">Warns at 80%. Paid models pause at 100% until 00:00 UTC.</p>
-          {(error || invalid) && (
-            <p role="alert" className="text-sm text-destructive">
-              {error ?? `Daily $0–${SPEND_CAP_LIMITS.dailyUsd.max}, per task $0–${SPEND_CAP_LIMITS.taskUsd.max}.`}
-            </p>
-          )}
-          {changed && (
-            <div className="flex justify-end">
-              <Button type="submit" size="sm" disabled={busy || invalid}>
-                {busy && <Spinner data-icon="inline-start" />}
-                Save caps
-              </Button>
-            </div>
-          )}
-        </form>
-      )}
+      <CapsForm
+        onSaved={() => {
+          void api.spend().then(setSpend, () => {});
+          onSaved?.();
+        }}
+      />
     </section>
   );
 }

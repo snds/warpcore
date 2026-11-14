@@ -105,7 +105,7 @@ const act = async (page: Page, name: string | RegExp, action: string) => {
 };
 const viewMenu = (page: Page) => page.getByRole("button", { name: /^Sort and filter/ });
 const groupLabels = (page: Page) => list(page).getByRole("group").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-const titles = (page: Page) => list(page).getByRole("listitem").locator('[data-slot="item-title"]').allInnerTexts();
+const titles = (page: Page) => list(page).getByRole("listitem").locator('[data-slot="list-row-main"]').allInnerTexts();
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -124,7 +124,7 @@ test("keeps a long title to one line, clear of the row's actions", async ({ page
   await open(page, [make(1, "A long conversation title that certainly won't fit on one row of this list")]);
   const long = row(page, /A long conversation/);
   await long.hover();
-  const title = (await long.locator('[data-slot="item-title"] span').last().boundingBox())!;
+  const title = (await long.locator('[data-slot="list-row-main"] span').last().boundingBox())!;
   const actions = (await long.getByRole("button", { name: "Conversation actions" }).boundingBox())!;
   expect(title.x + title.width).toBeLessThanOrEqual(actions.x);
   expect(title.height).toBeLessThan(30);
@@ -298,7 +298,7 @@ test("starts with everything read, then marks what's new until it's opened", asy
   await expect(row(page, "Talkative")).toContainText("Unread");
   await expect(row(page, "Quiet")).not.toContainText("Unread");
 
-  await row(page, "Talkative").getByRole("button", { name: /Talkative/ }).click();
+  await row(page, "Talkative").getByRole("link", { name: /Talkative/ }).click();
   await expect(page.getByRole("heading", { name: "Talkative" })).toBeVisible();
   await page.getByRole("button", { name: "New conversation" }).first().click();
   await expect(row(page, "Talkative")).not.toContainText("Unread");
@@ -318,7 +318,7 @@ test("searches titles and message text, marks the match, and opens the result", 
   await box.fill("tides");
   await expect(list(page).locator("mark")).toHaveText("tides");
 
-  await row(page, "Ocean notes").getByRole("button", { name: /Ocean notes/ }).click();
+  await row(page, "Ocean notes").getByRole("link", { name: /Ocean notes/ }).click();
   await expect(page.getByRole("heading", { name: "Ocean notes" })).toBeVisible();
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect.poll(() => titles(page)).toEqual(["Ocean notes", "Recipes"]);
@@ -513,13 +513,13 @@ test.describe("a task that needs you", () => {
 
   const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, trace: [] });
 
-  test("the conversation row shows the attention dot", async ({ page }) => {
+  test("the conversation row says it needs you", async ({ page }) => {
     const fake = newFake();
     await open(page, `/c/${OTHER}`, fake);
     fake.task = baseTask();
     askQuestion(fake);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     const row = page.getByRole("listitem").filter({ hasText: "Repo work" });
-    await expect(row.locator("[data-slot=indicator][data-kind=attention]")).toBeVisible({ timeout: 20_000 });
+    await expect(row.locator("[data-slot=list-row-status]")).toHaveText("Needs you", { timeout: 20_000 });
   });
 });

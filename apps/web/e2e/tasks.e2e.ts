@@ -2,8 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Tasks in a conversation's panel and in the Tasks place, against a fake API whose task the test moves
- * along by hand. The API's own tests cover the real lifecycle. Runs in CI, never on Windows.
+ * Tasks in the Tasks section: the list at `/tasks`, a task at `/tasks/<id>`, its changes at
+ * `/tasks/<id>/review`, and the New task form over any of them. Against a fake API whose task the
+ * test moves along by hand; the API's own tests cover the real lifecycle. What a chat's panel does
+ * with its tasks is in conversation-panel.e2e.ts. Runs in CI, never on Windows.
  */
 const SESSION = "11111111-1111-4111-8111-111111111111";
 const OTHER = "33333333-3333-4333-8333-333333333333";
@@ -146,33 +148,52 @@ const sections = (page: Page) => page.getByRole("navigation", { name: "Sections"
 const tasksNav = (page: Page) => sections(page).getByRole("link", { name: /^Tasks/ }).or(sections(page).getByRole("button", { name: /^Tasks/ }));
 /** Unicron's mark on a section that waits on the person: a square in the needs-you yellow, with the count in the name. */
 const attention = (page: Page) => tasksNav(page).locator("[data-slot=nav-mark][data-tone=needs-you]:visible");
-const pane = (page: Page) => page.getByRole("region", { name: "Tasks" });
+/** The list of every task. */
+const place = (page: Page) => page.getByRole("region", { name: "Tasks" });
+/** The task that's open: beside the list on a laptop, a screen over it when narrower. */
+const detail = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
+const row = (page: Page) => place(page).getByRole("listitem");
 
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("plans first, asks inside the task, and folds when it ends", async ({ page }) => {
+  test("plans first, asks inside the task, and reviews its changes at their own address", async ({ page }) => {
+    // A long walk, and the list and the nav each look at the server only every 15 seconds while nothing runs.
+    test.setTimeout(90_000);
     const fake = newFake();
-    await open(page, `/c/${SESSION}`, fake);
-    await page.getByRole("button", { name: /^Show conversation panel/ }).click();
+    await open(page, "/tasks", fake);
 
-    await pane(page).getByRole("button", { name: "New task" }).click();
-    const form = page.getByRole("form", { name: "New task" });
-    await form.getByRole("textbox", { name: "What should it do?" }).fill("Say hello\n- add hello.txt\n- tidy the README");
+    // The top bar's New task opens the form over the list. It asks which chat first.
+    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "New task" });
+    await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
+    await form.getByRole("button", { name: "Chat New chat" }).click();
+    const picker = page.getByRole("dialog", { name: "Chat" });
+    await expect(picker.getByRole("option").first()).toHaveText(/New chat/);
+    await picker.getByRole("combobox").fill("repo");
+    await expect(picker.getByRole("option")).toHaveCount(2);
+    await picker.getByRole("option", { name: /Repo work/ }).click();
+    await expect(form.getByRole("button", { name: "Chat Repo work" })).toBeVisible();
+    await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt\n- tidy the README");
     await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
     await form.getByRole("button", { name: "Plan" }).click();
 
-    // The plan waits, however long: nothing starts it but Start.
-    const plan = pane(page).getByRole("list", { name: "Plan" });
+    // The task opens on its plan, at its own address. The plan waits, however long: nothing starts it but Start.
+    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    await expect(form).toHaveCount(0);
+    const plan = detail(page).getByRole("list", { name: "Plan" });
     await expect(plan.getByRole("textbox", { name: "Step 1" })).toHaveValue("add hello.txt");
     await page.waitForTimeout(3000);
     expect(fake.sent.map((s) => s.path)).toEqual(["create"]);
+    expect(fake.sent[0]!.body).toMatchObject({ instructions: "Say hello\n- add hello.txt\n- tidy the README", repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" } });
 
-    await pane(page).getByRole("button", { name: "Start" }).click();
-    await expect(pane(page).getByRole("img", { name: "Working 1/2" })).toBeVisible();
+    await detail(page).getByRole("button", { name: "Start" }).click();
+    await expect(detail(page).getByRole("img", { name: "Working 1/2" })).toBeVisible();
+    // The list beside it says the same, in its own words, by its next look at the server.
+    await expect(row(page).first()).toContainText("+ Running", { timeout: 20_000 });
 
     askQuestion(fake);
-    const prompt = pane(page).locator("[data-prompt]").filter({ hasText: "Can I install vitest?" });
+    const prompt = detail(page).locator("[data-prompt]").filter({ hasText: "Can I install vitest?" });
     await expect(prompt).toBeVisible({ timeout: 10_000 });
     await expect(prompt.getByRole("timer")).toHaveAccessibleName(/^Deny in 2\d:\d\d$/);
     await expect(attention(page)).toHaveCount(1, { timeout: 20_000 });
@@ -184,9 +205,10 @@ test.describe("on a laptop", () => {
     await expect(attention(page)).toHaveCount(0);
 
     propose(fake);
-    await pane(page).getByRole("button", { name: "Review" }).click({ timeout: 10_000 });
+    await detail(page).getByRole("button", { name: "Review diff" }).click({ timeout: 10_000 });
+    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}/review$`));
 
-    const changes = page.getByRole("region", { name: "Changes" });
+    const changes = detail(page).getByRole("region", { name: "Changes" });
     await changes.getByRole("button", { name: /hello\.txt/ }).click();
     await expect(changes.getByLabel("Diff")).toContainText("+hi");
     const accept = changes.getByRole("button", { name: "Accept" });
@@ -196,28 +218,41 @@ test.describe("on a laptop", () => {
     await expect(page.locator("[data-slot=tooltip-content]")).toContainText("needs a GitHub token");
     await expect(accept.locator("..")).toHaveAccessibleDescription(BLOCKED);
 
+    // Decided, the review has nothing left to show: the task takes its place, now ended.
     await changes.getByRole("button", { name: "Reject" }).click();
-    await expect(page.getByText("Changes rejected.", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to the conversation's things" }).click();
-
-    // Ended: one line, which opens the trace again.
-    const folded = pane(page).locator('[data-run="done"]');
-    await expect(folded).toContainText("1m 05s · 2 steps");
-    await folded.getByRole("button").click();
-    await expect(page.getByRole("region", { name: "Steps" })).toContainText("2 steps");
+    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    await expect(detail(page).getByText("Changes rejected.", { exact: true })).toBeVisible();
+    await expect(detail(page).getByRole("region", { name: "Steps" })).toContainText("2 steps");
+    await expect(row(page).first()).toContainText("Done", { timeout: 20_000 });
   });
 
   test("an honest stop says stopping until the run has ended", async ({ page }) => {
     const fake = newFake(baseTask({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 12_000 }));
-    await open(page, `/c/${SESSION}`, fake);
-    await page.getByRole("button", { name: /^Show conversation panel/ }).click();
-    await pane(page).getByRole("button", { name: "Stop task" }).click();
-    await expect(pane(page).getByRole("img", { name: "Stopping" })).toBeVisible();
+    await open(page, `/tasks/${TASK}`, fake);
+    await detail(page).getByRole("button", { name: "Stop" }).click();
+    await expect(detail(page).getByRole("img", { name: "Stopping" })).toBeVisible();
+    await expect(detail(page).getByRole("button", { name: "Stopping" })).toBeDisabled();
     await page.waitForTimeout(3000);
     // Still stopping: only the server's word that the run ended changes it.
-    await expect(pane(page).getByRole("img", { name: "Stopping" })).toBeVisible();
+    await expect(detail(page).getByRole("img", { name: "Stopping" })).toBeVisible();
+    await expect(row(page).first()).toContainText("Stopping");
     fake.task = { ...fake.task!, state: "stopped", stopping: false, outcome: "Stopped." };
-    await expect(pane(page).locator('[data-run="stopped"]')).toBeVisible({ timeout: 10_000 });
+    await expect(detail(page).getByRole("img", { name: "Stopped" })).toBeVisible({ timeout: 10_000 });
+    await expect(detail(page).getByRole("button", { name: /^Stop/ })).toHaveCount(0);
+  });
+
+  test("a task's address works from a link, and /tasks/new opens the form over the list", async ({ page }) => {
+    const fake = newFake(baseTask());
+    await open(page, "/tasks/new", fake);
+    await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
+    await expect(page).toHaveURL(/\/tasks$/);
+    // Cancel empties the form and closes it. Nothing was made.
+    await page.getByRole("dialog", { name: "New task" }).getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("dialog", { name: "New task" })).toHaveCount(0);
+    expect(fake.sent).toEqual([]);
+    await row(page).first().getByRole("link", { name: "Say hello" }).click();
+    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    await expect(detail(page).getByRole("button", { name: "Start" })).toBeVisible();
   });
 });
 
@@ -232,14 +267,17 @@ for (const [name, width, height] of [
       const fake = newFake(baseTask());
       askQuestion(fake);
       await open(page, "/tasks", fake);
-      const place = page.getByRole("region", { name: "Tasks" });
-      await expect(place.getByRole("listitem")).toHaveCount(1);
+      await expect(row(page)).toHaveCount(1);
+      // The row says what the task is, whose it is, and that it waits.
+      await expect(row(page).first()).toContainText("Say hello");
+      await expect(row(page).first()).toContainText("Repo work // Coding");
+      await expect(row(page).first()).toContainText("Needs you");
       await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
       await expect(attention(page)).toHaveCount(1);
       const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(scrolls).toBe(false);
 
-      await place.getByRole("listitem").first().getByRole("button").click();
+      await row(page).first().getByRole("link", { name: "Say hello" }).click();
       await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
       // A pushed screen on a phone has no row of sections, as the design draws it. The top bar keeps Tasks marked.
       if (width >= 600) await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
@@ -248,7 +286,7 @@ for (const [name, width, height] of [
       // The task is a pushed screen here: Back is the list again.
       await page.goBack();
       await expect(page).toHaveURL(/\/tasks$/);
-      await expect(place.getByRole("listitem")).toHaveCount(1);
+      await expect(row(page)).toHaveCount(1);
     });
   });
 }
@@ -263,12 +301,9 @@ for (const [name, width, height] of [
 
     test("a planned task shows its context as a chip that opens to what's in it", async ({ page }) => {
       const fake = newFake(baseTask());
-      await open(page, `/c/${SESSION}`, fake);
-      // Beside and already open, the panel offers no button.
-      await expect(page.getByRole("heading", { name: "Repo work" })).toBeVisible();
-      await expect(pane(page).or(page.getByRole("button", { name: /^Show conversation panel/ })).first()).toBeVisible();
-      const opener = page.getByRole("button", { name: /^Show conversation panel/ });
-      if (await opener.isVisible()) await opener.click();
+      // A planned task opens on its plan, which carries the chip.
+      await open(page, `/tasks/${TASK}`, fake);
+      await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
       const chip = page.getByRole("button", { name: "Workspace context: 2 files, about 3k tokens. Show what's in it" });
       await expect(chip).toBeVisible();
       const box = await chip.boundingBox();
@@ -305,7 +340,7 @@ for (const theme of ["light", "dark"] as const) {
         const fake = newFake(baseTask());
         askQuestion(fake);
         await open(page, "/tasks", fake);
-        await page.getByRole("region", { name: "Tasks" }).getByRole("listitem").first().getByRole("button").click();
+        await row(page).first().getByRole("link", { name: "Say hello" }).click();
         await expect(page.locator("[data-prompt]").filter({ hasText: "Can I install vitest?" }).first()).toBeVisible();
         // Not waiting on animations: a live orb's pulse never ends.
         await page.evaluate(() => document.fonts.ready);
