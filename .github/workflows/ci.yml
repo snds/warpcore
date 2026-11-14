@@ -17,7 +17,8 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 2 }
+        # All history: on a pull request the perf ratchet reads the merged commits' messages.
+        with: { fetch-depth: 0 }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: pnpm }
