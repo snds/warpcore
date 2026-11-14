@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.16.0/unicron-tokens-0.16.0.tgz
+  '@unicron/tokens': file:./vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz
 
 importers:
 
@@ -147,11 +147,11 @@ importers:
         specifier: 4.7.1
         version: 4.7.1(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@unicron/tokens':
-        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.16.0/unicron-tokens-0.16.0.tgz
-        version: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.16.0/unicron-tokens-0.16.0.tgz
+        specifier: file:../../vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz
+        version: file:vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz
       '@unicron/ui':
-        specifier: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.24.0/unicron-ui-0.24.0.tgz
-        version: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.24.0/unicron-ui-0.24.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/unicron/unicron-ui-1.0.0-pre.2.tgz
+        version: file:vendor/unicron/unicron-ui-1.0.0-pre.2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@warpcore/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1094,8 +1094,11 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/inter@5.3.0':
-    resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
+  '@fontsource-variable/geist-mono@5.3.0':
+    resolution: {integrity: sha512-vBbuwDEo9AkrqADMXOrlAR3DFcJi4/JxeuU43FoiQERnNwsfXNnvxvReZG02cQKmyk4DZkZdBZX3oTDvy2zBAw==}
+
+  '@fontsource-variable/geist@5.3.0':
+    resolution: {integrity: sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA==}
 
   '@handlewithcare/prosemirror-inputrules@0.1.4':
     resolution: {integrity: sha512-GMqlBeG2MKM+tXEFd2N+wIv5z4VvJTg8JtfJUrdjvFq2W6v+AW8oTgiWyFw8L3iEQwvtQcVJxU873iB0LXUNNw==}
@@ -1925,13 +1928,14 @@ packages:
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
 
-  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.16.0/unicron-tokens-0.16.0.tgz':
-    resolution: {integrity: sha512-dv1SRnTIjU/wxa0N/IuWsyWG86zHEN0BlCtmuNyP+4j+MZPvrVV19/tfeVQiUyfLSQtcdo+qQsOMnfwNhFX2Zg==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.16.0/unicron-tokens-0.16.0.tgz}
-    version: 0.16.0
+  '@unicron/tokens@file:vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz':
+    resolution: {integrity: sha512-7iWzdjXYGG0kIexvFFnG2y8JWGun/TBxCmt/0qpbCPZZMEQeykDp9Z/TNnu0bjFaLOjOBhtQeBOBD2z46DhBhw==, tarball: file:vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz}
+    version: 1.0.0-pre.2
 
-  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.24.0/unicron-ui-0.24.0.tgz':
-    resolution: {integrity: sha512-iYgt1fuz3EBhqIQvPLv/cLMW1KwGNJxqHu7dix5H5US5wTvz4fSQ/lM0iiRL7Qvdj9+z6s0ZF6PVfJiIbC08TQ==, tarball: https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.24.0/unicron-ui-0.24.0.tgz}
-    version: 0.24.0
+  '@unicron/ui@file:vendor/unicron/unicron-ui-1.0.0-pre.2.tgz':
+    resolution: {integrity: sha512-oBb3Kh3VqT9EfDv7z1Kr8JJsG5NfJsXmQrnT2ycrs0f/r2x0aO/PkxbGu9GtdzUI+oXQjuZoySB/NFca+KPcTw==, tarball: file:vendor/unicron/unicron-ui-1.0.0-pre.2.tgz}
+    version: 1.0.0-pre.2
+    hasBin: true
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -2825,9 +2829,6 @@ packages:
     engines: {node: '>= 20'}
     hasBin: true
 
-  material-symbols@0.48.2:
-    resolution: {integrity: sha512-HepjQnrny9CsxBuTofUJsHS1Il41l3oa9ZiLHTnrKJKZbIyDvXHZJBD1ffLEO/5lSKdb8v2filRW59IPsO65yA==}
-
   mdast-util-find-and-replace@3.0.4:
     resolution: {integrity: sha512-z4B5c6jrnJ1ltOQemhWYPBSAo6y42Z8Gt2yEgfgNTMcLSU59B8bfj8Z8AnAlJrBGLnqkdAUZ7jdDEqQw3KuipQ==}
 
@@ -3186,6 +3187,9 @@ packages:
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
+
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   queue-microtask@1.2.3:
     resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
@@ -4299,7 +4303,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/inter@5.3.0': {}
+  '@fontsource-variable/geist-mono@5.3.0': {}
+
+  '@fontsource-variable/geist@5.3.0': {}
 
   '@handlewithcare/prosemirror-inputrules@0.1.4(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.9)':
     dependencies:
@@ -5043,18 +5049,19 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@unicron/tokens@https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.16.0/unicron-tokens-0.16.0.tgz': {}
+  '@unicron/tokens@file:vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz': {}
 
-  '@unicron/ui@https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.24.0/unicron-ui-0.24.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@unicron/ui@file:vendor/unicron/unicron-ui-1.0.0-pre.2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@fontsource-variable/inter': 5.3.0
-      '@unicron/tokens': https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.16.0/unicron-tokens-0.16.0.tgz
+      '@fontsource-variable/geist': 5.3.0
+      '@fontsource-variable/geist-mono': 5.3.0
+      '@unicron/tokens': file:vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      material-symbols: 0.48.2
       next-themes: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      qrcode-generator: 2.0.4
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-resizable-panels: 4.14.8(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5917,8 +5924,6 @@ snapshots:
 
   marked@16.4.2: {}
 
-  material-symbols@0.48.2: {}
-
   mdast-util-find-and-replace@3.0.4:
     dependencies:
       '@types/mdast': 4.0.4
@@ -6502,6 +6507,8 @@ snapshots:
       prosemirror-transform: 1.12.5
 
   punycode@2.3.1: {}
+
+  qrcode-generator@2.0.4: {}
 
   queue-microtask@1.2.3: {}
 

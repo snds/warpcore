@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isLocalModel, type AliasInfo, type Message, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure, EARLIER_PAGE, Offline } from "./api";
-import { isOnline, onConnection } from "./connection";
+import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
+import { holdReload, useReloadHold } from "../shell/can-reload";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
-import { goTo, LIBRARY_PATH, NEW_PATH, routeFor, sessionPath, TASKS_PATH } from "./route";
+import { currentRoute, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
 
 // A new key, because anything under the old one pinned an alias, and Auto is the default now.
 const ALIAS_KEY = "warpcore.aliasChoice";
@@ -41,16 +42,8 @@ export type LiveReply = {
   route: Extract<ReplyEvent, { type: "routing" }> | null;
 };
 
-export type Place = "conversations" | "library" | "tasks";
-
 export type ConversationState = {
   status: "loading" | "ready" | "signed-out" | "failed";
-  /** Which unrelated place the person is in. A conversation's own things are in its panel, not here. */
-  place: Place;
-  openLibrary: () => void;
-  openTasks: () => void;
-  /** Back from another place, to the newest conversation. */
-  openConversations: () => void;
   sessions: Session[];
   session: Session | null;
   messages: Message[];
@@ -65,6 +58,8 @@ export type ConversationState = {
   /** The alias that choice means for this conversation, right now. */
   alias: string | null;
   spend: Spend | null;
+  /** Asks the server for today's spend again: after the caps change, and on coming back to the app. */
+  refreshSpend: () => void;
   live: LiveReply | null;
   draft: string;
   /** Why the last thing didn't work, in words for the reader. */
@@ -118,15 +113,6 @@ const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : er
  */
 export function ConversationProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConversationState["status"]>("loading");
-  const [place, setPlaceState] = useState<Place>(() => {
-    const kind = routeFor(window.location.pathname).kind;
-    return kind === "library" || kind === "tasks" ? kind : "conversations";
-  });
-  const placeNow = useRef(place);
-  const setPlace = useCallback((next: Place) => {
-    placeNow.current = next;
-    setPlaceState(next);
-  }, []);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [session, setSession] = useState<Session | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -137,7 +123,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [spend, setSpend] = useState<Spend | null>(null);
   const [live, setLive] = useState<LiveReply | null>(null);
   const [draft, setDraftState] = useState(() => {
-    const route = routeFor(window.location.pathname);
+    const route = currentRoute();
     return route.kind === "session" ? readDraft(route.id) : route.kind === "new" ? readDraft(NEW_DRAFT) : "";
   });
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
@@ -150,11 +136,20 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [putBack, setPutBack] = useState(0);
 
   const unfollow = useRef<(() => void) | null>(null);
+  /** The list of chats has arrived. Until then there's nothing to open, and the start shows the address itself. */
+  const loaded = useRef(false);
   const openedId = useRef<string | null>(null);
   /** The newest conversation as last seen, by the server's own clock, so a phone's clock can't confuse this. */
   const seenNewest = useRef<{ id: string; updatedAt: string } | null>(null);
   const typed = useRef(draft);
   typed.current = draft;
+
+  // What a reload would cost here (shell/can-reload.ts). A reply picks up again after one, but text
+  // arriving is no moment to pull the page away. A draft is saved as it's typed, so it only holds
+  // when that didn't work: a private window can refuse storage.
+  useReloadHold("a reply is being written", live !== null);
+  useReloadHold("a message is waiting to send", waitingToSend);
+  useEffect(() => holdReload(() => (typed.current && readDraft(openedId.current ?? NEW_DRAFT) !== typed.current ? "a draft isn't saved" : null)), []);
 
   const remember = useCallback((list: Session[], fromServer = true) => {
     if (fromServer) void offline.keepSessions(list);
@@ -295,7 +290,6 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   );
 
   const showNew = useCallback(() => {
-    setPlace("conversations");
     stopFollowing();
     openedId.current = null;
     setLive(null);
@@ -305,21 +299,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setElsewhere(null);
     setWaitingToSend(false);
     setDraftState(readDraft(NEW_DRAFT));
-  }, [setNotice, setPlace, stopFollowing]);
-
-  /** Nothing's open in the library, so nothing's being followed or answered there either. */
-  const showLibrary = useCallback(() => {
-    showNew();
-    setPlace("library");
-  }, [setPlace, showNew]);
-  const showTasks = useCallback(() => {
-    showNew();
-    setPlace("tasks");
-  }, [setPlace, showNew]);
+  }, [setNotice, stopFollowing]);
 
   const show = useCallback(
     async (sessionId: string) => {
-      setPlace("conversations");
       stopFollowing();
       setLive(null);
       setNotice(null);
@@ -346,39 +329,45 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [fail, follow, reload, setNotice, setPlace, showNew, stopFollowing],
+    [fail, follow, reload, setNotice, showNew, stopFollowing],
   );
 
   const open = useCallback(
     async (sessionId: string) => {
+      // Shown first, so the address it then writes is one this already answers.
+      const shown = show(sessionId);
       goTo(sessionPath(sessionId), "push");
-      await show(sessionId);
+      await shown;
     },
     [show],
   );
 
-  /** What the address bar asks for. The bare address opens the newest conversation, as an app's icon should. */
+  /**
+   * What the address asks for. The bare address opens the newest chat, as an app's icon should, and
+   * writes that chat's own address in its place. Anywhere that isn't a chat (Docs, Tasks, Search,
+   * Spend, Settings), nothing is open, so nothing is being followed or answered there either. The
+   * chat list as its own screen leaves what's open alone. What's already showing isn't loaded again:
+   * this hears the addresses the chat writes for itself too.
+   */
   const showRoute = useCallback(
     async (list: Session[]) => {
-      const route = routeFor(window.location.pathname);
-      if (route.kind === "library") {
-        showLibrary();
-        return;
-      }
-      if (route.kind === "tasks") {
-        showTasks();
+      const route = currentRoute();
+      if (route.kind === "chats") return;
+      if (!isChatRoute(route)) {
+        if (openedId.current !== null) showNew();
         return;
       }
       const id = route.kind === "session" ? route.id : route.kind === "home" ? list[0]?.id : undefined;
       if (id) {
-        goTo(sessionPath(id), "replace");
-        await show(id);
+        const shown = openedId.current === id ? undefined : show(id);
+        if (route.kind === "home") goTo(sessionPath(id), "replace");
+        await shown;
       } else {
-        goTo(NEW_PATH, "replace");
-        showNew();
+        if (openedId.current !== null) showNew();
+        if (route.kind === "home") goTo(NEW_PATH, "replace");
       }
     },
-    [show, showLibrary, showNew, showTasks],
+    [show, showNew],
   );
 
   useEffect(() => {
@@ -405,6 +394,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         // A choice that's no longer offered goes back to Auto.
         setAliasChoice((choice) => (choice === AUTO || available.some((a) => a.alias === choice) ? choice : AUTO));
         void api.spend().then(setSpend, () => {});
+        loaded.current = true;
         await showRoute(list);
         if (!cancelled) setStatus("ready");
       } catch (err) {
@@ -420,12 +410,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The back and forward buttons, and a swipe in an installed app.
-  useEffect(() => {
-    const onPop = () => void showRoute(sessions);
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, [sessions, showRoute]);
+  // The back and forward buttons, a swipe in an installed app, and every place the app itself goes to.
+  // Heard through a ref, and subscribed to once: a screen that goes somewhere as it appears does so before
+  // this would have subscribed again, and that change of address would go unheard.
+  const onRoute = useRef(() => {});
+  onRoute.current = () => {
+    if (loaded.current) void showRoute(sessions);
+  };
+  useEffect(() => onRouteChange(() => onRoute.current()), []);
 
   /**
    * Catches up with what other devices did. `returned` is someone coming back to the app: a phone may
@@ -443,12 +435,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       remember(list);
 
       // News from elsewhere belongs to Conversations. It doesn't pull anyone out of another place.
-      if (movedOn && newest && placeNow.current === "conversations") {
+      if (movedOn && newest && isChatRoute(currentRoute())) {
         // Coming back to something that moved on elsewhere: go there, unless that would interrupt
         // something. Back returns to where they were.
         if (returned && !typed.current.trim() && !unfollow.current) {
+          const shown = show(newest.id);
           goTo(sessionPath(newest.id), "push");
-          await show(newest.id);
+          await shown;
           return;
         }
         setElsewhere(newest);
@@ -480,6 +473,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     [follow, reload, remember, setNotice, show, showNew, stopFollowing],
   );
 
+  const refreshSpend = useCallback(() => {
+    // Quiet when it fails: offline is normal, and the last figure stands until the next look.
+    void api.spend().then(setSpend, () => {});
+  }, []);
+
   useEffect(() => {
     let last = 0;
     const onReturn = () => {
@@ -487,6 +485,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       const now = Date.now();
       if (now - last < RETURN_THROTTLE_MS) return;
       last = now;
+      refreshSpend();
       void catchUp(true).catch((err: unknown) => {
         // Offline is normal here, and the next look will do. An expired sign-in needs saying.
         if (err instanceof ApiFailure && err.status === 401) fail(err);
@@ -515,7 +514,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       offConnection();
       clearInterval(timer);
     };
-  }, [catchUp, fail]);
+  }, [catchUp, fail, refreshSpend]);
 
   const startReply = useCallback(
     async (sessionId: string, chosen: string) => {
@@ -661,24 +660,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   }, [fail, remember, setDraft, setNotice, stopFollowing, takingBack]);
 
   const startNew = useCallback(() => {
-    goTo(NEW_PATH, "push");
     showNew();
+    goTo(NEW_PATH, "push");
   }, [showNew]);
-
-  const openLibrary = useCallback(() => {
-    goTo(LIBRARY_PATH, "push");
-    showLibrary();
-  }, [showLibrary]);
-
-  const openTasks = useCallback(() => {
-    goTo(TASKS_PATH, "push");
-    showTasks();
-  }, [showTasks]);
-
-  const openConversations = useCallback(() => {
-    goTo("/", "push");
-    void showRoute(sessions);
-  }, [sessions, showRoute]);
 
   const changeSession = useCallback(
     async (sessionId: string, change: UpdateSessionRequest) => {
@@ -730,9 +714,22 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const value = useMemo<ConversationState>(
-    () => ({ status, place, openLibrary, openTasks, openConversations, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
-    [status, place, openLibrary, openTasks, openConversations, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
+    [status, sessions, session, messages, offered, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
+}
+
+/**
+ * What the app's frame shows of the app as a whole, wherever the person is: whether it loaded, what
+ * today has cost, whether the sign-in ran out, whether the server answers, and a chat that moved on
+ * on another device.
+ */
+export type AppStatus = Pick<ConversationState, "status" | "spend" | "refreshSpend" | "signInNeeded" | "elsewhere"> & { online: boolean };
+
+export function useAppStatus(): AppStatus {
+  const { status, spend, refreshSpend, signInNeeded, elsewhere } = useConversation();
+  const online = useOnline();
+  return useMemo(() => ({ status, spend, refreshSpend, signInNeeded, online, elsewhere }), [status, spend, refreshSpend, signInNeeded, online, elsewhere]);
 }

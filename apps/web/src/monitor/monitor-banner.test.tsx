@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonitorAttention } from "@warpcore/contracts";
-import { ConversationPanelProvider, type ConversationPanelState } from "../shell/list-panel";
 import { MonitorBanner } from "./monitor-banner";
 
 const TASK = "11111111-1111-4111-8111-111111111111";
@@ -26,14 +25,7 @@ function answer(seen: MonitorAttention | null) {
   });
 }
 
-function show(panel: Partial<ConversationPanelState> = {}) {
-  const base = { placement: "sheet", open: false, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, viewer: null } as ConversationPanelState;
-  return render(
-    <ConversationPanelProvider value={{ ...base, ...panel }}>
-      <MonitorBanner />
-    </ConversationPanelProvider>,
-  );
-}
+const show = () => render(<MonitorBanner />);
 
 const assign = vi.fn();
 beforeEach(() => {
@@ -85,14 +77,15 @@ describe("MonitorBanner", () => {
     expect(calls).toContain("POST /api/monitor/issues/MON-0007/triage/opened");
   });
 
-  it("goes to a paused task in its conversation", async () => {
+  it("goes to a paused task, at the task's own address", async () => {
     answer(SEEN);
-    const showTask = vi.fn();
-    show({ showTask });
+    const push = vi.spyOn(window.history, "pushState");
+    show();
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
     const paused = within(await screen.findByRole("dialog")).getByRole("list", { name: "Paused" });
     fireEvent.click(within(paused).getByText("Secret in a log"));
-    expect(showTask).toHaveBeenCalledWith(SESSION, TASK);
+    expect(push).toHaveBeenCalledWith(expect.anything(), "", `/tasks/${TASK}`);
+    push.mockRestore();
   });
 
   it("stays out of the way after Not now, until something new turns up", async () => {

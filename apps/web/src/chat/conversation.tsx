@@ -7,21 +7,22 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  FloatButton,
   FoldPanes,
   Icon,
   Spinner,
   Textarea,
   Toggle,
+  useViewport,
 } from "@unicron/ui";
 import { openSettings } from "../settings/open-settings";
 import { refocusIfLost } from "../shell/focus";
-import { useConversationPanel, useListPanel } from "../shell/list-panel";
+import { useConversationPanel, useListPanel } from "./panel-state";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { AliasPicker } from "./alias-picker";
 import { useOnline } from "./connection";
 import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
-import { usd } from "./provenance";
 import { StreamingText } from "./streaming-text";
 import { UNTITLED } from "./title";
 
@@ -52,32 +53,6 @@ function Notice({ icon, title, description, children }: { icon: ComponentProps<t
  */
 const reload = () => window.location.reload();
 
-/** Quiet until today's spend nears the cap. */
-function SpendFigure() {
-  const { messages, spend } = useConversation();
-  const sessionCost = useMemo(() => messages.reduce((sum, m) => sum + Number(m.costUsd ?? 0), 0), [messages]);
-  if (spend?.warning) {
-    const paused = spend.state === "paused";
-    return (
-      <span className="flex shrink-0 items-center gap-1">
-        {paused ? (
-          <Badge variant="destructive">
-            Paused · {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
-          </Badge>
-        ) : (
-          <span className="rounded-md bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground">
-            {usd(spend.todayUsd)} of {usd(spend.capUsd)} today
-          </span>
-        )}
-        <Button variant="ghost" size="icon-sm" aria-label="Spend settings" onClick={() => openSettings("spend")}>
-          <Icon name="tune" />
-        </Button>
-      </span>
-    );
-  }
-  return <span className="shrink-0 text-xs text-muted-foreground">{usd(sessionCost)}</span>;
-}
-
 /** The one sign of being offline: there from the moment nothing arrives, gone when something does. */
 function OfflineMark() {
   const online = useOnline();
@@ -85,7 +60,7 @@ function OfflineMark() {
   return (
     <span className="flex shrink-0">
       <Badge variant="outline">
-        <Icon name="cloud_off" data-icon="inline-start" />
+        <Icon name="cloud--offline" data-icon="inline-start" />
         <span>Offline</span>
       </Badge>
     </span>
@@ -102,18 +77,30 @@ function ConversationHeader() {
   const offerPanel = session !== null && panel.placement !== "fold" && !(panel.placement === "beside" && panel.open);
   const waiting = useNeedsYou().sessions;
   const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
+  // At medium width the conversation has the one column: the list is a screen of its own, the panel
+  // a sheet, and the two ways to them are float buttons at the end of the head.
+  const alone = list.mode === "pushed";
   return (
     <div className="flex min-h-12 shrink-0 items-center gap-2 border-b px-3 py-2 short:min-h-0 short:py-1 frame-minimal:hidden">
-      {!(list.mode === "pinned" && list.open) && (
+      {!alone && !(list.mode === "pinned" && list.open) && (
         <Button variant="ghost" size="icon" aria-label="Show conversations" aria-expanded={list.open} onClick={list.toggle}>
-          <Icon name="left_panel_open" />
+          <Icon name="side-panel--open" />
         </Button>
       )}
       <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
       {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
       <OfflineMark />
-      <SpendFigure />
-      {offerPanel && (
+      {alone && <FloatButton icon="chat" label="Show conversations" onClick={list.show} />}
+      {offerPanel && alone && (
+        <FloatButton
+          icon="open-panel--right"
+          label="Show conversation panel"
+          aria-expanded={panel.open}
+          mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+          onClick={() => panel.setOpen(true)}
+        />
+      )}
+      {offerPanel && !alone && (
         <Button
           variant="ghost"
           size="icon"
@@ -122,10 +109,10 @@ function ConversationHeader() {
           indicator={waitingHere ? ATTENTION : undefined}
           onClick={() => panel.setOpen(true)}
         >
-          <Icon name="right_panel_open" />
+          <Icon name="open-panel--right" />
         </Button>
       )}
-      {list.mode !== "pinned" && (
+      {list.mode === "sheet" && (
         <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
           <Icon name="add" />
         </Button>
@@ -325,10 +312,8 @@ function MessageList() {
         </div>
       )}
       {!atEnd && (
-        <div className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-md">
-          <Button variant="secondary" size="icon-lg" shape="pill" aria-label={live ? "Skip to the reply being written" : "Skip to the latest message"} onClick={skipToEnd}>
-            <Icon name="arrow_downward" />
-          </Button>
+        <div className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
+          <FloatButton label={live ? "Skip to the reply being written" : "Skip to the latest message"} icon="arrow--down" onClick={skipToEnd} />
         </div>
       )}
     </div>
@@ -338,6 +323,8 @@ function MessageList() {
 function Composer({ centered }: { centered: boolean }) {
   const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live, session, partition, setPartition, waitingToSend, cancelWaiting, takingBack, putBack } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
+  // Unicron's box is as tall as its rows, so a short screen asks for one: the box sits beside its controls there.
+  const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
   useEffect(() => {
     const el = box.current;
@@ -375,13 +362,13 @@ function Composer({ centered }: { centered: boolean }) {
         void send();
       }}
     >
-      {/* The box grows with its text. A long draft scrolls here rather than pushing the messages away. */}
+      {/* A long draft scrolls inside the box rather than pushing the messages away. */}
       <div className="max-h-[var(--c-composer-max-height)] min-w-0 flex-1 overflow-y-auto p-0.5 short:max-h-[var(--c-composer-max-height-short)] frame-minimal:max-h-[var(--c-composer-max-height-short)]">
         <Textarea
           ref={box}
           aria-label="Message"
           placeholder="Message"
-          rows={2}
+          rows={short ? 1 : 2}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
@@ -393,25 +380,25 @@ function Composer({ centered }: { centered: boolean }) {
           {/* Set once, when it starts. After that the header says which it is. */}
           {!session && (
             <Toggle variant="outline" size="sm" aria-label="Work conversation" pressed={partition === "work"} onPressedChange={(on) => setPartition(on ? "work" : "personal")}>
-              <Icon name="work" data-icon="inline-start" />
+              <Icon name="portfolio" data-icon="inline-start" />
               Work
             </Toggle>
           )}
         </div>
         {live ? (
           <Button type="button" variant="outline" size="sm" disabled={takingBack} onClick={() => void stop()}>
-            <Icon name="stop" data-icon="inline-start" />
+            <Icon name="stop--filled" data-icon="inline-start" />
             {takingBack ? "Stopping" : "Stop"}
           </Button>
         ) : waitingToSend ? (
           // Pressing it again changes its mind. The words stay in the box either way.
           <Button type="button" variant="outline" size="sm" aria-label="Waiting to send. Cancel" aria-describedby="send-waiting" onClick={cancelWaiting}>
-            <Icon name="schedule_send" data-icon="inline-start" />
+            <Icon name="time" data-icon="inline-start" />
             Waiting
           </Button>
         ) : (
           <Button type="submit" size="sm" disabled={!draft.trim() || !alias}>
-            <Icon name="send" data-icon="inline-start" />
+            <Icon name="send--alt" data-icon="inline-start" />
             Send
           </Button>
         )}
@@ -426,7 +413,7 @@ function SendWaiting() {
   if (!waitingToSend) return null;
   return (
     <p id="send-waiting" className="flex items-center gap-1 px-3 text-xs text-muted-foreground">
-      <Icon name="cloud_off" />
+      <Icon name="cloud--offline" />
       Sends when you're back online.
     </p>
   );
@@ -480,10 +467,10 @@ export function Conversation() {
     }
   });
 
-  if (status === "loading") return <Notice icon="forum" title="Conversation" description="Loading." />;
+  if (status === "loading") return <Notice icon="chat" title="Conversation" description="Loading." />;
   if (status === "signed-out") {
     return (
-      <Notice icon="lock" title="Conversation" description="Sign in through Cloudflare Access to see your conversations.">
+      <Notice icon="locked" title="Conversation" description="Sign in through Cloudflare Access to see your conversations.">
         <Button variant="outline" onClick={reload}>
           Sign in
         </Button>
@@ -492,7 +479,7 @@ export function Conversation() {
   }
   if (status === "failed") {
     return (
-      <Notice icon="cloud_off" title="Conversation" description="Your conversations couldn't be loaded. Check your connection, or you may need to sign in again.">
+      <Notice icon="cloud--offline" title="Conversation" description="Your conversations couldn't be loaded. Check your connection, or you may need to sign in again.">
         <Button variant="outline" onClick={reload}>
           Reload
         </Button>

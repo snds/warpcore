@@ -88,6 +88,7 @@ test("passes axe, and fits a phone", async ({ page }) => {
   await page.getByRole("button", { name: "Add a source" }).click();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  const results = await new AxeBuilder({ page }).include("[role='dialog']").analyze();
+  // Settings is a page now, where it was a sheet: the same check, on the page's own region.
+  const results = await new AxeBuilder({ page }).include("section[aria-label='Settings']").analyze();
   expect(results.violations).toEqual([]);
 });

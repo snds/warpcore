@@ -131,10 +131,10 @@ async function measure(browser: Browser, origin: string, run: number) {
     const fcpMs = await page.evaluate(() => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0);
     const loaded = await page.evaluate(() => (window as unknown as { __perf: { lcp: number; longTask: number } }).__perf);
 
-    const places = page.getByRole("navigation", { name: "Places" });
-    await places.getByRole("button", { name: "Library" }).tap();
-    await expect(page.getByRole("region", { name: "Library" })).toBeVisible();
-    await places.getByRole("button", { name: "Conversations" }).tap();
+    const sections = page.getByRole("navigation", { name: "Sections" });
+    await sections.getByRole("button", { name: "Docs" }).tap();
+    await expect(page.getByRole("region", { name: "Docs" })).toBeVisible();
+    await sections.getByRole("button", { name: "Chat" }).tap();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await page.getByRole("textbox", { name: "Message" }).tap();
     await page.keyboard.type("hello", { delay: 50 });

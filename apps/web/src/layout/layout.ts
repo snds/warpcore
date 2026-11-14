@@ -1,14 +1,16 @@
 import type { ViewportDetailPlacement, ViewportWidth } from "@unicron/ui";
 
 /**
- * Warpcore's own layout rule: how to move between places, and where the conversation list goes. How
- * much space there is, what a device does to a screen, and where the conversation panel goes are
- * Unicron's (useViewport, AppFrame, AppFrameDetail). Pure functions only, so the rules are testable
- * without a browser.
+ * Warpcore's own layout rules: where the chat list goes, and when it gives way to the chat's panel.
+ * How much space there is, what a device does to a screen, which shell draws (the top bar, or a
+ * phone's floating rows) and where the panel goes are Unicron's (useViewport, AppFrame,
+ * AppFrameCompanion). Pure functions only, so the rules are testable without a browser.
  */
 
-/** Pivot, list and two panes, at their narrowest. Under this, the list goes in a sheet. */
+/** List and two panes, at their narrowest. From here the list holds a column beside the chat. */
 export const LIST_PINS_FROM = 1024;
+/** Under this, an expanded window has room for the list or the chat's panel beside the chat, not both. */
+export const LIST_BESIDE_PANEL_FROM = 1280;
 
 export type LayoutState = {
   width?: number;
@@ -19,17 +21,24 @@ export type LayoutState = {
 };
 
 /**
- * How the person moves between unrelated places at this size. `pivot` is a column on the left.
- * `app-nav` is Unicron's AppFrameNav: a capsule along the bottom, or a pill down the side of a short
- * screen. `toggle` sits in the header of a book-pose fold, where a column would push things across it.
+ * Where the chat list goes.
+ *
+ * - `pinned`: a column beside the chat, from 1024 px.
+ * - `pushed`: a screen of its own at `/chats`, at medium width (600 to 1023 px), where the chat has
+ *   the one column.
+ * - `sheet`: slides over from the side: a phone, a short screen however wide, and a book-pose fold,
+ *   which a column would push things across.
  */
-export function navigationFor(s: Pick<LayoutState, "widthClass" | "short" | "detailPlacement">): "pivot" | "toggle" | "app-nav" {
-  if (s.short) return "app-nav";
-  if (s.detailPlacement === "fold") return "toggle";
-  return s.widthClass === "compact" ? "app-nav" : "pivot";
+export function listModeFor(s: LayoutState): "pinned" | "pushed" | "sheet" {
+  if (s.short || s.detailPlacement === "fold") return "sheet";
+  if ((s.width ?? 0) >= LIST_PINS_FROM) return "pinned";
+  return s.widthClass === "compact" ? "sheet" : "pushed";
 }
 
-/** Whether the conversation list can hold a place beside the content, or belongs in a sheet. */
-export function listModeFor(s: Pick<LayoutState, "width" | "short" | "detailPlacement">): "pinned" | "sheet" {
-  return !s.short && s.detailPlacement !== "fold" && (s.width ?? 0) >= LIST_PINS_FROM ? "pinned" : "sheet";
+/**
+ * Whether the pinned list and the chat's panel can both stand beside the chat. Under 1280 px they
+ * can't: opening the panel hides the list, and showing the list closes the panel.
+ */
+export function listFitsBesidePanel(s: Pick<LayoutState, "width">): boolean {
+  return (s.width ?? 0) >= LIST_BESIDE_PANEL_FROM;
 }

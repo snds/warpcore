@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** What survives a reload, a link, and a deploy. In a real browser, because that's where these break. */
+/**
+ * What survives a reload and a link. In a real browser, because that's where these break. What a deploy does is in
+ * settings.e2e.ts.
+ */
 const FIRST = "11111111-1111-4111-8111-111111111111";
 const SECOND = "22222222-2222-4222-8222-222222222222";
 const NOW = new Date(0).toISOString();
@@ -62,7 +65,7 @@ test.describe("a conversation's address", () => {
     await fakeApi(page);
     await page.goto(`/c/${FIRST}`);
     await expect(page.getByText("Inside The newest one")).toBeVisible();
-    await page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: /An older one/ }).click();
+    await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /An older one/ }).click();
     await expect(page).toHaveURL(`/c/${SECOND}`);
     await expect(page.getByText("Inside An older one")).toBeVisible();
 
@@ -178,57 +181,5 @@ test.describe("an expired sign-in", () => {
     await expect(page.getByText("Sends when you're back online.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
     await expect(box(page)).toHaveValue("Worth keeping");
-  });
-});
-
-test.describe("a new deploy", () => {
-  /** The server starts offering other files, as it does after a deploy. Only the check sees it. */
-  async function deploy(page: Page) {
-    await page.route("**/", async (r) => {
-      if (r.request().resourceType() !== "fetch") return r.fallback();
-      const response = await r.fetch();
-      await r.fulfill({ response, body: (await response.text()).replace(/\/assets\/index-[^"]+\.js/, "/assets/index-newbuild.js") });
-    });
-  }
-
-  const banner = (page: Page) => page.getByRole("status").filter({ hasText: "A new version of Warpcore is ready." });
-
-  test("shows nothing while the build is current", async ({ page }) => {
-    await fakeApi(page);
-    await page.goto(`/c/${FIRST}`);
-    await expect(page.getByText("Inside The newest one")).toBeVisible();
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.waitForTimeout(300);
-    await expect(banner(page)).toHaveCount(0);
-  });
-
-  test("offers a reload, and never reloads by itself", async ({ page }) => {
-    await fakeApi(page);
-    await page.goto(`/c/${FIRST}`);
-    await box(page).fill("Mid-task");
-    await page.evaluate(() => ((window as never as { stillHere: boolean }).stillHere = true));
-
-    await deploy(page);
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(banner(page)).toBeVisible();
-    expect(await page.evaluate(() => (window as never as { stillHere?: boolean }).stillHere)).toBe(true);
-    await expect(box(page)).toHaveValue("Mid-task");
-
-    await banner(page).getByRole("button", { name: "Reload" }).click();
-    await expect(box(page)).toHaveValue("Mid-task");
-    await expect(page).toHaveURL(`/c/${FIRST}`);
-  });
-
-  test("can wait", async ({ page }) => {
-    await fakeApi(page);
-    await page.goto(`/c/${FIRST}`);
-    await expect(page.getByText("Inside The newest one")).toBeVisible();
-    await deploy(page);
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await banner(page).getByRole("button", { name: "Not now" }).click();
-    await expect(banner(page)).toHaveCount(0);
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.waitForTimeout(300);
-    await expect(banner(page)).toHaveCount(0);
   });
 });

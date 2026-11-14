@@ -47,7 +47,7 @@ export function HtmlBlock({ node, children }: { node: HastNode | undefined; chil
             <Icon name="code" />
           </ToggleGroupItem>
           <ToggleGroupItem value="page" aria-label="Page">
-            <Icon name="visibility" />
+            <Icon name="view" />
           </ToggleGroupItem>
         </ToggleGroup>
       </div>

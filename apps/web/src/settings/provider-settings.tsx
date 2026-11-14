@@ -32,14 +32,14 @@ function Marks({ provider }: { provider: ProviderInfo }) {
       )}
       {provider.rateLimited && (
         <Badge variant="secondary">
-          <Icon name="hourglass_top" data-icon="inline-start" />
+          <Icon name="hourglass" data-icon="inline-start" />
           Rate-limited
         </Badge>
       )}
       <Badge variant="outline">{PLAN_WORDS[provider.plan]}</Badge>
       {provider.trains && (
         <Badge variant="outline" title="Its terms let it train on prompts. Tasks never use it.">
-          <Icon name="model_training" data-icon="inline-start" />
+          <Icon name="machine-learning-model" data-icon="inline-start" />
           May train
         </Badge>
       )}
@@ -270,7 +270,7 @@ function ProviderRow({ provider, canEdit, change }: { provider: ProviderInfo; ca
                 <Icon name="edit" />
               </Button>
               <Button variant="ghost" size="icon-sm" aria-label={`Remove ${provider.label}`} disabled={busy} onClick={() => setMode("remove")}>
-                <Icon name="delete" />
+                <Icon name="trash-can" />
               </Button>
               {provider.connected && (
                 <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => api.disconnectProvider(provider.id))}>
@@ -360,7 +360,7 @@ function AddCustom({ aliases, change, onDone }: { aliases: string[]; change: Cha
       </div>
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor={`${ids}-local`}>
-          <Icon name="lan" />
+          <Icon name="vlan" />
           Allow local network
         </Label>
         <Switch id={`${ids}-local`} checked={allowLocal} onCheckedChange={setAllowLocal} disabled={busy} />

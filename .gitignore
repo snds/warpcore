@@ -11,6 +11,8 @@ coverage/
 !.dsa/baseline.json
 test-results/
 playwright-report/
+# Pictures for Sean from `pnpm shots --sean`, when no folder is named.
+apps/web/shots-sean/
 
 # The restart helper override, copied from deploy/host-helper/ on the server only.
 deploy/compose.override.yaml

@@ -141,7 +141,8 @@ for (const viewport of VIEWPORTS) {
       test("a full conversation has no blocking violations", async ({ page }) => {
         await open(page, { theme, messages: EARLIER, warning: true });
         await expect(page.getByText("half a thou")).toBeVisible();
-        await expect(page.getByText("$8.50 of $10.00 today")).toBeVisible();
+        // Today's spend, near the cap: the top bar's status, or the top row's on a phone.
+        await expect(page.getByRole("link", { name: /^Spend \/\/ \$8\.50/ })).toBeVisible();
         await expectNoBlockingViolations(page);
       });
 
@@ -207,15 +208,20 @@ test.describe("laptop", () => {
     await page.getByRole("button", { name: "New conversation" }).click();
     await expect(page.getByText("half a thou")).toHaveCount(0);
     await expect(page.getByText("What's next?")).toBeVisible();
-    await page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: /Earlier conversation/ }).click();
+    await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /Earlier conversation/ }).click();
     await expect(page.getByText("half a thou")).toBeVisible();
   });
 
-  test("uses Unicron's warning colours near the cap", async ({ page }) => {
+  test("uses Unicron's warning mark near the cap", async ({ page }) => {
     await open(page, { messages: EARLIER, warning: true });
-    const badge = page.getByText("$8.50 of $10.00 today");
-    const background = await badge.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(background).not.toBe("rgba(0, 0, 0, 0)");
+    // The spend is the top bar's status now, a Unicron part. Near the cap it carries Unicron's warning mark,
+    // in Unicron's own ink: nothing here is coloured by hand. (Its warning ink waits on Unicron: see shell.tsx.)
+    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
+    await expect(status.getByRole("link", { name: "Spend // $8.50 of $10.00" })).toBeVisible();
+    const mark = status.locator('[data-slot="status-item-glyph"]');
+    await expect(mark.locator('[data-icon-name="warning--alt"]')).toBeVisible();
+    const ink = (el: Element) => getComputedStyle(el).color;
+    expect(await mark.evaluate(ink)).toBe(await status.locator('[data-slot="status-item-text"]').evaluate(ink));
   });
 });
 
@@ -247,5 +253,143 @@ test.describe("phone", () => {
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(390);
     expect(box!.y).toBeGreaterThanOrEqual(0);
+  });
+});
+
+/**
+ * The composer's note when no model is connected. From e2e/providers.e2e.ts, with the stand-in it ran against: in
+ * this describe, open() is that file's, which serves the providers setting too.
+ */
+test.describe("with model providers", () => {
+  const start = () => [
+    {
+      id: "openrouter",
+      label: "OpenRouter",
+      keysUrl: "https://openrouter.ai/keys",
+      connected: false,
+      aliases: [
+        { alias: "draft", model: "openrouter/qwen/qwen3.6-35b-a3b" },
+        { alias: "reason", model: "openrouter/qwen/qwen3.6-35b-a3b" },
+        { alias: "code-fast", model: "openrouter/qwen/qwen3-coder-30b-a3b-instruct" },
+      ],
+    },
+    { id: "deepinfra", label: "DeepInfra", keysUrl: "https://deepinfra.com/dash/api_keys", connected: false, aliases: [{ alias: "draft", model: "deepinfra/Qwen/Qwen3.6-35B-A3B" }] },
+  ];
+
+  async function open(page: Page, providers = start()) {
+    await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+    await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
+    await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions: [] } }));
+    await page.route("**/api/aliases", (r) => {
+      const hosted = providers.filter((p) => p.connected).flatMap((p) => p.aliases.filter((a) => a.alias === "draft").map((a) => a.model));
+      return r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted }] } });
+    });
+    await page.route("**/api/providers", (r) => r.fulfill({ json: { providers, hidden: [], canEdit: true } }));
+    await page.route("**/api/sources", (r) => r.fulfill({ json: { sources: [], keysAllowed: true } }));
+    await page.goto("/new");
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    return providers;
+  }
+
+  test("with no models, the composer's note opens Settings at Model providers", async ({ page }) => {
+    await open(page);
+    // Registered after `open`, so it wins over its aliases.
+    await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
+    await page.reload();
+    await expect(page.getByText("No models are connected yet.")).toBeVisible();
+    await page.getByRole("button", { name: "Connect one" }).click();
+    const heading = page.getByRole("heading", { name: "Model providers" });
+    await expect(heading).toBeInViewport();
+    await expect(heading).toBeFocused();
+  });
+});
+
+/**
+ * Spend caps (inf-06, dec-02) as a conversation shows them. From e2e/spend.e2e.ts, with the stand-in it ran against:
+ * in this describe, open() is that file's.
+ */
+test.describe("in a conversation", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  const SPEND_ALIASES = [
+    { alias: "general", description: "Everyday questions and first drafts", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" },
+    { alias: "strongest", description: "The strongest model, billed per token", model: "anthropic/claude-opus-5-5", fallback: "anthropic/claude-opus-5-5" },
+  ];
+
+  const spendOf = (todayUsd: number, capUsd = 10) => {
+    const state = todayUsd >= capUsd ? "paused" : todayUsd >= capUsd * 0.8 ? "warning" : "ok";
+    return {
+      todayUsd,
+      capUsd,
+      warning: state !== "ok",
+      state,
+      aliases: [
+        { alias: "general", todayUsd: 0.5, capUsd, state: "ok" },
+        { alias: "strongest", todayUsd: Math.min(todayUsd, capUsd), capUsd, state },
+      ],
+    };
+  };
+
+  async function open(page: Page, todayUsd: number, options: { replyFails?: boolean } = {}) {
+    let caps = { dailyUsd: 10, taskUsd: 2 };
+    await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+    await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: SPEND_ALIASES } }));
+    await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: spendOf(todayUsd, caps.dailyUsd) } }));
+    await page.route("**/api/spend/caps", (r) => {
+      if (r.request().method() === "PUT") caps = r.request().postDataJSON() as typeof caps;
+      return r.fulfill({ json: { caps } });
+    });
+    await page.route("**/api/providers", (r) => r.fulfill({ json: { providers: [] } }));
+    await page.route("**/api/sources", (r) => r.fulfill({ json: { sources: [], keysAllowed: true } }));
+    const session = { id: SESSION_ID, title: "Spend", projectTag: null, partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW };
+    await page.route("**/api/sessions", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 201, json: { session } }) : r.fulfill({ json: { sessions: [] } })));
+    await page.route(`**/api/sessions/${SESSION_ID}`, (r) => r.fulfill({ json: { session } }));
+    await page.route(`**/api/sessions/${SESSION_ID}/messages*`, (r) =>
+      r.request().method() === "POST"
+        ? r.fulfill({
+            status: 201,
+            json: {
+              message: { id: "33333333-3333-4333-8333-000000000001", sessionId: SESSION_ID, seq: 1, role: "user", content: "Hi", status: "complete", toolCalls: null, toolCallId: null, alias: "strongest", model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, createdAt: NOW },
+            },
+          })
+        : r.fulfill({ json: { messages: [] } }),
+    );
+    await page.route(`**/api/sessions/${SESSION_ID}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
+    await page.route(`**/api/sessions/${SESSION_ID}/replies`, (r) => r.fulfill({ status: 202, json: { reply: { id: REPLY_ID, sessionId: SESSION_ID, alias: "strongest", state: "running" } } }));
+    if (options.replyFails) {
+      await page.route(`**/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events*`, (r) =>
+        r.fulfill({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: `id: 1\ndata: ${JSON.stringify({ type: "error", code: "budget_exceeded", message: "Paused: today's spend cap is reached. It resets at midnight UTC.", partial: null })}\n\n`,
+        }),
+      );
+    }
+    await page.goto("/new");
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+  }
+
+  test("near the cap, the top bar's status warns, and opens Spend", async ({ page }) => {
+    await open(page, 8.5);
+    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
+    await expect(status.locator('[data-icon-name="warning--alt"]')).toBeVisible();
+    await status.getByRole("link", { name: "Spend // $8.50 of $10.00" }).click();
+    await expect(page).toHaveURL("/spend");
+    await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
+    await expect(page.locator("#settings-spend")).toBeInViewport();
+    await expect(page.getByText("Near cap")).toBeVisible();
+  });
+
+  test("paused, it says so in a word, and a refused reply says why", async ({ page }) => {
+    await open(page, 10, { replyFails: true });
+    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
+    await expect(status.getByRole("link", { name: "Spend // paused // $10.00 of $10.00" })).toBeVisible();
+    await expect(status).toHaveAttribute("data-tone", "critical");
+    await page.getByRole("textbox", { name: "Message" }).fill("Hi");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Paused: today's spend cap is reached. It resets at midnight UTC.")).toBeVisible();
+    await expectNoBlockingViolations(page);
   });
 });

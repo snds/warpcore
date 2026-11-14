@@ -125,3 +125,83 @@ test("Auto never starts on the billed model", async ({ page }) => {
   await box(page).fill("The hardest problem you can imagine, with no code in it.");
   await expect(picker(page)).not.toHaveText(/Strongest/);
 });
+
+/**
+ * What the picker says about fallbacks, before and after a provider is connected. From e2e/providers.e2e.ts, with the
+ * stand-in it ran against: in this describe, open() is that file's, which serves the providers setting too.
+ */
+test.describe("with model providers", () => {
+  const KEY = "sk-or-a-long-enough-test-key";
+
+  type Provider = { id: string; label: string; keysUrl: string; connected: boolean; aliases: { alias: string; model: string }[] };
+
+  const start = (): Provider[] => [
+    {
+      id: "openrouter",
+      label: "OpenRouter",
+      keysUrl: "https://openrouter.ai/keys",
+      connected: false,
+      aliases: [
+        { alias: "draft", model: "openrouter/qwen/qwen3.6-35b-a3b" },
+        { alias: "reason", model: "openrouter/qwen/qwen3.6-35b-a3b" },
+        { alias: "code-fast", model: "openrouter/qwen/qwen3-coder-30b-a3b-instruct" },
+      ],
+    },
+    { id: "deepinfra", label: "DeepInfra", keysUrl: "https://deepinfra.com/dash/api_keys", connected: false, aliases: [{ alias: "draft", model: "deepinfra/Qwen/Qwen3.6-35B-A3B" }] },
+  ];
+
+  async function open(page: Page, providers = start()) {
+    const hidden: { id: string; label: string }[] = [];
+    const answer = () => ({ providers, hidden, canEdit: true });
+    await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+    await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
+    await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions: [] } }));
+    await page.route("**/api/aliases", (r) => {
+      const hosted = providers.filter((p) => p.connected).flatMap((p) => p.aliases.filter((a) => a.alias === "draft").map((a) => a.model));
+      return r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted }] } });
+    });
+    await page.route("**/api/providers", (r) => r.fulfill({ json: answer() }));
+    await page.route("**/api/sources", (r) => r.fulfill({ json: { sources: [], keysAllowed: true } }));
+    await page.route(/\/api\/providers\/(openrouter|deepinfra)(\/key)?$/, async (r) => {
+      const [, id, key] = /\/providers\/([a-z]+)(\/key)?$/.exec(r.request().url())!;
+      const index = providers.findIndex((p) => p.id === id);
+      const provider = providers[index]!;
+      if (r.request().method() === "PUT") provider.connected = true;
+      else if (key) provider.connected = false;
+      else {
+        providers.splice(index, 1);
+        hidden.push({ id: provider.id, label: provider.label });
+      }
+      return r.fulfill({ json: answer() });
+    });
+    await page.goto("/new");
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    return providers;
+  }
+
+  const settings = async (page: Page) => {
+    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    await expect(page.getByRole("heading", { name: "Model providers" })).toBeVisible();
+  };
+  const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);
+
+  test("the alias picker tells the truth about where a fallback goes", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: /^Alias:/ }).click();
+    await expect(page.getByText("Fallback: claude-haiku-5-5")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await settings(page);
+    const openrouter = row(page, "openrouter");
+    await openrouter.getByRole("button", { name: "Connect OpenRouter" }).click();
+    await openrouter.getByLabel("OpenRouter API key", { exact: true }).fill(KEY);
+    await openrouter.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(openrouter.getByText("Connected", { exact: true })).toBeVisible();
+    // Settings is a page now: Back is the chat again.
+    await page.goBack();
+
+    await page.getByRole("button", { name: /^Alias:/ }).click();
+    await expect(page.getByText("Fallback: qwen/qwen3.6-35b-a3b, then claude-haiku-5-5")).toBeVisible();
+  });
+});

@@ -1,28 +1,61 @@
 /*
- * Warpcore's extension layer over Unicron (see Unicron docs/05-consuming.md §3).
- * Rules: alias Unicron tokens, never raw values; swap only in .dark; app-only
- * component knobs are --c-*. Never redefine a Unicron semantic token here.
+ * Warpcore's extension layer over Unicron 1.0 (see Unicron docs/05-consuming.md §3).
+ * Rules: alias a Unicron role, never a raw value and never the old --g-neutral-* ramp; app-only
+ * component knobs are --c-*. Never redefine a Unicron role here.
+ *
+ * Every role below only points at a core role, so it is the same on both grounds. Each is declared
+ * once, on the core's four selectors, so it also follows a nested .dark, .light or data-theme box.
+ * The app's theme is not set here: it is data-theme="warpcore" on <html> (index.html).
  */
 
-:root {
-  /* The conversation's background */
-  --surface-slot: var(--background);
+:root,
+.light,
+.dark,
+[data-theme] {
+  /* The conversation's background: the page's own ground. */
+  --surface-slot: var(--surface-ground);
 
   /* Component knobs for Warpcore-only components */
   --c-composer-max-height: 12rem;
   --c-composer-max-height-short: 5rem;
-  /* Unicron's knob. The alias picker's model names need more than its default. */
+  /* Unicron's knob. The alias picker's model names need more than its default (20rem). */
   --c-popover-width: 24rem;
-}
+  /* Search's one column, as Desktop 10 draws it (774): the room a list has beside a task. */
+  --c-search-column: 48.375rem;
+  /* Commented text in a canvas: the selection tint, as a selected row takes. */
+  --c-thread-mark: var(--primary-soft);
 
-.dark {
-  --surface-slot: var(--background);
+  /*
+   * Stand-ins, until the shell and chat workspace slices of the redesign. Both re-map a Unicron knob
+   * for today's screens, and go when those screens are rebuilt.
+   *
+   * Unicron's phone content scrolls under the bottom row and fades out above it, so the frame keeps
+   * 120px clear for that fade. Today's screens end in a composer or a list that scrolls by itself:
+   * nothing runs under the row, and the fade would only be empty space.
+   */
+  --c-app-frame-scroll-edge: 0rem;
+  --c-app-frame-scroll-edge-solid: 0.5rem;
+  /*
+   * Today's one conversation panel does two jobs that Unicron draws apart: the context panel (400) and
+   * the pane beside the chat (696). It keeps the width it had, the context panel's.
+   */
+  --c-app-frame-beside: 25rem;
+  --c-app-frame-beside-min: 20rem;
 }
 
 @theme inline {
   --color-surface-slot: var(--surface-slot);
-  --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
+}
+
+/*
+ * A stand-in for a Unicron gap, and the one place this file re-points a role. A selected ListRow
+ * sits on primary-soft and keeps the label ink for its meta line and status word. On stone that is
+ * 4.1 to 1 (#67696E on #D5DDFF), under the 4.5 to 1 this app's checks hold small text to. So inside
+ * a selected row the label ink is the secondary ink, on both grounds. Take this rule out when
+ * ListRow darkens them itself.
+ */
+[data-slot="list-row"][data-selected] {
+  --muted-foreground: var(--text-secondary);
 }
 
 /* BlockNote: the app's own type, and a toolbar that fits a phone by scrolling rather than squashing its controls. */
@@ -42,10 +75,9 @@
 }
 /* Commented text, in the app's colour rather than BlockNote's fixed yellow. The chosen thread's sits inside it, so a second tint would stack and lose contrast. */
 .bn-container .bn-thread-mark:not([data-orphan="true"]) {
-  background: color-mix(in oklab, var(--primary) 15%, transparent);
+  background: var(--c-thread-mark);
 }
 .bn-container .bn-thread-mark .bn-thread-mark-selected {
   background: transparent;
   text-decoration: underline;
 }
-

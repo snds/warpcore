@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { buildWatch } from "./shell/build-watch";
 import { Shell } from "./shell/shell";
 import "./index.css";
 
@@ -11,6 +12,14 @@ createRoot(root).render(
     <Shell />
   </StrictMode>,
 );
+
+// Learns when the server has a newer front end, and reloads for it in a quiet moment (shell/build-watch.ts).
+buildWatch.start();
+
+// A lazy file that fails to load. After a deploy that's expected: the old build's files are gone from
+// the server, and the service worker lets go of them too. The watch reloads, or says to. Any other
+// failure is left to throw as it always did.
+window.addEventListener("vite:preloadError", () => void buildWatch.lazyFileFailed());
 
 // Keeps the app's own files on the device, so it opens with no connection. Not on a dev server,
 // whose files change with every save.

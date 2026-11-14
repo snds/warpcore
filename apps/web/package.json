@@ -9,15 +9,16 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "a11y": "node scripts/a11y.mjs"
+    "a11y": "node scripts/a11y.mjs",
+    "shots": "node scripts/shots.mjs"
   },
   "dependencies": {
     "@blocknote/core": "0.56.0",
     "@blocknote/react": "0.56.0",
     "@blocknote/shadcn": "0.56.0",
     "@hocuspocus/provider": "4.7.1",
-    "@unicron/tokens": "https://github.com/snds/unicron/releases/download/%40unicron%2Ftokens%400.16.0/unicron-tokens-0.16.0.tgz",
-    "@unicron/ui": "https://github.com/snds/unicron/releases/download/%40unicron%2Fui%400.24.0/unicron-ui-0.24.0.tgz",
+    "@unicron/tokens": "file:../../vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz",
+    "@unicron/ui": "file:../../vendor/unicron/unicron-ui-1.0.0-pre.2.tgz",
     "@warpcore/contracts": "workspace:*",
     "mermaid": "12.2.0",
     "react": "^19.2.8",

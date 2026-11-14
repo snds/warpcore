@@ -72,7 +72,7 @@ export function SpendBar({ spent, cap }: { spent: number; cap: number }) {
 export function FoldedRun({ state, title, elapsedMs, steps, failedSteps = 0, onOpen }: { state: "done" | "stopped" | "failed"; title: string; elapsedMs: number | null; steps: number; failedSteps?: number; onOpen: () => void }) {
   const facts = [elapsedMs !== null ? formatRunDuration(elapsedMs) : null, runTraceCopy.steps(steps), failedSteps ? runTraceCopy.failed(failedSteps) : null].filter(Boolean).join(" · ");
   return (
-    <div role="listitem" data-run={state}>
+    <div data-run={state}>
       <Item size="xs">
         <ItemMain onClick={onOpen}>
           <ItemMedia>

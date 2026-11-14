@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** The pivot column, the conversation list and the centered composer, at the sizes that change them. */
+/** The sections, the conversation list and the centered composer, at the sizes that change them. */
 const ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date(0).toISOString();
 const session = { id: ID, title: "Planning the shell", projectTag: null, partition: "personal", lastSeq: 1, createdAt: NOW, updatedAt: NOW };
@@ -34,20 +34,26 @@ async function open(page: Page, path = "/new", sessions: object[] = [session]) {
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
 }
 
-const pivot = (page: Page) => page.getByRole("navigation", { name: "Places" });
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 const list = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
-const row = (page: Page) => list(page).getByRole("button", { name: /Planning the shell/ });
+/** A chat's row is a link to it. (Its overflow button carries the title in its name too, so the role matters.) */
+const row = (page: Page) => list(page).getByRole("link", { name: /Planning the shell/ });
 
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("reads left to right: places, list, content", async ({ page }) => {
+  test("reads top to bottom, then left to right: sections, then list and content", async ({ page }) => {
     await open(page);
-    const places = (await pivot(page).boundingBox())!;
+    const bar = (await page.locator('[data-slot="app-frame-top-bar"]').boundingBox())!;
+    const places = (await sections(page).boundingBox())!;
     const conversations = (await list(page).boundingBox())!;
     const content = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
-    expect(places.x).toBe(0);
-    expect(conversations.x).toBeGreaterThanOrEqual(places.x + places.width);
+    // The sections are in the top bar, which is above everything else.
+    expect(bar.y).toBe(0);
+    expect(places.y).toBeGreaterThanOrEqual(bar.y);
+    expect(places.y + places.height).toBeLessThanOrEqual(bar.y + bar.height);
+    expect(conversations.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(content.y).toBeGreaterThanOrEqual(bar.y + bar.height);
     expect(content.x).toBeGreaterThanOrEqual(conversations.x + conversations.width);
   });
 
@@ -80,13 +86,17 @@ test.describe("on a laptop", () => {
     await expect(list(page)).toBeVisible();
   });
 
-  test("the pivot shows one active place, and brings the list back", async ({ page }) => {
+  test("the sections show one active, and bring the list back", async ({ page }) => {
     await open(page);
-    await expect(pivot(page).getByRole("button")).toHaveCount(4);
-    await expect(pivot(page).locator('[aria-current="page"]')).toHaveCount(1);
+    // Three sections, each a link. Settings sits beside them in the same bar, and isn't a section.
+    await expect(sections(page).getByRole("link")).toHaveCount(3);
+    await expect(page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "Settings" })).toBeVisible();
+    await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(1);
     await page.getByRole("button", { name: "Hide conversations" }).click();
-    await pivot(page).getByRole("button", { name: "Conversations" }).click();
+    await sections(page).getByRole("link", { name: "Chat" }).click();
     await expect(list(page)).toBeVisible();
+    // Chat's root is the chat that's open: its own tab doesn't leave it.
+    await expect(page).toHaveURL("/new");
   });
 
   test("says who's signed in", async ({ page }) => {
@@ -98,9 +108,6 @@ test.describe("on a laptop", () => {
 for (const [name, width, height] of [
   ["iPhone", 390, 844],
   ["iPhone sideways", 844, 390],
-  ["iPad portrait", 820, 1180],
-  ["open Duo", 669, 867],
-  ["open Duo sideways", 951, 585],
 ] as const) {
   test.describe(name, () => {
     test.use({ viewport: { width, height } });
@@ -110,6 +117,8 @@ for (const [name, width, height] of [
       await expect(list(page)).toHaveCount(0);
       await page.getByRole("button", { name: "Show conversations" }).click();
       await expect(row(page)).toBeVisible();
+      // A sheet adds no step to go back through.
+      await expect(page).toHaveURL("/new");
       await row(page).click();
       await expect(list(page)).toHaveCount(0);
       await expect(page.getByText("Inside the conversation")).toBeVisible();
@@ -117,6 +126,96 @@ for (const [name, width, height] of [
     });
   });
 }
+
+// At medium width the conversation has the one column, and the list is a screen of its own.
+for (const [name, width, height] of [
+  ["iPad portrait", 820, 1180],
+  ["open Duo", 669, 867],
+  ["open Duo sideways", 951, 585],
+] as const) {
+  test.describe(name, () => {
+    test.use({ viewport: { width, height } });
+
+    test("the list is a screen of its own at /chats, and goes when one's chosen", async ({ page }) => {
+      await open(page);
+      await expect(list(page)).toHaveCount(0);
+      await page.getByRole("button", { name: "Show conversations" }).click();
+      await expect(page).toHaveURL("/chats");
+      await expect(row(page)).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+      await row(page).click();
+      await expect(list(page)).toHaveCount(0);
+      await expect(page.getByText("Inside the conversation")).toBeVisible();
+      await expect(page).toHaveURL(`/c/${ID}`);
+    });
+
+    test("Back pops the list, from the bar's button and from the browser's", async ({ page }) => {
+      await open(page);
+      await page.getByRole("button", { name: "Show conversations" }).click();
+      await expect(page).toHaveURL("/chats");
+      await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "Back" }).click();
+      await expect(page).toHaveURL("/new");
+      await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+      await page.goForward();
+      await expect(row(page)).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL("/new");
+    });
+
+    test("the conversation keeps to the reading column, with the list and the panel a button away", async ({ page }) => {
+      await open(page, `/c/${ID}`);
+      await expect(page.getByText("Inside the conversation")).toBeVisible();
+      const area = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
+      expect(area.width).toBeLessThanOrEqual(720);
+      // Centred in the room there is.
+      expect(Math.abs(area.x + area.width / 2 - width / 2)).toBeLessThanOrEqual(1);
+      await expect(page.getByRole("button", { name: "Show conversations" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Show conversation panel" })).toBeVisible();
+    });
+  });
+}
+
+// The list, the conversation and its panel fit side by side from 1280 px. In an expanded window under that, two of them do.
+test.describe("an iPad in landscape, where the list and the panel don't both fit", () => {
+  test.use({ viewport: { width: 1180, height: 820 } });
+  const panel = (page: Page) => page.getByRole("complementary", { name: "Conversation panel" });
+
+  test("opening the panel hides the list, and showing the list closes the panel", async ({ page }) => {
+    await open(page, `/c/${ID}`);
+    await expect(list(page)).toBeVisible();
+    await page.getByRole("button", { name: "Show conversation panel" }).click();
+    await expect(panel(page)).toBeVisible();
+    await expect(list(page)).toHaveCount(0);
+    await expect(page.getByText("Inside the conversation")).toBeVisible();
+
+    await page.getByRole("button", { name: "Show conversations" }).click();
+    await expect(list(page)).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+    // The list wasn't put away by the person, so it's there for a chat with no panel too.
+    await page.getByRole("button", { name: "New conversation" }).click();
+    await expect(list(page)).toBeVisible();
+  });
+
+  test("a panel left open comes back open, with the list behind its button", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("warpcore.panelOpen", "1"));
+    await open(page, `/c/${ID}`);
+    await expect(panel(page)).toBeVisible();
+    await expect(list(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Close Conversation panel" }).click();
+    await expect(list(page)).toBeVisible();
+  });
+});
+
+test.describe("a laptop from 1280 px", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("keeps the list beside the conversation and its panel", async ({ page }) => {
+    await open(page, `/c/${ID}`);
+    await page.getByRole("button", { name: "Show conversation panel" }).click();
+    await expect(page.getByRole("complementary", { name: "Conversation panel" })).toBeVisible();
+    await expect(list(page)).toBeVisible();
+  });
+});
 
 test.describe("a new conversation", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -158,19 +257,21 @@ test.describe("a new conversation on a phone turned sideways", () => {
     await open(page);
     const box = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     const area = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
-    const middle = area.y + area.height / 2;
-    expect(box.y).toBeGreaterThan(middle - 80);
-    expect(box.y).toBeLessThan(middle + 40);
+    // It starts at the middle of the room under the conversation's own header, however tall that header's controls are.
+    const headerFoot = await page.getByRole("heading", { name: "New conversation" }).evaluate((el) => el.parentElement!.getBoundingClientRect().bottom);
+    const middle = headerFoot + (area.y + area.height - headerFoot) / 2;
+    expect(box.y).toBeGreaterThan(middle - 20);
+    expect(box.y).toBeLessThan(middle + 20);
   });
 });
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("the capsule stays, and the composer sits above it", async ({ page }) => {
+  test("the sections stay along the foot, and the composer sits above them", async ({ page }) => {
     await open(page);
     const composer = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
-    const capsule = (await pivot(page).boundingBox())!;
+    const capsule = (await sections(page).boundingBox())!;
     expect(composer.y + composer.height).toBeLessThanOrEqual(capsule.y);
   });
 });

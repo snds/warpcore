@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TaskTraceEntry, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { ConversationPanelProvider, type ConversationPanelState } from "../shell/list-panel";
+import { ConversationPanelProvider, type ConversationPanelState } from "../chat/panel-state";
 import { TaskDetail } from "./task-detail";
 import { TaskPane } from "./task-pane";
 import { TaskQuestion } from "./task-question";
@@ -52,7 +52,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
 const entry = (seq: number, event: TaskTraceEntry["event"]): TaskTraceEntry => ({ seq, at: new Date(0).toISOString(), event });
 
 function withPanel(ui: React.ReactNode, over: Partial<ConversationPanelState> = {}) {
-  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, viewer: null, ...over };
+  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, requestDoc: () => {}, pendingCreate: null, requestCreate: () => {}, clearPendingCreate: () => {}, viewer: null, ...over };
   return <ConversationPanelProvider value={panel}>{ui}</ConversationPanelProvider>;
 }
 
@@ -91,7 +91,7 @@ describe("agent prompt", () => {
     const answers = (["Allow once", "Deny", "Always for warpcore"] as const).map((name) => {
       const onAnswer = vi.fn();
       render(<TaskQuestion question="Can I install vitest?" permission expiresInMs={90_000} scope="warpcore" onAnswer={onAnswer} />);
-      expect(screen.getByRole("timer", { name: "Deny in 1:30" })).toBeTruthy();
+      expect(screen.getByRole("timer", { name: "Deny in 01:30" })).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name }));
       cleanup();
       return onAnswer.mock.calls[0]![0];
@@ -100,8 +100,15 @@ describe("agent prompt", () => {
   });
 
   it("puts Deny on N, so no single key allows for good", () => {
+    vi.useFakeTimers();
     const onAnswer = vi.fn();
     render(<TaskQuestion question="Can I?" permission expiresInMs={90_000} scope="warpcore" onAnswer={onAnswer} />);
+    // Unicron's prompt hears no key for its first half second, so one already on its way down answers nothing.
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(onAnswer).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
     fireEvent.keyDown(document.body, { key: "n" });
     expect(onAnswer).toHaveBeenCalledWith({ how: "deny" });
   });
@@ -174,7 +181,7 @@ describe("trace", () => {
     const { steps, marks } = traceOf([entry(1, { type: "failed", step: null, message: "No sandbox", retryable: false })], "failed");
     const run = runOf(steps, marks);
     expect(run.steps).toEqual([]);
-    expect(run.marks.map((m) => [m.label, m.icon, m.after])).toEqual([["No sandbox", "error", undefined]]);
+    expect(run.marks.map((m) => [m.label, m.icon, m.after])).toEqual([["No sandbox", "warning", undefined]]);
   });
 
   it("shows a step waiting on an answer as needs-you", () => {
@@ -199,10 +206,10 @@ describe("trace", () => {
       "queued",
     );
     expect(marks.map((mark) => [mark.icon, mark.text])).toEqual([
-      ["pause_circle", "Paused for a game"],
-      ["sports_esports", "Game over: going on"],
-      ["play_arrow", "Picked up again"],
-      ["swap_horiz", "Moved for a game to coding-fallback"],
+      ["pause--outline", "Paused for a game"],
+      ["game--console", "Game over: going on"],
+      ["play", "Picked up again"],
+      ["arrows--horizontal", "Moved for a game to coding-fallback"],
     ]);
   });
 
@@ -273,7 +280,7 @@ describe("task detail", () => {
     });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const reject = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "rejected" }));
-    render(withPanel(<TaskDetail taskId={TASK} onBack={() => {}} />));
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
     const changes = await screen.findByRole("region", { name: "Changes" });
     fireEvent.click(await within(changes).findByRole("button", { name: /hello\.txt/ }));
     expect(within(changes).getByLabelText("Diff").textContent).toContain("+hi");
@@ -291,7 +298,7 @@ describe("task detail", () => {
     const shown = vi.spyOn(api, "task").mockResolvedValue({ task: waiting, trace: [entry(1, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" })] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const approve = vi.spyOn(api, "taskAction").mockResolvedValue(applied);
-    render(withPanel(<TaskDetail taskId={TASK} onBack={() => {}} />));
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
     const changes = await screen.findByRole("region", { name: "Changes" });
     expect(within(changes).getByText("Push to main")).toBeTruthy();
     shown.mockResolvedValue({ task: applied, trace: [] });

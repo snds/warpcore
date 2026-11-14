@@ -17,7 +17,8 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 2 }
+        # All history: on a pull request the perf ratchet reads the merged commits' messages.
+        with: { fetch-depth: 0 }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: pnpm }
@@ -147,6 +148,11 @@ jobs:
           for i in $(seq 30); do curl -fs http://127.0.0.1:8092/ > /dev/null && break; sleep 1; done
           curl -fs http://127.0.0.1:8092/ | grep -F '<meta name="warpcore-artifact-origin" content="https://artifacts.example.com">'
           curl -fs http://127.0.0.1:8092/c/anything | grep -F 'content="https://artifacts.example.com"'
+          # Open pages learn of a new build from build.json: it names the build the page names, and is never cached.
+          build=$(curl -fs http://127.0.0.1:8092/build.json | jq -er .build)
+          curl -fs http://127.0.0.1:8092/ | grep -F "<meta name=\"warpcore-build\" content=\"$build\">"
+          curl -fsSI http://127.0.0.1:8092/build.json | grep -i '^cache-control: no-cache'
+          curl -fsSI http://127.0.0.1:8092/sw.js | grep -i '^cache-control: no-cache'
           docker rm -f web
       # Boots real VMs and tries to get out of them, in the locked-down way deploy/compose.yaml runs it.
       - name: Sandbox self-test

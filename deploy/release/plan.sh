@@ -10,7 +10,7 @@ echo "version=$version" >> "$out"
 echo "pub-date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)" >> "$out"
 
 # Everything the shared build stage reads, then each image's own.
-common="deploy/Dockerfile .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .nvmrc packages"
+common="deploy/Dockerfile .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .nvmrc packages vendor"
 for name in web api sandbox; do
   case $name in
     web) own="apps/web deploy/nginx.conf" ;;

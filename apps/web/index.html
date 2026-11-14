@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="warpcore">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -7,12 +7,14 @@
     <!-- Where artifacts run; the server fills it in (deploy/nginx.conf). -->
     <meta name="warpcore-artifact-origin" content="">
     <!-- First paint only: theme.ts sets these from the tokens as soon as it runs. -->
-    <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111316" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eff0f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#18191d" media="(prefers-color-scheme: dark)" />
     <!--
-      The person's chosen theme, before anything paints. iOS can settle a home-screen app's status bar
-      at launch, so waiting for the app to load would leave it the system's colour. It has to stay inline.
-      These two colours are --c-app-frame-edge in each theme: e2e/install.e2e.ts fails if they drift.
+      The person's chosen ground, before anything paints: the `dark` class is graphite, no class is stone.
+      The app's theme is the data-theme attribute above, and nothing ever removes it. iOS can settle a
+      home-screen app's status bar at launch, so waiting for the app to load would leave it the system's
+      colour. It has to stay inline. These two colours are --c-app-frame-edge (Warpcore's ground) on stone
+      and on graphite: e2e/install.e2e.ts fails if they drift.
     -->
     <script>
       (function () {
@@ -21,7 +23,7 @@
           theme = localStorage.getItem("warpcore.theme");
         } catch (e) {}
         var dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-        var color = dark ? "#111316" : "#f5f6f8";
+        var color = dark ? "#18191d" : "#eff0f5";
         var root = document.documentElement;
         root.classList.toggle("dark", dark);
         root.style.colorScheme = dark ? "dark" : "light";

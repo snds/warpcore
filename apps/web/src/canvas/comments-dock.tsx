@@ -76,7 +76,7 @@ export function CommentsDock({ editor, store, viewer }: { editor: AnyEditor; sto
   const row = (thread: ThreadData) => {
     const first = shownComments(thread)[0];
     return (
-      <div key={thread.id} role="listitem">
+      <div key={thread.id}>
         <Item size="xs">
           <ItemMain onClick={() => choose(thread)}>
             <div className="min-w-0 flex-1">

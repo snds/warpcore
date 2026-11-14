@@ -1,0 +1,29 @@
+import type { ReactNode } from "react";
+import { ListRow } from "@unicron/ui";
+import type { LibraryItem } from "@warpcore/contracts";
+import { UNTITLED } from "../chat/title";
+import { ago, meta } from "../shell/format";
+
+/** What a doc row needs. A doc listed inside its own chat has no chat title to say. */
+export type DocRowDoc = Pick<LibraryItem, "id" | "title" | "kind" | "updatedAt"> & { sessionTitle?: string | null };
+
+/**
+ * One canvas or note, in any list of docs: its title, then `<chat title> // edited 3h`. No status:
+ * a doc has none. A search passes what it matched as `snippet`. The row is a link to the doc.
+ */
+export function DocRow({ doc, selected = false, href, snippet }: { doc: DocRowDoc; selected?: boolean; href: string; snippet?: ReactNode }) {
+  return (
+    <ListRow
+      role="listitem"
+      data-doc={doc.id}
+      data-kind={doc.kind}
+      metaStyle="plain"
+      selected={selected}
+      current="page"
+      href={href}
+      title={doc.title}
+      meta={meta(doc.sessionTitle === undefined ? null : (doc.sessionTitle ?? UNTITLED), `edited ${ago(doc.updatedAt)}`)}
+      detail={snippet}
+    />
+  );
+}

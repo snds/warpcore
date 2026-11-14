@@ -1,0 +1,74 @@
+import { HealthResponse, MeResponse, ProvidersResponse, SourcesResponse, UpdateStatus } from "@warpcore/contracts";
+import { ago, DAY, id, MINUTE, type Area } from "./kit";
+
+/**
+ * Settings' part of the stand-in: who's signed in, the server, its updates, the model providers and the download
+ * sources. Where the browser tests already had a fake (the viewer, providers, sources), it's that one.
+ */
+
+const ME = MeResponse.parse({ identity: { email: "viewer@example.com", sub: "u1" } });
+const HEALTH = HealthResponse.parse({ status: "ok", service: "warpcore-api", version: "0.1.0" });
+
+const PROVIDERS = ProvidersResponse.parse({
+  providers: [
+    {
+      id: "openrouter",
+      label: "OpenRouter",
+      keysUrl: "https://openrouter.ai/keys",
+      connected: true,
+      plan: "free",
+      plans: ["free", "paid"],
+      signIn: "openrouter",
+      aliases: [
+        { alias: "general", model: "openrouter/qwen/qwen3.6-35b-a3b" },
+        { alias: "coding", model: "openrouter/qwen/qwen3-coder-30b-a3b-instruct" },
+      ],
+    },
+    { id: "deepinfra", label: "DeepInfra", keysUrl: "https://deepinfra.com/dash/api_keys", connected: false, aliases: [{ alias: "general", model: "deepinfra/Qwen/Qwen3.6-35B-A3B" }] },
+  ],
+  hidden: [],
+  canEdit: true,
+});
+
+const SOURCES = SourcesResponse.parse({
+  sources: [
+    { id: id(5, 1), name: "Work GitLab", url: "https://gitlab.example.com/", projects: [], keyHeader: "PRIVATE-TOKEN", createdAt: ago(9 * DAY) },
+    { id: id(5, 2), name: "Unicron releases", url: "https://github.com/snds/unicron/releases/", projects: ["unicron"], keyHeader: null, createdAt: ago(4 * DAY) },
+  ],
+  keysAllowed: true,
+});
+
+/** As an owner sees Settings → Updates. */
+const UPDATES = UpdateStatus.parse({
+  version: "0.1.0-main.20261112010203",
+  enabled: true,
+  off: null,
+  autoCheck: true,
+  state: "up_to_date",
+  step: null,
+  offered: null,
+  byHand: false,
+  error: null,
+  checkedAt: ago(86 * MINUTE),
+  link: "https://github.com/snds/releases/releases/tag/warpcore-main",
+  install: null,
+  canReload: false,
+  blockers: [],
+  history: [],
+});
+
+/** The server has a newer build on offer: the mark on the way into Settings. */
+export const UPDATE_OFFERED = UpdateStatus.parse({ ...UPDATES, state: "available", offered: "0.1.0-main.20261112140000" });
+
+export type SettingsWorld = { me: MeResponse; health: HealthResponse; updates: UpdateStatus; providers: ProvidersResponse; sources: SourcesResponse };
+
+export const settings: Area<SettingsWorld> = {
+  world: { me: ME, health: HEALTH, updates: UPDATES, providers: PROVIDERS, sources: SOURCES },
+  handlers: {
+    "GET /me": ({ world }) => world.me,
+    "GET /health": ({ world }) => world.health,
+    "GET /updates": ({ world }) => ({ status: world.updates }),
+    "GET /providers": ({ world }) => world.providers,
+    "GET /sources": ({ world }) => world.sources,
+  },
+};

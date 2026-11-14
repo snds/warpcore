@@ -1,28 +1,215 @@
 /**
- * Where a conversation lives in the address bar, so a reload, a link or the back button lands in the
- * same place.
+ * Every place in the app has an address, so a reload, a link or the back button lands in the same
+ * place. This file only reads and writes addresses; `shell/navigation.tsx` is what the app calls.
  */
-export type Route = { kind: "home" } | { kind: "new" } | { kind: "library" } | { kind: "tasks" } | { kind: "session"; id: string };
 
-const SESSION_PATH = /^\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+/** What stands beside a chat: `/c/<id>?beside=page:<seq>.<n>|canvas:<id>|note:<id>|diff:<task>|task:<task>`. */
+export type Beside =
+  | { kind: "page"; seq: number; n: number }
+  | { kind: "canvas" | "note"; id: string }
+  | { kind: "diff" | "task"; id: string };
 
-export function routeFor(pathname: string): Route {
-  const session = SESSION_PATH.exec(pathname);
-  if (session) return { kind: "session", id: session[1]!.toLowerCase() };
-  if (pathname === "/new" || pathname === "/new/") return { kind: "new" };
-  if (pathname === "/library" || pathname === "/library/") return { kind: "library" };
-  if (pathname === "/tasks" || pathname === "/tasks/") return { kind: "tasks" };
+export const SETTINGS_SECTIONS = ["models", "tasks", "appearance", "about"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+export type Route =
+  /** The bare address: the newest chat, whose own address then replaces it. */
+  | { kind: "home" }
+  | { kind: "new" }
+  | { kind: "session"; id: string; beside: Beside | null }
+  /** The chat list as a screen of its own, where it has no column. */
+  | { kind: "chats" }
+  | { kind: "docs" }
+  | { kind: "doc"; id: string; chat: string | null }
+  | { kind: "tasks" }
+  | { kind: "task-new" }
+  | { kind: "task"; id: string }
+  | { kind: "task-review"; id: string }
+  | { kind: "search"; q: string; in: string | null }
+  | { kind: "spend" }
+  | { kind: "settings"; section: SettingsSection | null; provider: string | null };
+
+export type Section = "chat" | "docs" | "tasks";
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const SESSION_PATH = new RegExp(`^/c/(${UUID})$`, "i");
+const DOC_PATH = new RegExp(`^/docs/(${UUID})$`, "i");
+const TASK_PATH = new RegExp(`^/tasks/(${UUID})(/review)?$`, "i");
+const SETTINGS_PATH = /^\/settings(?:\/([a-z]+)(?:\/([^/]+))?)?$/;
+const AN_ID = new RegExp(`^${UUID}$`, "i");
+
+function besideFrom(value: string | null): Beside | null {
+  if (!value) return null;
+  const at = value.indexOf(":");
+  const kind = value.slice(0, at);
+  const rest = value.slice(at + 1);
+  if (kind === "page") {
+    const page = /^(\d+)\.(\d+)$/.exec(rest);
+    return page ? { kind, seq: Number(page[1]), n: Number(page[2]) } : null;
+  }
+  if ((kind === "canvas" || kind === "note" || kind === "diff" || kind === "task") && AN_ID.test(rest)) return { kind, id: rest.toLowerCase() };
+  return null;
+}
+
+const besideText = (beside: Beside) => (beside.kind === "page" ? `page:${beside.seq}.${beside.n}` : `${beside.kind}:${beside.id}`);
+
+/** The place an address names. One it doesn't know is the bare address, as it always was. */
+export function routeFor(pathname: string, search = ""): Route {
+  const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  const query = new URLSearchParams(search);
+  const session = SESSION_PATH.exec(path);
+  if (session) return { kind: "session", id: session[1]!.toLowerCase(), beside: besideFrom(query.get("beside")) };
+  if (path === "/new") return { kind: "new" };
+  if (path === "/chats") return { kind: "chats" };
+  if (path === "/docs") return { kind: "docs" };
+  const doc = DOC_PATH.exec(path);
+  if (doc) {
+    const chat = query.get("chat");
+    return { kind: "doc", id: doc[1]!.toLowerCase(), chat: chat && AN_ID.test(chat) ? chat.toLowerCase() : null };
+  }
+  if (path === "/tasks") return { kind: "tasks" };
+  if (path === "/tasks/new") return { kind: "task-new" };
+  const task = TASK_PATH.exec(path);
+  if (task) return { kind: task[2] ? "task-review" : "task", id: task[1]!.toLowerCase() };
+  if (path === "/search") return { kind: "search", q: query.get("q") ?? "", in: query.get("in") };
+  if (path === "/spend") return { kind: "spend" };
+  const settings = SETTINGS_PATH.exec(path);
+  if (settings) {
+    const section = SETTINGS_SECTIONS.find((s) => s === settings[1]) ?? null;
+    return { kind: "settings", section, provider: section === "models" && settings[2] ? decodeURIComponent(settings[2]) : null };
+  }
   return { kind: "home" };
 }
 
 export const NEW_PATH = "/new";
-export const LIBRARY_PATH = "/library";
+export const CHATS_PATH = "/chats";
+export const DOCS_PATH = "/docs";
 export const TASKS_PATH = "/tasks";
-export const sessionPath = (id: string) => `/c/${id}`;
+export const NEW_TASK_PATH = "/tasks/new";
+export const SEARCH_PATH = "/search";
+export const SPEND_PATH = "/spend";
+export const SETTINGS_PATH_ROOT = "/settings";
+export const sessionPath = (id: string, beside?: Beside | null) => `/c/${id}${beside ? `?beside=${besideText(beside)}` : ""}`;
+export const docPath = (id: string, chat?: string | null) => `/docs/${id}${chat ? `?chat=${chat}` : ""}`;
+export const taskPath = (id: string) => `/tasks/${id}`;
+export const taskReviewPath = (id: string) => `/tasks/${id}/review`;
+export const settingsPath = (section?: SettingsSection | null, provider?: string | null) =>
+  `/settings${section ? `/${section}` : ""}${section === "models" && provider ? `/${encodeURIComponent(provider)}` : ""}`;
 
-/** Only when it would change, so opening what's already open doesn't add a step to go back through. */
-export function goTo(path: string, how: "push" | "replace") {
-  if (window.location.pathname === path) return;
-  if (how === "push") window.history.pushState(null, "", path);
-  else window.history.replaceState(null, "", path);
+/** The address of a place: what `routeFor` reads back. */
+export function pathFor(route: Route): string {
+  switch (route.kind) {
+    case "home":
+      return "/";
+    case "new":
+      return NEW_PATH;
+    case "session":
+      return sessionPath(route.id, route.beside);
+    case "chats":
+      return CHATS_PATH;
+    case "docs":
+      return DOCS_PATH;
+    case "doc":
+      return docPath(route.id, route.chat);
+    case "tasks":
+      return TASKS_PATH;
+    case "task-new":
+      return NEW_TASK_PATH;
+    case "task":
+      return taskPath(route.id);
+    case "task-review":
+      return taskReviewPath(route.id);
+    case "search": {
+      const query = new URLSearchParams();
+      if (route.q) query.set("q", route.q);
+      if (route.in) query.set("in", route.in);
+      const text = query.toString();
+      return `${SEARCH_PATH}${text ? `?${text}` : ""}`;
+    }
+    case "spend":
+      return SPEND_PATH;
+    case "settings":
+      return settingsPath(route.section, route.provider);
+  }
 }
+
+/** Which of the three sections a place is under. Search, Spend and Settings are under none. */
+export function sectionOf(route: Route): Section | null {
+  switch (route.kind) {
+    case "home":
+    case "new":
+    case "session":
+    case "chats":
+      return "chat";
+    case "docs":
+    case "doc":
+      return "docs";
+    case "tasks":
+    case "task-new":
+    case "task":
+    case "task-review":
+      return "tasks";
+    default:
+      return null;
+  }
+}
+
+/** A chat is, or is about to be, what's on screen. */
+export const isChatRoute = (route: Route) => route.kind === "home" || route.kind === "new" || route.kind === "session";
+
+/**
+ * Where an address from before the sections had addresses goes now, or null when it's a current
+ * one. `/library` became Docs; Settings was a sheet opened by `?settings=providers&signin=…`; its
+ * Updates section is About.
+ */
+export function redirectFor(pathname: string, search = ""): string | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  const query = new URLSearchParams(search);
+  if (path === "/library") return DOCS_PATH;
+  if (path === "/settings/updates") return settingsPath("about");
+  if (path === "/settings/providers") return settingsPath("models");
+  if (path === "/settings/spend") return SPEND_PATH;
+  const settings = query.get("settings");
+  if (settings === "providers") {
+    const outcome = query.get("signin");
+    return `${settingsPath("models")}${outcome ? `?signin=${encodeURIComponent(outcome)}` : ""}`;
+  }
+  if (settings === "spend") return SPEND_PATH;
+  return null;
+}
+
+const CHANGE = "warpcore:route";
+const here = () => `${window.location.pathname}${window.location.search}`;
+
+/**
+ * Changes the address, and tells whoever reads it. Only when it would change, so opening what's
+ * already open doesn't add a step to go back through.
+ */
+export function goTo(path: string, how: "push" | "replace") {
+  if (here() === path) return;
+  // Each pushed screen counts one more, so a back button knows whether there's a screen of this app behind it.
+  if (how === "push") window.history.pushState({ pushed: pushedScreens() + 1 }, "", path);
+  else window.history.replaceState(window.history.state, "", path);
+  window.dispatchEvent(new Event(CHANGE));
+}
+
+/** How many of this app's screens are behind this one, for Back to pop. None after a fresh load or a pasted link. */
+export function pushedScreens(): number {
+  const state: unknown = window.history.state;
+  const pushed = typeof state === "object" && state !== null && "pushed" in state ? state.pushed : 0;
+  return typeof pushed === "number" ? pushed : 0;
+}
+
+/** Hears every change of address: the app's own, and the back and forward buttons. */
+export function onRouteChange(listener: () => void): () => void {
+  window.addEventListener(CHANGE, listener);
+  window.addEventListener("popstate", listener);
+  return () => {
+    window.removeEventListener(CHANGE, listener);
+    window.removeEventListener("popstate", listener);
+  };
+}
+
+/** The address right now, as one string: what a store compares to know it moved. */
+export const currentAddress = here;
+export const currentRoute = () => routeFor(window.location.pathname, window.location.search);

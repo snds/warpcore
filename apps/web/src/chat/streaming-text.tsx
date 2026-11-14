@@ -3,7 +3,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { HtmlBlock } from "../artifacts/html-block";
 
-const LINK = "text-primary underline underline-offset-2";
+const LINK = "text-primary-text underline underline-offset-2";
 
 /**
  * Compact, like the rest of the conversation. A model's text is untrusted, so react-markdown's refusal

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AliasInfo, Message, ReplyEvent, Session } from "@warpcore/contracts";
 import { Conversation } from "./conversation";
-import { ConversationProvider, useConversation } from "./conversation-state";
+import { ConversationProvider, useAppStatus, useConversation } from "./conversation-state";
 import { StreamingText } from "./streaming-text";
 import { reportDown, reportUp, resetConnection } from "./connection";
 import { offline, resetOfflineStore } from "./offline-store";
@@ -223,26 +223,53 @@ describe("provenance", () => {
     fireEvent.click(trigger);
     expect(await screen.findByText("claude-sonnet-5-5")).toBeVisible();
     expect(screen.getByText("3 in, 4 out")).toBeVisible();
-    // In the details, and as the session's total in the header.
-    expect(screen.getAllByText("$0.01")).toHaveLength(2);
+    // In the details only. The chat's head carries no cost: today's spend is the top bar's, and the session's total the panel's.
+    expect(screen.getAllByText("$0.01")).toHaveLength(1);
   });
 
-  it("shows the session's cost, and today's spend only near the cap", async () => {
-    const messages = [message({ role: "user", content: "q" }), message({ content: "a", alias: "frontier", costUsd: "0.005000" })];
-    fakeApi({
-      "GET /api/sessions": { body: { sessions: [session()] } },
-      [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages } },
+  it("holds today's spend for the app's frame, and takes each reply's cost into it", async () => {
+    // The frame's top bar shows this, wherever the person is. Here it's read the way the bar reads it.
+    const Today = () => {
+      const { spend } = useAppStatus();
+      return <output aria-label="Today">{spend ? `${spend.todayUsd} of ${spend.capUsd}, ${spend.state}` : "not known yet"}</output>;
+    };
+    fakeApi();
+    render(
+      <ConversationProvider>
+        <Today />
+        <Conversation />
+      </ConversationProvider>,
+    );
+    expect(screen.getByLabelText("Today")).toHaveTextContent("not known yet");
+    await waitFor(() => expect(screen.getByLabelText("Today")).toHaveTextContent("1 of 10, ok"));
+    await screen.findByRole("button", { name: /^Alias:/ });
+    type("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
+    source().emit({ type: "cost", inputTokens: 3, outputTokens: 4, costUsd: "7.500000", spend: { todayUsd: 8.5, capUsd: 10, warning: true, state: "warning", aliases: [] } });
+    expect(screen.getByLabelText("Today")).toHaveTextContent("8.5 of 10, warning");
+    // The gateway couldn't say: the last figure stands.
+    source().emit({ type: "cost", inputTokens: 3, outputTokens: 4, costUsd: null, spend: null });
+    expect(screen.getByLabelText("Today")).toHaveTextContent("8.5 of 10, warning");
+  });
+
+  it("asks for today's spend again when the window comes back into view", async () => {
+    let today = 1;
+    const { calls } = fakeApi({ "GET /api/spend": () => ({ body: { spend: { todayUsd: today, capUsd: 10, warning: false } } }) });
+    const Today = () => <output aria-label="Today">{useAppStatus().spend?.todayUsd ?? ""}</output>;
+    render(
+      <ConversationProvider>
+        <Today />
+      </ConversationProvider>,
+    );
+    await waitFor(() => expect(screen.getByLabelText("Today")).toHaveTextContent("1"));
+    const before = calls.filter((c) => c.path === "/api/spend").length;
+    today = 4;
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
     });
-    show();
-    expect(await screen.findByText("$0.0050")).toBeVisible();
-    cleanup();
-    fakeApi({
-      "GET /api/sessions": { body: { sessions: [session()] } },
-      [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages } },
-      "GET /api/spend": { body: { spend: { todayUsd: 8.5, capUsd: 10, warning: true } } },
-    });
-    show();
-    expect(await screen.findByText("$8.50 of $10.00 today")).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText("Today")).toHaveTextContent("4"));
+    expect(calls.filter((c) => c.path === "/api/spend").length).toBe(before + 1);
   });
 
   it("offers aliases with their models, and remembers the choice", async () => {
@@ -312,12 +339,9 @@ describe("when things go wrong", () => {
     fakeApi({ "GET /api/aliases": { body: { aliases: [] } } });
     show();
     expect(await screen.findByText("No models are connected yet.")).toBeVisible();
-    const asked: string[] = [];
-    const listen = (e: Event) => asked.push((e as CustomEvent<string>).detail);
-    window.addEventListener("warpcore:open-settings", listen);
+    // Settings is a page: the link goes to its models section.
     fireEvent.click(screen.getByRole("button", { name: "Connect one" }));
-    window.removeEventListener("warpcore:open-settings", listen);
-    expect(asked).toEqual(["providers"]);
+    expect(window.location.pathname).toBe("/settings/models");
     expect(screen.getByRole("button", { name: "No aliases available" })).toBeDisabled();
   });
 });

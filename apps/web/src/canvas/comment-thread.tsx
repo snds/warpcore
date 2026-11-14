@@ -63,7 +63,7 @@ export function CommentThread({ quote, comments, resolved, onReply, onResolve, o
               <p className="text-sm whitespace-pre-wrap wrap-anywhere">{comment.text}</p>
             </div>
             <Button variant="ghost" size="icon" aria-label={`Delete comment by ${comment.author}`} onClick={() => onDelete(comment)}>
-              <Icon name="delete" />
+              <Icon name="trash-can" />
             </Button>
           </li>
         ))}

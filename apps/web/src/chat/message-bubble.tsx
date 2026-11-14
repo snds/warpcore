@@ -71,7 +71,7 @@ function useCopy(text: string) {
       () => {},
     );
   };
-  return { copied, label: copied ? "Copied" : "Copy message", icon: copied ? ("check" as const) : ("content_copy" as const), copy };
+  return { copied, label: copied ? "Copied" : "Copy message", icon: copied ? ("checkmark" as const) : ("copy" as const), copy };
 }
 
 /** Always there on touch. With a mouse it waits for the message, or for a keyboard to reach it. */

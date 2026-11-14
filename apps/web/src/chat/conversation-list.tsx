@@ -1,72 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Icon, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, ItemGroup } from "@unicron/ui";
-import { searchWords, type SearchResult, type Session, type UpdateSessionRequest } from "@warpcore/contracts";
+import { Button, Icon } from "@unicron/ui";
+import type { Session, UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure } from "./api";
 import { useConversation } from "./conversation-state";
 import { DeleteDialog, ProjectDialog, RenameDialog } from "./list-dialogs";
-import { Highlighted, ListRow, type RowAction } from "./list-row";
+import { ChatRow, ChatRowHostProvider, type ChatRowHost, type RowAction } from "./chat-row";
+import { sessionPath } from "./route";
 import { arrange, DEFAULT_VIEW, isFiltered, projectsIn, readView, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
-import { useNeedsYou } from "../tasks/tasks-state";
 import { UndoBar } from "../shell/undo";
 import { UNTITLED } from "./title";
 import { refocusSoon } from "../shell/focus";
-
-export { ago } from "./list-row";
-
-/** Long enough that typing a word asks once, short enough to feel like it's keeping up. */
-const SEARCH_DELAY_MS = 200;
 
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
 
 type Dialog = { kind: "rename" | "project" | "delete"; session: Session } | null;
 
-/** `version` asks again after a change, so a renamed or deleted result doesn't linger. */
-function useSearch(query: string, version: number) {
-  const [results, setResults] = useState<SearchResult[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const searchable = searchWords(query).length > 0;
-
-  useEffect(() => {
-    if (!searchable) {
-      setResults(null);
-      setFailed(false);
-      return;
-    }
-    let current = true;
-    const timer = setTimeout(() => {
-      api.search(query.trim()).then(
-        (found) => {
-          if (!current) return;
-          setResults(found);
-          setFailed(false);
-        },
-        () => {
-          if (current) setFailed(true);
-        },
-      );
-    }, SEARCH_DELAY_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [query, searchable, version]);
-
-  return { results, failed, searching: searchable };
-}
-
 /** Every conversation, with New at the top. Shown beside the content, or in a sheet where there's no room. */
 export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: string | null | undefined; onChosen?: () => void; onCollapse?: () => void }) {
-  const { sessions, session, live, unread, open, startNew, changeSession, deleteSession } = useConversation();
+  const { sessions, session, open, startNew, changeSession, deleteSession } = useConversation();
   const [view, setViewState] = useState<ListView>(readView);
   const [archived, setArchived] = useState<Session[]>([]);
-  const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [changes, setChanges] = useState(0);
   /** The last reversible thing done here, offered back until Undo has had its time. */
   const [undoable, setUndoable] = useState<{ what: string; back: () => Promise<void> } | null>(null);
-  const { results, failed, searching } = useSearch(query, changes);
   // Where focus goes when the row it was on goes away.
   const start = useRef<HTMLDivElement>(null);
   const refocus = () => refocusSoon(() => start.current?.querySelector("button"));
@@ -93,7 +51,6 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
 
   const change = async (id: string, patch: UpdateSessionRequest) => {
     await changeSession(id, patch);
-    setChanges((n) => n + 1);
     if (view.archived) await loadArchived();
   };
 
@@ -125,24 +82,9 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
     );
   };
 
-  // What the tasks say now, once known, since an answer here clears it before the list is next fetched.
-  const waiting = useNeedsYou().sessions;
-  const row = (s: Session, detail?: React.ReactNode) => (
-    <ListRow
-      key={s.id}
-      session={s}
-      current={s.id === session?.id}
-      unread={unread.has(s.id) && s.id !== session?.id}
-      needsYou={waiting ? waiting.has(s.id) : s.needsYou}
-      live={live?.reply.sessionId === s.id}
-      detail={detail}
-      onOpen={() => {
-        void open(s.id);
-        onChosen?.();
-      }}
-      onAction={(action) => onAction(s, action)}
-    />
-  );
+  // A row is a link to its chat. The list does the rest for it: its menu's actions, and closing a sheet once one is chosen.
+  const host: ChatRowHost = { onAction, onChosen: () => onChosen?.() };
+  const row = (s: Session) => <ChatRow key={s.id} session={s} selected={s.id === session?.id} href={sessionPath(s.id)} />;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
@@ -151,40 +93,24 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
         <div className="flex shrink-0 items-center justify-between gap-2 px-2 py-1">
           <span className="font-semibold tracking-tight">Warpcore</span>
           <Button variant="ghost" size="icon" aria-label="Hide conversations" aria-expanded onClick={onCollapse}>
-            <Icon name="left_panel_close" />
+            <Icon name="side-panel--close" />
           </Button>
         </div>
       )}
 
-      <div ref={start} className="shrink-0 *:w-full">
-        <Button
-          variant="outline"
-          onClick={() => {
-            startNew();
-            onChosen?.();
-          }}
-        >
-          <Icon name="add" data-icon="inline-start" />
-          New conversation
-        </Button>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1">
-        <div className="min-w-0 flex-1">
-          <InputGroup>
-            <InputGroupAddon>
-              <Icon name="search" />
-            </InputGroupAddon>
-            {/* Not `type="search"`, whose own clear button would sit beside this one, in only some browsers. */}
-            <InputGroupInput role="searchbox" enterKeyHint="search" aria-label="Search conversations" placeholder="Search" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
-            {query && (
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setQuery("")}>
-                  <Icon name="close" />
-                </InputGroupButton>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
+      {/* Finding a chat by its words is Search's job now (the top bar, or `/`). What's left here is how the list is sorted and filtered. */}
+      <div ref={start} className="flex shrink-0 items-center gap-1">
+        <div className="min-w-0 flex-1 *:w-full">
+          <Button
+            variant="outline"
+            onClick={() => {
+              startNew();
+              onChosen?.();
+            }}
+          >
+            <Icon name="add" data-icon="inline-start" />
+            New conversation
+          </Button>
         </div>
         <ListViewMenu view={view} projects={projects} hasWork={hasWork} onChange={setView} />
       </div>
@@ -208,7 +134,7 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
         </p>
       )}
 
-      {isFiltered(view) && !searching && (
+      {isFiltered(view) && (
         <div className="flex shrink-0 items-center justify-between gap-2 pl-2 text-xs text-muted-foreground">
           <span className="min-w-0 truncate">{[view.archived && "Archived", view.partition !== "all" && (view.partition === "work" ? "Work" : "Personal"), view.project].filter(Boolean).join(" · ")}</span>
           <Button variant="ghost" size="sm" onClick={() => setView({ ...view, partition: DEFAULT_VIEW.partition, project: DEFAULT_VIEW.project, archived: DEFAULT_VIEW.archived })}>
@@ -217,36 +143,26 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
         </div>
       )}
 
-      <nav aria-label="Conversations" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-        {searching ? (
-          failed ? (
-            <p role="alert" className="px-2 py-4 text-center text-sm text-destructive">
-              Search didn't go through. Check your connection and try again.
+      <ChatRowHostProvider value={host}>
+        <nav aria-label="Conversations" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+          {sections.length === 0 ? (
+            <p className="px-2 py-4 text-center text-sm text-muted-foreground">
+              {isFiltered(view) ? "Nothing here with these filters." : "Your conversations will appear here."}
             </p>
-          ) : results === null ? (
-            <p className="px-2 py-4 text-center text-sm text-muted-foreground">Searching.</p>
-          ) : results.length === 0 ? (
-            <p className="px-2 py-4 text-center text-sm text-muted-foreground">Nothing matches that.</p>
           ) : (
-            <ItemGroup>{results.map((r) => row(r.session, r.snippet ? <Highlighted text={r.snippet} query={query} /> : undefined))}</ItemGroup>
-          )
-        ) : sections.length === 0 ? (
-          <p className="px-2 py-4 text-center text-sm text-muted-foreground">
-            {isFiltered(view) ? "Nothing here with these filters." : "Your conversations will appear here."}
-          </p>
-        ) : (
-          sections.map((section) => (
-            <div key={section.label ?? "all"} role="group" aria-label={section.label ?? undefined} className="flex flex-col gap-1">
-              {section.label && (
-                <p aria-hidden className="truncate px-2 text-xs font-medium text-muted-foreground">
-                  {section.label}
-                </p>
-              )}
-              <ItemGroup>{section.sessions.map((s) => row(s))}</ItemGroup>
-            </div>
-          ))
-        )}
-      </nav>
+            sections.map((section) => (
+              <div key={section.label ?? "all"} role="group" aria-label={section.label ?? undefined} className="flex flex-col gap-1">
+                {section.label && (
+                  <p aria-hidden className="truncate px-2 text-xs font-medium text-muted-foreground">
+                    {section.label}
+                  </p>
+                )}
+                <div role="list">{section.sessions.map((s) => row(s))}</div>
+              </div>
+            ))
+          )}
+        </nav>
+      </ChatRowHostProvider>
 
       {viewer !== undefined && <p className="shrink-0 truncate px-2 py-1 text-xs text-muted-foreground">{viewer ?? "Not signed in"}</p>}
 
@@ -259,7 +175,6 @@ export function ConversationList({ viewer, onChosen, onCollapse }: { viewer: str
           onDelete={async (id) => {
             await deleteSession(id);
             refocus();
-            setChanges((n) => n + 1);
             if (view.archived) await loadArchived();
           }}
         />

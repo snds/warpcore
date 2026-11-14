@@ -1,5 +1,6 @@
 import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus } from "@warpcore/contracts";
 import { z } from "zod";
+import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
 
 export class ApiFailure extends Error {
@@ -34,7 +35,22 @@ async function signInExpired(): Promise<boolean> {
   }
 }
 
+/** Sends under way: a message, a task, an answer, a setting. A reload now could drop one half done. */
+let sending = 0;
+holdReload(() => (sending > 0 ? "something is being sent" : null));
+
 async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
+  // Reading changes nothing on the server, so only the rest counts.
+  if (body === undefined && verb === undefined) return exchange(schema, path, body, verb);
+  sending += 1;
+  try {
+    return await exchange(schema, path, body, verb);
+  } finally {
+    sending -= 1;
+  }
+}
+
+async function exchange<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {

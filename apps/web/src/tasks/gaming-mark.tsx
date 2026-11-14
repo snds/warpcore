@@ -17,10 +17,10 @@ export function GamingMark({ task }: { task: Pick<TaskView, "gaming" | "alias"> 
   return (
     <span className="flex shrink-0" data-gaming={gaming.how}>
       <Badge variant="outline" role="img" aria-label={words} title={words}>
-        <Icon name="sports_esports" data-icon="inline-start" aria-hidden />
+        <Icon name="game--console" data-icon="inline-start" aria-hidden />
         {gaming.how === "migrated" && (
           <>
-            <Icon name="arrow_forward" aria-hidden />
+            <Icon name="arrow--right" aria-hidden />
             <span aria-hidden>{task.alias}</span>
           </>
         )}

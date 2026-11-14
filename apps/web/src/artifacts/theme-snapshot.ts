@@ -1,6 +1,12 @@
 /**
- * What an artifact needs to look like the app: the theme, every Unicron token's current value, and
+ * What an artifact needs to look like the app: the ground, every Unicron token's current value, and
  * the app's own type. Read from the page itself, so it's always the Unicron version that's loaded.
+ *
+ * Unicron 1.0 has two axes: the app's theme (`data-theme="warpcore"` on <html>) and the ground (the
+ * `dark` class is graphite, none is stone). An artifact needs neither attribute: each value is read
+ * as the page computes it, so the roles (`--surface-ground`, `--text-body`, `--primary-fill`, and the
+ * older names that now point at them, `--background`, `--foreground`, `--primary`) arrive already
+ * resolved for Warpcore on the ground that is showing. `theme` only says which ground that is.
  */
 export type ThemeSnapshot = {
   theme: "light" | "dark";
@@ -9,8 +15,11 @@ export type ThemeSnapshot = {
 
 export type FontFile = { family: string; data: ArrayBuffer; descriptors: FontFaceDescriptors };
 
-/** Where tokens are defined: Unicron's `:root` and `.dark`, and Tailwind's `:root, :host` theme. */
-const TOKEN_SCOPE = /(^|,)\s*(:root|:host|html|\.dark)\s*(,|$)/;
+/**
+ * Where tokens are defined: Unicron's `:root`, its two grounds (`.light`, `.dark`) and its app themes
+ * (`[data-theme]`, `[data-theme="warpcore"]`), and Tailwind's `:root, :host` theme.
+ */
+const TOKEN_SCOPE = /(^|,)\s*(:root|:host|html|\.dark|\.light|\[data-theme(="[\w-]+")?\])\s*(,|$)/;
 /** App-only component knobs and Tailwind's internals mean nothing to an artifact. */
 const PRIVATE = /^--(c-|tw-)/;
 

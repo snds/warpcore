@@ -1,329 +1,329 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  AppFrame,
-  AppFrameDetail,
-  AppFrameHeader,
-  AppFrameMain,
-  AppFrameNav,
-  AppFrameNavEnd,
-  AppFrameNavItem,
-  AppFramePivot,
-  AppFramePivotEnd,
-  AppFrameSidebar,
-  Button,
-  Icon,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  ToggleGroup,
-  ToggleGroupItem,
-  useViewport,
-} from "@unicron/ui";
-import { MeResponse } from "@warpcore/contracts";
-import { Conversation } from "../chat/conversation";
-import { ConversationList } from "../chat/conversation-list";
-import { ConversationPanel } from "../chat/conversation-panel";
-import { ConversationProvider, useConversation } from "../chat/conversation-state";
-import { listModeFor, navigationFor } from "../layout/layout";
-import { useTheme } from "../theme";
-import { placeFromAddress, useOpenSettingsRequests, type SettingsPlace } from "../settings/open-settings";
-import { SettingsSheet } from "../settings/settings-sheet";
-import { ConversationPanelProvider, ListPanelProvider, useConversationPanel, type ConversationPanelState } from "./list-panel";
-import { Library } from "../library/library";
+import { lazy, Suspense, useEffect, useState, type MouseEvent } from "react";
+import { AppFrame, AppFrameBottomRow, AppFrameMain, AppFrameTopBar, AppFrameTopRow, AppLockup, FloatButton, StatusItem, TopTab, TopTabs, useAppFrame, useViewport, type NavMarkProp } from "@unicron/ui";
+import type { Spend } from "@warpcore/contracts";
+import { ChatSection } from "../chat/chat-section";
+import { ConversationProvider, useAppStatus } from "../chat/conversation-state";
+import { ChatPanelsProvider, useListPanel } from "../chat/panel-state";
+import { usd } from "../chat/provenance";
+import { DOCS_PATH, SEARCH_PATH, SETTINGS_PATH_ROOT, SPEND_PATH, TASKS_PATH, type Section } from "../chat/route";
 import { MonitorBanner } from "../monitor/monitor-banner";
-import { NewVersionBanner } from "./new-version";
-import { TasksPlace } from "../tasks/tasks-place";
 import { NeedsYouProvider, useNeedsYou } from "../tasks/tasks-state";
+import { useTheme } from "../theme";
+import { CREATE_LABEL, CreateProvider, createKindFor, useOpenCreate } from "./create";
+import { moveAlong, useShellKeys } from "./keys";
+import { goBack, navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
+import { NewVersionBanner, useNewerBuild } from "./new-version";
+import { ShellNoticesProvider } from "./notices";
+import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
 
-function useViewer() {
-  const [viewer, setViewer] = useState<string | null | undefined>(undefined);
+// Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to.
+const DocsSection = lazy(() => import("../docs/docs-section").then((m) => ({ default: m.DocsSection })));
+const TasksSection = lazy(() => import("../tasks/tasks-section").then((m) => ({ default: m.TasksSection })));
+const SpendPage = lazy(() => import("../spend/spend-page").then((m) => ({ default: m.SpendPage })));
+const SettingsPage = lazy(() => import("../settings/settings-page").then((m) => ({ default: m.SettingsPage })));
+const SearchPage = lazy(() => import("../search/search-page").then((m) => ({ default: m.SearchPage })));
+// The two layers the keyboard opens are not in the first load. They are fetched once the app is idle,
+// so the first press finds them there.
+const loadCommandMenu = () => import("./command-menu");
+const loadKeysList = () => import("./keys-list");
+const CommandMenu = lazy(() => loadCommandMenu().then((m) => ({ default: m.CommandMenu })));
+const KeysList = lazy(() => loadKeysList().then((m) => ({ default: m.KeysList })));
+
+/** The Search field's id (search/search-page.tsx), so `/` can put the caret in it when Search is already open. */
+const SEARCH_FIELD_ID = "search-words";
+
+/**
+ * The three sections, in the order the design draws them. Search, Spend and Settings are places, not sections.
+ *
+ * The design numbers the tabs (01, 02, 03) and draws the count of waiting tasks on Tasks (02). Unicron
+ * 1.0's `TopTab` can draw both, but as text inside the link, which fails this app's accessibility checks:
+ * the number's faint ink has too little contrast, and a control's name must hold the text it shows
+ * ("01 Chat" is not in "Chat", "Tasks 02" is not in "Tasks, 2 need you"). So the tabs go without their
+ * numbers, and Tasks shows a needs-you square with the count in its name, until Unicron draws both
+ * outside the link's text. Then each tab takes `index`, and the mark becomes the count.
+ */
+const SECTIONS: { section: Section; label: string; icon: "chat" | "document" | "task"; path: string }[] = [
+  { section: "chat", label: "Chat", icon: "chat", path: "/" },
+  { section: "docs", label: "Docs", icon: "document", path: DOCS_PATH },
+  { section: "tasks", label: "Tasks", icon: "task", path: TASKS_PATH },
+];
+
+/** "Tasks, 2 need you": how many tasks wait on the person, said with the Tasks tab's name. */
+const needYou = (count: number) => (count === 1 ? "1 needs you" : `${count} need you`);
+
+/**
+ * Today's spend against the cap, as the top bar's one status and the way into Spend. Critical when
+ * paid models are paused, marked with a warning near the cap, quiet otherwise. Nothing shows until
+ * the server has answered, and at medium width it shortens to the amount but never hides.
+ *
+ * Near the cap the design asks for Unicron's warning tone. Its ink on the stone ground is under the
+ * contrast this app's checks hold small text to (4.5 to 1), so until Unicron's warning ink passes on
+ * both grounds, near the cap keeps the quiet ink and says it with the warning mark.
+ */
+function SpendStatus({ spend, current }: { spend: Spend | null; current: boolean }) {
+  if (!spend) return null;
+  const paused = spend.state === "paused";
+  const amount = `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}`;
+  return (
+    <StatusItem
+      tone={paused ? "critical" : "neutral"}
+      mark={paused || spend.warning ? "warning--alt" : undefined}
+      text={paused ? `Spend // paused // ${amount}` : `Spend // ${amount}`}
+      short={usd(spend.todayUsd)}
+      href={SPEND_PATH}
+      aria-current={current ? "page" : undefined}
+    />
+  );
+}
+
+/**
+ * A phone has no top bar, and its status strip isn't built yet. So the one thing the chat's head used
+ * to say there still shows, beside Settings in the top row: today's spend once it nears the cap, or
+ * that paid models are paused. Quiet otherwise, as it was. The words are short, since the row is.
+ */
+function SpendNearCap({ current }: { current: boolean }) {
+  const { spend } = useAppStatus();
+  if (!spend?.warning) return null;
+  const paused = spend.state === "paused";
+  return (
+    <StatusItem
+      tone={paused ? "critical" : "neutral"}
+      mark="warning--alt"
+      text={paused ? "Spend // paused" : `Spend // ${usd(spend.todayUsd)}`}
+      href={SPEND_PATH}
+      aria-current={current ? "page" : undefined}
+    />
+  );
+}
+
+/**
+ * Stands in for the command menu for the moment it takes to arrive, on a slow connection. What's
+ * typed straight after Cmd or Ctrl + K is meant for the menu, so until it's there those keys go
+ * nowhere: a "y" must never answer a task's question on the page behind.
+ */
+function KeysHeld() {
   useEffect(() => {
-    fetch("/api/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => setViewer(body ? MeResponse.parse(body).identity.email : null))
-      .catch(() => setViewer(null));
+    const hold = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", hold, true);
+    return () => window.removeEventListener("keydown", hold, true);
   }, []);
-  return viewer;
+  return null;
 }
 
-const LIST_KEY = "warpcore.listCollapsed";
-const PANEL_KEY = "warpcore.panelOpen";
+/**
+ * The app's frame: the top bar from 600 px (the lockup, the three sections, today's spend, the
+ * create button, Search and Settings), and the section the address names under it. Over it, the two
+ * layers the keyboard opens from anywhere: the command menu and the list of keys.
+ *
+ * A phone and a short screen keep a stand-in until the phone chrome is built: `AppFrameTopRow` with
+ * the lockup and Settings, and `AppFrameBottomRow` with Search at its start and the sections as
+ * float buttons, which the frame stands at its trailing edge on a short screen. Spend is reached through Settings there, and
+ * from the top row's own mark once today's spend nears the cap.
+ */
+function Frame({ viewer }: { viewer: string | null | undefined }) {
+  const route = useRoute();
+  const section = useSection();
+  const list = useListPanel();
+  const { layout } = useAppFrame();
+  const { count: waiting } = useNeedsYou();
+  // Read here, not inside the status: Unicron's bar fits itself to its content when the bar draws, so
+  // the bar has to draw again when the spend arrives and its status gets its words.
+  const { spend } = useAppStatus();
+  const [theme, setTheme] = useTheme();
+  const openCreate = useOpenCreate();
+  const newerBuild = useNewerBuild();
+  const serverUpdate = useServerUpdateOffer();
+  const create = createKindFor(section);
+  const inSettings = route.kind === "settings";
+  const onSearch = route.kind === "search";
+  // A phone: the bottom row along the foot, or the frame's trailing column on a short screen.
+  const phone = layout === "phone" || layout === "rail";
 
-function readFlag(key: string) {
-  try {
-    return localStorage.getItem(key) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/** A conversation and what belongs to it. There's no panel without a conversation for it to belong to. */
-function ConversationArea() {
-  const { session } = useConversation();
-  const panel = useConversationPanel();
-  const { setDocId, pendingDoc, clearPendingDoc, setTaskId, pendingTask, clearPendingTask } = panel;
-  const sessionId = session?.id ?? null;
-  // A canvas or task belongs to its conversation, so it doesn't stay open beside another one.
-  const [shownFor, setShownFor] = useState(sessionId);
-  if (shownFor !== sessionId) {
-    setShownFor(sessionId);
-    setDocId(null);
-    setTaskId(null);
-  }
-  // Asked for from the Tasks place, and its conversation has now opened.
-  useEffect(() => {
-    if (!pendingTask || pendingTask.sessionId !== sessionId) return;
-    setTaskId(pendingTask.taskId);
-    clearPendingTask();
-  }, [clearPendingTask, pendingTask, sessionId, setTaskId]);
-  // Asked for from the Library, and its conversation has now opened.
-  useEffect(() => {
-    if (!pendingDoc || pendingDoc.sessionId !== sessionId) return;
-    setDocId(pendingDoc.docId);
-    clearPendingDoc();
-  }, [clearPendingDoc, pendingDoc, sessionId, setDocId]);
-  return (
-    <AppFrameDetail open={panel.open && session !== null} onOpenChange={panel.setOpen} title="Conversation panel" id="warpcore.panel" detail={<ConversationPanel />}>
-      <section aria-label="Conversation" className="flex h-full min-w-0 flex-1 flex-col bg-surface-slot">
-        <h2 className="sr-only">Conversation</h2>
-        <Conversation />
-      </section>
-    </AppFrameDetail>
-  );
-}
-
-/** Everything that depends on which place the person is in, so it can see the conversation's state. */
-function Places({ nav, viewer, listMode, collapsed, setCollapsed, sheetOpen, setSheetOpen, settingsButton }: {
-  nav: ReturnType<typeof navigationFor>;
-  viewer: string | null | undefined;
-  listMode: ReturnType<typeof listModeFor>;
-  collapsed: boolean;
-  setCollapsed: (collapsed: boolean) => void;
-  sheetOpen: boolean;
-  setSheetOpen: (open: boolean) => void;
-  settingsButton: ReactNode;
-}) {
-  const { place, openLibrary, openTasks, openConversations } = useConversation();
-  const { count: needsYou } = useNeedsYou();
-  const waiting = needsYou ? ({ kind: "attention", count: needsYou } as const) : undefined;
-  const inConversations = place === "conversations";
-
-  const goConversations = () => {
-    setCollapsed(false);
-    if (!inConversations) openConversations();
+  // The command menu and the keys list: each loads when first opened, and neither has a phone form.
+  const [layer, setLayer] = useState<"commands" | "keys" | null>(null);
+  const [used, setUsed] = useState({ commands: false, keys: false });
+  const openLayer = (which: "commands" | "keys") => {
+    if (phone) return;
+    setUsed((now) => (now[which] ? now : { ...now, [which]: true }));
+    setLayer(which);
   };
-  const items = (
-    <>
-      <AppFrameNavItem icon="forum" label="Conversations" current={inConversations} onClick={goConversations} />
-      <AppFrameNavItem icon="task_alt" label="Tasks" current={place === "tasks"} onClick={openTasks} indicator={waiting} />
-      <AppFrameNavItem icon="library_books" label="Library" current={place === "library"} onClick={openLibrary} />
-    </>
+  const closeLayer = (which: "commands" | "keys") => (open: boolean) => {
+    if (!open) setLayer((now) => (now === which ? null : now));
+  };
+  useEffect(() => {
+    const fetchLayers = () => {
+      void loadCommandMenu().catch(() => {});
+      void loadKeysList().catch(() => {});
+    };
+    if (typeof window.requestIdleCallback !== "function") {
+      const timer = setTimeout(fetchLayers, 2_000);
+      return () => clearTimeout(timer);
+    }
+    const idle = window.requestIdleCallback(fetchLayers, { timeout: 5_000 });
+    return () => window.cancelIdleCallback(idle);
+  }, []);
+  // Search from anywhere. Already there, the caret goes back to its field.
+  const openSearch = () => {
+    if (onSearch) document.getElementById(SEARCH_FIELD_ID)?.focus();
+    else navigate(SEARCH_PATH);
+  };
+
+  useShellKeys({
+    settings: () => navigate(SETTINGS_PATH_ROOT),
+    chatList: list.toggle,
+    commands: () => (layer === "commands" ? setLayer(null) : openLayer("commands")),
+    search: openSearch,
+    keysList: () => openLayer("keys"),
+  });
+
+  // Chat's root is the chat that's open. Pressing its tab again brings its list back; it doesn't go to another chat.
+  const onTab = (to: Section) => (event: MouseEvent) => {
+    if (to !== "chat" || section !== "chat") return;
+    event.preventDefault();
+    if (list.mode === "pinned" && !list.open) list.show();
+    else if (route.kind === "chats") goBack("/");
+  };
+
+  const lockup = <AppLockup name="Warpcore" />;
+  // One mark on the way into Settings while this app or its server has an update on offer. Never a toast or a strip.
+  // A square, not the drawn "01": a count at the icon's corner is text the button's name would have to repeat.
+  const update: NavMarkProp | undefined = newerBuild || serverUpdate ? { square: true, label: "update ready" } : undefined;
+  const settings = (size: "m" | "l") => (
+    <FloatButton size={size} label="Settings" icon="settings" current={inSettings ? "page" : undefined} mark={update} onClick={() => navigate(SETTINGS_PATH_ROOT)} />
   );
+  // Search is a place, not a section: its button is the one marked while it's open, and no tab is.
+  const search = (size: "m" | "l") => <FloatButton size={size} label="Search" icon="search" current={onSearch ? "page" : undefined} onClick={openSearch} />;
+  // The same mark on the tab and on a phone's button: the needs-you square, with the count in the name.
+  const waitingMark: NavMarkProp | undefined = waiting ? { square: true, tone: "needs-you", label: needYou(waiting) } : undefined;
+  const tabs = (
+    <TopTabs label="Sections" onKeyDown={moveAlong}>
+      {SECTIONS.map((s) => (
+        <TopTab
+          key={s.section}
+          href={s.path}
+          icon={s.icon}
+          label={s.label}
+          current={section === s.section}
+          mark={s.section === "tasks" ? waitingMark : undefined}
+          onClick={onTab(s.section)}
+        />
+      ))}
+    </TopTabs>
+  );
+  // Unicron's floating rows are 48 high.
+  const places = (
+    <nav aria-label="Sections" className={layout === "rail" ? "flex flex-col gap-2" : "flex flex-1 justify-center gap-2"}>
+      {SECTIONS.map((s) => (
+        <FloatButton
+          key={s.section}
+          size="l"
+          icon={s.icon}
+          label={s.label}
+          current={section === s.section ? "page" : undefined}
+          mark={s.section === "tasks" ? waitingMark : undefined}
+          onClick={() => {
+            if (s.section === "chat" && section === "chat") {
+              if (route.kind === "chats") goBack("/");
+            } else navigate(s.path);
+          }}
+        />
+      ))}
+    </nav>
+  );
+  // The chat list as its own screen is a pushed one, and the bar holds its way back.
+  const back = route.kind === "chats" && list.mode === "pushed" ? { label: "Back", onBack: () => goBack("/") } : undefined;
 
   return (
     <>
-      {nav === "pivot" && (
-        // Unrelated places, one at a time. What belongs to a conversation is in its panel instead.
-        <AppFramePivot aria-label="Places">
-          {items}
-          <AppFramePivotEnd>{settingsButton}</AppFramePivotEnd>
-        </AppFramePivot>
-      )}
-
-      {inConversations && listMode === "pinned" && !collapsed && (
-        <AppFrameSidebar aria-label="Conversation list">
-          <ConversationList viewer={viewer} onCollapse={() => setCollapsed(true)} />
-        </AppFrameSidebar>
-      )}
-
-      <Sheet open={inConversations && listMode === "sheet" && sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent side="left" aria-label="Conversation list">
-          <SheetHeader>
-            <SheetTitle>Conversations</SheetTitle>
-          </SheetHeader>
-          <ConversationList viewer={viewer} onChosen={() => setSheetOpen(false)} />
-        </SheetContent>
-      </Sheet>
-
-      {nav !== "pivot" && (
-        <AppFrameHeader>
-          <span className="font-semibold tracking-tight">Warpcore</span>
-          {nav === "toggle" && (
-            <ToggleGroup
-              aria-label="Places"
-              value={[place]}
-              onValueChange={(next: unknown[]) => {
-                if (next[0] === "library") openLibrary();
-                if (next[0] === "tasks") openTasks();
-                if (next[0] === "conversations") goConversations();
-              }}
-            >
-              <ToggleGroupItem value="conversations">Conversations</ToggleGroupItem>
-              <ToggleGroupItem value="tasks" indicator={waiting}>
-                Tasks
-              </ToggleGroupItem>
-              <ToggleGroupItem value="library">Library</ToggleGroupItem>
-            </ToggleGroup>
-          )}
-          <span className="ml-auto truncate text-sm text-muted-foreground" aria-live="polite">
-            {viewer === undefined ? "" : viewer ?? "Not signed in"}
-          </span>
-          {settingsButton}
-        </AppFrameHeader>
-      )}
+      <AppFrameTopBar
+        lockup={lockup}
+        tabs={tabs}
+        status={<SpendStatus spend={spend} current={route.kind === "spend"} />}
+        action={{ label: CREATE_LABEL[create], icon: "add", onClick: () => openCreate(create) }}
+        actions={
+          <>
+            {search("m")}
+            {settings("m")}
+          </>
+        }
+        back={back}
+      />
+      <AppFrameTopRow
+        lockup={lockup}
+        actions={
+          <>
+            <SpendNearCap current={route.kind === "spend"} />
+            {settings("l")}
+          </>
+        }
+      />
 
       <AppFrameMain>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <NewVersionBanner />
-          <MonitorBanner />
-          <div className="flex min-h-0 min-w-0 flex-1">{inConversations ? <ConversationArea /> : place === "tasks" ? <TasksPlace /> : <Library />}</div>
-        </div>
+        {section === "chat" ? (
+          <ChatSection viewer={viewer} />
+        ) : (
+          <Suspense fallback={null}>
+            {section === "docs" ? (
+              <DocsSection route={route} />
+            ) : section === "tasks" ? (
+              <TasksSection route={route} />
+            ) : route.kind === "spend" ? (
+              <SpendPage />
+            ) : route.kind === "settings" ? (
+              <SettingsPage section={route.section} theme={theme} onTheme={setTheme} viewer={viewer} />
+            ) : route.kind === "search" ? (
+              <SearchPage route={route} />
+            ) : null}
+          </Suspense>
+        )}
       </AppFrameMain>
 
-      {nav === "app-nav" && (
-        <AppFrameNav aria-label="Places">
-          {items}
-          {/* The header is gone when this is a rail, and Settings has to live somewhere. */}
-          <AppFrameNavEnd>{settingsButton}</AppFrameNavEnd>
-        </AppFrameNav>
-      )}
+      {/* The create button will stand at the row's end (the phone chrome). Until it does, its room is kept, so the sections stay in the middle of the screen. */}
+      <AppFrameBottomRow start={search("l")} tabs={places} end={layout === "rail" ? undefined : <div aria-hidden className="size-12 shrink-0" />} />
+
+      <Suspense fallback={<KeysHeld />}>
+        {used.commands && <CommandMenu open={layer === "commands"} onOpenChange={closeLayer("commands")} theme={theme} onTheme={setTheme} onKeys={() => openLayer("keys")} />}
+      </Suspense>
+      <Suspense fallback={null}>{used.keys && <KeysList open={layer === "keys"} onOpenChange={closeLayer("keys")} />}</Suspense>
     </>
   );
 }
 
-/** Opening a doc from elsewhere needs the conversation's own `open`, which only exists under its provider. */
-function PanelProvider({
-  panel,
-  onShowDoc,
-  children,
-}: {
-  panel: Omit<ConversationPanelState, "showDoc" | "showTask"> & { requestDoc: (sessionId: string, docId: string) => void; requestTask: (sessionId: string, taskId: string) => void };
-  onShowDoc: () => void;
-  children: ReactNode;
-}) {
-  const { open } = useConversation();
-  const value = useMemo<ConversationPanelState>(
-    () => ({
-      ...panel,
-      showDoc: (sessionId, docId) => {
-        panel.requestDoc(sessionId, docId);
-        onShowDoc();
-        void open(sessionId);
-      },
-      showTask: (sessionId, taskId) => {
-        panel.requestTask(sessionId, taskId);
-        onShowDoc();
-        void open(sessionId);
-      },
-    }),
-    [onShowDoc, open, panel],
-  );
-  return <ConversationPanelProvider value={value}>{children}</ConversationPanelProvider>;
-}
+const NOTICES = (
+  <>
+    <NewVersionBanner />
+    <MonitorBanner />
+  </>
+);
 
 export function Shell() {
-  const { width, widthClass, short, detailPlacement } = useViewport();
-  const [theme, setTheme] = useTheme();
-  // Back from a provider's sign-in page: Settings opens where it was left.
-  const [arrivedAt] = useState(placeFromAddress);
-  const [settingsOpen, setSettingsOpen] = useState(arrivedAt !== null);
-  const [settingsPlace, setSettingsPlace] = useState<SettingsPlace | null>(arrivedAt);
-  useOpenSettingsRequests(
-    useCallback((place: SettingsPlace) => {
-      setSettingsPlace(place);
-      setSettingsOpen(true);
-    }, []),
-  );
-  const [collapsed, setCollapsed] = useState(() => readFlag(LIST_KEY));
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [besideOpen, setBesideOpen] = useState(() => readFlag(PANEL_KEY));
-  // Not remembered: a sheet covering everything is a poor thing to come back to.
-  const [panelSheetOpen, setPanelSheetOpen] = useState(false);
-  const [docId, setDocId] = useState<string | null>(null);
-  const [pendingDoc, setPendingDoc] = useState<ConversationPanelState["pendingDoc"]>(null);
-  const [taskId, setTaskId] = useState<string | null>(null);
-  const [pendingTask, setPendingTask] = useState<ConversationPanelState["pendingTask"]>(null);
+  const { widthClass, detailPlacement } = useViewport();
+  // An address from before the sections had their own becomes today's before anything reads it.
+  useState(settleAddress);
+  useInAppLinks();
   const viewer = useViewer();
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(LIST_KEY, collapsed ? "1" : "0");
-      localStorage.setItem(PANEL_KEY, besideOpen ? "1" : "0");
-    } catch {
-      // Not remembered. It opens as it does the first time.
-    }
-  }, [collapsed, besideOpen]);
-
-  const space = { width, widthClass, short, detailPlacement };
-  const nav = navigationFor(space);
-  const listMode = listModeFor(space);
-
-  // A pinned list and its sheet are the same list, so moving between them shouldn't leave a sheet open.
-  useEffect(() => {
-    if (listMode === "pinned") setSheetOpen(false);
-  }, [listMode]);
-  useEffect(() => {
-    if (detailPlacement !== "sheet") setPanelSheetOpen(false);
-  }, [detailPlacement]);
-
-  const settingsButton = (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="Settings"
-      onClick={() => {
-        setSettingsPlace(null);
-        setSettingsOpen(true);
-      }}
-    >
-      <Icon name="settings" />
-    </Button>
-  );
-
-  const list = {
-    mode: listMode,
-    open: listMode === "pinned" ? !collapsed : sheetOpen,
-    toggle: () => (listMode === "pinned" ? setCollapsed((c) => !c) : setSheetOpen((o) => !o)),
-  };
-
-  const clearPendingDoc = useCallback(() => setPendingDoc(null), []);
-  const requestDoc = useCallback((sessionId: string, id: string) => setPendingDoc({ sessionId, docId: id }), []);
-  const clearPendingTask = useCallback(() => setPendingTask(null), []);
-  const requestTask = useCallback((sessionId: string, id: string) => setPendingTask({ sessionId, taskId: id }), []);
-  const openPanel = useCallback(() => {
-    if (detailPlacement === "beside") setBesideOpen(true);
-    else setPanelSheetOpen(true);
-  }, [detailPlacement]);
-
-  const panel = {
-    placement: detailPlacement,
-    open: detailPlacement === "beside" ? besideOpen : detailPlacement === "sheet" ? panelSheetOpen : true,
-    setOpen: detailPlacement === "beside" ? setBesideOpen : setPanelSheetOpen,
-    docId,
-    setDocId,
-    pendingDoc,
-    clearPendingDoc,
-    requestDoc,
-    taskId,
-    setTaskId,
-    pendingTask,
-    clearPendingTask,
-    requestTask,
-    viewer,
-  };
-
   return (
-    <AppFrame data-width={widthClass}>
-      {/* Above the layout, so changing it never interrupts a reply. */}
+    // On a book-pose fold 1.0's desktop shell has gutters outside its fold grid, so nothing in it lands on
+    // the fold. Its phone shell has none, so the conversation and its panel still take a side each.
+    <AppFrame data-width={widthClass} layout={detailPlacement === "fold" ? "phone" : undefined}>
+      {/* Above the layout and every section, so changing either never interrupts a reply. */}
       <ConversationProvider>
         <NeedsYouProvider>
-          <ListPanelProvider value={list}>
-            <PanelProvider panel={panel} onShowDoc={openPanel}>
-              <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} theme={theme} onTheme={setTheme} viewer={viewer} place={settingsPlace} />
-              <Places nav={nav} viewer={viewer} listMode={listMode} collapsed={collapsed} setCollapsed={setCollapsed} sheetOpen={sheetOpen} setSheetOpen={setSheetOpen} settingsButton={settingsButton} />
-            </PanelProvider>
-          </ListPanelProvider>
+          <ChatPanelsProvider viewer={viewer}>
+            <ShellNoticesProvider notices={NOTICES}>
+              {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
+              <ViewerProvider value={viewer}>
+                <CreateProvider>
+                  <Frame viewer={viewer} />
+                </CreateProvider>
+              </ViewerProvider>
+            </ShellNoticesProvider>
+          </ChatPanelsProvider>
         </NeedsYouProvider>
       </ConversationProvider>
     </AppFrame>

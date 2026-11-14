@@ -42,7 +42,7 @@ export function AliasPicker({ aliases, choice, value, onChange }: { aliases: Ali
         }
       >
         {label ? (auto ? `Auto · ${label}` : label) : "No aliases"}
-        <Icon name="unfold_more" data-icon="inline-end" />
+        <Icon name="chevron--sort" data-icon="inline-end" />
       </PopoverTrigger>
       <PopoverContent align="start" side="top">
         <Command value={choice}>
@@ -53,7 +53,7 @@ export function AliasPicker({ aliases, choice, value, onChange }: { aliases: Ali
               <CommandItem value={AUTO} keywords={["automatic"]} data-checked={auto ? "true" : undefined} onSelect={() => pick(AUTO)}>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="font-medium">Auto</span>
-                  <span className="text-xs text-muted-foreground">Coding if your first message has code, a file or an error. General otherwise.</span>
+                  <span className="text-xs text-support-foreground">Coding if your first message has code, a file or an error. General otherwise.</span>
                 </span>
               </CommandItem>
               {aliases.map((alias) => (
@@ -66,10 +66,10 @@ export function AliasPicker({ aliases, choice, value, onChange }: { aliases: Ali
                 >
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-medium">{aliasLabel(alias.alias)}</span>
-                    <span className="text-xs text-muted-foreground">{alias.description}</span>
-                    <span className="text-xs text-muted-foreground">{modelName(alias.model)}</span>
+                    <span className="text-xs text-support-foreground">{alias.description}</span>
+                    <span className="text-xs text-support-foreground">{modelName(alias.model)}</span>
                     {alias.model !== alias.fallback && (
-                      <span className="text-xs text-muted-foreground">Fallback: {[...(alias.hosted ?? []), alias.fallback].map(modelName).join(", then ")}</span>
+                      <span className="text-xs text-support-foreground">Fallback: {[...(alias.hosted ?? []), alias.fallback].map(modelName).join(", then ")}</span>
                     )}
                   </span>
                 </CommandItem>

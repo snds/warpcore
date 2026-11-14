@@ -43,6 +43,31 @@ flowchart LR
 
   Without `WARPCORE_VERSION` at build time, Settings says the build has no version to compare.
 
+## What an open page does
+
+A server update changes what the server sends. A page already open keeps running the old front end until it reloads. So every open page watches for a new one, owner or not.
+
+```mermaid
+flowchart LR
+  build[vite build] --> stamp["build.json + a meta tag<br/>the same name in both"]
+  stamp --> page[open page reads /build.json]
+  page -- same name --> none[nothing]
+  page -- another name --> ready[New version ready · Reload]
+  ready -- quiet moment, nothing to lose --> reload[reloads by itself, once]
+```
+
+- **The name** is a hash of the page and the built files' names (`apps/web/vite.config.ts`). It changes when the front end changes, and only then. A release that only touched the API asks nobody to reload.
+- **When it looks:** at load, when the tab comes back into view, when the connection returns, every 15 minutes in view, and when a lazy file fails to load (`apps/web/src/shell/build-watch.ts`).
+- **An answer it can't read** (a sign-in page, an error) means "can't tell". It never means "new".
+- **It reloads by itself** only when all of these hold: the tab was out of view for a minute, or nobody typed, clicked, touched or scrolled for five; `canReloadNow()` says nothing would be lost (`apps/web/src/shell/can-reload.ts`); it hasn't already reloaded for that build; **Update automatically** is on. Otherwise it keeps offering **Reload**.
+- **Nothing would be lost** means: no reply being written, nothing being sent, no message waiting to send, no draft that failed to save, nobody typing, no dialog open, no doc open for editing, not on Settings or Spend.
+- **A lazy file that's gone** (the old build's files leave with the deploy): the page reloads as soon as nothing would be lost, without waiting for the quiet moment. It has nothing left to disturb.
+- **The server never caches the answer:** `build.json`, `index.html` and `sw.js` are `no-cache` (`deploy/nginx.conf`); hashed files are kept for a year. The service worker never answers `build.json` or `/api/` (`apps/web/e2e/offline.e2e.ts`).
+
+## The restart helper's protocol
+
+`apps/api/src/updates/helper.ts` is Warpcore's own client for the helper, in TypeScript. It follows protocol `/1` of [snds/app-updates](https://github.com/snds/app-updates) `host-helper/src/protocol.rs`. Last checked against commit `2a2a63f`, the first with several images per stack (`expect_digests`), which Warpcore needs. Check it again whenever the helper on the server moves to a newer build.
+
 ## Turn it on (Sean)
 
 Once, in GitHub and `deploy/.env`:

@@ -1,6 +1,6 @@
 // `pnpm perf:bundle` checks the built bundle against perf-budgets.json, and every run checks the ratchet: no
-// budget in perf-budgets.json may be looser than on the commit before, unless that commit's message says why in a
-// `Perf-budget-raised:` line. Run after `pnpm build`.
+// budget in perf-budgets.json may be looser than on the commit before, unless that commit's message (or, for a merge,
+// a merged commit's) says why in a `Perf-budget-raised:` line. Run after `pnpm build`.
 //
 //   node scripts/perf-budget.mjs bundle          bundle sizes against their budgets
 //   node scripts/perf-budget.mjs ratchet         only the ratchet
@@ -92,7 +92,15 @@ function ratchet() {
     console.warn(`perf ratchet: looser than HEAD, so CI will refuse it unless the commit has a "Perf-budget-raised:" line:\n  ${looser.join("\n  ")}`);
     return true;
   }
-  const message = execFileSync("git", ["log", "-1", "--format=%B"], { cwd: web, encoding: "utf8" });
+  // On a pull request CI checks out a merge commit, whose own message is "Merge … into …". The words that excuse
+  // a raise are then in the commits the merge brings in (its second parent's side), so read those.
+  const git = (...args) => execFileSync("git", args, { cwd: web, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  let message = git("log", "-1", "--format=%B");
+  try {
+    if (git("rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ").length === 3) message += "\n" + git("log", "--format=%B", "HEAD^1..HEAD^2");
+  } catch {
+    // A shallow clone without the merged commits: only the merge's own message counts.
+  }
   if (/^Perf-budget-raised: \S/m.test(message)) {
     console.log(`perf ratchet: raised, and the commit says why:\n  ${looser.join("\n  ")}`);
     return true;

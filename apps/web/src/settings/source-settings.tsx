@@ -25,12 +25,12 @@ function Chips({ url, keyHeader, projects, builtIn }: { url: string; keyHeader: 
   return (
     <span className="flex flex-wrap gap-1">
       <Badge variant="secondary">
-        <Icon name="lock" data-icon="inline-start" />
+        <Icon name="locked" data-icon="inline-start" />
         Read only
       </Badge>
       {keyHeader && (
         <Badge variant="outline">
-          <Icon name="key" data-icon="inline-start" />
+          <Icon name="password" data-icon="inline-start" />
           Your key
         </Badge>
       )}
@@ -46,7 +46,7 @@ function SourceRow({ source, onRemove }: { source: DownloadSourceView; onRemove:
   return (
     <Item variant="outline" size="sm" data-source={source.id}>
       <ItemMedia>
-        <Icon name="cloud_download" />
+        <Icon name="cloud--download" />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{source.name}</ItemTitle>
@@ -59,7 +59,7 @@ function SourceRow({ source, onRemove }: { source: DownloadSourceView; onRemove:
         <RiskBars risk={sourceRisk(source)} />
         {/* At once, with Undo. Its key never comes back, so it's only removed once Undo has had its time. */}
         <Button variant="ghost" size="icon-sm" aria-label={`Remove ${source.name}`} onClick={onRemove}>
-          <Icon name="delete" />
+          <Icon name="trash-can" />
         </Button>
       </ItemActions>
     </Item>
@@ -121,7 +121,7 @@ function AddSource({ keysAllowed, onAdded, onCancel }: { keysAllowed: boolean; o
       {keysAllowed && !withKey && (
         <div className="flex">
           <Button type="button" variant="ghost" size="sm" onClick={() => setWithKey(true)}>
-            <Icon name="key" data-icon="inline-start" />
+            <Icon name="password" data-icon="inline-start" />
             Add a key
           </Button>
         </div>
@@ -276,10 +276,10 @@ export function SourceSettings() {
       {state && (
         <>
           <ItemGroup>
-            <div role="listitem">
+            <div>
             <Item variant="outline" size="sm" data-source="npm">
               <ItemMedia>
-                <Icon name="deployed_code" />
+                <Icon name="cube" />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{NPM.name}</ItemTitle>
@@ -294,7 +294,7 @@ export function SourceSettings() {
             </Item>
             </div>
             {state.sources.map((source) => (
-              <div key={source.id} role="listitem">
+              <div key={source.id}>
                 {removing.has(source.id) ? (
                   <RemovedRow name={source.name} onUndo={() => forget(source.id)} />
                 ) : (

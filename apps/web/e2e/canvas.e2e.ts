@@ -4,14 +4,18 @@ import { expect, test, type BrowserContext, type Page, type WebSocketRoute } fro
 import { WebSocket } from "ws";
 
 /**
- * The real editor against a real Hocuspocus server. Access and ownership are the API's, tested in its
- * own suite over real sockets; the rest of the API is stood in for here.
+ * The real editor against a real Hocuspocus server, on a doc's own address, `/docs/<id>?chat=<chat>`.
+ * Access and ownership are the API's, tested in its own suite over real sockets; the rest of the API
+ * is stood in for here. What a chat's panel does with a canvas is in conversation-panel.e2e.ts.
  */
 const SESSION = "11111111-1111-4111-8111-111111111111";
 const DOC = "44444444-4444-4444-8444-444444444444";
 const NOW = new Date(0).toISOString();
 const session = { id: SESSION, title: "Planning", projectTag: null, partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW };
 const doc = { id: DOC, sessionId: SESSION, title: "The plan", createdAt: NOW, updatedAt: NOW };
+const NOTE = { ...doc, id: "66666666-6666-4666-8666-666666666666", title: "A reminder", kind: "note" };
+type AnyDoc = { id: string; title: string; kind?: string };
+const address = (of: { id: string }) => `/docs/${of.id}?chat=${SESSION}`;
 
 let server: Server;
 
@@ -41,9 +45,9 @@ function pipe(route: WebSocketRoute) {
   route.onClose(() => upstream.close());
 }
 
-async function open(page: Page, docs: object[] = [doc]) {
+/** Opens a doc at its own address. `docs` is what its chat holds; the first is the one opened unless `at` says. */
+async function open(page: Page, docs: AnyDoc[] = [doc], at: AnyDoc | null = docs[0] ?? null) {
   const state = { docs: [...docs], deleted: [] as string[], renamed: [] as string[] };
-  await page.addInitScript(() => localStorage.setItem("warpcore.panelOpen", "1"));
   await page.routeWebSocket("**/api/docs/sync", pipe);
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
@@ -59,29 +63,29 @@ async function open(page: Page, docs: object[] = [doc]) {
     state.docs.push(created);
     return r.fulfill({ status: 201, json: { doc: created } });
   });
+  // The two lists Docs reads, a kind each.
+  await page.route(/\/api\/docs(\?.*)?$/, (r) => {
+    const kind = new URL(r.request().url()).searchParams.get("kind");
+    return r.fulfill({ json: { items: state.docs.filter((d) => !kind || (d.kind ?? "canvas") === kind).map((d) => ({ ...doc, ...d, sessionTitle: session.title, snippet: null })) } });
+  });
   await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => {
     if (r.request().method() === "DELETE") {
       const id = r.request().url().split("/").at(-1)!;
       state.deleted.push(id);
-      state.docs = state.docs.filter((d) => (d as { id: string }).id !== id);
+      state.docs = state.docs.filter((d) => d.id !== id);
       return r.fulfill({ status: 204 });
     }
     const title = (r.request().postDataJSON() as { title: string }).title;
     state.renamed.push(title);
     return r.fulfill({ json: { doc: { ...doc, title } } });
   });
-  await page.goto(`/c/${SESSION}`);
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await page.goto(at ? address(at) : "/docs");
+  if (at) await expect(body(page)).toBeVisible();
   return state;
 }
 
-const panel = (page: Page) => page.getByRole("complementary", { name: "Conversation panel" });
-const canvases = (page: Page) => page.getByRole("region", { name: "Canvases" });
 const body = (page: Page) => page.locator(".bn-editor");
-const openPlan = async (page: Page) => {
-  await canvases(page).getByRole("button", { name: /The plan/ }).click();
-  await expect(body(page)).toBeVisible();
-};
+const docsTab = (page: Page) => page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Docs" });
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -90,8 +94,6 @@ test("two devices editing one canvas see each other's words, and neither loses a
   const [laptop, phone] = await Promise.all(contexts.map((c) => c.newPage()));
   await open(laptop!);
   await open(phone!);
-  await openPlan(laptop!);
-  await openPlan(phone!);
 
   await body(laptop!).click();
   await laptop!.keyboard.type("Written on the laptop");
@@ -108,22 +110,21 @@ test("two devices editing one canvas see each other's words, and neither loses a
 
 test("comes back to what was written after a reload", async ({ page }) => {
   await open(page);
-  await openPlan(page);
   await body(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Still here later");
   await expect(body(page)).toContainText("Still here later");
   await page.waitForTimeout(200);
+  // The doc has its own address, so a reload comes back to it, in Docs.
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-  await openPlan(page);
+  await expect(page).toHaveURL(new RegExp(`/docs/${DOC}\\?chat=${SESSION}$`));
+  await expect(docsTab(page)).toHaveAttribute("aria-current", "page");
   await expect(body(page)).toContainText("Still here later");
 });
 
 test("the slash menu and the formatting toolbar work", async ({ page }) => {
   await open(page);
-  await openPlan(page);
   await body(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Enter");
@@ -138,19 +139,8 @@ test("the slash menu and the formatting toolbar work", async ({ page }) => {
   await expect(page.locator('.bn-formatting-toolbar [data-slot="select-trigger"]')).toBeVisible();
 });
 
-test("starts empty, makes a canvas, and opens it", async ({ page }) => {
-  await open(page, []);
-  await expect(canvases(page)).toContainText("Shared work");
-  await canvases(page).getByRole("button", { name: "New canvas" }).click();
-  await expect(body(page)).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("Untitled canvas");
-  await page.getByRole("button", { name: /^Back/ }).click();
-  await expect(canvases(page).getByRole("button", { name: /Untitled canvas/ })).toBeVisible();
-});
-
 test("renames when you leave the field, and keeps the old name if it's left empty", async ({ page }) => {
   const state = await open(page);
-  await openPlan(page);
   const title = page.getByRole("textbox", { name: "Title of this canvas" });
   await title.fill("A better plan");
   await title.blur();
@@ -163,7 +153,6 @@ test("renames when you leave the field, and keeps the old name if it's left empt
 
 test("asks before deleting, then goes back to the list", async ({ page }) => {
   const state = await open(page);
-  await openPlan(page);
   await page.getByRole("button", { name: "Delete canvas" }).click();
   await expect(page.getByRole("dialog")).toContainText("gone for good");
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -171,16 +160,11 @@ test("asks before deleting, then goes back to the list", async ({ page }) => {
   await page.getByRole("button", { name: "Delete canvas" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect.poll(() => state.deleted).toEqual([DOC]);
-  await expect(canvases(page)).toBeVisible();
-  await expect(canvases(page).getByRole("button", { name: /The plan/ })).toHaveCount(0);
-});
-
-test("closes when the conversation changes, because it belongs to the old one", async ({ page }) => {
-  await open(page);
-  await openPlan(page);
-  await page.getByRole("button", { name: "New conversation" }).first().click();
-  await expect(body(page)).toHaveCount(0);
-  await expect(panel(page)).toHaveCount(0);
+  // Back in Docs, at the list, without it.
+  await expect(page).toHaveURL(/\/docs$/);
+  const list = page.getByRole("region", { name: "Docs" });
+  await expect(list).toBeVisible();
+  await expect(list.getByRole("link", { name: "The plan" })).toHaveCount(0);
 });
 
 test("draws a diagram from text, says when it can't, and syncs it", async ({ browser }) => {
@@ -189,10 +173,6 @@ test("draws a diagram from text, says when it can't, and syncs it", async ({ bro
   const fresh = { ...doc, id: "77777777-7777-4777-8777-777777777777", title: "Diagrams" };
   await open(one!, [fresh]);
   await open(two!, [fresh]);
-  for (const page of [one!, two!]) {
-    await canvases(page).getByRole("button", { name: /Diagrams/ }).click();
-    await expect(body(page)).toBeVisible();
-  }
   await body(one!).click();
   await one!.keyboard.type("/diagram");
   await one!.getByText("A flowchart or sequence").click();
@@ -214,11 +194,8 @@ test("draws a diagram from text, says when it can't, and syncs it", async ({ bro
 });
 
 test("a note adds its text to the message box, unsent", async ({ page }) => {
-  await open(page, []);
-  const notes = page.getByRole("region", { name: "Notes" });
-  await expect(notes).toContainText("only if you add it to a message");
-  await notes.getByRole("button", { name: "New note" }).click();
-  await expect(body(page)).toBeVisible();
+  await open(page, [NOTE]);
+  await expect(page.getByRole("textbox", { name: "Title of this note" })).toHaveValue("A reminder");
   await page.getByRole("button", { name: "Add to message" }).click();
   await expect(page.getByRole("alert")).toHaveText("This note is empty.");
 
@@ -227,10 +204,35 @@ test("a note adds its text to the message box, unsent", async ({ page }) => {
   await page.keyboard.press("Enter");
   await page.keyboard.type("Remember the fold");
   await page.getByRole("button", { name: "Add to message" }).click();
+  // No chat is on screen in Docs. The text waits in the note's own chat, and the line says so and leads there.
+  const added = page.getByRole("status").filter({ hasText: "It isn't sent yet" });
+  await expect(added).toBeVisible();
+  await added.getByRole("link", { name: "Open chat" }).click();
+  await expect(page).toHaveURL(new RegExp(`/c/${SESSION}$`));
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(/Remember the fold/);
-  await expect(page.getByText("It isn't sent yet")).toBeVisible();
   // This page is the newest build, so nothing should offer another. Preload links once made it think otherwise.
   await expect(page.getByText("A new version")).toHaveCount(0);
+});
+
+test("a doc that's gone says so, once its chat and both lists have been asked", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (/\/api\/(sessions\/[0-9a-f-]{36}\/docs|docs)$/.test(url.pathname)) asked.push(`${url.pathname.replace(/^\/api/, "")}${url.search}`);
+  });
+  await open(page, [doc], null);
+  await page.goto(`/docs/dddddddd-dddd-4ddd-8ddd-dddddddddddd?chat=${SESSION}`);
+  await expect(page.getByText("That doc isn't here any more.")).toBeVisible();
+  expect(asked).toEqual(expect.arrayContaining([`/sessions/${SESSION}/docs`, "/docs?kind=canvas", "/docs?kind=note"]));
+  await page.getByRole("button", { name: "All docs" }).click();
+  await expect(page).toHaveURL(/\/docs$/);
+});
+
+test("a link without its chat still finds the doc, in the lists Docs reads", async ({ page }) => {
+  await open(page, [doc], null);
+  await page.goto(`/docs/${DOC}`);
+  await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
+  await expect(body(page)).toBeVisible();
 });
 
 /** Types some words into an empty canvas, selects them and writes a comment on them. */
@@ -246,11 +248,7 @@ async function commentOn(page: Page, words: string, comment: string) {
   await expect(box).toHaveCount(0);
 }
 
-const openFresh = async (page: Page, fresh: { id: string; title: string }) => {
-  await open(page, [fresh]);
-  await canvases(page).getByRole("button", { name: fresh.title }).click();
-  await expect(body(page)).toBeVisible();
-};
+const openFresh = (page: Page, fresh: { id: string; title: string }) => open(page, [fresh]);
 
 test("a comment reaches the other device, takes replies, and can be resolved, reopened and deleted", async ({ browser }) => {
   const contexts = [await browser.newContext({ viewport: { width: 1440, height: 900 } }), await browser.newContext({ viewport: { width: 1440, height: 900 } })];
@@ -308,8 +306,6 @@ test("comments stay with the canvas after a reload", async ({ page }) => {
   await openFresh(keeper, fresh);
   await expect(body(keeper)).toContainText("Remember this");
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-  await canvases(page).getByRole("button", { name: "Kept" }).click();
   await expect(body(page)).toContainText("Remember this");
   await expect(page.locator(".bn-thread-mark")).toHaveText("Remember this");
   await page.getByRole("button", { name: /^Comments\s*1 open$/ }).click();
@@ -317,9 +313,7 @@ test("comments stay with the canvas after a reload", async ({ page }) => {
 });
 
 test("a note has no comments", async ({ page }) => {
-  await open(page, []);
-  await page.getByRole("region", { name: "Notes" }).getByRole("button", { name: "New note" }).click();
-  await expect(body(page)).toBeVisible();
+  await open(page, [NOTE]);
   await body(page).click();
   await page.keyboard.type("Just for me");
   await page.keyboard.press("Shift+Home");
@@ -331,10 +325,8 @@ test("a note has no comments", async ({ page }) => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("opens in the full-screen panel, and can be typed in", async ({ page }) => {
+  test("opens as a screen of its own, and can be typed in", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: "Show conversation panel" }).click();
-    await openPlan(page);
     await body(page).click();
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
@@ -353,9 +345,6 @@ test.describe("on a phone", () => {
   test("comments fit under the canvas", async ({ page }) => {
     const fresh = { ...doc, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", title: "On a phone" };
     await open(page, [fresh]);
-    await page.getByRole("button", { name: "Show conversation panel" }).click();
-    await canvases(page).getByRole("button", { name: fresh.title }).click();
-    await expect(body(page)).toBeVisible();
     await commentOn(page, "Small screen words", "Fits here");
     await page.locator(".bn-thread-mark").click();
     const dock = page.getByRole("region", { name: "Comments" });
