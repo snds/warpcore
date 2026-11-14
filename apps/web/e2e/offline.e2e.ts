@@ -153,4 +153,50 @@ test.describe("with the app kept on the device", () => {
     await expect(page.getByText("Answered once back")).toBeVisible();
     expect(world.sent).toEqual(["Back on land"]);
   });
+  test("the worker never answers for the server: not build.json, not the API", async ({ page, context }) => {
+    const world: World = { down: false, sent: [] };
+    await serve(context, world);
+    // A build no kept copy could name, changing on every look.
+    let looks = 0;
+    await context.route("**/build.json", (r) => (world.down ? r.abort("internetdisconnected") : r.fulfill({ json: { build: `server-${++looks}` }, headers: { "cache-control": "no-cache" } })));
+    await page.goto(`/c/${ID}`);
+    await expect(page.getByText("Readable on the train")).toBeVisible();
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) await new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }));
+    });
+
+    const look = () =>
+      page.evaluate(async () => {
+        const build = await fetch("/build.json", { cache: "no-store" }).then((r) => r.json() as Promise<{ build: string }>);
+        const health = await fetch("/api/health").then((r) => r.status);
+        return { build: build.build, health };
+      });
+    // Online, each look is the server's newest answer, never a kept one.
+    const first = await look();
+    const second = await look();
+    expect(first.build).toMatch(/^server-\d+$/);
+    expect(second.build).not.toBe(first.build);
+    expect(first.health).toBe(200);
+
+    // And nothing of either was kept: not under their addresses, in any cache.
+    const kept = await page.evaluate(async () => {
+      const found: string[] = [];
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) found.push(new URL(request.url).pathname);
+      }
+      return found.filter((path) => path === "/build.json" || path.startsWith("/api/"));
+    });
+    expect(kept).toEqual([]);
+
+    // Offline, both fail, as they should: the worker doesn't make up an answer.
+    await goOffline(context, world, true);
+    const offline = await page.evaluate(async () => {
+      const failed = (path: string) => fetch(path, { cache: "no-store" }).then(() => false, () => true);
+      return { build: await failed("/build.json"), api: await failed("/api/health") };
+    });
+    expect(offline).toEqual({ build: true, api: true });
+    await goOffline(context, world, false);
+  });
 });
