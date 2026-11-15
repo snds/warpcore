@@ -306,12 +306,15 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
 
 /**
  * Above every section: the notices' box, the strip a phone shows, and the screen reader's word on the
- * connection. `phone` says whether the phone's chrome shows, so what's running is only asked for then.
+ * connection. `phone` says whether the phone's chrome shows, so what's running is only asked for then,
+ * and only once the app's start is done.
  */
 export function ShellNoticesProvider({ phone, children }: { phone: boolean; children: ReactNode }) {
   const route = useRoute();
   const section = useSection();
-  const { running, reload: reloadRunning } = useRunningTasks(phone);
+  // Not before the app's start is done: on a slow phone link these three reads held up the open chat's own.
+  const { status } = useAppStatus();
+  const { running, reload: reloadRunning } = useRunningTasks(phone && status === "ready");
   const { kind, strip } = useStrips(running, route, section);
   const [host] = useState(() => {
     const el = document.createElement("div");

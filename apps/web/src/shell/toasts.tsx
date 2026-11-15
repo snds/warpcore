@@ -1,4 +1,5 @@
 import { isOnline, onConnection } from "../chat/connection";
+import { useAppStatus } from "../chat/conversation-state";
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 /**
@@ -119,9 +120,13 @@ export function ToastsProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  // Fetched once the app is idle, so the first toast is there at once. Not while offline: a file that
-  // can't be fetched reads as one gone with an old build (./build-watch.ts), so it waits for the connection.
+  // Fetched once the app has started and is idle, so the first toast is there at once without slowing the
+  // start on a slow link. Not while offline: a file that can't be fetched reads as one gone with an old build
+  // (./build-watch.ts), so it waits for the connection.
+  const { status } = useAppStatus();
+  const started = status === "ready";
   useEffect(() => {
+    if (!started) return;
     let stop = () => {};
     const fetch = () => {
       if (isOnline()) {
@@ -146,7 +151,7 @@ export function ToastsProvider({ children }: { children: ReactNode }) {
       window.cancelIdleCallback(idle);
       stop();
     };
-  }, []);
+  }, [started]);
 
   // The Toaster is listening: what was raised before it was there shows now, in order.
   useEffect(() => {

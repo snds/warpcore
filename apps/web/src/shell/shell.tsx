@@ -125,7 +125,6 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const [theme, setTheme] = useTheme();
   const openCreate = useOpenCreate();
   const newerBuild = useNewerBuild();
-  const serverUpdate = useServerUpdateOffer();
   const create = createKindFor(section);
   const inSettings = route.kind === "settings";
   const onSearch = route.kind === "search";
@@ -151,7 +150,11 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const closeLayer = (which: "commands" | "keys") => (open: boolean) => {
     if (!open) setLayer((now) => (now === which ? null : now));
   };
+  // Once the app has started: on a slow link, fetching them sooner held up the open chat's own reads.
+  const started = status === "ready";
+  const serverUpdate = useServerUpdateOffer(started);
   useEffect(() => {
+    if (!started) return;
     const fetchLayers = () => {
       void loadCommandMenu().catch(() => {});
       void loadKeysList().catch(() => {});
@@ -162,7 +165,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     }
     const idle = window.requestIdleCallback(fetchLayers, { timeout: 5_000 });
     return () => window.cancelIdleCallback(idle);
-  }, []);
+  }, [started]);
   // Search from anywhere. Already there, the caret goes back to its field.
   const openSearch = () => {
     if (onSearch) document.getElementById(SEARCH_FIELD_ID)?.focus();
