@@ -5,6 +5,7 @@ import {
   Banner,
   Button,
   ConfirmDialog,
+  DropdownMenuItem,
   EmptyState,
   FieldRow,
   ListRow,
@@ -12,7 +13,6 @@ import {
   SectionHeader,
   Skeleton,
   TextField,
-  TruncatedText,
   useAppFrame,
   type BadgeTone,
 } from "@unicron/ui";
@@ -39,18 +39,20 @@ export function sourceMeta({ url, keyHeader, projects, builtIn = false }: { url:
   return meta("Read only", keyHeader && "Your key", wholeHost && "Whole host", builtIn && "Built in", projects.length ? projects.join(", ") : "All projects");
 }
 
-/** The address, in code type, cut in the middle when long: its end is what tells two apart. */
+/**
+ * The address, in code type. It wraps anywhere and the row keeps two lines of it: Unicron's middle cut
+ * (`TruncatedText cut="middle"`) cut both ends of a short address inside a list row's detail on a phone
+ * (a gap in the hand-off), so it isn't used here yet.
+ */
 function Address({ url }: { url: string }) {
-  return (
-    <span className="type-code-inline flex min-w-0">
-      <TruncatedText cut="middle">{url}</TruncatedText>
-    </span>
-  );
+  return <span className="type-code-inline break-all">{url}</span>;
 }
 
 const NPM: DownloadSourceView = { id: "npm", name: "npm registry", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: new Date(0).toISOString() };
 
 function SourceRow({ source, builtIn = false, onRemove }: { source: DownloadSourceView; builtIn?: boolean; onRemove?: () => void }) {
+  // A phone has no room for the badge and Remove side by side: Remove goes in the row's menu, which is always shown on touch.
+  const { phone } = useAppFrame();
   return (
     <ListRow
       render={<li />}
@@ -59,8 +61,9 @@ function SourceRow({ source, builtIn = false, onRemove }: { source: DownloadSour
       meta={sourceMeta({ ...source, builtIn })}
       detail={<Address url={source.url} />}
       badge={riskBadge(builtIn ? 1 : sourceRisk(source))}
+      menu={onRemove && phone ? <DropdownMenuItem onClick={onRemove}>Remove</DropdownMenuItem> : undefined}
       action={
-        onRemove && (
+        onRemove && !phone && (
           // At once, with Undo in a toast. Its key never comes back, so it's only removed once Undo has had its time.
           <Button variant="ghost" size="sm" aria-label={`Remove ${source.name}`} onClick={onRemove}>
             Remove
