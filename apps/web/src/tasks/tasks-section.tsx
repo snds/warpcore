@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppFrameColumn, AppFrameDetail, AppFrameList, EmptyState, useAppFrame } from "@unicron/ui";
 import { useAppStatus } from "../chat/conversation-state";
 import { TASKS_PATH, taskPath, type Route } from "../chat/route";
@@ -11,11 +11,14 @@ import { TaskReview } from "./task-review";
 import { groupOf, orderTasks, RunningNow, shows, TasksPlace, type Show } from "./tasks-place";
 import { useAllTasks } from "./tasks-state";
 
+// A phone's New task is a screen of its own; it loads when first asked for.
+const NewTaskScreen = lazy(() => import("./new-task").then((m) => ({ default: m.NewTaskScreen })));
+
 /**
  * The Tasks section: the list of every task, and a task beside it once one is open (`/tasks/<id>`),
  * or that task's changes to review (`/tasks/<id>/review`). From 1024 px the two stand side by side.
  * Narrower, the task is a pushed screen over the list, and Back returns to the list where it was.
- * `/tasks/new` is the list with the New task form over it.
+ * `/tasks/new` is the list with the New task form over it; on a phone, the form's own full screen (Mobile 09).
  *
  * Side by side, the list's first row is shown beside it on arrival, marked current (decisions §9
  * allows it here: the list puts what waits on the person first). The address stays `/tasks`; that
@@ -30,7 +33,9 @@ export function TasksSection({ route }: { route: Route }) {
   const review = route.kind === "task-review";
 
   // `/tasks/new` opens the form over the list. A form is a layer, not a place, so the address becomes the list's.
-  const making = route.kind === "task-new" && status !== "loading";
+  // A phone's form is a full screen, so there the address is its own.
+  const making = route.kind === "task-new" && !phone && status !== "loading";
+  const phoneForm = route.kind === "task-new" && phone;
   useEffect(() => {
     if (!making) return;
     openCreate("task");
@@ -67,7 +72,7 @@ export function TasksSection({ route }: { route: Route }) {
   return (
     <>
       <AppFrameList size="fill" onRefresh={refresh.onRefresh}>
-        {!pushed && <ShellNotices />}
+        {!pushed && !phoneForm && <ShellNotices />}
         <TasksPlace read={read} show={show} onShow={setShow} selectedId={selectedId} refresh={refresh} />
       </AppFrameList>
       {!id && split && ordered !== null && ordered.length > 0 && (
@@ -81,6 +86,13 @@ export function TasksSection({ route }: { route: Route }) {
           ) : (
             <EmptyState overline="Tasks" title="Nothing open." body="Pick a task to see it here." />
           )}
+        </AppFrameDetail>
+      )}
+      {phoneForm && (
+        <AppFrameDetail open size="narrow" onBack={() => goBack(TASKS_PATH)} aria-label="New task">
+          <Suspense fallback={null}>
+            <NewTaskScreen />
+          </Suspense>
         </AppFrameDetail>
       )}
       {id && (

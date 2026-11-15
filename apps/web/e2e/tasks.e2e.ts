@@ -376,17 +376,18 @@ for (const [name, width, height] of [
   test.describe(`workspace context, ${name}`, () => {
     test.use({ viewport: { width, height } });
 
-    test("a planned task shows its context as a chip that opens to what's in it", async ({ page }) => {
+    test("a planned task shows its context in Runs with, open, and Show opens what's in it", async ({ page }) => {
       const fake = newFake(baseTask());
-      // A planned task opens on its plan, which carries the chip.
+      // A planned task opens on its plan, with Runs with open under it.
       await open(page, `/tasks/${TASK}`, fake);
       await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
-      const chip = page.getByRole("button", { name: "Workspace context: 2 files, about 3k tokens. Show what's in it" });
-      await expect(chip).toBeVisible();
-      const box = await chip.boundingBox();
+      const context = detail(page).getByRole("group", { name: "Context" });
+      await expect(context).toContainText("02 files // 3k tokens");
+      const show = context.getByRole("button", { name: "Show workspace context" });
+      const box = await show.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(24);
 
-      await chip.focus();
+      await show.focus();
       await page.keyboard.press("Enter");
       const files = page.getByRole("list", { name: "Files" });
       await expect(files.getByRole("listitem")).toHaveCount(2);
@@ -399,7 +400,7 @@ for (const [name, width, height] of [
 
       await page.keyboard.press("Escape");
       await expect(files).toHaveCount(0);
-      await expect(chip).toBeFocused();
+      await expect(show).toBeFocused();
     });
   });
 }
@@ -586,9 +587,232 @@ test.describe("a task that stopped or failed", () => {
     const bottom = page.locator('[data-slot="app-frame-bottom-row"]');
     await expect(bottom.getByRole("button", { name: "Open chat" })).toBeVisible();
     await bottom.getByRole("button", { name: "New task from this one" }).click();
-    await expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
+    // A phone's New task is its own full screen, filled from the task, its plan included.
+    await expect(page).toHaveURL(/\/tasks\/new$/);
+    const form = page.getByRole("form", { name: "New task" });
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
+    await expect(form.getByRole("group", { name: "Plan" })).toContainText("02 steps // from Say hello");
   });
 });
+
+/* ── New task (U-11) and the plan review (U-12), A4 ── */
+
+const MADE = "11111111-1111-4111-8111-000000000077";
+
+/** The server makes a chat when asked (POST /api/sessions), and refuses the first task when told to. */
+async function makingChats(page: Page, fake: Fake, refuseFirst = false) {
+  let refused = !refuseFirst;
+  await page.route(/\/api\/sessions$/, (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    const body = r.request().postDataJSON() as { title: string };
+    fake.sent.push({ path: "session", body });
+    return r.fulfill({ status: 201, json: { session: session(MADE, body.title, false) } });
+  });
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/tasks$/, (r) => {
+    if (refused) return r.fallback();
+    refused = true;
+    fake.sent.push({ path: "refused", body: r.request().postDataJSON() });
+    return r.fulfill({ status: 400, json: { error: { code: "invalid", message: "Check the task: what to do, and an https repo with a branch." } } });
+  });
+}
+
+test.describe("New task, on a laptop", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a task refused after New chat leaves exactly one chat, and keeps everything typed", async ({ page }) => {
+    const fake = newFake();
+    await open(page, "/tasks", fake);
+    await makingChats(page, fake, true);
+    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "New task" });
+    await expect(form.getByRole("button", { name: "Chat New chat" })).toBeVisible();
+    await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt");
+    // The title mirrors the task's first line; the overline names the repo once it's a good one.
+    await expect(form.getByRole("heading")).toContainText("Say hello");
+    await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
+    await expect(form).toContainText("New task // snds/hello");
+    await form.getByRole("button", { name: "Plan" }).click();
+    await expect(form.getByRole("alert").filter({ hasText: "Check the task" })).toBeVisible();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt");
+    // The chat it made stays chosen, so the retry makes no second one.
+    await expect(form.getByRole("button", { name: "Chat Say hello" })).toBeVisible();
+    await form.getByRole("button", { name: "Plan" }).click();
+    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    expect(fake.sent.map((s) => s.path)).toEqual(["session", "refused", "create"]);
+    expect(fake.sent[0]!.body).toEqual({ title: "Say hello", partition: "personal" });
+  });
+
+  test("checks the repo when focus leaves it, and refuses a cap out of range before sending", async ({ page }) => {
+    const fake = newFake();
+    await open(page, "/tasks/new", fake);
+    await makingChats(page, fake);
+    const form = page.getByRole("dialog", { name: "New task" });
+    const plan = form.getByRole("button", { name: "Plan", exact: true });
+    await expect(plan).toHaveAccessibleDescription("Needs a task and a repo.");
+    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
+    const repo = form.getByRole("textbox", { name: "Repo" });
+    await repo.fill("http://localhost/hello.git");
+    await expect(repo).not.toHaveAttribute("aria-invalid", "true");
+    await repo.press("Tab");
+    await expect(repo).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByText("Use an https address outside this server, with no login in it.").first()).toBeVisible();
+    await repo.fill("https://github.com/snds/hello.git");
+    await expect(repo).not.toHaveAttribute("aria-invalid", "true");
+    const cap = form.getByRole("textbox", { name: "Budget cap" });
+    await expect(cap).toHaveValue("2.00");
+    await cap.fill("12");
+    await cap.press("Tab");
+    await expect(cap).toHaveAttribute("aria-invalid", "true");
+    await expect(plan).toHaveAccessibleDescription("From $0 to $10, in whole cents.");
+    // Off, but still in the tab order with its reason; pressing it sends nothing.
+    await plan.focus();
+    await expect(plan).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.waitForTimeout(300);
+    expect(fake.sent).toEqual([]);
+    await cap.fill("3.5");
+    await form.getByRole("textbox", { name: "Task" }).press("ControlOrMeta+Enter");
+    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    expect(fake.sent.map((s) => s.path)).toEqual(["session", "create"]);
+    expect(fake.sent[1]!.body).toMatchObject({ spendCapUsd: 3.5 });
+  });
+
+  test("keeps the draft when closed with Escape, and Cancel discards it", async ({ page }) => {
+    const fake = newFake();
+    await open(page, "/tasks/new", fake);
+    const form = page.getByRole("dialog", { name: "New task" });
+    await form.getByRole("textbox", { name: "Task" }).fill("Half a thought");
+    await page.keyboard.press("Escape");
+    await expect(form).toHaveCount(0);
+    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Half a thought");
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await expect(form).toHaveCount(0);
+    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
+    await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
+    expect(fake.sent).toEqual([]);
+  });
+
+  test("New task from this one sends the earlier plan, unless it's cleared", async ({ page }) => {
+    const fake = newFake(baseTask({ state: "stopped", outcome: "Stopped." }));
+    await open(page, `/tasks/${TASK}`, fake);
+    await detail(page).getByRole("button", { name: "New task from this one" }).click();
+    const form = page.getByRole("dialog", { name: "New task" });
+    await expect(form.getByRole("group", { name: "Plan" })).toContainText("02 steps // from Say hello");
+    await form.getByRole("button", { name: "Plan" }).click();
+    await expect(form).toHaveCount(0);
+    expect(fake.sent.at(-1)!.body).toMatchObject({ plan: ["add hello.txt", "tidy the README"] });
+  });
+
+  test("the plan: edit, add and remove steps, then Start saves them and starts", async ({ page }) => {
+    const fake = newFake(baseTask());
+    await open(page, `/tasks/${TASK}`, fake);
+    const plan = detail(page).getByRole("list", { name: "Plan" });
+    await expect(detail(page).getByText("Planned // snds/hello // main")).toBeVisible();
+    await expect(plan.getByRole("textbox")).toHaveCount(2);
+    await plan.getByRole("textbox", { name: "Step 1" }).click();
+    await page.keyboard.press("Enter");
+    await expect(plan.getByRole("textbox", { name: "Step 2" })).toBeFocused();
+    await detail(page).getByRole("button", { name: "Add step" }).click();
+    await expect(plan.getByRole("textbox", { name: "Step 3" })).toBeFocused();
+    await page.keyboard.type("run the tests");
+    await detail(page).getByRole("button", { name: "Remove step 1" }).click();
+    // The step that took its place has focus.
+    await expect(plan.getByRole("textbox", { name: "Step 1" })).toBeFocused();
+    await expect(plan.getByRole("textbox", { name: "Step 1" })).toHaveValue("tidy the README");
+    expect(fake.sent).toEqual([]);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(detail(page).getByText(/^Working \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+    expect(fake.sent.map((s) => s.path)).toEqual(["PATCH", "start"]);
+    expect(fake.sent[0]!.body).toEqual({ plan: ["tidy the README", "run the tests"] });
+  });
+
+  test("Cancel task asks first, with focus on Cancel, then ends the plan with a toast", async ({ page }) => {
+    const fake = newFake(baseTask());
+    await open(page, `/tasks/${TASK}`, fake);
+    await detail(page).getByRole("button", { name: "Cancel task" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Cancel this task?" }).or(page.getByRole("dialog", { name: "Cancel this task?" }));
+    await expect(ask.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+    await ask.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect(fake.sent).toEqual([]);
+    await detail(page).getByRole("button", { name: "Cancel task" }).click();
+    await ask.getByRole("button", { name: "Cancel task" }).click();
+    await expect(page.getByText("Cancelled Say hello")).toBeVisible();
+    expect(fake.sent.map((s) => s.path)).toEqual(["stop"]);
+  });
+});
+
+test.describe("New task and the plan, on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("New task is a full screen at /tasks/new: close, its title, and a checkmark named Plan", async ({ page }) => {
+    const fake = newFake();
+    await open(page, "/tasks", fake);
+    await makingChats(page, fake);
+    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    await expect(page).toHaveURL(/\/tasks\/new$/);
+    const form = page.getByRole("form", { name: "New task" });
+    await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
+    const top = page.locator('[data-slot="app-frame-top-row"]');
+    await expect(top.getByRole("button", { name: "Close" })).toBeVisible();
+    await expect(top).toContainText("New task");
+    const plan = top.getByRole("button", { name: "Plan" });
+    await expect(plan).toHaveAttribute("data-kind", "primary");
+    await expect(plan).toHaveAccessibleDescription("Needs a task and a repo.");
+    // The chat picker is a sheet here.
+    await form.getByRole("button", { name: "Chat New chat" }).click();
+    await expect(page.getByRole("dialog", { name: "Chat" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
+    await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
+    await page.evaluate(() => document.fonts.ready);
+    await expectNoBlockingViolations(page);
+    // Close keeps the draft.
+    await top.getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(/\/tasks$/);
+    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello");
+    await top.getByRole("button", { name: "Plan" }).click();
+    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    expect(fake.sent.map((s) => s.path)).toEqual(["session", "create"]);
+    // The form's address was replaced by the task's: Back is the list.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/tasks$/);
+  });
+
+  test("the plan's bottom row: an extended Cancel task and an extended primary Start", async ({ page }) => {
+    const fake = newFake(baseTask());
+    await open(page, `/tasks/${TASK}`, fake);
+    const bottom = page.locator('[data-slot="app-frame-bottom-row"]');
+    await expect(bottom.getByRole("button", { name: "Cancel task" })).toHaveAttribute("data-kind", "neutral");
+    await expect(bottom.getByRole("button", { name: "Start" })).toHaveAttribute("data-kind", "primary");
+    await expect(page.locator("[data-kind=primary]:visible")).toHaveCount(1);
+    await page.evaluate(() => document.fonts.ready);
+    await expectNoBlockingViolations(page);
+    await bottom.getByRole("button", { name: "Start" }).click();
+    await expect(page.getByText(/^Working \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+    expect(fake.sent.map((s) => s.path)).toEqual(["start"]);
+  });
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test.describe(`axe, ${theme}, New task and the plan on a laptop`, () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    test("finds nothing serious in the form or the plan", async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+      const fake = newFake(baseTask());
+      await open(page, `/tasks/${TASK}`, fake);
+      await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expectNoBlockingViolations(page);
+      await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+      await expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused();
+      await expectNoBlockingViolations(page);
+    });
+  });
+}
 
 test.describe("a task that's gone", () => {
   test.use({ viewport: { width: 390, height: 844 } });

@@ -10,7 +10,8 @@ import { useNow } from "../shell/needs-you";
 import { goBack, navigate, openBeside } from "../shell/navigation";
 import { RunsWith } from "./runs-with";
 import { GamingBadge } from "./gaming-mark";
-import { PlanCard, TaskBlockHostProvider, TaskNeedsYouBlock, wordsFor } from "./task-block";
+import { TaskBlockHostProvider, TaskNeedsYouBlock, wordsFor } from "./task-block";
+import { TaskPlan } from "./task-plan";
 import { Changes, savePatch } from "./task-review";
 import { ORB_COPY, SpendBar, spendWords } from "./task-status";
 import { usePolling, useNeedsYou } from "./tasks-state";
@@ -247,7 +248,7 @@ const typing = (el: Element | null) => !!el && (el.matches("input, textarea, sel
  * chat's panel or beside pane, and its way back is that chat's own things.
  *
  * Ended (A2): Done says what came of its changes and links to them; Stopped and Failed offer
- * "New task from this one". Until A4 a planned task shows today's plan card.
+ * "New task from this one". Planned (A4) is the plan to check and Start (U-12, `TaskPlan`).
  */
 export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; layout: "page" | "beside"; /** Shown beside the list because it's the list's first row (A3), not because the person opened it: it takes no focus, hears no answer keys, and has no way back. */ auto?: boolean }) {
   const [task, setTask] = useState<TaskView | null>(null);
@@ -310,7 +311,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
       .finally(() => setStopping(false));
   };
   const openChat = () => task && navigate(sessionPath(task.sessionId));
-  // Stopped and Failed start again from a new task, prefilled from this one (U-15; A4 brings the rest of the form).
+  // Stopped and Failed start again from a new task, filled from this one, its plan included (U-15, U-11).
   const [renewing, setRenewing] = useState(false);
   const [renewOpened, setRenewOpened] = useState(false);
   const renew = () => {
@@ -394,8 +395,14 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
 
   let body: ReactNode = null;
   if (task && planned) {
-    // Until A4: the plan's own card says where it works, its cap and its context.
-    body = <PlanCard key={task.id} task={task} available={available} />;
+    // The plan to check before anything runs (U-12): what was asked, the steps to change, Runs with, Start.
+    const asked = askedBeyond(task);
+    body = (
+      <>
+        {asked && pad(<Asked text={asked} />)}
+        <TaskPlan key={task.id} task={task} available={available} chrome={page && phone} inset={columnScrolls} onChange={changed} onBack={back} onOpenChat={openChat} />
+      </>
+    );
   } else if (task && ended) {
     // Done, Stopped and Failed (U-15): how it ended, where its changes went, the changes, and the steps.
     const failed = task.state === "failed";
@@ -449,8 +456,9 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
     );
   }
 
+  // A plan holds its own phone chrome: its Start and Cancel task live with its steps.
   const chrome =
-    page && task ? (
+    page && task && planned ? null : page && task ? (
       <DetailChrome
         back={{ onBack: back, label: "Back to Tasks" }}
         actions={

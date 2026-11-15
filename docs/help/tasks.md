@@ -1,0 +1,50 @@
+# Tasks
+
+A task is work an agent does in a repo for you: it plans, asks when it needs to, and proposes
+changes. Nothing lands until you approve it.
+
+## Make one
+
+**New task** in the top bar on Tasks (on a phone, the create button), in quick create, in a chat's
+Tasks tab, or **New task from this one** on a task that stopped or failed.
+
+| Field | What it's for |
+|---|---|
+| Task | What it should do. The first line becomes its title. |
+| Chat | Where its plan, questions and changes live. **New chat** makes one named after the task. |
+| Repo, Branch | An `https` address outside this server, with no login in it, and the branch to start from (`main` unless you say). |
+| Alias | Which model route it runs on. Tasks never use a provider that may train on prompts. |
+| Budget cap | $0 to $10. It stops when it reaches the cap. It starts at your per-task cap (Spend). |
+| Review | Always on: you check the plan first, and the changes before anything lands. |
+| Plan | Only from New task from this one: the earlier plan, sent as it was. **Clear** lets it plan afresh. |
+
+Press **Plan** (Ctrl or ⌘ + Enter). Closing the form any other way than **Cancel** keeps what you
+typed until you plan a task or reload the page.
+
+## Check the plan
+
+A new task waits on its plan, however long. Change a step, **Add step** (30 at most), or remove one (a
+plan needs one). Enter moves to the next step. **Start** (Ctrl or ⌘ + Enter) saves your changes and
+starts it. **Cancel task** ends it before anything runs; New task from this one can plan it again.
+
+## Questions
+
+When it needs a yes or no, it asks inside the task. **Deny** is the safe answer and takes focus; **Allow
+once** says yes this time; **Always for <project>** says yes for the rest of that project. Keys: N, Y, 3.
+An open question takes a written **Reply**. A question nobody answers is denied when its time runs out.
+
+## Review
+
+When it's done, **Review diff** opens its changes: the files, then each file's diff. The main button
+says what approving does: **Push to <branch>**, **Open pull request**, or **Approve**. **Reject** asks
+first; the task ends and nothing lands. **Patch** downloads the changes to apply yourself.
+
+## Stop
+
+**Stop** ends a running task in one press. It says Stopping until the run has really ended. There is
+no pause: a task held while your desktop plays a game goes on by itself when the game ends.
+
+## Caps
+
+Each task stops at its budget cap. Your daily cap (Spend) still applies on top. A task that hit its cap
+shows as Failed; **New task from this one** starts again with the same plan and a cap you choose.

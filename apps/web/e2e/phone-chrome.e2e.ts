@@ -131,7 +131,7 @@ test.describe("on a phone", () => {
   test("a tap on create makes the section's thing", async ({ page }) => {
     await open(page, "/tasks");
     await create(page, "New task").click();
-    await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
+    await expect(page.getByRole("form", { name: "New task" })).toBeVisible();
     await expect(quickCreate(page)).toHaveCount(0);
   });
 
