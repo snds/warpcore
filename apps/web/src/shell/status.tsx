@@ -33,12 +33,14 @@ const RETURN_THROTTLE_MS = 2_000;
 
 /**
  * Whether the server has an update on offer, for the mark on the way into Settings. It looks once
- * when the app starts and again whenever the window comes back into view. Only the server's owners
- * are told about its updates: everyone else gets a 404, which means no offer, as does any failure.
+ * the app's start is done (`started`: sooner, on a slow phone link, it held up the start's own reads)
+ * and again whenever the window comes back into view. Only the server's owners are told about its
+ * updates: everyone else gets a 404, which means no offer, as does any failure.
  */
-export function useServerUpdateOffer(): boolean {
+export function useServerUpdateOffer(started: boolean): boolean {
   const [offered, setOffered] = useState(false);
   useEffect(() => {
+    if (!started) return;
     let current = true;
     let last = 0;
     const look = () => {
@@ -65,6 +67,6 @@ export function useServerUpdateOffer(): boolean {
       window.removeEventListener("pageshow", look);
       window.removeEventListener("focus", look);
     };
-  }, []);
+  }, [started]);
   return offered;
 }

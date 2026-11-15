@@ -147,18 +147,20 @@ describe("the server's updates", () => {
   const make = (fetchFn: typeof fetch, version: string | null = RUNNING, extra: Partial<Parameters<typeof createUpdates>[0]> = {}) =>
     createUpdates({ version, srcDir: "/srv/warpcore src", memory: memoryMemory(), fetchFn, now: () => 1_000_000, followMs: 5, ...extra });
 
-  it("offers the command for a newer build without a helper", async () => {
+  it("offers the command for a newer build without a helper, and says the helper is why", async () => {
     const status = await make(github(manifest()) as typeof fetch).check();
     expect(status).toMatchObject({ state: "available", offered: NEWER, byHand: false, canReload: false, checkedAt: "1970-01-01T00:16:40.000Z" });
-    expect(status.install).toEqual({ kind: "command", command: updateCommand("/srv/warpcore src") });
+    expect(status.install).toEqual({ kind: "command", command: updateCommand("/srv/warpcore src"), reason: "no-helper" });
     expect(updateCommand("/srv/warpcore src")).toMatch(/^cd '\/srv\/warpcore src' && git pull && /);
   });
 
-  it("offers one click with a helper, but the command when the build needs hands", async () => {
+  it("offers one click with a helper, but the command when the build needs hands, and says so", async () => {
     const helper = scriptedHelper({ ok: true });
     expect((await make(github(manifest()) as typeof fetch, RUNNING, { helper }).check()).install).toEqual({ kind: "helper" });
     const byHand = await make(github(manifest({ byHandAt: "0.1.0-main.20261108120000" })) as typeof fetch, RUNNING, { helper }).check();
-    expect(byHand).toMatchObject({ byHand: true, install: { kind: "command" } });
+    expect(byHand).toMatchObject({ byHand: true, install: { kind: "command", reason: "by-hand" } });
+    // Without a helper too, a by-hand build names the step it needs, not the setup.
+    expect((await make(github(manifest({ byHand: true })) as typeof fetch).check()).install).toMatchObject({ kind: "command", reason: "by-hand" });
     expect((await make(github(manifest({ byHandAt: "0.1.0-main.20261101000000" })) as typeof fetch).check()).byHand).toBe(false);
   });
 

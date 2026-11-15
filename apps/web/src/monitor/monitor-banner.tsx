@@ -1,7 +1,7 @@
-import { useCallback, useState } from "react";
-import { Badge, Button, Icon, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMain, ItemMedia, ItemTitle, Sheet, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { Banner, Button, Icon, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMain, ItemMedia, ItemTitle, Sheet, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
 import { MonitorAttention, type MonitorFlag, type MonitorPaused } from "@warpcore/contracts";
-import { ago } from "../shell/format";
+import { ago, count, meta } from "../shell/format";
 import { taskPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { usePolling } from "../tasks/tasks-state";
@@ -137,11 +137,23 @@ export function MonitorSheet({ seen, open, onOpenChange }: { seen: MonitorAttent
   );
 }
 
+type Monitor = {
+  /** The banner has something to say, and the person hasn't put this lot away. */
+  show: boolean;
+  seen: MonitorAttention | null;
+  dismiss: () => void;
+  review: () => void;
+};
+
+const MonitorContext = createContext<Monitor | null>(null);
+
 /**
  * w6-03: the plan's "a banner appears in every open surface session" when the monitor pauses or flags
- * something. A shield and counts, not sentences; the detail is one tap away, and the rest is in logs.
+ * something. It looks every 30 s and holds what it saw above every section, so going from one place
+ * to another never brings back a banner the person put away, and the sheet behind it opens anywhere.
+ * Not now lasts until something new turns up.
  */
-export function MonitorBanner() {
+export function MonitorProvider({ children }: { children: ReactNode }) {
   const [seen, setSeen] = useState<MonitorAttention | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -151,44 +163,52 @@ export function MonitorBanner() {
   }, []);
   usePolling(look, LOOK_MS);
 
-  if (!seen) return null;
+  const key = seen ? keyOf(seen) : "";
+  const some = seen !== null && seen.paused.length + seen.flagged.length > 0;
+  const value = useMemo<Monitor>(
+    () => ({ show: some && dismissed !== key, seen, dismiss: () => setDismissed(key), review: () => setOpen(true) }),
+    [dismissed, key, seen, some],
+  );
+  return (
+    <MonitorContext.Provider value={value}>
+      {children}
+      {seen && some && <MonitorSheet seen={seen} open={open} onOpenChange={setOpen} />}
+    </MonitorContext.Provider>
+  );
+}
+
+/** Whether the monitor's banner has something to say now (the shell shows one banner at a time). */
+export function useMonitorShowing(): boolean {
+  return useContext(MonitorContext)?.show ?? false;
+}
+
+/**
+ * The monitor's banner (Warpcore U-04, channel 5): a shield, "Monitor", and counts, not sentences;
+ * the detail is one press away (Review), and the rest is in logs. Warning when anything is paused or
+ * urgent, info otherwise. Compact on a short screen. Under a `MonitorProvider`.
+ */
+export function MonitorNotice({ compact = false }: { compact?: boolean }) {
+  const monitor = useContext(MonitorContext);
+  if (!monitor?.show || !monitor.seen) return null;
+  const { seen } = monitor;
   const paused = seen.paused.length;
   const urgent = seen.flagged.filter((f) => f.severity === "urgent").length;
   const flagged = seen.flagged.length;
-  if (paused + flagged === 0) return null;
-  const key = keyOf(seen);
-  const hidden = dismissed === key && !open;
-
   return (
-    <>
-      {!hidden && (
-        <div role="status" data-monitor-banner="" className="flex shrink-0 items-center gap-2 border-b bg-muted px-3 py-1.5 text-sm">
-          <span className={paused + urgent > 0 ? "inline-flex text-warning" : "inline-flex text-muted-foreground"} aria-hidden="true">
-            <Icon name="shield--alert" />
-          </span>
-          <span className="sr-only">Session monitor:</span>
-          {paused > 0 && (
-            <Badge variant="destructive" aria-label={`${paused} paused`}>
-              <Icon name="pause" />
-              {paused}
-            </Badge>
-          )}
-          {flagged > 0 && (
-            <Badge variant="secondary" aria-label={`${flagged} flagged`}>
-              <Icon name="flag" />
-              {flagged}
-            </Badge>
-          )}
-          <span className="min-w-0 flex-1" />
-          <Button variant="ghost" size="icon" aria-label="Not now" onClick={() => setDismissed(key)}>
-            <Icon name="close" />
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-            Review
-          </Button>
-        </div>
-      )}
-      <MonitorSheet seen={seen} open={open} onOpenChange={setOpen} />
-    </>
+    <Banner
+      data-monitor-banner=""
+      tone={paused + urgent > 0 ? "warning" : "info"}
+      size={compact ? "compact" : "default"}
+      icon="security"
+      title="Monitor"
+      body={meta(paused > 0 && `${count(paused)} paused`, flagged > 0 && `${count(flagged)} flagged`)}
+      action={
+        <Button variant="secondary" size="sm" onClick={monitor.review}>
+          Review
+        </Button>
+      }
+      onDismiss={monitor.dismiss}
+      dismissLabel="Not now"
+    />
   );
 }

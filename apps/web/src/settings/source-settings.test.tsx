@@ -1,12 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { UNDO_MS } from "../shell/undo";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../chat/api";
+import type { UndoToast } from "../shell/toasts";
 import { RiskBars, SourceSettings } from "./source-settings";
+
+// The shell's toasts are tested in the browser (e2e/notices.e2e.ts, e2e/sources.e2e.ts). Here: what
+// Settings offers in one, and what Undo and the end of its time do.
+const offered: UndoToast[] = [];
+vi.mock("../shell/toasts", () => ({ useUndoToast: () => (undo: UndoToast) => void offered.push(undo) }));
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  offered.length = 0;
 });
 
 const source = { id: "11111111-1111-4111-8111-111111111111", name: "Work GitLab", url: "https://gitlab.example.com/", projects: ["client"], keyHeader: "PRIVATE-TOKEN", createdAt: new Date(0).toISOString() };
@@ -55,40 +61,42 @@ describe("download sources", () => {
     expect(screen.queryByRole("button", { name: "Add a key" })).toBeNull();
   });
 
-  it("removes one at once, and Undo in its place keeps it, without ever asking the server", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  it("removes one at once, and Undo in its toast keeps it, without ever asking the server", async () => {
     vi.spyOn(api, "sources").mockResolvedValue({ sources: [source], keysAllowed: true });
     const remove = vi.spyOn(api, "removeSource").mockResolvedValue(undefined);
     render(<SourceSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Work GitLab" }));
-    expect(screen.getByText("Removed Work GitLab")).toBeVisible();
-    // Focus was on Remove, which went. It's on Undo now.
-    expect(screen.getByRole("button", { name: "Undo" })).toHaveFocus();
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Work GitLab")).toBeVisible();
-    await act(async () => void vi.advanceTimersByTime(UNDO_MS + 100));
+    expect(screen.queryByText("Work GitLab")).toBeNull();
+    // The toast names it, and takes the focus Remove had.
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).toMatchObject({ what: "Removed Work GitLab", takeFocus: true });
+    act(() => offered[0]!.undo());
+    expect(screen.getByText("Work GitLab")).toBeVisible();
     expect(remove).not.toHaveBeenCalled();
-    vi.useRealTimers();
   });
 
   it("removes it on the server once Undo has passed", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, "sources").mockResolvedValue({ sources: [source], keysAllowed: true });
     const remove = vi.spyOn(api, "removeSource").mockResolvedValue(undefined);
     render(<SourceSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Work GitLab" }));
     expect(remove).not.toHaveBeenCalled();
-    await act(async () => void vi.advanceTimersByTime(UNDO_MS + 100));
+    await act(async () => offered[0]!.done?.());
     expect(remove).toHaveBeenCalledWith(source.id);
-    vi.useRealTimers();
   });
 
-  it("closing Settings while Undo waits removes it then", async () => {
+  it("leaving Settings while Undo waits keeps both: Undo still works, and the removal waits for its time", async () => {
     vi.spyOn(api, "sources").mockResolvedValue({ sources: [source], keysAllowed: true });
     const remove = vi.spyOn(api, "removeSource").mockResolvedValue(undefined);
-    const { unmount } = render(<SourceSettings />);
+    const first = render(<SourceSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Work GitLab" }));
-    unmount();
+    first.unmount();
+    expect(remove).not.toHaveBeenCalled();
+    // Back in Settings before the time is up: the row is still away.
+    render(<SourceSettings />);
+    expect(await screen.findByText("npm registry")).toBeVisible();
+    expect(screen.queryByText("Work GitLab")).toBeNull();
+    await act(async () => offered[0]!.done?.());
     expect(remove).toHaveBeenCalledWith(source.id);
   });
 });

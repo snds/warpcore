@@ -1,36 +1,93 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoBlockingViolations } from "./support/axe";
+import { FORM_FACTORS } from "./support/sizes";
 
 /**
- * The shell at the sizes real devices give it. iPhone Duo's are Safari's own, from
- * https://webkit.org/blog/18486/webkit-features-for-safari-27-1/. A desktop browser checks the layout
- * at these sizes; what iOS itself does on a rotation still needs a real device.
+ * The shell at the sizes real devices give it, against Warpcore U-03's table. iPhone Duo's are
+ * Safari's own, from https://webkit.org/blog/18486/webkit-features-for-safari-27-1/. A desktop browser
+ * checks the layout at these sizes; what iOS itself does on a rotation still needs a real device.
+ *
+ * The width class picks the shell, and a short screen overrides it (Unicron's frame decides):
+ *
+ * - `phone`: the floating rows. The lockup and Settings at the top; Search, the tab bar and create at the foot.
+ * - `rail`: height is scarce. No top row: a 48 px column 16 from the top, foot and trailing edge, with
+ *   Settings at its top and, from its foot up, create, the tab bar turned vertical, then Search.
+ * - `top`: the top bar, from 600 wide, over one content column (medium) or the full desktop (expanded).
  */
-/**
- * Where the places are. Unicron 1.0's frame decides: `bar` is its bottom row on a phone, `rail` its
- * trailing column where height is scarce, `top` its top bar from 600 wide.
- */
-const SIZES = [
-  { name: "small iPhone", width: 375, height: 667, nav: "bar" },
-  { name: "iPhone", width: 390, height: 844, nav: "bar" },
-  { name: "small iPhone in landscape", width: 667, height: 375, nav: "rail" },
-  { name: "iPhone in landscape", width: 844, height: 390, nav: "rail" },
-  { name: "large iPhone in landscape", width: 956, height: 440, nav: "rail" },
-  { name: "iPhone Duo folded", width: 382, height: 580, nav: "rail" },
-  { name: "iPhone Duo folded, in landscape", width: 594, height: 368, nav: "rail" },
-  { name: "iPhone Duo open", width: 669, height: 867, nav: "top" },
-  { name: "iPhone Duo open, in landscape", width: 951, height: 585, nav: "top" },
-  { name: "iPhone Duo, two windows", width: 385, height: 571, nav: "rail" },
-  { name: "Android foldable, cover", width: 344, height: 882, nav: "bar" },
-  { name: "Android foldable, open", width: 884, height: 1104, nav: "top" },
-  { name: "iPad mini", width: 744, height: 1133, nav: "top" },
-  { name: "iPad in portrait", width: 820, height: 1180, nav: "top" },
-  { name: "iPad in landscape", width: 1180, height: 820, nav: "top" },
-] as const;
+type Shell = "phone" | "rail" | "top";
+const U03: Record<string, { widthClass: string; layout: string; shell: Shell }> = {
+  "small iPhone": { widthClass: "compact", layout: "phone", shell: "phone" },
+  iPhone: { widthClass: "compact", layout: "phone", shell: "phone" },
+  "Android foldable, cover": { widthClass: "compact", layout: "phone", shell: "phone" },
+  "iPhone Duo folded": { widthClass: "compact", layout: "rail", shell: "rail" },
+  "iPhone Duo, two windows": { widthClass: "compact", layout: "rail", shell: "rail" },
+  "iPhone Duo folded, in landscape": { widthClass: "compact", layout: "rail", shell: "rail" },
+  "small iPhone in landscape": { widthClass: "medium", layout: "rail", shell: "rail" },
+  "iPhone in landscape": { widthClass: "medium", layout: "rail", shell: "rail" },
+  "large iPhone in landscape": { widthClass: "medium", layout: "rail", shell: "rail" },
+  "iPhone Duo open": { widthClass: "medium", layout: "medium", shell: "top" },
+  "iPhone Duo open, in landscape": { widthClass: "medium", layout: "medium", shell: "top" },
+  "Android foldable, open": { widthClass: "medium", layout: "medium", shell: "top" },
+  "iPad mini": { widthClass: "medium", layout: "medium", shell: "top" },
+  "iPad in portrait": { widthClass: "medium", layout: "medium", shell: "top" },
+  "iPad in landscape": { widthClass: "expanded", layout: "expanded", shell: "top" },
+};
+const SIZES = FORM_FACTORS.map((size) => ({ ...size, ...U03[size.name]! }));
+
+/** What Unicron's frame keeps between its floating chrome and the screen's edges, and the height of every floating control. */
+const EDGE = 16;
+const CONTROL = 48;
 
 /** The phone's two floating rows. They go when a keyboard leaves too little room, and the top one on a short screen. */
 const topRow = (page: Page) => page.locator('[data-slot="app-frame-top-row"]');
 const bottomRow = (page: Page) => page.locator('[data-slot="app-frame-bottom-row"]');
+/** The short screen's trailing column. */
+const rail = (page: Page) => page.locator('[data-slot="app-frame-rail"]');
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+
+/**
+ * Every piece of floating chrome on screen: the rows' bars and buttons, the status strip, the rail's
+ * buttons, the top bar. Each as its box.
+ */
+async function chromeBoxes(page: Page) {
+  return page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-slot="app-frame-top-row"] button, [data-slot="app-frame-top-row"] [data-slot="app-lockup"], [data-slot="app-frame-bottom-row-bar"], [data-slot="accessory"], [data-slot="app-frame-rail"] button, [data-slot="app-frame-rail"] nav, [data-slot="app-frame-top-bar"]',
+      ),
+    ]
+      .filter((el) => el.checkVisibility())
+      .map((el) => {
+        const b = el.getBoundingClientRect();
+        return { slot: el.dataset.slot ?? el.getAttribute("aria-label") ?? el.tagName, x: b.x, y: b.y, right: b.right, bottom: b.bottom };
+      }),
+  );
+}
+
+/** Nothing of the content's sits under the chrome: the content's own controls overlap none of it. */
+async function expectNothingUnderTheChrome(page: Page, names: string[]) {
+  const chrome = await chromeBoxes(page);
+  for (const name of names) {
+    const control = page.getByRole(name === "Message" ? "textbox" : "button", { name, exact: true }).first();
+    const b = (await control.boundingBox())!;
+    const under = chrome.filter((c) => b.x < c.right && c.x < b.x + b.width && b.y < c.bottom && c.y < b.y + b.height);
+    expect(under, `${name} is under the chrome`).toEqual([]);
+  }
+}
+
+/**
+ * The bars stacked at the foot of the screen: the bottom row, a strip above it, and a composer
+ * standing on them. Rules.md 5.4: never more than two.
+ */
+async function barsAtTheBottom(page: Page) {
+  return page.evaluate(() => {
+    const bars = [...document.querySelectorAll<HTMLElement>('[data-slot="app-frame-bottom-row-bar"], [data-slot="accessory"], form')].filter(
+      (el) => el.checkVisibility() && el.getBoundingClientRect().bottom > innerHeight - 200,
+    );
+    // A strip inside the row is part of the row.
+    return bars.filter((el) => !el.parentElement?.closest('[data-slot="app-frame-bottom-row-bar"]')).length;
+  });
+}
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date(0).toISOString();
@@ -56,7 +113,38 @@ const MESSAGES = Array.from({ length: 40 }, (_, i) => ({
 
 const ALIASES = [{ alias: "draft", description: "Everyday questions and first drafts", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" }];
 
-async function open(page: Page, { withMessages = false } = {}) {
+/** A task four minutes in, so the phone's status strip has something running to show. */
+const RUNNING = {
+  id: "22222222-2222-4222-8222-000000000001",
+  sessionId: SESSION_ID,
+  sessionTitle: "A conversation",
+  title: "Add baseline drift check",
+  instructions: "Add baseline drift check",
+  plan: ["Read", "Write"],
+  state: "working",
+  stopping: false,
+  progress: { step: 1, of: 2 },
+  stepsDone: 0,
+  alias: "coding",
+  spendCapUsd: 2,
+  spentUsd: 0.4,
+  repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" },
+  projectTag: null,
+  waiting: null,
+  outcome: null,
+  resolution: null,
+  resultUrl: null,
+  context: null,
+  elapsedMs: 252_000,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+
+async function open(page: Page, { withMessages = false, path = "/" } = {}) {
+  await page.route(/\/api\/tasks(\?.*)?$/, (r) => {
+    const state = new URL(r.request().url()).searchParams.get("state");
+    return r.fulfill({ json: { tasks: !state || state === RUNNING.state ? [RUNNING] : [], available: true } });
+  });
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: ALIASES } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 1, capUsd: 10, warning: false } } }));
@@ -64,8 +152,9 @@ async function open(page: Page, { withMessages = false } = {}) {
   await page.route(`**/api/sessions/${SESSION_ID}`, (r) => r.fulfill({ json: { session } }));
   await page.route(`**/api/sessions/${SESSION_ID}/messages*`, (r) => r.fulfill({ json: { messages: MESSAGES } }));
   await page.route(`**/api/sessions/${SESSION_ID}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
-  await page.goto("/");
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await page.goto(path);
+  if (path === "/") await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  else await expect(page.locator('[data-slot="app-frame-main"]')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -99,52 +188,97 @@ async function expectFitsTheScreen(page: Page) {
 
 for (const size of SIZES) {
   test.describe(size.name, () => {
-    test.use({ viewport: { width: size.width, height: size.height } });
+    // Every one of these is a touch screen, so a control's touch target is what counts (contract 6.6).
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: true });
 
-    test("fits the screen, and everything needed is there", async ({ page }) => {
+    test(`fits the screen, with U-03's ${size.shell === "top" ? "top bar" : size.shell === "rail" ? "side rail" : "phone rows"}, and everything needed is there`, async ({ page }) => {
       await open(page);
       await expectFitsTheScreen(page);
+      const frame = page.locator('[data-slot="app-frame"]');
+      await expect(frame).toHaveAttribute("data-width", size.widthClass);
+      await expect(frame).toHaveAttribute("data-layout", size.layout);
       await expect(page.getByRole("button", { name: "Send" })).toBeInViewport();
       await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
 
-      const nav = page.getByRole("navigation", { name: "Sections" });
-      const box = (await nav.boundingBox())!;
-      const edge = 16; // What Unicron's frame keeps between its floating rows and the screen.
-      if (size.nav === "top") {
+      const nav = (await sections(page).boundingBox())!;
+      if (size.shell === "top") {
         // In the top bar, which runs the width of the page between its gutters, above the content.
         const bar = (await page.locator('[data-slot="app-frame-top-bar"]').boundingBox())!;
         expect(bar.y).toBe(0);
         expect(bar.x + bar.width / 2).toBeCloseTo(size.width / 2, 0);
-        expect(box.y).toBeGreaterThanOrEqual(bar.y);
-        expect(box.y + box.height).toBeLessThanOrEqual(bar.y + bar.height);
+        expect(nav.y).toBeGreaterThanOrEqual(bar.y);
+        expect(nav.y + nav.height).toBeLessThanOrEqual(bar.y + bar.height);
         const content = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
         expect(content.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+        await expect(bottomRow(page)).toHaveCount(0);
+        await expect(topRow(page)).toHaveCount(0);
+      } else if (size.shell === "phone") {
+        // The top row: the lockup at the start, Settings at the end, 16 from the edges.
+        await expect(topRow(page).locator('[data-slot="app-lockup"]')).toBeVisible();
+        const settings = (await topRow(page).getByRole("button", { name: "Settings" }).boundingBox())!;
+        expect(settings.x + settings.width).toBeCloseTo(size.width - EDGE, 0);
+        // The bottom row: Search, the tab bar filling, create; 48 high, 16 from the sides and the foot.
+        const search = (await bottomRow(page).getByRole("button", { name: "Search" }).boundingBox())!;
+        const create = (await bottomRow(page).locator('[aria-haspopup="menu"]').boundingBox())!;
+        expect([search.x, search.height, create.height, nav.height]).toEqual([EDGE, CONTROL, CONTROL, CONTROL]);
+        expect(create.x + create.width).toBeCloseTo(size.width - EDGE, 0);
+        expect(nav.y + nav.height).toBeCloseTo(size.height - EDGE, 0);
+        expect(nav.x).toBeGreaterThan(search.x + search.width);
+        expect(nav.x + nav.width).toBeLessThan(create.x);
+        // One primary in the row: create.
+        await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(1);
       } else {
-        // Floating: clear of every edge, and all of it on screen.
-        expect(box.y + box.height).toBeCloseTo(size.height - edge, 0);
-        if (size.nav === "bar") {
-          expect(box.x + box.width / 2).toBeCloseTo(size.width / 2, 0);
-          expect(box.height).toBeLessThan(60);
-        } else {
-          // At the foot of the right edge, as iOS has it on iPhone Duo. Never centred.
-          expect(box.x + box.width).toBeCloseTo(size.width - edge, 0);
-          expect(box.width).toBeLessThan(60);
-          expect(box.height).toBeGreaterThan(box.width);
-        }
+        // No top row: the strip of ground above the content holds no lockup and no buttons.
+        await expect(topRow(page).locator('[data-slot="app-lockup"]')).toHaveCount(0);
+        await expect(topRow(page).getByRole("button")).toHaveCount(0);
+        // A 48 column 16 from the top, the foot and the trailing edge: Settings at its top...
+        const settings = (await rail(page).getByRole("button", { name: "Settings" }).boundingBox())!;
+        expect([settings.y, settings.width]).toEqual([EDGE, CONTROL]);
+        expect(settings.x + settings.width).toBeCloseTo(size.width - EDGE, 0);
+        // ...and from its foot up: create, the tab bar turned vertical, Search.
+        const create = (await rail(page).locator('[aria-haspopup="menu"]').boundingBox())!;
+        const search = (await rail(page).getByRole("button", { name: "Search" }).boundingBox())!;
+        expect(create.y + create.height).toBeCloseTo(size.height - EDGE, 0);
+        expect(create.x + create.width).toBeCloseTo(size.width - EDGE, 0);
+        expect(nav.y + nav.height).toBeLessThanOrEqual(create.y);
+        expect(search.y + search.height).toBeLessThanOrEqual(nav.y);
+        expect(nav.width).toBe(CONTROL);
+        expect(nav.height).toBeGreaterThan(nav.width);
+        expect(nav.x + nav.width).toBeCloseTo(size.width - EDGE, 0);
+        await expect(page.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-orientation", "vertical");
       }
-      // Nothing of the content's sits under it.
-      const send = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
-      const overlaps = send.x < box.x + box.width && box.x < send.x + send.width && send.y < box.y + box.height && box.y < send.y + send.height;
-      expect(overlaps).toBe(false);
+      await expectNothingUnderTheChrome(page, ["Send", "Message"]);
       for (const name of ["Chat", "Docs", "Tasks"]) {
-        // A link in the top bar, a button in a phone's row.
-        const item = nav.getByRole("link", { name }).or(nav.getByRole("button", { name }));
+        // A link, in the top bar or the tab bar.
+        const item = sections(page).getByRole("link", { name });
         await expect(item).toBeInViewport();
-        // WCAG 2.5.5, and Apple's minimum.
-        const target = (await item.boundingBox())!;
+        // WCAG 2.5.5, and Apple's minimum: the touch target, which Unicron extends past a smaller box on a touch screen.
+        const target = await item.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const hit = getComputedStyle(el, "::before");
+          const extends_ = hit.content !== "none" && hit.position === "absolute";
+          return { width: Math.max(box.width, extends_ ? parseFloat(hit.width) : 0), height: Math.max(box.height, extends_ ? parseFloat(hit.height) : 0) };
+        });
         expect(target.height).toBeGreaterThanOrEqual(44);
         expect(target.width).toBeGreaterThanOrEqual(44);
       }
+      expect(await barsAtTheBottom(page)).toBeLessThanOrEqual(2);
+    });
+
+    test("a list screen: its strip, nothing under the chrome, never more than two bars at the bottom", async ({ page }) => {
+      await open(page, { path: "/tasks" });
+      await expect(page.getByRole("region", { name: "Tasks" })).toBeVisible();
+      await expectFitsTheScreen(page);
+      if (size.shell === "top") await expect(page.locator('[data-slot="accessory"]')).toHaveCount(0);
+      else await expect(page.locator('[data-slot="accessory"]')).toContainText("Add baseline drift check");
+      expect(await barsAtTheBottom(page)).toBeLessThanOrEqual(2);
+      // The list's last row can scroll clear of everything floating over it.
+      const last = page.getByRole("region", { name: "Tasks" }).getByText("Add baseline drift check").first();
+      await last.scrollIntoViewIfNeeded();
+      const row = (await last.boundingBox())!;
+      const chrome = (await chromeBoxes(page)).filter((c) => c.slot !== "app-frame-top-bar");
+      const under = chrome.filter((c) => row.x < c.right && c.x < row.x + row.width && row.y < c.bottom && c.y < row.y + row.height);
+      expect(under).toEqual([]);
     });
 
     test("leaves room to read", async ({ page }) => {
@@ -157,11 +291,7 @@ for (const size of SIZES) {
 
     test("axe finds nothing serious", async ({ page }) => {
       await open(page);
-      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-      const blocking = violations
-        .filter((v) => v.impact === "serious" || v.impact === "critical")
-        .map((v) => ({ rule: v.id, nodes: v.nodes.map((n) => n.target.join(" ")) }));
-      expect(blocking).toEqual([]);
+      await expectNoBlockingViolations(page);
     });
   });
 }
@@ -307,8 +437,11 @@ test.describe("with a keyboard up", () => {
       await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
       if (barsGo) {
+        // Compact and short: all the floating chrome steps aside (Warpcore U-02, U-03).
         await expect(topRow(page)).toBeHidden();
         await expect(bottomRow(page)).toBeHidden();
+        await expect(rail(page)).toBeHidden();
+        await expect(page.locator('[data-slot="accessory"]')).toHaveCount(0);
       }
 
       // Bars gone, and the reader can still see some of the conversation.
@@ -318,6 +451,34 @@ test.describe("with a keyboard up", () => {
       await page.getByRole("textbox", { name: "Message" }).blur();
       await raiseKeyboard(page, height);
       await expect(page.locator('[data-slot="app-frame"]')).not.toHaveAttribute("data-keyboard", "open");
+      await expectFitsTheScreen(page);
+    });
+  }
+});
+
+test.describe("with a keyboard up on a screen with a strip", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const [name, width, height, keyboard] of [
+    ["iPhone", 390, 844, 336],
+    ["iPhone in landscape", 844, 390, 170],
+  ] as const) {
+    test(`${name}: the strip, the rows and the rail all step aside, and come back`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, { path: "/search" });
+      await expect(page.locator('[data-slot="accessory"]')).toBeVisible();
+      await page.getByRole("searchbox").focus();
+      await raiseKeyboard(page, height - keyboard);
+      await expect(page.locator('[data-slot="app-frame"]')).toHaveAttribute("data-keyboard", "open");
+      await expect(page.locator('[data-slot="accessory"]')).toHaveCount(0);
+      await expect(bottomRow(page)).toBeHidden();
+      await expect(rail(page)).toBeHidden();
+      const field = (await page.getByRole("searchbox").boundingBox())!;
+      expect(field.y + field.height).toBeLessThanOrEqual(height - keyboard);
+
+      await page.getByRole("searchbox").blur();
+      await raiseKeyboard(page, height);
+      await expect(page.locator('[data-slot="accessory"]')).toBeVisible();
       await expectFitsTheScreen(page);
     });
   }
@@ -348,6 +509,11 @@ test.describe("partly folded", () => {
     expect(conversation.x + conversation.width).toBe(330);
     expect(box.x).toBe(339);
     await expectFitsTheScreen(page);
+    // Nothing is drawn across the fold: each cluster of the chrome keeps to one half.
+    const across = (await chromeBoxes(page)).filter((c) => c.x < 339 && c.right > 330);
+    expect(across).toEqual([]);
+    await expect(sections(page)).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
   });
 
   test("tabletop pose: messages above the fold, the composer below it", async ({ page }) => {

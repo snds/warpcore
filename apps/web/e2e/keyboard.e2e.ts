@@ -97,7 +97,7 @@ test("send and stop by keyboard keep focus in the box", async ({ page }) => {
   await expect(box).toBeFocused();
 });
 
-test("archiving by keyboard puts focus on Undo, where it happened", async ({ page }) => {
+test("archiving by keyboard puts focus on Undo, in the toast that names it", async ({ page }) => {
   await serve(page);
   await page.goto(`/c/${OTHER}`);
   const row = page.getByRole("navigation", { name: "Conversations" }).getByRole("listitem").filter({ hasText: "First" });
@@ -106,10 +106,11 @@ test("archiving by keyboard puts focus on Undo, where it happened", async ({ pag
   await page.getByRole("menuitem", { name: "Archive", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(row).toHaveCount(0);
-  // The row's menu went with the row. Undo, where it happened, has the focus.
-  const undo = page.getByRole("button", { name: "Undo" });
+  // The row's menu went with the row. Undo, in the toast that names it, has the focus (Warpcore U-04).
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Archived First" });
+  await expect(toast).toBeVisible();
+  const undo = toast.getByRole("button", { name: "Undo" });
   await expect(undo).toBeFocused();
-  await expect(page.getByRole("status").filter({ hasText: "Archived First" })).toBeVisible();
   await expectNoBlockingViolations(page);
 });
 

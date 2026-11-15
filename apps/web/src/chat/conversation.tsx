@@ -1,26 +1,22 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   Badge,
   Button,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
   FloatButton,
   FoldPanes,
   Icon,
   Spinner,
   Textarea,
   Toggle,
+  useAppFrame,
   useViewport,
 } from "@unicron/ui";
 import { openSettings } from "../settings/open-settings";
 import { refocusIfLost } from "../shell/focus";
+import { LoadingRows } from "../shell/focus-frame";
 import { useConversationPanel, useListPanel } from "./panel-state";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { AliasPicker } from "./alias-picker";
-import { useOnline } from "./connection";
 import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
 import { StreamingText } from "./streaming-text";
@@ -28,44 +24,6 @@ import { UNTITLED } from "./title";
 
 /** How long the composer takes to move down from the center. */
 const SETTLE_MS = 220;
-
-function Notice({ icon, title, description, children }: { icon: ComponentProps<typeof Icon>["name"]; title: string; description: string; children?: ReactNode }) {
-  return (
-    // Scrolls by itself on a short screen, rather than pushing the bars around it off the page.
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Icon name={icon} />
-          </EmptyMedia>
-          <EmptyTitle>{title}</EmptyTitle>
-          <EmptyDescription>{description}</EmptyDescription>
-        </EmptyHeader>
-        {children}
-      </Empty>
-    </div>
-  );
-}
-
-/**
- * Installed to a home screen, the app has no browser controls to reload with. Reloading is also the
- * way back from an expired sign-in: Cloudflare Access only answers a whole-page request with its form.
- */
-const reload = () => window.location.reload();
-
-/** The one sign of being offline: there from the moment nothing arrives, gone when something does. */
-function OfflineMark() {
-  const online = useOnline();
-  if (online) return null;
-  return (
-    <span className="flex shrink-0">
-      <Badge variant="outline">
-        <Icon name="cloud--offline" data-icon="inline-start" />
-        <span>Offline</span>
-      </Badge>
-    </span>
-  );
-}
 
 /** A task here waits on the person. */
 const ATTENTION = { kind: "attention" } as const;
@@ -89,7 +47,6 @@ function ConversationHeader() {
       )}
       <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
       {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
-      <OfflineMark />
       {alone && <FloatButton icon="chat" label="Show conversations" onClick={list.show} />}
       {offerPanel && alone && (
         <FloatButton
@@ -121,10 +78,15 @@ function ConversationHeader() {
   );
 }
 
-/** A conversation that moved on on another device, when opening it would have interrupted this one. */
+/**
+ * A conversation that moved on on another device, when opening it would have interrupted this one.
+ * On a phone it's the shell's strip instead (Warpcore U-04), so the phone never shows two notices.
+ * On a desktop and at medium width it stays here until the strip above the composer is built (lane B).
+ */
 function ElsewhereBar() {
   const { elsewhere, open, dismissElsewhere } = useConversation();
-  if (!elsewhere) return null;
+  const { phone } = useAppFrame();
+  if (!elsewhere || phone) return null;
   return (
     <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted px-3 py-2 text-sm">
       <p className="min-w-0 flex-1 truncate">New activity in {elsewhere.title ?? UNTITLED}</p>
@@ -172,7 +134,9 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList() {
-  const { messages, live, notice, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier } = useConversation();
+  // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
+  const notice = signInNeeded ? null : said;
   // Reading back: the place to hold while older messages arrive above it.
   const anchor = useRef<{ first: string | undefined; fromEnd: number } | null>(null);
   const nearTop = (el: HTMLElement) => {
@@ -261,7 +225,10 @@ function MessageList() {
         tabIndex={0}
         role="group"
         aria-label="Messages"
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 outline-none"
+        // The one scroller in the chat. `relative` makes it the box of every screen-reader-only label in the
+        // messages: positioned against the wrapper instead, they hung below the list, outside its clip, and gave
+        // the phone's column something to scroll. `overscroll-contain` keeps iOS's bounce from carrying on to the page.
+        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-3 outline-none"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
         onWheel={stopSkipping}
@@ -283,23 +250,17 @@ function MessageList() {
           <MessageBubble key={message.id} message={message} onEdit={message.id === lastMine ? edit : undefined} />
         ))}
         {live && <LiveMessage live={live} />}
-        {(notice || canRetry) && (
+        {(notice || (canRetry && !signInNeeded)) && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {notice && (
               <p role="alert" className="text-destructive">
                 {notice}
               </p>
             )}
-            {signInNeeded ? (
-              <Button variant="outline" size="sm" onClick={reload}>
-                Sign in
+            {canRetry && !signInNeeded && (
+              <Button variant="outline" size="sm" onClick={() => void retry()}>
+                Try again
               </Button>
-            ) : (
-              canRetry && (
-                <Button variant="outline" size="sm" onClick={() => void retry()}>
-                  Try again
-                </Button>
-              )
             )}
           </div>
         )}
@@ -419,23 +380,6 @@ function SendWaiting() {
   );
 }
 
-/** Says out loud what the mark shows: going offline, and coming back. */
-function ConnectionAnnouncer() {
-  const online = useOnline();
-  const was = useRef(online);
-  const [said, setSaid] = useState("");
-  useEffect(() => {
-    if (was.current === online) return;
-    was.current = online;
-    setSaid(online ? "Back online." : "You're offline. Your draft is kept.");
-  }, [online]);
-  return (
-    <p className="sr-only" role="status">
-      {said}
-    </p>
-  );
-}
-
 export function Conversation() {
   const { status, aliases, live, session, messages, notice } = useConversation();
   // Announces the end of a reply, rather than reading out every token as it arrives.
@@ -451,7 +395,10 @@ export function Conversation() {
   wasLive.current = Boolean(live);
 
   // A new conversation is just the composer, in the middle. It settles at the bottom once there's something to read.
-  const centered = !session && messages.length === 0 && !live && !notice;
+  // On a phone held upright it starts at the bottom, on the bottom row, where the thumb and the keyboard are.
+  const { layout } = useAppFrame();
+  const fresh = !session && messages.length === 0 && !live && !notice;
+  const centered = fresh && layout !== "phone";
   const bottom = useRef<HTMLDivElement>(null);
   const lastTop = useRef<number | null>(null);
   const wasCentered = useRef(centered);
@@ -467,25 +414,10 @@ export function Conversation() {
     }
   });
 
-  if (status === "loading") return <Notice icon="chat" title="Conversation" description="Loading." />;
-  if (status === "signed-out") {
-    return (
-      <Notice icon="locked" title="Conversation" description="Sign in through Cloudflare Access to see your conversations.">
-        <Button variant="outline" onClick={reload}>
-          Sign in
-        </Button>
-      </Notice>
-    );
-  }
-  if (status === "failed") {
-    return (
-      <Notice icon="cloud--offline" title="Conversation" description="Your conversations couldn't be loaded. Check your connection, or you may need to sign in again.">
-        <Button variant="outline" onClick={reload}>
-          Reload
-        </Button>
-      </Notice>
-    );
-  }
+  // Loading is the page head and skeleton rows (States 04). Signed out and nothing loaded close the whole app:
+  // the shell shows those (shell/focus-frame.tsx).
+  if (status === "loading") return <LoadingRows place="chat" />;
+  if (status !== "ready") return null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -493,7 +425,7 @@ export function Conversation() {
       <ElsewhereBar />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
-        {centered ? (
+        {fresh ? (
           // The spacer stays on a short screen, so the composer is still centered. Only the words go.
           <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-3 pb-3 text-center">
             <p className="font-medium text-balance short:hidden frame-tight:hidden">What's next?</p>
@@ -519,7 +451,6 @@ export function Conversation() {
       <p className="sr-only" aria-live="polite">
         {announcement.current}
       </p>
-      <ConnectionAnnouncer />
     </div>
   );
 }

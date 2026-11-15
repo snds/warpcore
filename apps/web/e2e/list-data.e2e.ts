@@ -359,12 +359,14 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("textbox", { name: "Name" })).toHaveCount(0);
   });
 
-  test("Undo after archiving is in reach inside the sheet", async ({ page }) => {
+  test("Undo after archiving in the sheet is in reach: the sheet makes way for its toast", async ({ page }) => {
     await open(page, [make(1, "Keep"), make(2, "Tuck away")]);
     await page.getByRole("button", { name: "Show conversations" }).click();
     await act(page, "Tuck away", "Archive");
-    await expect(row(page, "Tuck away")).toHaveCount(0);
-    await page.getByRole("button", { name: "Undo" }).tap();
+    // A toast can't be reached through a sheet's scrim, so the sheet closes and the toast stands in the strip's slot.
+    await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
+    await page.locator("[data-sonner-toast]").filter({ hasText: "Archived Tuck away" }).getByRole("button", { name: "Undo" }).tap();
+    await page.getByRole("button", { name: "Show conversations" }).click();
     await expect(row(page, "Tuck away")).toBeVisible();
   });
 });

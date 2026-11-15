@@ -6,7 +6,7 @@ import { useConversation } from "../chat/conversation-state";
 import { DeleteDialog, ProjectDialog, RenameDialog } from "../chat/list-dialogs";
 import { projectsIn } from "../chat/list-view";
 import { UNTITLED } from "../chat/title";
-import { UndoBar } from "../shell/undo";
+import { useUndoToast } from "../shell/toasts";
 
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
 
@@ -14,16 +14,16 @@ type Asking = { kind: "rename" | "project" | "delete"; session: Session } | null
 
 /**
  * What a chat's row needs around it to keep its menu in Search, as it has in the chat list: Rename,
- * Project and Delete ask in a dialog; Pin, Unpin, Archive and Unarchive happen at once, with Undo
- * for the two that take something away. `onChanged` runs after each, so the results are asked for
+ * Project and Delete ask in a dialog; Pin, Unpin, Archive and Unarchive happen at once, with Undo in
+ * a toast for the two that take something away. `onChanged` runs after each, so the results are asked for
  * again. `notices` goes above the results, and `dialogs` anywhere.
  */
 export function useChatActions(onChanged: () => void): { host: ChatRowHost; notices: ReactNode; dialogs: ReactNode } {
   const { sessions, changeSession, deleteSession } = useConversation();
   const [asking, setAsking] = useState<Asking>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  /** The last reversible thing done here, offered back until Undo has had its time. */
-  const [undoable, setUndoable] = useState<{ what: string; back: () => Promise<void> } | null>(null);
+  // A reversible thing done here is offered back in a toast, with Undo (Warpcore U-04).
+  const offerUndo = useUndoToast();
   const projects = useMemo(() => projectsIn(sessions), [sessions]);
 
   const change = async (id: string, patch: UpdateSessionRequest) => {
@@ -46,30 +46,17 @@ export function useChatActions(onChanged: () => void): { host: ChatRowHost; noti
           ? { what: `Unpinned ${name}`, back: () => change(target.id, { pinned: true }) }
           : null;
     change(target.id, patch).then(
-      () => setUndoable(undo),
+      () => {
+        if (undo) offerUndo({ what: undo.what, takeFocus: true, undo: () => void undo.back().catch((err: unknown) => setProblem(wordsFor(err))) });
+      },
       (err: unknown) => setProblem(wordsFor(err)),
     );
   };
 
-  const notices = (
-    <>
-      {undoable && (
-        <UndoBar
-          what={undoable.what}
-          onDone={() => setUndoable(null)}
-          onUndo={() => {
-            const { back } = undoable;
-            setUndoable(null);
-            back().catch((err: unknown) => setProblem(wordsFor(err)));
-          }}
-        />
-      )}
-      {problem && (
-        <p role="alert" className="type-caption text-critical-text">
-          {problem}
-        </p>
-      )}
-    </>
+  const notices = problem && (
+    <p role="alert" className="type-caption text-critical-text">
+      {problem}
+    </p>
   );
 
   const close = () => setAsking(null);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button } from "@unicron/ui";
+import { useAppStatus } from "../chat/conversation-state";
 import { useBuildWatch } from "./build-watch";
 
 export { readAutoUpdate, saveAutoUpdate } from "./build-watch";
@@ -19,27 +19,51 @@ export function thisVersion(): string | null {
 
 /**
  * The newer build on offer, if there is one. The watch finds it and reloads for it in a quiet moment
- * (./build-watch.ts); this is what's left to show when it hasn't, or it's been turned off.
+ * (./build-watch.ts); what's left to show when it hasn't, or it's been turned off, is the mark on the
+ * way into Settings (cross-app decisions §3): no banner, no toast, no strip.
  */
 export function useNewerBuild(): string | null {
   return useBuildWatch().offered;
 }
 
-/** Says a new version is ready, when it hasn't updated by itself or it's been turned off. */
-export function NewVersionBanner() {
-  const newer = useNewerBuild();
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  if (!newer || newer === dismissed) return null;
+/** The build whose too-old banner the person put away, on this device. */
+const NOT_NOW_KEY = "warpcore.tooOldNotNow";
 
-  return (
-    <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted px-3 py-2 text-sm frame-tight:hidden">
-      <p className="min-w-0 flex-1">A new version of Warpcore is ready.</p>
-      <Button variant="ghost" size="sm" onClick={() => setDismissed(newer)}>
-        Not now
-      </Button>
-      <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-        Reload
-      </Button>
-    </div>
-  );
+function readNotNow(): string | null {
+  try {
+    return localStorage.getItem(NOT_NOW_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveNotNow(build: string) {
+  try {
+    localStorage.setItem(NOT_NOW_KEY, build);
+  } catch {
+    // Not remembered: it stays away for this visit only.
+  }
+}
+
+/**
+ * Whether this copy is too old to talk to its server (decisions §3's one exception, Warpcore U-04
+ * channel 5): a newer build is on offer, and an answer from the server failed this copy's schema.
+ * Not now puts it away for that build, on this device; a later build brings it back.
+ */
+export function shouldShowTooOld(newer: string | null, unreadable: boolean, notNowFor: string | null): boolean {
+  return newer !== null && unreadable && notNowFor !== newer;
+}
+
+export function useTooOld(): { show: boolean; notNow: () => void } {
+  const newer = useNewerBuild();
+  const { unreadable } = useAppStatus();
+  const [notNowFor, setNotNowFor] = useState(readNotNow);
+  return {
+    show: shouldShowTooOld(newer, unreadable, notNowFor),
+    notNow: () => {
+      if (!newer) return;
+      saveNotNow(newer);
+      setNotNowFor(newer);
+    },
+  };
 }

@@ -44,7 +44,16 @@ async function leaveAndReturn(page: Page, awayMs = 61_000) {
 /** The connection coming back, which is one of the times the app looks for a new build. */
 const lookAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("online")));
 
-const banner = (page: Page) => page.getByRole("status").filter({ hasText: "A new version of Warpcore is ready." });
+/**
+ * A new version is a mark on the way into Settings, never a banner, a toast or a strip (cross-app
+ * decisions §3; Warpcore U-04, U-25). Reload app is in Settings.
+ */
+const mark = (page: Page) => page.getByRole("button", { name: "Settings, update ready" });
+const anyBanner = (page: Page) => page.locator('[data-slot="banner"]');
+const reloadFromSettings = async (page: Page) => {
+  await openSettings(page);
+  await page.getByRole("button", { name: "Reload app" }).click();
+};
 const openSettings = async (page: Page) => {
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
@@ -66,7 +75,8 @@ test.describe("updating by itself", () => {
     await page.getByRole("textbox", { name: "Message" }).focus();
     await deploy(page);
     await leaveAndReturn(page);
-    await expect(banner(page)).toBeVisible();
+    await expect(mark(page)).toBeVisible();
+    await expect(anyBanner(page)).toHaveCount(0);
     expect(await stillHere(page)).toBe(true);
   });
 
@@ -75,7 +85,8 @@ test.describe("updating by itself", () => {
     await openSettings(page);
     await deploy(page);
     await leaveAndReturn(page);
-    await expect(banner(page)).toBeAttached();
+    await expect(mark(page)).toBeVisible();
+    await expect(anyBanner(page)).toHaveCount(0);
     expect(await stillHere(page)).toBe(true);
   });
 
@@ -83,7 +94,8 @@ test.describe("updating by itself", () => {
     await open(page);
     await deploy(page);
     await lookAgain(page);
-    await expect(banner(page)).toBeVisible();
+    await expect(mark(page)).toBeVisible();
+    await expect(anyBanner(page)).toHaveCount(0);
     expect(await stillHere(page)).toBe(true);
   });
 
@@ -92,7 +104,8 @@ test.describe("updating by itself", () => {
     await page.getByRole("textbox", { name: "Message" }).blur();
     await deploy(page);
     await leaveAndReturn(page, 0);
-    await expect(banner(page)).toBeVisible();
+    await expect(mark(page)).toBeVisible();
+    await expect(anyBanner(page)).toHaveCount(0);
     expect(await stillHere(page)).toBe(true);
   });
 
@@ -119,7 +132,7 @@ test.describe("updating by itself", () => {
     await expect.poll(() => stillHere(page)).toBe(false);
     // The server still offers a build this page isn't, as a cache could leave it.
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-    await expect(banner(page)).toBeVisible();
+    await expect(mark(page)).toBeVisible();
     await page.evaluate(() => ((window as never as { stillHere: boolean }).stillHere = true));
     await leaveAndReturn(page);
     await page.waitForTimeout(500);
@@ -131,7 +144,7 @@ test.describe("updating by itself", () => {
     await leaveAndReturn(page);
     await page.waitForTimeout(500);
     expect(await stillHere(page)).toBe(true);
-    await expect(banner(page)).toHaveCount(0);
+    await expect(mark(page)).toHaveCount(0);
   });
 });
 
@@ -190,7 +203,8 @@ test.describe("a new deploy", () => {
     await expect(page.getByText("Inside The newest one")).toBeVisible();
     await lookAgain(page);
     await page.waitForTimeout(300);
-    await expect(banner(page)).toHaveCount(0);
+    await expect(mark(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
   });
 
   test("offers a reload, and never reloads by itself", async ({ page }) => {
@@ -201,28 +215,34 @@ test.describe("a new deploy", () => {
 
     const newBuild = await offerNewBuild(page);
     await lookAgain(page);
-    await expect(banner(page)).toBeVisible();
+    await expect(mark(page)).toBeVisible();
+    await expect(anyBanner(page)).toHaveCount(0);
     expect(await page.evaluate(() => (window as never as { stillHere?: boolean }).stillHere)).toBe(true);
     await expect(box(page)).toHaveValue("Mid-task");
 
     // The reload lands on the build the server offers by then, so its own look at the page has nothing to wait for.
     await newBuild.end();
-    await banner(page).getByRole("button", { name: "Reload" }).click();
-    await expect(box(page)).toHaveValue("Mid-task");
+    await reloadFromSettings(page);
+    await expect.poll(() => page.evaluate(() => (window as never as { stillHere?: boolean }).stillHere ?? false)).toBe(false);
+    // The draft was kept through the reload: back in the chat, it's there.
+    await page.goBack();
     await expect(page).toHaveURL(`/c/${FIRST}`);
+    await expect(box(page)).toHaveValue("Mid-task");
   });
 
-  test("can wait", async ({ page }) => {
+  test("can wait: the mark is quiet, and nothing asks or interrupts", async ({ page }) => {
     await fakeApi(page);
     await page.goto(`/c/${FIRST}`);
     await expect(page.getByText("Inside The newest one")).toBeVisible();
+    await page.evaluate(() => ((window as never as { stillHere: boolean }).stillHere = true));
     const newBuild = await offerNewBuild(page);
     await lookAgain(page);
-    await banner(page).getByRole("button", { name: "Not now" }).click();
-    await expect(banner(page)).toHaveCount(0);
+    await expect(mark(page)).toBeVisible();
     await lookAgain(page);
     await page.waitForTimeout(300);
-    await expect(banner(page)).toHaveCount(0);
+    await expect(anyBanner(page)).toHaveCount(0);
+    await expect(page.locator("[data-sonner-toast], [data-slot='accessory']")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as never as { stillHere?: boolean }).stillHere)).toBe(true);
     // Nothing left half read when the test ends.
     await newBuild.end();
   });
@@ -248,10 +268,11 @@ test.describe("turning it off", () => {
     await page.evaluate(() => ((window as never as { stillHere: boolean }).stillHere = true));
     await deploy(page);
     await leaveAndReturn(page);
-    await expect(banner(page)).toBeVisible();
+    await expect(mark(page)).toBeVisible();
+    await expect(anyBanner(page)).toHaveCount(0);
     expect(await stillHere(page)).toBe(true);
 
-    await banner(page).getByRole("button", { name: "Reload" }).click();
+    await reloadFromSettings(page);
     await expect.poll(() => stillHere(page)).toBe(false);
   });
 });

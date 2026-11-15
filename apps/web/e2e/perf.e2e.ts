@@ -132,9 +132,10 @@ async function measure(browser: Browser, origin: string, run: number) {
     const loaded = await page.evaluate(() => (window as unknown as { __perf: { lcp: number; longTask: number } }).__perf);
 
     const sections = page.getByRole("navigation", { name: "Sections" });
-    await sections.getByRole("button", { name: "Docs" }).tap();
+    // The phone's tab bar: each section is a link.
+    await sections.getByRole("link", { name: "Docs" }).tap();
     await expect(page.getByRole("region", { name: "Docs" })).toBeVisible();
-    await sections.getByRole("button", { name: "Chat" }).tap();
+    await sections.getByRole("link", { name: "Chat" }).tap();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await page.getByRole("textbox", { name: "Message" }).tap();
     await page.keyboard.type("hello", { delay: 50 });

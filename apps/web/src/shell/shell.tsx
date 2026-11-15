@@ -1,31 +1,39 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from "react";
-import { AppFrame, AppFrameBottomRow, AppFrameMain, AppFrameTopBar, AppFrameTopRow, AppLockup, FloatButton, StatusItem, TopTab, TopTabs, useAppFrame, useViewport, type NavMarkProp } from "@unicron/ui";
+import { AppFrame, AppFrameMain, AppFrameTopBar, AppLockup, FloatButton, StatusItem, TopTab, TopTabs, useAppFrame, useViewport, type NavMarkProp } from "@unicron/ui";
 import type { Spend } from "@warpcore/contracts";
 import { ChatSection } from "../chat/chat-section";
 import { ConversationProvider, useAppStatus } from "../chat/conversation-state";
 import { ChatPanelsProvider, useListPanel } from "../chat/panel-state";
 import { usd } from "../chat/provenance";
 import { DOCS_PATH, SEARCH_PATH, SETTINGS_PATH_ROOT, SPEND_PATH, TASKS_PATH, type Section } from "../chat/route";
-import { MonitorBanner } from "../monitor/monitor-banner";
-import { NeedsYouProvider, useNeedsYou } from "../tasks/tasks-state";
+import { MonitorProvider } from "../monitor/monitor-banner";
+import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
 import { useTheme } from "../theme";
 import { CREATE_LABEL, CreateProvider, createKindFor, useOpenCreate } from "./create";
+import { DetailChromeProvider } from "./detail-chrome";
 import { moveAlong, useShellKeys } from "./keys";
 import { goBack, navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
-import { NewVersionBanner, useNewerBuild } from "./new-version";
-import { ShellNoticesProvider } from "./notices";
+import { AppLoading, CantReach, FirstRun, SignedOut, useFirstRun } from "./focus-frame";
+import { OwnNeedsYouProvider } from "./needs-you";
+import { useNewerBuild } from "./new-version";
+import { OFFLINE_SAID, ShellNoticesProvider, useShellNotices } from "./notices";
+import { loadAgain } from "./load-again";
+import { PhoneChrome } from "./phone-chrome";
+import { RefreshProvider } from "./refresh";
 import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
+import { ToastsProvider } from "./toasts";
 
-// Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to.
-const DocsSection = lazy(() => import("../docs/docs-section").then((m) => ({ default: m.DocsSection })));
-const TasksSection = lazy(() => import("../tasks/tasks-section").then((m) => ({ default: m.TasksSection })));
-const SpendPage = lazy(() => import("../spend/spend-page").then((m) => ({ default: m.SpendPage })));
-const SettingsPage = lazy(() => import("../settings/settings-page").then((m) => ({ default: m.SettingsPage })));
-const SearchPage = lazy(() => import("../search/search-page").then((m) => ({ default: m.SearchPage })));
+// Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to,
+// and again once the device is back if the network dropped while it was on its way (./load-again.ts).
+const DocsSection = lazy(() => loadAgain(() => import("../docs/docs-section")).then((m) => ({ default: m.DocsSection })));
+const TasksSection = lazy(() => loadAgain(() => import("../tasks/tasks-section")).then((m) => ({ default: m.TasksSection })));
+const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then((m) => ({ default: m.SpendPage })));
+const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-page")).then((m) => ({ default: m.SettingsPage })));
+const SearchPage = lazy(() => loadAgain(() => import("../search/search-page")).then((m) => ({ default: m.SearchPage })));
 // The two layers the keyboard opens are not in the first load. They are fetched once the app is idle,
 // so the first press finds them there.
-const loadCommandMenu = () => import("./command-menu");
-const loadKeysList = () => import("./keys-list");
+const loadCommandMenu = () => loadAgain(() => import("./command-menu"));
+const loadKeysList = () => loadAgain(() => import("./keys-list"));
 const CommandMenu = lazy(() => loadCommandMenu().then((m) => ({ default: m.CommandMenu })));
 const KeysList = lazy(() => loadKeysList().then((m) => ({ default: m.KeysList })));
 
@@ -60,7 +68,9 @@ const needYou = (count: number) => (count === 1 ? "1 needs you" : `${count} need
  * contrast this app's checks hold small text to (4.5 to 1), so until Unicron's warning ink passes on
  * both grounds, near the cap keeps the quiet ink and says it with the warning mark.
  */
-function SpendStatus({ spend, current }: { spend: Spend | null; current: boolean }) {
+function SpendStatus({ spend, current, online }: { spend: Spend | null; current: boolean; online: boolean }) {
+  // Highest first (Warpcore U-01): without the server there is no spend to tell, and no way into Spend.
+  if (!online) return <StatusItem tone="neutral" mark="cloud--offline" text="Offline" announce={OFFLINE_SAID} />;
   if (!spend) return null;
   const paused = spend.state === "paused";
   const amount = `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}`;
@@ -70,26 +80,6 @@ function SpendStatus({ spend, current }: { spend: Spend | null; current: boolean
       mark={paused || spend.warning ? "warning--alt" : undefined}
       text={paused ? `Spend // paused // ${amount}` : `Spend // ${amount}`}
       short={usd(spend.todayUsd)}
-      href={SPEND_PATH}
-      aria-current={current ? "page" : undefined}
-    />
-  );
-}
-
-/**
- * A phone has no top bar, and its status strip isn't built yet. So the one thing the chat's head used
- * to say there still shows, beside Settings in the top row: today's spend once it nears the cap, or
- * that paid models are paused. Quiet otherwise, as it was. The words are short, since the row is.
- */
-function SpendNearCap({ current }: { current: boolean }) {
-  const { spend } = useAppStatus();
-  if (!spend?.warning) return null;
-  const paused = spend.state === "paused";
-  return (
-    <StatusItem
-      tone={paused ? "critical" : "neutral"}
-      mark="warning--alt"
-      text={paused ? "Spend // paused" : `Spend // ${usd(spend.todayUsd)}`}
       href={SPEND_PATH}
       aria-current={current ? "page" : undefined}
     />
@@ -116,32 +106,38 @@ function KeysHeld() {
 
 /**
  * The app's frame: the top bar from 600 px (the lockup, the three sections, today's spend, the
- * create button, Search and Settings), and the section the address names under it. Over it, the two
- * layers the keyboard opens from anywhere: the command menu and the list of keys.
+ * create button, Search and Settings), the phone's floating chrome under 600 px and on short
+ * screens (`PhoneChrome`), and the section the address names under them. Over it, the two layers
+ * the keyboard opens from anywhere: the command menu and the list of keys.
  *
- * A phone and a short screen keep a stand-in until the phone chrome is built: `AppFrameTopRow` with
- * the lockup and Settings, and `AppFrameBottomRow` with Search at its start and the sections as
- * float buttons, which the frame stands at its trailing edge on a short screen. Spend is reached through Settings there, and
- * from the top row's own mark once today's spend nears the cap.
+ * On a phone Spend is reached through Settings, and from the top row's own mark once today's spend
+ * nears the cap.
  */
 function Frame({ viewer }: { viewer: string | null | undefined }) {
   const route = useRoute();
   const section = useSection();
   const list = useListPanel();
   const { layout } = useAppFrame();
-  const { count: waiting } = useNeedsYou();
+  const { count: waiting, refresh: refreshNeedsYou } = useNeedsYou();
   // Read here, not inside the status: Unicron's bar fits itself to its content when the bar draws, so
   // the bar has to draw again when the spend arrives and its status gets its words.
-  const { spend } = useAppStatus();
+  const { spend, refreshSpend, online, status } = useAppStatus();
   const [theme, setTheme] = useTheme();
   const openCreate = useOpenCreate();
   const newerBuild = useNewerBuild();
-  const serverUpdate = useServerUpdateOffer();
   const create = createKindFor(section);
   const inSettings = route.kind === "settings";
   const onSearch = route.kind === "search";
   // A phone: the bottom row along the foot, or the frame's trailing column on a short screen.
   const phone = layout === "phone" || layout === "rail";
+  // What runs now, for the phone's status strip, is read with the notices (./notices.tsx).
+  const { reloadRunning } = useShellNotices();
+  // The shell's own reads, run with a section's when it fetches again (a pull, Check again, a second tap on its tab).
+  const refreshShell = () => {
+    refreshNeedsYou();
+    refreshSpend();
+    return reloadRunning();
+  };
 
   // The command menu and the keys list: each loads when first opened, and neither has a phone form.
   const [layer, setLayer] = useState<"commands" | "keys" | null>(null);
@@ -154,7 +150,11 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const closeLayer = (which: "commands" | "keys") => (open: boolean) => {
     if (!open) setLayer((now) => (now === which ? null : now));
   };
+  // Once the app has started: on a slow link, fetching them sooner held up the open chat's own reads.
+  const started = status === "ready";
+  const serverUpdate = useServerUpdateOffer(started);
   useEffect(() => {
+    if (!started) return;
     const fetchLayers = () => {
       void loadCommandMenu().catch(() => {});
       void loadKeysList().catch(() => {});
@@ -165,7 +165,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     }
     const idle = window.requestIdleCallback(fetchLayers, { timeout: 5_000 });
     return () => window.cancelIdleCallback(idle);
-  }, []);
+  }, [started]);
   // Search from anywhere. Already there, the caret goes back to its field.
   const openSearch = () => {
     if (onSearch) document.getElementById(SEARCH_FIELD_ID)?.focus();
@@ -192,12 +192,10 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   // One mark on the way into Settings while this app or its server has an update on offer. Never a toast or a strip.
   // A square, not the drawn "01": a count at the icon's corner is text the button's name would have to repeat.
   const update: NavMarkProp | undefined = newerBuild || serverUpdate ? { square: true, label: "update ready" } : undefined;
-  const settings = (size: "m" | "l") => (
-    <FloatButton size={size} label="Settings" icon="settings" current={inSettings ? "page" : undefined} mark={update} onClick={() => navigate(SETTINGS_PATH_ROOT)} />
-  );
+  const settings = <FloatButton size="m" label="Settings" icon="settings" current={inSettings ? "page" : undefined} mark={update} onClick={() => navigate(SETTINGS_PATH_ROOT)} />;
   // Search is a place, not a section: its button is the one marked while it's open, and no tab is.
-  const search = (size: "m" | "l") => <FloatButton size={size} label="Search" icon="search" current={onSearch ? "page" : undefined} onClick={openSearch} />;
-  // The same mark on the tab and on a phone's button: the needs-you square, with the count in the name.
+  const search = <FloatButton size="m" label="Search" icon="search" current={onSearch ? "page" : undefined} onClick={openSearch} />;
+  // The same mark on the tab and on a phone's tab: the needs-you square, with the count in the name.
   const waitingMark: NavMarkProp | undefined = waiting ? { square: true, tone: "needs-you", label: needYou(waiting) } : undefined;
   const tabs = (
     <TopTabs label="Sections" onKeyDown={moveAlong}>
@@ -214,56 +212,30 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       ))}
     </TopTabs>
   );
-  // Unicron's floating rows are 48 high.
-  const places = (
-    <nav aria-label="Sections" className={layout === "rail" ? "flex flex-col gap-2" : "flex flex-1 justify-center gap-2"}>
-      {SECTIONS.map((s) => (
-        <FloatButton
-          key={s.section}
-          size="l"
-          icon={s.icon}
-          label={s.label}
-          current={section === s.section ? "page" : undefined}
-          mark={s.section === "tasks" ? waitingMark : undefined}
-          onClick={() => {
-            if (s.section === "chat" && section === "chat") {
-              if (route.kind === "chats") goBack("/");
-            } else navigate(s.path);
-          }}
-        />
-      ))}
-    </nav>
-  );
   // The chat list as its own screen is a pushed one, and the bar holds its way back.
   const back = route.kind === "chats" && list.mode === "pushed" ? { label: "Back", onBack: () => goBack("/") } : undefined;
 
   return (
-    <>
+    <RefreshProvider shell={refreshShell}>
       <AppFrameTopBar
         lockup={lockup}
         tabs={tabs}
-        status={<SpendStatus spend={spend} current={route.kind === "spend"} />}
+        status={<SpendStatus spend={spend} current={route.kind === "spend"} online={online} />}
         action={{ label: CREATE_LABEL[create], icon: "add", onClick: () => openCreate(create) }}
         actions={
           <>
-            {search("m")}
-            {settings("m")}
+            {search}
+            {settings}
           </>
         }
         back={back}
       />
-      <AppFrameTopRow
-        lockup={lockup}
-        actions={
-          <>
-            <SpendNearCap current={route.kind === "spend"} />
-            {settings("l")}
-          </>
-        }
-      />
 
       <AppFrameMain>
-        {section === "chat" ? (
+        {status === "loading" && section !== "chat" ? (
+          // The app's start (States 04): the shell stands, and the page shows its head and skeleton rows. Chat draws its own.
+          <AppLoading place={section ?? route.kind} />
+        ) : section === "chat" ? (
           <ChatSection viewer={viewer} />
         ) : (
           <Suspense fallback={null}>
@@ -282,50 +254,79 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
         )}
       </AppFrameMain>
 
-      {/* The create button will stand at the row's end (the phone chrome). Until it does, its room is kept, so the sections stay in the middle of the screen. */}
-      <AppFrameBottomRow start={search("l")} tabs={places} end={layout === "rail" ? undefined : <div aria-hidden className="size-12 shrink-0" />} />
+      {phone && (
+        <PhoneChrome
+          route={route}
+          section={section}
+          update={update}
+          waiting={waitingMark}
+          openSearch={openSearch}
+        />
+      )}
 
       <Suspense fallback={<KeysHeld />}>
         {used.commands && <CommandMenu open={layer === "commands"} onOpenChange={closeLayer("commands")} theme={theme} onTheme={setTheme} onKeys={() => openLayer("keys")} />}
       </Suspense>
       <Suspense fallback={null}>{used.keys && <KeysList open={layer === "keys"} onOpenChange={closeLayer("keys")} />}</Suspense>
-    </>
+    </RefreshProvider>
   );
 }
 
-const NOTICES = (
-  <>
-    <NewVersionBanner />
-    <MonitorBanner />
-  </>
-);
+/**
+ * What the app shows once it knows whether it can open (Warpcore U-26): the focus frame while the
+ * person is signed out, nothing could load, or a first run waits on a model; otherwise the shell.
+ */
+function Body({ viewer }: { viewer: string | null | undefined }) {
+  const { status } = useAppStatus();
+  const route = useRoute();
+  const firstRun = useFirstRun(route);
+  const { layout } = useAppFrame();
+  if (status === "signed-out") return <SignedOut />;
+  if (status === "failed") return <CantReach />;
+  if (firstRun.show) return <FirstRun onDone={firstRun.done} />;
+  return (
+    <WaitingTasksProvider>
+      <ChatPanelsProvider viewer={viewer}>
+        <OwnNeedsYouProvider>
+          <MonitorProvider>
+            <ToastsProvider>
+              <ShellNoticesProvider phone={layout === "phone" || layout === "rail"}>
+                {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
+                <ViewerProvider value={viewer}>
+                  <CreateProvider>
+                    <DetailChromeProvider>
+                      <Frame viewer={viewer} />
+                    </DetailChromeProvider>
+                  </CreateProvider>
+                </ViewerProvider>
+              </ShellNoticesProvider>
+            </ToastsProvider>
+          </MonitorProvider>
+        </OwnNeedsYouProvider>
+      </ChatPanelsProvider>
+    </WaitingTasksProvider>
+  );
+}
 
 export function Shell() {
   const { widthClass, detailPlacement } = useViewport();
+  const section = useSection();
   // An address from before the sections had their own becomes today's before anything reads it.
   useState(settleAddress);
   useInAppLinks();
   const viewer = useViewer();
 
   return (
-    // On a book-pose fold 1.0's desktop shell has gutters outside its fold grid, so nothing in it lands on
-    // the fold. Its phone shell has none, so the conversation and its panel still take a side each.
-    <AppFrame data-width={widthClass} layout={detailPlacement === "fold" ? "phone" : undefined}>
-      {/* Above the layout and every section, so changing either never interrupts a reply. */}
-      <ConversationProvider>
-        <NeedsYouProvider>
-          <ChatPanelsProvider viewer={viewer}>
-            <ShellNoticesProvider notices={NOTICES}>
-              {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
-              <ViewerProvider value={viewer}>
-                <CreateProvider>
-                  <Frame viewer={viewer} />
-                </CreateProvider>
-              </ViewerProvider>
-            </ShellNoticesProvider>
-          </ChatPanelsProvider>
-        </NeedsYouProvider>
-      </ConversationProvider>
-    </AppFrame>
+    // Chat ends in its composer, at its column's foot: nothing scrolls under a phone's bottom row there, so its fade goes (app-extension.css).
+    <div className="contents" data-composer-foot={section === "chat" ? "" : undefined}>
+      {/* On a book-pose fold 1.0's desktop shell has gutters outside its fold grid, so nothing in it lands on
+          the fold. Its phone shell has none, so the conversation and its panel still take a side each. */}
+      <AppFrame data-width={widthClass} layout={detailPlacement === "fold" ? "phone" : undefined}>
+        {/* Above the layout and every section, so changing either never interrupts a reply. */}
+        <ConversationProvider>
+          <Body viewer={viewer} />
+        </ConversationProvider>
+      </AppFrame>
+    </div>
   );
 }

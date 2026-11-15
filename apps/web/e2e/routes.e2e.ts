@@ -231,6 +231,8 @@ for (const size of [DESKTOP, MEDIUM]) {
 
     test("what used to open the Settings sheet at a place goes to that place's address", async ({ page }) => {
       // No model is connected, so the chat offers the way to connect one: once `openSettings("providers")`.
+      // The first run's step was put away on this device (Warpcore U-26), so the app opens on the chat.
+      await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
       await serve(page, { aliases: [] });
       await page.goto("/new");
       await page.getByRole("button", { name: "Connect one" }).click();

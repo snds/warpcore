@@ -29,6 +29,7 @@ const STATUS: UpdateStatus = {
 const NEWER = "0.1.0-main.20261109010203";
 const WITH_HELPER: UpdateStatus = { ...STATUS, state: "available", offered: NEWER, install: { kind: "helper" }, canReload: true };
 const COMMAND = "cd /mnt/user/appdata/warpcore/src && git pull && WARPCORE_VERSION=$(sh deploy/version.sh) docker compose -f deploy/compose.yaml up -d --build";
+const NO_HELPER: UpdateStatus = { ...STATUS, state: "available", offered: NEWER, install: { kind: "command", command: COMMAND, reason: "no-helper" } };
 
 describe("server updates", () => {
   it("shows nothing to someone who isn't an owner", async () => {
@@ -48,16 +49,53 @@ describe("server updates", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("checks when asked, and gives the command for a newer build", async () => {
+  it("is busy while it checks, then says it's up to date and keeps Check for updates", async () => {
     vi.spyOn(api, "updates").mockResolvedValue(STATUS);
-    vi.spyOn(api, "checkUpdates").mockResolvedValue({ ...STATUS, state: "available", offered: "0.1.0-main.20261109010203", install: { kind: "command", command: COMMAND } });
+    let answer!: (status: UpdateStatus) => void;
+    vi.spyOn(api, "checkUpdates").mockReturnValue(new Promise((resolve) => (answer = resolve)));
     render(<ServerUpdates />);
     fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
-    expect(await screen.findByText("0.1.0-main.20261109010203 available")).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Update command" })).toHaveProperty("value", COMMAND);
+    expect(await screen.findByText("Checking…")).toBeTruthy();
+    const busy = screen.getByRole("button", { name: "Check for updates" });
+    expect(busy).toHaveProperty("disabled", true);
+    expect(busy.getAttribute("aria-busy")).toBe("true");
+    answer(STATUS);
+    expect(await screen.findByText("Up to date")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+  });
+
+  it("turns Check for updates into Update when the helper can install a newer build", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue(STATUS);
+    vi.spyOn(api, "checkUpdates").mockResolvedValue(WITH_HELPER);
+    render(<ServerUpdates />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText(`Update ready · ${NEWER}`)).toBeTruthy();
+    const update = screen.getByRole("button", { name: "Update" });
+    expect(update).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
+    expect(screen.queryByText(/git pull/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show the command" })).toBeNull();
+  });
+
+  it("without the helper, says it needs setup, links the help, and keeps the command behind a disclosure", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue(STATUS);
+    vi.spyOn(api, "checkUpdates").mockResolvedValue(NO_HELPER);
+    render(<ServerUpdates />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText(`Update ready · ${NEWER}`)).toBeTruthy();
+    expect(screen.getByText("Needs one-time server setup")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "How to set up" }).getAttribute("href")).toBe("https://github.com/snds/warpcore/blob/main/deploy/updates.md#turn-it-on-sean");
+    // No one-click Update, no Restart server, and no raw command until asked.
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restart server" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeTruthy();
+    expect(screen.queryByText(COMMAND)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show the command" }));
+    expect(await screen.findByText(COMMAND)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy command" })).toBeTruthy();
-    // The restart helper's button comes with D12's step 4.
-    expect(screen.queryByRole("button", { name: /^Update/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide the command" })).toBeTruthy();
   });
 
   it("turns the automatic check off", async () => {
@@ -83,8 +121,11 @@ describe("server updates", () => {
     const get = vi.spyOn(api, "updates").mockResolvedValue(WITH_HELPER);
     vi.spyOn(api, "updateServer").mockResolvedValue({ ...WITH_HELPER, state: "updating", step: "request" });
     render(<ServerUpdates />);
-    fireEvent.click(await screen.findByRole("button", { name: `Update to ${NEWER}` }));
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
     expect(await screen.findByText("Updating · Starting")).toBeTruthy();
+    // The same button, busy: it can't be pressed twice.
+    expect(screen.getByRole("button", { name: "Update" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Update" }).getAttribute("aria-busy")).toBe("true");
     // The API is restarting: a failed look is expected, and the page keeps waiting.
     get.mockRejectedValueOnce(new ApiFailure(502, "Bad gateway"));
     await vi.advanceTimersByTimeAsync(3_000);
@@ -103,16 +144,38 @@ describe("server updates", () => {
     vi.spyOn(api, "updates").mockResolvedValue({ ...WITH_HELPER, blockers: [{ id: "t1", title: "Fix the login" }] });
     render(<ServerUpdates />);
     expect(await screen.findByText("Waits for Fix the login")).toBeTruthy();
-    expect(screen.getByRole("button", { name: `Update to ${NEWER}` })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "Reload server" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Update" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Restart server" })).toHaveProperty("disabled", true);
   });
 
-  it("shows the command, not Update, for a build that needs hands", async () => {
-    vi.spyOn(api, "updates").mockResolvedValue({ ...WITH_HELPER, byHand: true, install: { kind: "command", command: COMMAND } });
+  it("for a build that needs hands, says so in words, with the command behind a disclosure, not Update", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue({ ...WITH_HELPER, byHand: true, install: { kind: "command", command: COMMAND, reason: "by-hand" } });
     render(<ServerUpdates />);
-    expect(await screen.findByRole("textbox", { name: /Update command/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Update to/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Reload server" })).toBeTruthy();
+    expect(await screen.findByText("This update needs a step on the server")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "What to do" }).getAttribute("href")).toMatch(/updates\.md#when-an-update-needs-a-step-on-the-server$/);
+    expect(screen.queryByText("Needs one-time server setup")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+    expect(screen.queryByText(COMMAND)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show the command" }));
+    expect(await screen.findByText(COMMAND)).toBeTruthy();
+    // The helper is there, so restarting still takes one click.
+    expect(screen.getByRole("button", { name: "Restart server" })).toBeTruthy();
+  });
+
+  it("says why a check failed, and offers it again", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue({ ...STATUS, state: "failed", error: "The release feed answered 503." });
+    render(<ServerUpdates />);
+    expect((await screen.findByRole("status")).textContent).toContain("The release feed answered 503.");
+    expect(screen.getByRole("button", { name: "Check for updates" })).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+  });
+
+  it("says why the server refused an update", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue(WITH_HELPER);
+    vi.spyOn(api, "updateServer").mockRejectedValue(new ApiFailure(409, "Updating waits for Fix the login."));
+    render(<ServerUpdates />);
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Updating waits for Fix the login.");
   });
 
   it("names the backup for each update, and a failure", async () => {

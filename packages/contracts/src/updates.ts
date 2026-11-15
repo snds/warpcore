@@ -8,10 +8,20 @@ export const UpdateState = z.enum(["idle", "checking", "up_to_date", "available"
 export type UpdateState = z.infer<typeof UpdateState>;
 
 /**
- * How to take an update: one click through the restart helper, or the command to paste when there's no
- * helper or the build changes files no image carries (`byHand`).
+ * Why an update takes the command instead of one click: the restart helper isn't set up on the server
+ * (`no-helper`), or the build changes files no image carries (`by-hand`).
  */
-export const UpdateInstall = z.discriminatedUnion("kind", [z.object({ kind: z.literal("helper") }), z.object({ kind: z.literal("command"), command: z.string().min(1) })]);
+export const UpdateCommandReason = z.enum(["no-helper", "by-hand"]);
+export type UpdateCommandReason = z.infer<typeof UpdateCommandReason>;
+
+/**
+ * How to take an update: one click through the restart helper, or the command to paste when there's no
+ * helper or the build changes files no image carries (`byHand`), and which of the two it is.
+ */
+export const UpdateInstall = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("helper") }),
+  z.object({ kind: z.literal("command"), command: z.string().min(1), reason: UpdateCommandReason }),
+]);
 export type UpdateInstall = z.infer<typeof UpdateInstall>;
 
 /** A task that holds a VM, so an update or reload waits for it. */

@@ -249,6 +249,18 @@ const DIFFS: Record<string, string> = {
 /** The Monitor's paused tasks and flagged issues: none, so no banner. */
 const ATTENTION = MonitorAttention.parse({ paused: [], flagged: [] });
 
+/** The session monitor has paused two tasks and flagged one issue: its banner, in the warning tone. */
+export const MONITOR = MonitorAttention.parse({
+  paused: [
+    { taskId: TASK.drift, sessionId: SESSION.drift, issueId: "MON-0007", code: "BND-001", title: "A secret written to a log", triage: "claude://claude.ai/new?q=Triage%20MON-0007", resumable: true },
+    { taskId: TASK.index, sessionId: SESSION.vale, issueId: "MON-0008", code: "BND-002", title: "A write outside the repo", triage: "claude://claude.ai/new?q=Triage%20MON-0008", resumable: false },
+  ],
+  flagged: [{ issueId: "MON-0009", code: "PATH-002", title: "The harness path keeps missing", severity: "next_review", sessions: 3, lastSeen: ago(40 * MINUTE), triage: "claude://claude.ai/new?q=Triage%20MON-0009", triageOpenedAt: null }],
+});
+
+/** The tasks with nothing waiting on the person: for pictures of another notice than the needs-you one. */
+export const TASKS_NOT_WAITING = TASKS.filter((t) => t.state !== "needs_you");
+
 export type TasksWorld = { tasks: TaskView[]; traces: Record<string, TaskTraceEntry[]>; diffs: Record<string, string>; attention: MonitorAttention };
 
 export const tasks: Area<TasksWorld> = {

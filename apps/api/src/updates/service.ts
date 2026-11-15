@@ -184,7 +184,7 @@ export function createUpdates(opts: {
           state: newer ? "available" : "up_to_date",
           offered: newer ? m.version : null,
           byHand,
-          install: !newer ? null : helper && !byHand ? { kind: "helper" } : { kind: "command", command: updateCommand(opts.srcDir) },
+          install: !newer ? null : helper && !byHand ? { kind: "helper" } : { kind: "command", command: updateCommand(opts.srcDir), reason: byHand ? "by-hand" : "no-helper" },
         };
       })
       .catch((err: unknown) => {

@@ -107,9 +107,25 @@ function fakeApi(overrides: Record<string, Route | (() => Route)> = {}) {
   return { calls, routes };
 }
 
+/**
+ * What the shell reads of the app as a whole: whether it loaded, and whether the server answers. The
+ * shell draws those (the focus frame, the Offline status and strip: shell/*.test.tsx, e2e/notices.e2e.ts).
+ */
+function AppState() {
+  const { status, online } = useAppStatus();
+  return (
+    <>
+      <output aria-label="Status">{status}</output>
+      <output aria-label="Connection">{online ? "online" : "offline"}</output>
+    </>
+  );
+}
+const connection = () => screen.getByRole("status", { name: "Connection" });
+
 const show = () =>
   render(
     <ConversationProvider>
+      <AppState />
       <Conversation />
     </ConversationProvider>,
   );
@@ -325,14 +341,16 @@ describe("when things go wrong", () => {
     expect(await screen.findByText("Stopped")).toBeVisible();
   });
 
-  it("says so when signed out, or when nothing can load", async () => {
+  it("tells the shell when signed out, or when nothing can load, and draws nothing itself", async () => {
     fakeApi({ "GET /api/sessions": { status: 401, body: { error: { message: "Sign in." } } } });
     show();
-    expect(await screen.findByText(/Sign in through Cloudflare Access/)).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("status", { name: "Status" })).toHaveTextContent("signed-out"));
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
     cleanup();
     fakeApi({ "GET /api/sessions": { status: 500, body: {} } });
     show();
-    expect(await screen.findByText(/couldn't be loaded/)).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("status", { name: "Status" })).toHaveTextContent("failed"));
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   });
 
   it("explains an empty picker when no gateway is connected", async () => {
@@ -432,7 +450,7 @@ describe("connection", () => {
   it("marks being offline the moment a stream drops, and clears it when the server answers", async () => {
     fakeApi();
     await startReplying();
-    expect(screen.queryByText("Offline")).toBeNull();
+    expect(connection()).toHaveTextContent("online");
     // fetch is the fake API; the health check finds nothing there to answer, then nothing at all.
     const working = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
@@ -440,15 +458,13 @@ describe("connection", () => {
       source().readyState = 0;
       source().onerror?.call(source() as never, new Event("error"));
     });
-    expect(await screen.findByText("Offline")).toBeVisible();
-    expect(screen.getByText("You're offline. Your draft is kept.")).toBeInTheDocument();
+    await waitFor(() => expect(connection()).toHaveTextContent("offline"));
     // The box still takes words.
     type("still here");
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("still here");
     vi.mocked(fetch).mockImplementation(working);
     act(() => reportUp());
-    await waitFor(() => expect(screen.queryByText("Offline")).toBeNull());
-    expect(screen.getByText("Back online.")).toBeInTheDocument();
+    await waitFor(() => expect(connection()).toHaveTextContent("online"));
     // And it follows the stream again from where it was, without a reload.
     expect(source().url).toBe(`/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events?after=0`);
     expect(FakeSource.opened.length).toBeGreaterThan(1);
@@ -516,7 +532,7 @@ describe("reading offline", () => {
     window.history.replaceState(null, "", `/c/${SESSION_ID}`);
     show();
     expect(await screen.findByText("Answered on wifi")).toBeVisible();
-    expect(screen.getByText("Offline")).toBeVisible();
+    expect(connection()).toHaveTextContent("offline");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("No models are connected yet.")).toBeNull();
 

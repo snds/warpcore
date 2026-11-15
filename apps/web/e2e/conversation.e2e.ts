@@ -141,8 +141,9 @@ for (const viewport of VIEWPORTS) {
       test("a full conversation has no blocking violations", async ({ page }) => {
         await open(page, { theme, messages: EARLIER, warning: true });
         await expect(page.getByText("half a thou")).toBeVisible();
-        // Today's spend, near the cap: the top bar's status, or the top row's on a phone.
-        await expect(page.getByRole("link", { name: /^Spend \/\/ \$8\.50/ })).toBeVisible();
+        // Today's spend, near the cap: the top bar's status, or on a phone the one strip (Warpcore U-04), at the top of a chat.
+        if (viewport.width < 600) await expect(page.locator('[data-slot="accessory"]').getByText(/^Spend \/\/ \$8\.50/)).toBeVisible();
+        else await expect(page.getByRole("link", { name: /^Spend \/\/ \$8\.50/ })).toBeVisible();
         await expectNoBlockingViolations(page);
       });
 
@@ -293,6 +294,8 @@ test.describe("with model providers", () => {
   }
 
   test("with no models, the composer's note opens Settings at Model providers", async ({ page }) => {
+    // The first run's step was put away on this device (Warpcore U-26), so the chat opens with its note.
+    await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
     await open(page);
     // Registered after `open`, so it wins over its aliases.
     await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
