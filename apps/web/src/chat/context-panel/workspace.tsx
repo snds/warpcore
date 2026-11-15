@@ -16,7 +16,7 @@ import { refocusSoon } from "../../shell/focus";
 import { besideKey, closeBeside, useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
 import { ContextBody, ContextSheet, CONTEXT_LABEL } from "../context-sheet";
-import { useContextControls, useConversationPanel } from "../panel-state";
+import { useContextControls, useConversationPanel, useListPanel } from "../panel-state";
 import { useChatDocs, useChatTasks, useDecidedDiffs } from "./data";
 import { artifactsCount, filesCount, hasDiff, shownCount, tasksCount, tasksLive, type ContextTab } from "./state";
 
@@ -149,6 +149,7 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
 export function ChatWorkspace({ children }: { children: ReactNode }) {
   const panel = { ...useConversationPanel(), ...useContextControls() };
   const { session } = useConversation();
+  const list = useListPanel();
   const { widthClass, short } = useViewport();
   const sessionId = session?.id ?? null;
   const beside = panel.placement === "beside";
@@ -270,14 +271,17 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   }
 
   const followed = state !== "hidden";
+  // A new chat beside the chat list starts at the column's left edge, flush with the list (Desktop 08). An open
+  // chat with its panel folded keeps to the centred reading column (cw-04), and so does anything with no list (cw-05).
+  const reading = open ? "" : sessionId === null && list.mode === "pinned" && list.open ? "max-w-(--c-app-frame-reading)" : "mx-auto max-w-(--c-app-frame-reading)";
   return reached(
     <div data-context={state} className="flex h-full min-h-0 min-w-0 flex-1">
       <div className="flex h-full min-h-0 min-w-0 flex-1">
         <ResizablePanes defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
           <ResizablePane id="chat" minSize={`${sizes.chat}px`}>
             <div className={`flex h-full min-h-0 min-w-0 flex-col ${followed ? "pe-6" : ""}`}>
-              {/* Open, the conversation takes the room left. Otherwise it keeps to the reading column (cw-04, cw-05). */}
-              <div className={`flex h-full min-h-0 w-full min-w-0 flex-col ${open ? "" : "mx-auto max-w-(--c-app-frame-reading)"}`}>{children}</div>
+              {/* Open, the conversation takes the room left. Otherwise it keeps to the reading column (above). */}
+              <div className={`flex h-full min-h-0 w-full min-w-0 flex-col ${reading}`}>{children}</div>
             </div>
           </ResizablePane>
           {open && <ResizableHandle label="Resize context" withGrip />}

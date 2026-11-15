@@ -297,18 +297,19 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
         <OwnNeedsYouProvider>
           <MonitorProvider>
             <ToastsProvider>
-              <ShellNoticesProvider phone={layout === "phone" || layout === "rail"}>
-                {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
-                <ViewerProvider value={viewer}>
-                  <CreateProvider>
-                    <DetailChromeProvider>
-                      <PagePrimaryProvider>
+              {/* Above the notices: their needs-you block is drawn from there, and claims the screen's primary too. */}
+              <PagePrimaryProvider>
+                <ShellNoticesProvider phone={layout === "phone" || layout === "rail"}>
+                  {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
+                  <ViewerProvider value={viewer}>
+                    <CreateProvider>
+                      <DetailChromeProvider>
                         <Frame viewer={viewer} />
-                      </PagePrimaryProvider>
-                    </DetailChromeProvider>
-                  </CreateProvider>
-                </ViewerProvider>
-              </ShellNoticesProvider>
+                      </DetailChromeProvider>
+                    </CreateProvider>
+                  </ViewerProvider>
+                </ShellNoticesProvider>
+              </PagePrimaryProvider>
             </ToastsProvider>
           </MonitorProvider>
         </OwnNeedsYouProvider>

@@ -755,6 +755,28 @@ test.describe("New task, on a laptop", () => {
 
 /** apps-contract §5: one solid action per screen. The top bar's create stands down while the page has its own. */
 const primaries = (page: Page) => page.locator('button[data-variant="default"]:visible, [data-slot="float-button"][data-kind="primary"]:visible');
+/** Every solid action on screen: the primaries, and a needs-you block's solid button. */
+const solids = (page: Page) => page.locator('button[data-variant="default"]:visible, button[data-variant="needs-you"]:visible, [data-slot="float-button"][data-kind="primary"]:visible');
+
+/** A second task, in another chat, that waits on the person: the shell's needs-you block shows it on every other screen. */
+const WAITING = "44444444-4444-4444-8444-444444444444";
+async function anotherWaits(page: Page, fake: Fake) {
+  const waiting = baseTask({
+    id: WAITING,
+    sessionId: OTHER,
+    sessionTitle: "Something else",
+    title: "Tidy the docs",
+    state: "needs_you",
+    waiting: { kind: "proposal", summary: "Tidied.", files: [{ path: "README.md", change: "modified" }], applyBlocked: null, applyAs: "pull_request" },
+  });
+  await page.route(/\/api\/tasks(\?.*)?$/, (r) => {
+    const state = new URL(r.request().url()).searchParams.get("state");
+    const all = [...(fake.task ? [fake.task] : []), waiting];
+    return r.fulfill({ json: { tasks: all.filter((t) => !state || t.state === state), available: true } });
+  });
+  await page.route(`**/api/tasks/${WAITING}/diff`, (r) => r.fulfill({ json: { diff: DIFF } }));
+  await page.route(`**/api/tasks/${WAITING}`, (r) => r.fulfill({ json: { task: waiting, trace: [] } }));
+}
 
 test.describe("one primary per screen, on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -778,6 +800,42 @@ test.describe("one primary per screen, on a laptop", () => {
     await page.goto(`/tasks/${TASK}`);
     await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
     await expect(primaries(page)).toHaveCount(1);
+  });
+});
+
+test.describe("one solid action with another task waiting, on a laptop", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the needs-you block's Review is the one solid action, and a page's own primary turns it to outline", async ({ page }) => {
+    const fake = newFake(baseTask({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 1000 }));
+    await open(page, `/tasks/${TASK}`, fake);
+    await anotherWaits(page, fake);
+    await page.reload();
+    const block = page.locator('[data-slot="needs-you"]').filter({ hasText: "Tidy the docs" });
+    const create = page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task" });
+    // A running task: the block's Review is solid, and New task stands down.
+    await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you");
+    await expect(create).toHaveAttribute("data-kind", "neutral");
+    await expect(solids(page)).toHaveCount(1);
+
+    // Search, with nothing of its own to press.
+    await page.goto("/search");
+    await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you");
+    await expect(solids(page)).toHaveCount(1);
+
+    // A plan's Start is the page's own: the block's Review goes to outline.
+    fake.task = baseTask({ state: "planned", plan: ["Write it"] });
+    await page.goto(`/tasks/${TASK}`);
+    await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+    await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you-outline");
+    await expect(solids(page)).toHaveCount(1);
+
+    // An ended task's New task from this one, the same.
+    fake.task = baseTask({ state: "failed", outcome: "The task reached its spend cap." });
+    await page.goto(`/tasks/${TASK}`);
+    await expect(page.getByRole("button", { name: "New task from this one" })).toBeVisible();
+    await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you-outline");
+    await expect(solids(page)).toHaveCount(1);
   });
 });
 

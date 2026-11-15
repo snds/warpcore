@@ -394,7 +394,6 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
-      {/* Who's signed in, until lane C's Settings holds it for every screen (U-06 moves it there; the foundation's shell test still looks here). */}
       {layers}
     </div>
   );

@@ -4,32 +4,45 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
  * One solid action per screen (apps-contract §5, Warpcore U-04). The top bar's create button is the
  * screen's primary only while nothing else on screen is: a page with its own primary (a plan's
  * Start, a review's Approve, an ended task's New task from this one, About's update) or a needs-you
- * block's solid action says so with `useClaimPrimary`, and the create button turns neutral. On a
- * phone the strip drops its solid action while the screen's bottom row holds a primary.
+ * block's solid action says so with `useClaimPrimary`, and the create button turns neutral. A page's
+ * own primary outranks the shell's needs-you block: while one shows, the block's action is drawn in
+ * outline (`usePagePrimaryClaimed`). On a phone the strip drops its solid action while the screen's
+ * bottom row holds a primary.
+ *
+ * The provider sits above the shell's notices, whose block is drawn through a portal from there: a
+ * claim made under the provider's reach is the only kind that counts.
  */
-type Claims = { claimed: boolean; claim: () => () => void };
+type ClaimFrom = "page" | "needs-you";
+type Claims = { page: boolean; any: boolean; claim: (from: ClaimFrom) => () => void };
 
-const PrimaryContext = createContext<Claims>({ claimed: false, claim: () => () => {} });
+const PrimaryContext = createContext<Claims>({ page: false, any: false, claim: () => () => {} });
 
 export function PagePrimaryProvider({ children }: { children: ReactNode }) {
-  const [claims, setClaims] = useState(0);
-  const claim = useCallback(() => {
-    setClaims((n) => n + 1);
-    return () => setClaims((n) => n - 1);
+  const [claims, setClaims] = useState({ page: 0, "needs-you": 0 });
+  const claim = useCallback((from: ClaimFrom) => {
+    setClaims((n) => ({ ...n, [from]: n[from] + 1 }));
+    return () => setClaims((n) => ({ ...n, [from]: n[from] - 1 }));
   }, []);
-  const claimed = claims > 0;
-  const value = useMemo<Claims>(() => ({ claimed, claim }), [claimed, claim]);
+  const page = claims.page > 0;
+  const any = page || claims["needs-you"] > 0;
+  const value = useMemo<Claims>(() => ({ page, any, claim }), [page, any, claim]);
   return <PrimaryContext.Provider value={value}>{children}</PrimaryContext.Provider>;
 }
 
-/** While `on`, this screen shows a solid action of its own: the shell's create button stands down to neutral. */
-export function useClaimPrimary(on: boolean) {
+/**
+ * While `on`, this screen shows a solid action of its own: the shell's create button stands down to
+ * neutral. `from` is "needs-you" only for the shell's needs-you block, which a page's own primary outranks.
+ */
+export function useClaimPrimary(on: boolean, from: ClaimFrom = "page") {
   const { claim } = useContext(PrimaryContext);
-  useEffect(() => (on ? claim() : undefined), [claim, on]);
+  useEffect(() => (on ? claim(from) : undefined), [claim, on, from]);
 }
 
 /** Whether something on screen holds the screen's one solid action. */
-export const usePrimaryClaimed = () => useContext(PrimaryContext).claimed;
+export const usePrimaryClaimed = () => useContext(PrimaryContext).any;
+
+/** Whether the page itself (not the shell's needs-you block) holds the screen's one solid action. */
+export const usePagePrimaryClaimed = () => useContext(PrimaryContext).page;
 
 /**
  * The phone's bottom row holds a strip of the screen's own (a chat's context strip, chat workspace

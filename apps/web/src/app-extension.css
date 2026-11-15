@@ -151,6 +151,11 @@
 .bn-container .bn-block-outer {
   line-height: var(--type-response-leading);
 }
+/* BlockNote also pads every block 3 px above and below, and a heading 18 px above: 28 + 8 + 3 put every
+   list item 39 px after the last, off the grid. Blocks are spaced only by the gaps here, which are on the scale. */
+.bn-container .bn-block-content {
+  padding-block: 0;
+}
 .bn-container .bn-block-outer:not(:first-child) > .bn-block > .bn-block-content {
   padding-block-start: var(--c-editor-block-gap);
 }

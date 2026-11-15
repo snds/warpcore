@@ -66,11 +66,13 @@ const TRACE = [
 ].map((event, at) => ({ seq: at + 1, at: NOW, event }));
 const PROVIDERS = { providers: [{ id: "openrouter", label: "OpenRouter", keysUrl: "https://openrouter.ai/keys", connected: false, aliases: [{ alias: "draft", model: "openrouter/qwen/qwen3.6-35b-a3b" }] }], hidden: [], canEdit: true };
 
-type World = { spend?: { todayUsd: number; capUsd: number; warning: boolean; state: string }; aliases?: object[]; update?: boolean };
+/** `quiet`: the task runs rather than waits, so no needs-you block takes the screen's primary from the top bar's create. */
+type World = { spend?: { todayUsd: number; capUsd: number; warning: boolean; state: string }; aliases?: object[]; update?: boolean; quiet?: boolean };
 
 /** The server, answered by address. Anything it has no answer for is a 404, as from the real one. */
 async function serve(page: Page, world: World = {}) {
   const { spend = { todayUsd: 3.4, capUsd: 10, warning: false, state: "ok" }, aliases = [{ alias: "draft", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] } = world;
+  const task = world.quiet ? { ...WAITING, state: "working", waiting: null, progress: { step: 1, of: 1 } } : WAITING;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/**", (r) => {
     const url = new URL(r.request().url());
@@ -90,9 +92,10 @@ async function serve(page: Page, world: World = {}) {
     if (path === "/docs") return json({ items: url.searchParams.get("kind") === "note" ? [] : [{ ...CANVAS, sessionTitle: "An older chat", snippet: null }] });
     if (path === "/tasks") {
       const sessionId = url.searchParams.get("sessionId");
-      return json({ tasks: !sessionId || sessionId === OLDER ? [WAITING] : [], available: true });
+      const state = url.searchParams.get("state");
+      return json({ tasks: (!sessionId || sessionId === OLDER) && (!state || state === task.state) ? [task] : [], available: true });
     }
-    if (path === `/tasks/${TASK}`) return json({ task: WAITING, trace: TRACE });
+    if (path === `/tasks/${TASK}`) return json({ task, trace: TRACE });
     if (path === `/tasks/${TASK}/diff`) return json({ diff: DIFF });
     const chat = /^\/sessions\/([0-9a-f-]{36})(\/.*)?$/.exec(path);
     const found = chat && SESSIONS.find((s) => s.id === chat[1]);
@@ -101,7 +104,7 @@ async function serve(page: Page, world: World = {}) {
       if (chat[2] === "/messages") return json({ messages: [message(found.id, `Inside ${found.title}`)] });
       if (chat[2] === "/replies/active") return json({ reply: null });
       if (chat[2] === "/docs") return json({ docs: found.id === OLDER ? [CANVAS] : [] });
-      if (chat[2] === "/tasks") return json({ tasks: found.id === OLDER ? [WAITING] : [], available: true });
+      if (chat[2] === "/tasks") return json({ tasks: found.id === OLDER ? [task] : [], available: true });
     }
     return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
   });
@@ -477,7 +480,8 @@ for (const size of [DESKTOP, MEDIUM]) {
 test.describe("as the bar runs out of room", () => {
   test("it gives up the status's words, the wordmark, the button's word, then the tabs' words, and never the spend", async ({ page }) => {
     await page.setViewportSize({ width: 1023, height: 900 });
-    await serve(page, { spend: { todayUsd: 8.2, capUsd: 10, warning: true, state: "warning" } });
+    // Nothing waits: the top bar's New task is the screen's primary, with its word to give up.
+    await serve(page, { spend: { todayUsd: 8.2, capUsd: 10, warning: true, state: "warning" }, quiet: true });
     await page.goto("/tasks");
     await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
     const full = spendStatus(page).locator('[data-slot="status-item-text"]');

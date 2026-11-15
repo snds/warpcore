@@ -11,7 +11,7 @@ import { MonitorNotice, useMonitorShowing } from "../monitor/monitor-banner";
 import { reload } from "./focus-frame";
 import { count, meta, runClock } from "./format";
 import { NeedsYouBlock, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
-import { usePrimaryClaimed } from "./primary";
+import { usePagePrimaryClaimed } from "./primary";
 import { navigate, useRoute, useSection } from "./navigation";
 import { useTooOld } from "./new-version";
 import { useRunningTasks } from "./running";
@@ -363,7 +363,7 @@ export function ShellStrip() {
   const route = useRoute();
   // A screen whose bottom row holds its own primary (a plan's Start, New task from this one): the strip keeps no
   // solid button next to it (rules §13); a tap on the strip still opens what waits.
-  const pagePrimary = usePrimaryClaimed();
+  const pagePrimary = usePagePrimaryClaimed();
   // While the app loads, the page's head and skeleton rows are the screen (States 04): the strip comes after.
   // A full-screen form (a phone's New task) ends in its own fields, as M09 draws it: no strip over them.
   if (!strip || !kind || section === "chat" || route.kind === "task-new" || status !== "ready") return null;
