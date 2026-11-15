@@ -1,5 +1,5 @@
 import type { Session } from "@warpcore/contracts";
-import { UNTITLED } from "./title";
+import { UNTITLED_CHAT } from "./title";
 
 /** How the list is arranged on this device. */
 export type ListView = {
@@ -45,6 +45,33 @@ export function saveView(view: ListView) {
 /** Filters narrow what's listed, so the list says when one's on. Sort and group only rearrange. */
 export const isFiltered = (view: ListView) => view.partition !== "all" || view.project !== null || view.archived;
 
+/** The server sends the newest 100 chats (Warpcore 4.0, capped lists). A list that comes back at it says `100+`. */
+export const CHATS_CAP = 100;
+
+/**
+ * What's narrowing the list, as the filter line says it: `Archived // Work // Lockdown`. Empty when
+ * nothing is. Sort and group only rearrange, so they aren't in it.
+ */
+export function filterWords(view: ListView): string[] {
+  return [view.archived && "Archived", view.partition === "work" ? "Work" : view.partition === "personal" && "Personal", view.project].filter((w): w is string => Boolean(w));
+}
+
+/** The filters off, sort and group as they were: what Clear leaves. */
+export const cleared = (view: ListView): ListView => ({ ...view, partition: DEFAULT_VIEW.partition, project: DEFAULT_VIEW.project, archived: DEFAULT_VIEW.archived });
+
+/**
+ * The person's most recently used projects, newest first, at most `limit`, leaving out `except`
+ * (the one already typed): the chips under the Project field (Warpcore U-06).
+ */
+export function recentProjects(sessions: Session[], { limit = 4, except = "" }: { limit?: number; except?: string } = {}): string[] {
+  const seen = new Set<string>();
+  for (const s of [...sessions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+    if (s.projectTag && s.projectTag !== except) seen.add(s.projectTag);
+    if (seen.size === limit) break;
+  }
+  return [...seen];
+}
+
 export const projectsIn = (sessions: Session[]) =>
   [...new Set(sessions.flatMap((s) => (s.projectTag ? [s.projectTag] : [])))].sort((a, b) => a.localeCompare(b));
 
@@ -64,7 +91,7 @@ function dateLabel(updatedAt: string, now: number) {
   return "Older";
 }
 
-const byName = (a: Session, b: Session) => (a.title ?? UNTITLED).localeCompare(b.title ?? UNTITLED);
+const byName = (a: Session, b: Session) => (a.title ?? UNTITLED_CHAT).localeCompare(b.title ?? UNTITLED_CHAT);
 const byRecent = (a: Session, b: Session) => b.updatedAt.localeCompare(a.updatedAt);
 
 /** What the list shows, in order. Pinned comes first and isn't grouped, because that's the point of pinning. */

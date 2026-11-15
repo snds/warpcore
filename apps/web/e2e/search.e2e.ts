@@ -279,7 +279,7 @@ test("the top bar's Search button is the way in, and is the one marked there: no
 test("the chat list and Docs have no search field of their own any more", async ({ page }) => {
   await serve(page);
   await page.goto(`/c/${OCEAN.id}`);
-  await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Chats" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   await page.goto("/docs");
   await expect(page.getByRole("region", { name: "Docs" }).getByRole("listitem")).toHaveCount(3);

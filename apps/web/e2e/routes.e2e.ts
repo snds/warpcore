@@ -113,7 +113,7 @@ const tab = (page: Page, name: string) => sections(page).getByRole("link", { nam
 const settingsButton = (page: Page) => bar(page).getByRole("button", { name: /^Settings/ });
 const searchButton = (page: Page) => bar(page).getByRole("button", { name: "Search", exact: true });
 const spendStatus = (page: Page) => bar(page).locator('[data-slot="status-item"]');
-const chatList = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
+const chatList = (page: Page) => page.getByRole("navigation", { name: "Chats" });
 const docsList = (page: Page) => page.getByRole("region", { name: "Docs" });
 const tasksList = (page: Page) => page.getByRole("region", { name: "Tasks" });
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
@@ -144,8 +144,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: "/", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(page.getByText("Inside The newest chat")).toBeVisible() },
       { address: "/new", lands: "/new", section: "Chat", there: (page) => expect(page.getByText("What's next?")).toBeVisible() },
       { address: `/c/${OLDER}`, lands: `/c/${OLDER}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
-      // What stands beside a chat is in its address already. The pane that reads it comes with the chat workspace.
-      { address: `/c/${OLDER}?beside=task:${TASK}`, lands: `/c/${OLDER}?beside=task:${TASK}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
+      // What stands beside a chat is in its address (U-10): beside it from 1024 px; at medium width the pane has the column.
+      { address: `/c/${OLDER}?beside=task:${TASK}`, lands: `/c/${OLDER}?beside=task:${TASK}`, section: "Chat", there: (page) => expect(medium ? page.getByRole("complementary", { name: "Say hello" }) : page.getByText("Inside An older chat")).toBeVisible() },
       medium
         ? { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() }
         : { address: "/chats", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
@@ -186,7 +186,7 @@ for (const size of [DESKTOP, MEDIUM]) {
         if (medium && place.panel) {
           // A sheet is on top, and the frame behind it is out of reach until it's closed.
           await page.keyboard.press("Escape");
-          await expect(page.getByRole("dialog", { name: "Conversation panel" })).toHaveCount(0);
+          await expect(page.getByRole("dialog", { name: "Context" })).toHaveCount(0);
         }
         if (place.layer) {
           // A form is on top, and the frame behind it is out of reach until it's closed.
@@ -235,7 +235,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
       await serve(page, { aliases: [] });
       await page.goto("/new");
-      await page.getByRole("button", { name: "Connect one" }).click();
+      await page.locator('[data-slot="composer-reason"]').getByRole("button", { name: "Connect" }).click();
       await expect(page).toHaveURL("/settings/models");
       await focused(page.getByRole("heading", { name: "Model providers" }));
       await expectPlace(page, null, "settings");
@@ -323,15 +323,15 @@ for (const size of [DESKTOP, MEDIUM]) {
       const steps = () => page.evaluate(() => window.history.length);
       const before = await steps();
 
-      await page.getByRole("button", { name: /^Alias:/ }).click();
-      await expect(page.getByRole("combobox", { name: "Find an alias" })).toBeVisible();
+      await page.locator("[data-model-picker]").click();
+      await expect(page.getByRole("list", { name: "Who answers" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("combobox", { name: "Find an alias" })).toHaveCount(0);
+      await expect(page.getByRole("list", { name: "Who answers" })).toHaveCount(0);
 
       if (medium) {
         // The chat's panel is a sheet here.
-        await page.getByRole("button", { name: "Show conversation panel" }).click();
-        const sheet = page.getByRole("dialog", { name: "Conversation panel" });
+        await page.getByRole("button", { name: /^Show context/ }).click();
+        const sheet = page.getByRole("dialog", { name: "Context" });
         await expect(sheet).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(sheet).toHaveCount(0);

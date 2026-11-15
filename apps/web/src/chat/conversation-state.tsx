@@ -77,6 +77,8 @@ export type ConversationState = {
   modelCount: number;
   /** A conversation that moved on elsewhere, offered rather than opened because something's in the way here. */
   elsewhere: Session | null;
+  /** The address names a chat the server doesn't have (deleted, or a bad link): its id, shown as "This chat isn't here." */
+  missing: string | null;
   dismissElsewhere: () => void;
   /** Send was pressed while offline. It goes when the server's back, with whatever the box holds then. */
   waitingToSend: boolean;
@@ -102,6 +104,8 @@ export type ConversationState = {
   /** These two throw when they fail, because the list has the place to say so. */
   changeSession: (sessionId: string, change: UpdateSessionRequest) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
+  /** Asks for the list of chats again (Check again, Warpcore U-06). It throws when that fails, so the list can say so. */
+  refreshSessions: () => Promise<void>;
   /** Connecting or removing a provider changes where an alias falls back to. */
   refreshAliases: () => Promise<void>;
 };
@@ -137,6 +141,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   });
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
   const [elsewhere, setElsewhere] = useState<Session | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [unreadable, setUnreadable] = useState(false);
   const [waitingToSend, setWaitingToSend] = useState(false);
@@ -319,6 +324,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setMessages([]);
     setNotice(null);
     setElsewhere(null);
+    setMissing(null);
     setWaitingToSend(false);
     setDraftState(readDraft(NEW_DRAFT));
   }, [setNotice, stopFollowing]);
@@ -330,6 +336,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setNotice(null);
       openedId.current = sessionId;
       setElsewhere(null);
+      setMissing(null);
       setWaitingToSend(false);
       setReachedStart(false);
       setDraftState(readDraft(sessionId));
@@ -342,10 +349,12 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         if (err instanceof Offline) return;
         if (err instanceof ApiFailure && err.status === 404) {
           void offline.forgetConversation(sessionId);
-          // An old link, or one from before it was deleted. Say so, rather than an empty screen.
-          showNew();
-          goTo(NEW_PATH, "replace");
-          setNotice("That conversation isn't here any more.");
+          // An old link, or one from before it was deleted. The address stays, and the chat says so (U-07).
+          if (openedId.current !== sessionId) return;
+          openedId.current = null;
+          setSession(null);
+          setMessages([]);
+          setMissing(sessionId);
         } else {
           fail(err);
         }
@@ -724,6 +733,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     saveAlias(next);
   }, []);
 
+  const refreshSessions = useCallback(async () => remember(await api.sessions()), [remember]);
+
   const refreshAliases = useCallback(async () => {
     setAliases(await api.aliases().catch(() => aliases));
   }, [aliases]);
@@ -737,8 +748,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, elsewhere, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

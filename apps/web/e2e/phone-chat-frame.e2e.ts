@@ -33,7 +33,7 @@ async function open(page: Page, path: string, world: object) {
  */
 async function footings(page: Page) {
   return page.evaluate(() => {
-    const form = document.querySelector('form:has(textarea[aria-label="Message"])')!.getBoundingClientRect();
+    const form = document.querySelector('[data-chat-composer]')!.getBoundingClientRect();
     const edge = document.querySelector('[data-slot="app-frame-bottom-row"] [data-slot="app-frame-scroll-edge"]')!.getBoundingClientRect();
     return { composer: form.bottom, row: edge.top };
   });
@@ -81,10 +81,9 @@ test("dragging on the composer scrolls nothing", async ({ page }) => {
   expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   const before = await scrolls(page);
 
-  // Between the model select and Send: the spot from the report.
-  const picker = (await composer(page).getByRole("button", { name: /^Alias: / }).boundingBox())!;
-  const send = (await composer(page).getByRole("button", { name: "Send" }).boundingBox())!;
-  const gap = { x: (picker.x + picker.width + send.x) / 2, y: send.y + send.height / 2 };
+  // On the composer around the box: the spot from the report (its model select has gone to the head).
+  const frame = (await composer(page).locator('[data-slot="composer-box"]').boundingBox())!;
+  const gap = { x: frame.x + 6, y: frame.y + frame.height / 2 };
   await drag(page, gap, -300);
   await drag(page, gap, 300);
   // And on the box itself.
@@ -121,7 +120,7 @@ test("the composer rides up with the on-screen keyboard", async ({ page }) => {
   }, keyboard);
   await expect(page.locator('[data-slot="app-frame"]')).toHaveAttribute("data-keyboard", "open");
   await expect(async () => {
-    const foot = await page.evaluate(() => document.querySelector('form:has(textarea[aria-label="Message"])')!.getBoundingClientRect().bottom);
+    const foot = await page.evaluate(() => document.querySelector('[data-chat-composer]')!.getBoundingClientRect().bottom);
     const top = await page.evaluate((covered) => window.innerHeight - covered, keyboard);
     expect(Math.abs(foot - top)).toBeLessThanOrEqual(1);
   }).toPass();

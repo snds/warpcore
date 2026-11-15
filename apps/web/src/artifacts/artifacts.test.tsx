@@ -1,7 +1,10 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ArtifactFrame } from "./artifact-frame";
-import { htmlSource } from "./html-block";
+import { StreamingText } from "../chat/streaming-text";
+import { besideFor, besideKey, writingSeq } from "../chat/beside";
+import { htmlSource, ReplyBlocks } from "./html-block";
+import { htmlBlocksIn, lineCount, pageTitle } from "./html-blocks";
 import { artifactOrigin, servedArtifactOrigin } from "./origin";
 import { forgetTokenNames, themeSnapshot } from "./theme-snapshot";
 
@@ -160,5 +163,93 @@ describe("ArtifactFrame", () => {
     expect(frame().style.height).toBe("322px");
     fromFrame({ type: "warpcore:artifact-height", height: 1e9 });
     expect(frame().style.height).toBe("100000px");
+  });
+});
+
+describe("ArtifactFrame in a pane", () => {
+  afterEach(cleanup);
+  it("fills to the page's height, and says when the page has drawn", () => {
+    const ready = vi.fn();
+    render(<ArtifactFrame html="<p>Hi</p>" title="Example" origin={HOST} fill onReady={ready} />);
+    const element = screen.getByTestId("artifact-frame") as HTMLIFrameElement;
+    expect(element.hasAttribute("data-fill")).toBe(true);
+    expect(ready).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data: { type: "warpcore:artifact-height", height: 900 }, origin: "null", source: element.contentWindow }));
+    });
+    expect(ready).toHaveBeenCalledTimes(1);
+    expect(element.style.height).toBe("900px");
+  });
+});
+
+describe("htmlBlocksIn", () => {
+  it("reads each html block in order, with its title and lines, and skips other blocks", () => {
+    const text = "A.\n\n```html\n<title>Login flow</title>\n<p>1</p>\n```\n\n````md\n```html\n<p>shown, not a page</p>\n```\n````\n\n```ts\nconst a = 1;\n```\n\n~~~html\n<p>two</p>\n~~~";
+    expect(htmlBlocksIn(text)).toEqual([
+      { source: "<title>Login flow</title>\n<p>1</p>", title: "Login flow", lines: 2, closed: true },
+      { source: "<p>two</p>", title: "Page", lines: 1, closed: true },
+    ]);
+  });
+  it("keeps a block still being written, as Markdown does", () => {
+    expect(htmlBlocksIn("Here:\n\n```html\n<main>\n<h1>Hal")).toEqual([{ source: "<main>\n<h1>Hal", title: "Page", lines: 2, closed: false }]);
+  });
+  it("names and counts a page", () => {
+    expect(pageTitle("<head><title> Login flow </title></head>")).toBe("Login flow");
+    expect(pageTitle("<p>no title</p>")).toBe("Page");
+    expect(lineCount("a\nb\n")).toBe(2);
+    expect(lineCount("")).toBe(0);
+  });
+});
+
+describe("an html block in a reply", () => {
+  afterEach(cleanup);
+  const REPLY = "Here it is.\n\n```html\n<title>Login flow</title>\n<p>1</p>\n<p>2</p>\n```\n\nAnd another.\n\n```html\n<p>x</p>\n```";
+  const reply = (writing: boolean, text = REPLY) =>
+    render(
+      <ReplyBlocks.Provider value={{ seq: 7, writing }}>
+        <StreamingText text={text} />
+      </ReplyBlocks.Provider>,
+    );
+
+  it("is an Artifact Card per block, numbered from 1, with its lines", () => {
+    const { container } = reply(false);
+    const cards = container.querySelectorAll("[data-opens]");
+    expect([...cards].map((card) => card.getAttribute("data-opens"))).toEqual(["page:7.1", "page:7.2"]);
+    expect(cards[0]!.textContent).toContain("Login flow");
+    expect(cards[0]!.textContent).toContain("HTML // 03 lines");
+    expect(cards[1]!.textContent).toContain("Page");
+    // Not the code: the page's words are not in the reply.
+    expect(container.textContent).not.toContain("<p>1</p>");
+    expect(screen.getByText("Here it is.")).toBeTruthy();
+  });
+
+  it("says it's being written while the reply is, from its first line", () => {
+    const { container } = reply(true, "Here:\n\n```html\n<main>");
+    const card = container.querySelector("[data-opens]")!;
+    expect(card.getAttribute("data-opens")).toBe("page:7.1");
+    expect(card.textContent).toContain("HTML // writing");
+    expect(card.querySelector('[data-state="writing"], [data-slot="status-orb"]')).not.toBeNull();
+  });
+
+  it("stays the code it is outside a reply", () => {
+    const { container } = render(<StreamingText text={REPLY} />);
+    expect(container.querySelector("[data-opens]")).toBeNull();
+    expect(container.textContent).toContain("<p>1</p>");
+  });
+});
+
+describe("the beside pane's address", () => {
+  it("reads openBeside's ids, a page's from 1", () => {
+    expect(besideFor("page", "12.2")).toEqual({ kind: "page", seq: 12, n: 2 });
+    expect(besideFor("page", "12.0")).toBeNull();
+    expect(besideFor("page", "x")).toBeNull();
+    expect(besideFor("task", "abc")).toEqual({ kind: "task", id: "abc" });
+    expect(besideKey({ kind: "page", seq: 3, n: 1 })).toBe("page:3.1");
+    expect(besideKey({ kind: "diff", id: "t" })).toBe("diff:t");
+  });
+  it("puts a reply being written after the newest message the chat has", () => {
+    expect(writingSeq({ lastSeq: 4 }, [{ seq: 3 }, { seq: 4 }])).toBe(5);
+    expect(writingSeq({ lastSeq: 2 }, [{ seq: 6 }])).toBe(7);
+    expect(writingSeq(null, [])).toBe(1);
   });
 });

@@ -63,6 +63,22 @@ test("Edit takes the last message and its reply back into the box, ready to chan
   expect(world.takenBack).toBe(1);
 });
 
+test("Copy says Copied for two seconds, with no toast", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await serve(page);
+  await page.goto(`/c/${ID}`);
+  await expect(page.getByText("Did you mean word?")).toBeVisible();
+  const reply = page.locator('[data-slot="chat-message"][data-role="agent"]');
+  await reply.hover();
+  await reply.getByRole("button", { name: "Copy message" }).click();
+  await expect(reply.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Did you mean word?");
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+  const at = Date.now();
+  await expect(reply.getByRole("button", { name: "Copy message" })).toBeVisible({ timeout: 4_000 });
+  expect(Date.now() - at).toBeGreaterThan(1_500);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

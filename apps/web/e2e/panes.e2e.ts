@@ -1,12 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-/** The conversation panel's handle with a real pointer and real layout, which jsdom can't give. */
+/** The context panel's handle (Warpcore U-09) with a real pointer and real layout, which jsdom can't give. */
 const ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date(0).toISOString();
 const session = { id: ID, title: "A conversation", projectTag: null, partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW };
 
 async function open(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("warpcore.panelOpen", "1"));
+  await page.addInitScript(() => localStorage.setItem("warpcore.context", "open"));
   await page.route("**/api/me", (route) => route.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
@@ -14,8 +14,12 @@ async function open(page: Page) {
   await page.route(`**/api/sessions/${ID}`, (r) => r.fulfill({ json: { session } }));
   await page.route(`**/api/sessions/${ID}/messages*`, (r) => r.fulfill({ json: { messages: [] } }));
   await page.route(`**/api/sessions/${ID}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
+  await page.route(`**/api/sessions/${ID}/docs`, (r) => r.fulfill({ json: { docs: [] } }));
+  await page.route(/\/api\/tasks(\?.*)?$/, (r) => r.fulfill({ json: { tasks: [], available: true } }));
   await page.goto(`/c/${ID}`);
 }
+
+const panel = (page: Page) => page.locator('[data-slot="context-panel"]');
 
 async function lineX(handle: Locator) {
   const box = await handle.boundingBox();
@@ -28,38 +32,56 @@ test.describe("laptop", () => {
 
   test("a drag resizes the panel, and the size survives a reload", async ({ page }) => {
     await open(page);
-    const handle = page.getByRole("separator", { name: "Resize Conversation panel" });
+    const handle = page.getByRole("separator", { name: "Resize context" });
     const { x, y } = await lineX(handle);
 
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x - 200, y, { steps: 5 });
+    await page.mouse.move(x - 100, y, { steps: 5 });
     await page.mouse.up();
-    await expect.poll(async () => (await lineX(handle)).x).toBeLessThan(x - 150);
+    await expect.poll(async () => (await lineX(handle)).x).toBeLessThan(x - 60);
     const moved = (await lineX(handle)).x;
 
     await page.reload();
     await expect.poll(async () => (await lineX(handle)).x).toBeCloseTo(moved, 0);
   });
 
-  test("the conversation stops at its minimum width", async ({ page }) => {
+  // The panel is 400 wide to start, and 320 to 560 (Warpcore U-09).
+  test("the panel starts at 400 and keeps between 320 and 560, however far it's dragged", async ({ page }) => {
     await open(page);
-    const handle = page.getByRole("separator", { name: "Resize Conversation panel" });
-    const { x, y } = await lineX(handle);
+    const handle = page.getByRole("separator", { name: "Resize context" });
+    const width = async () => (await panel(page).boundingBox())!.width;
+    await expect.poll(width).toBeCloseTo(400, 0);
+    const conversation = async () => (await page.getByRole("region", { name: "Conversation" }).boundingBox())!.width;
+    const dragTo = async (to: number) => {
+      const at = await lineX(handle);
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(to, at.y, { steps: 5 });
+      await page.mouse.up();
+    };
 
-    await page.mouse.move(x, y);
+    // Beside the list there isn't room for 560 and the conversation's 480: the conversation keeps its 480.
+    await dragTo(0);
+    await expect.poll(conversation).toBeGreaterThanOrEqual(479.5);
+    expect(await width()).toBeLessThan(560);
+    // With the list put away, there is.
+    await page.getByRole("button", { name: "Hide chats" }).click();
+    await dragTo(0);
+    await expect.poll(width).toBeCloseTo(560, 0);
+    expect(await conversation()).toBeGreaterThanOrEqual(479.5);
+
+    const now = await lineX(handle);
+    await page.mouse.move(now.x, now.y);
     await page.mouse.down();
-    await page.mouse.move(0, y, { steps: 5 });
+    await page.mouse.move(1440, now.y, { steps: 5 });
     await page.mouse.up();
-
-    const box = await page.getByRole("region", { name: "Conversation" }).boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(319);
-    expect(box?.width).toBeLessThan(330);
+    await expect.poll(width).toBeCloseTo(320, 0);
   });
 
   test("the keyboard moves a handle", async ({ page }) => {
     await open(page);
-    const handle = page.getByRole("separator", { name: "Resize Conversation panel" });
+    const handle = page.getByRole("separator", { name: "Resize context" });
     const before = Number(await handle.getAttribute("aria-valuenow"));
 
     await handle.focus();
@@ -77,7 +99,7 @@ test.describe("tablet in landscape, touch", () => {
   for (const [side, offset] of [["right", 12], ["left", -12]] as const) {
     test(`a finger just ${side} of the line still grabs it`, async ({ page, context }) => {
       await open(page);
-      const handle = page.getByRole("separator", { name: "Resize Conversation panel" });
+      const handle = page.getByRole("separator", { name: "Resize context" });
       await expect(handle).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
       const { x, y } = await lineX(handle);
