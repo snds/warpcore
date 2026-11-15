@@ -345,12 +345,18 @@ test("offers the work filter only once there's a work conversation", async ({ pa
   await expect.poll(() => titles(page)).toEqual(["Job"]);
 });
 
+/** On a phone the list is a sheet, reached from the chat head's Chat sheet: All chats (Warpcore U-07). */
+async function showChatsOnPhone(page: Page) {
+  await page.getByRole("button", { name: /Chat menu$/ }).click();
+  await page.locator("[data-chat-sheet]").getByRole("link", { name: "All chats" }).click();
+}
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test("the actions work from inside the sheet", async ({ page }) => {
     await open(page, [make(1, "On the go")]);
-    await page.getByRole("button", { name: "Show chats" }).click();
+    await showChatsOnPhone(page);
     const actions = row(page, "On the go").getByRole("button", { name: "Conversation actions" });
     await expect(actions).toHaveCSS("opacity", "1");
     await actions.click();
@@ -363,12 +369,12 @@ test.describe("on a phone", () => {
 
   test("Undo after archiving in the sheet is in reach: the sheet makes way for its toast", async ({ page }) => {
     await open(page, [make(1, "Keep"), make(2, "Tuck away")]);
-    await page.getByRole("button", { name: "Show chats" }).click();
+    await showChatsOnPhone(page);
     await act(page, "Tuck away", "Archive");
     // A toast can't be reached through a sheet's scrim, so the sheet closes and the toast stands in the strip's slot.
     await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
     await page.locator("[data-sonner-toast]").filter({ hasText: "Archived Tuck away" }).getByRole("button", { name: "Undo" }).tap();
-    await page.getByRole("button", { name: "Show chats" }).click();
+    await showChatsOnPhone(page);
     await expect(row(page, "Tuck away")).toBeVisible();
   });
 });

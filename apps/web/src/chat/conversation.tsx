@@ -1,8 +1,7 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 import {
   Accessory,
-  Badge,
   Button,
   Composer,
   EmptyDescription,
@@ -13,6 +12,7 @@ import {
   FloatButton,
   FoldPanes,
   Icon,
+  PageHead,
   Skeleton,
   Spinner,
   useAppFrame,
@@ -20,22 +20,23 @@ import {
   type AccessoryProps,
 } from "@unicron/ui";
 import { openSettings } from "../settings/open-settings";
-import { refocusIfLost } from "../shell/focus";
+import { refocusIfLost, refocusSoon } from "../shell/focus";
 import { LoadingRows } from "../shell/focus-frame";
-import { useConversationPanel, useListPanel } from "./panel-state";
-import { useNeedsYou } from "../tasks/tasks-state";
-import { ChatFacts, ModelPicker, NewChatChoices } from "./model-picker";
+import { useContextControls, useListPanel } from "./panel-state";
+import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
 import { useAppStatus, useConversation, type LiveReply } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { aliasLabel } from "./auto-alias";
 import { usd } from "./provenance";
-import { meta } from "../shell/format";
+import { count, meta } from "../shell/format";
+import { useShellNotices } from "../shell/notices";
 import { openBeside, useRoute } from "../shell/navigation";
 import { UNTITLED } from "./title";
 import { useChatTasks } from "./context-panel/data";
 import { ChatHead } from "./context-panel/head";
-import { tasksAmongMessages } from "./context-panel/state";
+import { contextStrip, tasksAmongMessages } from "./context-panel/state";
+import { useContextReach } from "./context-panel/workspace";
 import { openTaskBeside } from "./context-panel/open-task";
 import { TaskRow } from "../tasks/task-row";
 import { taskPath } from "./route";
@@ -43,13 +44,8 @@ import { taskPath } from "./route";
 /** How long the composer takes to move down from the center. */
 const SETTLE_MS = 220;
 
-/** A task here waits on the person. */
-const ATTENTION = { kind: "attention" } as const;
-
 function ConversationHeader({ fresh }: { fresh: boolean }) {
-  const { session, startNew } = useConversation();
   const list = useListPanel();
-  const panel = useConversationPanel();
   if (list.mode !== "sheet") {
     // A new chat's words are its own head (Warpcore U-26): only the way back to the list stays, while it's away.
     if (fresh) {
@@ -63,55 +59,81 @@ function ConversationHeader({ fresh }: { fresh: boolean }) {
     // Beside the list and the panel, and at medium width, the chat workspace's head (Warpcore U-09).
     return <ChatHead />;
   }
-  // Where the list is a sheet (a phone, a short screen, a fold) today's bar stays until slice B4.
-  return <PhoneHeader session={session} startNew={startNew} list={list} panel={panel} />;
+  // Where the list is a sheet (a phone, a short screen, a fold): the head is the way to the rest.
+  return <PhoneChatHead fresh={fresh} />;
 }
 
-function PhoneHeader({ session, startNew, list, panel }: { session: ReturnType<typeof useConversation>["session"]; startNew: () => void; list: ReturnType<typeof useListPanel>; panel: ReturnType<typeof useConversationPanel> }) {
-  const offerPanel = session !== null && panel.placement !== "fold" && !(panel.placement === "beside" && panel.open);
-  const waiting = useNeedsYou().sessions;
-  const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
-  // At medium width the conversation has the one column: the list is a screen of its own, the panel
-  // a sheet, and the two ways to them are float buttons at the end of the head.
-  const alone = list.mode === "pushed";
+// The Chat sheet loads on its first opening: most visits never open it.
+const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
+
+/** Where focus goes back to once the Chat sheet or the picker it led to has closed. */
+const chatMenuButton = () => document.querySelector<HTMLElement>('[data-chat-head] [data-slot="page-head-switcher"]');
+
+/**
+ * The phone's chat head (Warpcore U-07; chat workspace M1): the overline `Chat // Work // lockdown //
+ * General` and the title, the whole of it one button, "Chat menu", with a chevron after the overline
+ * (decisions §7). On a short screen it stands collapsed, as the small title, still the button. It
+ * opens the Chat sheet: who answers, this chat's context tabs, and the other chats.
+ */
+function PhoneChatHead({ fresh }: { fresh: boolean }) {
+  const { session, messages, alias } = useConversation();
+  const { short } = useViewport();
+  const [menu, setMenu] = useState(false);
+  const [menuUsed, setMenuUsed] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const answeredBy = useMemo(() => [...messages].reverse().find((m) => m.role === "assistant" && m.alias)?.alias ?? alias, [alias, messages]);
+  const overline = fresh || !session ? meta("Chat", "new") : meta("Chat", session.partition === "work" && "Work", session.projectTag, answeredBy && aliasLabel(answeredBy));
+  const openMenu = () => {
+    setMenuUsed(true);
+    setMenu(true);
+  };
+  const closePicker = (open: boolean) => {
+    setPicking(open);
+    if (!open) refocusSoon(chatMenuButton);
+  };
   return (
-    <div className="flex min-h-12 shrink-0 items-center gap-2 border-b px-3 py-2 short:min-h-0 short:py-1 frame-minimal:hidden">
-      {!alone && !(list.mode === "pinned" && list.open) && (
-        <Button variant="ghost" size="icon" aria-label="Show chats" aria-expanded={list.open} onClick={list.toggle}>
-          <Icon name="side-panel--open" />
-        </Button>
+    <div data-chat-head="" className="shrink-0 px-3 pt-2 pb-3 short:pt-0 short:pb-1">
+      <PageHead size="xs" overline={overline} title={session ? (session.title ?? UNTITLED) : "New chat"} collapsed={short} switcher={{ label: "Chat menu", onClick: openMenu }} />
+      {menuUsed && (
+        <Suspense fallback={null}>
+          <ChatSheet
+            open={menu}
+            onOpenChange={setMenu}
+            onWhoAnswers={() => {
+              setMenu(false);
+              setPicking(true);
+            }}
+          />
+        </Suspense>
       )}
-      <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New chat"}</h3>
-      {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
-      {/* Who answers, until the phone's head and its Chat sheet (slice B4) carry it: a phone has no chips row. */}
-      {session && <ModelPicker />}
-      {alone && <FloatButton icon="chat" label="Show chats" onClick={list.show} />}
-      {offerPanel && alone && (
-        <FloatButton
-          icon="open-panel--right"
-          label="Show context"
-          aria-expanded={panel.open}
-          mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
-          onClick={() => panel.setOpen(true)}
-        />
-      )}
-      {offerPanel && !alone && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Show context"
-          aria-expanded={panel.open}
-          indicator={waitingHere ? ATTENTION : undefined}
-          onClick={() => panel.setOpen(true)}
-        >
-          <Icon name="open-panel--right" />
-        </Button>
-      )}
-      {list.mode === "sheet" && (
-        <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startNew}>
-          <Icon name="add" />
-        </Button>
-      )}
+      <WhoAnswersSheet open={picking} onOpenChange={closePicker} />
+    </div>
+  );
+}
+
+/**
+ * The phone's chat context strip (Warpcore U-04, chat workspace M1): `Context // 02 running` while
+ * this chat's tasks run, else `Context // 03 tasks // 04 artifacts`, and the newest running task,
+ * else the newest task or artifact. A tap or a swipe up opens the context sheet. It is the lowest of
+ * the phone's strips: it shows only while the shell's strip doesn't, and never for a chat with nothing.
+ * It stands at the top of the chat, where the shell's strips stand in a chat, so the foot never holds
+ * three bars (F6 gap 4: Unicron can't keep it in the bottom row unscrolled).
+ */
+function ContextStrip() {
+  const { phone } = useAppFrame();
+  const { keyboardOpen } = useViewport();
+  const shell = useShellNotices();
+  const { session } = useConversation();
+  const { tasks } = useChatTasks();
+  const { artifacts, openOn } = useContextReach();
+  const { tab } = useContextControls();
+  const facts = useMemo(() => (tasks && artifacts ? contextStrip(tasks, artifacts) : null), [artifacts, tasks]);
+  if (!phone || !session || keyboardOpen || (shell.strip && shell.kind !== "running") || !facts) return null;
+  const open = () => openOn(facts.live ? "tasks" : tab);
+  const line = facts.live ? meta("Context", `${count(facts.running)} running`) : meta("Context", facts.tasks > 0 && `${count(facts.tasks)} tasks`, facts.artifacts > 0 && `${count(facts.artifacts)} artifacts`);
+  return (
+    <div className="shrink-0 px-3 pt-2 pb-2">
+      <Accessory role="status" data-context-strip="" tone={facts.live ? "live" : "neutral"} meta={line} title={facts.title} onOpen={open} openLabel="Open this chat's context" announce={`${line.replace(/ \/\/ /g, ", ")}.`} />
     </div>
   );
 }
@@ -540,7 +562,7 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
  * A new chat (Mobile 02, Desktop 08; Warpcore U-26): `Chat // new`, "What's next?", one line, then
  * who answers and Work. With no model connected, in its place: connect one, or ask an owner to.
  */
-function NewChat({ canConnect }: { canConnect: boolean | null }) {
+function NewChat({ canConnect, headed }: { canConnect: boolean | null; headed: boolean }) {
   const { modelCount } = useConversation();
   const { short } = useViewport();
   // Empty State's parts, flush with the composer under them (Desktop 08 draws one left edge for all three).
@@ -566,7 +588,8 @@ function NewChat({ canConnect }: { canConnect: boolean | null }) {
   return (
     <div className="flex flex-col items-stretch gap-6">
       <EmptyHeader>
-        <EmptyOverline>{meta("Chat", "new")}</EmptyOverline>
+        {/* Under the phone's head, which already says `Chat // new`, the overline would say it twice. */}
+        {!headed && <EmptyOverline>{meta("Chat", "new")}</EmptyOverline>}
         <EmptyTitle>
           <h2>What's next?</h2>
         </EmptyTitle>
@@ -606,6 +629,7 @@ export function Conversation() {
   // A new conversation is just the composer, in the middle. It settles at the bottom once there's something to read.
   // On a phone held upright it starts at the bottom, on the bottom row, where the thumb and the keyboard are.
   const { layout, phone } = useAppFrame();
+  const list = useListPanel();
   const fresh = !session && messages.length === 0 && !live && !notice;
   const canConnect = useCanConnect(status === "ready" && modelCount === 0);
   const centered = fresh && layout !== "phone";
@@ -652,6 +676,7 @@ export function Conversation() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <ContextStrip />
       <ConversationHeader fresh={fresh} />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
@@ -660,7 +685,7 @@ export function Conversation() {
           // and the box stands on the bottom row.
           <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${centered ? "justify-end pb-6" : "pt-4"}`}>
             <div className={`w-full px-3 ${centered ? "mx-auto max-w-2xl" : ""}`}>
-              <NewChat canConnect={canConnect} />
+              <NewChat canConnect={canConnect} headed={list.mode === "sheet"} />
             </div>
           </div>
         ) : opening ? (

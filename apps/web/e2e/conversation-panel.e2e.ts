@@ -77,7 +77,7 @@ const proposal = (files: { path: string; change: string }[]) => ({ kind: "propos
 const DOC = "44444444-4444-4444-8444-444444444444";
 const plan = { id: DOC, sessionId: FIRST, title: "The plan", kind: "canvas", createdAt: NOW, updatedAt: NOW };
 
-type Has = { tasks?: Record<string, unknown>[]; docs?: object[]; available?: boolean; diffs?: Record<string, string> };
+type Has = { tasks?: Record<string, unknown>[]; docs?: object[]; available?: boolean; diffs?: Record<string, string>; sources?: object[] };
 
 let sync: Server;
 test.beforeAll(async () => {
@@ -107,7 +107,7 @@ function pipe(route: WebSocketRoute) {
 
 /** The chat, holding these tasks and docs, with the panel as the device last left it. */
 async function open(page: Page, { path = `/c/${FIRST}`, theme, kept, has = {} }: { path?: string; theme?: "light" | "dark"; kept?: { state?: string; tab?: string }; has?: Has } = {}) {
-  const state = { tasks: has.tasks ?? [], docs: [...(has.docs ?? [])], made: [] as unknown[] };
+  const state = { tasks: has.tasks ?? [], docs: [...(has.docs ?? [])], made: [] as unknown[], madeDocs: [] as { title: string; kind: string }[] };
   await page.addInitScript(
     ([t, s, tab]) => {
       if (t) localStorage.setItem("warpcore.theme", t);
@@ -127,10 +127,12 @@ async function open(page: Page, { path = `/c/${FIRST}`, theme, kept, has = {} }:
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/docs$/, (r) => {
     if (r.request().method() !== "POST") return r.fulfill({ json: { docs: r.request().url().includes(FIRST) ? state.docs : [] } });
     const asked = r.request().postDataJSON() as { title: string; kind: string };
+    state.madeDocs.push(asked);
     const created = { ...plan, id: "55555555-5555-4555-8555-555555555555", title: asked.title, kind: asked.kind };
     state.docs.push(created);
     return r.fulfill({ status: 201, json: { doc: created } });
   });
+  await page.route("**/api/sources", (r) => r.fulfill({ json: { sources: has.sources ?? [], keysAllowed: true } }));
   await page.route(/\/api\/tasks(\?.*)?$/, (r) => {
     const url = new URL(r.request().url());
     const wanted = url.searchParams.get("state");
@@ -162,8 +164,14 @@ async function open(page: Page, { path = `/c/${FIRST}`, theme, kept, has = {} }:
 const panel = (page: Page) => page.locator('[data-slot="context-panel"]');
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
 const body = (page: Page) => page.getByRole("tabpanel");
-const sheet = (page: Page) => page.getByRole("dialog", { name: "Context" });
+const sheet = (page: Page) => page.locator("[data-context-sheet]");
 const showContext = (page: Page) => page.getByRole("button", { name: /^Show context/ });
+/** The phone's chat head: the whole head is one button. */
+const chatMenu = (page: Page) => page.getByRole("button", { name: /Chat menu$/ });
+const chatSheet = (page: Page) => page.locator("[data-chat-sheet]");
+/** A row of the Chat sheet's "This chat": who-answers, tasks, artifacts, envs, files. */
+const chatRow = (page: Page, row: string) => chatSheet(page).locator(`[data-row="${row}"]`).getByRole("button");
+const strip = (page: Page) => page.locator("[data-context-strip]");
 
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -241,7 +249,17 @@ test.describe("on a laptop", () => {
     await expect(body(page)).toContainText("No tasks in this chat.");
     await expect(body(page).getByRole("button", { name: "New task" })).toHaveCount(1);
     await tab(page, "Artifacts").click();
-    await expect(body(page)).toContainText("Shared work");
+    // The page in this chat's reply is the only thing it made, and that's another chat's: here, nothing.
+    await expect(body(page)).toContainText("Artifacts // 00");
+    await expect(body(page)).toContainText("Nothing made yet.");
+    await expect(body(page).getByRole("button", { name: "New canvas" })).toHaveCount(1);
+    // Envs is never empty: who answered, the project, and where tasks may download from.
+    await tab(page, "Envs").click();
+    await expect(body(page).getByRole("region", { name: "Model" })).toContainText("Alias");
+    await expect(body(page).getByRole("region", { name: "This chat" })).toContainText("Project");
+    await expect(body(page).getByRole("region", { name: "Repository" })).toHaveCount(0);
+    await expect(body(page).getByRole("region", { name: "Workspace" })).toHaveCount(0);
+    await expect(body(page).getByRole("list", { name: "Download sources" })).toContainText("npm registry");
     await tab(page, "Files").click();
     await expect(body(page)).toContainText("Files // 00");
     await expect(body(page)).toContainText("No files yet.");
@@ -268,7 +286,18 @@ test.describe("on a laptop", () => {
     await expect(tab(page, "Artifacts")).toHaveText("Artifacts 04");
     await tab(page, "Artifacts").click();
     await expect(body(page).getByRole("region", { name: "Canvases" })).toContainText("The plan");
+    await expect(body(page).getByRole("region", { name: "Canvases" })).toContainText("Canvas // edited");
     await expect(body(page).getByRole("region", { name: "Notes" })).toContainText("A reminder");
+    // Two diffs: the waiting proposal (its diff unread here, so the proposal's files) and the applied one, measured.
+    const diffs = body(page).getByRole("list", { name: "Diffs" });
+    await expect(diffs.locator("[data-diff]")).toHaveCount(2);
+    await expect(diffs.locator('[data-diff="aaaaaaaa-aaaa-4aaa-8aaa-000000000004"]')).toContainText("Diff // 01 files // +0 \u22120");
+    await expect(diffs.locator('[data-diff="aaaaaaaa-aaaa-4aaa-8aaa-000000000001"]')).toContainText("Diff // 02 files");
+    // The page is listed, but not counted: no version text anywhere.
+    await expect(body(page).getByRole("list", { name: "Pages in view" }).locator("[data-page]")).toHaveCount(1);
+    await expect(body(page).getByRole("list", { name: "Pages in view" })).toContainText("Flow");
+    await expect(body(page).getByRole("list", { name: "Pages in view" })).toContainText("HTML // 01 lines");
+    await expect(body(page)).not.toContainText(/\bv\d/);
 
     // Files: read a.md and b.ts, changed b.ts, e.ts and old.ts: four paths, b.ts once.
     await tab(page, "Files").click();
@@ -299,17 +328,57 @@ test.describe("on a laptop", () => {
   });
 
   test("Envs describes the chat that's open, and changes with it", async ({ page }) => {
-    await open(page, { kept: { state: "open", tab: "envs" } });
-    await expect(body(page)).toContainText("Your desktop");
-    await expect(body(page)).toContainText("qwen3-coder:30b");
-    await expect(body(page)).toContainText("1,234 tokens");
-    await expect(body(page)).toContainText("warpcore");
-    await expect(body(page)).not.toContainText("left your desktop");
+    const sources = [
+      { id: "77777777-7777-4777-8777-777777777771", name: "Company registry", url: "https://npm.example.com/", projects: ["warpcore"], keyHeader: "Authorization", createdAt: NOW },
+      { id: "77777777-7777-4777-8777-777777777772", name: "Docs mirror", url: "https://docs.example.com/mirror", projects: [], keyHeader: null, createdAt: NOW },
+      { id: "77777777-7777-4777-8777-777777777773", name: "Vale only", url: "https://vale.example.com/", projects: ["vale"], keyHeader: null, createdAt: NOW },
+    ];
+    const context = { state: "attached", skills: [], files: [{ path: "docs/a.md", tokens: 2400 }], tokens: 2400, left: [] };
+    await open(page, { kept: { state: "open", tab: "envs" }, has: { sources, tasks: [taskOf(1, { state: "done", context, repo: { remote: "https://github.com/snds/lockdown.git", baseRef: "main" } })] } });
+    const model = body(page).getByRole("region", { name: "Model" });
+    // The route first: where the last reply came from (it was "The last reply left your desktop").
+    await expect(model.locator('[data-slot="field-row"]').first()).toContainText("Your desktop");
+    await expect(model).toContainText("qwen3-coder:30b");
+    await expect(model).toContainText("1,234 tokens");
+    await expect(model.getByRole("link", { name: "Spend" })).toHaveAttribute("href", "/spend");
+    await expect(body(page).getByRole("region", { name: "This chat" })).toContainText("warpcore");
+    const repo = body(page).getByRole("region", { name: "Repository" });
+    await expect(repo).toContainText("snds/lockdown");
+    await expect(repo).toContainText("From this chat's latest task.");
+    await expect(body(page).getByRole("region", { name: "Workspace" })).toContainText("Attached // 01 files");
+    // npm first, then the sources for every project and this chat's, each with its risk in words.
+    const list = body(page).getByRole("list", { name: "Download sources" });
+    await expect(list.locator("[data-source]")).toHaveCount(3);
+    await expect(list.locator("[data-source]").first()).toContainText("npm registry");
+    await expect(list).toContainText("npm.example.com");
+    await expect(list).toContainText("Higher risk");
+    await expect(list).not.toContainText("Vale only");
+    await expect(body(page)).not.toContainText(/Machines|This Mac/);
+
     await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /In the cloud/ }).click();
-    await expect(body(page)).toContainText("left your desktop");
-    await expect(body(page)).toContainText("Cloud, as a fallback");
-    await expect(body(page)).toContainText("$0.03");
-    await expect(body(page)).not.toContainText("warpcore");
+    await expect(body(page).getByRole("region", { name: "Model" })).toContainText("Cloud, as a fallback");
+    await expect(body(page).getByRole("region", { name: "Model" })).toContainText("$0.03");
+    await expect(body(page).getByRole("region", { name: "This chat" })).toContainText("None");
+    await expect(body(page).getByRole("region", { name: "Repository" })).toHaveCount(0);
+    await expect(body(page).getByRole("list", { name: "Download sources" }).locator("[data-source]")).toHaveCount(2);
+    await body(page).getByRole("button", { name: "Manage" }).click();
+    await expect(page).toHaveURL(/\/settings\/tasks$/);
+  });
+
+  test("Envs' Change opens the Project dialog for this chat", async ({ page }) => {
+    let patched: unknown = null;
+    await open(page, { kept: { state: "open", tab: "envs" } });
+    await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => {
+      if (r.request().method() !== "PATCH") return r.fallback();
+      patched = r.request().postDataJSON();
+      return r.fulfill({ json: { session: { ...SESSIONS[0], projectTag: "lockdown" } } });
+    });
+    await body(page).getByRole("region", { name: "This chat" }).getByRole("button", { name: "Change" }).click();
+    const dialog = page.getByRole("dialog", { name: "Project" });
+    await dialog.getByRole("textbox", { name: "Project" }).fill("lockdown");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(patched).toEqual({ projectTag: "lockdown" });
   });
 
   test("isn't there for a chat that doesn't exist yet", async ({ page }) => {
@@ -354,7 +423,9 @@ for (const [name, width, height] of [
     test("covers the screen, with the same four tabs, and a way back to where you were", async ({ page }) => {
       await open(page);
       await page.getByRole("textbox", { name: "Message" }).fill("half a thought");
-      await showContext(page).click();
+      await chatMenu(page).click();
+      await chatRow(page, "tasks").click();
+      await expect(sheet(page)).toBeVisible();
       const box = (await sheet(page).boundingBox())!;
       expect(box.width).toBe(width);
       await expect(sheet(page).getByRole("radiogroup", { name: "Context tabs" }).getByRole("radio")).toHaveCount(4);
@@ -418,10 +489,24 @@ for (const theme of ["light", "dark"] as const) {
 
     test.describe("phone", () => {
       test.use({ viewport: { width: 390, height: 844 } });
-      test("as a sheet", async ({ page }) => {
+      for (const name of ["Tasks", "Artifacts", "Envs", "Files"]) {
+        test(`the context sheet on ${name}`, async ({ page }) => {
+          await open(page, { theme, has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } }), taskOf(4, { state: "done", resolution: "applied" })], docs: [plan] } });
+          await chatMenu(page).click();
+          await chatRow(page, name.toLowerCase()).click();
+          await expect(sheet(page).getByRole("radio", { name: new RegExp(`^${name}`) })).toBeChecked();
+          await expectNoBlockingViolations(page);
+        });
+      }
+      test("the Chat sheet", async ({ page }) => {
         await open(page, { path: `/c/${SECOND}`, theme });
-        await showContext(page).click();
-        await expect(sheet(page)).toBeVisible();
+        await chatMenu(page).click();
+        await expect(chatSheet(page)).toBeVisible();
+        await expectNoBlockingViolations(page);
+      });
+      test("the context strip", async ({ page }) => {
+        await open(page, { theme, has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } })] } });
+        await expect(strip(page)).toBeVisible();
         await expectNoBlockingViolations(page);
       });
     });
@@ -521,37 +606,125 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(body(page).locator(`[data-task="${TASK}"]`)).toBeVisible();
   });
 
-  test("Artifacts starts with no canvases, makes one in this chat, and opens it in the panel", async ({ page }) => {
-    await open(page, { kept: { state: "open", tab: "artifacts" } });
-    const canvases = body(page).getByRole("region", { name: "Canvases" });
-    await expect(canvases).toContainText("Shared work");
-    await canvases.getByRole("button", { name: "New canvas" }).click();
+  test("New canvas and New note make one in this chat at once and open it", async ({ page }) => {
+    const state = await open(page, { kept: { state: "open", tab: "artifacts" } });
+    // Nothing made yet: the empty state's one action.
+    await body(page).getByRole("button", { name: "New canvas" }).click();
+    // Beside the chat once that pane exists; until then, at its own address, in this chat.
+    await expect(page).toHaveURL(new RegExp(`/docs/55555555-5555-4555-8555-555555555555\\?chat=${FIRST}$`));
     await expect(editor(page)).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("Untitled canvas");
-    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
-    await page.getByRole("button", { name: /^Back/ }).click();
-    await expect(body(page).getByRole("region", { name: "Canvases" }).getByRole("button", { name: /Untitled canvas/ })).toBeVisible();
-    // Counted once it's there.
+    await page.goBack();
     await expect(tab(page, "Artifacts")).toHaveText("Artifacts 01");
+    await expect(body(page).getByRole("list", { name: "Canvases" })).toContainText("Untitled canvas");
+    await body(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: "New note" }).click();
+    await expect(page).toHaveURL(new RegExp(`/docs/55555555-5555-4555-8555-555555555555\\?chat=${FIRST}$`));
+    expect(state.madeDocs).toEqual([
+      { title: "Untitled canvas", kind: "canvas" },
+      { title: "Untitled note", kind: "note" },
+    ]);
   });
 
-  test("a canvas closes when the chat changes, because it belongs to the old one", async ({ page }) => {
-    await open(page, { kept: { state: "open", tab: "artifacts" }, has: { docs: [plan] } });
-    await body(page).getByRole("region", { name: "Canvases" }).getByRole("button", { name: /The plan/ }).click();
-    await expect(editor(page)).toBeVisible();
-    await page.getByRole("button", { name: "New conversation" }).first().click();
-    await expect(editor(page)).toHaveCount(0);
-    await expect(panel(page)).toHaveCount(0);
+  test("a card opens what it shows: a canvas at its address, a diff at its review, a page in its reply", async ({ page }) => {
+    await open(page, { kept: { state: "open", tab: "artifacts" }, has: { docs: [plan], tasks: [taskOf(4, { state: "done", resolution: "applied" })], diffs: { "aaaaaaaa-aaaa-4aaa-8aaa-000000000004": "diff --git a/a.ts b/a.ts\n+a\n" } } });
+    await body(page).getByRole("link", { name: /The plan/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/docs/${DOC}\\?chat=${FIRST}$`));
+    await page.goBack();
+    await body(page).getByRole("link", { name: /Task 4/ }).click();
+    await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000004\/review$/);
+    await page.goBack();
+    await body(page).getByRole("button", { name: /Flow/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
+    await expect(page.getByRole("group", { name: "Messages" }).getByText("Here's a page.")).toBeInViewport();
   });
 
-  test("a note in the panel adds its text to this chat's message box, unsent", async ({ page }) => {
+  test("a note opened from the tab adds its text to this chat's message box, unsent", async ({ page }) => {
     await open(page, { kept: { state: "open", tab: "artifacts" }, has: { docs: [{ ...plan, id: "66666666-6666-4666-8666-666666666666", title: "A reminder", kind: "note" }] } });
-    await body(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: /A reminder/ }).click();
+    await body(page).getByRole("region", { name: "Notes" }).getByRole("link", { name: /A reminder/ }).click();
     await expect(editor(page)).toBeVisible();
     await editor(page).click();
     await page.keyboard.type("Remember the fold");
     await page.getByRole("button", { name: "Add to message" }).click();
+    await expect(page.getByText(/It isn't sent yet/)).toBeVisible();
+    await page.goBack();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(/Remember the fold/);
-    await expect(body(page).getByText("It isn't sent yet")).toBeVisible();
+  });
+});
+
+/**
+ * The phone's way into a chat's context and to other chats (Warpcore U-07, chat workspace M1 and M2):
+ * the head opens the Chat sheet, whose rows open the context sheet on each tab; the context strip opens it too.
+ */
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("the head is the Chat menu: who answers, this chat's tabs with counts, then the other chats", async ({ page }) => {
+    await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } }), taskOf(3, { state: "planned" })], docs: [plan] } });
+    await expect(page.locator("[data-chat-head]")).toContainText("Chat // warpcore // Coding");
+    await expect(chatMenu(page)).toHaveAccessibleName("On the desktop, Chat menu");
+    await chatMenu(page).click();
+    const menu = chatSheet(page);
+    await expect(menu).toHaveAccessibleName("On the desktop");
+    const here = menu.getByRole("list", { name: "This chat" });
+    await expect(here.getByRole("listitem")).toHaveCount(5);
+    await expect(here.locator('[data-row="who-answers"]')).toContainText("Auto");
+    await expect(here.locator('[data-row="tasks"]')).toContainText("02");
+    await expect(here.locator('[data-row="artifacts"]')).toContainText("01");
+    await expect(here.locator('[data-row="envs"]')).not.toContainText(/\d/);
+    const chats = menu.getByRole("list", { name: "Chats" });
+    await expect(chats.getByRole("link", { name: /In the cloud/ })).toBeVisible();
+    await expect(chats.getByRole("link", { name: /On the desktop/ })).toHaveCount(0);
+    // Who answers is the picker, in its sheet.
+    await chatRow(page, "who-answers").click();
+    const picker = page.getByRole("dialog", { name: "Who answers" });
+    await picker.getByRole("button", { name: /Coding/ }).click();
+    await expect(picker).toHaveCount(0);
+    await expect(chatMenu(page)).toBeFocused();
+    // Another chat, from the sheet.
+    await chatMenu(page).click();
+    await chats.getByRole("link", { name: /In the cloud/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${SECOND}$`));
+    await expect(chatSheet(page)).toHaveCount(0);
+    // All chats: the list.
+    await chatMenu(page).click();
+    await chatSheet(page).getByRole("link", { name: "All chats" }).click();
+    await expect(page.getByRole("dialog", { name: "Chats" }).getByRole("navigation", { name: "Conversations" })).toBeVisible();
+  });
+
+  test("the Chat sheet reaches every context tab, whatever strip shows", async ({ page }) => {
+    // A task waiting on the person: the shell's yellow strip is the one strip, and the context strip stands down.
+    await open(page, { has: { tasks: [taskOf(3, { state: "needs_you", waiting: question("Can I install vitest?") })] } });
+    await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toBeVisible();
+    await expect(strip(page)).toHaveCount(0);
+    for (const name of ["Tasks", "Artifacts", "Envs", "Files"]) {
+      await chatMenu(page).click();
+      await chatRow(page, name.toLowerCase()).click();
+      await expect(chatSheet(page)).toHaveCount(0);
+      await expect(sheet(page).getByRole("radio", { name: new RegExp(`^${name}`) })).toBeChecked();
+      await expect(sheet(page).getByRole("heading", { name: name === "Envs" ? "Environment" : name, exact: true })).toBeVisible();
+      await sheet(page).getByRole("button", { name: "Close" }).click();
+      await expect(sheet(page)).toHaveCount(0);
+    }
+  });
+
+  test("the context strip says what's running, and opens the context sheet", async ({ page }) => {
+    await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, title: "Full test suite" }), taskOf(1, { state: "done" })] } });
+    await expect(strip(page)).toContainText("Context // 01 running");
+    await expect(strip(page)).toContainText("Full test suite");
+    await expect(strip(page)).toHaveAttribute("data-tone", "live");
+    // Two bars at the foot at most: the strip stands at the top of the chat.
+    const composer = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
+    expect((await strip(page).boundingBox())!.y).toBeLessThan(composer.y - 200);
+    await strip(page).getByRole("button").first().click();
+    await expect(sheet(page).getByRole("radio", { name: /^Tasks/ })).toBeChecked();
+  });
+
+  test("with nothing running, the strip counts tasks and artifacts; with nothing at all, there's none", async ({ page }) => {
+    await open(page, { has: { tasks: [taskOf(1, { state: "done", resolution: "applied" })], docs: [plan] } });
+    await expect(strip(page)).toContainText("Context // 01 tasks // 02 artifacts");
+    await expect(strip(page)).toHaveAttribute("data-tone", "neutral");
+    await chatMenu(page).click();
+    await chatSheet(page).getByRole("link", { name: /In the cloud/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${SECOND}$`));
+    await expect(strip(page)).toHaveCount(0);
   });
 });

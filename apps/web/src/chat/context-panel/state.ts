@@ -196,3 +196,65 @@ export function tasksAmongMessages(messages: readonly { id: string; createdAt: s
   }
   return { before, after };
 }
+
+/** A diff's size, read from its lines: files, lines added, lines taken out. */
+export function diffStats(diff: string): { files: number; added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("+")) added++;
+    else if (line.startsWith("-")) removed++;
+  }
+  return { files: filesInDiff(diff).length, added, removed };
+}
+
+/** A page a reply made: a fenced ```html block in a loaded message. `at` is `<seq>.<n>`, the n-th page of that message. */
+export type PageInView = { at: string; messageId: string; title: string; lines: number; createdAt: string };
+
+const FENCED_HTML = /```html[^\n]*\n([\s\S]*?)```/g;
+
+/**
+ * Pages in view (Warpcore U-09): the fenced `html` blocks of the loaded replies, oldest first. Only
+ * what is loaded is known, so these are never counted.
+ */
+export function pagesIn(messages: readonly { id: string; seq: number; role: string; content: string; createdAt: string }[]): PageInView[] {
+  const pages: PageInView[] = [];
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    let n = 0;
+    for (const match of message.content.matchAll(FENCED_HTML)) {
+      const source = match[1]!.replace(/\n$/, "");
+      const title = /<title[^>]*>([^<]*)<\/title>/i.exec(source)?.[1]?.trim();
+      pages.push({ at: `${message.seq}.${n}`, messageId: message.id, title: title || "Page", lines: source === "" ? 0 : source.split("\n").length, createdAt: message.createdAt });
+      n++;
+    }
+  }
+  return pages;
+}
+
+/**
+ * The download sources a chat's tasks may read from (Warpcore U-09): those for every project, and
+ * those that name this chat's project.
+ */
+export function sourcesForChat<T extends { projects: readonly string[] }>(sources: readonly T[], projectTag: string | null): T[] {
+  return sources.filter((source) => source.projects.length === 0 || (projectTag !== null && source.projects.includes(projectTag)));
+}
+
+/** What the chat context strip says (Warpcore U-04, chat workspace M1). Null when the chat has nothing to show. */
+export type ContextStripFacts = { live: boolean; running: number; tasks: number; artifacts: number; title: string };
+
+/**
+ * The phone's chat context strip: `Context // 02 running` while tasks of this chat run, else
+ * `Context // 03 tasks // 04 artifacts`. Its title is the newest running task, else the newest task
+ * or artifact. No strip for a chat with neither.
+ */
+export function contextStrip(tasks: readonly TaskView[], artifacts: readonly { title: string; at: string }[]): ContextStripFacts | null {
+  const newest = <T extends { at: string }>(list: T[]) => [...list].sort((a, b) => b.at.localeCompare(a.at))[0];
+  const running = tasks.filter((task) => isTaskActive(task.state) && !task.stopping);
+  if (tasks.length === 0 && artifacts.length === 0) return null;
+  const pick = running.length
+    ? newest(running.map((task) => ({ title: task.title, at: task.createdAt })))
+    : newest([...tasks.map((task) => ({ title: task.title, at: task.createdAt })), ...artifacts]);
+  return { live: running.length > 0, running: running.length, tasks: tasks.length, artifacts: artifacts.length, title: pick!.title };
+}

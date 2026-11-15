@@ -124,7 +124,7 @@ test.describe("on a phone", () => {
     // A chat ends in its composer: with the strip it would be three bars, so a chat doesn't show it.
     await page.goto(`/c/${HERE.id}`);
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-    await expect(strip(page)).toHaveCount(0);
+    await expect(strip(page).and(page.locator(":not([data-context-strip])"))).toHaveCount(0);
     expect(await barsAtTheBottom(page)).toBeLessThanOrEqual(2);
   });
 

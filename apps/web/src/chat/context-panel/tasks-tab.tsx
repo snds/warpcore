@@ -78,7 +78,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
     body = <EmptyState tone="critical" overline="Tasks" title="Tasks couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={reload} />;
   } else if (tasks === null) {
     body = (
-      <div aria-busy="true" aria-label="Loading tasks" className="flex flex-col gap-5">
+      <div role="group" aria-busy="true" aria-label="Loading tasks" className="flex flex-col gap-5">
         <Skeleton variant="row" />
         <Skeleton variant="row" />
         <Skeleton variant="row" />

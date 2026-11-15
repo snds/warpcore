@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { TaskView } from "@warpcore/contracts";
 import {
   artifactsCount,
+  contextStrip,
+  diffStats,
+  pagesIn,
+  sourcesForChat,
   changedByTask,
   filesCount,
   filesInDiff,
@@ -194,5 +198,41 @@ describe("tasks among the messages", () => {
     expect(placed.after.get("m2")?.map((t) => t.id)).toEqual([middle.id]);
     expect(placed.after.get("m3")?.map((t) => t.id)).toEqual([last.id]);
     expect(placed.after.has("m1")).toBe(false);
+  });
+});
+
+describe("the Artifacts and Envs tabs, and the context strip (B4)", () => {
+  it("reads a diff's size: files, lines added and taken out, headers not counted", () => {
+    const diff = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,2 @@\n-old\n+new\n+more\ndiff --git a/b.ts b/b.ts\nnew file mode 100644\n+++ b/b.ts\n+b\n";
+    expect(diffStats(diff)).toEqual({ files: 2, added: 3, removed: 1 });
+  });
+
+  it("finds the pages in loaded replies, each with its title (or Page), its lines and its place", () => {
+    const at = "2026-11-12T14:06:00.000Z";
+    const pages = pagesIn([
+      { id: "m1", seq: 1, role: "user", content: "```html\n<p>mine</p>\n```", createdAt: at },
+      { id: "m2", seq: 2, role: "assistant", content: "A.\n\n```html\n<title>Login flow</title>\n<p>1</p>\n<p>2</p>\n```\n\n```html\n<p>untitled</p>\n```\n\n```ts\nnot a page\n```", createdAt: at },
+    ]);
+    expect(pages).toEqual([
+      { at: "2.0", messageId: "m2", title: "Login flow", lines: 3, createdAt: at },
+      { at: "2.1", messageId: "m2", title: "Page", lines: 1, createdAt: at },
+    ]);
+  });
+
+  it("lists the sources for every project and for this chat's project", () => {
+    const all = { name: "all", projects: [] };
+    const mine = { name: "mine", projects: ["lockdown"] };
+    const theirs = { name: "theirs", projects: ["vale"] };
+    expect(sourcesForChat([all, mine, theirs], "lockdown").map((s) => s.name)).toEqual(["all", "mine"]);
+    expect(sourcesForChat([all, mine, theirs], null).map((s) => s.name)).toEqual(["all"]);
+  });
+
+  it("the strip: running tasks first, else tasks and artifacts; nothing for a chat with neither", () => {
+    expect(contextStrip([], [])).toBeNull();
+    const running = task({ state: "working", title: "Full test suite", createdAt: "2026-11-12T14:00:00.000Z" });
+    const done = task({ state: "done", title: "Older", createdAt: "2026-11-12T13:00:00.000Z" });
+    expect(contextStrip([running, done], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])).toEqual({ live: true, running: 1, tasks: 2, artifacts: 1, title: "Full test suite" });
+    expect(contextStrip([done], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])).toEqual({ live: false, running: 0, tasks: 1, artifacts: 1, title: "Plan" });
+    expect(contextStrip([], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])?.title).toBe("Plan");
   });
 });

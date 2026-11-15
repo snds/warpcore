@@ -4,10 +4,22 @@ import { composer, conversation, type At, type Scene } from "../support/scene";
 import { NOW, SESSION, WORLD } from "../world";
 import { FIVE_CHOICES, NO_MODELS, LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
 
-/** The list is pinned on a desktop. On a phone it's a sheet, and at medium width a screen of its own. */
-async function chatList(page: Page, narrow: boolean) {
-  if (narrow) await page.getByRole("button", { name: "Show chats" }).click();
+/** The list is pinned on a desktop. On a phone it's a sheet, reached from the Chat sheet's All chats; at medium width a screen of its own. */
+async function chatList(page: Page, at: At) {
+  if (phoneLike(at)) {
+    await chatMenu(page);
+    await page.locator("[data-chat-sheet]").getByRole("link", { name: "All chats" }).click();
+  } else if (at.narrow) await page.getByRole("button", { name: "Show chats" }).click();
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
+}
+
+/** The phone's frame: the chat head is the Chat menu, and the context a sheet from its rows. */
+const phoneLike = (at: At) => at.size.name === "phone" || at.size.name === "short";
+
+/** The phone's chat head opens the Chat sheet (Warpcore U-07). */
+async function chatMenu(page: Page) {
+  await page.getByRole("button", { name: /Chat menu$/ }).click();
+  await expect(page.locator("[data-chat-sheet]").getByRole("list", { name: "This chat" })).toBeVisible();
 }
 
 /** The context panel's state and tab, as the device keeps them, before the page loads (Warpcore U-09). */
@@ -22,14 +34,23 @@ async function keepContext(page: Page, state: "open" | "rail" | "hidden", tab = 
   );
 }
 
-/** Beside the chat on a desktop; narrower, the sheet the head's Show context opens. */
+/**
+ * Beside the chat on a desktop; at medium width, the side sheet the head's Show context opens; on a phone, the
+ * context sheet the Chat sheet's row for that tab opens (chat workspace M2).
+ */
 async function contextOn(page: Page, at: At, sessionId: string, tab: string, shows: string) {
   await keepContext(page, "open", tab);
   await conversation(page, sessionId);
-  if (at.narrow) await page.getByRole("button", { name: /^Show context/ }).click();
-  const panel = at.narrow ? page.getByRole("dialog", { name: "Context" }) : page.getByRole("complementary", { name: "Context" });
+  if (phoneLike(at)) {
+    await chatMenu(page);
+    await page.locator(`[data-chat-sheet] [data-row="${tab}"]`).getByRole("button").click();
+  } else if (at.narrow) await page.getByRole("button", { name: /^Show context/ }).click();
+  const panel = at.narrow ? page.locator("[data-context-sheet]") : page.getByRole("complementary", { name: "Context" });
   await expect(panel.getByText(shows).first()).toBeVisible();
 }
+
+/** Nothing waits on the person, and a task of the OPAQUE chat runs: the context strip is the phone's one strip (chat workspace M1). */
+const QUIET_RUNNING = { tasks: [...WORLD.tasks.filter((t) => t.state !== "needs_you"), RUNNING_HERE] };
 
 /** The OPAQUE chat with a task of its own running, as chat workspace 01 draws it. */
 const RUNNING = { tasks: [...WORLD.tasks, RUNNING_HERE] };
@@ -57,9 +78,13 @@ export const scenes: Scene[] = [
     // Mobile 03's sheet, and chat workspace 07's popover above the chip, built as the model picker.
     frames: ["37:178", "45:4250"],
     sizes: ["phone", "desktop", "medium"],
-    draw: async (page) => {
+    draw: async (page, at) => {
       await conversation(page, SESSION.opaque);
-      await page.locator("[data-model-picker]").click();
+      // A phone's chat has no chips row: Who answers is the head's Chat sheet's first row (U-07).
+      if (phoneLike(at)) {
+        await chatMenu(page);
+        await page.locator('[data-chat-sheet] [data-row="who-answers"]').getByRole("button").click();
+      } else await page.locator("[data-model-picker]").click();
       // It opens on the chosen row.
       await expect(page.getByRole("list", { name: "Who answers" }).getByRole("button", { name: "Auto" })).toBeFocused();
     },
@@ -197,7 +222,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page, at) => {
       await conversation(page, SESSION.opaque);
-      await chatList(page, at.narrow);
+      await chatList(page, at);
       await expect(page.getByRole("navigation", { name: "Conversations" }).getByText("How do tides work?")).toBeVisible();
     },
   },
@@ -419,6 +444,124 @@ export const scenes: Scene[] = [
       await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions: moved } }));
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await expect(page.locator('[data-slot="accessory"]').filter({ hasText: "New activity" })).toBeVisible();
+    },
+  },
+  {
+    name: "chat--context-strip",
+    area: "chat",
+    screen: "context-strip",
+    kind: "drawn",
+    frames: ["47:3223"],
+    // The strip is the phone's (U-04).
+    sizes: ["phone"],
+    world: QUIET_RUNNING,
+    draw: async (page) => {
+      await conversation(page, SESSION.opaque);
+      await expect(page.locator("[data-context-strip]")).toContainText("Context // 01 running");
+    },
+  },
+  {
+    name: "chat--context-sheet",
+    area: "chat",
+    screen: "context-sheet",
+    kind: "drawn",
+    frames: ["47:3311"],
+    sizes: ["phone"],
+    // Its Tasks tab mounts lane A's TaskNeedsYouBlock and rows, which lane A rebuilds.
+    sean: "after-merge",
+    world: RUNNING,
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Run the full test suite"),
+  },
+  {
+    name: "chat--context-artifacts",
+    area: "chat",
+    screen: "context-artifacts",
+    kind: "drawn",
+    frames: ["47:3311", "45:2630"],
+    sizes: ["phone"],
+    draw: async (page, at) => {
+      await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
+      await expect(page.locator("[data-context-sheet]").getByText("Diff // 06 files")).toBeVisible();
+    },
+  },
+  {
+    name: "chat--context-files",
+    area: "chat",
+    screen: "context-files",
+    kind: "drawn",
+    frames: ["47:3311"],
+    sizes: ["phone"],
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "files", "Read by tasks"),
+  },
+  {
+    name: "chat--envs-sheet",
+    area: "chat",
+    screen: "envs-sheet",
+    kind: "drawn",
+    // Chat workspace M4, built as the Envs tab of the context sheet.
+    frames: ["47:3773"],
+    sizes: ["phone"],
+    draw: async (page, at) => {
+      await contextOn(page, at, SESSION.opaque, "envs", "Route");
+      await expect(page.locator("[data-context-sheet]").getByText("npm registry")).toBeVisible();
+    },
+  },
+  {
+    name: "chat--chat-sheet",
+    area: "chat",
+    screen: "chat-sheet",
+    kind: "undrawn",
+    brief: "U-07",
+    frames: ["47:3223"],
+    sizes: ["phone"],
+    draw: async (page) => {
+      await conversation(page, SESSION.opaque);
+      await chatMenu(page);
+      await expect(page.locator("[data-chat-sheet]").getByRole("link", { name: "All chats" })).toBeVisible();
+    },
+  },
+  {
+    name: "chat--panel-artifacts",
+    area: "chat",
+    screen: "panel-artifacts",
+    kind: "drawn",
+    frames: ["45:2630"],
+    sizes: ["desktop", "medium"],
+    draw: async (page, at) => {
+      await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
+      await expect(page.getByText("Diff // 06 files").first()).toBeVisible();
+    },
+  },
+  {
+    name: "chat--panel-artifacts-pages",
+    area: "chat",
+    screen: "panel-artifacts-pages",
+    kind: "undrawn",
+    brief: "U-09",
+    frames: ["45:2630"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: (page, at) => contextOn(page, at, SESSION.page, "artifacts", "Pages in view"),
+  },
+  {
+    name: "chat--panel-artifacts-empty",
+    area: "chat",
+    screen: "panel-artifacts-empty",
+    kind: "undrawn",
+    brief: "U-09",
+    frames: ["45:2630"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: (page, at) => contextOn(page, at, SESSION.vale, "artifacts", "Nothing made yet."),
+  },
+  {
+    name: "chat--panel-envs",
+    area: "chat",
+    screen: "panel-envs",
+    kind: "drawn",
+    frames: ["45:3003"],
+    sizes: ["desktop", "medium"],
+    draw: async (page, at) => {
+      await contextOn(page, at, SESSION.opaque, "envs", "Route");
+      await expect(page.getByText("From this chat's latest task.")).toBeVisible();
     },
   },
 ];

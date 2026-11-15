@@ -71,10 +71,10 @@ export function useChatDocs(sessionId: string | null, version: unknown): Doc[] |
 }
 
 /**
- * The diffs of this chat's decided tasks, fetched when the Files tab first shows (U-09). A task
- * maps to its diff, or to null when it couldn't be read; a task not in the map is still to come.
+ * The diffs of these tasks, each fetched once while `enabled`. A task maps to its diff, or to null
+ * when it couldn't be read; a task not in the map is still to come.
  */
-export function useDecidedDiffs(tasks: readonly TaskView[], enabled: boolean): Record<string, string | null> {
+export function useTaskDiffs(tasks: readonly TaskView[], enabled: boolean): Record<string, string | null> {
   const [diffs, setDiffs] = useState<Record<string, string | null>>({});
   const asked = useRef(new Set<string>());
   const mounted = useRef(true);
@@ -84,11 +84,7 @@ export function useDecidedDiffs(tasks: readonly TaskView[], enabled: boolean): R
       mounted.current = false;
     };
   }, []);
-  const key = enabled
-    ? tasksNeedingDiff(tasks)
-        .map((task) => task.id)
-        .join(",")
-    : "";
+  const key = enabled ? tasks.map((task) => task.id).join(",") : "";
   useEffect(() => {
     if (!key) return;
     for (const id of key.split(",")) {
@@ -101,4 +97,9 @@ export function useDecidedDiffs(tasks: readonly TaskView[], enabled: boolean): R
     }
   }, [key]);
   return diffs;
+}
+
+/** The diffs of this chat's decided tasks, fetched when the Files tab first shows (U-09). */
+export function useDecidedDiffs(tasks: readonly TaskView[], enabled: boolean): Record<string, string | null> {
+  return useTaskDiffs(tasksNeedingDiff(tasks), enabled);
 }

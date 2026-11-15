@@ -119,6 +119,12 @@ test.describe("on a laptop", () => {
   });
 });
 
+/** On a phone the list is a sheet, reached from the chat head's Chat sheet: All chats (Warpcore U-07). */
+async function showChatsOnPhone(page: Page) {
+  await page.getByRole("button", { name: /Chat menu$/ }).click();
+  await page.locator("[data-chat-sheet]").getByRole("link", { name: "All chats" }).click();
+}
+
 for (const [name, width, height] of [
   ["iPhone", 390, 844],
   ["iPhone sideways", 844, 390],
@@ -129,7 +135,7 @@ for (const [name, width, height] of [
     test("the list comes up as a sheet, and goes when one's chosen", async ({ page }) => {
       await open(page);
       await expect(list(page)).toHaveCount(0);
-      await page.getByRole("button", { name: "Show chats" }).click();
+      await showChatsOnPhone(page);
       await expect(row(page)).toBeVisible();
       // A sheet adds no step to go back through.
       await expect(page).toHaveURL("/new");

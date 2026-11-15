@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AliasInfo, TaskView } from "@warpcore/contracts";
-import { AdaptivePopover, FilterChip, FilterChipGroup, Icon, ListRow } from "@unicron/ui";
+import { AdaptivePopover, FilterChip, FilterChipGroup, Icon, ListRow, Sheet, SheetBody, SheetContent, SheetHeader, SheetOverline, SheetTitle } from "@unicron/ui";
 import { meta } from "../shell/format";
 import { aliasLabel, AUTO } from "./auto-alias";
 import { useConversation } from "./conversation-state";
@@ -140,6 +140,33 @@ export function ModelPicker() {
     >
       <PickerRows choice={aliasChoice} onPick={pick} />
     </AdaptivePopover>
+  );
+}
+
+/**
+ * The same picker as the phone's sheet, opened from somewhere other than its chip: the Chat sheet's
+ * **Who answers** row (Warpcore U-07). Picking closes it.
+ */
+export function WhoAnswersSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { aliasChoice, setAlias } = useConversation();
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" aria-label="Who answers">
+        <SheetHeader>
+          <SheetOverline>{meta("Chat", "alias")}</SheetOverline>
+          <SheetTitle>Who answers</SheetTitle>
+        </SheetHeader>
+        <SheetBody>
+          <PickerRows
+            choice={aliasChoice}
+            onPick={(next) => {
+              setAlias(next);
+              onOpenChange(false);
+            }}
+          />
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
 }
 

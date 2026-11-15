@@ -1,37 +1,45 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import {
   AppFrameCompanion,
   ContextPanel,
-  FilterChip,
-  FilterChipGroup,
   FloatButton,
   ResizableHandle,
   ResizablePane,
   ResizablePanes,
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
   useResizablePanesLayout,
   useViewport,
   type ContextPanelState,
   type ContextPanelTab,
 } from "@unicron/ui";
+import type { Doc } from "@warpcore/contracts";
 import { refocusSoon } from "../../shell/focus";
 import { useConversation } from "../conversation-state";
+import { ContextBody, ContextSheet, CONTEXT_LABEL } from "../context-sheet";
 import { useContextControls, useConversationPanel } from "../panel-state";
 import { useChatDocs, useChatTasks, useDecidedDiffs } from "./data";
-import { artifactsCount, filesCount, shownCount, tasksCount, tasksLive, type ContextTab } from "./state";
+import { artifactsCount, filesCount, hasDiff, shownCount, tasksCount, tasksLive, type ContextTab } from "./state";
 
 // The tabs' bodies load when the panel first shows one, not with the chat: the panel starts as the rail.
 const TasksTab = lazy(() => import("./tasks-tab").then((m) => ({ default: m.TasksTab })));
 const FilesTab = lazy(() => import("./files-tab").then((m) => ({ default: m.FilesTab })));
-const ArtifactsTab = lazy(() => import("./interim-tabs").then((m) => ({ default: m.ArtifactsTab })));
-const EnvsTab = lazy(() => import("./interim-tabs").then((m) => ({ default: m.EnvsTab })));
+const ArtifactsTab = lazy(() => import("./artifacts-tab").then((m) => ({ default: m.ArtifactsTab })));
+const EnvsTab = lazy(() => import("./envs-tab").then((m) => ({ default: m.EnvsTab })));
 
-/** The panel's name, everywhere it shows: beside the chat, as a sheet, on a fold. */
-export const CONTEXT_LABEL = "Context";
+export { CONTEXT_LABEL };
+
+/**
+ * What the chat's context holds, for the places that point into it without showing it: the phone's
+ * Chat sheet (its rows and counts) and the chat context strip. `openOn` shows the context on a tab:
+ * the panel beside the chat, or the sheet.
+ */
+export type ContextReach = {
+  tabs: ContextPanelTab[];
+  /** This chat's canvases and notes, and its tasks with a diff: what the strip calls artifacts. */
+  artifacts: { title: string; at: string }[] | null;
+  openOn: (tab: ContextTab) => void;
+};
+const ContextReachContext = createContext<ContextReach>({ tabs: [], artifacts: null, openOn: () => {} });
+export const useContextReach = () => useContext(ContextReachContext);
 
 const TAB_WORDS: Record<ContextTab, { label: string; icon: ContextPanelTab["icon"] }> = {
   tasks: { label: "Tasks", icon: "task" },
@@ -81,6 +89,7 @@ function paneSizes() {
 /** What every form of the panel shows: the four tabs with their counts, and the chosen tab's body. */
 function useContextContent(sessionId: string | null, showing: boolean) {
   const panel = { ...useConversationPanel(), ...useContextControls() };
+  const { session } = useConversation();
   const { tasks } = useChatTasks();
   const docs = useChatDocs(sessionId, `${panel.tab}:${panel.docId}:${panel.state}:${showing}`);
   const diffs = useDecidedDiffs(tasks ?? [], showing && panel.tab === "files");
@@ -91,46 +100,23 @@ function useContextContent(sessionId: string | null, showing: boolean) {
     { value: "envs", ...TAB_WORDS.envs },
     { value: "files", ...TAB_WORDS.files, count: tasks ? shownCount(filesCount(list, diffs)) : undefined },
   ];
+  // A sheet steps aside when a card takes the person somewhere else.
+  const leave = panel.placement === "sheet" ? () => panel.setOpen(false) : undefined;
   const body =
-    sessionId === null ? null : <Suspense fallback={null}>{panel.tab === "tasks" ? (
+    sessionId === null || session === null ? null : <Suspense fallback={null}>{panel.tab === "tasks" ? (
       <TasksTab sessionId={sessionId} />
     ) : panel.tab === "artifacts" ? (
-      <ArtifactsTab sessionId={sessionId} />
+      <ArtifactsTab sessionId={sessionId} onLeave={leave} />
     ) : panel.tab === "envs" ? (
-      <EnvsTab />
+      <EnvsTab session={session} />
     ) : (
       <FilesTab tasks={tasks} diffs={diffs} />
     )}</Suspense>;
-  return { tabs, body };
-}
-
-/**
- * Outside the beside panel (a sheet, a fold) the tabs are Filter Chips choosing one of four. The
- * chips beside the chat are Unicron's tab strip, which only `ContextPanel` draws.
- */
-function TabChips({ tabs }: { tabs: ContextPanelTab[] }) {
-  const panel = useContextControls();
-  return (
-    <FilterChipGroup label="Context tabs" value={panel.tab} onValueChange={(value) => panel.setTab(value as ContextTab)}>
-      {tabs.map((tab) => (
-        <FilterChip key={tab.value} value={tab.value} count={tab.count}>
-          {tab.label}
-        </FilterChip>
-      ))}
-    </FilterChipGroup>
+  const artifacts = useMemo(
+    () => (docs === null ? null : [...docs.map((doc: Doc) => ({ title: doc.title, at: doc.updatedAt })), ...list.filter(hasDiff).map((task) => ({ title: task.title, at: task.updatedAt }))]),
+    [docs, list],
   );
-}
-
-function ContextBody({ tabs, body }: { tabs: ContextPanelTab[]; body: ReactNode }) {
-  const { tab } = useContextControls();
-  return (
-    <div className="flex flex-col gap-4">
-      <TabChips tabs={tabs} />
-      <div role="region" aria-label={TAB_WORDS[tab].label}>
-        {body}
-      </div>
-    </div>
-  );
+  return { tabs, body, artifacts };
 }
 
 /**
@@ -155,7 +141,19 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   const beside = panel.placement === "beside";
   const state: ContextPanelState = sessionId === null ? "hidden" : beside ? panel.state : "hidden";
   const showing = sessionId !== null && (beside ? state === "open" : panel.open);
-  const { tabs, body } = useContextContent(sessionId, showing);
+  const { tabs, body, artifacts } = useContextContent(sessionId, showing);
+  const { setTab, setOpen, placement, ask } = panel;
+  const openOn = useCallback(
+    (tab: ContextTab) => {
+      setTab(tab);
+      if (placement === "beside") {
+        ask("show");
+        refocusSoon(FOCUS.tab);
+      } else if (placement === "sheet") setOpen(true);
+    },
+    [ask, placement, setOpen, setTab],
+  );
+  const reach = useMemo<ContextReach>(() => ({ tabs, artifacts, openOn }), [artifacts, openOn, tabs]);
   const [sizes] = useState(paneSizes);
   const open = state === "open";
 
@@ -191,35 +189,27 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
     </ContextPanel>
   );
 
+  const reached = (node: ReactNode) => <ContextReachContext.Provider value={reach}>{node}</ContextReachContext.Provider>;
+
   if (panel.placement === "fold") {
-    return (
+    return reached(
       <AppFrameCompanion open={sessionId !== null} onOpenChange={() => {}} title={CONTEXT_LABEL} detail={<ContextBody tabs={tabs} body={body} />}>
         {children}
-      </AppFrameCompanion>
+      </AppFrameCompanion>,
     );
   }
 
   if (!beside) {
-    const covers = widthClass === "compact" || short;
-    return (
+    return reached(
       <>
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">{children}</div>
-        <Sheet open={panel.open && sessionId !== null} onOpenChange={panel.setOpen}>
-          <SheetContent side={covers ? "bottom" : "right"} size="md" height={covers ? "full" : undefined} aria-label={CONTEXT_LABEL}>
-            <SheetHeader>
-              <SheetTitle>{CONTEXT_LABEL}</SheetTitle>
-            </SheetHeader>
-            <SheetBody>
-              <ContextBody tabs={tabs} body={body} />
-            </SheetBody>
-          </SheetContent>
-        </Sheet>
-      </>
+        <ContextSheet open={panel.open && sessionId !== null} onOpenChange={panel.setOpen} covers={widthClass === "compact" || short} tabs={tabs} body={body} />
+      </>,
     );
   }
 
   const followed = state !== "hidden";
-  return (
+  return reached(
     <div data-context={state} className="flex h-full min-h-0 min-w-0 flex-1">
       <div className="flex h-full min-h-0 min-w-0 flex-1">
         <ResizablePanes defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
@@ -252,6 +242,6 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
           />
         </div>
       )}
-    </div>
+    </div>,
   );
 }

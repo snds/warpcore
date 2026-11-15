@@ -178,7 +178,11 @@ for (const viewport of VIEWPORTS) {
         await open(page, { theme, messages: EARLIER });
         // By keys: a pointer left resting on the chip draws Unicron's hover wash under it, which on stone puts its
         // label at 3.9:1 (a Unicron gap, in the B3 hand-off), on every chip and not only this one.
-        await modelChip(page).focus();
+        if (viewport.width < 600) {
+          // A phone's chat has no chips row: Who answers is a row of the head's Chat sheet (Warpcore U-07).
+          await page.getByRole("button", { name: /Chat menu$/ }).click();
+          await page.locator('[data-chat-sheet] [data-row="who-answers"]').getByRole("button").focus();
+        } else await modelChip(page).focus();
         await page.keyboard.press("Enter");
         await expect(pickerRows(page).getByRole("button", { name: "Strongest" })).toBeVisible();
         await expectNoBlockingViolations(page);
@@ -346,8 +350,10 @@ test.describe("phone", () => {
 
   test("the model picker is the drawn sheet, and a new chat has no picker to open", async ({ page }) => {
     await open(page, { messages: EARLIER });
-    await modelChip(page).tap();
-    const sheet = page.locator('[data-slot="sheet-content"]');
+    // From the head's Chat sheet: a phone's chat has no chips row (Warpcore U-07).
+    await page.getByRole("button", { name: /Chat menu$/ }).tap();
+    await page.locator('[data-chat-sheet] [data-row="who-answers"]').getByRole("button").tap();
+    const sheet = page.getByRole("dialog", { name: "Who answers" });
     await expect(sheet.getByText("Who answers", { exact: true })).toBeVisible();
     await expect(pickerRows(page).getByRole("button", { name: "Strongest" })).toBeVisible();
     // Once it has slid in.

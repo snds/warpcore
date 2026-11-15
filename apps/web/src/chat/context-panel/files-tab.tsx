@@ -119,7 +119,7 @@ function ChangedGroup({ task, files }: { task: TaskView; files: FileChange[] }) 
 export function FilesTab({ tasks, diffs }: { tasks: TaskView[] | null; diffs: Readonly<Record<string, string | null>> }) {
   if (tasks === null) {
     return (
-      <div aria-busy="true" aria-label="Loading files" className="flex flex-col gap-5">
+      <div role="group" aria-busy="true" aria-label="Loading files" className="flex flex-col gap-5">
         <Skeleton variant="row" />
         <Skeleton variant="row" />
       </div>
