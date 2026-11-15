@@ -24,11 +24,50 @@ const PROVIDERS = ProvidersResponse.parse({
         { alias: "coding", model: "openrouter/qwen/qwen3-coder-30b-a3b-instruct" },
       ],
     },
+    {
+      id: "gemini",
+      label: "Google AI Studio",
+      keysUrl: "https://aistudio.google.com/apikey",
+      connected: true,
+      plan: "free",
+      plans: ["free"],
+      trains: true,
+      rateLimited: true,
+      aliases: [{ alias: "general", model: "gemini/gemini-3.8-flash" }],
+    },
+    {
+      id: "groq",
+      label: "Groq",
+      keysUrl: "https://console.groq.com/keys",
+      connected: false,
+      plan: "free",
+      plans: ["free"],
+      aliases: [
+        { alias: "general", model: "groq/openai/gpt-oss-120b" },
+        { alias: "coding", model: "groq/openai/gpt-oss-120b" },
+      ],
+    },
+    {
+      id: "cloudflare",
+      label: "Cloudflare Workers AI",
+      keysUrl: "https://dash.cloudflare.com/profile/api-tokens",
+      connected: false,
+      plan: "free",
+      plans: ["free"],
+      needsAccountId: true,
+      aliases: [{ alias: "general", model: "openai/@cf/openai/gpt-oss-120b" }],
+    },
     { id: "deepinfra", label: "DeepInfra", keysUrl: "https://deepinfra.com/dash/api_keys", connected: false, aliases: [{ alias: "general", model: "deepinfra/Qwen/Qwen3.6-35B-A3B" }] },
   ],
-  hidden: [],
+  hidden: [{ id: "mistral", label: "Mistral" }],
   canEdit: true,
 });
+
+/** As someone who isn't an owner sees the providers: the same list, nothing to change. */
+export const PROVIDERS_READ_ONLY = ProvidersResponse.parse({ ...PROVIDERS, hidden: [], canEdit: false });
+
+/** OpenRouter not connected yet: its detail offers the sign-in first. */
+export const PROVIDERS_SIGN_IN = ProvidersResponse.parse({ ...PROVIDERS, providers: PROVIDERS.providers.map((p) => (p.id === "openrouter" ? { ...p, connected: false } : p)) });
 
 const SOURCES = SourcesResponse.parse({
   sources: [

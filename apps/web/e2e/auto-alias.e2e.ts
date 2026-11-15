@@ -182,7 +182,7 @@ test.describe("with model providers", () => {
 
   const settings = async (page: Page) => {
     await page.getByRole("button", { name: "Settings", exact: true }).first().click();
-    await expect(page.getByRole("heading", { name: "Model providers" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
   };
   const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);
 
@@ -194,9 +194,11 @@ test.describe("with model providers", () => {
 
     await settings(page);
     const openrouter = row(page, "openrouter");
+    // Connecting is in the provider's detail, at its own address (U-22).
     await openrouter.getByRole("button", { name: "Connect OpenRouter" }).click();
-    await openrouter.getByLabel("OpenRouter API key", { exact: true }).fill(KEY);
-    await openrouter.getByRole("button", { name: "Connect", exact: true }).click();
+    const layer = page.getByRole("dialog", { name: "OpenRouter" });
+    await layer.getByLabel("OpenRouter API key", { exact: true }).fill(KEY);
+    await layer.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(openrouter.getByText("Connected", { exact: true })).toBeVisible();
     // Settings is a page now: Back is the chat again.
     await page.goBack();

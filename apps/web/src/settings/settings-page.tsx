@@ -24,7 +24,8 @@ import { CapsLayer } from "../spend/caps-layer";
 import type { Theme } from "../theme";
 import { AboutSettings } from "./about";
 import { AppearanceSettings } from "./appearance";
-import { ProviderSettings } from "./provider-settings";
+import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/provider-settings";
+import { loadProviders, useProviders } from "./models/providers-store";
 import { TaskSettings } from "./source-settings";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -53,20 +54,14 @@ function useServerStatus() {
   return status;
 }
 
-/** The connected providers, for the Models count and the phone's drawn rows. */
+/** The connected providers, for the Models count and the phone's drawn rows: the section's own list, asked for once here. */
 function useConnected() {
-  const [connected, setConnected] = useState<ProviderInfo[] | null>(null);
+  const { data } = useProviders();
   useEffect(() => {
-    let current = true;
-    api.providers().then(
-      (r) => current && setConnected(r.providers.filter((p) => p.connected)),
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
+    if (!data) void loadProviders();
+    // Once, as Settings opens; the section asks again when it opens.
   }, []);
-  return connected;
+  return data ? data.providers.filter((p) => p.connected) : null;
 }
 
 /**
@@ -132,15 +127,17 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   const server = useServerStatus();
   const newerBuild = useNewerBuild();
   const connected = useConnected();
+  const provider = useProviderAddress();
   const open = section ?? (split ? "models" : null);
 
-  // The models section's own heading takes focus there (./provider-settings.tsx) until C5 rebuilds it.
+  // A provider's detail takes focus itself, as a layer or a pushed screen.
   useEffect(() => {
-    if (!section || section === "models") return;
+    if (!section || provider) return;
     const heading = document.querySelector<HTMLElement>('[data-slot="settings-frame-head"] h2');
     if (!heading) return;
     if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
+    // Only as a section opens; closing a provider's detail puts focus back on its row.
   }, [section]);
 
   const offered = server?.enabled && server.state === "available" ? server.offered : null;
@@ -154,6 +151,9 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   }));
   const current = SECTIONS.find((s) => s.value === open);
 
+  // A phone pushes a provider's detail as its own screen, in place of Settings (U-22).
+  if (phone && provider) return <ProviderScreen id={provider} />;
+
   return (
     <>
       {phone && section && current && <DetailChrome back={{ onBack: () => goBack(SETTINGS_PATH_ROOT), label: "Back to Settings" }} />}
@@ -166,7 +166,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
       >
         <AppFrameInset>
           {(split || section) && <ShellNotices />}
-          {open === "models" && <ProviderSettings focus={section === "models"} />}
+          {open === "models" && <ProviderSettings />}
           {open === "tasks" && <TaskSettings />}
           {open === "appearance" && <AppearanceSettings theme={theme} onTheme={onTheme} />}
           {open === "about" && <AboutSettings newerBuild={newerBuild} />}

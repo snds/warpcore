@@ -302,7 +302,7 @@ test.describe("with model providers", () => {
     await page.reload();
     await expect(page.getByText("No models are connected yet.")).toBeVisible();
     await page.getByRole("button", { name: "Connect one" }).click();
-    const heading = page.getByRole("heading", { name: "Model providers" });
+    const heading = page.getByRole("heading", { name: "Models", exact: true });
     await expect(heading).toBeInViewport();
     await expect(heading).toBeFocused();
   });

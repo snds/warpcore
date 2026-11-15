@@ -311,7 +311,7 @@ test.describe("Settings", () => {
     await open(page);
     await openSettings(page);
     await expect(page).toHaveURL("/settings");
-    await expect(page.getByRole("heading", { name: "Model providers" })).toBeVisible();
+    await expect(sectionHeading(page, "Models")).toBeVisible();
     // The page head names who's signed in, in place of the drawn workspace.
     await expect(page.getByText("Settings // viewer@example.com")).toBeVisible();
     for (const [name, address] of [
