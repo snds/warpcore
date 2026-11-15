@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AppFrameCompanion,
   ContextPanel,
@@ -13,6 +13,7 @@ import {
 } from "@unicron/ui";
 import type { Doc } from "@warpcore/contracts";
 import { refocusSoon } from "../../shell/focus";
+import { besideKey, closeBeside, useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
 import { ContextBody, ContextSheet, CONTEXT_LABEL } from "../context-sheet";
 import { useContextControls, useConversationPanel } from "../panel-state";
@@ -24,6 +25,8 @@ const TasksTab = lazy(() => import("./tasks-tab").then((m) => ({ default: m.Task
 const FilesTab = lazy(() => import("./files-tab").then((m) => ({ default: m.FilesTab })));
 const ArtifactsTab = lazy(() => import("./artifacts-tab").then((m) => ({ default: m.ArtifactsTab })));
 const EnvsTab = lazy(() => import("./envs-tab").then((m) => ({ default: m.EnvsTab })));
+// The pane beside the chat loads when something first opens in it (U-10).
+const BesidePane = lazy(() => import("../beside-pane").then((m) => ({ default: m.BesidePane })));
 
 export { CONTEXT_LABEL };
 
@@ -59,7 +62,7 @@ export const FOCUS = {
 };
 
 /** A length knob in px, read once from the page, as Unicron's own panes read theirs. */
-function knob(name: string, fallbackRem: number): number {
+export function knob(name: string, fallbackRem: number): number {
   const root = typeof document === "undefined" ? null : document.documentElement;
   const value = root ? getComputedStyle(root).getPropertyValue(name).trim() : "";
   const rem = root ? parseFloat(getComputedStyle(root).fontSize) || 16 : 16;
@@ -86,12 +89,28 @@ function paneSizes() {
   };
 }
 
+/**
+ * The beside pane's widths (Warpcore U-10, chat workspace 06): the pane 696 by default, 480 at least;
+ * the conversation keeps 400 at least. Each with the 24 on its side of the rule. Unicron's knobs for
+ * the pane, `--c-app-frame-beside(-min)`, are re-mapped by a stand-in in app-extension.css for the
+ * old one-panel layout (lane C's file), so its own defaults are here until that stand-in goes.
+ */
+const BESIDE_REM = 43.5;
+const BESIDE_MIN_REM = 30;
+const BESIDE_CHAT_MIN_REM = 25;
+function besideSizes() {
+  const step = knob("--spacing", 0.25);
+  const rem = knob("--warpcore-no-such-knob", 1);
+  return { pane: BESIDE_REM * rem + 6 * step, min: BESIDE_MIN_REM * rem + 6 * step, chat: BESIDE_CHAT_MIN_REM * rem + 6 * step };
+}
+
 /** What every form of the panel shows: the four tabs with their counts, and the chosen tab's body. */
-function useContextContent(sessionId: string | null, showing: boolean) {
+function useContextContent(sessionId: string | null, showing: boolean, besideShown: string | null) {
   const panel = { ...useConversationPanel(), ...useContextControls() };
   const { session } = useConversation();
   const { tasks } = useChatTasks();
-  const docs = useChatDocs(sessionId, `${panel.tab}:${panel.docId}:${panel.state}:${showing}`);
+  // Read again when the pane beside the chat closes: what it showed may have changed or been made there.
+  const docs = useChatDocs(sessionId, `${panel.tab}:${panel.docId}:${panel.state}:${showing}:${besideShown}`);
   const diffs = useDecidedDiffs(tasks ?? [], showing && panel.tab === "files");
   const list = tasks ?? [];
   const tabs: ContextPanelTab[] = [
@@ -141,7 +160,16 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   const beside = panel.placement === "beside";
   const state: ContextPanelState = sessionId === null ? "hidden" : beside ? panel.state : "hidden";
   const showing = sessionId !== null && (beside ? state === "open" : panel.open);
-  const { tabs, body, artifacts } = useContextContent(sessionId, showing);
+  const shownBeside = useShownBeside(sessionId);
+  const shownKey = shownBeside ? besideKey(shownBeside) : null;
+  const { tabs, body, artifacts } = useContextContent(sessionId, showing, shownKey);
+  // This chat's tasks, read again as the pane closes: a task made or decided there shows in the panel at once.
+  const { reload: reloadTasks } = useChatTasks();
+  const hadBeside = useRef(shownKey);
+  useEffect(() => {
+    if (hadBeside.current !== null && shownKey === null) reloadTasks();
+    hadBeside.current = shownKey;
+  }, [reloadTasks, shownKey]);
   const { setTab, setOpen, placement, ask } = panel;
   const openOn = useCallback(
     (tab: ContextTab) => {
@@ -158,6 +186,12 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   const open = state === "open";
 
   const layout = useResizablePanesLayout({ id: "warpcore.context", panelIds: open ? ["chat", "context"] : ["chat"] });
+
+  // Something open beside the chat (U-10) takes the panel's place, and the list's.
+  const [besideSize] = useState(besideSizes);
+  const besideLayout = useResizablePanesLayout({ id: "warpcore.beside", panelIds: ["chat", "beside"] });
+  const [maximizedFor, setMaximizedFor] = useState<string | null>(null);
+  const maximized = shownKey !== null && maximizedFor === shownKey;
 
   const onPanelState = (next: ContextPanelState) => {
     if (next === "rail") {
@@ -190,6 +224,39 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   );
 
   const reached = (node: ReactNode) => <ContextReachContext.Provider value={reach}>{node}</ContextReachContext.Provider>;
+
+  if (shownBeside && sessionId !== null && shownKey !== null) {
+    const phone = widthClass === "compact" || short;
+    const form = phone ? "screen" : panel.placement === "beside" ? "pane" : "column";
+    const pane = (
+      <Suspense fallback={null}>
+        <BesidePane
+          key={shownKey}
+          sessionId={sessionId}
+          beside={shownBeside}
+          form={form}
+          maximized={maximized}
+          onMaximize={(on) => setMaximizedFor(on ? shownKey : null)}
+          onClose={() => closeBeside(sessionId, shownBeside)}
+        />
+      </Suspense>
+    );
+    // A phone's pushed screen, or the whole column at medium width: the pane in the conversation's place.
+    if (form !== "pane" || maximized) return reached(<div data-beside-open={form} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">{pane}</div>);
+    return reached(
+      <div data-beside-open="pane" className="flex h-full min-h-0 min-w-0 flex-1">
+        <ResizablePanes defaultLayout={besideLayout.defaultLayout} onLayoutChanged={besideLayout.onLayoutChanged}>
+          <ResizablePane id="chat" minSize={`${besideSize.chat}px`}>
+            <div className="flex h-full min-h-0 min-w-0 flex-col pe-6">{children}</div>
+          </ResizablePane>
+          <ResizableHandle label="Resize the pane" withGrip />
+          <ResizablePane id="beside" defaultSize={`${besideSize.pane}px`} minSize={`${besideSize.min}px`}>
+            <div className="flex h-full min-h-0 min-w-0 flex-col ps-6">{pane}</div>
+          </ResizablePane>
+        </ResizablePanes>
+      </div>,
+    );
+  }
 
   if (panel.placement === "fold") {
     return reached(

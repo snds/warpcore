@@ -1,3 +1,4 @@
+import { htmlBlocksIn } from "../../artifacts/html-blocks";
 import { isTaskActive, isTaskEnded, type FileChange, type TaskView } from "@warpcore/contracts";
 
 /**
@@ -209,10 +210,8 @@ export function diffStats(diff: string): { files: number; added: number; removed
   return { files: filesInDiff(diff).length, added, removed };
 }
 
-/** A page a reply made: a fenced ```html block in a loaded message. `at` is `<seq>.<n>`, the n-th page of that message. */
+/** A page a reply made: a fenced ```html block in a loaded message. `at` is `<seq>.<n>`, the n-th page of that message, from 1. */
 export type PageInView = { at: string; messageId: string; title: string; lines: number; createdAt: string };
-
-const FENCED_HTML = /```html[^\n]*\n([\s\S]*?)```/g;
 
 /**
  * Pages in view (Warpcore U-09): the fenced `html` blocks of the loaded replies, oldest first. Only
@@ -222,13 +221,9 @@ export function pagesIn(messages: readonly { id: string; seq: number; role: stri
   const pages: PageInView[] = [];
   for (const message of messages) {
     if (message.role !== "assistant") continue;
-    let n = 0;
-    for (const match of message.content.matchAll(FENCED_HTML)) {
-      const source = match[1]!.replace(/\n$/, "");
-      const title = /<title[^>]*>([^<]*)<\/title>/i.exec(source)?.[1]?.trim();
-      pages.push({ at: `${message.seq}.${n}`, messageId: message.id, title: title || "Page", lines: source === "" ? 0 : source.split("\n").length, createdAt: message.createdAt });
-      n++;
-    }
+    htmlBlocksIn(message.content).forEach((block, at) => {
+      pages.push({ at: `${message.seq}.${at + 1}`, messageId: message.id, title: block.title, lines: block.lines, createdAt: message.createdAt });
+    });
   }
   return pages;
 }

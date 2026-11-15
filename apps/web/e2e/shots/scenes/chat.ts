@@ -1,8 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { TaskView } from "@warpcore/contracts";
 import { composer, conversation, type At, type Scene } from "../support/scene";
+import { syncServer } from "../support/sync";
+import { DOC } from "../world/docs";
+import { TASK, TASKS_NOT_WAITING } from "../world/tasks";
 import { NOW, SESSION, WORLD } from "../world";
-import { FIVE_CHOICES, NO_MODELS, LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
+import { PAGE_WRITING, PAGE_WRITTEN_SO_FAR, FIVE_CHOICES, NO_MODELS, LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
 
 /** The list is pinned on a desktop. On a phone it's a sheet, reached from the Chat sheet's All chats; at medium width a screen of its own. */
 async function chatList(page: Page, at: At) {
@@ -54,6 +57,31 @@ const QUIET_RUNNING = { tasks: [...WORLD.tasks.filter((t) => t.state !== "needs_
 
 /** The OPAQUE chat with a task of its own running, as chat workspace 01 draws it. */
 const RUNNING = { tasks: [...WORLD.tasks, RUNNING_HERE] };
+
+/** Nothing waits on the person: the shell's strip stays away, so the screen is the slice's own (U-04 strips are after-merge). */
+const QUIET = { tasks: TASKS_NOT_WAITING };
+
+/** The page chat's reply as a card, opened: beside the chat, the whole column at medium width, a pushed screen on a phone (U-10). */
+async function openPage(page: Page) {
+  await conversation(page, SESSION.page);
+  await page.locator('[data-opens="page:2.1"]').getByRole("link").click();
+  await expect(page.getByRole("radio", { name: "Page", exact: true })).toBeChecked();
+  await expect(page.frameLocator('[data-testid="artifact-frame"]').getByRole("heading", { name: "Login flow" })).toBeVisible({ timeout: 15_000 });
+  // The frame's skeleton gives way once the page has said how tall it is.
+  await expect(page.getByRole("status", { name: "Loading the page" })).toHaveCount(0);
+}
+
+/** The page chat with a second reply being written, its page half there. */
+async function pageWriting(page: Page) {
+  await page.route(`**/api/sessions/${SESSION.page}/replies/${PAGE_WRITING.id}/events*`, (r) =>
+    r.fulfill({
+      headers: { "content-type": "text/event-stream" },
+      body: `retry: 600000\n\n` + [WRITING_ROUTE, { type: "token", text: PAGE_WRITTEN_SO_FAR }].map((e, n) => `id: ${n + 1}\ndata: ${JSON.stringify(e)}\n\n`).join(""),
+    }),
+  );
+  await conversation(page, SESSION.page);
+  await expect(page.locator('[data-opens="page:3.1"]')).toContainText("HTML // writing");
+}
 
 /** Chat: a new chat, the model picker, a conversation, the chats list, the chat workspace, and a page in a reply. */
 export const scenes: Scene[] = [
@@ -314,15 +342,151 @@ export const scenes: Scene[] = [
     draw: (page, at) => contextOn(page, at, SESSION.tides, "files", "No files yet."),
   },
   {
+    // Today's scene name, kept so before and after pair up: the page a reply made, now opened from its card (U-10).
     name: "artifact",
     area: "chat",
     screen: "artifact",
     kind: "drawn",
     frames: ["45:4070", "47:3541"],
+    draw: (page) => openPage(page),
+  },
+  {
+    name: "chat--artifact-full-screen",
+    area: "chat",
+    screen: "artifact-full-screen",
+    kind: "drawn",
+    // Chat workspace M3, for an HTML page: the diagram-as-steps view has no data.
+    frames: ["47:3541"],
+    sizes: ["phone"],
+    world: QUIET,
+    draw: (page) => openPage(page),
+  },
+  {
+    name: "chat--beside-page",
+    area: "chat",
+    screen: "beside-page",
+    kind: "drawn",
+    // Chat workspace 06, with a page where it draws a diagram. Sent by B6, with the list column final.
+    frames: ["45:4070"],
+    sizes: ["desktop", "medium"],
+    world: QUIET,
+    draw: (page) => openPage(page),
+  },
+  {
+    name: "chat--beside-maximized",
+    area: "chat",
+    screen: "beside-maximized",
+    kind: "undrawn",
+    brief: "U-10",
+    frames: ["45:4070"],
+    sizes: ["desktop"],
+    world: QUIET,
+    draw: async (page) => {
+      await openPage(page);
+      await page.getByRole("button", { name: "Maximize" }).click();
+      await expect(page.getByRole("button", { name: "Minimize" })).toBeVisible();
+    },
+  },
+  {
+    name: "chat--beside-gone",
+    area: "chat",
+    screen: "beside-gone",
+    kind: "undrawn",
+    brief: "U-10",
+    frames: ["45:4070"],
+    sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
+    draw: async (page) => {
+      await page.goto(`/c/${SESSION.page}?beside=page:9.1`);
+      await expect(page.getByRole("complementary", { name: "Artifact" })).toContainText("This isn't here any more.");
+    },
+  },
+  {
+    name: "chat--beside-page-writing",
+    area: "chat",
+    screen: "beside-page-writing",
+    kind: "undrawn",
+    brief: "U-10",
+    frames: ["45:4070", "47:3541"],
+    sizes: ["phone", "desktop", "medium"],
+    world: { ...QUIET, activeReplies: { [SESSION.page]: PAGE_WRITING } },
+    draw: async (page) => {
+      await pageWriting(page);
+      await page.locator('[data-opens="page:3.1"]').getByRole("link").click();
+      await expect(page.getByRole("radio", { name: "Code" })).toBeChecked();
+      await expect(page.getByText("The page runs once the reply is written.")).toBeVisible();
+    },
+  },
+  {
+    name: "chat--html-card",
+    area: "chat",
+    screen: "html-card",
+    kind: "undrawn",
+    brief: "U-10",
+    frames: ["45:4070", "47:3223"],
+    sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.page);
-      await page.getByRole("button", { name: "Page", exact: true }).click();
-      await expect(page.frameLocator('[data-testid="artifact-frame"]').getByRole("heading", { name: "Login flow" })).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('[data-opens="page:2.1"]')).toContainText("HTML // 12 lines");
+    },
+  },
+  {
+    name: "chat--html-card-writing",
+    area: "chat",
+    screen: "html-card-writing",
+    kind: "undrawn",
+    brief: "U-10",
+    frames: ["45:4070", "47:3223"],
+    sizes: ["phone", "desktop", "medium"],
+    world: { ...QUIET, activeReplies: { [SESSION.page]: PAGE_WRITING } },
+    draw: (page) => pageWriting(page),
+  },
+  {
+    name: "chat--beside-task",
+    area: "chat",
+    screen: "beside-task",
+    kind: "undrawn",
+    brief: "U-10",
+    frames: ["45:4070"],
+    sizes: ["desktop", "medium"],
+    // Mounts lane A's TaskDetail.
+    sean: "after-merge",
+    draw: async (page) => {
+      await page.goto(`/c/${SESSION.opaque}?beside=task:${TASK.rollback}`);
+      await expect(page.getByRole("complementary", { name: "Write the rollback steps" })).toContainText("Task //");
+    },
+  },
+  {
+    name: "chat--beside-diff",
+    area: "chat",
+    screen: "beside-diff",
+    kind: "undrawn",
+    brief: "U-10",
+    frames: ["45:4070", "38:1252"],
+    sizes: ["desktop", "medium"],
+    // Mounts lane A's TaskReview.
+    sean: "after-merge",
+    draw: async (page) => {
+      await page.goto(`/c/${SESSION.opaque}?beside=diff:${TASK.opaque}`);
+      await expect(page.getByRole("complementary", { name: "Migrate vault login to OPAQUE" })).toContainText(/Diff \/\/ \d+ files/);
+    },
+  },
+  {
+    name: "chat--beside-canvas",
+    area: "chat",
+    screen: "beside-canvas",
+    kind: "undrawn",
+    brief: "U-10",
+    frames: ["45:4070", "38:3257"],
+    sizes: ["desktop", "medium"],
+    // Mounts lane C's DocReader.
+    sean: "after-merge",
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await page.goto(`/c/${SESSION.opaque}?beside=canvas:${DOC.migration}`);
+      await expect(page.getByRole("complementary", { name: "OPAQUE login migration" })).toContainText("Canvas // edited");
+      await expect(page.locator(".bn-editor")).toBeVisible();
     },
   },
   {

@@ -4,6 +4,7 @@ import { refocusSoon } from "../../shell/focus";
 import { meta } from "../../shell/format";
 import { useNeedsYou } from "../../tasks/tasks-state";
 import { aliasLabel } from "../auto-alias";
+import { useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
 import { useContextControls, useConversationPanel, useListPanel } from "../panel-state";
 import { UNTITLED } from "../title";
@@ -23,8 +24,10 @@ export function ChatHead() {
   const waiting = useNeedsYou().sessions;
   const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
   const answeredBy = useMemo(() => [...messages].reverse().find((m) => m.role === "assistant" && m.alias)?.alias ?? alias, [alias, messages]);
-  const listAway = list.mode === "pushed" || (list.mode === "pinned" && !list.open);
-  const contextAway = session !== null && (panel.placement === "sheet" || (panel.placement === "beside" && panel.state === "hidden"));
+  // Beside an open pane the head is the conversation's alone (chat workspace 06): closing the pane brings both back.
+  const besideOpen = useShownBeside(session?.id ?? null) !== null;
+  const listAway = !besideOpen && (list.mode === "pushed" || (list.mode === "pinned" && !list.open));
+  const contextAway = !besideOpen && session !== null && (panel.placement === "sheet" || (panel.placement === "beside" && panel.state === "hidden"));
 
   const showContext = () => {
     if (panel.placement === "beside") {

@@ -42,6 +42,18 @@ function splitBlocks() {
       }
     }
     tree.children = out;
+    // Each fenced html block's place in the reply, from 1, as `?beside=page:<seq>.<n>` counts it.
+    let n = 0;
+    const number = (node: HastNode) => {
+      if (node.type === "element" && node.tagName === "pre") {
+        const code = node.children?.find((child) => child.type === "element" && child.tagName === "code");
+        const classes = code?.properties?.className;
+        if (Array.isArray(classes) && classes.includes("language-html")) node.properties = { ...node.properties, dataHtml: ++n };
+        return;
+      }
+      node.children?.forEach(number);
+    };
+    tree.children.forEach(number);
   };
 }
 
@@ -98,7 +110,7 @@ const ELEMENTS: Components = {
     if (!own(node)) return <pre tabIndex={0}>{children}</pre>;
     const { code, language } = codeOf(node as HastNode);
     return (
-      // An ```html block can also be seen as a page, on the artifact host (W5), until it becomes a card (B5).
+      // An ```html block is an Artifact Card that opens the page beside the chat (U-10).
       <HtmlBlock node={node as HastNode}>
         <CodeBlock code={code} language={language} />
       </HtmlBlock>

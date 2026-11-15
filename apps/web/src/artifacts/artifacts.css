@@ -10,3 +10,8 @@
   height: var(--c-artifact-min-height);
   color-scheme: normal;
 }
+
+/* In the beside pane, which scrolls: as tall as the page says. */
+.artifact-frame[data-fill] {
+  max-height: none;
+}

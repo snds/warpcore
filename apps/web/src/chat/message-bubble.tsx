@@ -4,6 +4,7 @@ import { Button, COPIED_FOR_MS, ChatMessage, ChatMessageMetaButton, Icon, MetaIt
 import { isLocalModel, type Message } from "@warpcore/contracts";
 import { meta } from "../shell/format";
 import { modelName, usd } from "./provenance";
+import { ReplyBlocks } from "../artifacts/html-block";
 import { StreamingText } from "./streaming-text";
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -67,10 +68,14 @@ export function agentMeta(provenance: Provenance, at: string | null, ...more: (s
 }
 
 /** A reply being written (U-07): the phases, in the meta after the orb. */
-export function LiveChatMessage({ provenance, name, phase, orb, text, children }: { provenance: Provenance; name: string; phase: string; orb: StatusOrbState; text: string; children?: ReactNode }) {
+export function LiveChatMessage({ provenance, name, phase, orb, text, writingSeq = null, children }: { provenance: Provenance; name: string; phase: string; orb: StatusOrbState; text: string; /** The seq the reply will be kept at, for its pages' addresses. */ writingSeq?: number | null; children?: ReactNode }) {
   return (
     <ChatMessage role="agent" state="streaming" meta={provenance.alias ? agentMeta(provenance, null) : name} phase={meta(phase, ...routeMarks(provenance).filter((m) => m === "fallback"))} orb={orb}>
-      {text !== "" && <StreamingText text={text} />}
+      {text !== "" && (
+        <ReplyBlocks.Provider value={{ seq: writingSeq, writing: true }}>
+          <StreamingText text={text} />
+        </ReplyBlocks.Provider>
+      )}
       {children}
     </ChatMessage>
   );
@@ -143,7 +148,9 @@ export const MessageBubble = memo(function MessageBubble({ message, onEdit, erro
   const ended = ENDED[message.status];
   return (
     <ChatMessage role="agent" meta={agentMeta(message, message.createdAt, ...routeMarks(message))} endMarks={ended ? [ended] : undefined} state={state} error={error ?? undefined} retry={retry} actions={copy ?? undefined}>
-      <StreamingText text={message.content} />
+      <ReplyBlocks.Provider value={{ seq: message.seq, writing: false }}>
+        <StreamingText text={message.content} />
+      </ReplyBlocks.Provider>
     </ChatMessage>
   );
 });

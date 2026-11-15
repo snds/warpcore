@@ -115,7 +115,8 @@ Two things it won't do on its own:
 - Change the session cookie. Both logins issue the same one.`;
 
 /** A page for the artifact frame, drawn with the app's own tokens as the frame hands them over. */
-const LOGIN_FLOW_PAGE = `<main style="font-family: var(--font-sans); color: var(--foreground); background: var(--background)">
+const LOGIN_FLOW_PAGE = `<title>Login flow</title>
+<main style="font-family: var(--font-sans); color: var(--foreground); background: var(--background)">
 <h1>Login flow</h1>
 <ol>
 <li><code>loginStart(msg1)</code> SDK to auth service</li>
@@ -215,6 +216,10 @@ export const ASKED_NOW = message(SESSION.opaque, 7, "user", "Write the rollback 
 export const WRITING = Reply.parse({ id: id(4, 71), sessionId: SESSION.opaque, alias: "coding", state: "running" });
 export const WRITTEN_SO_FAR = "Here's the rollback, in the order to run it:\n\n1. **Turn the new route off** with the `opaque_login` flag. Sign-ins fall back to the old login at once.\n2. Keep the envelopes. Nothing reads them while the flag is off, and re-enrolment ";
 export const WRITING_ROUTE = { type: "routing", alias: "coding", model: "ollama_chat/qwen3-coder:30b", routing: "primary" } as const;
+
+/** A reply in the page chat being written, its page half there (Warpcore U-10). */
+export const PAGE_WRITING = Reply.parse({ id: id(4, 72), sessionId: SESSION.page, alias: "coding", state: "running" });
+export const PAGE_WRITTEN_SO_FAR = "Here's the same flow, with the session hold.\n\n```html\n<title>Login flow, with the hold</title>\n<main style=\"font-family: var(--font-sans)\">\n<h1>Login flow</h1>\n<ol>\n<li><code>loginStart(msg1)</code> SDK to auth service</li>\n<li>Look up the envelope";
 
 /** The same chat, the newest question unanswered: no reply came, so the chat offers Try again. */
 export const UNANSWERED = { [SESSION.opaque]: [...MESSAGES[SESSION.opaque]!, ASKED_NOW] };

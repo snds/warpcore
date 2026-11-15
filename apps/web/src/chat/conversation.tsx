@@ -27,6 +27,7 @@ import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
 import { useAppStatus, useConversation, type LiveReply } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
+import { writingSeq } from "./beside";
 import { aliasLabel } from "./auto-alias";
 import { usd } from "./provenance";
 import { count, meta } from "../shell/format";
@@ -236,6 +237,8 @@ function InlineTasks({ tasks }: { tasks: TaskView[] }) {
 
 /** A reply being written (U-07): waiting, thinking, writing or stopping, after the orb, in the live colour. */
 function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean }) {
+  const { session, messages } = useConversation();
+  const seq = writingSeq(session, messages);
   const route = live.route;
   const phase = stopping ? "stopping" : !route ? "waiting" : live.text === "" ? "thinking" : "writing";
   const orb = phase === "waiting" ? "queued" : phase === "thinking" ? "thinking" : "working";
@@ -243,7 +246,7 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
     ? { alias: route.alias, model: route.model, routing: route.routing, inputTokens: null, outputTokens: null, costUsd: null }
     : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
   return (
-    <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} />
+    <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq} />
   );
 }
 

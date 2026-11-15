@@ -172,6 +172,9 @@ const chatSheet = (page: Page) => page.locator("[data-chat-sheet]");
 /** A row of the Chat sheet's "This chat": who-answers, tasks, artifacts, envs, files. */
 const chatRow = (page: Page, row: string) => chatSheet(page).locator(`[data-row="${row}"]`).getByRole("button");
 const strip = (page: Page) => page.locator("[data-context-strip]");
+/** The pane beside the chat (U-10): a complementary region named by its title. */
+const besidePane = (page: Page, title: string) => page.getByRole("complementary", { name: title, exact: true });
+const besidePaneGone = (page: Page) => expect(page.locator("[data-beside]")).toHaveCount(0);
 
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -311,9 +314,9 @@ test.describe("on a laptop", () => {
     await expect(changed.locator("[data-path]")).toHaveCount(3);
     await expect(changed.locator('[data-path="src/e.ts"]')).toContainText("Added");
     await expect(changed.locator('[data-path="old.ts"]')).toContainText("Deleted");
-    // A changed file opens its task's diff: the review, until the pane beside the chat exists.
+    // A changed file opens its task's diff beside the chat (U-10).
     await changed.locator('[data-path="src/e.ts"]').getByRole("link").click();
-    await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000001\/review$/);
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=diff:aaaaaaaa-aaaa-4aaa-8aaa-000000000001$`));
   });
 
   test("says why a task read nothing from the workspace", async ({ page }) => {
@@ -553,18 +556,39 @@ test.describe("this chat's tasks and canvases", () => {
     const elsewhere = body(page).getByRole("list", { name: "Elsewhere" });
     await expect(elsewhere).toContainText("Task 4");
     await expect(elsewhere.getByRole("link", { name: "Task 4" })).toHaveAttribute("href", "/tasks/aaaaaaaa-aaaa-4aaa-8aaa-000000000004");
-    // The Review button opens the diff: the review screen, until the pane beside the chat exists.
+    // The Review button opens the diff beside the chat (U-10).
     await waiting.getByRole("button", { name: "Review" }).click();
-    await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000005\/review$/);
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=diff:aaaaaaaa-aaaa-4aaa-8aaa-000000000005$`));
+    await expect(besidePane(page, "Task 5")).toBeVisible();
   });
 
-  test("a task's row opens it, at its own address until the pane beside the chat exists, and Back is the chat", async ({ page }) => {
+  test("a task's row opens it beside the chat, where the panel and the list were; Close gives focus back to the row, and Back is the chat", async ({ page }) => {
     await open(page, { kept: { state: "open" }, has: { tasks: [taskOf(1, { state: "done", stepsDone: 1, elapsedMs: 65_000, outcome: "Changes rejected.", resolution: "rejected" })] } });
-    await body(page).getByRole("link", { name: "Task 1" }).click();
-    await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000001$/);
-    await page.goBack();
+    const row = body(page).getByRole("link", { name: "Task 1" });
+    await row.focus();
+    await row.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=task:aaaaaaaa-aaaa-4aaa-8aaa-000000000001$`));
+    const pane = besidePane(page, "Task 1");
+    await expect(pane).toContainText("Task // Done");
+    await expect(pane.getByRole("heading", { name: "Task 1" }).first()).toBeFocused();
+    // The panel, its rail and the chat list give the pane their room.
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
+    // Open in Tasks goes to the task's own place.
+    await expect(pane.getByRole("button", { name: "Open in Tasks" })).toBeVisible();
+    await pane.getByRole("button", { name: "Close" }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
     await expect(panel(page)).toHaveAttribute("data-state", "open");
+    await expect(body(page).getByRole("link", { name: "Task 1" })).toBeFocused();
+
+    await body(page).getByRole("link", { name: "Task 1" }).click();
+    await expect(besidePane(page, "Task 1")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
+    await besidePaneGone(page);
+    await body(page).getByRole("link", { name: "Task 1" }).click();
+    await besidePane(page, "Task 1").getByRole("button", { name: "Open in Tasks" }).click();
+    await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000001$/);
   });
 
   test("says when the server can't run tasks", async ({ page }) => {
@@ -582,11 +606,12 @@ test.describe("this chat's tasks and canvases", () => {
     const row = (await inline.boundingBox())!.y;
     expect(row).toBeGreaterThan(await y("user text"));
     expect(row).toBeLessThan(await y("Here's a page."));
+    // It opens beside the chat (U-10).
     await inline.getByRole("link", { name: "Task 2" }).click();
-    await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000002$/);
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=task:aaaaaaaa-aaaa-4aaa-8aaa-000000000002$`));
   });
 
-  test("New task starts on this chat, and the planned task opens at its own address", async ({ page }) => {
+  test("New task starts on this chat, and the planned task opens beside it", async ({ page }) => {
     const state = await open(page, { kept: { state: "open" }, has: { tasks: [taskOf(1, { state: "done", repo: { remote: "https://github.com/snds/earlier.git", baseRef: "dev" } })] } });
     await body(page).getByRole("button", { name: "New task" }).click();
     const form = page.getByRole("dialog", { name: "New task" });
@@ -597,9 +622,9 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(form.getByRole("button", { name: "Plan" })).toBeDisabled();
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
     await form.getByRole("button", { name: "Plan" }).click();
-    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=task:${TASK}$`));
     expect(state.made).toEqual([{ instructions: "Say hello", repo: { remote: "https://github.com/snds/earlier.git", baseRef: "dev" }, policy: "auto", urgent: false }]);
-    await expect(page.getByRole("region", { name: "Task", exact: true }).getByRole("list", { name: "Plan" })).toBeVisible();
+    await expect(besidePane(page, "Say hello").getByRole("list", { name: "Plan" })).toBeVisible();
     // Back is the chat it was made from, with the task in its list.
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
@@ -610,31 +635,82 @@ test.describe("this chat's tasks and canvases", () => {
     const state = await open(page, { kept: { state: "open", tab: "artifacts" } });
     // Nothing made yet: the empty state's one action.
     await body(page).getByRole("button", { name: "New canvas" }).click();
-    // Beside the chat once that pane exists; until then, at its own address, in this chat.
-    await expect(page).toHaveURL(new RegExp(`/docs/55555555-5555-4555-8555-555555555555\\?chat=${FIRST}$`));
+    // Beside the chat (U-10).
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=canvas:55555555-5555-4555-8555-555555555555$`));
+    await expect(besidePane(page, "Untitled canvas")).toContainText("Canvas // edited");
     await expect(editor(page)).toBeVisible();
     await page.goBack();
     await expect(tab(page, "Artifacts")).toHaveText("Artifacts 01");
     await expect(body(page).getByRole("list", { name: "Canvases" })).toContainText("Untitled canvas");
     await body(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: "New note" }).click();
-    await expect(page).toHaveURL(new RegExp(`/docs/55555555-5555-4555-8555-555555555555\\?chat=${FIRST}$`));
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=note:55555555-5555-4555-8555-555555555555$`));
     expect(state.madeDocs).toEqual([
       { title: "Untitled canvas", kind: "canvas" },
       { title: "Untitled note", kind: "note" },
     ]);
   });
 
-  test("a card opens what it shows: a canvas at its address, a diff at its review, a page in its reply", async ({ page }) => {
+  test("a card opens what it shows beside the chat: a canvas, a diff, a page; Close gives focus back to the card", async ({ page }) => {
     await open(page, { kept: { state: "open", tab: "artifacts" }, has: { docs: [plan], tasks: [taskOf(4, { state: "done", resolution: "applied" })], diffs: { "aaaaaaaa-aaaa-4aaa-8aaa-000000000004": "diff --git a/a.ts b/a.ts\n+a\n" } } });
     await body(page).getByRole("link", { name: /The plan/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/docs/${DOC}\\?chat=${FIRST}$`));
-    await page.goBack();
-    await body(page).getByRole("link", { name: /Task 4/ }).click();
-    await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000004\/review$/);
-    await page.goBack();
-    await body(page).getByRole("button", { name: /Flow/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=canvas:${DOC}$`));
+    const doc = besidePane(page, "The plan");
+    await expect(doc.getByRole("heading", { name: "The plan" }).first()).toBeFocused();
+    await expect(editor(page)).toBeVisible();
+    await doc.getByRole("button", { name: "Close" }).first().click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
-    await expect(page.getByRole("group", { name: "Messages" }).getByText("Here's a page.")).toBeInViewport();
+    await expect(body(page).getByRole("link", { name: /The plan/ })).toBeFocused();
+
+    await body(page).getByRole("link", { name: /Task 4/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=diff:aaaaaaaa-aaaa-4aaa-8aaa-000000000004$`));
+    const diff = besidePane(page, "Task 4");
+    await expect(diff).toContainText("Diff // 01 files // +1 −0");
+    await expect(diff.getByRole("button", { name: "Patch" })).toBeVisible();
+    // Escape from inside closes it.
+    await diff.getByRole("button", { name: "Patch" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
+    await expect(body(page).getByRole("link", { name: /Task 4/ })).toBeFocused();
+
+    await body(page).getByRole("button", { name: /Flow/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=page:2\\.1$`));
+    await expect(besidePane(page, "Flow").getByRole("radio", { name: "Page" })).toBeChecked();
+  });
+
+  test("a canvas beside one chat closes when the chat changes, and a reload keeps it open", async ({ page }) => {
+    await open(page, { path: `/c/${FIRST}?beside=canvas:${DOC}`, has: { docs: [plan] } });
+    await expect(besidePane(page, "The plan")).toBeVisible();
+    await expect(editor(page)).toBeVisible();
+    await page.reload();
+    await expect(besidePane(page, "The plan")).toBeVisible();
+    // Another chat: the pane belonged to the first.
+    await page.evaluate((id) => {
+      history.pushState({ pushed: 1 }, "", `/c/${id}`);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, SECOND);
+    await expect(page).toHaveURL(new RegExp(`/c/${SECOND}$`));
+    await besidePaneGone(page);
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  });
+
+  test("what isn't there any more says so, with Close", async ({ page }) => {
+    await open(page, { path: `/c/${FIRST}?beside=note:66666666-6666-4666-8666-666666666666` });
+    const gone = besidePane(page, "Doc");
+    await expect(gone).toContainText("This isn't here any more.");
+    await gone.getByRole("button", { name: "Close" }).last().click();
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
+  });
+
+  test("axe: a task, a diff and a doc beside the chat", async ({ page }) => {
+    await open(page, { path: `/c/${FIRST}?beside=task:aaaaaaaa-aaaa-4aaa-8aaa-000000000004`, has: { docs: [plan], tasks: [taskOf(4, { state: "done", resolution: "applied" })], diffs: { "aaaaaaaa-aaaa-4aaa-8aaa-000000000004": "diff --git a/a.ts b/a.ts\n+a\n" } } });
+    await expect(besidePane(page, "Task 4")).toContainText("Task // Done");
+    await expectNoBlockingViolations(page);
+    await page.goto(`/c/${FIRST}?beside=diff:aaaaaaaa-aaaa-4aaa-8aaa-000000000004`);
+    await expect(besidePane(page, "Task 4")).toContainText("Diff // 01 files");
+    await expectNoBlockingViolations(page);
+    await page.goto(`/c/${FIRST}?beside=canvas:${DOC}`);
+    await expect(editor(page)).toBeVisible();
+    await expectNoBlockingViolations(page);
   });
 
   test("a note opened from the tab adds its text to this chat's message box, unsent", async ({ page }) => {

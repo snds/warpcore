@@ -113,6 +113,9 @@ export const api = {
     request(z.object({ messages: z.array(Message) }), `/sessions/${session.id}/messages?after=${Math.max(0, session.lastSeq - OPEN_PAGE)}`).then((r) => r.messages),
   earlierMessages: (sessionId: string, before: number) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?before=${before}&limit=${EARLIER_PAGE}`).then((r) => r.messages),
+  /** One message by its seq (a page beside the chat whose reply isn't loaded), or null when there's none. */
+  messageAt: (sessionId: string, seq: number) =>
+    request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?after=${Math.max(0, seq - 1)}&limit=1`).then((r) => r.messages.find((m) => m.seq === seq) ?? null),
   send: (sessionId: string, content: string, alias: string) =>
     request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias }).then((r) => r.message),
   /** Takes back the newest message of the person's and its reply, stopping one being written. */

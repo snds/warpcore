@@ -13,6 +13,10 @@ type Props = {
   title: string;
   /** Defaults to the configured host. */
   origin?: string | null;
+  /** As tall as the page reports, with no cap: the frame stands in a pane that scrolls (the beside pane). */
+  fill?: boolean;
+  /** The page has said how tall it is, so it's drawn. */
+  onReady?: () => void;
 };
 
 /**
@@ -24,9 +28,11 @@ type Props = {
  * address. Nothing sent is secret from the artifact: its own HTML and the app's colours. The HTML
  * goes once only, so a page the artifact navigates to can't ask for it again.
  */
-export function ArtifactFrame({ html, title, origin = artifactOrigin() }: Props) {
+export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = false, onReady }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
+  const ready = useRef(onReady);
+  ready.current = onReady;
 
   useEffect(() => {
     const target = frame.current;
@@ -49,7 +55,10 @@ export function ArtifactFrame({ html, title, origin = artifactOrigin() }: Props)
         void sendFonts();
       } else if (data.type === "warpcore:artifact-height" && "height" in data) {
         const reported = data.height;
-        if (typeof reported === "number" && Number.isFinite(reported) && reported >= 0) setHeight(Math.min(Math.ceil(reported), MAX_REPORTED_HEIGHT));
+        if (typeof reported === "number" && Number.isFinite(reported) && reported >= 0) {
+          setHeight(Math.min(Math.ceil(reported), MAX_REPORTED_HEIGHT));
+          ready.current?.();
+        }
       }
     };
     addEventListener("message", onMessage);
@@ -80,6 +89,7 @@ export function ArtifactFrame({ html, title, origin = artifactOrigin() }: Props)
       allow=""
       loading="lazy"
       data-testid="artifact-frame"
+      data-fill={fill ? "" : undefined}
       className="artifact-frame block w-full border-0"
       style={height === null ? undefined : { height }}
     />

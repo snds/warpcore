@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useViewport } from "@unicron/ui";
 import { listFitsBesidePanel, listModeFor } from "../layout/layout";
-import { goBack, navigate, useRoute } from "../shell/navigation";
+import { goBack, navigate, registerBesidePane, useRoute } from "../shell/navigation";
+import { besideFor, forgetBeside, openBesideAt } from "./beside";
 import { useConversation } from "./conversation-state";
-import { CHATS_PATH, docPath, taskPath } from "./route";
+import { CHATS_PATH, docPath, sessionPath, taskPath } from "./route";
 import {
   CONTEXT_KEY,
   CONTEXT_TAB_KEY,
@@ -157,6 +158,26 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
 
   const mode = listModeFor({ width, widthClass, short, detailPlacement });
 
+  /*
+   * The pane beside the chat (Warpcore U-10) takes over `openBeside`, so a page, a canvas or note, a
+   * diff or a task opens next to its chat. On a phone a page is a pushed screen of this chat; the
+   * others open at their own addresses there (the fallbacks), as the brief has it.
+   */
+  const phone = widthClass === "compact" || short;
+  useEffect(
+    () =>
+      registerBesidePane((request) => {
+        if (!request.chat) return false;
+        const beside = besideFor(request.kind, request.id);
+        if (!beside || (phone && beside.kind !== "page")) return false;
+        openBesideAt(request.chat, beside);
+        return true;
+      }),
+    [phone],
+  );
+  // Expanded, the list gives the pane its room while it shows (chat workspace 06).
+  const besideShown = route.kind === "session" && route.beside !== null && mode === "pinned";
+
   // A pinned list and its sheet are the same list, so moving between them shouldn't leave a sheet open.
   useEffect(() => {
     if (mode !== "sheet") setSheetOpen(false);
@@ -173,6 +194,11 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const list = useMemo<ListPanel>(() => {
     const show = () => {
       if (mode === "pinned") {
+        // The list and the pane don't stand together: bringing the list back closes the pane.
+        if (besideShown && route.kind === "session") {
+          forgetBeside();
+          navigate(sessionPath(route.id), { replace: true });
+        }
         setCollapsed(false);
         if (givenWay) setState((was) => stateAfterShowingList({ crowded: true, state: was }));
       } else if (mode === "pushed") navigate(CHATS_PATH);
@@ -184,9 +210,9 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
         if (onChats) goBack("/");
       } else setSheetOpen(false);
     };
-    const open = mode === "pinned" ? !collapsed && !givenWay : mode === "pushed" ? onChats : sheetOpen;
+    const open = mode === "pinned" ? !collapsed && !givenWay && !besideShown : mode === "pushed" ? onChats : sheetOpen;
     return { mode, open, show, toggle: () => (open ? hide() : show()), dismiss: () => setSheetOpen(false) };
-  }, [collapsed, givenWay, mode, onChats, sheetOpen]);
+  }, [besideShown, collapsed, givenWay, mode, onChats, route, sheetOpen]);
 
   const clearPendingDoc = useCallback(() => setPendingDoc(null), []);
   const requestDoc = useCallback((sessionId: string, id: string) => setPendingDoc({ sessionId, docId: id }), []);

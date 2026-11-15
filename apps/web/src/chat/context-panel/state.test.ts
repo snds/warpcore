@@ -214,8 +214,8 @@ describe("the Artifacts and Envs tabs, and the context strip (B4)", () => {
       { id: "m2", seq: 2, role: "assistant", content: "A.\n\n```html\n<title>Login flow</title>\n<p>1</p>\n<p>2</p>\n```\n\n```html\n<p>untitled</p>\n```\n\n```ts\nnot a page\n```", createdAt: at },
     ]);
     expect(pages).toEqual([
-      { at: "2.0", messageId: "m2", title: "Login flow", lines: 3, createdAt: at },
-      { at: "2.1", messageId: "m2", title: "Page", lines: 1, createdAt: at },
+      { at: "2.1", messageId: "m2", title: "Login flow", lines: 3, createdAt: at },
+      { at: "2.2", messageId: "m2", title: "Page", lines: 1, createdAt: at },
     ]);
   });
 
