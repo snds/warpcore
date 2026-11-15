@@ -108,7 +108,7 @@ async function serve(page: Page, world: World = {}) {
 }
 
 const bar = (page: Page) => page.locator('[data-slot="app-frame-top-bar"]');
-const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections", exact: true });
 const tab = (page: Page, name: string) => sections(page).getByRole("link", { name: new RegExp(`^${name}`) });
 const settingsButton = (page: Page) => bar(page).getByRole("button", { name: /^Settings/ });
 const searchButton = (page: Page) => bar(page).getByRole("button", { name: "Search", exact: true });
@@ -171,9 +171,9 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByLabel("Daily cap")).toHaveValue("10") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
       { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Model providers" })) },
-      { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Download sources" })) },
-      { address: "/settings/appearance", lands: "/settings/appearance", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Appearance" })) },
-      { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Updates" })) },
+      { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Tasks", exact: true })) },
+      { address: "/settings/appearance", lands: "/settings/appearance", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Appearance", exact: true })) },
+      { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "About", exact: true })) },
       { address: "/settings/models/openrouter", lands: "/settings/models/openrouter", section: null, also: "settings", there: (page) => expect(page.locator('[data-provider="openrouter"]')).toBeVisible() },
     ];
 
@@ -215,7 +215,7 @@ for (const size of [DESKTOP, MEDIUM]) {
 
     for (const [old, now, there] of [
       ["/library", "/docs", (page: Page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1)],
-      ["/settings/updates", "/settings/about", (page: Page) => focused(page.getByRole("heading", { name: "Updates" }))],
+      ["/settings/updates", "/settings/about", (page: Page) => focused(page.getByRole("heading", { name: "About", exact: true }))],
       // Back from a provider's sign-in page, as the server still sends the browser.
       ["/new?settings=providers&signin=connected", "/settings/models", (page: Page) => expect(page.getByRole("status").filter({ hasText: "OpenRouter connected." })).toBeVisible()],
       [`/c/${OLDER}?settings=providers&signin=failed`, "/settings/models", (page: Page) => focused(page.getByRole("heading", { name: "Model providers" }))],

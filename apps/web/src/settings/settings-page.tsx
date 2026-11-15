@@ -1,126 +1,178 @@
-import { useEffect, useId, useState } from "react";
-import { AppFrameColumn, Button, Icon, Label, Switch, ToggleGroup, ToggleGroupItem, useAppFrame } from "@unicron/ui";
-import { SPEND_PATH, type SettingsSection } from "../chat/route";
-import { navigate } from "../shell/navigation";
-import { readAutoUpdate, saveAutoUpdate, thisVersion } from "../shell/new-version";
+import { useEffect, useState } from "react";
+import {
+  AppFrameInset,
+  AppFramePageHead,
+  FieldRow,
+  FieldRowAction,
+  ListRow,
+  SectionHeader,
+  SettingsFrame,
+  useAppFrame,
+  type NavMarkProp,
+  type SettingsSection as FrameSection,
+} from "@unicron/ui";
+import type { ProviderInfo, UpdateStatus } from "@warpcore/contracts";
+import { api } from "../chat/api";
+import { useAppStatus } from "../chat/conversation-state";
+import { SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
+import { DetailChrome } from "../shell/detail-chrome";
+import { meta } from "../shell/format";
+import { goBack, navigate } from "../shell/navigation";
+import { useNewerBuild } from "../shell/new-version";
 import { ShellNotices } from "../shell/notices";
+import { CapsLayer } from "../spend/caps-layer";
 import type { Theme } from "../theme";
+import { AboutSettings } from "./about";
+import { AppearanceSettings } from "./appearance";
 import { ProviderSettings } from "./provider-settings";
-import { ServerUpdates } from "./server-updates";
-import { SourceSettings } from "./source-settings";
+import { TaskSettings } from "./source-settings";
 
-const THEMES: { value: Theme; label: string; icon: "sun" | "moon" | "contrast" }[] = [
-  { value: "light", label: "Light", icon: "sun" },
-  { value: "dark", label: "Dark", icon: "moon" },
-  { value: "system", label: "System", icon: "contrast" },
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/** The four sections (Warpcore U-21), in order, with the one line under each title. */
+const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
+  { value: "models", label: "Models", icon: "machine-learning-model", description: "Accounts that answer when your desktop can't." },
+  { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
+  { value: "appearance", label: "Appearance", icon: "color-palette", description: "How Warpcore looks on this device." },
+  { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
 ];
 
-function AppearanceSettings({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
-  return (
-    <section aria-labelledby="settings-appearance" className="flex flex-col gap-2">
-      <h3 id="settings-appearance" className="font-medium">
-        Appearance
-      </h3>
-      <ToggleGroup
-        aria-label="Theme"
-        value={[theme]}
-        onValueChange={(v: unknown[]) => {
-          const next = THEMES.find((t) => t.value === v[0]);
-          if (next) onTheme(next.value);
-        }}
-      >
-        {THEMES.map(({ value, label, icon }) => (
-          <ToggleGroupItem key={value} value={value}>
-            <Icon name={icon} data-icon="inline-start" />
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </section>
-  );
+/** The server's own update status, for owners; null for anyone else (the API answers them 404) or until it answers. */
+function useServerStatus() {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  useEffect(() => {
+    let current = true;
+    api.updates().then(
+      (next) => current && setStatus(next),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+  return status;
 }
 
-function UpdateSettings() {
-  const [auto, setAuto] = useState(readAutoUpdate);
-  const switchId = useId();
-  // The server's version, for its owners; this page's build otherwise.
-  const [serverVersion, setServerVersion] = useState<string | null>(null);
-  const version = serverVersion ?? thisVersion();
-
-  return (
-    <section aria-labelledby="settings-updates" className="flex flex-col gap-3">
-      <h3 id="settings-updates" className="font-medium">
-        Updates
-      </h3>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <Label htmlFor={switchId}>Update automatically</Label>
-          <p className="text-xs text-muted-foreground">
-            A new version loads when you come back to the app, unless you're typing. Drafts are saved and replies carry on. Turned off, you'll be asked first.
-          </p>
-        </div>
-        <Switch
-          id={switchId}
-          checked={auto}
-          onCheckedChange={(on: boolean) => {
-            setAuto(on);
-            saveAutoUpdate(on);
-          }}
-        />
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 truncate text-xs text-muted-foreground">{version ? `Version ${version}` : "Development build"}</p>
-        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-          Reload app
-        </Button>
-      </div>
-      <ServerUpdates onVersion={setServerVersion} />
-    </section>
-  );
+/** The connected providers, for the Models count and the phone's drawn rows. */
+function useConnected() {
+  const [connected, setConnected] = useState<ProviderInfo[] | null>(null);
+  useEffect(() => {
+    let current = true;
+    api.providers().then(
+      (r) => current && setConnected(r.providers.filter((p) => p.connected)),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+  return connected;
 }
-
-/** The heading each address under `/settings` lands on. The sections keep today's names until Settings is rebuilt. */
-const HEADING: Record<SettingsSection, string> = { models: "settings-providers", tasks: "settings-sources", appearance: "settings-appearance", about: "settings-updates" };
 
 /**
- * Settings, as a page of its own: how Warpcore looks and updates, the accounts behind its models,
- * and where tasks download from. `/settings/<section>` scrolls to that section and puts focus on its
- * heading, so a screen reader starts where the eye does. What it may spend is its own page, Spend,
- * which the top bar opens; a phone has no top bar, so its Settings starts with the way there.
+ * The phone's first rows (Mobile 15, decisions §5 and §8): Spend, the whole-app place, first; then the
+ * drawn groups with what is true. Models: one row per connected provider. Budget: the daily cap, which
+ * opens the Caps layer, and what happens at it. Review: the fact that every change is reviewed.
+ */
+function PhoneOverview({ connected, viewer, section }: { connected: ProviderInfo[] | null; viewer: string | null | undefined; section: SettingsSection | null }) {
+  const { spend } = useAppStatus();
+  // From 600 px the top bar holds the page's head and today's spend.
+  const { phone } = useAppFrame();
+  const [caps, setCaps] = useState(false);
+  return (
+    <>
+      {/* The page's name for a screen reader; the top bar shows it, as drawn. */}
+      {phone && <h1 className="sr-only">Settings</h1>}
+      {!section && <ShellNotices />}
+      {phone && (
+        // A list row bleeds to the screen's edges and keeps its own 16 inside, so its words line up with the rows below.
+        <ul role="list">
+          <ListRow render={<li />} size="compact" title="Spend" status={spend ? `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}` : undefined} onClick={() => navigate(SPEND_PATH)} />
+        </ul>
+      )}
+      <AppFrameInset>
+        {connected && connected.length > 0 && (
+          <>
+            <SectionHeader title="Models" count={connected.length} />
+            {connected.map((p) => (
+              <FieldRow key={p.id} size="stacked" label={p.label} action={<FieldRowAction onClick={() => navigate(settingsPath("models", p.id))}>Manage</FieldRowAction>}>
+                Connected
+              </FieldRow>
+            ))}
+          </>
+        )}
+        <SectionHeader title="Budget" />
+        <FieldRow size="stacked" label="Daily cap" action={<FieldRowAction onClick={() => setCaps(true)}>Change</FieldRowAction>}>
+          {spend ? usd(spend.capUsd) : "—"}
+        </FieldRow>
+        <FieldRow size="stacked" label="At the cap">
+          Paid models wait until 00:00 UTC.
+        </FieldRow>
+        <SectionHeader title="Review" />
+        <FieldRow size="stacked" label="Before anything lands">
+          You review every task's changes.
+        </FieldRow>
+        {viewer && <p className="type-meta pt-6 pb-2 text-text-label">{meta("Signed in", viewer)}</p>}
+        <SectionHeader title="Sections" count={SECTIONS.length} />
+      </AppFrameInset>
+      <CapsLayer open={caps} onOpenChange={setCaps} />
+    </>
+  );
+}
+
+/**
+ * Settings, as a page of its own (Warpcore U-21, Desktop 12, Mobile 15), in Unicron's `SettingsFrame`
+ * (decisions §5): four sections, each at its own address. From 1024 px the section list stands beside
+ * the open section; narrower, the list is the screen and a section is pushed over it. `/settings` opens
+ * Models on a desktop. Opening a section moves focus to its heading, so a screen reader starts where
+ * the eye does. Spend is its own page; a phone reaches it from the first row here.
  */
 export function SettingsPage({ section, theme, onTheme, viewer }: { section: SettingsSection | null; theme: Theme; onTheme: (theme: Theme) => void; viewer?: string | null }) {
-  const { phone } = useAppFrame();
+  const { phone, split } = useAppFrame();
+  const server = useServerStatus();
+  const newerBuild = useNewerBuild();
+  const connected = useConnected();
+  const open = section ?? (split ? "models" : null);
+
+  // The models section's own heading takes focus there (./provider-settings.tsx) until C5 rebuilds it.
   useEffect(() => {
-    if (!section) return;
-    const heading = document.getElementById(HEADING[section]);
+    if (!section || section === "models") return;
+    const heading = document.querySelector<HTMLElement>('[data-slot="settings-frame-head"] h2');
     if (!heading) return;
     if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
-    heading.scrollIntoView({ block: "start" });
     heading.focus({ preventScroll: true });
   }, [section]);
 
+  const offered = server?.enabled && server.state === "available" ? server.offered : null;
+  const update: NavMarkProp | undefined = offered || newerBuild ? { square: true, label: "update ready" } : undefined;
+  const sections: FrameSection[] = SECTIONS.map((s) => ({
+    value: s.value,
+    label: s.label,
+    icon: s.icon,
+    description: s.description,
+    mark: s.value === "models" && connected?.length ? { count: connected.length, label: "connected" } : s.value === "about" ? update : undefined,
+  }));
+  const current = SECTIONS.find((s) => s.value === open);
+
   return (
-    <AppFrameColumn aria-label="Settings">
-      <div className="mx-auto flex w-full max-w-(--c-app-frame-reading) flex-col gap-6 px-3 pb-6 [&_h3:focus]:outline-none">
-        <ShellNotices />
-        <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold tracking-tight">Settings</h2>
-          <p className="text-sm text-muted-foreground">How Warpcore looks and updates, the accounts behind its models, and where tasks download from.</p>
-        </div>
-        {phone && (
-          <div className="flex">
-            <Button variant="outline" onClick={() => navigate(SPEND_PATH)}>
-              Spend
-              <Icon name="arrow--right" data-icon="inline-end" />
-            </Button>
-          </div>
-        )}
-        <AppearanceSettings theme={theme} onTheme={onTheme} />
-        <UpdateSettings />
-        <ProviderSettings focus={section === "models"} />
-        <SourceSettings />
-        {viewer && <p className="truncate text-xs text-muted-foreground">Signed in as {viewer}</p>}
-      </div>
-    </AppFrameColumn>
+    <>
+      {phone && section && current && <DetailChrome back={{ onBack: () => goBack(SETTINGS_PATH_ROOT), label: "Back to Settings" }} />}
+      <SettingsFrame
+        sections={sections}
+        value={open}
+        onValueChange={(next) => (next ? navigate(settingsPath(next as SettingsSection)) : goBack(SETTINGS_PATH_ROOT))}
+        head={phone ? undefined : <AppFramePageHead overline={viewer ? meta("Settings", viewer) : "Settings"} title="Settings" />}
+        overview={split ? undefined : <PhoneOverview connected={connected} viewer={viewer} section={section} />}
+      >
+        <AppFrameInset>
+          {(split || section) && <ShellNotices />}
+          {open === "models" && <ProviderSettings focus={section === "models"} />}
+          {open === "tasks" && <TaskSettings />}
+          {open === "appearance" && <AppearanceSettings theme={theme} onTheme={onTheme} />}
+          {open === "about" && <AboutSettings newerBuild={newerBuild} />}
+        </AppFrameInset>
+      </SettingsFrame>
+    </>
   );
 }
+

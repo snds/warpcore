@@ -55,7 +55,8 @@ test("the status bar follows the app's theme, not just the system's", async ({ p
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).toHaveAttribute("content", dark);
 
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Light" }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();
+  await page.getByRole("radio", { name: "Stone" }).click();
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).not.toHaveAttribute("content", dark);
 });

@@ -1,95 +1,121 @@
 import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
-import { Badge, Button, Icon, Input, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, Label, SecretField, Spinner } from "@unicron/ui";
+import {
+  AdaptiveDialog,
+  Badge,
+  Banner,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  FieldRow,
+  ListRow,
+  SecretField,
+  SectionHeader,
+  Skeleton,
+  TextField,
+  TruncatedText,
+  useAppFrame,
+  type BadgeTone,
+} from "@unicron/ui";
 import { type DownloadSourceView, parseSourceUrl, sourceRisk } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
+import { count, meta, riskWord } from "../shell/format";
 import { useUndoToast } from "../shell/toasts";
 
 const FALLBACK_ERROR = "That didn't go through. Check your connection and try again.";
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : FALLBACK_ERROR);
-const RISK_WORDS = { 1: "Low risk", 2: "Medium risk", 3: "Higher risk" } as const;
-const RISK_FILL = { 1: "bg-info", 2: "bg-warning", 3: "bg-destructive" } as const;
 
-/** Three bars, filled by risk. The words are for screen readers; the bars are for everyone else. */
-export function RiskBars({ risk }: { risk: 1 | 2 | 3 }) {
+/** The word carries the risk; the tone only backs it up (question 24 replaces the three bars). */
+const RISK_TONE: Record<1 | 2 | 3, BadgeTone> = { 1: "neutral", 2: "warning", 3: "critical" };
+
+export const riskBadge = (risk: 1 | 2 | 3) => (
+  <Badge tone={RISK_TONE[risk]} data-risk={risk}>
+    {riskWord(risk)}
+  </Badge>
+);
+
+/** A source's facts, as one meta line: `read only // your key // whole host // built in // all projects`. */
+export function sourceMeta({ url, keyHeader, projects, builtIn = false }: { url: string; keyHeader: string | null; projects: string[]; builtIn?: boolean }): string {
+  const wholeHost = !builtIn && parseSourceUrl(url)?.pathPrefix === "/";
+  return meta("Read only", keyHeader && "Your key", wholeHost && "Whole host", builtIn && "Built in", projects.length ? projects.join(", ") : "All projects");
+}
+
+/** The address, in code type, cut in the middle when long: its end is what tells two apart. */
+function Address({ url }: { url: string }) {
   return (
-    <span role="img" aria-label={RISK_WORDS[risk]} title={RISK_WORDS[risk]} className="flex items-end gap-0.5" data-risk={risk}>
-      {[1, 2, 3].map((bar) => (
-        <span key={bar} className={`h-4 w-1.5 rounded-sm ${bar <= risk ? RISK_FILL[risk] : "bg-muted"}`} />
-      ))}
+    <span className="type-code-inline flex min-w-0">
+      <TruncatedText cut="middle">{url}</TruncatedText>
     </span>
   );
 }
 
-function Chips({ url, keyHeader, projects, builtIn }: { url: string; keyHeader: string | null; projects: string[]; builtIn?: boolean }) {
-  const wholeHost = parseSourceUrl(url)?.pathPrefix === "/";
+const NPM: DownloadSourceView = { id: "npm", name: "npm registry", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: new Date(0).toISOString() };
+
+function SourceRow({ source, builtIn = false, onRemove }: { source: DownloadSourceView; builtIn?: boolean; onRemove?: () => void }) {
   return (
-    <span className="flex flex-wrap gap-1">
-      <Badge variant="secondary">
-        <Icon name="locked" data-icon="inline-start" />
-        Read only
-      </Badge>
-      {keyHeader && (
-        <Badge variant="outline">
-          <Icon name="password" data-icon="inline-start" />
-          Your key
-        </Badge>
-      )}
-      {wholeHost && !builtIn && <Badge variant="outline">Whole host</Badge>}
-      {builtIn && <Badge variant="outline">Built in</Badge>}
-      {projects.length === 0 ? <Badge variant="outline">All projects</Badge> : projects.map((tag) => <Badge key={tag} variant="outline">{tag}</Badge>)}
-    </span>
+    <ListRow
+      render={<li />}
+      data-source={source.id}
+      title={source.name}
+      meta={sourceMeta({ ...source, builtIn })}
+      detail={<Address url={source.url} />}
+      badge={riskBadge(builtIn ? 1 : sourceRisk(source))}
+      action={
+        onRemove && (
+          // At once, with Undo in a toast. Its key never comes back, so it's only removed once Undo has had its time.
+          <Button variant="ghost" size="sm" aria-label={`Remove ${source.name}`} onClick={onRemove}>
+            Remove
+          </Button>
+        )
+      }
+    />
   );
 }
 
-function SourceRow({ source, onRemove }: { source: DownloadSourceView; onRemove: () => void }) {
+type Draft = { name: string; url: string; projects: string; withKey: boolean; header: string; key: string };
+const EMPTY_DRAFT: Draft = { name: "", url: "https://", projects: "", withKey: false, header: "Authorization", key: "" };
 
-  return (
-    <Item variant="outline" size="sm" data-source={source.id}>
-      <ItemMedia>
-        <Icon name="cloud--download" />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>{source.name}</ItemTitle>
-        <ItemDescription>
-          <span className="break-all font-mono text-xs">{source.url}</span>
-        </ItemDescription>
-        <Chips url={source.url} keyHeader={source.keyHeader} projects={source.projects} />
-      </ItemContent>
-      <ItemActions>
-        <RiskBars risk={sourceRisk(source)} />
-        {/* At once, with Undo in a toast. Its key never comes back, so it's only removed once Undo has had its time. */}
-        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${source.name}`} onClick={onRemove}>
-          <Icon name="trash-can" />
-        </Button>
-      </ItemActions>
-    </Item>
-  );
-}
-
-function AddSource({ keysAllowed, onAdded, onCancel }: { keysAllowed: boolean; onAdded: () => void; onCancel: () => void }) {
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("https://");
-  const [projects, setProjects] = useState("");
-  const [withKey, setWithKey] = useState(false);
-  const [header, setHeader] = useState("Authorization");
-  const [key, setKey] = useState("");
+/**
+ * Add source (Warpcore U-23): a form-size dialog, a full-height sheet on a phone. The address is checked as
+ * it's typed, after its first 8 characters; a preview shows the meta and the risk the row will have.
+ * Closing with typed text asks "Discard changes?", since the form may hold a key; a key is never kept.
+ */
+function AddSource({ open, keysAllowed, onClose, onAdded }: { open: boolean; keysAllowed: boolean; onClose: () => void; onAdded: () => void }) {
+  const formId = useId();
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ids = { name: useId(), url: useId(), projects: useId(), header: useId() };
+  const [discarding, setDiscarding] = useState(false);
+  const set = (change: Partial<Draft>) => setDraft((now) => ({ ...now, ...change }));
 
-  const address = parseSourceUrl(url);
-  const tags = projects
+  const address = parseSourceUrl(draft.url);
+  const tags = draft.projects
     .split(",")
     .map((tag) => tag.trim())
     .filter(Boolean);
-  const keyHeader = withKey && key.trim() ? header.trim() : null;
-  const ready = name.trim() && address && (!withKey || (key.trim() && header.trim() && address.scheme === "https"));
+  const keyHeader = draft.withKey && draft.key.trim() ? draft.header.trim() : null;
+  const httpKey = draft.withKey && address?.scheme === "http";
+  const badAddress = draft.url.trim().length > 8 && !address;
+  const ready = Boolean(draft.name.trim() && address && (!draft.withKey || (draft.key.trim() && draft.header.trim() && !httpKey)));
+  const reason = ready ? undefined : !draft.name.trim() || !address ? "Needs a name and an http or https address." : httpKey ? "A key needs an https address." : "Needs a key header and a key.";
+  const typed = draft.name !== "" || draft.url !== EMPTY_DRAFT.url || draft.projects !== "" || draft.key !== "" || draft.header !== EMPTY_DRAFT.header;
+
+  // Whatever was typed, the key above all, goes when the form closes.
+  const close = () => {
+    setDraft(EMPTY_DRAFT);
+    setError(null);
+    setBusy(false);
+    onClose();
+  };
+  const tryClose = () => (typed && !busy ? setDiscarding(true) : close());
 
   const add = async () => {
+    if (!ready || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await api.createSource({ name: name.trim(), url: url.trim(), projects: tags, ...(keyHeader ? { key: { header: keyHeader, value: key.trim() } } : {}) });
+      await api.createSource({ name: draft.name.trim(), url: draft.url.trim(), projects: tags, ...(keyHeader ? { key: { header: keyHeader, value: draft.key.trim() } } : {}) });
+      setDraft(EMPTY_DRAFT);
+      setBusy(false);
       onAdded();
     } catch (err) {
       setError(wordsFor(err));
@@ -97,65 +123,96 @@ function AddSource({ keysAllowed, onAdded, onCancel }: { keysAllowed: boolean; o
     }
   };
 
-  return (
+  const fields = (
     <form
-      aria-label="Add a source"
-      className="flex flex-col gap-3 rounded-lg border p-3"
+      id={formId}
+      aria-label="Add source"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready && !busy) void add();
+        void add();
       }}
     >
-      <div className="flex flex-col gap-1">
-        <Label htmlFor={ids.name}>Name</Label>
-        <Input id={ids.name} value={name} onChange={(e) => setName(e.target.value)} placeholder="Company registry" maxLength={80} disabled={busy} required />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor={ids.url}>Address</Label>
-        <Input id={ids.url} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://codeload.github.com/you/" inputMode="url" disabled={busy} required aria-invalid={url.length > 8 && !address ? true : undefined} />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor={ids.projects}>Projects</Label>
-        <Input id={ids.projects} value={projects} onChange={(e) => setProjects(e.target.value)} placeholder="All projects" disabled={busy} />
-      </div>
-      {keysAllowed && !withKey && (
+      <TextField label="Name" autoFocus value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Company registry" maxLength={80} disabled={busy} required />
+      <TextField
+        label="Address"
+        value={draft.url}
+        onChange={(e) => set({ url: e.target.value })}
+        inputMode="url"
+        disabled={busy}
+        required
+        error={badAddress ? "An http or https address of a host outside this server, with no query and no login." : undefined}
+      />
+      <TextField label="Projects" value={draft.projects} onChange={(e) => set({ projects: e.target.value })} placeholder="All projects" disabled={busy} />
+      {keysAllowed && !draft.withKey && (
         <div className="flex">
-          <Button type="button" variant="ghost" size="sm" onClick={() => setWithKey(true)}>
-            <Icon name="password" data-icon="inline-start" />
+          <Button type="button" variant="ghost" size="sm" onClick={() => set({ withKey: true })}>
             Add a key
           </Button>
         </div>
       )}
-      {withKey && (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor={ids.header}>Key header</Label>
-            <Input id={ids.header} value={header} onChange={(e) => setHeader(e.target.value)} disabled={busy} />
+      {draft.withKey && (
+        <>
+          <TextField label="Key header" value={draft.header} onChange={(e) => set({ header: e.target.value })} disabled={busy} />
+          <SecretField mode="edit" label="Key" value={draft.key} onChange={(key) => set({ key })} disabled={busy} required error={httpKey ? "A key needs an https address." : undefined} />
+        </>
+      )}
+      <div aria-live="polite">
+        {address && (
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <span className="type-meta min-w-0 text-text-label">{sourceMeta({ url: draft.url, keyHeader, projects: tags })}</span>
+            {riskBadge(sourceRisk({ url: draft.url, keyHeader }))}
           </div>
-          <SecretField mode="edit" label="Key" value={key} onChange={setKey} disabled={busy} required />
-        </div>
-      )}
-      {address && (
-        <div className="flex items-center justify-between gap-2" aria-live="polite">
-          <Chips url={url} keyHeader={keyHeader} projects={tags} />
-          <RiskBars risk={sourceRisk({ url, keyHeader })} />
-        </div>
-      )}
+        )}
+      </div>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="type-caption text-critical-text">
           {error}
         </p>
       )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" size="sm" disabled={busy || !ready}>
-          {busy && <Spinner data-icon="inline-start" />}
-          Add
-        </Button>
-      </div>
     </form>
+  );
+
+  const discard = (
+    <ConfirmDialog
+      open={discarding}
+      onOpenChange={setDiscarding}
+      title="Discard changes?"
+      description="What you typed here isn't kept."
+      confirmLabel="Discard"
+      cancelLabel="Keep editing"
+      tone="destructive"
+      onConfirm={() => {
+        setDiscarding(false);
+        close();
+      }}
+    />
+  );
+
+  return (
+    <>
+      <AdaptiveDialog
+        open={open}
+        onOpenChange={(next) => !next && tryClose()}
+        size="form"
+        height="full"
+        title="Add source"
+        closeOnOutsideClick={!typed}
+        footer={
+          <>
+            <Button type="button" variant="secondary" disabled={busy} onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} loading={busy} disabled={!ready} disabledReason={reason}>
+              Add
+            </Button>
+          </>
+        }
+      >
+        {fields}
+      </AdaptiveDialog>
+      {discard}
+    </>
   );
 }
 
@@ -179,12 +236,14 @@ function useRemovals() {
   return removals;
 }
 
-/** Where focus goes back to once a removal's toast has gone. */
+/** Where focus goes back to once a removal's toast has gone, and when Add source closes. */
 const ADD_SOURCE_ID = "add-source";
 
-const NPM: DownloadSourceView = { id: "npm", name: "npm registry", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: new Date(0).toISOString() };
-
-/** Where tasks may download from. Keys go in once and never come back. */
+/**
+ * Where tasks may download from (Warpcore U-23). npm is always first and can't be removed. Remove takes
+ * a row away at once, with Undo; the source is deleted when the toast leaves. Keys go in once and
+ * never come back.
+ */
 export function SourceSettings() {
   const [state, setState] = useState<{ sources: DownloadSourceView[]; keysAllowed: boolean } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -221,7 +280,7 @@ export function SourceSettings() {
     changed();
     offerUndo({
       what: `Removed ${source.name}`,
-      // Focus was on Remove, which has gone: it goes to Undo, and back to the list when the toast leaves.
+      // Focus was on Remove, which has gone: it goes to Undo, and back to Add source when the toast leaves.
       takeFocus: true,
       returnFocus: () => document.getElementById(ADD_SOURCE_ID),
       undo: () => {
@@ -244,74 +303,76 @@ export function SourceSettings() {
     });
   };
 
-  return (
-    <section aria-labelledby="settings-sources" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h3 id="settings-sources" className="font-medium">
-          Download sources
-        </h3>
-        <p className="text-xs text-muted-foreground">Where tasks can download from. Nothing else is reachable.</p>
-      </div>
+  const shown = state ? state.sources.filter((s) => !removing.has(s.id)) : [];
+  const problem = failed ?? removeFailed;
+  const closeAdd = () => {
+    setAdding(false);
+    // Back to what opened it once the form has gone.
+    requestAnimationFrame(() => document.getElementById(ADD_SOURCE_ID)?.focus());
+  };
+  const addSource = (
+    <AddSource
+      open={adding}
+      keysAllowed={state?.keysAllowed ?? false}
+      onClose={closeAdd}
+      onAdded={() => {
+        closeAdd();
+        void load();
+      }}
+    />
+  );
 
-      {(failed ?? removeFailed) && (
-        <div className="flex flex-col items-start gap-2">
-          <p role="alert" className="text-sm text-destructive">
-            {failed ?? removeFailed}
-          </p>
-          <Button variant="outline" size="sm" onClick={() => void load()}>
-            Try again
-          </Button>
+  return (
+    <section aria-label="Download sources">
+      <SectionHeader
+        title="Download sources"
+        count={state ? count(shown.length + 1) : undefined}
+        level={3}
+        action={
+          state && (
+            <Button id={ADD_SOURCE_ID} variant="ghost" size="sm" onClick={() => setAdding(true)}>
+              Add source
+            </Button>
+          )
+        }
+      />
+      <p className="type-caption pb-2 text-text-secondary">Where tasks can download from. Nothing else is reachable.</p>
+      {problem && state && <Banner tone="critical" title={problem} action={<Button variant="secondary" size="sm" onClick={() => void load()}>Try again</Button>} />}
+      {!state && failed && <EmptyState tone="critical" overline="Download sources" title="Couldn't load the sources." body={failed} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />}
+      {!state && !failed && (
+        <div aria-label="Loading sources" className="flex flex-col gap-5 pt-4">
+          <Skeleton />
+          <Skeleton />
         </div>
       )}
-      {!state && !failed && <Spinner aria-label="Loading sources" />}
       {state && (
-        <>
-          <ItemGroup>
-            <div>
-            <Item variant="outline" size="sm" data-source="npm">
-              <ItemMedia>
-                <Icon name="cube" />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>{NPM.name}</ItemTitle>
-                <ItemDescription>
-                  <span className="break-all font-mono text-xs">{NPM.url}</span>
-                </ItemDescription>
-                <Chips url={NPM.url} keyHeader={null} projects={[]} builtIn />
-              </ItemContent>
-              <ItemActions>
-                <RiskBars risk={1} />
-              </ItemActions>
-            </Item>
-            </div>
-            {state.sources.map((source) => (
-              // Removed, until Undo has had its time: off the list at once.
-              removing.has(source.id) ? null : (
-                <div key={source.id}>
-                  <SourceRow source={source} onRemove={() => remove(source)} />
-                </div>
-              )
-            ))}
-          </ItemGroup>
-          {adding ? (
-            <AddSource
-              keysAllowed={state.keysAllowed}
-              onCancel={() => setAdding(false)}
-              onAdded={() => {
-                setAdding(false);
-                void load();
-              }}
-            />
-          ) : (
-            <div className="flex">
-              <Button id={ADD_SOURCE_ID} variant="outline" size="sm" onClick={() => setAdding(true)}>
-                <Icon name="add" data-icon="inline-start" />
-                Add a source
-              </Button>
-            </div>
-          )}
-        </>
+        <ul role="list">
+          <SourceRow source={NPM} builtIn />
+          {shown.map((source) => (
+            <SourceRow key={source.id} source={source} onRemove={() => remove(source)} />
+          ))}
+        </ul>
       )}
+      {addSource}
     </section>
+  );
+}
+
+/**
+ * The Tasks section (Warpcore U-23): what a task may do without asking. Review is the fact it is (the
+ * drawn "Ask before merge"): every change waits for the person. Then where a task may download from.
+ */
+export function TaskSettings() {
+  const { phone } = useAppFrame();
+  return (
+    <div className="flex flex-col gap-8">
+      <div>
+        <SectionHeader title="Review" level={3} />
+        <FieldRow size={phone ? "stacked" : "default"} label="Before anything lands">
+          You review every task's changes.
+        </FieldRow>
+      </div>
+      <SourceSettings />
+    </div>
   );
 }

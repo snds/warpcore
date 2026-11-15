@@ -1,5 +1,5 @@
 import { HealthResponse, MeResponse, ProvidersResponse, SourcesResponse, UpdateStatus } from "@warpcore/contracts";
-import { ago, answer, DAY, id, MINUTE, type Area } from "./kit";
+import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /**
  * Settings' part of the stand-in: who's signed in, the server, its updates, the model providers and the download
@@ -59,6 +59,23 @@ const UPDATES = UpdateStatus.parse({
 
 /** The server has a newer build on offer: the mark on the way into Settings. */
 export const UPDATE_OFFERED = UpdateStatus.parse({ ...UPDATES, state: "available", offered: "0.1.0-main.20261112140000" });
+
+/** One click through the restart helper, with what the last three updates did: the About screen with an update on offer. */
+const HISTORY = [
+  { version: "0.1.0-main.20261111020000", from: "0.1.0-main.20261110020000", at: ago(DAY + 12 * HOUR), ok: true, failedStep: null, error: null, backup: "2026-11-11T021500Z", selfTest: { ok: true, output: "" } },
+  { version: "0.1.0-main.20261110020000", from: "0.1.0-main.20261109020000", at: ago(2 * DAY + 12 * HOUR), ok: false, failedStep: "before", error: "The disk was full.", backup: null, selfTest: null },
+  { version: "0.1.0-main.20261109020000", from: "0.1.0-main.20261108020000", at: ago(3 * DAY + 12 * HOUR), ok: true, failedStep: null, error: null, backup: "2026-11-09T031500Z", selfTest: { ok: true, output: "" } },
+];
+export const UPDATE_READY = UpdateStatus.parse({ ...UPDATE_OFFERED, install: { kind: "helper" }, canReload: true, history: HISTORY });
+
+/** The same offer while two tasks hold a VM: Update and Reload server wait for them, and say so. */
+export const UPDATE_BLOCKED = UpdateStatus.parse({
+  ...UPDATE_READY,
+  blockers: [
+    { id: "t1", title: "Migrate vault login" },
+    { id: "t2", title: "Add drift check" },
+  ],
+});
 
 /** Nobody signed in: who's asking is answered 401, as Cloudflare Access's server does once a sign-in runs out. */
 export const SIGNED_OUT = null;

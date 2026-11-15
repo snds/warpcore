@@ -71,6 +71,8 @@ async function open(page: Page, providers = start(), options: { canEdit?: boolea
 
 const settings = async (page: Page) => {
   await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  // Models is a section of Settings (Warpcore U-21): beside the list on a desktop, pushed from it on a phone.
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Models/ }).click();
   await expect(page.getByRole("heading", { name: "Model providers" })).toBeVisible();
 };
 const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);

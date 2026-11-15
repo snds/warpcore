@@ -271,3 +271,8 @@
   background: transparent;
   text-decoration: underline;
 }
+
+/* A Settings section's heading takes focus when the section opens, so a screen reader starts there; it is not a control, so it draws no ring. */
+[data-slot="settings-frame-head"] h2:focus {
+  outline: none;
+}
