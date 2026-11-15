@@ -1,4 +1,4 @@
-import { AliasesResponse, Message, SearchResult, Session, TaskView } from "@warpcore/contracts";
+import { AliasesResponse, Message, Reply, SearchResult, Session, TaskView } from "@warpcore/contracts";
 import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /**
@@ -17,6 +17,8 @@ export const SESSION = {
   plan: id(1, 7),
   page: id(1, 8),
   tides: id(1, 9),
+  /** A chat the server doesn't have: an old link, or one deleted on another device. */
+  gone: id(1, 99),
 };
 
 const ALIASES = AliasesResponse.parse({
@@ -197,8 +199,29 @@ export const RUNNING_HERE = TaskView.parse({
   updatedAt: ago(10_000),
 });
 
-/** `chatSearchFails`: the search of chats answers with an error, for the picture of one failed section of Search. */
-export type ChatWorld = { aliases: AliasesResponse; sessions: Session[]; messages: Record<string, Message[]>; chatSearchFails?: boolean };
+/**
+ * The OPAQUE chat with one more question, still being answered (Warpcore U-07): the reply the server is writing,
+ * and what its stream has said so far. The stream itself is the scene's (a stand-in answer is JSON).
+ */
+export const ASKED_NOW = message(SESSION.opaque, 7, "user", "Write the rollback steps as a checklist I can paste into the runbook.", { alias: "coding", createdAt: ago(MINUTE) });
+export const WRITING = Reply.parse({ id: id(4, 71), sessionId: SESSION.opaque, alias: "coding", state: "running" });
+export const WRITTEN_SO_FAR = "Here's the rollback, in the order to run it:\n\n1. **Turn the new route off** with the `opaque_login` flag. Sign-ins fall back to the old login at once.\n2. Keep the envelopes. Nothing reads them while the flag is off, and re-enrolment ";
+export const WRITING_ROUTE = { type: "routing", alias: "coding", model: "ollama_chat/qwen3-coder:30b", routing: "primary" } as const;
+
+/** The same chat, the newest question unanswered: no reply came, so the chat offers Try again. */
+export const UNANSWERED = { [SESSION.opaque]: [...MESSAGES[SESSION.opaque]!, ASKED_NOW] };
+
+/** A long chat, read from its newest 10: the ones before come from `?before=`. */
+export const LONG_CHAT: Message[] = Array.from({ length: 10 }, (_, i) => {
+  const seq = 41 + i;
+  return seq % 2 ? message(SESSION.tides, seq, "user", `Question ${seq}: what does the moon do at neap tide, and why is the range smaller then?`, { createdAt: ago((60 - seq) * MINUTE) }) : message(SESSION.tides, seq, "assistant", `Answer ${seq}. At neap tide the sun and the moon pull at right angles, so their bulges partly cancel. The range between high and low water is at its smallest, about a third less than at spring tide. It comes twice a month, at the first and last quarter moons.`, { ...LOCAL, createdAt: ago((60 - seq) * MINUTE) });
+});
+
+/**
+ * `chatSearchFails`: the search of chats answers with an error, for the picture of one failed section of Search.
+ * `activeReplies`: a reply being written, by chat.
+ */
+export type ChatWorld = { aliases: AliasesResponse; sessions: Session[]; messages: Record<string, Message[]>; chatSearchFails?: boolean; activeReplies?: Record<string, Reply> };
 
 export const holds = (text: string | null, q: string) => Boolean(text?.toLowerCase().includes(q.toLowerCase()));
 
@@ -220,10 +243,11 @@ export const chat: Area<ChatWorld> = {
     "GET /sessions/search": ({ world, query }) =>
       world.chatSearchFails ? answer(500, { error: { code: "internal", message: "The server couldn't do that." } }) : { results: searchSessions(world, query.get("q") ?? "") },
     "GET /sessions/:id": ({ world, params }) => {
+      if (params.id === SESSION.gone) return answer(404, { error: { code: "not_found", message: "No such session." } });
       const match = world.sessions.find((s) => s.id === params.id);
       return match && { session: match };
     },
     "GET /sessions/:id/messages": ({ world, params }) => ({ messages: world.messages[params.id!] ?? [] }),
-    "GET /sessions/:id/replies/active": () => ({ reply: null }),
+    "GET /sessions/:id/replies/active": ({ world, params }) => ({ reply: world.activeReplies?.[params.id!] ?? null }),
   },
 };

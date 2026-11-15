@@ -1,16 +1,20 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import type { TaskView } from "@warpcore/contracts";
+import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 import {
+  Accessory,
   Badge,
   Button,
+  EmptyState,
   FloatButton,
   FoldPanes,
   Icon,
+  Skeleton,
   Spinner,
   Textarea,
   Toggle,
   useAppFrame,
   useViewport,
+  type AccessoryProps,
 } from "@unicron/ui";
 import { openSettings } from "../settings/open-settings";
 import { refocusIfLost } from "../shell/focus";
@@ -18,9 +22,12 @@ import { LoadingRows } from "../shell/focus-frame";
 import { useConversationPanel, useListPanel } from "./panel-state";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { AliasPicker } from "./alias-picker";
-import { useConversation, type LiveReply } from "./conversation-state";
-import { MessageBubble, ProvenanceLabel } from "./message-bubble";
-import { StreamingText } from "./streaming-text";
+import { useAppStatus, useConversation, type LiveReply } from "./conversation-state";
+import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
+import { aliasLabel } from "./auto-alias";
+import { usd } from "./provenance";
+import { meta } from "../shell/format";
+import { openBeside, useRoute } from "../shell/navigation";
 import { UNTITLED } from "./title";
 import { useChatTasks } from "./context-panel/data";
 import { ChatHead } from "./context-panel/head";
@@ -93,24 +100,84 @@ function PhoneHeader({ session, startNew, list, panel }: { session: ReturnType<t
 }
 
 /**
- * A conversation that moved on on another device, when opening it would have interrupted this one.
- * On a phone it's the shell's strip instead (Warpcore U-04), so the phone never shows two notices.
- * On a desktop and at medium width it stays here until the strip above the composer is built (lane B).
+ * A task of this chat that ended while the chat was open (U-04, chat workspace 04): `Finished 14:26
+ * // $0.61` and its title. Gone once opened or put away, and when another chat opens.
  */
-function ElsewhereBar() {
+function useFinishedHere(): AccessoryProps | null {
+  const { session } = useConversation();
+  const { tasks } = useChatTasks();
+  const seen = useRef<{ chat: string | undefined; states: Map<string, TaskView["state"]> }>({ chat: undefined, states: new Map() });
+  const [ended, setEnded] = useState<TaskView | null>(null);
+  const chat = session?.id;
+  useEffect(() => {
+    if (!tasks) return;
+    const was = seen.current.chat === chat ? seen.current.states : null;
+    // What had ended before this chat was looked at is no news.
+    const done = was ? tasks.filter((t) => isTaskEnded(t.state) && was.has(t.id) && !isTaskEnded(was.get(t.id)!)) : [];
+    seen.current = { chat, states: new Map(tasks.map((t) => [t.id, t.state])) };
+    if (done.length) setEnded(done.at(-1)!);
+  }, [chat, tasks]);
+  if (!ended || ended.sessionId !== chat) return null;
+  const word = ended.state === "done" ? "Finished" : ended.state === "failed" ? "Failed" : "Stopped";
+  const open = () => {
+    setEnded(null);
+    openBeside("task", ended.id);
+  };
+  return {
+    tone: "live",
+    meta: meta(`${word} ${clock(ended.updatedAt)}`, ended.spentUsd !== null && usd(ended.spentUsd)),
+    title: ended.title,
+    action: { label: "Open task", onClick: open, icon: "arrow--right" },
+    onOpen: open,
+    openLabel: "Open task",
+    onDismiss: () => setEnded(null),
+    announce: `${ended.title}: ${word.toLowerCase()}.`,
+  };
+}
+
+/**
+ * The chat's own strip, above the composer on desktop and at medium width (U-04, departure 6.4.3):
+ * new activity in another chat, else a task of this one that just ended. One at a time, in the
+ * shell's order. On a phone the shell's strip says these, so the phone never shows two notices.
+ */
+function useChatStrip(): AccessoryProps | null {
   const { elsewhere, open, dismissElsewhere } = useConversation();
+  const finished = useFinishedHere();
   const { phone } = useAppFrame();
-  if (!elsewhere || phone) return null;
+  if (phone) return null;
+  if (elsewhere) {
+    const title = elsewhere.title ?? UNTITLED;
+    const go = () => void open(elsewhere.id);
+    return {
+      tone: "neutral",
+      meta: "New activity",
+      title,
+      action: { label: "Open", onClick: go, icon: "arrow--right" },
+      onOpen: go,
+      openLabel: "Open that chat",
+      onDismiss: dismissElsewhere,
+      dismissLabel: "Not now",
+      announce: `New activity in ${title}.`,
+    };
+  }
+  return finished;
+}
+
+function ChatStrip({ strip, compact }: { strip: AccessoryProps; compact?: boolean }) {
   return (
-    <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted px-3 py-2 text-sm">
-      <p className="min-w-0 flex-1 truncate">New activity in {elsewhere.title ?? UNTITLED}</p>
-      <Button variant="ghost" size="sm" onClick={dismissElsewhere}>
-        Not now
-      </Button>
-      <Button variant="outline" size="sm" onClick={() => void open(elsewhere.id)}>
-        Open
-      </Button>
-    </div>
+    <Accessory
+      role="status"
+      compact={compact}
+      tone={strip.tone}
+      meta={strip.meta}
+      title={strip.title}
+      action={strip.action}
+      onOpen={strip.onOpen}
+      openLabel={strip.openLabel}
+      onDismiss={strip.onDismiss}
+      dismissLabel={strip.dismissLabel}
+      announce={strip.announce}
+    />
   );
 }
 
@@ -128,21 +195,28 @@ function InlineTasks({ tasks }: { tasks: TaskView[] }) {
   );
 }
 
-function LiveMessage({ live }: { live: LiveReply }) {
-  const { takingBack } = useConversation();
-  const waiting = live.text === "" || takingBack;
+/** A reply being written (U-07): waiting, thinking, writing or stopping, after the orb, in the live colour. */
+function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean }) {
+  const route = live.route;
+  const phase = stopping ? "stopping" : !route ? "waiting" : live.text === "" ? "thinking" : "writing";
+  const orb = phase === "waiting" ? "queued" : phase === "thinking" ? "thinking" : "working";
+  const provenance = route
+    ? { alias: route.alias, model: route.model, routing: route.routing, inputTokens: null, outputTokens: null, costUsd: null }
+    : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
   return (
-    <div className="flex flex-col gap-1">
-      {live.text !== "" && <StreamingText text={live.text} streaming={!takingBack} />}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        {live.route && <ProvenanceLabel alias={live.route.alias} model={live.route.model} routing={live.route.routing} inputTokens={null} outputTokens={null} costUsd={null} />}
-        {waiting && (
-          <span className="flex items-center gap-1">
-            <Spinner />
-            {takingBack ? "Stopping" : live.route ? "Thinking" : `Waiting for ${live.reply.alias}`}
-          </span>
-        )}
+    <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} />
+  );
+}
+
+/** Opening a chat: three messages' worth of skeleton, a reply, the person's, a reply. */
+function OpeningMessages() {
+  return (
+    <div aria-busy="true" aria-label="Opening the chat" role="group" className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden p-3">
+      <Skeleton variant="row" />
+      <div className="w-full max-w-(--c-chat-bubble-max) self-end">
+        <Skeleton variant="row" />
       </div>
+      <Skeleton variant="row" />
     </div>
   );
 }
@@ -161,7 +235,7 @@ const AT_END_PX = 32;
 const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
-function MessageList() {
+function MessageList({ stopping }: { stopping: boolean }) {
   const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier } = useConversation();
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
   const notice = signInNeeded ? null : said;
@@ -173,6 +247,17 @@ function MessageList() {
     void loadEarlier();
   };
   const lastMine = useMemo(() => [...messages].reverse().find((m) => m.role === "user")?.id, [messages]);
+  // Nothing finished answers the person's newest message: the line and Try again go under the newest
+  // message, theirs or the reply that broke off (U-07).
+  const unanswered = canRetry && !signInNeeded ? (messages.at(-1)?.id ?? null) : null;
+  const retryButton = useMemo(
+    () => (
+      <Button variant="secondary" size="sm" onClick={() => void retry()}>
+        Try again
+      </Button>
+    ),
+    [retry],
+  );
   // This chat's tasks, each where it was made among the messages (chat workspace 01).
   const { tasks } = useChatTasks();
   const placed = useMemo(() => tasksAmongMessages(messages, tasks ?? []), [messages, tasks]);
@@ -280,35 +365,32 @@ function MessageList() {
         {placed.before.length > 0 && <InlineTasks tasks={placed.before} />}
         {messages.map((message) => (
           <Fragment key={message.id}>
-            <MessageBubble message={message} onEdit={message.id === lastMine ? edit : undefined} />
+            <MessageBubble
+              message={message}
+              onEdit={message.id === lastMine ? edit : undefined}
+              error={message.id === unanswered ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
+              retry={message.id === unanswered ? retryButton : undefined}
+            />
             {placed.after.has(message.id) && <InlineTasks tasks={placed.after.get(message.id)!} />}
           </Fragment>
         ))}
-        {live && <LiveMessage live={live} />}
-        {(notice || (canRetry && !signInNeeded)) && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            {notice && (
-              <p role="alert" className="text-destructive">
-                {notice}
-              </p>
-            )}
-            {canRetry && !signInNeeded && (
-              <Button variant="outline" size="sm" onClick={() => void retry()}>
-                Try again
-              </Button>
-            )}
-          </div>
+        {live && <LiveMessage live={live} stopping={stopping} />}
+        {/* A notice that isn't about an unanswered message: what went wrong with the last thing tried. */}
+        {notice && !unanswered && (
+          <p role="alert" className="type-caption text-critical-text">
+            {notice}
+          </p>
         )}
       </div>
       {/* Over the list, not in it, so nothing being read moves while it shows. */}
       {earlier === "loading" && (
         <div className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2" role="status">
-          <Spinner />
-          <span className="sr-only">Loading earlier messages</span>
+          <Spinner label="Loading earlier messages" />
         </div>
       )}
       {!atEnd && (
-        <div className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
+        // 16 above the composer, centred (U-07).
+        <div className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2">
           <FloatButton label={live ? "Skip to the reply being written" : "Skip to the latest message"} icon="arrow--down" onClick={skipToEnd} />
         </div>
       )}
@@ -316,8 +398,8 @@ function MessageList() {
   );
 }
 
-function Composer({ centered }: { centered: boolean }) {
-  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, stop, live, session, partition, setPartition, waitingToSend, cancelWaiting, takingBack, putBack } = useConversation();
+function Composer({ centered, stopping, onStop, strip }: { centered: boolean; stopping: boolean; onStop: () => void; strip: AccessoryProps | null }) {
+  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, live, session, partition, setPartition, waitingToSend, cancelWaiting, putBack } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   // Unicron's box is as tall as its rows, so a short screen asks for one: the box sits beside its controls there.
   const { short } = useViewport();
@@ -358,6 +440,12 @@ function Composer({ centered }: { centered: boolean }) {
         void send();
       }}
     >
+      {/* On a short screen the chat's strip sits in the composer row, compact (U-04). */}
+      {short && strip && (
+        <div className="min-w-0 short:max-w-1/3 short:self-stretch">
+          <ChatStrip strip={strip} compact />
+        </div>
+      )}
       {/* A long draft scrolls inside the box rather than pushing the messages away. */}
       <div className="max-h-[var(--c-composer-max-height)] min-w-0 flex-1 overflow-y-auto p-0.5 short:max-h-[var(--c-composer-max-height-short)] frame-minimal:max-h-[var(--c-composer-max-height-short)]">
         <Textarea
@@ -382,9 +470,10 @@ function Composer({ centered }: { centered: boolean }) {
           )}
         </div>
         {live ? (
-          <Button type="button" variant="outline" size="sm" disabled={takingBack} onClick={() => void stop()}>
+          // Stop for the whole reply; while it stops it keeps its word, busy (U-07).
+          <Button type="button" variant="outline" size="sm" loading={stopping} onClick={onStop}>
             <Icon name="stop--filled" data-icon="inline-start" />
-            {takingBack ? "Stopping" : "Stop"}
+            Stop
           </Button>
         ) : waitingToSend ? (
           // Pressing it again changes its mind. The words stay in the box either way.
@@ -416,7 +505,19 @@ function SendWaiting() {
 }
 
 export function Conversation() {
-  const { status, aliases, live, session, messages, notice } = useConversation();
+  const { status, aliases, live, session, messages, notice, missing, takingBack, stop, startNew } = useConversation();
+  const route = useRoute();
+  const strip = useChatStrip();
+  const { online } = useAppStatus();
+  const { short } = useViewport();
+  // Stop pressed for this reply: it says so until the reply ends, or until stopping failed and said why.
+  const [stoppedReply, setStoppedReply] = useState<string | null>(null);
+  const stopping = Boolean(live && (takingBack || (stoppedReply === live.reply.id && !notice)));
+  const onStop = useCallback(() => {
+    if (!live) return;
+    setStoppedReply(live.reply.id);
+    void stop();
+  }, [live, stop]);
   // Announces the end of a reply, rather than reading out every token as it arrives.
   const announcement = useRef("");
   const wasLive = useRef(false);
@@ -454,10 +555,30 @@ export function Conversation() {
   if (status === "loading") return <LoadingRows place="chat" />;
   if (status !== "ready") return null;
 
+  // The address names a chat the server doesn't have (U-07).
+  if (missing && route.kind === "session" && route.id === missing) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col p-3">
+        <EmptyState
+          overline="Chat"
+          title="This chat isn't here."
+          body="It may have been deleted on another device."
+          action={
+            <Button variant="secondary" onClick={startNew}>
+              New chat
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+  // On its way: the address names a chat that hasn't arrived yet.
+  // Offline with nothing kept for it, there's nothing on its way: what's showing stays.
+  const opening = online && route.kind === "session" && route.id !== session?.id && route.id !== missing;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ConversationHeader />
-      <ElsewhereBar />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
         {fresh ? (
@@ -465,8 +586,10 @@ export function Conversation() {
           <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-3 pb-3 text-center">
             <p className="font-medium text-balance short:hidden frame-tight:hidden">What's next?</p>
           </div>
+        ) : opening ? (
+          <OpeningMessages />
         ) : (
-          <MessageList />
+          <MessageList stopping={stopping} />
         )}
         <div className={`flex flex-col ${centered ? "flex-1 frame-tight:flex-none" : ""}`}>
           <div ref={bottom} className={`flex w-full flex-col ${centered ? "mx-auto max-w-2xl" : ""}`}>
@@ -478,8 +601,13 @@ export function Conversation() {
                 </Button>
               </p>
             )}
+            {strip && !short && (
+              <div className="px-3 py-3">
+                <ChatStrip strip={strip} />
+              </div>
+            )}
             <SendWaiting />
-            <Composer centered={centered} />
+            <Composer centered={centered} stopping={stopping} onStop={onStop} strip={strip} />
           </div>
         </div>
       </FoldPanes>

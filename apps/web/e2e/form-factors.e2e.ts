@@ -384,7 +384,7 @@ test.describe("turning and folding", () => {
     const reading = () =>
       list.evaluate((el) => {
         const top = el.getBoundingClientRect().top;
-        const first = [...el.querySelectorAll("p")].find((p) => p.getBoundingClientRect().bottom > top + 1);
+        const first = [...el.querySelectorAll('[data-slot="chat-message"]')].find((p) => p.getBoundingClientRect().bottom > top + 1);
         return /Message number (\d+)/.exec(first?.textContent ?? "")?.[1] ?? null;
       });
     const before = await reading();

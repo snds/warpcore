@@ -136,6 +136,15 @@ test("Edit and Copy are in the tab order, and announce what they did", async ({ 
   await serve(page);
   await page.goto(`/c/${ID}`);
   await expect(page.getByText("Answered")).toBeVisible();
+  // From the list, Tab reaches the person's Edit and Copy, then the reply's Copy.
+  await page.getByRole("group", { name: "Messages" }).focus();
+  const reached: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    reached.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""));
+  }
+  expect(reached.slice(0, 2)).toEqual(["Edit message", "Copy message"]);
+  expect(reached.slice(2)).toContain("Copy message");
   await page.getByRole("button", { name: "Copy message" }).last().focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Copied" })).toBeFocused();

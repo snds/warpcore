@@ -92,8 +92,15 @@ test.describe("a conversation's address", () => {
     const gone = "99999999-9999-4999-8999-999999999999";
     await page.route(`**/api/sessions/${gone}`, (r) => r.fulfill({ status: 404, json: { error: { message: "No such session." } } }));
     await page.goto(`/c/${gone}`);
-    await expect(page.getByRole("alert")).toHaveText("That conversation isn't here any more.");
+    // The address stays, and the chat says so, with the way on (U-07).
+    await expect(page.getByText("This chat isn't here.")).toBeVisible();
+    await expect(page.getByText("It may have been deleted on another device.")).toBeVisible();
+    await expect(page).toHaveURL(`/c/${gone}`);
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+    // The top bar has its own New chat; this is the one in the empty state.
+    await page.getByRole("region", { name: "Conversation" }).getByRole("button", { name: "New chat" }).click();
     await expect(page).toHaveURL("/new");
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   });
 });
 

@@ -73,6 +73,9 @@ const starting = (): World => ({
 });
 const desktopStartsOne = (world: World) => world.sessions.unshift(session(NEW, "From the desktop", 5));
 
+/** The chat's strip, not the frame's polite region, which keeps the strip's last words. */
+const strip = (page: Page) => page.locator('[data-slot="accessory"]');
+
 test("left on an older conversation, it comes back to the one started elsewhere", async ({ page }) => {
   const world = starting();
   await open(page, `/c/${OLD}`, world);
@@ -116,8 +119,11 @@ test("a half-written draft isn't interrupted: it offers the move instead", async
   desktopStartsOne(world);
   await leaveAndReturn(page);
 
-  const bar = page.getByRole("status").filter({ hasText: "New activity in From the desktop" });
+  // The chat's strip above the composer (U-04): `New activity`, that chat's title, Open, Not now.
+  const bar = strip(page).filter({ hasText: "From the desktop" });
   await expect(bar).toBeVisible();
+  await expect(bar).toHaveAttribute("role", "status");
+  await expect(bar.locator('[data-slot="accessory-meta"]')).toHaveText("New activity");
   await expect(page).toHaveURL(`/c/${OLD}`);
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Half a thought");
 
@@ -135,7 +141,7 @@ test("the offer can be turned down", async ({ page }) => {
   await page.getByRole("textbox", { name: "Message" }).fill("Half a thought");
   desktopStartsOne(world);
   await leaveAndReturn(page);
-  const bar = page.getByRole("status").filter({ hasText: "New activity" });
+  const bar = strip(page).filter({ hasText: "New activity" });
   await bar.getByRole("button", { name: "Not now" }).click();
   await expect(bar).toHaveCount(0);
   await expect(page).toHaveURL(`/c/${OLD}`);
@@ -150,7 +156,7 @@ test("with nothing new, coming back stays put", async ({ page }) => {
   await leaveAndReturn(page);
   await expect.poll(() => world.listAsks).toBeGreaterThan(1);
   await expect(page).toHaveURL(`/c/${NEW}`);
-  await expect(page.getByRole("status").filter({ hasText: "New activity" })).toHaveCount(0);
+  await expect(strip(page).filter({ hasText: "New activity" })).toHaveCount(0);
 });
 
 test("coming back shows new messages in the conversation that's open", async ({ page }) => {
@@ -210,7 +216,7 @@ test.describe("left open in view", () => {
     await page.clock.fastForward(16_000);
 
     await expect(page.getByText("Added while it sat open")).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: "New activity in From the desktop" })).toBeVisible();
+    await expect(strip(page).filter({ hasText: "From the desktop" })).toBeVisible();
     await expect(page).toHaveURL(`/c/${OLD}`);
   });
 

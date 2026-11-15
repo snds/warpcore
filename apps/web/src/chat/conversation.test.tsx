@@ -174,19 +174,23 @@ describe("sending", () => {
   it("shows text as it arrives, then the stored message with its provenance", async () => {
     fakeApi();
     await startReplying();
-    expect(screen.getByText("Waiting for draft")).toBeVisible();
+    // U-07's phases, after the orb in the meta: waiting, thinking, writing.
+    expect(screen.getByText("waiting")).toBeVisible();
     source().emit(ROUTING);
-    expect(screen.getByText("Thinking")).toBeVisible();
+    expect(screen.getByText("thinking")).toBeVisible();
     source().emit({ type: "token", text: "Hi " });
     source().emit({ type: "token", text: "**there**" });
     await waitFor(() => expect(screen.getByText("there").tagName).toBe("STRONG"));
-    expect(screen.queryByText("Thinking")).toBeNull();
+    expect(screen.queryByText("thinking")).toBeNull();
+    expect(screen.getByText("writing")).toBeVisible();
     expect(screen.getByRole("button", { name: "Stop" })).toBeVisible();
 
     source().emit({ type: "done", message: message({ content: "Hi **there**", alias: "draft", model: ROUTING.model, routing: "primary", costUsd: "0.000000" }) });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
     expect(screen.getByRole("button", { name: /Answered by General/ })).toBeVisible();
-    expect(screen.queryByText("Fallback")).toBeNull();
+    expect(screen.queryByText(/fallback/)).toBeNull();
+    // A local model: the words never left this machine, so no `// cloud`.
+    expect(screen.queryByText(/cloud/)).toBeNull();
     expect(source().readyState).toBe(2);
   });
 
@@ -235,10 +239,12 @@ describe("provenance", () => {
     });
     show();
     const trigger = await screen.findByRole("button", { name: /Answered by Coding/ });
-    expect(screen.getByText("Fallback")).toBeVisible();
+    // `// cloud // fallback` after the time: the words left this machine, by the fallback.
+    expect(screen.getByText(/\/\/ cloud \/\/ fallback$/)).toBeVisible();
     fireEvent.click(trigger);
     expect(await screen.findByText("claude-sonnet-5-5")).toBeVisible();
     expect(screen.getByText("3 in, 4 out")).toBeVisible();
+    expect(screen.getByText("Cloud, as a fallback")).toBeVisible();
     // In the details only. The chat's head carries no cost: today's spend is the top bar's, and the session's total the panel's.
     expect(screen.getAllByText("$0.01")).toHaveLength(1);
   });
@@ -324,7 +330,7 @@ describe("when things go wrong", () => {
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("The model stopped responding.");
     expect(screen.getByText("half a thou")).toBeVisible();
-    expect(screen.getByText("Cut off")).toBeVisible();
+    expect(screen.getByText(/\/\/ cut off/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(2));
@@ -338,7 +344,7 @@ describe("when things go wrong", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/cancel"))).toBe(true));
     source().emit({ type: "done", message: message({ content: "some", status: "cancelled", alias: "draft" }) });
-    expect(await screen.findByText("Stopped")).toBeVisible();
+    expect(await screen.findByText(/\/\/ stopped/)).toBeVisible();
   });
 
   it("tells the shell when signed out, or when nothing can load, and draws nothing itself", async () => {
@@ -436,6 +442,23 @@ describe("StreamingText", () => {
     const { container } = render(<StreamingText text={"![secret](https://evil.example/?q=private)"} />);
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByRole("link", { name: "secret" })).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("draws code as a CodeBlock with Copy, and a table as Unicron's Table, beside the Prose", () => {
+    const { container } = render(<StreamingText text={"Run this:\n\n```sh\npnpm test\n```\n\n| a |\n|---|\n| b |\n\nThen **wait**."} />);
+    expect(screen.getByRole("button", { name: "Copy code" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "sh" })).toHaveTextContent("pnpm test");
+    expect(container.querySelector('[data-slot="code-block"]')?.closest('[data-slot="prose"]')).toBeNull();
+    expect(container.querySelector('[data-slot="table"]')?.closest('[data-slot="prose"]')).toBeNull();
+    expect(container.querySelectorAll('[data-slot="prose"]')).toHaveLength(2);
+    expect(container.querySelector('[data-slot="prose"]')).toHaveAttribute("data-variant", "response");
+    expect(screen.getByText("wait").tagName).toBe("STRONG");
+  });
+
+  it("reads a reply's headings under the chat's own", () => {
+    render(<StreamingText text={"# Big\n\n#### Small"} />);
+    expect(screen.getByRole("heading", { name: "Big" })).toHaveAttribute("aria-level", "3");
+    expect(screen.getByRole("heading", { name: "Small" })).toHaveAttribute("aria-level", "4");
   });
 
   it("opens links apart from the app", () => {
@@ -570,8 +593,9 @@ describe("editing and copying", () => {
     source().emit({ type: "token", text: "Half an ans" });
     fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
     // Visibly stopping, with no dialog in the way.
-    expect(await screen.findByRole("button", { name: "Stopping" })).toBeDisabled();
-    expect(screen.getAllByText("Stopping")).toHaveLength(2);
+    // Stop keeps its word, busy, and the reply says `// stopping`.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("aria-busy", "true"));
+    expect(screen.getByText("stopping")).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => release());
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("hello"));
