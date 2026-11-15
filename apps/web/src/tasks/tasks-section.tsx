@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AppFrameDetail, AppFrameList, useAppFrame } from "@unicron/ui";
+import { AppFrameColumn, AppFrameDetail, AppFrameList, useAppFrame } from "@unicron/ui";
 import { useAppStatus } from "../chat/conversation-state";
 import { TASKS_PATH, taskPath, type Route } from "../chat/route";
 import { useOpenCreate } from "../shell/create";
@@ -37,6 +37,17 @@ export function TasksSection({ route }: { route: Route }) {
   // Pushed at medium width, the way back is the top bar's own button, which the frame draws. Today's task
   // and review still carry a back button of their own, so there it stands down rather than show two.
   const barHasBack = pushed && !phone;
+  // Side by side, the review takes the whole content (Desktop 02): its files and its diff are the two columns.
+  if (review && id && split) {
+    return (
+      <AppFrameColumn aria-label="Task">
+        <div className="flex h-full min-h-0 min-w-0 flex-col">
+          <ShellNotices />
+          <TaskReview key={id} taskId={id} layout="page" />
+        </div>
+      </AppFrameColumn>
+    );
+  }
   return (
     <>
       <AppFrameList size="fill">

@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { Scene } from "../support/scene";
 import { EMPTY, TASK } from "../world";
-import { DETAIL_STATES } from "../world/tasks";
+import { DETAIL_STATES, ENDED_STATES } from "../world/tasks";
 
 /** Tasks: the list and its filters, and a task in each state, from the form to the review. */
 
@@ -82,7 +82,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await openTask(page, TASK.opaque);
       await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Steps" })).toContainText("run the full test suite");
+      await expect(page.getByRole("region", { name: "Steps" })).toContainText(/run the full test suite/i);
     },
   },
   {
@@ -146,22 +146,96 @@ export const scenes: Scene[] = [
     screen: "review",
     kind: "drawn",
     frames: ["37:1180", "38:1252"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page, at) => {
+      await page.goto(`/tasks/${TASK.opaque}/review`);
+      const diff = page.getByRole("region", { name: /^Diff of / });
+      if (at.narrow) {
+        // One column, as Mobile 08 draws it: the files first, the first one's diff under them.
+        await expect(diff).toContainText("loginStart");
+      } else {
+        // As Desktop 02 draws it: the second file chosen, its diff beside the list.
+        await page.getByRole("region", { name: "Changes" }).getByRole("button", { name: "server/auth/login.ts" }).click();
+        await expect(diff).toContainText("envelopes.has(account.id)");
+      }
+      await expect(page.getByRole("button", { name: "Open pull request" })).toBeVisible();
+    },
+  },
+  {
+    name: "tasks--review-blocked",
+    area: "tasks",
+    screen: "review-blocked",
+    kind: "undrawn",
+    brief: "U-15",
+    frames: ["37:1180", "38:1252"],
+    sizes: ["phone", "desktop", "medium"],
+    world: ENDED_STATES,
+    draw: async (page) => {
+      await page.goto(`/tasks/${TASK.blocked}/review`);
+      await expect(page.getByText("Only GitHub repos can take changes from here yet.", { exact: false })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Approve" })).toHaveAttribute("aria-disabled", "true");
+    },
+  },
+  {
+    name: "tasks--review-reject-confirm",
+    area: "tasks",
+    screen: "review-reject-confirm",
+    kind: "undrawn",
+    brief: "U-15",
+    frames: ["37:1180", "38:1252"],
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto(`/tasks/${TASK.opaque}/review`);
-      const changes = page.getByRole("region", { name: "Changes" });
-      await changes.getByRole("button", { name: /server\/auth\/login\.ts/ }).click();
-      await expect(changes.getByLabel("Diff")).toContainText("envelopes.has(account.id)");
+      await expect(page.getByRole("region", { name: /^Diff of / })).toBeVisible();
+      // A plain click event: Playwright's own scroll-into-view moves the phone's detail column under its bottom row,
+      // which a tap never does.
+      await page.getByRole("button", { name: "Reject" }).dispatchEvent("click");
+      const ask = page.getByRole("alertdialog", { name: "Reject these changes?" }).or(page.getByRole("dialog", { name: "Reject these changes?" }));
+      await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
     },
   },
   {
     name: "task-failed",
     area: "tasks",
-    screen: "failed",
+    screen: "detail-failed",
     kind: "drawn",
     frames: ["37:1508", "38:1928"],
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await openTask(page, TASK.audit);
+      await expect(page.getByRole("alert").filter({ hasText: "Failed" })).toContainText("The task reached its spend cap.");
       await expect(page.getByRole("region", { name: "Steps" })).toContainText("Scan the lockfiles");
+    },
+  },
+  {
+    name: "tasks--detail-done",
+    area: "tasks",
+    screen: "detail-done",
+    kind: "undrawn",
+    brief: "U-15",
+    // Nearest: a task that ended (M11, D04).
+    frames: ["37:1508", "38:1928"],
+    sizes: ["phone", "desktop", "medium"],
+    world: ENDED_STATES,
+    draw: async (page) => {
+      await openTask(page, TASK.shipped);
+      await expect(page.getByRole("link", { name: "Pull request" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Changes" }).getByRole("listitem")).toHaveCount(2);
+    },
+  },
+  {
+    name: "tasks--detail-stopped",
+    area: "tasks",
+    screen: "detail-stopped",
+    kind: "undrawn",
+    brief: "U-15",
+    frames: ["37:1508", "38:1928"],
+    sizes: ["phone", "desktop", "medium"],
+    world: ENDED_STATES,
+    draw: async (page) => {
+      await openTask(page, TASK.halted);
+      await expect(page.getByRole("region", { name: "Changes" }).getByRole("listitem")).toHaveCount(1);
+      await expect(page.getByRole("region", { name: "Steps" })).toContainText("Not run");
     },
   },
   {

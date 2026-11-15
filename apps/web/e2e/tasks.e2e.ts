@@ -212,21 +212,38 @@ test.describe("on a laptop", () => {
     await detail(page).getByRole("button", { name: "Review diff" }).click({ timeout: 10_000 });
     await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}/review$`));
 
-    const changes = detail(page).getByRole("region", { name: "Changes" });
-    await changes.getByRole("button", { name: /hello\.txt/ }).click();
-    await expect(changes.getByLabel("Diff")).toContainText("+hi");
-    const accept = changes.getByRole("button", { name: "Accept" });
-    await expect(accept).toBeDisabled();
-    await accept.locator("..").hover();
-    // Base UI's popup has no tooltip role; a screen reader gets the reason through aria-describedby.
-    await expect(page.locator("[data-slot=tooltip-content]")).toContainText("needs a GitHub token");
-    await expect(accept.locator("..")).toHaveAccessibleDescription(BLOCKED);
+    // The review: the files, the chosen file's diff, and the decision. Approving can't apply here, and says why in plain sight.
+    const files = detail(page).getByRole("region", { name: "Changes" });
+    await expect(files.getByRole("listitem")).toHaveCount(1);
+    await expect(files.getByRole("listitem").first()).toContainText("Added");
+    await expect(detail(page).getByRole("region", { name: /^Diff of / })).toContainText("hi");
+    const approve = detail(page).getByRole("button", { name: "Open pull request" });
+    await expect(approve).toHaveAttribute("aria-disabled", "true");
+    await expect(detail(page).getByText(BLOCKED)).toBeVisible();
+    await expect(approve).toHaveAccessibleDescription(BLOCKED);
+    // Off, it stays in the tab order, so the reason is read with it.
+    await approve.focus();
+    await expect(approve).toBeFocused();
+    await approve.click({ force: true });
+    expect(fake.sent.map((s) => s.path)).not.toContain("approve");
+
+    // Reject asks first, with focus on Cancel; Cancel decides nothing.
+    await detail(page).getByRole("button", { name: "Reject" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Reject these changes?" }).or(page.getByRole("dialog", { name: "Reject these changes?" }));
+    await expect(ask).toContainText("The task ends and nothing lands. The patch can still be downloaded.");
+    await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await expectNoBlockingViolations(page);
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    expect(fake.sent.map((s) => s.path)).not.toContain("reject");
+    await detail(page).getByRole("button", { name: "Reject" }).click();
+    await ask.getByRole("button", { name: "Reject" }).click();
 
     // Decided, the review has nothing left to show: the task takes its place, now ended.
-    await changes.getByRole("button", { name: "Reject" }).click();
     await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    expect(fake.sent.at(-1)?.path).toBe("reject");
+    await expect(detail(page).getByText(/^Done \/\/ changes rejected \/\/ snds\/hello \/\/ main$/)).toBeVisible();
     await expect(detail(page).getByText("Changes rejected.", { exact: true })).toBeVisible();
-    await expect(detail(page).getByRole("region", { name: "Steps" })).toContainText("2 steps");
+    await expect(detail(page).getByRole("region", { name: "Steps" })).toContainText("Add hello.txt");
     await expect(row(page).first()).toContainText("Done", { timeout: 20_000 });
   });
 
@@ -464,6 +481,114 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+/** Warpcore U-15: a task that ended, and the review of a proposal. */
+const ENDED_TRACE = [
+  { type: "started" },
+  { type: "step_started", step: 0, title: "Add hello.txt" },
+  { type: "file_changed", step: 0, path: "hello.txt", change: "added" },
+  { type: "step_done", step: 0, summary: "Added hello.txt." },
+].map((event, at) => ({ seq: at + 1, at: NOW, event }));
+
+const ENDED_STATES: [string, Record<string, unknown>, (page: Page, fake: Fake) => Promise<void>][] = [
+  [
+    "done, its changes applied",
+    { state: "done", resolution: "applied", outcome: "Opened a pull request.", resultUrl: "https://github.com/snds/hello/pull/7" },
+    async (page) => {
+      await expect(detail(page).getByText(/^Done \/\/ changes applied \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+      const link = detail(page).getByRole("link", { name: "Pull request" });
+      await expect(link).toHaveAttribute("href", "https://github.com/snds/hello/pull/7");
+      await expect(link).toHaveAttribute("target", "_blank");
+      // A file's row opens its diff under it, read only: nothing is decided here.
+      const changes = detail(page).getByRole("region", { name: "Changes" });
+      await changes.getByRole("button", { name: "hello.txt" }).click();
+      await expect(changes.getByRole("region", { name: "Diff of hello.txt" })).toContainText("hi");
+      await expect(page.getByRole("button", { name: /^(Reject|Approve|Open pull request|Push to)/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "New task from this one" })).toHaveCount(0);
+    },
+  ],
+  [
+    "failed",
+    { state: "failed", outcome: "The task reached its spend cap.", spentUsd: 2 },
+    async (page) => {
+      const banner = detail(page).getByRole("alert").filter({ hasText: "Failed" });
+      await expect(banner).toContainText("The task reached its spend cap.");
+      await expect(detail(page).getByRole("button", { name: /Raise cap|Retry/ })).toHaveCount(0);
+      await expect(detail(page).getByRole("region", { name: "Steps" }).getByRole("listitem").last()).toContainText("Not run");
+    },
+  ],
+  [
+    "stopped",
+    { state: "stopped", outcome: "Stopped." },
+    async (page) => {
+      await expect(detail(page).getByText(/^Stopped \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+      await expect(detail(page).getByRole("region", { name: "Changes" }).getByRole("listitem")).toHaveCount(1);
+    },
+  ],
+];
+
+for (const theme of ["light", "dark"] as const) {
+  for (const [name, width, height] of [
+    ["laptop", 1440, 900],
+    ["phone", 390, 844],
+  ] as const) {
+    test.describe(`ended and review, ${theme}, ${name}`, () => {
+      test.use({ viewport: { width, height } });
+      for (const [state, over, check] of ENDED_STATES) {
+        test(`a task ${state} shows how it ended, and finds nothing serious`, async ({ page }) => {
+          await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+          const fake = newFake(baseTask({ stepsDone: 1, elapsedMs: 65_000, ...over }));
+          fake.trace = [...ENDED_TRACE];
+          await open(page, `/tasks/${TASK}`, fake);
+          await check(page, fake);
+          await page.evaluate(() => document.fonts.ready);
+          await expectNoBlockingViolations(page);
+        });
+      }
+
+      test("a review whose approving is blocked says why in plain sight, and its primary stays in the tab order", async ({ page }) => {
+        await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+        const fake = newFake(baseTask());
+        propose(fake);
+        await open(page, `/tasks/${TASK}/review`, fake);
+        const approve = page.getByRole("button", { name: "Open pull request" });
+        await expect(approve).toHaveAttribute("aria-disabled", "true");
+        await expect(page.getByText(BLOCKED)).toBeVisible();
+        await expect(approve).toHaveAccessibleDescription(BLOCKED);
+        await approve.focus();
+        await expect(approve).toBeFocused();
+        await expect(page.getByRole("button", { name: "Reject" })).toBeVisible();
+        if (width < 600) await expect(page.getByRole("button", { name: "Patch" })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        await expectNoBlockingViolations(page);
+      });
+    });
+  }
+}
+
+test.describe("a task that stopped or failed", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test("starts again with New task from this one, which opens the form filled from it", async ({ page }) => {
+    const fake = newFake(baseTask({ state: "failed", outcome: "The task reached its spend cap.", instructions: "Say hello\n- add hello.txt\n- tidy the README" }));
+    await open(page, `/tasks/${TASK}`, fake);
+    await detail(page).getByRole("button", { name: "New task from this one" }).click();
+    const form = page.getByRole("dialog", { name: "New task" });
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
+    await expect(form.getByRole("textbox", { name: "Repo" })).toHaveValue("https://github.com/snds/hello.git");
+    await expect(form.getByRole("button", { name: "Chat Repo work" })).toBeVisible();
+    expect(fake.sent).toEqual([]);
+  });
+
+  test("on a phone, Open chat and New task from this one stand in the bottom row", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const fake = newFake(baseTask({ state: "stopped", outcome: "Stopped." }));
+    await open(page, `/tasks/${TASK}`, fake);
+    const bottom = page.locator('[data-slot="app-frame-bottom-row"]');
+    await expect(bottom.getByRole("button", { name: "Open chat" })).toBeVisible();
+    await bottom.getByRole("button", { name: "New task from this one" }).click();
+    await expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
+  });
+});
 
 test.describe("a task that's gone", () => {
   test.use({ viewport: { width: 390, height: 844 } });

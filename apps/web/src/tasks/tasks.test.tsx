@@ -10,6 +10,15 @@ import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
 import { activityOf, runOf, traceOf } from "./trace";
 
+// The New task form itself is new-task's test; here, only what "New task from this one" hands it.
+const newTaskOpened = vi.fn();
+vi.mock("./new-task", () => ({
+  NewTaskLayer: (props: { open: boolean; from?: { instructions: string; repo: { remote: string } } }) => {
+    newTaskOpened(props);
+    return props.open ? <div role="dialog" aria-label="New task" /> : null;
+  },
+}));
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -274,39 +283,164 @@ describe("task pane", () => {
   });
 });
 
-describe("task review (moved from the detail: approving happens at /tasks/<id>/review)", () => {
-  it("lists the changes, opens a diff, and explains why Accept is off", async () => {
-    vi.spyOn(api, "task").mockResolvedValue({
-      task: task({ state: "needs_you", stepsDone: 1, waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: "Accept needs a GitHub token on the server. Save the patch to apply it yourself.", applyAs: "pull_request" } }),
-      trace: [entry(1, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" })],
-    });
-    vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
-    const reject = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "rejected" }));
-    render(<TaskReview taskId={TASK} layout="page" />);
-    const changes = await screen.findByRole("region", { name: "Changes" });
-    fireEvent.click(await within(changes).findByRole("button", { name: /hello\.txt/ }));
-    expect(within(changes).getByLabelText("Diff").textContent).toContain("+hi");
-    expect(within(changes).getByRole("button", { name: "Accept" })).toBeDisabled();
-    expect(within(changes).getByText("Accept needs a GitHub token on the server. Save the patch to apply it yourself.", { selector: ".sr-only" })).toBeTruthy();
-    fireEvent.click(within(changes).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(reject).toHaveBeenCalledWith(TASK, "reject"));
+const PROPOSAL = (over: Partial<Extract<NonNullable<TaskView["waiting"]>, { kind: "proposal" }>> = {}) =>
+  task({ state: "needs_you", stepsDone: 1, waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push", ...over } });
+const TWO_FILES =
+  "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1,2 @@\n+hi\n+there\n" +
+  "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1,2 +1,2 @@\n # Hello\n-old line\n+new line\n";
+
+describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
+  it("sums the changes from the diff, lists the files with their state words, and shows the chosen file's diff", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(TWO_FILES);
+    render(<TaskReview taskId={TASK} layout="beside" />);
+    expect(await screen.findByText("Review // 02 files // +3 \u22121")).toBeTruthy();
+    expect(screen.getByText("Added hello")).toBeTruthy();
+    const files = screen.getByRole("region", { name: "Changes" });
+    const rows = within(files).getAllByRole("listitem");
+    expect(rows.map((r) => r.querySelector("[data-slot=list-row-status]")?.textContent)).toEqual(["Added", "Modified"]);
+    expect(rows[0]!.textContent).toContain("+2 \u22120");
+    // The first file is chosen: selected, and its diff shown.
+    expect(within(rows[0]!).getByRole("button", { name: "hello.txt" })).toHaveAttribute("aria-current");
+    const diff = screen.getByRole("region", { name: /^Diff of / });
+    expect(diff.textContent).toContain("hi");
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: "README.md" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: /^Diff of / }).textContent).toContain("new line"));
+    expect(within(rows[1]!).getByRole("button", { name: "README.md" })).toHaveAttribute("aria-current");
   });
 
-  it("accepts when it can, saying where the changes go; the ended task then links to them", async () => {
-    const waiting = task({ state: "needs_you", waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } });
-    const applied = task({ state: "done", resolution: "applied", outcome: "Pushed to main.", resultUrl: "https://github.com/snds/warpcore/commit/0123456789abcdef0123456789abcdef01234567" });
-    const shown = vi.spyOn(api, "task").mockResolvedValue({ task: waiting, trace: [entry(1, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" })] });
+  it("marks added and removed lines by more than colour: a + or \u2212 on every changed line", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(TWO_FILES);
+    render(<TaskReview taskId={TASK} layout="beside" file="README.md" />);
+    const diff = await screen.findByRole("region", { name: /^Diff of / });
+    await waitFor(() => expect(diff.querySelector("[data-kind=removed]")).toBeTruthy());
+    const removed = diff.querySelector("[data-kind=removed]")!;
+    const added = diff.querySelector("[data-kind=added]")!;
+    expect(removed.textContent).toMatch(/^\u2212/);
+    expect(added.textContent).toMatch(/^\+/);
+  });
+
+  it("names the one primary by what approving does: Push to the base branch, Open pull request, or Approve", async () => {
+    for (const [applyAs, word] of [
+      ["push", "Push to main"],
+      ["pull_request", "Open pull request"],
+      [null, "Approve"],
+    ] as const) {
+      vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL({ applyAs }), trace: [] });
+      vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
+      render(<TaskReview taskId={TASK} layout="beside" />);
+      expect(await screen.findByRole("button", { name: word })).toHaveAttribute("data-variant", "default");
+      expect(screen.getByRole("button", { name: "Reject" })).toHaveAttribute("data-variant", "secondary");
+      expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("keeps a blocked approve in the tab order, off, with the server's reason as a line tied to it", async () => {
+    const reason = "Approving needs a GitHub token on the server. Save the patch to apply it yourself.";
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL({ applyBlocked: reason, applyAs: "pull_request" }), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
-    const approve = vi.spyOn(api, "taskAction").mockResolvedValue(applied);
+    const act = vi.spyOn(api, "taskAction");
+    render(<TaskReview taskId={TASK} layout="beside" />);
+    const primary = await screen.findByRole("button", { name: "Open pull request" });
+    expect(primary).toHaveAttribute("aria-disabled", "true");
+    expect(primary).not.toHaveAttribute("tabindex", "-1");
+    const line = screen.getByText(reason);
+    expect(line.closest(".sr-only")).toBeNull();
+    expect(primary.getAttribute("aria-describedby")).toContain(line.id);
+    primary.focus();
+    expect(primary).toHaveFocus();
+    fireEvent.click(primary);
+    expect(act).not.toHaveBeenCalled();
+  });
+
+  it("asks before Reject, with focus on Cancel; the yes rejects, and the task takes the screen's place", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
+    const reject = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "rejected", outcome: "Changes rejected." }));
     render(<TaskReview taskId={TASK} layout="page" />);
-    const changes = await screen.findByRole("region", { name: "Changes" });
-    expect(within(changes).getByText("Push to main")).toBeTruthy();
-    fireEvent.click(within(changes).getByRole("button", { name: "Accept" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Reject these changes?" }).catch(() => screen.getByRole("dialog", { name: "Reject these changes?" }));
+    expect(dialog.textContent).toContain("The task ends and nothing lands. The patch can still be downloaded.");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus());
+    expect(reject).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(reject).toHaveBeenCalledWith(TASK, "reject"));
+    await waitFor(() => expect(window.location.pathname).toBe(`/tasks/${TASK}`));
+  });
+
+  it("approves in one press, since this screen is the review", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
+    const approve = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "applied" }));
+    render(<TaskReview taskId={TASK} layout="beside" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Push to main" }));
     await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, "approve"));
-    cleanup();
-    shown.mockResolvedValue({ task: applied, trace: [] });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("task detail, ended (Warpcore U-15)", () => {
+  const ENDED_TRACE = [
+    entry(1, { type: "started" }),
+    entry(2, { type: "step_started", step: 0, title: "Write it" }),
+    entry(3, { type: "file_changed", step: 0, path: "hello.txt", change: "added" }),
+    entry(4, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" }),
+    entry(5, { type: "step_done", step: 0, summary: "Wrote it." }),
+  ];
+
+  it("says what came of a done task's changes, links to the result in a new tab, and opens a file's diff read only", async () => {
+    const applied = task({ state: "done", plan: ["Write it", "Test it"], resolution: "applied", outcome: "Opened a pull request.", resultUrl: "https://github.com/snds/warpcore/pull/12" });
+    vi.spyOn(api, "task").mockResolvedValue({ task: applied, trace: [...ENDED_TRACE, entry(6, { type: "applied" })] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
-    expect(await screen.findByRole("link", { name: "Commit" })).toHaveAttribute("href", applied.resultUrl);
+    expect(await screen.findByText("Done // changes applied // snds/warpcore // main")).toBeTruthy();
+    expect(screen.getByText("Opened a pull request.")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Pull request" });
+    expect(link).toHaveAttribute("href", applied.resultUrl);
+    expect(link).toHaveAttribute("target", "_blank");
+    const changes = await screen.findByRole("region", { name: "Changes" });
+    expect(within(changes).getByRole("button", { name: "Patch" })).toBeTruthy();
+    const row = within(changes).getByRole("button", { name: "hello.txt" });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(within(changes).getByLabelText("Diff of hello.txt").textContent).toContain("hi");
+    expect(within(changes).queryByRole("button", { name: /Reject|Approve|Push/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Runs with/ })).toHaveAttribute("aria-expanded", "false");
+    const steps = screen.getByRole("region", { name: "Steps" });
+    expect(within(steps).getAllByRole("listitem").map((r) => r.querySelector("[data-slot=list-row-status]")?.textContent)).toEqual(["Done", "Not run"]);
+    expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New task from this one" })).toBeNull();
+  });
+
+  it("names a pushed result Commit", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "done", resolution: "applied", resultUrl: "https://github.com/snds/warpcore/commit/0123456789abcdef0123456789abcdef01234567" }), trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    expect(await screen.findByRole("link", { name: "Commit" })).toHaveAttribute("rel", "noreferrer noopener");
+  });
+
+  it("shows a failed task's outcome in a critical Banner titled Failed, with no Raise cap", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "failed", outcome: "The task reached its spend cap." }), trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    const banner = await screen.findByRole("alert");
+    expect(banner.textContent).toContain("Failed");
+    expect(banner.textContent).toContain("The task reached its spend cap.");
+    expect(screen.queryByRole("button", { name: /Raise cap|Retry/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "New task from this one" })).toHaveAttribute("data-variant", "default");
+    expect(screen.getByRole("button", { name: "Open chat" })).toHaveAttribute("data-variant", "secondary");
+  });
+
+  it("offers New task from this one on a stopped task, which opens the form filled from it", async () => {
+    const stopped = task({ state: "stopped", instructions: "Say hello\n- Write it", plan: ["Write it"], outcome: "Stopped.", repo: { remote: "https://github.com/snds/hello.git", baseRef: "dev" } });
+    vi.spyOn(api, "task").mockResolvedValue({ task: stopped, trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    expect(await screen.findByText("Stopped // snds/hello // dev")).toBeTruthy();
+    expect(screen.getByText("Stopped.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New task from this one" }));
+    expect(await screen.findByRole("dialog", { name: "New task" })).toBeTruthy();
+    expect(newTaskOpened).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, from: expect.objectContaining({ instructions: "Say hello\n- Write it", repo: stopped.repo, sessionId: SESSION }) }));
   });
 });
 
