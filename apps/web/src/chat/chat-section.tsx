@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { AppFrameColumn, AppFrameCompanion, AppFrameList, Sheet, SheetContent, SheetHeader, SheetTitle, useAppFrame } from "@unicron/ui";
+import { AppFrameColumn, AppFrameList, Sheet, SheetContent, SheetHeader, SheetTitle, useAppFrame } from "@unicron/ui";
 import { navigate, useRoute } from "../shell/navigation";
 import { ShellNotices } from "../shell/notices";
 import { useReselect } from "../shell/refresh";
 import { Conversation } from "./conversation";
 import { ConversationList } from "./conversation-list";
-import { ConversationPanel } from "./conversation-panel";
+import { ChatTasksProvider } from "./context-panel/data";
+import { ChatWorkspace } from "./context-panel/workspace";
 import { useConversation } from "./conversation-state";
 import { useConversationPanel, useListPanel } from "./panel-state";
-
-/** How long to look for the panel's own New button after asking for it: a sheet takes a moment to arrive. */
-const FOCUS_TRIES = 20;
 
 /**
  * Alone in the content, a column is the reading column: centred, 720 px at most (Unicron's own measure).
@@ -24,12 +22,8 @@ const ALONE = "mx-auto w-full max-w-(--c-app-frame-reading) lg:max-w-none";
 /** A conversation and what belongs to it. There's no panel without a conversation for it to belong to. */
 function ConversationArea() {
   const { session } = useConversation();
-  const panel = useConversationPanel();
-  const { setDocId, pendingDoc, clearPendingDoc, setTaskId, setOpen, pendingCreate, clearPendingCreate } = panel;
+  const { setDocId, setTaskId } = useConversationPanel();
   const sessionId = session?.id ?? null;
-  const inPanel = useRef<HTMLDivElement>(null);
-  /** The list in the panel whose own New button should take focus, once the panel has drawn it. */
-  const [startIn, setStartIn] = useState<string | null>(null);
   // A canvas or task belongs to its conversation, so it doesn't stay open beside another one.
   const [shownFor, setShownFor] = useState(sessionId);
   if (shownFor !== sessionId) {
@@ -37,65 +31,25 @@ function ConversationArea() {
     setDocId(null);
     setTaskId(null);
   }
-  // Asked for from Docs, and its conversation has now opened.
-  useEffect(() => {
-    if (!pendingDoc || pendingDoc.sessionId !== sessionId) return;
-    setDocId(pendingDoc.docId);
-    setOpen(true);
-    clearPendingDoc();
-  }, [clearPendingDoc, pendingDoc, sessionId, setDocId, setOpen]);
-  // New doc or New task, from the top bar: the panel opens on this conversation's own lists, where
-  // each is made today, with focus on the button that starts one.
-  useEffect(() => {
-    if (!pendingCreate || !sessionId) return;
-    setDocId(null);
-    setTaskId(null);
-    setOpen(true);
-    setStartIn(pendingCreate === "task" ? "Tasks" : "Canvases");
-    clearPendingCreate();
-  }, [clearPendingCreate, pendingCreate, sessionId, setDocId, setOpen, setTaskId]);
-  useEffect(() => {
-    if (!startIn) return;
-    let tries = 0;
-    let frame = requestAnimationFrame(function look() {
-      const start = inPanel.current?.querySelector<HTMLElement>(`section[aria-label="${startIn}"] button`);
-      if (start) {
-        start.scrollIntoView({ block: "nearest" });
-        start.focus({ preventScroll: true });
-        setStartIn(null);
-      } else if (++tries < FOCUS_TRIES) frame = requestAnimationFrame(look);
-      else setStartIn(null);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [startIn]);
-  // Left before its conversation opened: the request doesn't wait around for the next visit.
-  useEffect(() => clearPendingCreate, [clearPendingCreate]);
   return (
-    <AppFrameCompanion
-      open={panel.open && session !== null}
-      onOpenChange={panel.setOpen}
-      title="Conversation panel"
-      id="warpcore.panel"
-      detail={
-        <div ref={inPanel} className="contents">
-          <ConversationPanel />
-        </div>
-      }
-    >
-      <section aria-label="Conversation" className="flex h-full min-w-0 flex-1 flex-col bg-surface-slot">
-        <h2 className="sr-only">Conversation</h2>
-        <Conversation />
-      </section>
-    </AppFrameCompanion>
+    <ChatTasksProvider sessionId={sessionId}>
+      <ChatWorkspace>
+        <section aria-label="Conversation" className="flex h-full min-w-0 flex-1 flex-col bg-surface-slot">
+          <h2 className="sr-only">Conversation</h2>
+          <Conversation />
+        </section>
+      </ChatWorkspace>
+    </ChatTasksProvider>
   );
 }
 
 /**
- * The Chat section: the chat list, the conversation, and its panel. Today's three parts, laid out by
- * the room there is. (The chat workspace of the redesign replaces the inside of this.)
+ * The Chat section: the chat list, the conversation, and its context panel (the chat workspace,
+ * Warpcore U-09), laid out by the room there is.
  *
- * - From 1024 px: the list in a column beside the conversation. Under 1280 px, opening the panel
- *   hides the list, since the three don't fit.
+ * - From 1024 px: the list in a 270 px column beside the conversation, with Hide chats and Show
+ *   chats (and Cmd or Ctrl + backslash). The panel beside the chat: open, a rail, or hidden. Under
+ *   1280 px, opening the panel hides the list, and bringing the list back turns the panel to its rail.
  * - 600 to 1023 px: the conversation alone, in the reading column. The list is a screen of its own
  *   at `/chats`, and the panel a sheet from the side.
  * - A phone, a short screen, a book-pose fold: the conversation, with the list in a sheet.

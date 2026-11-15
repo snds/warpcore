@@ -500,10 +500,10 @@ test.describe("partly folded", () => {
   test("book pose: the conversation and its panel either side of the fold", async ({ page }) => {
     await open(page);
     await foldAt(page, "vertical", 330, 9);
-    const panel = page.getByRole("complementary", { name: "Conversation panel" });
+    const panel = page.getByRole("complementary", { name: "Context" });
     await expect(panel).toBeVisible();
     await expect(page.getByRole("separator")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Show conversation panel" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Show context/ })).toHaveCount(0);
     const conversation = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
     const box = (await panel.boundingBox())!;
     expect(conversation.x + conversation.width).toBe(330);

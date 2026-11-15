@@ -4,6 +4,19 @@ import { listFitsBesidePanel, listModeFor } from "../layout/layout";
 import { goBack, navigate, useRoute } from "../shell/navigation";
 import { useConversation } from "./conversation-state";
 import { CHATS_PATH, docPath, taskPath } from "./route";
+import {
+  CONTEXT_KEY,
+  CONTEXT_TAB_KEY,
+  LEGACY_PANEL_KEY,
+  listGivesWay,
+  nextState,
+  stateAfterShowingList,
+  storedState,
+  storedTab,
+  type ContextAsk,
+  type ContextState,
+  type ContextTab,
+} from "./context-panel/state";
 
 /**
  * How the chat list is showing: a column beside the chat, a screen of its own (`/chats`) at medium
@@ -24,10 +37,15 @@ const ListPanelContext = createContext<ListPanel>({ mode: "sheet", open: false, 
 export const ListPanelProvider = ListPanelContext.Provider;
 export const useListPanel = () => useContext(ListPanelContext);
 
-/** Whether the panel of what belongs to this conversation is showing. On a fold it always is. */
+/**
+ * The context panel of the open chat (Warpcore U-09). Beside the chat it is open, a rail, or hidden,
+ * kept on the device; as a sheet (medium width, a phone) it is open or not; on a fold it always is.
+ */
 export type ConversationPanelState = {
   placement: "beside" | "fold" | "sheet";
+  /** The panel shows its tabs: open beside the chat, the sheet up, or on a fold. */
   open: boolean;
+  /** Beside the chat, open or back to the rail; as a sheet, up or down. */
   setOpen: (open: boolean) => void;
   /** The canvas open in it. Kept up here so a rotation, which rebuilds the panel, doesn't close it. */
   docId: string | null;
@@ -39,7 +57,10 @@ export type ConversationPanelState = {
   /** A doc asked for by `requestDoc`, until its conversation has opened. */
   pendingDoc: { sessionId: string; docId: string } | null;
   clearPendingDoc: () => void;
-  /** The task open in it, which takes it over as a canvas does. */
+  /**
+   * A task of this chat that was asked to be shown in the panel (the shell's needs-you block in its
+   * own chat): the panel opens on its Tasks tab, where the chat's waiting task has its block.
+   */
   taskId: string | null;
   setTaskId: (taskId: string | null) => void;
   /** Goes to a task from outside its conversation: its address, `/tasks/<id>`. */
@@ -79,16 +100,28 @@ const ConversationPanelContext = createContext<ConversationPanelState>({
 export const ConversationPanelProvider = ConversationPanelContext.Provider;
 export const useConversationPanel = () => useContext(ConversationPanelContext);
 
-const LIST_KEY = "warpcore.listCollapsed";
-const PANEL_KEY = "warpcore.panelOpen";
+/** The context panel's own state beside the chat (Warpcore U-09), and its tab, both kept on the device. */
+export type ContextControls = {
+  /** Beside the chat: open, rail (the default) or hidden. */
+  state: ContextState;
+  /** What the panel's own controls, the rail's foot and the focus head ask for. */
+  ask: (ask: ContextAsk) => void;
+  tab: ContextTab;
+  setTab: (tab: ContextTab) => void;
+};
+const ContextControlsContext = createContext<ContextControls>({ state: "rail", ask: nothing, tab: "tasks", setTab: nothing });
+export const useContextControls = () => useContext(ContextControlsContext);
 
-function readFlag(key: string) {
+const LIST_KEY = "warpcore.listCollapsed";
+
+function read(key: string): string | null {
   try {
-    return localStorage.getItem(key) === "1";
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
 }
+const readFlag = (key: string) => read(key) === "1";
 
 /**
  * The chat list's and the chat panel's state, kept above every section: what's remembered on the
@@ -101,12 +134,13 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const { session } = useConversation();
   const [collapsed, setCollapsed] = useState(() => readFlag(LIST_KEY));
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [besideOpen, setBesideOpen] = useState(() => readFlag(PANEL_KEY));
+  const [state, setState] = useState<ContextState>(() => storedState(read(CONTEXT_KEY), read(LEGACY_PANEL_KEY)));
+  const [tab, setTab] = useState<ContextTab>(() => storedTab(read(CONTEXT_TAB_KEY)));
   // Not remembered: a sheet covering everything is a poor thing to come back to.
   const [panelSheetOpen, setPanelSheetOpen] = useState(false);
   const [docId, setDocId] = useState<string | null>(null);
   const [pendingDoc, setPendingDoc] = useState<ConversationPanelState["pendingDoc"]>(null);
-  const [taskId, setTaskId] = useState<string | null>(null);
+  const [taskId, setShownTask] = useState<string | null>(null);
   // A task from elsewhere opens at its own address now, so nothing waits for its conversation.
   const pendingTask: ConversationPanelState["pendingTask"] = null;
   const [pendingCreate, setPendingCreate] = useState<ConversationPanelState["pendingCreate"]>(null);
@@ -114,11 +148,12 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   useEffect(() => {
     try {
       localStorage.setItem(LIST_KEY, collapsed ? "1" : "0");
-      localStorage.setItem(PANEL_KEY, besideOpen ? "1" : "0");
+      localStorage.setItem(CONTEXT_KEY, state);
+      localStorage.setItem(CONTEXT_TAB_KEY, tab);
     } catch {
       // Not remembered. It opens as it does the first time.
     }
-  }, [collapsed, besideOpen]);
+  }, [collapsed, state, tab]);
 
   const mode = listModeFor({ width, widthClass, short, detailPlacement });
 
@@ -133,13 +168,13 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const onChats = route.kind === "chats";
   // In an expanded window under 1280 px the panel, once open beside a chat, has the list's room.
   const crowded = mode === "pinned" && detailPlacement === "beside" && !listFitsBesidePanel({ width });
-  const givenWay = crowded && besideOpen && session !== null;
+  const givenWay = listGivesWay({ crowded, state }) && session !== null;
 
   const list = useMemo<ListPanel>(() => {
     const show = () => {
       if (mode === "pinned") {
         setCollapsed(false);
-        if (givenWay) setBesideOpen(false);
+        if (givenWay) setState((was) => stateAfterShowingList({ crowded: true, state: was }));
       } else if (mode === "pushed") navigate(CHATS_PATH);
       else setSheetOpen(true);
     };
@@ -159,11 +194,19 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const clearPendingCreate = useCallback(() => setPendingCreate(null), []);
   const showDoc = useCallback((sessionId: string, id: string) => navigate(docPath(id, sessionId)), []);
   const showTask = useCallback((_sessionId: string, id: string) => navigate(taskPath(id)), []);
+  const ask = useCallback((asked: ContextAsk) => setState((was) => nextState(was, asked)), []);
+  const setTaskId = useCallback((id: string | null) => {
+    setShownTask(id);
+    if (id) setTab("tasks");
+  }, []);
+  const setBesideOpen = useCallback((open: boolean) => setState(open ? "open" : "rail"), []);
 
+  const besideOpenFlag = state === "open";
+  const controls = useMemo<ContextControls>(() => ({ state, ask, tab, setTab }), [ask, state, tab]);
   const panel = useMemo<ConversationPanelState>(
     () => ({
       placement: detailPlacement,
-      open: detailPlacement === "beside" ? besideOpen : detailPlacement === "sheet" ? panelSheetOpen : true,
+      open: detailPlacement === "beside" ? besideOpenFlag : detailPlacement === "sheet" ? panelSheetOpen : true,
       setOpen: detailPlacement === "beside" ? setBesideOpen : setPanelSheetOpen,
       docId,
       setDocId,
@@ -181,12 +224,14 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
       clearPendingCreate,
       viewer,
     }),
-    [besideOpen, clearPendingCreate, clearPendingDoc, clearPendingTask, detailPlacement, docId, panelSheetOpen, pendingCreate, pendingDoc, pendingTask, requestDoc, showDoc, showTask, taskId, viewer],
+    [besideOpenFlag, clearPendingCreate, clearPendingDoc, clearPendingTask, detailPlacement, docId, panelSheetOpen, pendingCreate, pendingDoc, pendingTask, requestDoc, setBesideOpen, setTaskId, showDoc, showTask, taskId, viewer],
   );
 
   return (
     <ListPanelProvider value={list}>
-      <ConversationPanelProvider value={panel}>{children}</ConversationPanelProvider>
+      <ConversationPanelProvider value={panel}>
+        <ContextControlsContext.Provider value={controls}>{children}</ContextControlsContext.Provider>
+      </ConversationPanelProvider>
     </ListPanelProvider>
   );
 }

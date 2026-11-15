@@ -75,14 +75,28 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("heading", { name: "Planning the shell" })).toBeVisible();
   });
 
+  test("the list is a 270 px column, and Cmd or Ctrl + backslash hides and shows it", async ({ page }) => {
+    await open(page, `/c/${ID}`);
+    const column = page.getByRole("complementary", { name: "Conversation list" });
+    // 270 for the rows, and 12 to the rule after them.
+    expect((await column.boundingBox())!.width).toBeCloseTo(282 + 4, -1);
+    await page.getByRole("group", { name: "Messages" }).focus();
+    await page.keyboard.press("ControlOrMeta+Backslash");
+    await expect(list(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Show chats" })).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Backslash");
+    await expect(list(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show chats" })).toHaveCount(0);
+  });
+
   test("the list collapses, comes back, and remembers", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: "Hide conversations" }).click();
+    await page.getByRole("button", { name: "Hide chats" }).click();
     await expect(list(page)).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(list(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Show conversations" }).click();
+    await page.getByRole("button", { name: "Show chats" }).click();
     await expect(list(page)).toBeVisible();
   });
 
@@ -92,7 +106,7 @@ test.describe("on a laptop", () => {
     await expect(sections(page).getByRole("link")).toHaveCount(3);
     await expect(page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "Settings" })).toBeVisible();
     await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(1);
-    await page.getByRole("button", { name: "Hide conversations" }).click();
+    await page.getByRole("button", { name: "Hide chats" }).click();
     await sections(page).getByRole("link", { name: "Chat" }).click();
     await expect(list(page)).toBeVisible();
     // Chat's root is the chat that's open: its own tab doesn't leave it.
@@ -115,7 +129,7 @@ for (const [name, width, height] of [
     test("the list comes up as a sheet, and goes when one's chosen", async ({ page }) => {
       await open(page);
       await expect(list(page)).toHaveCount(0);
-      await page.getByRole("button", { name: "Show conversations" }).click();
+      await page.getByRole("button", { name: "Show chats" }).click();
       await expect(row(page)).toBeVisible();
       // A sheet adds no step to go back through.
       await expect(page).toHaveURL("/new");
@@ -139,7 +153,7 @@ for (const [name, width, height] of [
     test("the list is a screen of its own at /chats, and goes when one's chosen", async ({ page }) => {
       await open(page);
       await expect(list(page)).toHaveCount(0);
-      await page.getByRole("button", { name: "Show conversations" }).click();
+      await page.getByRole("button", { name: "Show chats" }).click();
       await expect(page).toHaveURL("/chats");
       await expect(row(page)).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
@@ -151,7 +165,7 @@ for (const [name, width, height] of [
 
     test("Back pops the list, from the bar's button and from the browser's", async ({ page }) => {
       await open(page);
-      await page.getByRole("button", { name: "Show conversations" }).click();
+      await page.getByRole("button", { name: "Show chats" }).click();
       await expect(page).toHaveURL("/chats");
       await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "Back" }).click();
       await expect(page).toHaveURL("/new");
@@ -169,39 +183,42 @@ for (const [name, width, height] of [
       expect(area.width).toBeLessThanOrEqual(720);
       // Centred in the room there is.
       expect(Math.abs(area.x + area.width / 2 - width / 2)).toBeLessThanOrEqual(1);
-      await expect(page.getByRole("button", { name: "Show conversations" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Show conversation panel" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Show chats" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Show context/ })).toBeVisible();
     });
   });
 }
 
-// The list, the conversation and its panel fit side by side from 1280 px. In an expanded window under that, two of them do.
-test.describe("an iPad in landscape, where the list and the panel don't both fit", () => {
+// The list, the conversation and its open panel fit side by side from 1280 px. In an expanded window under that, two
+// of them do; the panel's 48 px rail always fits.
+test.describe("an iPad in landscape, where the list and the open panel don't both fit", () => {
   test.use({ viewport: { width: 1180, height: 820 } });
-  const panel = (page: Page) => page.getByRole("complementary", { name: "Conversation panel" });
+  const panel = (page: Page) => page.locator('[data-slot="context-panel"]');
 
-  test("opening the panel hides the list, and showing the list closes the panel", async ({ page }) => {
+  test("opening the panel hides the list, and showing the list turns the panel to its rail", async ({ page }) => {
     await open(page, `/c/${ID}`);
     await expect(list(page)).toBeVisible();
-    await page.getByRole("button", { name: "Show conversation panel" }).click();
-    await expect(panel(page)).toBeVisible();
+    await expect(panel(page)).toHaveAttribute("data-state", "rail");
+    await page.getByRole("button", { name: "Expand context" }).click();
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
     await expect(list(page)).toHaveCount(0);
     await expect(page.getByText("Inside the conversation")).toBeVisible();
 
-    await page.getByRole("button", { name: "Show conversations" }).click();
+    await page.getByRole("button", { name: "Show chats" }).click();
     await expect(list(page)).toBeVisible();
-    await expect(panel(page)).toHaveCount(0);
+    await expect(panel(page)).toHaveAttribute("data-state", "rail");
     // The list wasn't put away by the person, so it's there for a chat with no panel too.
     await page.getByRole("button", { name: "New conversation" }).click();
     await expect(list(page)).toBeVisible();
   });
 
-  test("a panel left open comes back open, with the list behind its button", async ({ page }) => {
+  test("a panel left open before comes back open, with the list behind its button", async ({ page }) => {
+    // The key the panel kept before the chat workspace: open, then, is open now.
     await page.addInitScript(() => localStorage.setItem("warpcore.panelOpen", "1"));
     await open(page, `/c/${ID}`);
-    await expect(panel(page)).toBeVisible();
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
     await expect(list(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Close Conversation panel" }).click();
+    await page.getByRole("button", { name: "Collapse context" }).click();
     await expect(list(page)).toBeVisible();
   });
 });
@@ -209,10 +226,10 @@ test.describe("an iPad in landscape, where the list and the panel don't both fit
 test.describe("a laptop from 1280 px", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("keeps the list beside the conversation and its panel", async ({ page }) => {
+  test("keeps the list beside the conversation and its open panel", async ({ page }) => {
     await open(page, `/c/${ID}`);
-    await page.getByRole("button", { name: "Show conversation panel" }).click();
-    await expect(page.getByRole("complementary", { name: "Conversation panel" })).toBeVisible();
+    await page.getByRole("button", { name: "Expand context" }).click();
+    await expect(page.locator('[data-slot="context-panel"]')).toHaveAttribute("data-state", "open");
     await expect(list(page)).toBeVisible();
   });
 });

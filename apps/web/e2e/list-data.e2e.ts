@@ -221,7 +221,7 @@ test("archiving the open conversation goes to a new one, and Undo goes back to i
   await open(page, [make(1, "Open")], `/c/${id(1)}`);
   await act(page, "Open", "Archive");
   await expect(page).toHaveURL(/\/new$/);
-  await expect(page.getByRole("heading", { name: "New conversation" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New chat" })).toBeVisible();
   // No dialog: it's done, and the toast offers it back.
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
@@ -348,7 +348,7 @@ test.describe("on a phone", () => {
 
   test("the actions work from inside the sheet", async ({ page }) => {
     await open(page, [make(1, "On the go")]);
-    await page.getByRole("button", { name: "Show conversations" }).click();
+    await page.getByRole("button", { name: "Show chats" }).click();
     const actions = row(page, "On the go").getByRole("button", { name: "Conversation actions" });
     await expect(actions).toHaveCSS("opacity", "1");
     await actions.click();
@@ -361,12 +361,12 @@ test.describe("on a phone", () => {
 
   test("Undo after archiving in the sheet is in reach: the sheet makes way for its toast", async ({ page }) => {
     await open(page, [make(1, "Keep"), make(2, "Tuck away")]);
-    await page.getByRole("button", { name: "Show conversations" }).click();
+    await page.getByRole("button", { name: "Show chats" }).click();
     await act(page, "Tuck away", "Archive");
     // A toast can't be reached through a sheet's scrim, so the sheet closes and the toast stands in the strip's slot.
     await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
     await page.locator("[data-sonner-toast]").filter({ hasText: "Archived Tuck away" }).getByRole("button", { name: "Undo" }).tap();
-    await page.getByRole("button", { name: "Show conversations" }).click();
+    await page.getByRole("button", { name: "Show chats" }).click();
     await expect(row(page, "Tuck away")).toBeVisible();
   });
 });

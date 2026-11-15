@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { TaskView } from "@warpcore/contracts";
 import {
   Badge,
   Button,
@@ -21,6 +22,12 @@ import { useConversation, type LiveReply } from "./conversation-state";
 import { MessageBubble, ProvenanceLabel } from "./message-bubble";
 import { StreamingText } from "./streaming-text";
 import { UNTITLED } from "./title";
+import { useChatTasks } from "./context-panel/data";
+import { ChatHead } from "./context-panel/head";
+import { tasksAmongMessages } from "./context-panel/state";
+import { openTaskBeside } from "./context-panel/open-task";
+import { TaskRow } from "../tasks/task-row";
+import { taskPath } from "./route";
 
 /** How long the composer takes to move down from the center. */
 const SETTLE_MS = 220;
@@ -32,6 +39,13 @@ function ConversationHeader() {
   const { session, startNew } = useConversation();
   const list = useListPanel();
   const panel = useConversationPanel();
+  // Beside the list and the panel, and at medium width, the chat workspace's head (Warpcore U-09).
+  // Where the list is a sheet (a phone, a short screen, a fold) today's bar stays until slice B4.
+  if (list.mode !== "sheet") return <ChatHead />;
+  return <PhoneHeader session={session} startNew={startNew} list={list} panel={panel} />;
+}
+
+function PhoneHeader({ session, startNew, list, panel }: { session: ReturnType<typeof useConversation>["session"]; startNew: () => void; list: ReturnType<typeof useListPanel>; panel: ReturnType<typeof useConversationPanel> }) {
   const offerPanel = session !== null && panel.placement !== "fold" && !(panel.placement === "beside" && panel.open);
   const waiting = useNeedsYou().sessions;
   const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
@@ -41,17 +55,17 @@ function ConversationHeader() {
   return (
     <div className="flex min-h-12 shrink-0 items-center gap-2 border-b px-3 py-2 short:min-h-0 short:py-1 frame-minimal:hidden">
       {!alone && !(list.mode === "pinned" && list.open) && (
-        <Button variant="ghost" size="icon" aria-label="Show conversations" aria-expanded={list.open} onClick={list.toggle}>
+        <Button variant="ghost" size="icon" aria-label="Show chats" aria-expanded={list.open} onClick={list.toggle}>
           <Icon name="side-panel--open" />
         </Button>
       )}
       <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
       {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
-      {alone && <FloatButton icon="chat" label="Show conversations" onClick={list.show} />}
+      {alone && <FloatButton icon="chat" label="Show chats" onClick={list.show} />}
       {offerPanel && alone && (
         <FloatButton
           icon="open-panel--right"
-          label="Show conversation panel"
+          label="Show context"
           aria-expanded={panel.open}
           mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
           onClick={() => panel.setOpen(true)}
@@ -61,7 +75,7 @@ function ConversationHeader() {
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Show conversation panel"
+          aria-label="Show context"
           aria-expanded={panel.open}
           indicator={waitingHere ? ATTENTION : undefined}
           onClick={() => panel.setOpen(true)}
@@ -96,6 +110,20 @@ function ElsewhereBar() {
       <Button variant="outline" size="sm" onClick={() => void open(elsewhere.id)}>
         Open
       </Button>
+    </div>
+  );
+}
+
+/**
+ * A chat's tasks in its stream, at the moment each was made: the task's row, live while it runs. A
+ * plain press opens it beside the chat (until the pane exists, at `/tasks/<id>`).
+ */
+function InlineTasks({ tasks }: { tasks: TaskView[] }) {
+  return (
+    <div role="list" aria-label="Tasks in this chat" className="flex flex-col" onClick={openTaskBeside}>
+      {tasks.map((task) => (
+        <TaskRow key={task.id} task={task} href={taskPath(task.id)} />
+      ))}
     </div>
   );
 }
@@ -145,6 +173,9 @@ function MessageList() {
     void loadEarlier();
   };
   const lastMine = useMemo(() => [...messages].reverse().find((m) => m.role === "user")?.id, [messages]);
+  // This chat's tasks, each where it was made among the messages (chat workspace 01).
+  const { tasks } = useChatTasks();
+  const placed = useMemo(() => tasksAmongMessages(messages, tasks ?? []), [messages, tasks]);
   const edit = useCallback(() => void editLast(), [editLast]);
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
@@ -197,7 +228,7 @@ function MessageList() {
     if (pinned.current && list.current && !skipping.current) list.current.scrollTop = list.current.scrollHeight;
     // New text below someone reading further up doesn't fire a scroll, and it's what the arrow is for.
     if (list.current) setAtEnd(distanceFromEnd(list.current) < AT_END_PX);
-  }, [messages, live, notice, session?.id]);
+  }, [messages, live, notice, session?.id, placed]);
 
   // A keyboard or a rotation changes the list's size, and the newest text should stay in view.
   const hasList = messages.length > 0 || Boolean(live || notice);
@@ -246,8 +277,12 @@ function MessageList() {
         }}
       >
 
+        {placed.before.length > 0 && <InlineTasks tasks={placed.before} />}
         {messages.map((message) => (
-          <MessageBubble key={message.id} message={message} onEdit={message.id === lastMine ? edit : undefined} />
+          <Fragment key={message.id}>
+            <MessageBubble message={message} onEdit={message.id === lastMine ? edit : undefined} />
+            {placed.after.has(message.id) && <InlineTasks tasks={placed.after.get(message.id)!} />}
+          </Fragment>
         ))}
         {live && <LiveMessage live={live} />}
         {(notice || (canRetry && !signInNeeded)) && (

@@ -1,4 +1,4 @@
-import { AliasesResponse, Message, SearchResult, Session } from "@warpcore/contracts";
+import { AliasesResponse, Message, SearchResult, Session, TaskView } from "@warpcore/contracts";
 import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /**
@@ -165,6 +165,37 @@ const MESSAGES: Record<string, Message[]> = {
     message(SESSION.tides, 2, "assistant", "The moon pulls the ocean towards it, and the earth turns under the bulge. Most coasts see two high tides a day.", LOCAL),
   ],
 };
+
+/**
+ * A task running in the OPAQUE chat, for the chat workspace's pictures (chat workspace 01): the full test suite, in
+ * the background, made between two of the chat's messages. Laid over the tasks' world by the scenes that want it;
+ * the tasks' own world is lane A's.
+ */
+export const RUNNING_HERE = TaskView.parse({
+  id: id(2, 21),
+  sessionId: SESSION.opaque,
+  sessionTitle: "OPAQUE login",
+  title: "Run the full test suite",
+  instructions: "Run the full test suite\n- install\n- run the unit tests\n- run the browser tests",
+  plan: ["install", "run the unit tests", "run the browser tests"],
+  state: "working",
+  stopping: false,
+  progress: { step: 2, of: 3 },
+  stepsDone: 1,
+  alias: "coding",
+  spendCapUsd: 2,
+  spentUsd: 0.21,
+  repo: { remote: "https://github.com/snds/lockdown.git", baseRef: "main" },
+  projectTag: "lockdown",
+  waiting: null,
+  outcome: null,
+  resolution: null,
+  resultUrl: null,
+  context: { state: "none", skills: [], files: [], tokens: 0, left: [] },
+  elapsedMs: 2 * MINUTE + 14_000,
+  createdAt: ago(23 * MINUTE + 30_000),
+  updatedAt: ago(10_000),
+});
 
 /** `chatSearchFails`: the search of chats answers with an error, for the picture of one failed section of Search. */
 export type ChatWorld = { aliases: AliasesResponse; sessions: Session[]; messages: Record<string, Message[]>; chatSearchFails?: boolean };

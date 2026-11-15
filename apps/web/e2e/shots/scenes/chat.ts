@@ -1,8 +1,39 @@
-import { expect } from "@playwright/test";
-import { composer, conversation, conversationList, openPanel, type Scene } from "../support/scene";
-import { SESSION } from "../world";
+import { expect, type Page } from "@playwright/test";
+import { composer, conversation, type At, type Scene } from "../support/scene";
+import { SESSION, WORLD } from "../world";
+import { RUNNING_HERE } from "../world/chat";
 
-/** Chat: a new chat, the model picker, a conversation, the chats list, the context panel, and a page in a reply. */
+/** The list is pinned on a desktop. On a phone it's a sheet, and at medium width a screen of its own. */
+async function chatList(page: Page, narrow: boolean) {
+  if (narrow) await page.getByRole("button", { name: "Show chats" }).click();
+  await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
+}
+
+/** The context panel's state and tab, as the device keeps them, before the page loads (Warpcore U-09). */
+async function keepContext(page: Page, state: "open" | "rail" | "hidden", tab = "tasks", listHidden = false) {
+  await page.addInitScript(
+    ([s, t, hidden]) => {
+      localStorage.setItem("warpcore.context", s as string);
+      localStorage.setItem("warpcore.contextTab", t as string);
+      if (hidden) localStorage.setItem("warpcore.listCollapsed", "1");
+    },
+    [state, tab, listHidden] as const,
+  );
+}
+
+/** Beside the chat on a desktop; narrower, the sheet the head's Show context opens. */
+async function contextOn(page: Page, at: At, sessionId: string, tab: string, shows: string) {
+  await keepContext(page, "open", tab);
+  await conversation(page, sessionId);
+  if (at.narrow) await page.getByRole("button", { name: /^Show context/ }).click();
+  const panel = at.narrow ? page.getByRole("dialog", { name: "Context" }) : page.getByRole("complementary", { name: "Context" });
+  await expect(panel.getByText(shows).first()).toBeVisible();
+}
+
+/** The OPAQUE chat with a task of its own running, as chat workspace 01 draws it. */
+const RUNNING = { tasks: [...WORLD.tasks, RUNNING_HERE] };
+
+/** Chat: a new chat, the model picker, a conversation, the chats list, the chat workspace, and a page in a reply. */
 export const scenes: Scene[] = [
   {
     name: "new-conversation",
@@ -52,24 +83,96 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page, at) => {
       await conversation(page, SESSION.opaque);
-      await conversationList(page, at.narrow);
+      await chatList(page, at.narrow);
       await expect(page.getByRole("navigation", { name: "Conversations" }).getByText("How do tides work?")).toBeVisible();
     },
   },
   {
     name: "conversation-panel",
     area: "chat",
-    screen: "context-panel",
+    screen: "panel-tasks",
     kind: "drawn",
-    frames: ["45:2087", "45:2630", "45:3003", "47:3311"],
+    frames: ["45:2087", "47:3311"],
     sizes: ["phone", "desktop", "medium"],
+    // It mounts lane A's TaskNeedsYouBlock, which lane A rebuilds.
+    sean: "after-merge",
+    world: RUNNING,
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Run the full test suite"),
+  },
+  {
+    name: "chat--workspace",
+    area: "chat",
+    screen: "workspace",
+    kind: "drawn",
+    // Desktop 07, built as the chat workspace: the list, the chat, and its panel open on Tasks.
+    frames: ["38:2857", "45:2087"],
+    sizes: ["phone", "desktop", "medium"],
+    sean: "after-merge",
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Write the rollback steps"),
+  },
+  {
+    name: "chat--rail",
+    area: "chat",
+    screen: "rail",
+    kind: "drawn",
+    frames: ["45:3584"],
+    // The rail is the expanded width's; narrower, the panel is a sheet.
+    sizes: ["desktop"],
+    world: RUNNING,
     draw: async (page) => {
+      await keepContext(page, "rail");
       await conversation(page, SESSION.opaque);
-      await openPanel(page);
-      await expect(page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Review diff", exact: true })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Canvases" }).getByText("OPAQUE login migration")).toBeVisible();
-      await expect(page.getByRole("region", { name: "Notes" }).getByText("Rollback steps")).toBeVisible();
+      await expect(page.locator('[data-slot="context-panel"][data-state="rail"]')).toBeVisible();
+      await expect(page.getByRole("button", { name: "Hide context" })).toBeVisible();
     },
+  },
+  {
+    name: "chat--focus",
+    area: "chat",
+    screen: "focus",
+    kind: "drawn",
+    frames: ["45:3928"],
+    sizes: ["desktop", "medium"],
+    world: RUNNING,
+    draw: async (page) => {
+      await keepContext(page, "hidden", "tasks", true);
+      await conversation(page, SESSION.opaque);
+      await expect(page.getByRole("button", { name: /^Show context/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Show chats" })).toBeVisible();
+    },
+  },
+  {
+    name: "chat--panel-tasks-empty",
+    area: "chat",
+    screen: "panel-tasks-empty",
+    kind: "undrawn",
+    brief: "U-09",
+    frames: ["45:2087"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: (page, at) => contextOn(page, at, SESSION.tides, "tasks", "No tasks in this chat."),
+  },
+  {
+    name: "chat--panel-files",
+    area: "chat",
+    screen: "panel-files",
+    kind: "undrawn",
+    brief: "U-09",
+    frames: ["45:2087"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page, at) => {
+      await contextOn(page, at, SESSION.opaque, "files", "Read by tasks");
+      await expect(page.getByText("docs/rollback.md").first()).toBeVisible();
+    },
+  },
+  {
+    name: "chat--panel-files-empty",
+    area: "chat",
+    screen: "panel-files-empty",
+    kind: "undrawn",
+    brief: "U-09",
+    frames: ["45:2087"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: (page, at) => contextOn(page, at, SESSION.tides, "files", "No files yet."),
   },
   {
     name: "artifact",
