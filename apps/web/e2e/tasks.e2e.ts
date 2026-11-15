@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoBlockingViolations } from "./support/axe";
+import { expectNoBlockingViolations, settled } from "./support/axe";
 
 /**
  * Tasks in the Tasks section: the list at `/tasks`, a task at `/tasks/<id>`, its changes at
@@ -395,6 +395,7 @@ for (const [name, width, height] of [
       const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(scrolls).toBe(false);
       await page.screenshot({ path: `test-results/shots/task-context-${name.replace(/\s+/g, "-")}.png` });
+      await settled(page);
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
 

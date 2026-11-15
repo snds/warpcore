@@ -7,10 +7,19 @@ import { expect, type Page } from "@playwright/test";
  */
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
+/**
+ * Waits for running animations to end. A sheet or layer fades in; measured mid-fade its text reads fainter than it
+ * is, and on a slow CI runner axe got there first (warpcore#4: muted text in phone sheets).
+ */
+export async function settled(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+}
+
 export type Blocking = { rule: string; impact: string; nodes: string[] };
 
 /** What axe finds that blocks someone, by rule, with where. `within` narrows it to part of the page, such as "[role='dialog']". */
 export async function blockingViolations(page: Page, within?: string): Promise<Blocking[]> {
+  await settled(page);
   let axe = new AxeBuilder({ page }).withTags(WCAG_TAGS);
   if (within) axe = axe.include(within);
   const { violations } = await axe.analyze();

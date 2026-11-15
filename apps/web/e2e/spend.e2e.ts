@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support/axe";
 
 /**
  * Spend caps (inf-06, dec-02) on the Spend page, in a real browser, against a fake API. The API's own tests cover
@@ -84,6 +85,7 @@ const openSpend = async (page: Page, phone: boolean) => {
 async function expectNoBlockingViolations(page: Page) {
   // The pointer off the top bar's status it pressed: its hover wash is Unicron's (see the A5 hand-off).
   await page.mouse.move(700, 880);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const blocking = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
