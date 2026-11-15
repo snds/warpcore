@@ -85,6 +85,11 @@ async function open(page: Page, docs: AnyDoc[] = [doc], at: AnyDoc | null = docs
 }
 
 const body = (page: Page) => page.locator(".bn-editor");
+/** The reader's overflow menu: Rename, Add to message (a note), Open chat, Delete. */
+async function pick(page: Page, item: string, kind = "Canvas") {
+  await page.getByRole("button", { name: `${kind} actions` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
 const docsTab = (page: Page) => page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Docs" });
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -139,25 +144,38 @@ test("the slash menu and the formatting toolbar work", async ({ page }) => {
   await expect(page.locator('.bn-formatting-toolbar [data-slot="select-trigger"]')).toBeVisible();
 });
 
-test("renames when you leave the field, and keeps the old name if it's left empty", async ({ page }) => {
+test("Rename opens the title as a field, saved when you leave it; an empty one keeps the old name", async ({ page }) => {
   const state = await open(page);
+  await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+  await pick(page, "Rename");
   const title = page.getByRole("textbox", { name: "Title of this canvas" });
+  await expect(title).toBeFocused();
   await title.fill("A better plan");
   await title.blur();
   await expect.poll(() => state.renamed).toEqual(["A better plan"]);
+  await expect(page.getByRole("heading", { name: "A better plan" })).toBeVisible();
+  await pick(page, "Rename");
   await title.fill("   ");
   await title.blur();
-  await expect(title).toHaveValue("A better plan");
+  await expect(page.getByRole("heading", { name: "A better plan" })).toBeVisible();
+  // Escape leaves it as it was.
+  await pick(page, "Rename");
+  await title.fill("Not this");
+  await title.press("Escape");
+  await expect(page.getByRole("heading", { name: "A better plan" })).toBeVisible();
   expect(state.renamed).toEqual(["A better plan"]);
 });
 
 test("asks before deleting, then goes back to the list", async ({ page }) => {
   const state = await open(page);
-  await page.getByRole("button", { name: "Delete canvas" }).click();
-  await expect(page.getByRole("dialog")).toContainText("gone for good");
+  await pick(page, "Delete");
+  await expect(page.getByRole("dialog")).toContainText("Delete this canvas?");
+  await expect(page.getByRole("dialog")).toContainText("The plan will be gone for good, on every device.");
+  // Focus starts on Cancel.
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.getByRole("button", { name: "Cancel" }).click();
   expect(state.deleted).toEqual([]);
-  await page.getByRole("button", { name: "Delete canvas" }).click();
+  await pick(page, "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect.poll(() => state.deleted).toEqual([DOC]);
   // Back in Docs, at the list, without it.
@@ -195,15 +213,17 @@ test("draws a diagram from text, says when it can't, and syncs it", async ({ bro
 
 test("a note adds its text to the message box, unsent", async ({ page }) => {
   await open(page, [NOTE]);
-  await expect(page.getByRole("textbox", { name: "Title of this note" })).toHaveValue("A reminder");
-  await page.getByRole("button", { name: "Add to message" }).click();
+  await expect(page.getByRole("heading", { name: "A reminder" })).toBeVisible();
+  // A note has no comments button; a canvas does.
+  await expect(page.getByRole("button", { name: /^Comments/ })).toHaveCount(0);
+  await pick(page, "Add to message", "Note");
   await expect(page.getByRole("alert")).toHaveText("This note is empty.");
 
   await body(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Remember the fold");
-  await page.getByRole("button", { name: "Add to message" }).click();
+  await pick(page, "Add to message", "Note");
   // No chat is on screen in Docs. The text waits in the note's own chat, and the line says so and leads there.
   const added = page.getByRole("status").filter({ hasText: "It isn't sent yet" });
   await expect(added).toBeVisible();
@@ -222,7 +242,7 @@ test("a doc that's gone says so, once its chat and both lists have been asked", 
   });
   await open(page, [doc], null);
   await page.goto(`/docs/dddddddd-dddd-4ddd-8ddd-dddddddddddd?chat=${SESSION}`);
-  await expect(page.getByText("That doc isn't here any more.")).toBeVisible();
+  await expect(page.getByText("This doc isn't here any more.")).toBeVisible();
   expect(asked).toEqual(expect.arrayContaining([`/sessions/${SESSION}/docs`, "/docs?kind=canvas", "/docs?kind=note"]));
   await page.getByRole("button", { name: "All docs" }).click();
   await expect(page).toHaveURL(/\/docs$/);
@@ -231,7 +251,7 @@ test("a doc that's gone says so, once its chat and both lists have been asked", 
 test("a link without its chat still finds the doc, in the lists Docs reads", async ({ page }) => {
   await open(page, [doc], null);
   await page.goto(`/docs/${DOC}`);
-  await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
+  await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
   await expect(body(page)).toBeVisible();
 });
 
@@ -312,6 +332,21 @@ test("comments stay with the canvas after a reload", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Comments" })).toContainText("Still here");
 });
 
+test("the head's comments button carries the open count, and opens and closes the comments", async ({ page }) => {
+  const fresh = { ...doc, id: "abababab-abab-4bab-8bab-abababababab", title: "Head button" };
+  await openFresh(page, fresh);
+  const button = page.getByRole("button", { name: /^Comments, / });
+  await expect(page.getByRole("button", { name: "Comments", exact: true }).first()).toBeVisible();
+  await commentOn(page, "Point at this", "A question");
+  await page.keyboard.press("Escape");
+  await expect(button).toHaveAccessibleName("Comments, 01 open");
+  const dock = page.getByRole("region", { name: "Comments" });
+  const shown = await button.getAttribute("aria-expanded");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", shown === "true" ? "false" : "true");
+  if (shown !== "true") await expect(dock).toContainText("A question");
+});
+
 test("a note has no comments", async ({ page }) => {
   await open(page, [NOTE]);
   await body(page).click();
@@ -325,8 +360,10 @@ test("a note has no comments", async ({ page }) => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("opens as a screen of its own, and can be typed in", async ({ page }) => {
+  test("opens as a screen of its own, for reading, and can be typed in after Edit", async ({ page }) => {
     await open(page);
+    await expect(body(page)).toHaveAttribute("contenteditable", "false");
+    await page.getByRole("button", { name: "Edit" }).click();
     await body(page).click();
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
@@ -345,6 +382,7 @@ test.describe("on a phone", () => {
   test("comments fit under the canvas", async ({ page }) => {
     const fresh = { ...doc, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", title: "On a phone" };
     await open(page, [fresh]);
+    await page.getByRole("button", { name: "Edit" }).click();
     await commentOn(page, "Small screen words", "Fits here");
     await page.locator(".bn-thread-mark").click();
     const dock = page.getByRole("region", { name: "Comments" });
@@ -373,5 +411,31 @@ for (const theme of ["light", "dark"] as const) {
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test.describe(`a phone's reader, ${theme}`, () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test("passes axe, reading and editing, and with its menu open", async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+      await open(page);
+      const check = async () => {
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+        });
+        const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+      };
+      await check();
+      await page.getByRole("button", { name: "Edit" }).click();
+      await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
+      await check();
+      await page.getByRole("button", { name: "Canvas actions" }).click();
+      await expect(page.getByRole("menuitem", { name: "Open chat" }).or(page.getByRole("button", { name: "Open chat" }))).toBeVisible();
+      await check();
+    });
   });
 }

@@ -24,6 +24,8 @@
   --c-search-column: 48.375rem;
   /* Commented text in a canvas: the selection tint, as a selected row takes. */
   --c-thread-mark: var(--primary-soft);
+  /* The Docs reader's text width, as Desktop 09 draws it (648). */
+  --c-docs-reading: 40.5rem;
 
   /*
    * A stand-in, until the chat workspace slice of the redesign: it re-maps a Unicron knob for

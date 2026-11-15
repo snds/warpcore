@@ -8,6 +8,8 @@ import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlock
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 import {
+  AppFrameInset,
+  EmptyState,
   Avatar,
   AvatarFallback,
   AvatarImage,
@@ -47,7 +49,8 @@ import {
   TooltipTrigger,
 } from "@unicron/ui";
 import * as Y from "yjs";
-import { CommentsDock } from "./comments-dock";
+import { CommentsDock, type CommentsReport } from "./comments-dock";
+import { DocOpening } from "./opening";
 import { createMermaidBlock, STARTING_DIAGRAM } from "./mermaid-block";
 
 const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, mermaid: createMermaidBlock() } });
@@ -93,10 +96,39 @@ type Connection = { document: Y.Doc; provider: HocuspocusProvider };
 /** What the panel can ask of an open document, without knowing about the editor. */
 export type DocHandle = { toMarkdown: () => Promise<string> };
 
+/** Where the connection to the sync server is: opening, open, lost for now, or refused (the doc is gone). */
+export type SyncState = "connecting" | "live" | "away" | "refused";
+
+/** How a holder shows the editor. Leave it out for the panel's own look. */
+export type EditorMount = {
+  /** False opens it for reading: a phone's scroll then never raises the keyboard. Default true. */
+  editable?: boolean;
+  /** `column`: the page's column scrolls, under a phone's floating chrome. `self` (default): the body scrolls under a fixed head. */
+  scroll?: "self" | "column";
+  /** Hears the connection's state, to show a gone doc in the holder's own words. */
+  onState?: (state: SyncState) => void;
+  /** Hears the comments' open count and the dock's state, and gets a way to open or close it. */
+  onComments?: (report: CommentsReport | null) => void;
+};
+
 /** Comment authors are stored by name, as there's nobody to look up. */
 const resolveUsers = (ids: string[]) => Promise.resolve(ids.map((id) => ({ id, username: id, avatarUrl: "" })));
 
-function Editor({ connection, viewer, dark, comments, onHandle }: { connection: Connection; viewer: string; dark: boolean; comments: boolean; onHandle?: (handle: DocHandle | null) => void }) {
+function Editor({
+  connection,
+  viewer,
+  dark,
+  comments,
+  onHandle,
+  mount = {},
+}: {
+  connection: Connection;
+  viewer: string;
+  dark: boolean;
+  comments: boolean;
+  onHandle?: (handle: DocHandle | null) => void;
+  mount?: EditorMount;
+}) {
   // Threads live in the document, so they sync, save and go with it. A note has nobody else to comment.
   const threadStore = useMemo(() => (comments ? new YjsThreadStore(viewer, connection.document.getMap("threads"), new DefaultThreadStoreAuth(viewer, "editor")) : null), [comments, connection.document, viewer]);
   const editor = useCreateBlockNote(
@@ -133,20 +165,36 @@ function Editor({ connection, viewer, dark, comments, onHandle }: { connection: 
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto py-2">
-        <BlockNoteView editor={editor} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} comments={false}>
+      <div className={mount.scroll === "column" ? "py-2" : "min-h-0 flex-1 overflow-y-auto py-2"}>
+        <BlockNoteView editor={editor} editable={mount.editable ?? true} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} comments={false}>
           <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)} />
         </BlockNoteView>
       </div>
-      {threadStore && <CommentsDock editor={editor as never} store={threadStore} viewer={viewer} />}
+      {threadStore && <CommentsDock editor={editor as never} store={threadStore} viewer={viewer} onReport={mount.onComments} />}
     </>
   );
 }
 
 /** One canvas, live. Loaded only when one opens, because the editor is by far the app's largest part. */
-export default function CanvasEditor({ docId, viewer, dark, comments, onHandle }: { docId: string; viewer: string; dark: boolean; comments: boolean; onHandle?: (handle: DocHandle | null) => void }) {
+export default function CanvasEditor({
+  docId,
+  viewer,
+  dark,
+  comments,
+  onHandle,
+  mount,
+}: {
+  docId: string;
+  viewer: string;
+  dark: boolean;
+  comments: boolean;
+  onHandle?: (handle: DocHandle | null) => void;
+  mount?: EditorMount;
+}) {
   const [connection, setConnection] = useState<Connection | null>(null);
-  const [state, setState] = useState<"connecting" | "live" | "away" | "refused">("connecting");
+  const [state, setState] = useState<SyncState>("connecting");
+  const onState = mount?.onState;
+  useEffect(() => onState?.(state), [onState, state]);
 
   useEffect(() => {
     const document = new Y.Doc();
@@ -172,16 +220,23 @@ export default function CanvasEditor({ docId, viewer, dark, comments, onHandle }
     };
   }, [docId]);
 
-  if (state === "refused") return <p className="p-3 text-sm text-destructive">This isn't here any more.</p>;
+  if (state === "refused") return <EmptyState overline="Docs" title="This doc isn't here any more." />;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={mount?.scroll === "column" ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
+      {/* Typing still works while it's away: the edits wait, and go when the connection is back. */}
       {state === "away" && (
-        <p role="status" className="shrink-0 bg-muted px-3 py-1 text-xs text-muted-foreground">
-          Reconnecting. Keep this open, and your edits will sync when it's back.
-        </p>
+        <AppFrameInset>
+          <p role="status" className="shrink-0 type-meta text-muted-foreground pb-2">
+            Reconnecting // edits sync when it's back
+          </p>
+        </AppFrameInset>
       )}
-      {connection && state !== "connecting" ? <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} onHandle={onHandle} /> : <p className="p-3 text-sm text-muted-foreground">Opening.</p>}
+      {connection && state !== "connecting" ? (
+        <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} onHandle={onHandle} mount={mount} />
+      ) : (
+        <DocOpening />
+      )}
     </div>
   );
 }

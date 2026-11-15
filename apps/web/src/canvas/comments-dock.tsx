@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BlockNoteEditor } from "@blocknote/core";
 import { CommentsExtension, type ThreadData, type ThreadStore } from "@blocknote/core/comments";
 import { useExtensionState } from "@blocknote/react";
@@ -13,7 +13,10 @@ type AnyEditor = BlockNoteEditor<any, any, any>;
  * Comments, docked under the canvas rather than floating over it. The canvas already sits in a narrow
  * panel, a phone's full-screen sheet, or beside a fold, and a card over the text doesn't fit any of them.
  */
-export function CommentsDock({ editor, store, viewer }: { editor: AnyEditor; store: ThreadStore; viewer: string }) {
+/** What the dock tells whoever holds the editor: how many threads are open, whether it's open, and a way to open or close it. */
+export type CommentsReport = { open: number; expanded: boolean; toggle: () => void };
+
+export function CommentsDock({ editor, store, viewer, onReport }: { editor: AnyEditor; store: ThreadStore; viewer: string; onReport?: (report: CommentsReport | null) => void }) {
   const comments = editor.getExtension(CommentsExtension)!;
   const { pendingComment, selectedThreadId, threadPositions } = useExtensionState(CommentsExtension, { editor });
   const [threads, setThreads] = useState<ReadonlyMap<string, ThreadData>>(() => new Map(store.getThreads()));
@@ -72,6 +75,15 @@ export function CommentsDock({ editor, store, viewer }: { editor: AnyEditor; sto
       setListing(true);
     } else setListing((now) => !now);
   };
+
+  // The reader's head has a comments button too (Warpcore U-17). It opens and closes this dock until C3's column.
+  const latestToggle = useRef(toggle);
+  latestToggle.current = toggle;
+  const openCount = open.length;
+  useEffect(() => {
+    onReport?.({ open: openCount, expanded, toggle: () => latestToggle.current() });
+  }, [expanded, onReport, openCount]);
+  useEffect(() => () => onReport?.(null), [onReport]);
 
   const row = (thread: ThreadData) => {
     const first = shownComments(thread)[0];

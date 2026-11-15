@@ -78,6 +78,19 @@ test.describe("on a laptop", () => {
     await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("link", { name: "A reminder" })).toBeVisible();
   });
 
+  test("arriving opens no doc: the reader beside the list says nothing is open until one is picked", async ({ page }) => {
+    await open(page);
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page).toHaveURL(/\/docs$/);
+    const reader = page.getByRole("region", { name: "Doc", exact: true });
+    await expect(reader).toContainText("Nothing open.");
+    await expect(reader).toContainText("Pick a doc to see it here.");
+    await expect(page.locator(".bn-editor")).toHaveCount(0);
+    await expect(docs(page).locator("[data-selected]")).toHaveCount(0);
+    // The head counts both kinds.
+    await expect(docs(page)).toContainText("Docs // 02");
+  });
+
   test("goes there from the top bar and back, and the address follows", async ({ page }) => {
     await open(page, `/c/${FIRST}`);
     await expect(message(page)).toBeVisible();
@@ -113,7 +126,11 @@ test.describe("on a laptop", () => {
     await open(page);
     await rows(page).first().getByRole("link", { name: "The plan" }).click();
     await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}\\?chat=${SECOND}$`));
-    await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
+    await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+    // The list stays beside it, with its row picked. The overline says the kind, the chat and when it was edited.
+    await expect(rows(page)).toHaveCount(2);
+    await expect(rows(page).first().locator("[data-selected]").or(rows(page).first().and(page.locator("[data-selected]")))).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Canvas \/\/ Where the plan lives \/\/ edited/i);
     // It stays in Docs: no chat opens, and no panel.
     await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
     await expect(message(page)).toHaveCount(0);
@@ -122,25 +139,22 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(/\/docs$/);
     await expect(rows(page)).toHaveCount(2);
 
-    // Its own back button does the same.
+    // Picking another row opens that one in its place.
     await rows(page).last().getByRole("link", { name: "A reminder" }).click();
-    await expect(page.getByRole("textbox", { name: "Title of this note" })).toHaveValue("A reminder");
-    await page.getByRole("button", { name: "Back to Docs" }).click();
-    await expect(page).toHaveURL(/\/docs$/);
+    await expect(page.getByRole("heading", { name: "A reminder" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "The plan" })).toHaveCount(0);
     await expect(rows(page)).toHaveCount(2);
   });
 
   test("a doc's own address opens it, with or without its chat named", async ({ page }) => {
     await open(page, `/docs/${PLAN}?chat=${SECOND}`);
-    await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
+    await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}\\?chat=${SECOND}$`));
     await page.goto(`/docs/${REMINDER}`);
-    await expect(page.getByRole("textbox", { name: "Title of this note" })).toHaveValue("A reminder");
+    await expect(page.getByRole("heading", { name: "A reminder" })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/docs/${REMINDER}$`));
-    // Arrived at from a link, with none of this app's screens behind it: Back is the list, not out of the app.
-    await page.getByRole("button", { name: "Back to Docs" }).click();
-    await expect(page).toHaveURL(/\/docs$/);
-    await expect(rows(page)).toHaveCount(2);
+    // A note's overline names its kind and its chat, found in the lists Docs reads.
+    await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Note \/\/ Newest chat \/\/ edited/i);
   });
 
   test("New doc asks for a chat, a kind and a title, makes it there, and opens it", async ({ page }) => {
@@ -195,20 +209,45 @@ test.describe("on a laptop", () => {
     expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled canvas", kind: "canvas" } }]);
   });
 
-  // Finding a doc by its words is Search's job now: those tests are in search.e2e.ts.
-  test("filters by kind, and has no search field of its own", async ({ page }) => {
+  // Finding a doc by its words is Search's job now: those tests are in search.e2e.ts. The kind filter
+  // went with U-16: the two sections cover it, each from its own read.
+  test("reads each kind on its own, shows them as two sections, and has no kind filter or search field", async ({ page }) => {
     const asked = await open(page);
     await expect(rows(page)).toHaveCount(2);
+    expect(asked).toEqual(expect.arrayContaining(["?kind=canvas", "?kind=note"]));
+    expect(asked).not.toContain("");
     await expect(page.getByRole("searchbox")).toHaveCount(0);
+    await expect(docs(page).getByRole("radio")).toHaveCount(0);
+    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("listitem")).toHaveCount(1);
+    await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("listitem")).toHaveCount(1);
+  });
 
-    await docs(page).getByRole("radio", { name: "Notes" }).or(docs(page).getByRole("button", { name: "Notes" })).click();
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page)).toContainText("A reminder");
-    expect(asked).toContain("?kind=note");
+  test("a section at the server's cap says so, and the counts take a plus", async ({ page }) => {
+    const many = Array.from({ length: 100 }, (_, n) => ({ ...doc(`aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`, FIRST, `Sketch ${n + 1}`, "canvas"), sessionTitle: "Newest chat", snippet: null }));
+    await open(page, "/docs", [...many, ITEMS[1]!]);
+    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*100\+/);
+    await expect(docs(page).getByRole("region", { name: "Canvases" })).toContainText("Showing the newest 100. Search finds older ones.");
+    await expect(docs(page).getByRole("region", { name: "Notes" })).not.toContainText("Showing the newest");
+    await expect(docs(page)).toContainText("Docs // 101+");
+  });
+
+  test("a list that can't be read says so, and Try again reads it", async ({ page }) => {
+    await open(page);
+    await expect(rows(page)).toHaveCount(2);
+    // Routes added later are asked first.
+    let fail = true;
+    await page.route(/\/api\/docs(\?.*)?$/, (r) => (fail ? r.fulfill({ status: 500, json: { error: "down" } }) : r.fallback()));
+    await page.reload();
+    await expect(docs(page)).toContainText("Docs couldn't be loaded.");
+    fail = false;
+    await docs(page).getByRole("button", { name: "Try again" }).click();
+    await expect(rows(page)).toHaveCount(2);
   });
 
   test("explains itself when there's nothing in it yet", async ({ page }) => {
     await open(page, "/docs", []);
+    await expect(docs(page)).toContainText("Docs // 00");
+    await expect(docs(page)).toContainText("No docs yet.");
     await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");
     // The one action there is the way to start one.
     await docs(page).getByRole("button", { name: "New doc" }).click();
@@ -240,7 +279,10 @@ for (const [name, width, height] of [
       // The empty list's own action. A phone's heading doesn't repeat it.
       await expect(docs(page).getByRole("button", { name: "New doc" })).toHaveCount(1);
       await page.unroute(/\/api\/docs(\?.*)?$/);
-      await page.route(/\/api\/docs(\?.*)?$/, (r) => r.fulfill({ json: { items: ITEMS } }));
+      await page.route(/\/api\/docs(\?.*)?$/, (r) => {
+        const kind = new URL(r.request().url()).searchParams.get("kind");
+        return r.fulfill({ json: { items: ITEMS.filter((i) => !kind || i.kind === kind) } });
+      });
       await page.reload();
       await expect(rows(page)).toHaveCount(2);
       // Exactly one way to start a doc is on screen: the top bar's button, or a phone's beside the heading.
@@ -256,7 +298,9 @@ for (const [name, width, height] of [
 
       await rows(page).first().getByRole("link", { name: "The plan" }).click();
       await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}\\?chat=${SECOND}$`));
-      await expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan");
+      await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+      // Pushed over the list: the list is put away until Back.
+      await expect(rows(page).first()).toBeHidden();
       const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(scrolls).toBe(false);
       await page.getByRole("button", { name: "Back to Docs" }).click();
@@ -266,6 +310,36 @@ for (const [name, width, height] of [
     });
   });
 }
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("opens a doc for reading, so scrolling never raises the keyboard; Edit makes it editable, and Done reads again", async ({ page }) => {
+    await open(page, `/docs/${PLAN}?chat=${SECOND}`);
+    await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+    const body = page.locator(".bn-editor");
+    await expect(body).toHaveAttribute("contenteditable", "false");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await expect(body).toHaveAttribute("contenteditable", "true");
+    const done = page.getByRole("button", { name: "Done" });
+    await expect(done).toBeVisible();
+    await done.click();
+    await expect(body).toHaveAttribute("contenteditable", "false");
+    await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
+    // Arrived at from a link, with none of this app's screens behind it: Back is the list, not out of the app.
+    await page.getByRole("button", { name: "Back to Docs" }).click();
+    await expect(page).toHaveURL(/\/docs$/);
+    await expect(rows(page)).toHaveCount(2);
+  });
+
+  test("Check again reads the list again", async ({ page }) => {
+    const asked = await open(page);
+    await expect(rows(page)).toHaveCount(2);
+    const before = asked.length;
+    await docs(page).getByRole("button", { name: "Check again" }).click();
+    await expect.poll(() => asked.length).toBeGreaterThanOrEqual(before + 2);
+  });
+});
 
 // For a person to look at: CI keeps these, as nothing can draw them on Windows.
 for (const [name, width, height] of [
