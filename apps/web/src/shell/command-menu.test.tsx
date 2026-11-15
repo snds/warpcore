@@ -62,7 +62,7 @@ describe("the command menu", () => {
       // Pinned first, then the newest.
       "Recipes",
       "Ocean notes",
-      "Untitled conversation",
+      "Untitled chat",
       "SystemCurrent",
       "Stone",
       "Graphite",

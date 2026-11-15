@@ -1,4 +1,4 @@
-import { AliasesResponse, Message, SearchResult, Session } from "@warpcore/contracts";
+import { AliasesResponse, Message, Reply, SearchResult, Session, TaskView } from "@warpcore/contracts";
 import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /**
@@ -17,6 +17,8 @@ export const SESSION = {
   plan: id(1, 7),
   page: id(1, 8),
   tides: id(1, 9),
+  /** A chat the server doesn't have: an old link, or one deleted on another device. */
+  gone: id(1, 99),
 };
 
 const ALIASES = AliasesResponse.parse({
@@ -26,6 +28,14 @@ const ALIASES = AliasesResponse.parse({
     { alias: "strongest", description: "The strongest model, billed per token", model: "anthropic/claude-opus-5-5", fallback: "anthropic/claude-opus-5-5" },
   ],
 });
+
+/** A fourth alias, so a new chat has five choices and its model chip opens the picker (Warpcore U-08). */
+export const FIVE_CHOICES = AliasesResponse.parse({
+  aliases: [...ALIASES.aliases, { alias: "vision", description: "Pictures and screenshots", model: "ollama_chat/qwen3-vl:32b", fallback: "anthropic/claude-haiku-5-5" }],
+});
+
+/** No model connected yet (Warpcore U-26). */
+export const NO_MODELS = AliasesResponse.parse({ aliases: [] });
 
 const session = (sessionId: string, title: string, updated: number, fields: Partial<Session> = {}) =>
   Session.parse({ id: sessionId, title, projectTag: null, partition: "personal", lastSeq: 2, createdAt: ago(updated + 20 * MINUTE), updatedAt: ago(updated), ...fields });
@@ -105,7 +115,8 @@ Two things it won't do on its own:
 - Change the session cookie. Both logins issue the same one.`;
 
 /** A page for the artifact frame, drawn with the app's own tokens as the frame hands them over. */
-const LOGIN_FLOW_PAGE = `<main style="font-family: var(--font-sans); color: var(--foreground); background: var(--background)">
+const LOGIN_FLOW_PAGE = `<title>Login flow</title>
+<main style="font-family: var(--font-sans); color: var(--foreground); background: var(--background)">
 <h1>Login flow</h1>
 <ol>
 <li><code>loginStart(msg1)</code> SDK to auth service</li>
@@ -166,8 +177,64 @@ const MESSAGES: Record<string, Message[]> = {
   ],
 };
 
-/** `chatSearchFails`: the search of chats answers with an error, for the picture of one failed section of Search. */
-export type ChatWorld = { aliases: AliasesResponse; sessions: Session[]; messages: Record<string, Message[]>; chatSearchFails?: boolean };
+/**
+ * A task running in the OPAQUE chat, for the chat workspace's pictures (chat workspace 01): the full test suite, in
+ * the background, made between two of the chat's messages. Laid over the tasks' world by the scenes that want it;
+ * the tasks' own world is lane A's.
+ */
+export const RUNNING_HERE = TaskView.parse({
+  id: id(2, 21),
+  sessionId: SESSION.opaque,
+  sessionTitle: "OPAQUE login",
+  title: "Run the full test suite",
+  instructions: "Run the full test suite\n- install\n- run the unit tests\n- run the browser tests",
+  plan: ["install", "run the unit tests", "run the browser tests"],
+  state: "working",
+  stopping: false,
+  progress: { step: 2, of: 3 },
+  stepsDone: 1,
+  alias: "coding",
+  spendCapUsd: 2,
+  spentUsd: 0.21,
+  repo: { remote: "https://github.com/snds/lockdown.git", baseRef: "main" },
+  projectTag: "lockdown",
+  waiting: null,
+  outcome: null,
+  resolution: null,
+  resultUrl: null,
+  context: { state: "none", skills: [], files: [], tokens: 0, left: [] },
+  elapsedMs: 2 * MINUTE + 14_000,
+  createdAt: ago(23 * MINUTE + 30_000),
+  updatedAt: ago(10_000),
+});
+
+/**
+ * The OPAQUE chat with one more question, still being answered (Warpcore U-07): the reply the server is writing,
+ * and what its stream has said so far. The stream itself is the scene's (a stand-in answer is JSON).
+ */
+export const ASKED_NOW = message(SESSION.opaque, 7, "user", "Write the rollback steps as a checklist I can paste into the runbook.", { alias: "coding", createdAt: ago(MINUTE) });
+export const WRITING = Reply.parse({ id: id(4, 71), sessionId: SESSION.opaque, alias: "coding", state: "running" });
+export const WRITTEN_SO_FAR = "Here's the rollback, in the order to run it:\n\n1. **Turn the new route off** with the `opaque_login` flag. Sign-ins fall back to the old login at once.\n2. Keep the envelopes. Nothing reads them while the flag is off, and re-enrolment ";
+export const WRITING_ROUTE = { type: "routing", alias: "coding", model: "ollama_chat/qwen3-coder:30b", routing: "primary" } as const;
+
+/** A reply in the page chat being written, its page half there (Warpcore U-10). */
+export const PAGE_WRITING = Reply.parse({ id: id(4, 72), sessionId: SESSION.page, alias: "coding", state: "running" });
+export const PAGE_WRITTEN_SO_FAR = "Here's the same flow, with the session hold.\n\n```html\n<title>Login flow, with the hold</title>\n<main style=\"font-family: var(--font-sans)\">\n<h1>Login flow</h1>\n<ol>\n<li><code>loginStart(msg1)</code> SDK to auth service</li>\n<li>Look up the envelope";
+
+/** The same chat, the newest question unanswered: no reply came, so the chat offers Try again. */
+export const UNANSWERED = { [SESSION.opaque]: [...MESSAGES[SESSION.opaque]!, ASKED_NOW] };
+
+/** A long chat, read from its newest 10: the ones before come from `?before=`. */
+export const LONG_CHAT: Message[] = Array.from({ length: 10 }, (_, i) => {
+  const seq = 41 + i;
+  return seq % 2 ? message(SESSION.tides, seq, "user", `Question ${seq}: what does the moon do at neap tide, and why is the range smaller then?`, { createdAt: ago((60 - seq) * MINUTE) }) : message(SESSION.tides, seq, "assistant", `Answer ${seq}. At neap tide the sun and the moon pull at right angles, so their bulges partly cancel. The range between high and low water is at its smallest, about a third less than at spring tide. It comes twice a month, at the first and last quarter moons.`, { ...LOCAL, createdAt: ago((60 - seq) * MINUTE) });
+});
+
+/**
+ * `chatSearchFails`: the search of chats answers with an error, for the picture of one failed section of Search.
+ * `activeReplies`: a reply being written, by chat.
+ */
+export type ChatWorld = { aliases: AliasesResponse; sessions: Session[]; messages: Record<string, Message[]>; chatSearchFails?: boolean; activeReplies?: Record<string, Reply> };
 
 export const holds = (text: string | null, q: string) => Boolean(text?.toLowerCase().includes(q.toLowerCase()));
 
@@ -189,10 +256,11 @@ export const chat: Area<ChatWorld> = {
     "GET /sessions/search": ({ world, query }) =>
       world.chatSearchFails ? answer(500, { error: { code: "internal", message: "The server couldn't do that." } }) : { results: searchSessions(world, query.get("q") ?? "") },
     "GET /sessions/:id": ({ world, params }) => {
+      if (params.id === SESSION.gone) return answer(404, { error: { code: "not_found", message: "No such session." } });
       const match = world.sessions.find((s) => s.id === params.id);
       return match && { session: match };
     },
     "GET /sessions/:id/messages": ({ world, params }) => ({ messages: world.messages[params.id!] ?? [] }),
-    "GET /sessions/:id/replies/active": () => ({ reply: null }),
+    "GET /sessions/:id/replies/active": ({ world, params }) => ({ reply: world.activeReplies?.[params.id!] ?? null }),
   },
 };

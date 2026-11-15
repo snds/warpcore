@@ -131,8 +131,10 @@ async function open(page: Page, theme: "light" | "dark" = "light"): Promise<Leak
   return leaks;
 }
 
+/** The reply's page is a card (U-10); opening it runs the page beside the chat, or as a screen on a phone. */
 async function showPage(page: Page): Promise<FrameLocator> {
-  await page.getByRole("button", { name: "Page", exact: true }).click();
+  await page.locator('[data-opens="page:2.1"]').getByRole("link").click();
+  await expect(page.getByRole("radio", { name: "Page", exact: true })).toBeChecked();
   const frame = page.frameLocator('[data-testid="artifact-frame"]');
   await expect(frame.locator("#result")).not.toHaveText("running", { timeout: 15_000 });
   return frame;
@@ -294,3 +296,121 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 }
+
+/**
+ * A reply's html block is an Artifact Card (Warpcore U-10): while the reply is written it says so
+ * and opens on its code; a finished one opens as the page, beside the chat. The pane's address keeps
+ * it open through a reload, and a page whose reply isn't loaded is read on its own.
+ */
+test.describe("a page from a reply", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  const REPLY_ID = "44444444-4444-4444-8444-444444444444";
+  const pane = (page: Page) => page.getByRole("complementary", { name: /Page|Writing|Live/ });
+
+  test("is a card while it's written, and opens on its code, filling in", async ({ page }) => {
+    await open(page);
+    // The reply after message 2 is being written: its page so far.
+    const written = "Here it comes.\n\n```html\n<title>Live</title>\n<main>\n<h1>Hal";
+    await page.route(`**/api/sessions/${ID}/replies/active`, (r) => r.fulfill({ json: { reply: { id: REPLY_ID, sessionId: ID, alias: "draft", state: "running" } } }));
+    await page.route(`**/api/sessions/${ID}/replies/${REPLY_ID}/events*`, (r) =>
+      r.fulfill({
+        headers: { "content-type": "text/event-stream" },
+        body: `retry: 600000\n\n` + [{ type: "routing", alias: "draft", model: "ollama_chat/a", routing: "primary" }, { type: "token", text: written }].map((e, n) => `id: ${n + 1}\ndata: ${JSON.stringify(e)}\n\n`).join(""),
+      }),
+    );
+    await page.reload();
+    const card = page.locator('[data-opens="page:3.1"]');
+    await expect(card).toContainText("Live");
+    await expect(card).toContainText("HTML // writing");
+    // Nothing runs while it's written.
+    await expect(page.getByTestId("artifact-frame")).toHaveCount(0);
+    await card.getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/c/${ID}\\?beside=page:3\\.1$`));
+    await expect(page.getByRole("radio", { name: "Code" })).toBeChecked();
+    const pageChip = page.getByRole("radio", { name: "Page" });
+    await expect(pageChip).toBeDisabled();
+    await expect(pageChip).toHaveAccessibleDescription("The page runs once the reply is written.");
+    await expect(page.getByRole("complementary", { name: "Live" }).locator("pre, code").first()).toContainText("<h1>Hal");
+    await expect(page.getByTestId("artifact-frame")).toHaveCount(0);
+    // The finished page beside it has its own card, and opening that one replaces this.
+    await page.locator('[data-opens="page:2.1"]').getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/c/${ID}\\?beside=page:2\\.1$`));
+    await expect(page.getByRole("radio", { name: "Page" })).toBeChecked();
+    await expect(page.getByTestId("artifact-frame")).toHaveCount(1);
+  });
+
+  test("a finished one opens as the page; its address reopens it after a reload; Escape and Close give focus back", async ({ page }) => {
+    await open(page);
+    const card = page.locator('[data-opens="page:2.1"]');
+    await expect(card).toContainText(/HTML \/\/ \d+ lines/);
+    await card.getByRole("link").click();
+    await expect(page.getByRole("radio", { name: "Page" })).toBeChecked();
+    // The pane is named by its title, and focus starts there.
+    const region = page.getByRole("complementary", { name: "Page" });
+    await expect(region.getByRole("heading", { name: "Page" })).toBeFocused();
+    await expect(page.frameLocator('[data-testid="artifact-frame"]').locator("#result")).not.toHaveText("running", { timeout: 15_000 });
+    // The list hides beside it.
+    await expect(page.getByRole("navigation", { name: "Chats" })).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole("complementary", { name: "Page" })).toBeVisible();
+    await expect(page.getByTestId("artifact-frame")).toHaveCount(1);
+    await page.getByRole("radio", { name: "Code" }).click();
+    await expect(page.getByRole("complementary", { name: "Page" }).locator("pre").first()).toContainText("<h1>Probe</h1>");
+    // Escape from inside closes it, and focus goes back to the card.
+    await page.getByRole("radio", { name: "Code" }).press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/c/${ID}$`));
+    await expect(card.getByRole("link")).toBeFocused();
+
+    await card.getByRole("link").click();
+    await page.getByRole("button", { name: "Maximize" }).click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Minimize" }).click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${ID}$`));
+    await expect(card.getByRole("link")).toBeFocused();
+    await expect(pane(page)).toHaveCount(0);
+  });
+
+  test("a page whose reply isn't loaded is read on its own, and one that's gone says so", async ({ page }) => {
+    const asked: string[] = [];
+    await open(page);
+    // Opened at the address, with only the newest message loaded: message 2 comes by itself.
+    await page.route(`**/api/sessions/${ID}/messages*`, (r) => {
+      const url = new URL(r.request().url());
+      asked.push(url.search);
+      if (url.searchParams.get("limit") === "1") {
+        const after = Number(url.searchParams.get("after"));
+        return r.fulfill({ json: { messages: after === 1 ? [message(2, "assistant", REPLY)] : [] } });
+      }
+      return r.fulfill({ json: { messages: [message(3, "user", "Thanks")] } });
+    });
+    await page.goto(`/c/${ID}?beside=page:2.1`);
+    await expect(page.getByRole("radio", { name: "Page" })).toBeChecked();
+    expect(asked).toContain("?after=1&limit=1");
+
+    await page.goto(`/c/${ID}?beside=page:9.1`);
+    const gone = page.getByRole("complementary", { name: "Artifact" });
+    await expect(gone).toContainText("This isn't here any more.");
+    await gone.getByRole("button", { name: "Close" }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/c/${ID}$`));
+  });
+});
+
+test.describe("a page from a reply on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("is a pushed full screen: close at the top, the title, the chips, no bottom row", async ({ page }) => {
+    await open(page);
+    await page.locator('[data-opens="page:2.1"]').getByRole("link").click();
+    const screen = page.getByRole("complementary", { name: "Page" });
+    await expect(screen.getByRole("radio", { name: "Page" })).toBeChecked();
+    await expect(screen).toContainText("Artifact // page");
+    // The chat and its composer are away; the shell's tab bar steps aside.
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: /Sections|Main/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  });
+});

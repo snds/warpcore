@@ -340,7 +340,7 @@ test.describe("turning and folding", () => {
     await expect(topRow(page).locator('[data-slot="app-lockup"]')).toHaveCount(0);
     await expect(topRow(page).getByRole("button")).toHaveCount(0);
     await page.getByRole("button", { name: "Settings" }).click();
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   });
 
   test("a draft survives folding and unfolding a Duo", async ({ page }) => {
@@ -384,7 +384,7 @@ test.describe("turning and folding", () => {
     const reading = () =>
       list.evaluate((el) => {
         const top = el.getBoundingClientRect().top;
-        const first = [...el.querySelectorAll("p")].find((p) => p.getBoundingClientRect().bottom > top + 1);
+        const first = [...el.querySelectorAll('[data-slot="chat-message"]')].find((p) => p.getBoundingClientRect().bottom > top + 1);
         return /Message number (\d+)/.exec(first?.textContent ?? "")?.[1] ?? null;
       });
     const before = await reading();
@@ -500,10 +500,10 @@ test.describe("partly folded", () => {
   test("book pose: the conversation and its panel either side of the fold", async ({ page }) => {
     await open(page);
     await foldAt(page, "vertical", 330, 9);
-    const panel = page.getByRole("complementary", { name: "Conversation panel" });
+    const panel = page.getByRole("complementary", { name: "Context" });
     await expect(panel).toBeVisible();
     await expect(page.getByRole("separator")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Show conversation panel" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Show context/ })).toHaveCount(0);
     const conversation = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
     const box = (await panel.boundingBox())!;
     expect(conversation.x + conversation.width).toBe(330);
@@ -519,7 +519,7 @@ test.describe("partly folded", () => {
   test("tabletop pose: messages above the fold, the composer below it", async ({ page }) => {
     await open(page, { withMessages: true });
     await foldAt(page, "horizontal", 430);
-    await expect.poll(async () => (await page.locator("form").boundingBox())!.y).toBe(430);
+    await expect.poll(async () => (await page.locator("[data-chat-composer]").boundingBox())!.y).toBe(430);
     const list = (await page.getByRole("group", { name: "Messages" }).boundingBox())!;
     expect(list.y + list.height).toBe(430);
     await expectFitsTheScreen(page);

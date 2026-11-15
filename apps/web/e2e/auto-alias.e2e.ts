@@ -58,16 +58,20 @@ async function open(page: Page, path: string, existing: object[] = []) {
   return sent;
 }
 
-const picker = (page: Page) => page.getByRole("button", { name: /^Alias:/ });
+/** In a new chat, Auto and each alias are chips (four choices or fewer); in a chat, the model chip opens the picker. */
+const auto = (page: Page) => page.getByRole("radio", { name: /^Auto/ });
+const chip = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
+const modelChip = (page: Page) => page.locator("[data-model-picker]");
 const box = (page: Page) => page.getByRole("textbox", { name: "Message" });
 
 test("starts on Auto, and says what it would pick as you type", async ({ page }) => {
   await open(page, "/new");
-  await expect(picker(page)).toHaveText(/Auto · General/);
+  await expect(auto(page)).toBeChecked();
+  await expect(auto(page)).toHaveText("Auto // General");
   await box(page).fill("Why does shell.tsx crash?");
-  await expect(picker(page)).toHaveText(/Auto · Coding/);
+  await expect(auto(page)).toHaveText("Auto // Coding");
   await box(page).fill("How do tides work?");
-  await expect(picker(page)).toHaveText(/Auto · General/);
+  await expect(auto(page)).toHaveText("Auto // General");
 });
 
 test("sends with the alias it picked", async ({ page }) => {
@@ -81,34 +85,33 @@ test("sends with the alias it picked", async ({ page }) => {
 test("decides once: a conversation keeps what it started with", async ({ page }) => {
   const sent = await open(page, `/c/${ID}`, [message(1, "user", "coding"), message(2, "assistant", "coding", "Answered")]);
   await expect(page.getByText("Answered")).toBeVisible();
-  await expect(picker(page)).toHaveText(/Auto · Coding/);
+  await expect(modelChip(page)).toHaveText("Auto // Coding");
   await box(page).fill("Thanks. How do tides work?");
-  await expect(picker(page)).toHaveText(/Auto · Coding/);
+  await expect(modelChip(page)).toHaveText("Auto // Coding");
   await page.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => sent.replies).toEqual(["coding"]);
 });
 
 test("a conversation from before the rename keeps its place under the new name", async ({ page }) => {
   await open(page, `/c/${ID}`, [message(1, "user", "code-deep"), message(2, "assistant", "code-deep", "Answered")]);
-  await expect(picker(page)).toHaveText(/Auto · Coding/);
+  await expect(modelChip(page)).toHaveText("Auto // Coding");
   await expect(page.getByRole("button", { name: "Answered by Coding. Show details." })).toBeVisible();
 });
 
 test("one tap overrules it, and that's remembered", async ({ page }) => {
   const sent = await open(page, "/new");
-  await picker(page).click();
-  await page.getByRole("option", { name: /^Strongest/ }).click();
-  await expect(picker(page)).toHaveText(/^Strongest/);
+  await chip(page, "Strongest").click();
+  await expect(chip(page, "Strongest")).toBeChecked();
   await box(page).fill("Why does shell.tsx crash?");
-  await expect(picker(page)).toHaveText(/^Strongest/);
+  await expect(chip(page, "Strongest")).toBeChecked();
   await page.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => sent.replies).toEqual(["strongest"]);
 
   await page.goto("/new");
-  await expect(picker(page)).toHaveText(/^Strongest/);
-  await picker(page).click();
-  await page.getByRole("option", { name: /^Auto/ }).click();
-  await expect(picker(page)).toHaveText(/Auto · General/);
+  await expect(chip(page, "Strongest")).toBeChecked();
+  await auto(page).click();
+  await expect(auto(page)).toBeChecked();
+  await expect(auto(page)).toHaveText("Auto // General");
 });
 
 test("a choice left over from the old names goes back to Auto", async ({ page }) => {
@@ -117,13 +120,78 @@ test("a choice left over from the old names goes back to Auto", async ({ page })
     localStorage.setItem("warpcore.aliasChoice", "retired");
   });
   await open(page, "/new");
-  await expect(picker(page)).toHaveText(/Auto · General/);
+  await expect(auto(page)).toBeChecked();
+  await expect(auto(page)).toHaveText("Auto // General");
 });
 
 test("Auto never starts on the billed model", async ({ page }) => {
   await open(page, "/new");
   await box(page).fill("The hardest problem you can imagine, with no code in it.");
-  await expect(picker(page)).not.toHaveText(/Strongest/);
+  await expect(auto(page)).not.toHaveText(/Strongest/);
+});
+
+test("four choices are chips; a fifth makes one chip that opens the picker", async ({ page }) => {
+  await open(page, "/new");
+  await expect(page.getByRole("radiogroup", { name: "Who answers" }).getByRole("radio")).toHaveCount(4);
+  await expect(modelChip(page)).toHaveCount(0);
+
+  await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [...ALIASES, { alias: "vision", description: "Pictures", model: "ollama_chat/qwen3-vl:8b", fallback: "anthropic/claude-haiku-5-5" }] } }));
+  await page.reload();
+  await expect(modelChip(page)).toHaveText("Auto // General");
+  await expect(modelChip(page)).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(modelChip(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await modelChip(page).click();
+  const rows = page.getByRole("list", { name: "Who answers" });
+  await expect(rows.getByRole("button")).toHaveCount(5);
+  await rows.getByRole("button", { name: "Vision" }).click();
+  await expect(modelChip(page)).toHaveText("Vision");
+});
+
+test("Work is a toggle with the active look", async ({ page }) => {
+  await open(page, "/new");
+  const work = page.getByRole("button", { name: "Work", exact: true });
+  await expect(work).toHaveAttribute("aria-pressed", "false");
+  const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+  const off = await work.evaluate(fill);
+  await work.click();
+  await expect(work).toHaveAttribute("aria-pressed", "true");
+  // Off the chip, so no hover wash sits on the look being compared.
+  await page.mouse.move(0, 0);
+  // On is the chosen chip's look: inverted ink, the same as the checked Auto.
+  await expect.poll(() => work.evaluate(fill)).not.toBe(off);
+  const chosen = await auto(page).evaluate(fill);
+  await expect.poll(() => work.evaluate(fill)).toBe(chosen);
+  // A work chat answers only from local models: Strongest leaves the choices.
+  await expect(chip(page, "Strongest")).toHaveCount(0);
+});
+
+test("the picker, by keyboard", async ({ page }) => {
+  await open(page, `/c/${ID}`, [message(1, "user", "general"), message(2, "assistant", "general", "Answered")]);
+  await modelChip(page).focus();
+  await page.keyboard.press("Enter");
+  const rows = page.getByRole("list", { name: "Who answers" });
+  // It opens on the chosen row.
+  await expect(rows.getByRole("button", { name: "Auto" })).toBeFocused();
+  await expect(rows.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.getByRole("button", { name: "General" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(rows.getByRole("button", { name: "Strongest" })).toBeFocused();
+  await page.keyboard.press("c");
+  await expect(rows.getByRole("button", { name: "Coding" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveCount(0);
+  await expect(modelChip(page)).toHaveText("Coding");
+  await expect(modelChip(page)).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(rows.getByRole("button", { name: "Coding" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rows).toHaveCount(0);
+  await expect(modelChip(page)).toBeFocused();
+  await expect(modelChip(page)).toHaveText("Coding");
 });
 
 /**
@@ -158,7 +226,8 @@ test.describe("with model providers", () => {
     await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions: [] } }));
     await page.route("**/api/aliases", (r) => {
       const hosted = providers.filter((p) => p.connected).flatMap((p) => p.aliases.filter((a) => a.alias === "draft").map((a) => a.model));
-      return r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted }] } });
+      // Five choices with Auto, so the new chat's model chip opens the picker.
+      return r.fulfill({ json: { aliases: [{ alias: "draft", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted }, ...ALIASES.slice(1), { alias: "vision", description: "Pictures", model: "ollama_chat/qwen3-vl:8b", fallback: "anthropic/claude-haiku-5-5" }] } });
     });
     await page.route("**/api/providers", (r) => r.fulfill({ json: answer() }));
     await page.route("**/api/sources", (r) => r.fulfill({ json: { sources: [], keysAllowed: true } }));
@@ -182,26 +251,28 @@ test.describe("with model providers", () => {
 
   const settings = async (page: Page) => {
     await page.getByRole("button", { name: "Settings", exact: true }).first().click();
-    await expect(page.getByRole("heading", { name: "Model providers" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
   };
   const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);
 
-  test("the alias picker tells the truth about where a fallback goes", async ({ page }) => {
+  test("the picker tells the truth about where a fallback goes", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: /^Alias:/ }).click();
-    await expect(page.getByText("Fallback: claude-haiku-5-5")).toBeVisible();
+    await page.locator("[data-model-picker]").click();
+    await expect(page.getByText("Everyday questions. Then claude-haiku-5-5.")).toBeVisible();
     await page.keyboard.press("Escape");
 
     await settings(page);
     const openrouter = row(page, "openrouter");
+    // Connecting is in the provider's detail, at its own address (U-22).
     await openrouter.getByRole("button", { name: "Connect OpenRouter" }).click();
-    await openrouter.getByLabel("OpenRouter API key", { exact: true }).fill(KEY);
-    await openrouter.getByRole("button", { name: "Connect", exact: true }).click();
+    const layer = page.getByRole("dialog", { name: "OpenRouter" });
+    await layer.getByLabel("OpenRouter API key", { exact: true }).fill(KEY);
+    await layer.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(openrouter.getByText("Connected", { exact: true })).toBeVisible();
     // Settings is a page now: Back is the chat again.
     await page.goBack();
 
-    await page.getByRole("button", { name: /^Alias:/ }).click();
-    await expect(page.getByText("Fallback: qwen/qwen3.6-35b-a3b, then claude-haiku-5-5")).toBeVisible();
+    await page.locator("[data-model-picker]").click();
+    await expect(page.getByText("Everyday questions. Then qwen/qwen3.6-35b-a3b, claude-haiku-5-5.")).toBeVisible();
   });
 });

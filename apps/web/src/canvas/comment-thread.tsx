@@ -1,34 +1,87 @@
 import { useState, type KeyboardEvent } from "react";
-import { Button, Icon, Textarea } from "@unicron/ui";
+import { Button, Icon, TextField } from "@unicron/ui";
+import { meta } from "../shell/format";
 
 /**
- * A thread of comments, knowing nothing about the editor or where comments are stored, so it can move
- * to Unicron (w3-04) as it is.
+ * The parts of a comment thread (Warpcore U-18), knowing nothing about the editor or where comments
+ * are stored, so they can move to Unicron as they are (contract 5.1b #58, tracker item w3-04).
  */
 
 export type ThreadComment = { id: string; author: string; at: Date; text: string };
 
-const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-export function CommentBox({ label, submit, value, onChange, onSubmit, onCancel, autoFocus }: { label: string; submit: string; value: string; onChange: (value: string) => void; onSubmit: () => void; onCancel?: () => void; autoFocus?: boolean }) {
-  const ready = value.trim().length > 0;
+/** When a comment was written, as a meta line says it: its author, the day, the clock (`YOU // NOV 12 // 14:06`). */
+export function commentMeta(comment: Pick<ThreadComment, "author" | "at">): string {
+  return meta(comment.author, DAY.format(comment.at), CLOCK.format(comment.at));
+}
+
+/** Nothing to send yet: said in the box, once the person tries. */
+const NOTHING = "Write something first.";
+
+/**
+ * A box to write a comment or a reply in, and its buttons. Enter makes a new line, as a phone's
+ * keyboard offers nothing else for one; Cmd or Ctrl + Enter sends. Sending nothing says so in the
+ * box rather than turning the button off, so the button never needs a line of its own to explain it.
+ */
+export function CommentBox({
+  label,
+  submit,
+  value,
+  onChange,
+  onSubmit,
+  onCancel,
+  autoFocus,
+}: {
+  label: string;
+  submit: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  onCancel?: () => void;
+  autoFocus?: boolean;
+}) {
+  const [tried, setTried] = useState(false);
+  const empty = value.trim().length === 0;
+  const send = () => {
+    if (empty) {
+      setTried(true);
+      return;
+    }
+    setTried(false);
+    onSubmit();
+  };
   const onKeyDown = (e: KeyboardEvent) => {
-    // Enter is a new line, as a phone's keyboard offers nothing else for one.
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
-      onSubmit();
+      send();
     }
   };
   return (
     <div className="flex flex-col gap-2">
-      <Textarea aria-label={label} placeholder={label} rows={2} autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
+      <TextField
+        multiline
+        minRows={2}
+        maxRows={8}
+        aria-label={label}
+        placeholder={label}
+        autoFocus={autoFocus}
+        value={value}
+        error={tried && empty ? NOTHING : undefined}
+        onChange={(e) => {
+          onChange(e.target.value);
+          if (tried && e.target.value.trim()) setTried(false);
+        }}
+        onKeyDown={onKeyDown}
+      />
       <div className="flex justify-end gap-2">
         {onCancel && (
           <Button variant="ghost" size="sm" onClick={onCancel}>
             Cancel
           </Button>
         )}
-        <Button size="sm" disabled={!ready} onClick={onSubmit}>
+        <Button variant="secondary" size="sm" onClick={send}>
           {submit}
         </Button>
       </div>
@@ -36,38 +89,79 @@ export function CommentBox({ label, submit, value, onChange, onSubmit, onCancel,
   );
 }
 
+/** The text a thread is about, two lines at most, or the line that says it has gone. */
 export function CommentQuote({ text }: { text: string | null }) {
-  if (text === null) return <p className="text-xs text-muted-foreground">The text this was on is gone.</p>;
-  return <blockquote className="line-clamp-2 border-l-2 pl-2 text-xs wrap-anywhere text-muted-foreground">{text}</blockquote>;
+  if (text === null) return <p className="type-caption text-muted-foreground">The text this was on is gone.</p>;
+  return <blockquote className="line-clamp-2 border-l-2 border-line-rule pl-3 type-caption wrap-anywhere text-support-foreground">{text}</blockquote>;
 }
 
-export function CommentThread({ quote, comments, resolved, onReply, onResolve, onReopen, onDelete }: { quote: string | null; comments: ThreadComment[]; resolved: boolean; onReply: (text: string) => void; onResolve: () => void; onReopen: () => void; onDelete: (comment: ThreadComment) => void }) {
+/**
+ * One comment (contract 5.1b #58, app-level): the meta line of its author and when, the text, and
+ * a ghost button that deletes it, named for its author.
+ */
+export function Comment({ comment, onDelete }: { comment: ThreadComment; onDelete: () => void }) {
+  return (
+    <div data-part="comment" className="flex items-start gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="type-meta text-muted-foreground">
+          <time dateTime={comment.at.toISOString()}>{commentMeta(comment)}</time>
+        </p>
+        <p className="type-body whitespace-pre-wrap wrap-anywhere text-foreground">{comment.text}</p>
+      </div>
+      <Button variant="ghost" size="icon-sm" aria-label={`Delete comment by ${comment.author}`} onClick={onDelete}>
+        <Icon name="trash-can" />
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * One thread: the way back to every comment, the quote, each comment, Resolve or Reopen, and a
+ * reply box, which a resolved thread doesn't have.
+ */
+export function CommentThread({
+  quote,
+  comments,
+  resolved,
+  onBack,
+  onReply,
+  onResolve,
+  onReopen,
+  onDelete,
+}: {
+  quote: string | null;
+  comments: ThreadComment[];
+  resolved: boolean;
+  onBack?: () => void;
+  onReply: (text: string) => void;
+  onResolve: () => void;
+  onReopen: () => void;
+  onDelete: (comment: ThreadComment) => void;
+}) {
   const [reply, setReply] = useState("");
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <CommentQuote text={quote} />
+    <div data-part="comment-thread" className="flex flex-col gap-4">
+      {onBack && (
+        <div>
+          <Button variant="ghost" size="sm" onClick={onBack}>
+            <Icon name="arrow--left" />
+            All comments
+          </Button>
         </div>
-        <Button variant="outline" size="sm" onClick={resolved ? onReopen : onResolve}>
-          {resolved ? "Reopen" : "Resolve"}
-        </Button>
-      </div>
-      <ol className="flex flex-col gap-3">
+      )}
+      <CommentQuote text={quote} />
+      <ol className="flex flex-col gap-4">
         {comments.map((comment) => (
-          <li key={comment.id} className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">{comment.author}</span> · <time dateTime={comment.at.toISOString()}>{WHEN.format(comment.at)}</time>
-              </p>
-              <p className="text-sm whitespace-pre-wrap wrap-anywhere">{comment.text}</p>
-            </div>
-            <Button variant="ghost" size="icon" aria-label={`Delete comment by ${comment.author}`} onClick={() => onDelete(comment)}>
-              <Icon name="trash-can" />
-            </Button>
+          <li key={comment.id}>
+            <Comment comment={comment} onDelete={() => onDelete(comment)} />
           </li>
         ))}
       </ol>
+      <div>
+        <Button variant="secondary" size="sm" onClick={resolved ? onReopen : onResolve}>
+          {resolved ? "Reopen" : "Resolve"}
+        </Button>
+      </div>
       {!resolved && (
         <CommentBox
           label="Reply"

@@ -1,10 +1,28 @@
 import { MonitorAttention, TaskTraceEntry, TaskView } from "@warpcore/contracts";
 import { SESSION, SESSIONS, titleOf } from "./chat";
-import { ago, HOUR, id, MINUTE, type Area } from "./kit";
+import { ago, answer, HOUR, id, MINUTE, type Area } from "./kit";
 
 /** Tasks' part of the stand-in: tasks in every state the app draws, their runs and diffs, and the Monitor's list. */
 
-export const TASK = { opaque: id(2, 1), rollback: id(2, 2), drift: id(2, 3), popover: id(2, 4), index: id(2, 5), token: id(2, 6), audit: id(2, 7) };
+export const TASK = {
+  opaque: id(2, 1),
+  rollback: id(2, 2),
+  drift: id(2, 3),
+  popover: id(2, 4),
+  index: id(2, 5),
+  token: id(2, 6),
+  audit: id(2, 7),
+  // Only in the scenes that ask for them (`DETAIL_STATES`), so the other areas' pictures keep their counts.
+  held: id(2, 8),
+  game: id(2, 9),
+  stopping: id(2, 10),
+  // Only in the scenes that ask for them (`ENDED_STATES`): a done task, a stopped one, and a proposal approving can't apply.
+  shipped: id(2, 11),
+  halted: id(2, 12),
+  blocked: id(2, 13),
+  /** A task that was deleted: the server answers 404 for it. */
+  gone: id(2, 99),
+};
 
 /** w6-01: what Synapse picked for a task, as the server shows it. */
 const CONTEXT = {
@@ -246,6 +264,202 @@ const DIFFS: Record<string, string> = {
   [TASK.rollback]: "diff --git a/docs/rollback.md b/docs/rollback.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/rollback.md\n@@ -0,0 +1,3 @@\n+# Rolling back OPAQUE\n+\n+Turn the old route back on, then drop the envelopes table.\n",
 };
 
+/**
+ * Three more states of a task's detail (Warpcore U-14), laid over the world by the scenes that draw
+ * them: held by the monitor, paused for a game, and stopping. Not in `TASKS`, so the Tasks list, the
+ * nav's count and the other areas' pictures stay as they are.
+ */
+const MORE = [
+  task(TASK.held, SESSION.vale, "Index the Vale mail archive\n- list the archive folders\n- write the index\n- run the tests", 3 * MINUTE, {
+    state: "needs_you",
+    stepsDone: 1,
+    spentUsd: 0.31,
+    elapsedMs: 3 * MINUTE + 40_000,
+    repo: { remote: "https://github.com/snds/vale.git", baseRef: "main" },
+    waiting: { kind: "monitor", issueId: "MON-0007", code: "BND-001", title: "A secret written to a log", triage: "claude://claude.ai/new?q=Triage%20MON-0007", resumable: true },
+  }),
+  task(TASK.game, SESSION.drift, "Tidy the visual QA fixtures\n- find unused fixtures\n- remove them\n- run the tests", 2 * MINUTE, {
+    state: "paused",
+    progress: { step: 2, of: 3 },
+    stepsDone: 1,
+    spentUsd: 0.18,
+    elapsedMs: 2 * MINUTE + 30_000,
+    gaming: { how: "paused", fromAlias: "coding", since: ago(2 * MINUTE) },
+    repo: { remote: "https://github.com/snds/unicron.git", baseRef: "main" },
+  }),
+  task(TASK.stopping, SESSION.popover, "Rename the Popover tokens\n- rename the tokens\n- update the components\n- run the tests", 30_000, {
+    state: "working",
+    stopping: true,
+    progress: { step: 2, of: 3 },
+    stepsDone: 1,
+    spentUsd: 0.27,
+    elapsedMs: 3 * MINUTE + 5_000,
+    repo: { remote: "https://github.com/snds/unicron.git", baseRef: "main" },
+  }),
+];
+
+const MORE_TRACES: Record<string, TaskTraceEntry[]> = {
+  [TASK.held]: trace(3 * MINUTE, 3 * MINUTE + 40_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "List the archive folders" },
+    { type: "step_done", step: 0, summary: "Found 14 folders." },
+    { type: "step_started", step: 1, title: "Write the index" },
+    { type: "command_output", step: 1, stream: "stdout", text: "Wrote index/archive.json" },
+  ]),
+  [TASK.game]: trace(2 * MINUTE, 2 * MINUTE + 30_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Find unused fixtures" },
+    { type: "step_done", step: 0, summary: "12 fixtures aren't used." },
+    { type: "step_started", step: 1, title: "Remove them" },
+    { type: "file_changed", step: 1, path: "harness/visual-qa/fixtures/old-card.json", change: "deleted" },
+    { type: "gaming", how: "paused" },
+  ]),
+  [TASK.stopping]: trace(30_000, 3 * MINUTE, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Rename the tokens" },
+    { type: "file_changed", step: 0, path: "packages/tokens/tokens/popover.json", change: "modified" },
+    { type: "step_done", step: 0, summary: "Renamed 8 tokens." },
+    { type: "step_started", step: 1, title: "Update the components" },
+    { type: "file_changed", step: 1, path: "packages/ui/src/components/ui/popover.tsx", change: "modified" },
+    { type: "stop_asked" },
+  ]),
+};
+
+/**
+ * The ended states and a blocked review (Warpcore U-15), laid over the world by the scenes that draw
+ * them: a done task whose pull request was opened, a task stopped partway with changes made, and a
+ * proposal that approving can't apply here (its repo isn't on GitHub).
+ */
+const ENDED = [
+  task(TASK.shipped, SESSION.popover, "Promote the Badge tones\n- add the warning and success tones\n- use them in the status rows\n- run the tests", 40 * MINUTE, {
+    state: "done",
+    stepsDone: 3,
+    spentUsd: 0.64,
+    elapsedMs: 7 * MINUTE + 20_000,
+    outcome: "Opened a pull request.",
+    resolution: "applied",
+    resultUrl: "https://github.com/snds/unicron/pull/219",
+    repo: { remote: "https://github.com/snds/unicron.git", baseRef: "main" },
+  }),
+  task(TASK.halted, SESSION.vale, "Rename the vault fields\n- rename the fields in the schema\n- update the readers\n- run the tests", 25 * MINUTE, {
+    state: "stopped",
+    stepsDone: 1,
+    spentUsd: 0.22,
+    elapsedMs: 2 * MINUTE + 50_000,
+    outcome: "Stopped.",
+    repo: { remote: "https://github.com/snds/vale.git", baseRef: "main" },
+  }),
+  task(TASK.blocked, SESSION.audit, "Pin the CI images\n- pin each image to its digest\n- run the pipeline", 9 * MINUTE, {
+    state: "needs_you",
+    stepsDone: 2,
+    spentUsd: 0.31,
+    elapsedMs: 3 * MINUTE + 5_000,
+    repo: { remote: "https://gitlab.com/snds/infra.git", baseRef: "main" },
+    waiting: {
+      kind: "proposal",
+      summary: "Pinned the three CI images to their digests.",
+      files: [
+        { path: ".gitlab-ci.yml", change: "modified" },
+        { path: "ci/images.lock", change: "added" },
+      ],
+      applyBlocked: "Only GitHub repos can take changes from here yet. Save the patch to apply it yourself.",
+      applyAs: null,
+    },
+  }),
+];
+
+const ENDED_TRACES: Record<string, TaskTraceEntry[]> = {
+  [TASK.shipped]: trace(40 * MINUTE, 7 * MINUTE + 20_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Add the warning and success tones" },
+    { type: "file_changed", step: 0, path: "packages/ui/src/components/ui/badge.tsx", change: "modified" },
+    { type: "step_done", step: 0, summary: "Badge takes warning and success." },
+    { type: "step_started", step: 1, title: "Use them in the status rows" },
+    { type: "file_changed", step: 1, path: "packages/ui/src/components/ui/update-status.tsx", change: "modified" },
+    { type: "step_done", step: 1, summary: "The update rows use the new tones." },
+    { type: "step_started", step: 2, title: "Run the tests" },
+    { type: "command_output", step: 2, stream: "stdout", text: "Tests  412 passed (412)" },
+    { type: "proposal", step: 2, proposalId: "p1", summary: "Badge has warning and success tones.", diff: "" },
+    { type: "step_done", step: 2, summary: "All 412 tests pass." },
+    { type: "applied" },
+  ]),
+  [TASK.halted]: trace(25 * MINUTE, 2 * MINUTE + 50_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Rename the fields in the schema" },
+    { type: "file_changed", step: 0, path: "vault/schema.ts", change: "modified" },
+    { type: "step_done", step: 0, summary: "Renamed 4 fields." },
+    { type: "step_started", step: 1, title: "Update the readers" },
+    { type: "stop_asked" },
+    { type: "stopped" },
+  ]),
+  [TASK.blocked]: trace(9 * MINUTE, 3 * MINUTE + 5_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Pin each image to its digest" },
+    { type: "file_changed", step: 0, path: ".gitlab-ci.yml", change: "modified" },
+    { type: "file_changed", step: 0, path: "ci/images.lock", change: "added" },
+    { type: "step_done", step: 0, summary: "Pinned 3 images." },
+    { type: "step_started", step: 1, title: "Run the pipeline" },
+    { type: "proposal", step: 1, proposalId: "p1", summary: "Pinned the three CI images to their digests.", diff: "" },
+    { type: "step_done", step: 1, summary: "The pipeline passes." },
+  ]),
+};
+
+const ENDED_DIFFS: Record<string, string> = {
+  [TASK.shipped]: `diff --git a/packages/ui/src/components/ui/badge.tsx b/packages/ui/src/components/ui/badge.tsx
+--- a/packages/ui/src/components/ui/badge.tsx
++++ b/packages/ui/src/components/ui/badge.tsx
+@@ -12,6 +12,8 @@ const badge = cva(BASE, {
+       live: "text-secondary-live",
+       "needs-you": "bg-needs-you-fill text-needs-you-on-fill",
+       critical: "text-critical-text",
++      warning: "text-warning-text",
++      success: "text-success-text",
+     },
+   },
+ });
+diff --git a/packages/ui/src/components/ui/update-status.tsx b/packages/ui/src/components/ui/update-status.tsx
+--- a/packages/ui/src/components/ui/update-status.tsx
++++ b/packages/ui/src/components/ui/update-status.tsx
+@@ -40,3 +40,3 @@ function UpdateStatusRow({ state }: UpdateStatusRowProps) {
+-  const tone = state === "failed" ? "critical" : "neutral";
++  const tone = state === "failed" ? "critical" : state === "ready" ? "success" : "neutral";
+   return <FieldRow label="Version" badge={<Badge tone={tone}>{WORD[state]}</Badge>} />;
+`,
+  [TASK.halted]: `diff --git a/vault/schema.ts b/vault/schema.ts
+--- a/vault/schema.ts
++++ b/vault/schema.ts
+@@ -3,6 +3,6 @@ export const Item = z.object({
+   id: z.string(),
+-  name: z.string(),
+-  user: z.string(),
++  title: z.string(),
++  username: z.string(),
+   url: z.string().url().nullable(),
+ });
+`,
+  [TASK.blocked]: `diff --git a/.gitlab-ci.yml b/.gitlab-ci.yml
+--- a/.gitlab-ci.yml
++++ b/.gitlab-ci.yml
+@@ -1,6 +1,6 @@
+ build:
+-  image: node:22
++  image: node:22@sha256:4f3c9d0b7e1a
+   script:
+     - pnpm install --frozen-lockfile
+ test:
+-  image: mcr.microsoft.com/playwright:v1.57.0
++  image: mcr.microsoft.com/playwright:v1.57.0@sha256:9a81e2c4d07f
+diff --git a/ci/images.lock b/ci/images.lock
+new file mode 100644
+--- /dev/null
++++ b/ci/images.lock
+@@ -0,0 +1,3 @@
++node:22 sha256:4f3c9d0b7e1a
++mcr.microsoft.com/playwright:v1.57.0 sha256:9a81e2c4d07f
++alpine:3.22 sha256:c0d5e8a1f2b3
+`,
+};
+
 /** The Monitor's paused tasks and flagged issues: none, so no banner. */
 const ATTENTION = MonitorAttention.parse({ paused: [], flagged: [] });
 
@@ -258,10 +472,60 @@ export const MONITOR = MonitorAttention.parse({
   flagged: [{ issueId: "MON-0009", code: "PATH-002", title: "The harness path keeps missing", severity: "next_review", sessions: 3, lastSeen: ago(40 * MINUTE), triage: "claude://claude.ai/new?q=Triage%20MON-0009", triageOpenedAt: null }],
 });
 
+/**
+ * The Monitor's review (Warpcore U-05): two paused tasks, an urgent issue whose triage session was opened, and one for
+ * the next review.
+ */
+export const MONITOR_REVIEW = MonitorAttention.parse({
+  paused: MONITOR.paused,
+  flagged: [
+    { issueId: "MON-0007", code: "BND-001", title: "A secret written to a log", severity: "urgent", sessions: 1, lastSeen: ago(12 * MINUTE), triage: "claude://claude.ai/new?q=Triage%20MON-0007", triageOpenedAt: ago(5 * MINUTE) },
+    ...MONITOR.flagged,
+  ],
+});
+
 /** The tasks with nothing waiting on the person: for pictures of another notice than the needs-you one. */
 export const TASKS_NOT_WAITING = TASKS.filter((t) => t.state !== "needs_you");
 
-export type TasksWorld = { tasks: TaskView[]; traces: Record<string, TaskTraceEntry[]>; diffs: Record<string, string>; attention: MonitorAttention };
+/** The world with the held, paused and stopping tasks in it, for the scenes of those details. */
+export const DETAIL_STATES = { tasks: [...MORE, ...TASKS], traces: { ...TRACES, ...MORE_TRACES } };
+
+/** The world with the done, stopped and blocked tasks in it, for the scenes of the ended details and the blocked review. */
+export const ENDED_STATES = { tasks: [...ENDED, ...TASKS], traces: { ...TRACES, ...ENDED_TRACES }, diffs: { ...DIFFS, ...ENDED_DIFFS } };
+
+/**
+ * A list at the server's cap: the world's tasks, then done ones back over the weeks, 200 in all. The list says `200+`
+ * and ends with "Showing the newest 200."
+ */
+export const CAPPED = {
+  tasks: [
+    ...TASKS,
+    ...Array.from({ length: 200 - TASKS.length }, (_, n) =>
+      task(id(2, 300 + n), [SESSION.opaque, SESSION.vale, SESSION.drift, SESSION.audit][n % 4]!, `Nightly check ${n + 1}\n- run the checks`, (2 + n) * 6 * HOUR, {
+        state: "done",
+        stepsDone: 1,
+        spentUsd: 0.04,
+        elapsedMs: 50_000,
+        outcome: "Nothing to change.",
+        resolution: null,
+      }),
+    ),
+  ],
+};
+
+export type TasksWorld = {
+  tasks: TaskView[];
+  traces: Record<string, TaskTraceEntry[]>;
+  diffs: Record<string, string>;
+  attention: MonitorAttention;
+  /** The server can't run tasks (`available` false), so a plan's Start is held. Only the scenes that ask. */
+  tasksUnavailable?: boolean;
+  /** The server refuses a new task, in its own words. Only the scene that draws the refusal. */
+  refuseNewTask?: string;
+};
+
+/** The server's own words for a task it won't make (apps/api tasks/routes.ts). */
+export const REFUSED = "Check the task: what to do, and an https repo with a branch.";
 
 export const tasks: Area<TasksWorld> = {
   world: { tasks: TASKS, traces: TRACES, diffs: DIFFS, attention: ATTENTION },
@@ -269,13 +533,16 @@ export const tasks: Area<TasksWorld> = {
   handlers: {
     "GET /tasks": ({ world, query }) => {
       const found = world.tasks.filter((t) => (!query.get("state") || t.state === query.get("state")) && (!query.get("sessionId") || t.sessionId === query.get("sessionId")));
-      return { tasks: found, available: true };
+      return { tasks: found, available: !world.tasksUnavailable };
     },
     "GET /tasks/:id": ({ world, params }) => {
       const match = world.tasks.find((t) => t.id === params.id);
+      if (params.id === TASK.gone) return answer(404, { error: { code: "not_found", message: "No such task." } });
       return match && { task: match, trace: world.traces[params.id!] ?? [] };
     },
     "GET /tasks/:id/diff": ({ world, params }) => (world.diffs[params.id!] === undefined ? undefined : { diff: world.diffs[params.id!] }),
     "GET /monitor/attention": ({ world }) => world.attention,
+    // New task's Plan. The scenes that press it only draw the refusal.
+    "POST /sessions/:id/tasks": ({ world }) => (world.refuseNewTask ? answer(400, { error: { code: "invalid", message: world.refuseNewTask } }) : undefined),
   },
 };

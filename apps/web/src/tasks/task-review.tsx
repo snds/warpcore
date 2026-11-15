@@ -1,35 +1,64 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, Item, ItemContent, ItemGroup, ItemMain, ItemMedia, ItemTitle, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@unicron/ui";
-import { type FileChange, isTaskActive, isTaskEnded, splitDiff, type TaskView } from "@warpcore/contracts";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { AppFramePageHead, Button, ConfirmDialog, DiffBlock, EmptyState, FloatButton, formatListCount, Icon, ListRow, parseUnifiedDiff, SectionHeader, TruncatedText, useAppFrame, useViewport, type DiffFile, type DiffFileState } from "@unicron/ui";
+import { isTaskActive, isTaskEnded, type FileChange, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { taskPath } from "../chat/route";
-import { goBack, navigate } from "../shell/navigation";
+import { DetailChrome } from "../shell/detail-chrome";
+import { useClaimPrimary } from "../shell/primary";
+import { meta } from "../shell/format";
+import { goBack, navigate, openBeside } from "../shell/navigation";
 import { wordsFor } from "./task-block";
-import { TaskOrb } from "./task-status";
 import { useNeedsYou, usePolling } from "./tasks-state";
 
-const CHANGE_ICON = { added: "add", modified: "edit", deleted: "subtract", renamed: "folder--move-to" } as const;
-const CHANGE_WORD = { added: "Added", modified: "Changed", deleted: "Deleted", renamed: "Renamed" } as const;
+/** A file's state, in the words of decisions §11. */
+export const CHANGE_WORD: Record<DiffFileState, string> = { added: "Added", modified: "Modified", deleted: "Deleted", renamed: "Renamed" };
 
-/** One file's part of the diff, with added and removed lines marked by more than colour. */
-function DiffText({ text }: { text: string }) {
-  const lines = text.split("\n").filter((line, at, all) => !(at === all.length - 1 && line === ""));
-  return (
-    <pre aria-label="Diff" className="mt-1 overflow-x-auto rounded-md border bg-muted/40 py-1 font-mono text-xs leading-relaxed">
-      {lines.map((line, at) => {
-        const meta = /^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity|rename (from|to))/.test(line);
-        const tone = meta ? "text-muted-foreground" : line.startsWith("@@") ? "text-foreground" : line.startsWith("+") ? "bg-success-surface" : line.startsWith("-") ? "bg-destructive/10" : "";
-        return (
-          <div key={at} className={`px-2 whitespace-pre ${tone}`}>
-            {line || " "}
-          </div>
-        );
-      })}
-    </pre>
-  );
+/** One changed file, with its lines when the diff has come, and how many it adds and removes. */
+export type ChangedFile = { path: string; previousPath?: string; state: DiffFileState; lines: DiffFile["lines"] | null; additions: number | null; deletions: number | null };
+
+/** The files a diff changes, counted from its own lines. Before the diff comes, the proposal's own list, uncounted. */
+export function changedFiles(diff: string | null, listed: FileChange[] | null): ChangedFile[] {
+  if (diff) {
+    return parseUnifiedDiff(diff).map((file) => ({
+      path: file.path,
+      previousPath: file.previousPath,
+      state: file.state,
+      lines: file.lines,
+      additions: file.lines.filter((line) => line.kind === "added").length,
+      deletions: file.lines.filter((line) => line.kind === "removed").length,
+    }));
+  }
+  return (listed ?? []).map((file) => ({ path: file.path, state: file.change, lines: null, additions: null, deletions: null }));
 }
 
-function saveDiff(diff: string, name: string) {
+/** `+212 −48`, with a true minus sign. */
+export const lineCounts = (additions: number, deletions: number) => `+${additions} −${deletions}`;
+
+/** The review's summary: `06 files // +212 −48`, the counts only once the diff has come. */
+export function changeSummary(files: ChangedFile[]): string {
+  const counted = files.every((file) => file.additions !== null);
+  const add = files.reduce((sum, file) => sum + (file.additions ?? 0), 0);
+  const del = files.reduce((sum, file) => sum + (file.deletions ?? 0), 0);
+  return meta(`${formatListCount(files.length)} ${files.length === 1 ? "file" : "files"}`, counted && files.length ? lineCounts(add, del) : null);
+}
+
+/** What approving does, as the server says (decisions §12): push to the task's base branch, open a pull request, or just Approve. */
+/**
+ * The line under the decision (Desktop 02): what approving does, and that nothing lands any other way.
+ * Approving happens only here, by a press: never from a swipe or a notification (apps-contract §4).
+ */
+export function approveConsequence(applyAs: "push" | "pull_request" | null, baseRef: string): string {
+  const what = applyAs === "push" ? `Approving pushes to ${baseRef}.` : applyAs === "pull_request" ? `Approving opens a pull request into ${baseRef}.` : "Approving applies the changes.";
+  return `${what} Nothing lands from a swipe or a notification.`;
+}
+
+export function approveWord(applyAs: "push" | "pull_request" | null, baseRef: string): string {
+  if (applyAs === "push") return `Push to ${baseRef}`;
+  if (applyAs === "pull_request") return "Open pull request";
+  return "Approve";
+}
+
+export function savePatch(diff: string, name: string) {
   const url = URL.createObjectURL(new Blob([diff], { type: "text/x-diff" }));
   const link = document.createElement("a");
   link.href = url;
@@ -38,127 +67,120 @@ function saveDiff(diff: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** The changes a task proposes, beside it: the files, then a file's diff, then Accept or Reject. */
-export function Changes({ task, waitingFiles, onChange, file = null }: { task: TaskView; waitingFiles: FileChange[] | null; onChange: (task: TaskView) => void; /** The file whose diff starts open. */ file?: string | null }) {
+/** The diff, fetched once a task has one. `""` when the server has none to give. */
+export function useTaskDiff(taskId: string, wanted: boolean): string | null {
   const [diff, setDiff] = useState<string | null>(null);
-  const [shown, setShown] = useState<string | null>(file);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const reasonId = useId();
-  const proposal = task.waiting?.kind === "proposal" ? task.waiting : null;
-
   useEffect(() => {
-    api.taskDiff(task.id).then(setDiff, () => setDiff(""));
-  }, [task.id]);
+    if (!wanted) return;
+    let current = true;
+    api.taskDiff(taskId).then(
+      (text) => current && setDiff(text),
+      () => current && setDiff(""),
+    );
+    return () => {
+      current = false;
+    };
+  }, [taskId, wanted]);
+  return diff;
+}
 
-  const files = useMemo(() => (diff ? splitDiff(diff) : []), [diff]);
-  const listed = files.length ? files.map((f) => f.file) : (waitingFiles ?? []);
-  const open = files.find((f) => f.file.path === shown) ?? null;
-
-  const act = (action: "approve" | "reject") => {
-    setBusy(true);
-    setProblem(null);
-    api
-      .taskAction(task.id, action)
-      .then(onChange, (err: unknown) => setProblem(wordsFor(err)))
-      .finally(() => setBusy(false));
-  };
-
-  if (diff === "" && !waitingFiles?.length) return null;
-  const blocked = proposal?.applyBlocked ?? null;
-
+/** One file's row: the path cut in the middle, its counts, its state word. */
+function FileRow({ file, selected, onClick, expanded, controls }: { file: ChangedFile; selected?: boolean; onClick: () => void; expanded?: boolean; controls?: string }) {
   return (
-    <section aria-label="Changes" className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <h4 className="min-w-0 flex-1 text-sm font-medium">Changes</h4>
-        <Button variant="ghost" size="sm" disabled={!diff} onClick={() => diff && saveDiff(diff, task.title)}>
-          <Icon name="download" data-icon="inline-start" />
-          Patch
-        </Button>
-      </div>
-      <ItemGroup aria-label="Changed files">
-        {listed.map((file) => (
-          <div key={file.path}>
-          <Collapsible open={shown === file.path} onOpenChange={(open) => setShown(open ? file.path : null)}>
-            <Item size="xs">
-              <CollapsibleTrigger render={<ItemMain />}>
-                <ItemMedia>
-                  <span className={`inline-flex ${file.change === "deleted" ? "text-destructive" : "text-muted-foreground"}`}>
-                    <Icon name={CHANGE_ICON[file.change]} label={CHANGE_WORD[file.change]} />
-                  </span>
-                </ItemMedia>
-                <div className="min-w-0 flex-1">
-                  <ItemContent>
-                    <ItemTitle>
-                      <span className="line-clamp-1 font-mono text-xs wrap-anywhere">{file.path}</span>
-                    </ItemTitle>
-                  </ItemContent>
-                </div>
-                <span className="inline-flex shrink-0 text-muted-foreground">
-                  <Icon name={shown === file.path ? "chevron--up" : "chevron--down"} />
-                </span>
-              </CollapsibleTrigger>
-            </Item>
-            <CollapsibleContent>{open && shown === file.path && <DiffText text={open.text} />}</CollapsibleContent>
-          </Collapsible>
-          </div>
-        ))}
-      </ItemGroup>
-      {problem && (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      )}
-      {proposal && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {proposal.applyAs && (
-            // What Accept does, by the repo's context profile.
-            <span className="mr-auto flex items-center gap-1 text-xs text-muted-foreground">
-              <Icon name={proposal.applyAs === "push" ? "upload" : "branch"} />
-              {proposal.applyAs === "push" ? `Push to ${task.repo.baseRef}` : "Pull request"}
-            </span>
-          )}
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => act("reject")}>
-            <Icon name="close" data-icon="inline-start" />
-            Reject
+    <ListRow
+      title={
+        // The row's own button says the whole path; the cut text is a picture of it, so it takes no focus of its own.
+        <TruncatedText cut="middle" tabIndex={-1}>
+          {file.path}
+        </TruncatedText>
+      }
+      meta={file.additions !== null ? lineCounts(file.additions, file.deletions ?? 0) : undefined}
+      status={CHANGE_WORD[file.state]}
+      selected={selected}
+      onClick={onClick}
+      mainRender={expanded === undefined ? undefined : <span aria-expanded={expanded} aria-controls={expanded ? controls : undefined} />}
+    />
+  );
+}
+
+/** One file's lines, read only. */
+function FileDiff({ file, header }: { file: ChangedFile; header: boolean }) {
+  if (!file.lines) return null;
+  return header ? (
+    // Named "Diff of …", not DiffBlock's own "Changes to …", so the file list stays the one region named Changes.
+    <DiffBlock path={file.path} previousPath={file.previousPath} state={file.state} lines={file.lines} aria-label={`Diff of ${file.path}`} />
+  ) : (
+    <DiffBlock lines={file.lines} aria-label={`Diff of ${file.path}`} />
+  );
+}
+
+/**
+ * Changes, in an ended task's detail (Warpcore U-15): a row per file, with Patch in the head. A row
+ * opens its diff under it, read only. Nothing is decided here: that is the review's.
+ */
+export function Changes({ task, inset }: { task: TaskView; inset: boolean }) {
+  const diff = useTaskDiff(task.id, true);
+  const files = useMemo(() => changedFiles(diff, null), [diff]);
+  const [open, setOpen] = useState<string | null>(null);
+  const base = useId();
+  if (!diff || files.length === 0) return null;
+  return (
+    <section aria-label="Changes" data-part="changes" className="flex flex-col">
+      <SectionHeader
+        title="Changes"
+        count={files.length}
+        level={3}
+        inset={inset}
+        action={
+          <Button variant="ghost" size="sm" onClick={() => savePatch(diff, task.title)}>
+            <Icon name="download" data-icon="inline-start" />
+            Patch
           </Button>
-          {blocked ? (
-            <TooltipProvider delay={0}>
-              <Tooltip>
-                {/* A disabled button takes no pointer or focus, so the tooltip hangs on what holds it, and the pointer passes through to that. */}
-                <TooltipTrigger render={<span tabIndex={0} aria-describedby={reasonId} className="inline-flex rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 *:pointer-events-none" />}>
-                  <Button size="sm" disabled>
-                    <Icon name="checkmark" data-icon="inline-start" />
-                    Accept
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{blocked}</TooltipContent>
-                <span id={reasonId} className="sr-only">
-                  {blocked}
-                </span>
-              </Tooltip>
-            </TooltipProvider>
-          ) : (
-            <Button size="sm" disabled={busy} onClick={() => act("approve")}>
-              <Icon name="checkmark" data-icon="inline-start" />
-              Accept
-            </Button>
-          )}
-        </div>
-      )}
+        }
+      />
+      <ol className="flex flex-col">
+        {files.map((file, at) => {
+          const shown = open === file.path;
+          const id = `${base}-${at}`;
+          return (
+            <li key={file.path} data-file={file.path}>
+              <FileRow file={file} expanded={shown} controls={id} onClick={() => setOpen(shown ? null : file.path)} />
+              {shown && (
+                <div id={id} className="px-4 pb-4">
+                  <FileDiff file={file} header={false} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
 
 /**
- * A task's changes as a screen of their own, `/tasks/<id>/review`: the files, a file's diff, and
- * Accept or Reject. Once either is done the task has ended, and the screen goes back to it.
- * `file` is the path whose diff starts open.
+ * A task's changes to review, `/tasks/<id>/review` (Mobile 08, Desktop 02; Warpcore U-15's Review),
+ * and `TaskReview` beside a chat. The summary, the files, the chosen file's diff, and the decision:
+ * Reject, which asks first, and one primary named by what approving does. Approving is one press
+ * here, because this screen is the review. After either, the task takes the screen's place, ended.
+ *
+ * From 840 px of window the files and the diff stand in two columns; narrower, one. On a phone the
+ * decision is the bottom row's, with words, and Patch is the top bar's.
  */
 export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "page" | "beside"; file?: string }) {
   const [task, setTask] = useState<TaskView | null>(null);
   const [missing, setMissing] = useState(false);
+  const [approving, setApproving] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(file ?? null);
   const { refresh: refreshNeedsYou } = useNeedsYou();
+  const { phone } = useAppFrame();
+  const { width } = useViewport();
+  const reasonId = useId();
+  const diffRef = useRef<HTMLDivElement>(null);
+  const page = layout === "page";
+  const phonePage = page && phone;
 
   const load = useCallback(() => {
     api.task(taskId).then(
@@ -169,35 +191,224 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   const live = task ? isTaskActive(task.state) || task.stopping : true;
   usePolling(load, live ? 2_500 : 15_000);
 
-  const toTask = () => goBack(taskPath(taskId));
+  const proposal = task?.waiting?.kind === "proposal" ? task.waiting : null;
+  const diff = useTaskDiff(taskId, !!task);
+  const files = useMemo(() => changedFiles(diff, proposal?.files ?? null), [diff, proposal?.files]);
+  const shown = files.find((f) => f.path === chosen) ?? files[0] ?? null;
+
+  const toTask = () => (page ? goBack(taskPath(taskId)) : openBeside("task", taskId));
   const decided = (next: TaskView) => {
     setTask(next);
     refreshNeedsYou();
     // Decided: there's nothing left to review, so the task itself takes the screen's place.
-    if (isTaskEnded(next.state)) navigate(taskPath(taskId), { replace: true });
+    if (!isTaskEnded(next.state)) return;
+    if (page) navigate(taskPath(taskId), { replace: true });
+    else openBeside("task", taskId);
   };
-  const waitingFiles = task?.waiting?.kind === "proposal" ? task.waiting.files : null;
+
+  const blocked = proposal?.applyBlocked ?? null;
+  // Approve (or Open pull request) is the screen's one solid action.
+  useClaimPrimary(proposal !== null);
+  const approve = () => {
+    if (!task || !proposal || blocked || approving) return;
+    setApproving(true);
+    setProblem(null);
+    api
+      .taskAction(task.id, "approve")
+      .then(decided, (err: unknown) => setProblem(wordsFor(err)))
+      .finally(() => setApproving(false));
+  };
+  const reject = () => {
+    if (!task) return;
+    return api.taskAction(task.id, "reject").then(decided);
+  };
+  const [rejectProblem, setRejectProblem] = useState<string | null>(null);
+  const word = task ? approveWord(proposal?.applyAs ?? null, task.repo.baseRef) : "Approve";
+  const patch = () => diff && task && savePatch(diff, task.title);
+
+  const confirm = (
+    <ConfirmDialog
+      open={asking}
+      onOpenChange={(next) => {
+        setAsking(next);
+        if (!next) setRejectProblem(null);
+      }}
+      title="Reject these changes?"
+      description="The task ends and nothing lands. The patch can still be downloaded."
+      confirmLabel="Reject"
+      tone="destructive"
+      error={rejectProblem}
+      onConfirm={() =>
+        reject()?.catch((err: unknown) => {
+          setRejectProblem(wordsFor(err));
+          throw err;
+        })
+      }
+    />
+  );
+
+  // On a phone the reason sits under the summary, where it is seen on arrival, tied to the bottom row's primary.
+  // (The detail bottom row has no slot for a line above it, and the status strip already stands there.)
+  const phoneReason = phonePage && proposal && blocked && (
+    <p id={reasonId} data-part="blocked" className="type-caption text-support-foreground">
+      {blocked}
+    </p>
+  );
+
+  const summary = task && files.length > 0 ? changeSummary(files) : null;
+  const head = task ? (
+    phonePage ? (
+      <div data-part="summary" className="flex flex-col gap-1 px-4">
+        {summary && <p className="type-overline text-muted-foreground">{summary}</p>}
+        {proposal?.summary && <p className="type-body wrap-anywhere">{proposal.summary}</p>}
+        {proposal && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo.baseRef)}</p>}
+        {phoneReason}
+      </div>
+    ) : (
+      <div data-part="summary" className="flex flex-col gap-2">
+        {/* Beside a chat the pane draws the head. */}
+        {/* Beside the list the way back to the task sits in the head's trailing slot, not over the drawn head (Desktop 02). */}
+        {page && (
+          <AppFramePageHead
+            size="sm"
+            gap="none"
+            overline={meta("Review", summary)}
+            title={task.title}
+            actions={<FloatButton size="m" icon="close" label="Back to the task" onClick={toTask} />}
+          />
+        )}
+        {proposal?.summary && <p className="type-body wrap-anywhere text-support-foreground">{proposal.summary}</p>}
+      </div>
+    )
+  ) : null;
+
+  const list = files.length > 0 && (
+    <section aria-label="Changes" data-part="files" className="flex flex-col">
+      <SectionHeader
+        title="Files"
+        count={files.length}
+        level={3}
+        inset={phonePage}
+        action={
+          phonePage ? undefined : (
+            <Button variant="ghost" size="sm" disabled={!diff} onClick={patch}>
+              <Icon name="download" data-icon="inline-start" />
+              Patch
+            </Button>
+          )
+        }
+      />
+      <ol className="flex flex-col">
+        {files.map((f) => (
+          <li key={f.path} data-file={f.path}>
+            <FileRow file={f} selected={shown?.path === f.path} onClick={() => choose(f.path)} />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+
+  const decision =
+    proposal && !phonePage ? (
+      <div data-part="decision" className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-start gap-3">
+          <Button variant="secondary" onClick={() => setAsking(true)}>
+            <Icon name="close" data-icon="inline-start" />
+            Reject
+          </Button>
+          <Button loading={approving} disabled={!!blocked} disabledReason={blocked ?? undefined} onClick={approve}>
+            <Icon name="checkmark" data-icon="inline-start" />
+            {word}
+          </Button>
+        </div>
+        {task && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo.baseRef)}</p>}
+      </div>
+    ) : null;
+
+  const problemLine = problem && (
+    <p role="alert" className={`type-caption text-critical-text ${phonePage ? "px-4" : ""}`}>
+      {problem}
+    </p>
+  );
+  const diffPart = shown ? (
+    <div ref={diffRef} data-part="diff" className={`flex min-w-0 flex-col gap-4 ${phonePage ? "px-4" : ""}`}>
+      {shown.lines ? <FileDiff file={shown} header /> : null}
+    </div>
+  ) : null;
+
+  const twoColumns = !phonePage && page && width >= 840;
+  // In one column the diff is under the list: a chosen file brings it into view.
+  const choose = (path: string) => {
+    setChosen(path);
+    if (!twoColumns) requestAnimationFrame(() => diffRef.current?.scrollIntoView?.({ block: "nearest" }));
+  };
+  const nothing = task && diff === "" && files.length === 0;
+  const body = !task ? null : nothing ? (
+    <EmptyState overline="Review // 00" title="Nothing to review." body="This task has no changes to review." />
+  ) : twoColumns ? (
+    <div className="flex min-h-0 flex-1 gap-(--c-app-frame-split-gap)">
+      <div data-part="review-list" className="flex min-h-0 w-(--c-app-frame-list) shrink-0 flex-col gap-6 overflow-y-auto pb-6">
+        {head}
+        {list}
+      </div>
+      {/* Columns split by a 1 px rule (Desktop 02: x 474), as the Tasks split is. */}
+      <div data-part="review-diff" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto ps-(--c-app-frame-split-gap) pb-6 rule-l">
+        {diffPart}
+        {decision}
+        {problemLine}
+      </div>
+    </div>
+  ) : (
+    <div data-detail-scroller className={phonePage ? "flex flex-col gap-6 pb-6" : `flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-6 ${page ? "pe-1" : "px-4"}`}>
+      {head}
+      {list}
+      {diffPart}
+      {decision}
+      {problemLine}
+    </div>
+  );
+
+  const chrome = phonePage ? (
+    <DetailChrome
+      title="Review"
+      back={{ onBack: toTask, label: "Back to the task" }}
+      actions={diff ? <FloatButton size="l" icon="download" label="Patch" onClick={patch} /> : undefined}
+      start={proposal ? <FloatButton size="l" extended icon="close" label="Reject" onClick={() => setAsking(true)} /> : undefined}
+      end={
+        proposal ? (
+          <FloatButton
+            size="l"
+            kind="primary"
+            extended
+            icon="checkmark"
+            label={word}
+            aria-disabled={blocked || approving ? true : undefined}
+            aria-busy={approving || undefined}
+            aria-describedby={blocked ? reasonId : undefined}
+            onClick={approve}
+          />
+        ) : undefined
+      }
+    />
+  ) : null;
+
+  let content: ReactNode = body;
+  if (missing && !task) content = <EmptyState data-part="gone" overline="Tasks" title="That task isn't here any more." />;
 
   return (
-    <div data-review={taskId} data-layout={layout} className="flex min-h-0 flex-1 flex-col text-sm">
-      <div className="flex items-center gap-2 border-b p-2">
-        <Button variant="ghost" size="icon-sm" aria-label="Back to the task" onClick={toTask}>
-          <Icon name="arrow--left" />
-        </Button>
-        {task && <TaskOrb state={task.state} progress={task.progress} stopping={task.stopping} />}
-        <h3 className="min-w-0 flex-1 truncate font-medium">{task?.title ?? (missing ? "Task" : "")}</h3>
-      </div>
-      {missing && !task ? (
-        <p className="p-3 text-muted-foreground">That task isn't here any more.</p>
-      ) : task ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-          {task.waiting?.kind === "proposal" && task.waiting.summary && <p className="whitespace-pre-wrap wrap-anywhere">{task.waiting.summary}</p>}
-          <Changes key={`${task.id}:${task.state}`} task={task} waitingFiles={waitingFiles} onChange={decided} file={file ?? null} />
-          <p data-no-changes className="hidden text-muted-foreground only:block">
-            This task has no changes to review.
-          </p>
+    <div data-review={taskId} data-layout={layout} className={phonePage ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
+      {chrome}
+      {/* Beside a chat the pane's head names the task, so the way to it says its word. (Beside the list it is in the head.) */}
+      {!page && (
+        <div className="flex items-center gap-2 pb-2">
+          <Button variant="ghost" size="sm" aria-label="Back to the task" onClick={toTask}>
+            <Icon name="arrow--left" data-icon="inline-start" />
+            Task
+          </Button>
         </div>
-      ) : null}
+      )}
+      {content}
+      {confirm}
     </div>
   );
 }

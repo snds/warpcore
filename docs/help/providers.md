@@ -1,38 +1,53 @@
-# Model providers
+# Models (model providers)
 
 Your desktop answers first and costs nothing. When it can't, a reply goes to a connected provider, then
 to Claude. Nothing calls a provider until you connect it.
 
+## Where
+
+Settings → **Models** (`/settings/models`). Each provider is a row: its name, its plan and the models it
+runs for each alias, and **Connected** or **Not connected**. Open a row to connect it or change it; each
+one has its own address, `/settings/models/<id>`. On a phone it opens as its own screen.
+
 ## Connect one
 
-- **OpenRouter:** Settings → Model providers → **Sign in with OpenRouter**. You approve on OpenRouter's
-  site and come straight back connected. No key to copy. You can paste a key instead.
-- **Everything else:** **Connect**, paste the key from the provider's key page (linked under the
-  box), and that's it. Cloudflare also needs your account ID, from the dashboard's sidebar.
+- **OpenRouter:** open it and press **Sign in with OpenRouter**. You approve on OpenRouter's site and
+  come straight back to Models, connected. No key to copy. **Paste a key** shows a key box instead.
+- **Everything else:** open it, paste the key from the provider's key page (**Get a key from …**, under
+  the box) and press **Connect**. Cloudflare also needs your account ID (32 characters, from the
+  dashboard's sidebar). If the provider refuses the key, it stays in the box with the reason, to fix.
 
-Keys go to the gateway only. They're never shown again, logged, or stored on your device.
+Keys go to the gateway only. They're never shown again, logged, or stored on your device. Closing a form
+with a key typed in asks **Discard changes?** first.
 
-## The marks
+## What a row says
 
-| Mark | Meaning |
+| On the row | Meaning |
 |---|---|
 | Connected / Not connected | Whether it has a key. |
-| Free / Paid | Which plan it runs on. Free stays under the provider's free limits and costs nothing. Paid counts towards your spend caps. Switch with the Free/Paid toggle where a provider has both. |
+| Free / Paid | Which plan it runs on. Free stays under the provider's free limits and costs nothing. Paid counts towards your spend caps. Where a provider has both, switch with the **Plan** chips in its detail; the change applies at once. |
 | Rate-limited | It refused a call for its limits in the last few minutes. Calls go to the next provider meanwhile. |
-| May train | Its terms let it train on your prompts. Chat may use it. **Tasks never do**, since they carry your code. |
+| May train on prompts. Tasks never use it. | Its terms let it train on your prompts. Chat may use it. **Tasks never do**, since they carry your code. |
 
 ## Change, remove, restore
 
-- **Edit** (pencil): rename it, or change which model it runs for each alias. Empty an alias to turn it
-  off. Adding an alias back to a connected provider needs its key again.
-- **Disconnect**: drops the key, keeps it listed.
-- **Remove** (bin): takes it off the list too. **Add … back** or **Restore defaults** brings it back.
-- **Endpoint**: any OpenAI-compatible server — a name, its base URL (ending in `/v1` usually), an
-  optional key, and a model for each alias. Public `https` addresses only, unless you turn on **Allow
-  local network** (for a server on your LAN or Tailscale). It's marked **May train** unless you turn that
-  off, so tasks won't use it until you do.
+In a connected provider's detail:
 
-Only owners (`WARPCORE_OWNERS`) can change providers. Everyone else sees them.
+- **Disconnect** (beside Status): drops the key and keeps it listed. It asks first.
+- **Replace key** (beside Key), or **Sign in again** for OpenRouter.
+- **Name**, and one box per alias with the model it runs. Empty a box to turn that alias off. **Save**
+  (with nothing changed it just closes). A provider that isn't connected yet has **Change name and
+  models** for the same boxes. Adding an alias back to a connected provider needs its key again.
+- **Remove** (at the bottom left): takes it off the list too. It asks first. It then shows under
+  **Removed**, with **Add back**. **Restore defaults**, under the list, brings back every one.
+
+**Add endpoint**, under the list: any OpenAI-compatible server — a name, its base URL (ending in `/v1`
+usually), an optional key, and a model ID for each alias. Public `https` addresses only, unless you turn
+on **Allow local network** (for a server on your LAN or Tailscale). **May train on prompts** starts on, so
+tasks won't use it until you turn it off.
+
+Only owners (`WARPCORE_OWNERS`) can change providers. Everyone else can open each one to read it, and
+Models says "Only owners can change providers."
 
 ## How calls are routed
 

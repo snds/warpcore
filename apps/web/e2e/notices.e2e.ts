@@ -321,7 +321,7 @@ test.describe("toasts", () => {
 
   test("three at most, bottom left of the content, each naming the thing, with Undo", async ({ page }) => {
     await open(page, `/c/${HERE.id}`, make({ tasks: [] }));
-    const list = page.getByRole("navigation", { name: "Conversations" });
+    const list = page.getByRole("navigation", { name: "Chats" });
     for (const title of ["Budget for audits", "Tide tables", "Recipes", "Reading list"]) {
       await list.getByRole("listitem").filter({ hasText: title }).getByRole("button", { name: "Conversation actions" }).click();
       await page.getByRole("menuitem", { name: "Archive", exact: true }).click();

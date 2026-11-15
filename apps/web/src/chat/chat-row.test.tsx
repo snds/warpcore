@@ -42,7 +42,7 @@ describe("a chat row", () => {
 
   it("leaves out what a chat doesn't have", () => {
     render(<ChatRow session={session({ title: null, projectTag: null, partition: "personal" })} href="/c/x" />);
-    expect(screen.getByRole("link", { name: "Untitled conversation" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Untitled chat" })).toBeInTheDocument();
     expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(/^3h$/);
   });
 
@@ -111,5 +111,28 @@ describe("a chat row", () => {
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Project", "Unpin", "Archive", "Delete"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Unpin" }));
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ id: ID }), "pin");
+  });
+
+  it("on a touch screen, swipes, and its menu lists the swipes' actions once, with Delete never among them", () => {
+    const onAction = vi.fn();
+    const pin = vi.fn();
+    const swipe = () => ({
+      leading: { label: "Pin", icon: "pin" as const, reversible: true, onAction: pin },
+      trailing: [
+        { label: "More", icon: "overflow-menu--horizontal" as const, onAction: vi.fn() },
+        { label: "Archive", icon: "archive" as const, reversible: true, onAction: vi.fn() },
+      ],
+    });
+    render(
+      <ChatRowHostProvider value={{ onAction, swipe }}>
+        <ChatRow session={session()} href="/c/x" />
+      </ChatRowHostProvider>,
+    );
+    expect(row().querySelector("[data-slot=swipe-row]")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Conversation actions/ }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pin", "More", "Archive", "Rename", "Project", "Delete"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pin" }));
+    expect(pin).toHaveBeenCalledTimes(1);
+    expect(onAction).not.toHaveBeenCalled();
   });
 });

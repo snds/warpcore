@@ -20,7 +20,9 @@ export type UpdateCommandReason = z.infer<typeof UpdateCommandReason>;
  */
 export const UpdateInstall = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("helper") }),
-  z.object({ kind: z.literal("command"), command: z.string().min(1), reason: UpdateCommandReason }),
+  // `reason` came with the 2026-11 redesign. Optional, so a new web app reads an older server (which never sent
+  // it) and the order of the two deploys doesn't matter: the web falls back to the status's own `byHand`.
+  z.object({ kind: z.literal("command"), command: z.string().min(1), reason: UpdateCommandReason.optional() }),
 ]);
 export type UpdateInstall = z.infer<typeof UpdateInstall>;
 

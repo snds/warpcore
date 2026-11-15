@@ -1,7 +1,9 @@
 import { useEffect, useId, useState } from "react";
-import { Button, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, Label, Spinner, Switch } from "@unicron/ui";
+import { Button, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger, FieldRow, FieldRowAction, Icon, LogRow, SectionHeader, ToggleRow, useAppFrame } from "@unicron/ui";
 import type { UpdateCommandReason, UpdateRecord, UpdateStatus } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
+import { meta } from "../shell/format";
+import { useClaimPrimary } from "../shell/primary";
 
 /** The helper's steps, in a word or two each. */
 const STEPS: Record<string, string> = {
@@ -22,34 +24,23 @@ const HELP = "https://github.com/snds/warpcore/blob/main/deploy/updates.md";
 const SETUP_HELP = `${HELP}#turn-it-on-sean`;
 const BY_HAND_HELP = `${HELP}#when-an-update-needs-a-step-on-the-server`;
 
-/** One line, with a mark to read at a glance. */
-function StatusLine({ status }: { status: UpdateStatus }) {
-  const [icon, text, tone] = ((): [React.ReactNode, string, string] => {
-    if (status.state === "updating") return [<Spinner />, `Updating · ${STEPS[status.step ?? ""] ?? "Restarting"}`, "text-foreground"];
-    if (status.state === "reloading") return [<Spinner />, "Restarting…", "text-foreground"];
-    if (!status.enabled) return [<Icon name="error" />, status.off ?? "Updates are off.", "text-muted-foreground"];
-    switch (status.state) {
-      case "checking":
-        return [<Spinner />, "Checking…", "text-muted-foreground"];
-      case "up_to_date":
-        return [<Icon name="checkmark--outline" />, "Up to date", "text-muted-foreground"];
-      case "available":
-        return [<Icon name="download" />, `Update ready · ${status.offered}`, "text-foreground"];
-      case "failed":
-        return [<Icon name="warning" />, status.error ?? "Couldn't check.", "text-destructive"];
-      default:
-        return [<Icon name="time" />, "Not checked yet", "text-muted-foreground"];
-    }
-  })();
-  return (
-    <p role="status" className={`flex min-w-0 items-center gap-2 text-sm ${tone}`}>
-      <span aria-hidden className="flex shrink-0">
-        {icon}
-      </span>
-      {/* Wraps rather than cuts off: a version is one long word on a phone. */}
-      <span className="min-w-0 wrap-anywhere">{text}</span>
-    </p>
-  );
+/** Where the server stands, in one line by state (Warpcore U-25). */
+export function statusLine(status: UpdateStatus): string {
+  if (status.state === "updating") return meta("Updating", STEPS[status.step ?? ""] ?? "Restarting");
+  if (status.state === "reloading") return "Restarting";
+  if (!status.enabled) return status.off ?? "Updates are off.";
+  switch (status.state) {
+    case "checking":
+      return "Checking";
+    case "up_to_date":
+      return "Up to date";
+    case "available":
+      return `${status.offered} available`;
+    case "failed":
+      return status.error ?? "Couldn't check.";
+    default:
+      return "Not checked yet";
+  }
 }
 
 /**
@@ -60,15 +51,11 @@ function ManualUpdate({ command, reason }: { command: string; reason: UpdateComm
   const [shown, setShown] = useState(false);
   const byHand = reason === "by-hand";
   return (
-    <div className="flex flex-col gap-2">
-      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <span aria-hidden className="flex shrink-0">
-          <Icon name={byHand ? "terminal" : "settings"} />
-        </span>
+    <div className="flex flex-col gap-2 pt-4">
+      <p className="type-caption flex min-w-0 flex-wrap items-baseline gap-x-2 text-text-secondary">
         <span>{byHand ? "This update needs a step on the server" : "Needs one-time server setup"}</span>
-        <a href={byHand ? BY_HAND_HELP : SETUP_HELP} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 text-primary-text underline-offset-4 hover:underline">
+        <a href={byHand ? BY_HAND_HELP : SETUP_HELP} target="_blank" rel="noreferrer noopener" className="text-primary-text underline-offset-4 hover:underline">
           {byHand ? "What to do" : "How to set up"}
-          <Icon name="launch" />
         </a>
       </p>
       <Collapsible open={shown} onOpenChange={setShown}>
@@ -86,27 +73,30 @@ function ManualUpdate({ command, reason }: { command: string; reason: UpdateComm
   );
 }
 
+/** When an update started, as a log writes it: `Nov 9 03:15`. */
+const when = (at: string) => {
+  const d = new Date(at);
+  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} ${d.toISOString().slice(11, 16)}`;
+};
+
 /** Each recent update, how it ended, and the backup to restore to go back past it. */
 function History({ records }: { records: UpdateRecord[] }) {
   return (
-    <ul aria-label="Recent updates" className="flex flex-col gap-1 text-xs text-muted-foreground">
-      {records.slice(0, 3).map((r) => {
-        const failed = !r.ok || r.selfTest?.ok === false;
-        return (
-          <li key={`${r.version}-${r.at}`} className="flex min-w-0 items-center gap-2">
-            <span aria-hidden className={`flex shrink-0 ${failed ? "text-destructive" : ""}`}>
-              <Icon name={failed ? "warning" : "checkmark--outline"} />
-            </span>
-            <span className="min-w-0 truncate">
-              {r.version}
-              {!r.ok && ` · stopped at ${STEPS[r.failedStep ?? ""]?.toLowerCase() ?? "start"}: ${r.error}`}
-              {r.ok && r.selfTest?.ok === false && " · self-test failed"}
-              {r.backup && ` · backup ${r.backup}`}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="pt-6">
+      <SectionHeader title="Recent" level={4} />
+      <ol aria-label="Recent updates">
+        {records.slice(0, 3).map((r) => (
+          <LogRow key={`${r.version}-${r.at}`} render={<li />} time={when(r.at)} dateTime={r.at}>
+            {meta(
+              r.version,
+              !r.ok && `stopped at ${STEPS[r.failedStep ?? ""]?.toLowerCase() ?? "start"}: ${r.error}`,
+              r.ok && r.selfTest?.ok === false && "self-test failed",
+              r.backup && `backup ${r.backup}`,
+            )}
+          </LogRow>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -122,7 +112,9 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
   const [error, setError] = useState<string | null>(null);
   /** Set from the click until the server is back. */
   const [waiting, setWaiting] = useState<"update" | "reload" | null>(null);
-  const switchId = useId();
+  const lineId = useId();
+  const reasonId = useId();
+  const { phone } = useAppFrame();
   const show = (next: UpdateStatus) => {
     setStatus(next);
     onVersion?.(next.version);
@@ -154,6 +146,9 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting]);
 
+  // Update to … is About's one solid action while the server offers one.
+  useClaimPrimary(status?.install?.kind === "helper" && !!status.offered);
+
   if (!status) return null;
 
   const act = async (run: () => Promise<UpdateStatus>, then?: "update" | "reload") => {
@@ -162,7 +157,7 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
       show(await run());
       if (then) setWaiting(then);
     } catch (err) {
-      setError(err instanceof ApiFailure ? err.message : "That didn't go through. Try again.");
+      setError(err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
     }
   };
 
@@ -170,50 +165,68 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
   const blocked = status.blockers.length > 0;
   const checking = status.state === "checking";
   const install = status.install;
-  // The one primary action: Update once the helper can take the offer; Check for updates otherwise.
+  // The one primary action: Update once the helper can take the offer.
   const canUpdate = install?.kind === "helper" && !!status.offered;
   const check = () => void act(() => (setStatus({ ...status, state: "checking" }), api.checkUpdates()));
+  const failed = status.state === "failed" && status.enabled;
+  const reason = blocked && !busy ? `Waits for ${status.blockers.map((b) => b.title).join(", ")}` : null;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <StatusLine status={status} />
-        {canUpdate || status.state === "updating" ? (
-          <Button size="sm" aria-busy={status.state === "updating" || undefined} disabled={busy || blocked} onClick={() => void act(() => api.updateServer(), "update")}>
-            Update
-          </Button>
-        ) : (
-          <Button variant="outline" size="sm" aria-busy={checking || undefined} disabled={!status.enabled || busy || checking} onClick={check}>
-            Check for updates
-          </Button>
-        )}
-      </div>
-      {install?.kind === "command" && status.offered && !busy && <ManualUpdate command={install.command} reason={install.reason} />}
-      {blocked && !busy && (
-        <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <span aria-hidden className="flex shrink-0">
-            <Icon name="hourglass" />
+    <div>
+      <SectionHeader title="Server" level={3} />
+      <FieldRow
+        size={phone ? "stacked" : "default"}
+        label="Version"
+        description={
+          <span id={lineId} role="status" className={failed ? "text-critical-text" : undefined}>
+            {statusLine(status)}
           </span>
-          <span className="min-w-0 wrap-anywhere">Waits for {status.blockers.map((b) => b.title).join(", ")}</span>
-        </p>
-      )}
-      {status.history.length > 0 && <History records={status.history} />}
-      {status.canReload && (
-        <div className="flex">
-          <Button variant="outline" size="sm" disabled={busy || blocked} onClick={() => void act(() => api.reloadServer(), "reload")}>
-            Restart server
-          </Button>
+        }
+        action={
+          <FieldRowAction loading={checking} disabled={!status.enabled || busy || checking} focusableWhenDisabled aria-describedby={lineId} onClick={check}>
+            Check for updates
+          </FieldRowAction>
+        }
+      >
+        {status.version ?? "Development build"}
+      </FieldRow>
+      {(canUpdate || status.state === "updating" || status.canReload) && (
+        <div className="flex flex-col gap-2 pt-4">
+          <div className="flex flex-wrap gap-2">
+            {(canUpdate || status.state === "updating") && (
+              <Button loading={status.state === "updating"} disabled={busy || blocked} focusableWhenDisabled aria-describedby={reason ? reasonId : undefined} onClick={() => void act(() => api.updateServer(), "update")}>
+                {status.offered ? `Update to ${status.offered}` : "Update"}
+              </Button>
+            )}
+            {status.canReload && (
+              <Button variant="secondary" loading={status.state === "reloading"} disabled={busy || blocked} focusableWhenDisabled aria-describedby={reason ? reasonId : undefined} onClick={() => void act(() => api.reloadServer(), "reload")}>
+                Reload server
+              </Button>
+            )}
+          </div>
+          {reason && (
+            <p id={reasonId} className="type-caption text-text-secondary wrap-anywhere">
+              {reason}
+            </p>
+          )}
         </div>
       )}
-      <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={switchId}>Check every 6 hours</Label>
-        <Switch id={switchId} checked={status.autoCheck} disabled={!status.enabled} onCheckedChange={(on: boolean) => void act(() => api.setUpdateAutoCheck(on))} />
-      </div>
+      {install?.kind === "command" && status.offered && !busy && <ManualUpdate command={install.command} reason={install.reason ?? (status.byHand ? "by-hand" : "no-helper")} />}
       {error && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="type-caption pt-2 text-critical-text">
           {error}
         </p>
       )}
+      <div className="pt-4">
+        <ToggleRow
+          label="Check for updates automatically"
+          description="When the server starts, and every 6 hours."
+          checked={status.autoCheck}
+          disabled={!status.enabled}
+          onCheckedChange={(on: boolean) => void act(() => api.setUpdateAutoCheck(on))}
+        />
+      </div>
+      {status.history.length > 0 && <History records={status.history} />}
     </div>
   );
 }

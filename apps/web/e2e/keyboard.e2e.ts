@@ -97,10 +97,26 @@ test("send and stop by keyboard keep focus in the box", async ({ page }) => {
   await expect(box).toBeFocused();
 });
 
+test("Shift+F10 on a chat opens its menu; archiving from it puts focus on Undo, and Undo brings the chat back", async ({ page }) => {
+  await serve(page);
+  await page.goto(`/c/${OTHER}`);
+  const row = page.getByRole("navigation", { name: "Chats" }).getByRole("listitem").filter({ hasText: "First" });
+  await row.getByRole("link").focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveCount(0);
+  const undo = page.locator("[data-sonner-toast]").filter({ hasText: "Archived First" }).getByRole("button", { name: "Undo" });
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(row).toBeVisible();
+});
+
 test("archiving by keyboard puts focus on Undo, in the toast that names it", async ({ page }) => {
   await serve(page);
   await page.goto(`/c/${OTHER}`);
-  const row = page.getByRole("navigation", { name: "Conversations" }).getByRole("listitem").filter({ hasText: "First" });
+  const row = page.getByRole("navigation", { name: "Chats" }).getByRole("listitem").filter({ hasText: "First" });
   await row.getByRole("button", { name: "Conversation actions" }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Archive", exact: true }).focus();
@@ -136,6 +152,15 @@ test("Edit and Copy are in the tab order, and announce what they did", async ({ 
   await serve(page);
   await page.goto(`/c/${ID}`);
   await expect(page.getByText("Answered")).toBeVisible();
+  // From the list, Tab reaches the person's Edit and Copy, then the reply's Copy.
+  await page.getByRole("group", { name: "Messages" }).focus();
+  const reached: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    reached.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""));
+  }
+  expect(reached.slice(0, 2)).toEqual(["Edit message", "Copy message"]);
+  expect(reached.slice(2)).toContain("Copy message");
   await page.getByRole("button", { name: "Copy message" }).last().focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Copied" })).toBeFocused();

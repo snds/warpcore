@@ -1,128 +1,156 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { aliasLabel } from "./auto-alias";
-import { Badge, Button, Icon, Popover, PopoverContent, PopoverTrigger } from "@unicron/ui";
-import type { Message } from "@warpcore/contracts";
+import { Button, COPIED_FOR_MS, ChatMessage, ChatMessageMetaButton, Icon, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
+import { isLocalModel, type Message } from "@warpcore/contracts";
+import { meta } from "../shell/format";
 import { modelName, usd } from "./provenance";
+import { ReplyBlocks } from "../artifacts/html-block";
 import { StreamingText } from "./streaming-text";
 
+/** How a reply ended, after its text (Warpcore U-07). */
 const ENDED: Partial<Record<Message["status"], string>> = {
-  interrupted: "Cut off",
-  cancelled: "Stopped",
+  interrupted: "cut off",
+  cancelled: "stopped",
 };
 
 type Provenance = Pick<Message, "alias" | "model" | "routing" | "inputTokens" | "outputTokens" | "costUsd">;
 
+/** A message's time, as the frames draw it: `14:03`. */
+export const clock = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** Where the reply's words went: this machine, or a cloud account, and whether as the fallback. */
+function routeWords({ model, routing }: Pick<Provenance, "model" | "routing">) {
+  if (!model) return routing === "fallback" ? "The fallback" : "Not recorded";
+  const where = isLocalModel(model) ? "Your desktop" : "Cloud";
+  return routing === "fallback" ? `${where}, as a fallback` : where;
+}
+
+/** `// cloud` when the words left this machine, `// fallback` when the alias fell back. Today's "left your desktop", where the eye is. */
+export function routeMarks({ model, routing }: Pick<Provenance, "model" | "routing">) {
+  return [model && !isLocalModel(model) && "cloud", routing === "fallback" && "fallback"];
+}
+
+const NUMBER = new Intl.NumberFormat("en-US");
+
 /**
- * Which alias ran, always visible; the physical model on hover. A tap opens it too, since a phone
- * has no hover, and so does a keyboard.
+ * Which alias answered, in the meta, as a button: the physical model, the route, the tokens and the
+ * cost open in a popover, on hover, on a tap (a phone has no hover) and from a keyboard.
  */
-export function ProvenanceLabel({ alias, model, routing, inputTokens, outputTokens, costUsd }: Provenance) {
-  if (!alias) return null;
-  const tokens = inputTokens !== null && outputTokens !== null ? `${inputTokens} in, ${outputTokens} out` : null;
+export function AnsweredBy({ alias, model, routing, inputTokens, outputTokens, costUsd }: Provenance & { alias: string }) {
+  const name = aliasLabel(alias);
   return (
-    <span className="flex items-center gap-1">
-      <Popover>
-        <PopoverTrigger
-          openOnHover
-          render={<Button variant="ghost" size="xs" aria-label={`Answered by ${aliasLabel(alias)}. Show details.`} />}
-        >
-          {aliasLabel(alias)}
-        </PopoverTrigger>
-        <PopoverContent align="start">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-            <dt className="text-muted-foreground">Model</dt>
-            <dd className="break-all">{model ? modelName(model) : "Not recorded"}</dd>
-            <dt className="text-muted-foreground">Route</dt>
-            <dd>{routing === "fallback" ? "Fallback" : "Primary"}</dd>
-            {tokens && (
-              <>
-                <dt className="text-muted-foreground">Tokens</dt>
-                <dd>{tokens}</dd>
-              </>
-            )}
-            {costUsd !== null && (
-              <>
-                <dt className="text-muted-foreground">Cost</dt>
-                <dd>{usd(Number(costUsd))}</dd>
-              </>
-            )}
-          </dl>
-        </PopoverContent>
-      </Popover>
-      {routing === "fallback" && <Badge variant="outline">Fallback</Badge>}
-    </span>
+    <Popover>
+      <PopoverTrigger openOnHover render={<ChatMessageMetaButton aria-label={`Answered by ${name}. Show details.`} />}>{name}</PopoverTrigger>
+      <PopoverContent align="start">
+        <MetaList>
+          <MetaItem label="Model">
+            <span className="break-all">{model ? modelName(model) : "Not recorded"}</span>
+          </MetaItem>
+          <MetaItem label="Route">{routeWords({ model, routing })}</MetaItem>
+          {inputTokens !== null && outputTokens !== null && <MetaItem label="Tokens">{`${NUMBER.format(inputTokens)} in, ${NUMBER.format(outputTokens)} out`}</MetaItem>}
+          {costUsd !== null && <MetaItem label="Cost">{usd(Number(costUsd))}</MetaItem>}
+        </MetaList>
+      </PopoverContent>
+    </Popover>
   );
 }
 
-/** How long the tick stays after copying. */
-const COPIED_MS = 1_500;
-
-/** Copies the message as written: markdown for a reply, so pasting it elsewhere keeps its shape. */
-function useCopy(text: string) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const copy = () => {
-    navigator.clipboard?.writeText(text).then(
-      () => setCopied(true),
-      () => {},
-    );
-  };
-  return { copied, label: copied ? "Copied" : "Copy message", icon: copied ? ("checkmark" as const) : ("copy" as const), copy };
+/** The meta of an agent's message: `General // 14:03 // cloud`, the alias a button. Facts that aren't known are left out. */
+export function agentMeta(provenance: Provenance, at: string | null, ...more: (string | false | null | undefined)[]): ReactNode {
+  const rest = meta(at && clock(at), ...more);
+  if (!provenance.alias) return rest || undefined;
+  return (
+    <>
+      <AnsweredBy {...provenance} alias={provenance.alias} />
+      {rest && ` // ${rest}`}
+    </>
+  );
 }
 
-/** Always there on touch. With a mouse it waits for the message, or for a keyboard to reach it. */
-const ACTIONS = "flex items-center gap-1 pointer-fine:opacity-0 group-hover/message:opacity-100 focus-within:opacity-100";
+/** A reply being written (U-07): the phases, in the meta after the orb. */
+export function LiveChatMessage({ provenance, name, phase, orb, text, writingSeq = null, children }: { provenance: Provenance; name: string; phase: string; orb: StatusOrbState; text: string; /** The seq the reply will be kept at, for its pages' addresses. */ writingSeq?: number | null; children?: ReactNode }) {
+  return (
+    <ChatMessage role="agent" state="streaming" meta={provenance.alias ? agentMeta(provenance, null) : name} phase={meta(phase, ...routeMarks(provenance).filter((m) => m === "fallback"))} orb={orb}>
+      {text !== "" && (
+        <ReplyBlocks.Provider value={{ seq: writingSeq, writing: true }}>
+          <StreamingText text={text} />
+        </ReplyBlocks.Provider>
+      )}
+      {children}
+    </ChatMessage>
+  );
+}
 
-/** A person's turn on its own side; a model's across the slot, because replies hold code and tables. */
-export const MessageBubble = memo(function MessageBubble({ message, onEdit }: { message: Message; onEdit?: () => void }) {
-  const copying = useCopy(message.content);
-  const copy = (
+/**
+ * Copy, as Unicron's CopyButton behaves: a check named "Copied" for 2 s, said once, no toast. A plain
+ * ghost Button rather than CopyButton itself: CopyButton's tooltip mounts a Tooltip per message,
+ * which made a 200-message chat three times slower to draw (Unicron gap in the B2 hand-off).
+ */
+function CopyMessage({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = setTimeout(() => setState("idle"), COPIED_FOR_MS);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const copy = () => {
+    if (!navigator.clipboard?.writeText) return setState("failed");
+    navigator.clipboard.writeText(text).then(
+      () => setState("copied"),
+      () => setState("failed"),
+    );
+  };
+  const name = state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : "Copy message";
+  return (
     <>
-      <Button variant="ghost" size="icon-xs" aria-label={copying.label} onClick={copying.copy}>
-        <Icon name={copying.icon} />
+      <Button variant="ghost" size="icon-sm" aria-label={name} onClick={copy}>
+        <Icon name={state === "copied" ? "checkmark" : state === "failed" ? "warning--alt" : "copy"} />
       </Button>
-      {/* A changed label isn't read out everywhere, so it's said here too. */}
-      <span className="sr-only" aria-live="polite">
-        {copying.copied ? "Copied" : ""}
+      <span role="status" className="sr-only">
+        {state === "idle" ? "" : name}
       </span>
     </>
   );
+}
+
+/**
+ * One message, on Unicron's ChatMessage (U-07): the person's in a bubble on its side, with
+ * `You // 14:02`; a model's across the slot in the response role, because replies hold code and
+ * tables, with `General // 14:03 // cloud`. Copy on every message with words; Edit on the person's
+ * last. `error` is the line under the newest message when nothing answered it, with `retry` beside it.
+ */
+export const MessageBubble = memo(function MessageBubble({ message, onEdit, error, retry }: { message: Message; onEdit?: () => void; error?: ReactNode; retry?: ReactNode }) {
+  const copy = message.content ? <CopyMessage text={message.content} /> : null;
+  const state: ChatMessageState = error || retry ? "error" : "done";
   if (message.role === "user") {
     return (
-      <div className="group/message flex flex-col items-end gap-1">
-        <p className="max-w-[85%] rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">{message.content}</p>
-        <div className={ACTIONS}>
-          {onEdit && (
-            <Button variant="ghost" size="icon-xs" aria-label="Edit message" onClick={onEdit}>
-              <Icon name="edit" />
-            </Button>
-          )}
-          {copy}
-        </div>
-      </div>
+      <ChatMessage
+        role="user"
+        meta={meta("You", clock(message.createdAt))}
+        state={state}
+        error={error ?? undefined}
+        retry={retry}
+        actions={
+          <>
+            {onEdit && (
+              <Button variant="ghost" size="icon-sm" aria-label="Edit message" onClick={onEdit}>
+                <Icon name="edit" />
+              </Button>
+            )}
+            {copy}
+          </>
+        }
+      >
+        {message.content}
+      </ChatMessage>
     );
   }
   const ended = ENDED[message.status];
   return (
-    <div className="group/message flex flex-col gap-1">
-      <StreamingText text={message.content} />
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <ProvenanceLabel {...provenanceOf(message)} />
-        {ended && <span>{ended}</span>}
-        {message.content && (
-          <div className={ACTIONS}>
-            {copy}
-          </div>
-        )}
-      </div>
-    </div>
+    <ChatMessage role="agent" meta={agentMeta(message, message.createdAt, ...routeMarks(message))} endMarks={ended ? [ended] : undefined} state={state} error={error ?? undefined} retry={retry} actions={copy ?? undefined}>
+      <ReplyBlocks.Provider value={{ seq: message.seq, writing: false }}>
+        <StreamingText text={message.content} />
+      </ReplyBlocks.Provider>
+    </ChatMessage>
   );
 });
-
-function provenanceOf({ alias, model, routing, inputTokens, outputTokens, costUsd }: Message): Provenance {
-  return { alias, model, routing, inputTokens, outputTokens, costUsd };
-}

@@ -1,10 +1,10 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { DropdownMenuItem, DropdownMenuSeparator, Icon, ListRow, NavMark, type NavMarkResolved } from "@unicron/ui";
+import { DropdownMenuItem, DropdownMenuSeparator, Icon, ListRow, NavMark, SwipeRow, type NavMarkResolved, type SwipeRowAction } from "@unicron/ui";
 import type { Session } from "@warpcore/contracts";
 import { ago, meta } from "../shell/format";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { useConversation } from "./conversation-state";
-import { UNTITLED } from "./title";
+import { UNTITLED_CHAT } from "./title";
 
 export type RowAction = "rename" | "project" | "pin" | "archive" | "delete";
 
@@ -16,6 +16,12 @@ export type RowAction = "rename" | "project" | "pin" | "archive" | "delete";
 export type ChatRowHost = {
   onAction?: (session: Session, action: RowAction) => void;
   onChosen?: (session: Session) => void;
+  /**
+   * The row's swipes, on a touch screen (Warpcore U-06): Pin or Unpin to the right, More then Archive (or
+   * Unarchive) to the left. Unicron's SwipeRow puts each in the row's menu too, so the menu then holds only
+   * what the swipes don't: Rename, Project and Delete. Delete is never on a swipe.
+   */
+  swipe?: (session: Session) => { leading: SwipeRowAction; trailing: SwipeRowAction[] } | null;
 };
 
 const ChatRowHostContext = createContext<ChatRowHost>({});
@@ -55,61 +61,75 @@ export function ChatRow({
   const status = needsYou ? "Needs you" : running ? "Running" : session.replyState === "failed" ? "Failed" : undefined;
   const isUnread = unread.has(session.id) && !selected;
   const act = host.onAction;
+  const swipe = host.swipe?.(session) ?? null;
+  const row = (
+    <ListRow
+      metaStyle="plain"
+      selected={selected}
+      current="page"
+      href={href}
+      onClick={() => host.onChosen?.(session)}
+      title={
+        // One line. With no status word beside it, a mouse's overflow button comes up over the row's end, so the title makes room for it then.
+        <span className={`line-clamp-1 wrap-anywhere ${act && !status ? "pointer-fine:group-focus-within/chat-row:me-8 pointer-fine:group-hover/chat-row:me-8 pointer-fine:group-has-aria-expanded/chat-row:me-8" : ""}`}>{session.title ?? UNTITLED_CHAT}</span>
+      }
+      meta={meta(ago(session.updatedAt), session.projectTag, session.partition === "work" && "Work", sayArchived && session.archivedAt && "archived")}
+      status={status}
+      tone={!needsYou && running ? "live" : "neutral"}
+      detail={snippet}
+      marks={
+        isUnread ? (
+          <>
+            <NavMark mark={UNREAD} placement="inline" />
+            <span className="sr-only">Unread</span>
+          </>
+        ) : undefined
+      }
+      menuLabel="Conversation actions"
+      menu={
+        act ? (
+          <>
+            <DropdownMenuItem onClick={() => act(session, "rename")}>
+              <Icon name="edit" />
+              Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => act(session, "project")}>
+              <Icon name="folder" />
+              Project
+            </DropdownMenuItem>
+            {!swipe && (
+              <>
+                <DropdownMenuItem onClick={() => act(session, "pin")}>
+                  <Icon name="pin" />
+                  {session.pinnedAt ? "Unpin" : "Pin"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => act(session, "archive")}>
+                  <Icon name={session.archivedAt ? "reset" : "archive"} />
+                  {session.archivedAt ? "Unarchive" : "Archive"}
+                </DropdownMenuItem>
+              </>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={() => act(session, "delete")}>
+              <Icon name="trash-can" />
+              Delete
+            </DropdownMenuItem>
+          </>
+        ) : undefined
+      }
+    />
+  );
 
   return (
     // The wrapper is the list item, and lets the title know when the row is pointed at or holds focus.
     <div role="listitem" className="group/chat-row" data-session={session.id} data-status={needsYou ? "needs-you" : running ? "running" : (session.replyState ?? undefined)}>
-      <ListRow
-        metaStyle="plain"
-        selected={selected}
-        current="page"
-        href={href}
-        onClick={() => host.onChosen?.(session)}
-        title={
-          // One line. With no status word beside it, a mouse's overflow button comes up over the row's end, so the title makes room for it then.
-          <span className={`line-clamp-1 wrap-anywhere ${act && !status ? "pointer-fine:group-focus-within/chat-row:me-8 pointer-fine:group-hover/chat-row:me-8 pointer-fine:group-has-aria-expanded/chat-row:me-8" : ""}`}>{session.title ?? UNTITLED}</span>
-        }
-        meta={meta(ago(session.updatedAt), session.projectTag, session.partition === "work" && "Work", sayArchived && session.archivedAt && "archived")}
-        status={status}
-        tone={!needsYou && running ? "live" : "neutral"}
-        detail={snippet}
-        marks={
-          isUnread ? (
-            <>
-              <NavMark mark={UNREAD} placement="inline" />
-              <span className="sr-only">Unread</span>
-            </>
-          ) : undefined
-        }
-        menuLabel="Conversation actions"
-        menu={
-          act ? (
-            <>
-              <DropdownMenuItem onClick={() => act(session, "rename")}>
-                <Icon name="edit" />
-                Rename
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => act(session, "project")}>
-                <Icon name="folder" />
-                Project
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => act(session, "pin")}>
-                <Icon name="pin" />
-                {session.pinnedAt ? "Unpin" : "Pin"}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => act(session, "archive")}>
-                <Icon name={session.archivedAt ? "reset" : "archive"} />
-                {session.archivedAt ? "Unarchive" : "Archive"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => act(session, "delete")}>
-                <Icon name="trash-can" />
-                Delete
-              </DropdownMenuItem>
-            </>
-          ) : undefined
-        }
-      />
+      {swipe ? (
+        <SwipeRow leading={swipe.leading} trailing={swipe.trailing}>
+          {row}
+        </SwipeRow>
+      ) : (
+        row
+      )}
     </div>
   );
 }

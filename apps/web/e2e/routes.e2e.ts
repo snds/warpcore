@@ -66,11 +66,13 @@ const TRACE = [
 ].map((event, at) => ({ seq: at + 1, at: NOW, event }));
 const PROVIDERS = { providers: [{ id: "openrouter", label: "OpenRouter", keysUrl: "https://openrouter.ai/keys", connected: false, aliases: [{ alias: "draft", model: "openrouter/qwen/qwen3.6-35b-a3b" }] }], hidden: [], canEdit: true };
 
-type World = { spend?: { todayUsd: number; capUsd: number; warning: boolean; state: string }; aliases?: object[]; update?: boolean };
+/** `quiet`: the task runs rather than waits, so no needs-you block takes the screen's primary from the top bar's create. */
+type World = { spend?: { todayUsd: number; capUsd: number; warning: boolean; state: string }; aliases?: object[]; update?: boolean; quiet?: boolean };
 
 /** The server, answered by address. Anything it has no answer for is a 404, as from the real one. */
 async function serve(page: Page, world: World = {}) {
   const { spend = { todayUsd: 3.4, capUsd: 10, warning: false, state: "ok" }, aliases = [{ alias: "draft", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] } = world;
+  const task = world.quiet ? { ...WAITING, state: "working", waiting: null, progress: { step: 1, of: 1 } } : WAITING;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/**", (r) => {
     const url = new URL(r.request().url());
@@ -87,12 +89,13 @@ async function serve(page: Page, world: World = {}) {
     }
     if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") ? [] : SESSIONS });
     if (path === "/sessions/search") return json({ results: [] });
-    if (path === "/docs") return json({ items: [{ ...CANVAS, sessionTitle: "An older chat", snippet: null }] });
+    if (path === "/docs") return json({ items: url.searchParams.get("kind") === "note" ? [] : [{ ...CANVAS, sessionTitle: "An older chat", snippet: null }] });
     if (path === "/tasks") {
       const sessionId = url.searchParams.get("sessionId");
-      return json({ tasks: !sessionId || sessionId === OLDER ? [WAITING] : [], available: true });
+      const state = url.searchParams.get("state");
+      return json({ tasks: (!sessionId || sessionId === OLDER) && (!state || state === task.state) ? [task] : [], available: true });
     }
-    if (path === `/tasks/${TASK}`) return json({ task: WAITING, trace: TRACE });
+    if (path === `/tasks/${TASK}`) return json({ task, trace: TRACE });
     if (path === `/tasks/${TASK}/diff`) return json({ diff: DIFF });
     const chat = /^\/sessions\/([0-9a-f-]{36})(\/.*)?$/.exec(path);
     const found = chat && SESSIONS.find((s) => s.id === chat[1]);
@@ -101,19 +104,19 @@ async function serve(page: Page, world: World = {}) {
       if (chat[2] === "/messages") return json({ messages: [message(found.id, `Inside ${found.title}`)] });
       if (chat[2] === "/replies/active") return json({ reply: null });
       if (chat[2] === "/docs") return json({ docs: found.id === OLDER ? [CANVAS] : [] });
-      if (chat[2] === "/tasks") return json({ tasks: found.id === OLDER ? [WAITING] : [], available: true });
+      if (chat[2] === "/tasks") return json({ tasks: found.id === OLDER ? [task] : [], available: true });
     }
     return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
   });
 }
 
 const bar = (page: Page) => page.locator('[data-slot="app-frame-top-bar"]');
-const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections", exact: true });
 const tab = (page: Page, name: string) => sections(page).getByRole("link", { name: new RegExp(`^${name}`) });
 const settingsButton = (page: Page) => bar(page).getByRole("button", { name: /^Settings/ });
 const searchButton = (page: Page) => bar(page).getByRole("button", { name: "Search", exact: true });
 const spendStatus = (page: Page) => bar(page).locator('[data-slot="status-item"]');
-const chatList = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
+const chatList = (page: Page) => page.getByRole("navigation", { name: "Chats" });
 const docsList = (page: Page) => page.getByRole("region", { name: "Docs" });
 const tasksList = (page: Page) => page.getByRole("region", { name: "Tasks" });
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
@@ -144,13 +147,13 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: "/", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(page.getByText("Inside The newest chat")).toBeVisible() },
       { address: "/new", lands: "/new", section: "Chat", there: (page) => expect(page.getByText("What's next?")).toBeVisible() },
       { address: `/c/${OLDER}`, lands: `/c/${OLDER}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
-      // What stands beside a chat is in its address already. The pane that reads it comes with the chat workspace.
-      { address: `/c/${OLDER}?beside=task:${TASK}`, lands: `/c/${OLDER}?beside=task:${TASK}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
+      // What stands beside a chat is in its address (U-10): beside it from 1024 px; at medium width the pane has the column.
+      { address: `/c/${OLDER}?beside=task:${TASK}`, lands: `/c/${OLDER}?beside=task:${TASK}`, section: "Chat", there: (page) => expect(medium ? page.getByRole("complementary", { name: "Say hello" }) : page.getByText("Inside An older chat")).toBeVisible() },
       medium
         ? { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() }
         : { address: "/chats", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
       { address: "/docs", lands: "/docs", section: "Docs", there: (page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1) },
-      { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Docs", there: (page) => expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan") },
+      { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: "/tasks", lands: "/tasks", section: "Tasks", there: (page) => expect(tasksList(page).getByRole("listitem")).toHaveCount(1) },
       // The New task form is a layer over the list, so its address becomes the list's.
       { address: "/tasks/new", lands: "/tasks", section: "Tasks", layer: "New task", there: (page) => expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused() },
@@ -168,13 +171,13 @@ for (const size of [DESKTOP, MEDIUM]) {
       // Search is a place under no section: its own button is the one marked.
       { address: "/search?q=plan&in=docs", lands: "/search?q=plan&in=docs", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveValue("plan") },
       { address: "/search", lands: "/search", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toBeFocused() },
-      { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByLabel("Daily cap")).toHaveValue("10") },
+      { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
-      { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Model providers" })) },
-      { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Download sources" })) },
-      { address: "/settings/appearance", lands: "/settings/appearance", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Appearance" })) },
-      { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Updates" })) },
-      { address: "/settings/models/openrouter", lands: "/settings/models/openrouter", section: null, also: "settings", there: (page) => expect(page.locator('[data-provider="openrouter"]')).toBeVisible() },
+      { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Models", exact: true })) },
+      { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Tasks", exact: true })) },
+      { address: "/settings/appearance", lands: "/settings/appearance", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Appearance", exact: true })) },
+      { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "About", exact: true })) },
+      { address: "/settings/models/openrouter", lands: "/settings/models/openrouter", section: null, also: "settings", layer: "OpenRouter", there: (page) => expect(page.getByRole("dialog", { name: "OpenRouter" })).toBeVisible() },
     ];
 
     for (const place of PLACES) {
@@ -186,7 +189,7 @@ for (const size of [DESKTOP, MEDIUM]) {
         if (medium && place.panel) {
           // A sheet is on top, and the frame behind it is out of reach until it's closed.
           await page.keyboard.press("Escape");
-          await expect(page.getByRole("dialog", { name: "Conversation panel" })).toHaveCount(0);
+          await expect(page.getByRole("dialog", { name: "Context" })).toHaveCount(0);
         }
         if (place.layer) {
           // A form is on top, and the frame behind it is out of reach until it's closed.
@@ -215,10 +218,10 @@ for (const size of [DESKTOP, MEDIUM]) {
 
     for (const [old, now, there] of [
       ["/library", "/docs", (page: Page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1)],
-      ["/settings/updates", "/settings/about", (page: Page) => focused(page.getByRole("heading", { name: "Updates" }))],
+      ["/settings/updates", "/settings/about", (page: Page) => focused(page.getByRole("heading", { name: "About", exact: true }))],
       // Back from a provider's sign-in page, as the server still sends the browser.
-      ["/new?settings=providers&signin=connected", "/settings/models", (page: Page) => expect(page.getByRole("status").filter({ hasText: "OpenRouter connected." })).toBeVisible()],
-      [`/c/${OLDER}?settings=providers&signin=failed`, "/settings/models", (page: Page) => focused(page.getByRole("heading", { name: "Model providers" }))],
+      ["/new?settings=providers&signin=connected", "/settings/models", (page: Page) => expect(page.locator("[data-sonner-toast]").filter({ hasText: "Connected OpenRouter" })).toBeVisible()],
+      [`/c/${OLDER}?settings=providers&signin=failed`, "/settings/models", (page: Page) => focused(page.getByRole("heading", { name: "Models", exact: true }))],
     ] as const) {
       test(`the old address ${old} opens ${now}`, async ({ page }) => {
         await serve(page);
@@ -235,9 +238,9 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
       await serve(page, { aliases: [] });
       await page.goto("/new");
-      await page.getByRole("button", { name: "Connect one" }).click();
+      await page.locator('[data-slot="composer-reason"]').getByRole("button", { name: "Connect" }).click();
       await expect(page).toHaveURL("/settings/models");
-      await focused(page.getByRole("heading", { name: "Model providers" }));
+      await focused(page.getByRole("heading", { name: "Models", exact: true }));
       await expectPlace(page, null, "settings");
       await page.goBack();
       await expect(page).toHaveURL("/new");
@@ -273,7 +276,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expectPlace(page, "Tasks");
       await page.goBack();
       await expect(page).toHaveURL("/tasks");
-      await expect(openTask(page)).toHaveCount(0);
+      // No task is open: at most the list's first row stands beside it (lane A, A3), with no way back.
+      await expect(openTask(page).getByRole("button", { name: /^Back/ })).toHaveCount(0);
       await page.goBack();
       await expect(page).toHaveURL(`/c/${OLDER}`);
       await expect(page.getByText("Inside An older chat")).toBeVisible();
@@ -293,8 +297,26 @@ for (const size of [DESKTOP, MEDIUM]) {
       await tasksList(page).getByRole("listitem").first().getByRole("link", { name: "Say hello" }).click();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       const steps = await page.evaluate(() => window.history.length);
+      if (!medium) {
+        // From 1024 px the list stands beside the task: choosing a row is the way, and no Back sits over the drawn head
+        // (Desktop 01). The browser's Back still pops the screen.
+        await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(0);
+        await page.goBack();
+        await expect(page).toHaveURL("/tasks");
+        await page.goForward();
+        await expect(page).toHaveURL(`/tasks/${TASK}`);
+        // The review takes the whole content, so its head holds the way back to the task.
+        await page.goto(`/tasks/${TASK}/review`);
+        await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeVisible();
+        await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(1);
+        await page.getByRole("button", { name: "Back to the task" }).click();
+        await expect(page).toHaveURL(`/tasks/${TASK}`);
+        await expect(openTask(page).getByRole("region", { name: "Steps" })).toBeVisible();
+        await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
+        return;
+      }
       // The way back pops the screen, as the browser's Back does. Pushed at medium width it's the bar's button, and the only one.
-      const back = medium ? bar(page).getByRole("button", { name: "Back", exact: true }) : openTask(page).getByRole("button", { name: /^Back/ });
+      const back = bar(page).getByRole("button", { name: "Back", exact: true });
       await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(1);
       await back.click();
       await expect(page).toHaveURL("/tasks");
@@ -322,15 +344,15 @@ for (const size of [DESKTOP, MEDIUM]) {
       const steps = () => page.evaluate(() => window.history.length);
       const before = await steps();
 
-      await page.getByRole("button", { name: /^Alias:/ }).click();
-      await expect(page.getByRole("combobox", { name: "Find an alias" })).toBeVisible();
+      await page.locator("[data-model-picker]").click();
+      await expect(page.getByRole("list", { name: "Who answers" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("combobox", { name: "Find an alias" })).toHaveCount(0);
+      await expect(page.getByRole("list", { name: "Who answers" })).toHaveCount(0);
 
       if (medium) {
         // The chat's panel is a sheet here.
-        await page.getByRole("button", { name: "Show conversation panel" }).click();
-        const sheet = page.getByRole("dialog", { name: "Conversation panel" });
+        await page.getByRole("button", { name: /^Show context/ }).click();
+        const sheet = page.getByRole("dialog", { name: "Context" });
         await expect(sheet).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(sheet).toHaveCount(0);
@@ -458,7 +480,8 @@ for (const size of [DESKTOP, MEDIUM]) {
 test.describe("as the bar runs out of room", () => {
   test("it gives up the status's words, the wordmark, the button's word, then the tabs' words, and never the spend", async ({ page }) => {
     await page.setViewportSize({ width: 1023, height: 900 });
-    await serve(page, { spend: { todayUsd: 8.2, capUsd: 10, warning: true, state: "warning" } });
+    // Nothing waits: the top bar's New task is the screen's primary, with its word to give up.
+    await serve(page, { spend: { todayUsd: 8.2, capUsd: 10, warning: true, state: "warning" }, quiet: true });
     await page.goto("/tasks");
     await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
     const full = spendStatus(page).locator('[data-slot="status-item-text"]');

@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoBlockingViolations } from "./support/axe";
 
 /** Download sources in Settings, against a fake API. The API and the gate have their own tests. */
 const KEY = "glpat-a-test-key-that-must-not-show";
@@ -30,33 +30,71 @@ async function open(page: Page, sources: Source[] = []) {
   });
   await page.goto("/new");
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).first().click();
+  await page.getByRole("button", { name: /^Settings/ }).first().click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Tasks" }).click();
   await expect(page.getByRole("heading", { name: "Download sources" })).toBeVisible();
   return { sources, sent };
 }
 
-test("starts with npm, and adds a source whose risk shows as it's typed", async ({ page }) => {
+const list = (page: Page) => page.getByRole("region", { name: "Download sources" });
+
+test("starts with npm, says each source's risk as a word, and adds a source whose risk shows as it's typed", async ({ page }) => {
   const { sent } = await open(page);
-  const section = page.getByRole("region", { name: "Download sources" }).or(page.locator("section[aria-labelledby='settings-sources']"));
-  await expect(section.getByText("npm registry")).toBeVisible();
-  await section.getByRole("button", { name: "Add a source" }).click();
-  const form = page.getByRole("form", { name: "Add a source" });
+  await expect(list(page).getByText("npm registry")).toBeVisible();
+  await expect(list(page).locator("[data-source='npm']")).toContainText("Low risk");
+  // npm is always there: it has no Remove.
+  await expect(list(page).locator("[data-source='npm']").getByRole("button")).toHaveCount(0);
+  await list(page).getByRole("button", { name: "Add source" }).click();
+  const form = page.getByRole("form", { name: "Add source" });
+  await expect(form.getByLabel("Name")).toBeFocused();
   await form.getByLabel("Name").fill("Work GitLab");
+  // Checked as it's typed, once there's more than the https:// it starts with.
+  await form.getByLabel("Address").fill("https://gitlab.example.com?x=1");
+  await expect(form.getByText(/with no query and no login/)).toBeVisible();
   await form.getByLabel("Address").fill("https://gitlab.example.com");
-  await expect(form.getByRole("img", { name: "Medium risk" })).toBeVisible();
+  await expect(form.getByText("Medium risk")).toBeVisible();
+  await expect(form.getByText("Read only // Whole host // All projects")).toBeVisible();
   await form.getByRole("button", { name: "Add a key" }).click();
   await form.getByLabel("Key header").fill("PRIVATE-TOKEN");
   const key = form.getByLabel("Key", { exact: true });
   await expect(key).toHaveAttribute("type", "password");
   await key.fill(KEY);
-  await expect(form.getByRole("img", { name: "Higher risk" })).toBeVisible();
-  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(form.getByText("Higher risk")).toBeVisible();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
 
   const row = page.locator("[data-source^='11111111']");
   await expect(row.getByText("Work GitLab")).toBeVisible();
-  await expect(row.getByText("Your key")).toBeVisible();
+  await expect(row).toContainText("Your key");
+  await expect(row).toContainText("Higher risk");
   await expect(page.getByText(KEY)).toHaveCount(0);
   expect(sent[0]).toMatchObject({ name: "Work GitLab", key: { header: "PRIVATE-TOKEN", value: KEY } });
+  // Focus is back on what opened the form.
+  await expect(list(page).getByRole("button", { name: "Add source" })).toBeFocused();
+});
+
+test("a key is never kept: closing with it typed asks first, and the form opens empty again", async ({ page }) => {
+  const { sent } = await open(page);
+  await list(page).getByRole("button", { name: "Add source" }).click();
+  const form = page.getByRole("form", { name: "Add source" });
+  await form.getByRole("button", { name: "Add a key" }).click();
+  await form.getByLabel("Key", { exact: true }).fill(KEY);
+  await page.keyboard.press("Escape");
+  const ask = page.getByRole("alertdialog", { name: "Discard changes?" }).or(page.getByRole("dialog", { name: "Discard changes?" }));
+  await expect(ask).toBeVisible();
+  await expect(ask.getByRole("button", { name: "Keep editing" })).toBeFocused();
+  await ask.getByRole("button", { name: "Keep editing" }).click();
+  await expect(form.getByLabel("Key", { exact: true })).toHaveValue(KEY);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await list(page).getByRole("button", { name: "Add source" }).click();
+  await expect(page.getByRole("form", { name: "Add source" }).getByRole("button", { name: "Add a key" })).toBeVisible();
+  await expect(page.getByLabel("Key", { exact: true })).toHaveCount(0);
+  // Nothing was sent, and the key is nowhere in the page or the device's storage.
+  expect(sent).toEqual([]);
+  expect(await page.evaluate((key) => JSON.stringify({ ...localStorage }).includes(key) || JSON.stringify({ ...sessionStorage }).includes(key), KEY)).toBe(false);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText(KEY)).toHaveCount(0);
 });
 
 const ARCHIVES = { id: "11111111-1111-4111-8111-000000000009", name: "Archives", url: "https://codeload.github.com/snds/", projects: [], keyHeader: null, createdAt: new Date(0).toISOString() };
@@ -99,11 +137,16 @@ test("Undo's time runs above the page: leaving Settings neither brings the row b
 
 test("passes axe, and fits a phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, [{ id: "11111111-1111-4111-8111-000000000009", name: "A source with a long name for a phone", url: "https://registry.a-very-long-company-name.example.com/api/npm/scoped/", projects: ["client-portal"], keyHeader: "Authorization", createdAt: new Date(0).toISOString() }]);
-  await page.getByRole("button", { name: "Add a source" }).click();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-  // Settings is a page now, where it was a sheet: the same check, on the page's own region.
-  const results = await new AxeBuilder({ page }).include("section[aria-label='Settings']").analyze();
-  expect(results.violations).toEqual([]);
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await expectNoBlockingViolations(page);
+  await list(page).getByRole("button", { name: "Add source" }).click();
+  await expect(page.getByRole("form", { name: "Add source" })).toBeVisible();
+  // The sheet has finished coming in: axe reads colours, and half-way in they're see-through.
+  await expect(page.locator("[data-slot=sheet-content]")).not.toHaveAttribute("data-starting-style");
+  await page.waitForTimeout(500);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await expectNoBlockingViolations(page);
 });

@@ -1,0 +1,309 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ProviderInfo, ProvidersResponse } from "@warpcore/contracts";
+import { api } from "../../chat/api";
+import { navigate } from "../../shell/navigation";
+import { ProviderSettings } from "./provider-settings";
+import { resetProviders } from "./providers-store";
+import { providerMeta } from "./words";
+
+vi.mock("../../chat/conversation-state", () => ({
+  useConversation: () => ({ refreshAliases: async () => {} }),
+}));
+
+beforeEach(() => {
+  resetProviders();
+  window.history.replaceState(null, "", "/settings/models");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const provider = (over: Partial<ProviderInfo>): ProviderInfo => ({
+  id: "groq",
+  label: "Groq",
+  keysUrl: "https://console.groq.com/keys",
+  connected: false,
+  aliases: [
+    { alias: "general", model: "groq/openai/gpt-oss-120b" },
+    { alias: "coding", model: "groq/qwen/qwen3.8-27b" },
+  ],
+  plan: "free",
+  plans: ["free"],
+  trains: false,
+  rateLimited: false,
+  signIn: null,
+  needsAccountId: false,
+  custom: false,
+  ...over,
+});
+
+const LIST: ProvidersResponse = {
+  providers: [
+    provider({}),
+    provider({
+      id: "gemini",
+      label: "Google AI Studio",
+      trains: true,
+      connected: true,
+      rateLimited: true,
+      plans: ["free", "paid"],
+      aliases: [{ alias: "general", model: "gemini/gemini-3.8-flash" }],
+    }),
+    provider({
+      id: "openrouter",
+      label: "OpenRouter",
+      signIn: "openrouter",
+      plans: ["free", "paid"],
+      aliases: [{ alias: "general", model: "openrouter/x:free" }],
+    }),
+    provider({
+      id: "cloudflare",
+      label: "Cloudflare Workers AI",
+      needsAccountId: true,
+      aliases: [{ alias: "general", model: "openai/@cf/openai/gpt-oss-120b" }],
+    }),
+  ],
+  hidden: [{ id: "deepinfra", label: "DeepInfra" }],
+  canEdit: true,
+};
+
+const row = (id: string) => within(document.querySelector(`[data-provider="${id}"]`) as HTMLElement);
+
+/** Opens a provider's detail at its own address, as its row does. */
+async function detail(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name }));
+  return within(await screen.findByRole("dialog"));
+}
+
+describe("the Models section", () => {
+  it("lists every provider as a row: its name as written, plan and models as meta, a status badge, and what opening it does", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    expect(await screen.findByRole("button", { name: "Connect Groq" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Manage Google AI Studio" })).toBeTruthy();
+    expect(screen.getByText("Your messages go to the provider that answers.")).toBeTruthy();
+    expect(row("groq").getByText("Not connected")).toBeTruthy();
+    expect(row("groq").getByText("Free // general // openai/gpt-oss-120b // coding // qwen/qwen3.8-27b")).toBeTruthy();
+    expect(row("groq").queryByText("May train on prompts. Tasks never use it.")).toBeNull();
+    expect(row("gemini").getByText("Connected")).toBeTruthy();
+    expect(row("gemini").getByText("May train on prompts. Tasks never use it.")).toBeTruthy();
+    expect(providerMeta(LIST.providers[1]!)).toBe("Free // general // gemini-3.8-flash // Rate-limited");
+    expect(screen.getByRole("heading", { name: /Removed/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add back DeepInfra" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add endpoint" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restore defaults" })).toBeTruthy();
+  });
+
+  it("opens read only for someone who isn't an owner, and says why", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue({ ...LIST, canEdit: false });
+    render(<ProviderSettings />);
+    const dialog = await detail("Groq");
+    expect(screen.getAllByText("Only owners can change providers.").length).toBeGreaterThan(0);
+    expect(
+      dialog.queryByRole("button", {
+        name: /^(Connect|Remove|Save|Disconnect|Paste a key)$/,
+      }),
+    ).toBeNull();
+    expect(dialog.getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", {
+        name: /Add endpoint|Restore defaults|back$/,
+      }),
+    ).toBeNull();
+  });
+
+  it("asks for the account ID where it's needed, says why Connect is off, and sends both", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const connect = vi.spyOn(api, "connectProvider").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const dialog = await detail("Connect Cloudflare Workers AI");
+    expect(dialog.getByText("Models // Free")).toBeTruthy();
+    expect(dialog.getByText("Needs a Cloudflare Workers AI API key.")).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText("Cloudflare Workers AI API key", { exact: true }), { target: { value: "cf-token-value" } });
+    expect(dialog.getByText("Needs an account ID: 32 characters, 0 to 9 and a to f.")).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText("Account ID"), {
+      target: { value: "0123456789abcdef0123456789abcdef" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith("cloudflare", "cf-token-value", "0123456789abcdef0123456789abcdef"));
+  });
+
+  it("keeps a refused key in the box, with the server's reason", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const { ApiFailure } = await import("../../chat/api");
+    vi.spyOn(api, "connectProvider").mockRejectedValue(new ApiFailure(422, "The provider refused that key."));
+    render(<ProviderSettings />);
+    const dialog = await detail("Connect Groq");
+    fireEvent.change(dialog.getByLabelText("Groq API key", { exact: true }), {
+      target: { value: "bad-key" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+    expect(await dialog.findByText("The provider refused that key.")).toBeTruthy();
+    expect(
+      (
+        dialog.getByLabelText("Groq API key", {
+          exact: true,
+        }) as HTMLInputElement
+      ).value,
+    ).toBe("bad-key");
+  });
+
+  it("offers OpenRouter's sign-in first, and Paste a key makes Connect the primary", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const dialog = await detail("Connect OpenRouter");
+    expect(dialog.getByText("You approve on OpenRouter's site and come straight back.")).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Sign in with OpenRouter" })).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Connect" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Paste a key" }));
+    expect(dialog.getByLabelText("OpenRouter API key", { exact: true })).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Connect" })).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Sign in with OpenRouter" })).toBeNull();
+  });
+
+  it("switches plan in one tap, silently", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const edit = vi.spyOn(api, "editProvider").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const dialog = await detail("Manage Google AI Studio");
+    expect(dialog.getByText("Saved. Never shown again.")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("radio", { name: "Paid" }));
+    await waitFor(() => expect(edit).toHaveBeenCalledWith("gemini", { plan: "paid" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("sends only what changed when renaming and re-mapping, and an emptied alias as off", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const edit = vi.spyOn(api, "editProvider").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const dialog = await detail("Connect Groq");
+    fireEvent.click(dialog.getByRole("button", { name: "Change name and models" }));
+    fireEvent.change(dialog.getByLabelText("Name"), {
+      target: { value: "Groq (mine)" },
+    });
+    fireEvent.change(dialog.getByLabelText("coding"), {
+      target: { value: "" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith("groq", {
+        label: "Groq (mine)",
+        models: { coding: null },
+      }),
+    );
+  });
+
+  it("Save with nothing changed just closes", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const edit = vi.spyOn(api, "editProvider").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const dialog = await detail("Manage Google AI Studio");
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(edit).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe("/settings/models");
+  });
+
+  it("asks before Disconnect, with focus on Cancel and the verb on the yes", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const disconnect = vi.spyOn(api, "disconnectProvider").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const dialog = await detail("Manage Google AI Studio");
+    fireEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
+    const question = await screen.findByRole("alertdialog", { name: "Disconnect Google AI Studio?" }).catch(() => screen.findByRole("dialog", { name: "Disconnect Google AI Studio?" }));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Cancel"));
+    expect(disconnect).not.toHaveBeenCalled();
+    fireEvent.click(within(question).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(disconnect).toHaveBeenCalledWith("gemini"));
+  });
+
+  it("removes only after asking", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const remove = vi.spyOn(api, "removeProvider").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const dialog = await detail("Connect Groq");
+    fireEvent.click(dialog.getByRole("button", { name: "Remove" }));
+    const question = await screen.findByText("Its key goes too. You can add it back later.");
+    expect(remove).not.toHaveBeenCalled();
+    const box = question.closest('[role="dialog"], [role="alertdialog"]') as HTMLElement;
+    fireEvent.click(within(box).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith("groq"));
+  });
+
+  it("asks before throwing away a typed key, and never keeps it", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const dialog = await detail("Connect Groq");
+    fireEvent.change(dialog.getByLabelText("Groq API key", { exact: true }), {
+      target: { value: "typed-key" },
+    });
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    expect(await screen.findByText("Discard changes?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByLabelText("Groq API key", { exact: true })).toBeNull());
+    expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })).not.toContain("typed-key");
+  });
+
+  it("adds a custom endpoint, marked as may-train and public-only unless changed", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const add = vi.spyOn(api, "addProvider").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
+    const form = within(await screen.findByRole("form", { name: "Add endpoint" }));
+    expect(screen.getByText("Needs a name, an http or https address, and one model.")).toBeTruthy();
+    fireEvent.change(form.getByLabelText("Name"), {
+      target: { value: "LAN box" },
+    });
+    fireEvent.change(form.getByLabelText("Base URL"), {
+      target: { value: "https://llm.example.com/v1" },
+    });
+    fireEvent.change(form.getByLabelText("general"), {
+      target: { value: "llama-4-scout" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(add).toHaveBeenCalledWith({
+        label: "LAN box",
+        baseUrl: "https://llm.example.com/v1",
+        trains: true,
+        allowLocal: false,
+        models: { general: "llama-4-scout" },
+      }),
+    );
+  });
+
+  it("restores the defaults, and adds one back, at once", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const restore = vi.spyOn(api, "restoreProviders").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Restore defaults" }));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add back DeepInfra" }).hasAttribute("disabled")).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Add back DeepInfra" }));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith("deepinfra"));
+  });
+
+  it("says when the list can't load, and offers another go", async () => {
+    const { ApiFailure } = await import("../../chat/api");
+    const load = vi.spyOn(api, "providers").mockRejectedValueOnce(new ApiFailure(503, "Providers can't be changed right now.")).mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    expect(await screen.findByText("Providers can't be changed right now.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Connect Groq" })).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("an address for a provider that isn't listed goes back to the list", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    await screen.findByRole("button", { name: "Connect Groq" });
+    act(() => navigate("/settings/models/nobody"));
+    await waitFor(() => expect(window.location.pathname).toBe("/settings/models"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

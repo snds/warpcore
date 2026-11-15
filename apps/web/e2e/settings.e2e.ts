@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { expectNoBlockingViolations } from "./support/axe";
 
 /** Settings, and how the app updates itself. A deploy is the server naming another build. */
 async function open(page: Page) {
@@ -52,11 +52,19 @@ const mark = (page: Page) => page.getByRole("button", { name: "Settings, update 
 const anyBanner = (page: Page) => page.locator('[data-slot="banner"]');
 const reloadFromSettings = async (page: Page) => {
   await openSettings(page);
+  await openSection(page, "About");
   await page.getByRole("button", { name: "Reload app" }).click();
 };
 const openSettings = async (page: Page) => {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await page.getByRole("button", { name: /^Settings/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeAttached();
+};
+/** The section list is a nav named "Settings sections" (Warpcore U-21); a section's head is its heading. */
+const sections = (page: Page) => page.getByRole("navigation", { name: "Settings sections" });
+const sectionHeading = (page: Page, name: string) => page.locator('[data-slot="settings-frame-head"]').getByRole("heading", { name, exact: true });
+const openSection = async (page: Page, name: string) => {
+  await sections(page).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await expect(sectionHeading(page, name)).toBeVisible();
 };
 
 test.describe("updating by itself", () => {
@@ -225,6 +233,8 @@ test.describe("a new deploy", () => {
     await reloadFromSettings(page);
     await expect.poll(() => page.evaluate(() => (window as never as { stillHere?: boolean }).stillHere ?? false)).toBe(false);
     // The draft was kept through the reload: back in the chat, it's there.
+    // Settings, then its About section: two steps back to the chat.
+    await page.goBack();
     await page.goBack();
     await expect(page).toHaveURL(`/c/${FIRST}`);
     await expect(box(page)).toHaveValue("Mid-task");
@@ -252,6 +262,7 @@ test.describe("turning it off", () => {
   test("it stays off through a reload, and then it only asks", async ({ page }) => {
     await open(page);
     await openSettings(page);
+    await openSection(page, "About");
     const toggle = page.getByRole("switch", { name: "Update automatically" });
     await expect(toggle).toBeChecked();
     await toggle.click();
@@ -259,8 +270,9 @@ test.describe("turning it off", () => {
 
     // Settings is a page with its own address, so a reload comes back to it.
     await page.reload();
-    await expect(page).toHaveURL("/settings");
+    await expect(page).toHaveURL("/settings/about");
     await expect(page.getByRole("switch", { name: "Update automatically" })).not.toBeChecked();
+    await page.goBack();
     await page.goBack();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Settings" })).toHaveCount(0);
@@ -281,54 +293,150 @@ test.describe("Settings", () => {
   test("Reload app reloads, whenever it's wanted", async ({ page }) => {
     await open(page);
     await openSettings(page);
+    await openSection(page, "About");
     await page.getByRole("button", { name: "Reload app" }).click();
     await expect.poll(() => stillHere(page)).toBe(false);
-    // It comes back where it was: Settings.
-    await expect(page).toHaveURL("/settings");
+    // It comes back where it was: About.
+    await expect(page).toHaveURL("/settings/about");
     await expect(page.getByRole("button", { name: "Reload app" })).toBeVisible();
   });
 
   test("names this build", async ({ page }) => {
     await open(page);
-    await openSettings(page);
-    await expect(page.getByText(/^Version \S+$/)).toBeVisible();
+    await page.goto("/settings/about");
+    await expect(page.getByRole("group", { name: "Version" })).toContainText(/Version\s*\S{6,}/);
   });
 
-  test("the theme is here, and sticks", async ({ page }) => {
+  test("/settings opens Models; each section has an address, and opening one puts focus on its heading", async ({ page }) => {
+    await open(page);
+    await openSettings(page);
+    await expect(page).toHaveURL("/settings");
+    await expect(sectionHeading(page, "Models")).toBeVisible();
+    // The page head names who's signed in, in place of the drawn workspace.
+    await expect(page.getByText("Settings // viewer@example.com")).toBeVisible();
+    for (const [name, address] of [
+      ["Tasks", "/settings/tasks"],
+      ["Appearance", "/settings/appearance"],
+      ["About", "/settings/about"],
+    ] as const) {
+      await sections(page).getByRole("button", { name }).click();
+      await expect(page).toHaveURL(address);
+      await expect(sectionHeading(page, name)).toBeFocused();
+      await expect(sections(page).getByRole("button", { name })).toHaveAttribute("aria-current", /.+/);
+    }
+    // A deep link lands there too, focus and all.
+    await page.goto("/settings/tasks");
+    await expect(sectionHeading(page, "Tasks")).toBeFocused();
+    await expect(page.getByText("You review every task's changes.")).toBeVisible();
+  });
+
+  test("the theme chips store light, dark and system, and the choice sticks", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await open(page);
     await expect(page.locator("header").getByRole("button", { name: /Theme/ })).toHaveCount(0);
-    await openSettings(page);
-    await page.getByRole("button", { name: "Dark" }).click();
+    await page.goto("/settings/appearance");
+    const theme = page.getByRole("radiogroup", { name: "Theme" });
+    const stored = () => page.evaluate(() => localStorage.getItem("warpcore.theme"));
+    await expect(theme.getByRole("radio", { name: "System" })).toHaveAttribute("aria-checked", "true");
+
+    await theme.getByRole("radio", { name: "Graphite" }).click();
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    await expect(page.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+    await expect(theme.getByRole("radio", { name: "Graphite" })).toHaveAttribute("aria-checked", "true");
+    expect(await stored()).toBe("dark");
 
     await page.reload();
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    await openSettings(page);
-    await page.getByRole("button", { name: "System" }).click();
+    await theme.getByRole("radio", { name: "Stone" }).click();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-    await page.getByRole("button", { name: "Light" }).click();
-    await expect(page.getByRole("button", { name: "Light" })).toHaveAttribute("aria-pressed", "true");
+    expect(await stored()).toBe("light");
+    // A radio group: the arrows move the choice.
+    await page.keyboard.press("ArrowLeft");
+    await expect(theme.getByRole("radio", { name: "System" })).toHaveAttribute("aria-checked", "true");
+    expect(await stored()).toBe("system");
+    // Light and dark are in the tooltips only.
+    await theme.getByRole("radio", { name: "Graphite" }).hover();
+    // Base UI's popup has no tooltip role; the chip's own name stays Graphite.
+    await expect(page.locator("[data-slot=tooltip-content]")).toHaveText("Dark");
+  });
+
+  test("a saved setting says nothing: no toast, no banner", async ({ page }) => {
+    await open(page);
+    await page.goto("/settings/appearance");
+    await page.getByRole("radio", { name: "Graphite" }).click();
+    await page.goto("/settings/about");
+    await page.getByRole("switch", { name: "Update automatically" }).click();
+    await expect(page.getByRole("switch", { name: "Update automatically" })).not.toBeChecked();
+    await page.waitForTimeout(300);
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+    await expect(anyBanner(page)).toHaveCount(0);
+  });
+
+  test("a server update on offer marks the way into Settings and About, and About says what's ready", async ({ page }) => {
+    await page.route("**/api/updates", (r) =>
+      r.fulfill({
+        json: {
+          status: { version: "1.6.2-main.1", enabled: true, off: null, autoCheck: true, state: "available", step: null, offered: "1.6.3", byHand: false, error: null, checkedAt: null, link: null, install: { kind: "helper" }, canReload: true, blockers: [{ id: "t1", title: "Migrate vault login" }], history: [] },
+        },
+      }),
+    );
+    await open(page);
+    await expect(mark(page)).toBeVisible();
+    await openSettings(page);
+    await expect(sections(page).getByRole("button", { name: "About, update ready" })).toBeVisible();
+    await openSection(page, "About");
+    await expect(page.getByRole("status").filter({ hasText: "1.6.3 available" })).toBeVisible();
+    // Blocked: both are off, stay in the tab order, and say what they wait for.
+    for (const name of ["Update to 1.6.3", "Reload server"]) {
+      const button = page.getByRole("button", { name });
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(button).toHaveAccessibleDescription("Waits for Migrate vault login");
+    }
+    await expect(anyBanner(page)).toHaveCount(0);
+  });
+
+  test("on a phone, the drawn rows come first, then every section, each pushed", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/spend/caps", (r) => r.fulfill({ json: { caps: { dailyUsd: 10, taskUsd: 2 } } }));
+    await open(page);
+    await openSettings(page);
+    await expect(page.getByRole("button", { name: "Spend", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Before anything lands" })).toContainText("You review every task's changes.");
+    await expect(page.getByText("Signed in // viewer@example.com")).toBeVisible();
+    // Budget's Change opens the caps, the same layer Spend has.
+    await page.getByRole("button", { name: /^Change/ }).click();
+    await expect(page.getByRole("dialog", { name: "Caps" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await sections(page).getByRole("button", { name: "Appearance" }).click();
+    await expect(page).toHaveURL("/settings/appearance");
+    await expect(sectionHeading(page, "Appearance")).toBeFocused();
+    await page.getByRole("button", { name: "Back to Settings" }).click();
+    await expect(page).toHaveURL("/settings");
+    await expect(page.getByRole("button", { name: "Spend", exact: true })).toBeVisible();
   });
 
   for (const [name, width, height] of [
     ["iPhone", 390, 844],
     ["iPhone sideways", 844, 390],
     ["folded Duo sideways", 594, 368],
+    ["iPad", 820, 1180],
     ["laptop", 1440, 900],
   ] as const) {
     test(`fits and passes axe: ${name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page);
       await openSettings(page);
-      for (const control of [page.getByRole("button", { name: "System" }), page.getByRole("button", { name: "Reload app" })]) {
+      await expectNoBlockingViolations(page);
+      for (const [address, control] of [
+        ["/settings/appearance", page.getByRole("radio", { name: "System" })],
+        ["/settings/about", page.getByRole("button", { name: "Reload app" })],
+        ["/settings/tasks", page.getByRole("button", { name: "Add source" })],
+      ] as const) {
+        await page.goto(address);
         await control.scrollIntoViewIfNeeded();
         await expect(control).toBeInViewport();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        await expectNoBlockingViolations(page);
       }
-      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-      const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => ({ rule: v.id, nodes: v.nodes.map((n) => n.target.join(" ")) }));
-      expect(blocking).toEqual([]);
     });
   }
 });

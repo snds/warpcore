@@ -73,16 +73,18 @@ describe("the frame", () => {
     expect(screen.queryByRole("separator")).toBeNull();
   });
 
-  it("says who's signed in", async () => {
+  it("says who's signed in, in Settings (not at the foot of the chat list)", async () => {
     serve();
+    window.history.replaceState(null, "", "/settings");
     render(<Shell />);
-    expect(await screen.findByText("sean@example.com")).toBeInTheDocument();
+    expect((await screen.findAllByText(/sean@example\.com/)).length).toBeGreaterThan(0);
   });
 
-  it("says when nobody is signed in", async () => {
+  it("says when nobody is signed in, in Settings", async () => {
     serve({ me: { status: 401, body: {} } });
+    window.history.replaceState(null, "", "/settings");
     render(<Shell />);
-    expect(await screen.findByText("Not signed in")).toBeInTheDocument();
+    expect((await screen.findAllByText(/Not signed in/)).length).toBeGreaterThan(0);
   });
 });
 

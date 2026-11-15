@@ -112,3 +112,45 @@ export function useSessionTasks(sessionId: string) {
 
   return { tasks, available, failed, reload: load, put };
 }
+
+/** The server sends the newest 200 tasks (`list` in the API's task store). */
+export const TASKS_CAP = 200;
+
+/**
+ * Every task, from every chat: the Tasks section's list. Looked at more often while one runs. A read
+ * that fails keeps the last good answer and says it failed (decisions §9). `load` settles when the
+ * read has, so pull to refresh and Check again can wait on it.
+ */
+export function useAllTasks() {
+  const [tasks, setTasks] = useState<TaskView[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const load = useCallback(
+    () =>
+      api.tasks().then(
+        (r) => {
+          if (!alive.current) return;
+          setTasks(r.tasks);
+          setFailed(false);
+        },
+        () => {
+          if (alive.current) setFailed(true);
+        },
+      ),
+    [],
+  );
+  const live = tasks?.some((task) => isTaskActive(task.state) || task.stopping) ?? false;
+  usePolling(load, live ? LIVE_MS : WAITING_MS);
+
+  /** A task as an action left it, before the next look. */
+  const put = useCallback((task: TaskView) => setTasks((list) => list?.map((t) => (t.id === task.id ? task : t)) ?? list), []);
+
+  return { tasks, failed, load, put };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TaskView } from "@warpcore/contracts";
-import { pickTopNeedsYou, waitingKind } from "./needs-you";
+import { pickTopNeedsYou, screenTaskOf, waitingKind } from "./needs-you";
 import { BANNER_ORDER, DISMISSABLE_STRIPS, pickBanner, pickStrip, STRIP_ORDER, type StripKind } from "./notices";
 
 /** Warpcore U-04: which strip, which banner, and the one yellow shape. */
@@ -89,6 +89,12 @@ describe("needs you at the top of the content", () => {
     expect(pickTopNeedsYou({ ...none, waiting: [QUESTION, REVIEW], screenTask: REVIEW.id })).toBeNull();
     // Another task's page still shows the block.
     expect(pickTopNeedsYou({ ...none, waiting: [QUESTION], screenTask: REVIEW.id })).toEqual({ task: QUESTION, more: 0 });
+  });
+
+  it("counts a task or its diff open beside a chat as that task's own screen", () => {
+    expect(screenTaskOf({ kind: "session", id: "c", beside: { kind: "diff", id: REVIEW.id } })).toBe(REVIEW.id);
+    expect(screenTaskOf({ kind: "session", id: "c", beside: { kind: "task", id: QUESTION.id } })).toBe(QUESTION.id);
+    expect(screenTaskOf({ kind: "session", id: "c", beside: null })).toBeNull();
   });
 
   it("shows nothing yellow while the sign-in banner shows", () => {

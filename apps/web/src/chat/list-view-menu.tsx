@@ -1,78 +1,62 @@
 import {
-  Button,
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  Icon,
+  AdaptiveMenu,
+  AdaptiveMenuCheckboxItem,
+  AdaptiveMenuRadioGroup,
+  AdaptiveMenuRadioItem,
+  AdaptiveMenuSeparator,
+  FloatButton,
 } from "@unicron/ui";
 import { isFiltered, type ListView } from "./list-view";
 
 const ALL_PROJECTS = "\u0000all";
 
-/** Sort, group and filter, kept together behind one button so the list stays the main thing. */
-export function ListViewMenu({ view, projects, hasWork, onChange }: { view: ListView; projects: string[]; hasWork: boolean; onChange: (view: ListView) => void }) {
+/**
+ * View options (Warpcore U-06): sort, group and filter, behind one `filter` button so the list stays the
+ * main thing. A menu on a desktop, a sheet on a phone. While a filter is on, the button carries a square
+ * mark, and its name says so. Show offers Work only once a work chat exists; Project only once a project does.
+ */
+export function ListViewMenu({ view, projects, hasWork, onChange, size = "m" }: { view: ListView; projects: string[]; hasWork: boolean; onChange: (view: ListView) => void; size?: "m" | "l" }) {
+  const filtered = isFiltered(view);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant={isFiltered(view) ? "secondary" : "ghost"} size="icon" aria-label={isFiltered(view) ? "Sort and filter, filtered" : "Sort and filter"} />}>
-        <Icon name="settings--adjust" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" width="auto">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={view.sort} onValueChange={(sort: ListView["sort"]) => onChange({ ...view, sort })}>
-            <DropdownMenuRadioItem value="recent">Recent</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="name">Name</DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Group by</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={view.group} onValueChange={(group: ListView["group"]) => onChange({ ...view, group })}>
-            <DropdownMenuRadioItem value="date">Date</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="project">Project</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="none">None</DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        {hasWork && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Show</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={view.partition} onValueChange={(partition: ListView["partition"]) => onChange({ ...view, partition })}>
-                <DropdownMenuRadioItem value="all">Everything</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="personal">Personal</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="work">Work</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </>
-        )}
-        {projects.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Project</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={view.project ?? ALL_PROJECTS} onValueChange={(project: string) => onChange({ ...view, project: project === ALL_PROJECTS ? null : project })}>
-                <DropdownMenuRadioItem value={ALL_PROJECTS}>All projects</DropdownMenuRadioItem>
-                {projects.map((project) => (
-                  <DropdownMenuRadioItem key={project} value={project}>
-                    {project}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem checked={view.archived} onCheckedChange={(archived: boolean) => onChange({ ...view, archived })}>
-          Archived only
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <AdaptiveMenu
+      title="View options"
+      align="end"
+      height="full"
+      trigger={<FloatButton size={size} icon="filter" label="View options" mark={filtered ? { square: true, label: "filtered" } : undefined} />}
+    >
+      <AdaptiveMenuRadioGroup label="Sort by" value={view.sort} onValueChange={(sort) => onChange({ ...view, sort: sort === "name" ? "name" : "recent" })}>
+        <AdaptiveMenuRadioItem value="recent">Recent</AdaptiveMenuRadioItem>
+        <AdaptiveMenuRadioItem value="name">Name</AdaptiveMenuRadioItem>
+      </AdaptiveMenuRadioGroup>
+      <AdaptiveMenuSeparator />
+      <AdaptiveMenuRadioGroup label="Group by" value={view.group} onValueChange={(group) => onChange({ ...view, group: group === "project" || group === "none" ? group : "date" })}>
+        <AdaptiveMenuRadioItem value="date">Date</AdaptiveMenuRadioItem>
+        <AdaptiveMenuRadioItem value="project">Project</AdaptiveMenuRadioItem>
+        <AdaptiveMenuRadioItem value="none">None</AdaptiveMenuRadioItem>
+      </AdaptiveMenuRadioGroup>
+      <AdaptiveMenuSeparator />
+      <AdaptiveMenuRadioGroup label="Show" value={view.partition} onValueChange={(partition) => onChange({ ...view, partition: partition === "personal" || partition === "work" ? partition : "all" })}>
+        <AdaptiveMenuRadioItem value="all">Everything</AdaptiveMenuRadioItem>
+        <AdaptiveMenuRadioItem value="personal">Personal</AdaptiveMenuRadioItem>
+        {hasWork && <AdaptiveMenuRadioItem value="work">Work</AdaptiveMenuRadioItem>}
+      </AdaptiveMenuRadioGroup>
+      {projects.length > 0 && (
+        <>
+          <AdaptiveMenuSeparator />
+          <AdaptiveMenuRadioGroup label="Project" value={view.project ?? ALL_PROJECTS} onValueChange={(project) => onChange({ ...view, project: project === ALL_PROJECTS ? null : project })}>
+            <AdaptiveMenuRadioItem value={ALL_PROJECTS}>All projects</AdaptiveMenuRadioItem>
+            {projects.map((project) => (
+              <AdaptiveMenuRadioItem key={project} value={project}>
+                {project}
+              </AdaptiveMenuRadioItem>
+            ))}
+          </AdaptiveMenuRadioGroup>
+        </>
+      )}
+      <AdaptiveMenuSeparator />
+      <AdaptiveMenuCheckboxItem checked={view.archived} onCheckedChange={(archived) => onChange({ ...view, archived })}>
+        Archived only
+      </AdaptiveMenuCheckboxItem>
+    </AdaptiveMenu>
   );
 }

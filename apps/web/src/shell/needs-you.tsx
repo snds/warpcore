@@ -8,6 +8,7 @@ import { taskPath, type Route } from "../chat/route";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { count, countdown, meta } from "./format";
 import { navigate, useRoute } from "./navigation";
+import { useClaimPrimary, usePagePrimaryClaimed } from "./primary";
 
 /**
  * Channel 3 of the five (cross-app decisions §1, Warpcore U-04): something waits on the person. On a
@@ -88,9 +89,14 @@ export function pickTopNeedsYou({ waiting, own, screenTask, signInShowing }: Top
   return { task, more: waiting.length - 1 };
 }
 
-/** The task a route is about: a strip or block for it would only repeat the screen. */
+/**
+ * The task a route is about: a strip or block for it would only repeat the screen. That includes a task
+ * or its diff open beside a chat (Warpcore U-10): its review on screen is that task's own block.
+ */
 export function screenTaskOf(route: Route): string | null {
-  return route.kind === "task" || route.kind === "task-review" ? route.id : null;
+  if (route.kind === "task" || route.kind === "task-review") return route.id;
+  if (route.kind === "session" && route.beside && (route.beside.kind === "diff" || route.beside.kind === "task")) return route.beside.id;
+  return null;
 }
 
 /** A clock that moves once a second while `on`. */
@@ -175,12 +181,16 @@ export function needsYouBody(task: TaskView, left: number | null, diffSize: stri
 
 /**
  * Desktop and medium: the one `NeedsYou` block at the top of the content column, for the task that
- * has waited longest. Its title is the task's, with `// +1` when more wait. It holds one solid
- * action, and no dismiss: it goes when the task no longer waits.
+ * has waited longest. Its title is the task's, with `// +1` when more wait. It holds one action,
+ * solid unless the page holds its own primary, and no dismiss: it goes when the task no longer waits.
  */
 export function NeedsYouBlock() {
   const top = useTopNeedsYou();
   const diffSize = useDiffSize(top?.kind === "review" ? top.task : null);
+  // Its solid action is the screen's one: the top bar's create turns neutral while it shows. A page's own
+  // primary (a plan's Start, New task from this one) outranks it: then the block's action is in outline.
+  useClaimPrimary(top !== null, "needs-you");
+  const pageHolds = usePagePrimaryClaimed();
   if (!top) return null;
   const { task, more, kind, left, open } = top;
   return (
@@ -190,7 +200,7 @@ export function NeedsYouBlock() {
       more={more || undefined}
       body={needsYouBody(task, left, diffSize)}
       action={
-        <Button variant="needs-you" onClick={open}>
+        <Button variant={pageHolds ? "needs-you-outline" : "needs-you"} onClick={open}>
           {ACTION_WORD[kind]}
         </Button>
       }

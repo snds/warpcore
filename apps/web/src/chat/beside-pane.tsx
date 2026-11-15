@@ -1,0 +1,344 @@
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { CodeBlock, EmptyState, FilterChip, FilterChipGroup, FloatButton, PageHead, Skeleton } from "@unicron/ui";
+import { isTaskActive, type Doc, type TaskView } from "@warpcore/contracts";
+import { ArtifactFrame } from "../artifacts/artifact-frame";
+import { htmlBlocksIn } from "../artifacts/html-blocks";
+import { artifactOrigin } from "../artifacts/origin";
+import { DetailChrome } from "../shell/detail-chrome";
+import { count, meta } from "../shell/format";
+import { navigate } from "../shell/navigation";
+import { ORB_COPY } from "../tasks/task-status";
+import { repoPath, resolutionWords } from "../tasks/task-words";
+import { usePolling } from "../tasks/tasks-state";
+import { api, ApiFailure } from "./api";
+import { forgetBeside, openedHere, writingSeq } from "./beside";
+import { diffStats } from "./context-panel/state";
+import { useConversation } from "./conversation-state";
+import { clock } from "./message-bubble";
+import { taskPath, type Beside } from "./route";
+
+// The seams load with the kind that needs them: a page never pulls in the editor.
+const TaskDetail = lazy(() => import("../tasks/task-detail").then((m) => ({ default: m.TaskDetail })));
+const TaskReview = lazy(() => import("../tasks/task-review").then((m) => ({ default: m.TaskReview })));
+const DocReader = lazy(() => import("../docs/doc-reader").then((m) => ({ default: m.DocReader })));
+
+/**
+ * How the pane stands: `pane` beside the conversation (expanded), `column` in the conversation's
+ * place (medium width, a fold), `screen` a pushed full screen (a phone).
+ */
+export type BesideForm = "pane" | "column" | "screen";
+
+/** What a kind puts in the pane: its head's words and actions, and its body. */
+type Shown =
+  | { state: "loading"; word: string }
+  | { state: "gone"; word: string }
+  | { state: "failed"; word: string; again: () => void }
+  | { state: "ready"; overline: string; title: string; actions?: ReactNode; under?: ReactNode; body: ReactNode };
+
+const GONE = "This isn't here any more.";
+
+/** A block of skeleton the height of a small page: a pane's body on its way. */
+function Loading({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="grid h-(--c-artifact-min-height) w-full">
+      <Skeleton />
+    </div>
+  );
+}
+
+/** A read that answered 404 is gone; anything else failed and can be tried again. */
+const isGone = (err: unknown) => err instanceof ApiFailure && err.status === 404;
+
+// ——— Page ———
+
+/**
+ * A page a reply made: the n-th html block of the message at `seq`. From the loaded messages, from
+ * the reply being written, or (a reload, a reply read back past) fetched alone with `?after=<seq − 1>`.
+ */
+function usePage(sessionId: string, seq: number, n: number, form: BesideForm): Shown {
+  const { session, messages, live } = useConversation();
+  const loaded = messages.find((m) => m.seq === seq);
+  const writing = !loaded && live !== null && live.reply.sessionId === sessionId && seq === writingSeq(session, messages);
+  const [fetched, setFetched] = useState<{ seq: number; content: string | null; failed: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const need = !loaded && !writing;
+  useEffect(() => {
+    if (!need) return;
+    let current = true;
+    api.messageAt(sessionId, seq).then(
+      (message) => current && setFetched({ seq, content: message?.role === "assistant" ? message.content : null, failed: false }),
+      (err: unknown) => current && setFetched({ seq, content: null, failed: !isGone(err) }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [need, sessionId, seq, attempt]);
+
+  const content = loaded ? (loaded.role === "assistant" ? loaded.content : "") : writing ? live!.text : fetched?.seq === seq ? fetched.content : undefined;
+  const block = content ? htmlBlocksIn(content)[n - 1] : undefined;
+  const host = artifactOrigin() !== null;
+  // A finished page shows as a page first (question 9); one still being written shows its code.
+  const [view, setView] = useState<"page" | "code">(writing || !host ? "code" : "page");
+  const [frameReady, setFrameReady] = useState(false);
+  const reasonId = useId();
+  useEffect(() => setFrameReady(false), [block?.source, view]);
+
+  if (content === undefined) {
+    if (fetched?.seq === seq && fetched.failed) return { state: "failed", word: "Artifact", again: () => setAttempt((a) => a + 1) };
+    return { state: "loading", word: "Artifact" };
+  }
+  if (!block) return { state: "gone", word: "Artifact" };
+
+  const pageOff = writing;
+  const chips = host ? (
+    <div className="flex flex-col gap-2">
+      <FilterChipGroup type="single" label="Show as" value={view} onValueChange={(next) => (next === "page" || next === "code") && setView(next)}>
+        <FilterChip value="page" disabled={pageOff} focusableWhenDisabled aria-describedby={pageOff ? reasonId : undefined}>
+          Page
+        </FilterChip>
+        <FilterChip value="code">Code</FilterChip>
+      </FilterChipGroup>
+      {pageOff && (
+        <p id={reasonId} className="type-caption text-muted-foreground">
+          The page runs once the reply is written.
+        </p>
+      )}
+    </div>
+  ) : null;
+  const shownView = pageOff || !host ? "code" : view;
+  return {
+    state: "ready",
+    overline: writing ? meta("Artifact", "page", "writing") : meta("Artifact", "page"),
+    title: block.title,
+    under: chips,
+    body:
+      shownView === "page" ? (
+        <div className="relative w-full">
+          <ArtifactFrame key={block.source} html={block.source} title={block.title} fill onReady={() => setFrameReady(true)} />
+          {!frameReady && (
+            <div className="absolute inset-0">
+              <Loading label="Loading the page" />
+            </div>
+          )}
+        </div>
+      ) : (
+        <CodeBlock code={block.source.replace(/\n$/, "")} language="html" label={form === "screen" ? undefined : `${count(block.lines)} lines`} />
+      ),
+  };
+}
+
+// ——— Canvas or note ———
+
+function useDoc(sessionId: string, id: string): Shown {
+  const [read, setRead] = useState<{ docs: Doc[] | null; failed: boolean }>({ docs: null, failed: false });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    api.docs(sessionId).then(
+      (docs) => current && setRead({ docs, failed: false }),
+      () => current && setRead({ docs: null, failed: true }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [sessionId, id, attempt]);
+  if (read.failed) return { state: "failed", word: "Doc", again: () => setAttempt((a) => a + 1) };
+  if (!read.docs) return { state: "loading", word: "Doc" };
+  const doc = read.docs.find((d) => d.id === id);
+  if (!doc) return { state: "gone", word: "Doc" };
+  return {
+    state: "ready",
+    overline: meta(doc.kind === "note" ? "Note" : "Canvas", `edited ${clock(doc.updatedAt)}`),
+    title: doc.title,
+    body: (
+      <Suspense fallback={<Loading label="Opening" />}>
+        <DocReader docId={doc.id} layout="beside" />
+      </Suspense>
+    ),
+  };
+}
+
+// ——— A task, or its diff ———
+
+function useTask(id: string): { task: TaskView | null; gone: boolean; failed: boolean; again: () => void } {
+  const [task, setTask] = useState<TaskView | null>(null);
+  const [problem, setProblem] = useState<"gone" | "failed" | null>(null);
+  const load = useCallback(() => {
+    api.task(id).then(
+      (r) => {
+        setTask(r.task);
+        setProblem(null);
+      },
+      (err: unknown) => setProblem(isGone(err) ? "gone" : "failed"),
+    );
+  }, [id]);
+  usePolling(load, task && !isTaskActive(task.state) ? 15_000 : 2_500);
+  return { task: task?.id === id ? task : null, gone: problem === "gone", failed: problem === "failed" && !task, again: load };
+}
+
+function useDiff(id: string): Shown {
+  const { task, gone, failed, again } = useTask(id);
+  const [diff, setDiff] = useState<string | null | undefined>(undefined);
+  const decided = task?.state;
+  useEffect(() => {
+    let current = true;
+    api.taskDiff(id).then(
+      (text) => current && setDiff(text),
+      () => current && setDiff(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, decided]);
+  if (gone) return { state: "gone", word: "Diff" };
+  if (failed) return { state: "failed", word: "Diff", again };
+  if (!task) return { state: "loading", word: "Diff" };
+  const stats = diff ? diffStats(diff) : null;
+  return {
+    state: "ready",
+    overline: stats ? meta("Diff", `${count(stats.files)} files`, `+${stats.added} −${stats.removed}`) : meta("Diff", diff === undefined && "…"),
+    title: task.title,
+    // Patch is the review's own, on its Files header.
+    body: (
+      <Suspense fallback={<Loading label="Opening" />}>
+        <TaskReview taskId={id} layout="beside" />
+      </Suspense>
+    ),
+  };
+}
+
+/** `Task // Running`: a task's state in one word; thinking and working are both running. */
+const taskWord = (task: TaskView) => (task.stopping ? "Stopping" : task.state === "thinking" || task.state === "working" ? "Running" : ORB_COPY[task.state]);
+
+function useTaskShown(id: string): Shown {
+  const { task, gone, failed, again } = useTask(id);
+  if (gone) return { state: "gone", word: "Task" };
+  if (failed) return { state: "failed", word: "Task", again };
+  if (!task) return { state: "loading", word: "Task" };
+  return {
+    state: "ready",
+    // The detail beside a chat has no head of its own, so the pane's says where the task works too.
+    overline: meta("Task", taskWord(task), resolutionWords(task), repoPath(task.repo.remote), task.repo.baseRef),
+    title: task.title,
+    actions: <FloatButton icon="launch" label="Open in Tasks" onClick={() => navigate(taskPath(id))} />,
+    body: (
+      <Suspense fallback={<Loading label="Opening" />}>
+        <TaskDetail taskId={id} layout="beside" />
+      </Suspense>
+    ),
+  };
+}
+
+function useShown(sessionId: string, beside: Beside, form: BesideForm): Shown {
+  // One hook per kind, each always called with the same kind: the pane is keyed by what it shows.
+  switch (beside.kind) {
+    case "page":
+      return usePage(sessionId, beside.seq, beside.n, form);
+    case "canvas":
+    case "note":
+      return useDoc(sessionId, beside.id);
+    case "diff":
+      return useDiff(beside.id);
+    case "task":
+      return useTaskShown(beside.id);
+  }
+}
+
+// ——— The pane ———
+
+type PaneProps = {
+  sessionId: string;
+  beside: Beside;
+  form: BesideForm;
+  maximized: boolean;
+  onMaximize: (maximized: boolean) => void;
+  onClose: () => void;
+};
+
+/**
+ * One thing a chat made, open next to the chat (Warpcore U-10, chat workspace 06; phone M3): a page,
+ * a canvas or note, a task's diff, a task. A `complementary` region named by its title. The head
+ * stays and the body scrolls. Escape closes it while focus is inside, and focus starts on its title.
+ */
+export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onClose }: PaneProps) {
+  const shown = useShown(sessionId, beside, form);
+  const region = useRef<HTMLElement>(null);
+  const title = shown.state === "ready" ? shown.title : shown.word;
+
+  // Focus moves to the pane's title when it's opened from a card or a row.
+  const titled = shown.state === "ready";
+  const [focusOnTitle] = useState(() => openedHere(beside));
+  useEffect(() => {
+    if (!titled || !focusOnTitle) return;
+    const heading = region.current?.querySelector<HTMLElement>("h1");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, [titled, focusOnTitle]);
+
+  useEffect(() => forgetBeside, []);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // Only from inside the pane itself: a dialog it opened sits in a portal and has its own Escape.
+    if (event.key !== "Escape" || event.defaultPrevented || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    event.preventDefault();
+    onClose();
+  };
+
+  const close = <FloatButton icon="close" label="Close" tooltip={false} onClick={onClose} />;
+  const empty =
+    shown.state === "gone" ? (
+      <EmptyState title={GONE} actionLabel="Close" onAction={onClose} />
+    ) : shown.state === "failed" ? (
+ <EmptyState tone="critical" title="This couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={shown.again} />
+    ) : shown.state === "loading" ? (
+      <Loading label="Opening" />
+    ) : null;
+
+  if (form === "screen") {
+    return (
+      <section ref={region} aria-label={title} role="complementary" data-beside={beside.kind} data-form={form} onKeyDown={onKeyDown} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <DetailChrome title={shown.state === "ready" ? shown.title : undefined} leading={close} />
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-2 pb-6">
+          {shown.state === "ready" ? (
+            <>
+              <div className="flex flex-col gap-3">
+                <h1 className="sr-only">{shown.title}</h1>
+                <p className="type-overline text-muted-foreground">{shown.overline}</p>
+                {shown.under}
+              </div>
+              {shown.body}
+            </>
+          ) : (
+            empty
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section ref={region} aria-label={title} role="complementary" data-beside={beside.kind} data-form={form} onKeyDown={onKeyDown} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-col gap-4 px-3 pt-2 pb-4">
+        <PageHead
+          size="xs"
+          overline={shown.state === "ready" ? shown.overline : undefined}
+          title={title}
+          actions={
+            <>
+              {shown.state === "ready" && shown.actions}
+              {form === "pane" && (
+                <FloatButton icon={maximized ? "minimize" : "maximize"} label={maximized ? "Minimize" : "Maximize"} aria-pressed={maximized} onClick={() => onMaximize(!maximized)} />
+              )}
+              {close}
+            </>
+          }
+        />
+        {shown.state === "ready" && shown.under}
+      </div>
+      <div data-beside-body="" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-6">
+        {shown.state === "ready" ? shown.body : empty}
+      </div>
+    </section>
+  );
+}
