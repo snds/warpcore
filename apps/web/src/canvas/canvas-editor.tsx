@@ -4,7 +4,7 @@ import { filterSuggestionItems } from "@blocknote/core/extensions";
 import { CommentsExtension, DefaultThreadStoreAuth } from "@blocknote/core/comments";
 import { withCollaboration, YjsThreadStore } from "@blocknote/core/yjs";
 import { HocuspocusProvider } from "@hocuspocus/provider";
-import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import { FormattingToolbarController, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 import {
@@ -26,7 +26,6 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-  Icon,
   Input,
   Label,
   Popover,
@@ -51,6 +50,7 @@ import {
 import * as Y from "yjs";
 import { CommentsDock, type CommentsReport } from "./comments-dock";
 import { DocOpening } from "./opening";
+import { EditorBlockKinds, EditorFormatting } from "./editor-skin";
 import { createMermaidBlock, STARTING_DIAGRAM } from "./mermaid-block";
 
 const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, mermaid: createMermaidBlock() } });
@@ -121,6 +121,7 @@ function Editor({
   comments,
   onHandle,
   mount = {},
+  placed,
 }: {
   connection: Connection;
   viewer: string;
@@ -128,6 +129,7 @@ function Editor({
   comments: boolean;
   onHandle?: (handle: DocHandle | null) => void;
   mount?: EditorMount;
+  placed: boolean;
 }) {
   // Threads live in the document, so they sync, save and go with it. A note has nobody else to comment.
   const threadStore = useMemo(() => (comments ? new YjsThreadStore(viewer, connection.document.getMap("threads"), new DefaultThreadStoreAuth(viewer, "editor")) : null), [comments, connection.document, viewer]);
@@ -148,11 +150,13 @@ function Editor({
       title: "Diagram",
       subtext: "A flowchart or sequence, written as text",
       group: "Advanced",
-      aliases: ["mermaid", "flowchart", "chart"],
-      icon: <Icon name="flow" />,
+      aliases: ["mermaid", "flowchart", "sequence", "chart"],
       onItemClick: () => {
+        // In place of the line the menu was typed on when that line is now empty, as BlockNote's own kinds do.
         const at = editor.getTextCursorPosition().block;
-        editor.insertBlocks([{ type: "mermaid", props: { source: STARTING_DIAGRAM } }], at, "after");
+        const block = { type: "mermaid" as const, props: { source: STARTING_DIAGRAM } };
+        if (Array.isArray(at.content) && at.content.length === 0) editor.replaceBlocks([at], [block]);
+        else editor.insertBlocks([block], at, "after");
       },
     }),
     [editor],
@@ -165,10 +169,18 @@ function Editor({
 
   return (
     <>
-      <div className={mount.scroll === "column" ? "py-2" : "min-h-0 flex-1 overflow-y-auto py-2"}>
-        <BlockNoteView editor={editor} editable={mount.editable ?? true} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} comments={false}>
-          <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)} />
-        </BlockNoteView>
+      {/* The reader places the text itself (flush with its head, inset on a phone); the panel's editor keeps a gutter of its own. */}
+      <div data-editor-place={placed ? "reader" : "panel"} className={mount.scroll === "column" ? "py-2" : "min-h-0 flex-1 overflow-y-auto py-2"}>
+        <AppFrameInset>
+          <BlockNoteView editor={editor} editable={mount.editable ?? true} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} formattingToolbar={false} comments={false}>
+            <SuggestionMenuController
+              triggerCharacter="/"
+              suggestionMenuComponent={EditorBlockKinds}
+              getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)}
+            />
+            <FormattingToolbarController formattingToolbar={EditorFormatting} />
+          </BlockNoteView>
+        </AppFrameInset>
       </div>
       {threadStore && <CommentsDock editor={editor as never} store={threadStore} viewer={viewer} onReport={mount.onComments} />}
     </>
@@ -233,7 +245,7 @@ export default function CanvasEditor({
         </AppFrameInset>
       )}
       {connection && state !== "connecting" ? (
-        <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} onHandle={onHandle} mount={mount} />
+        <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} onHandle={onHandle} mount={mount} placed={mount !== undefined} />
       ) : (
         <DocOpening />
       )}

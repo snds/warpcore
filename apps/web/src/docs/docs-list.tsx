@@ -1,7 +1,7 @@
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
 import { AppFramePageHead, Banner, Button, EmptyState, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
 import type { DocKind, LibraryItem } from "@warpcore/contracts";
-import { api } from "../chat/api";
+import { api, ApiFailure } from "../chat/api";
 import { docPath } from "../chat/route";
 import { useOpenCreate } from "../shell/create";
 import { cappedCount, count } from "../shell/format";
@@ -47,7 +47,9 @@ export function useDocsLists(): DocsLists {
             (items) => {
               if (alive.current) setReads((now) => ({ ...now, [kind]: { items: newestFirst(items), failed: false } }));
             },
-            () => {
+            (err: unknown) => {
+              // A 401 is the shell's to say, once, as the sign-in banner (Warpcore U-04): the list keeps what it had.
+              if (err instanceof ApiFailure && err.status === 401) return;
               if (alive.current) setReads((now) => ({ ...now, [kind]: { ...now[kind], failed: true } }));
             },
           ),

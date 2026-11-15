@@ -110,6 +110,25 @@ test("two devices editing one canvas see each other's words, and neither loses a
   await phone!.keyboard.type("Then on the phone");
   await expect(body(laptop!)).toContainText("Then on the phone");
   await expect(body(phone!)).toContainText("Written on the laptop");
+
+  // The other device's cursor is in the body ink with its name in an outlined label, never the identity colour.
+  const caret = laptop!.locator(".bn-collaboration-cursor__caret").first();
+  await expect(caret).toBeAttached();
+  const [ink, primary, drawn, label] = await caret.evaluate((el) => {
+    const probe = (role: string) => {
+      const p = document.createElement("i");
+      p.style.color = `var(${role})`;
+      document.body.append(p);
+      const color = getComputedStyle(p).color;
+      p.remove();
+      return color;
+    };
+    const name = el.parentElement!.querySelector(".bn-collaboration-cursor__label")!;
+    return [probe("--text-body"), probe("--primary-fill"), getComputedStyle(el).backgroundColor, getComputedStyle(name).boxShadow];
+  });
+  expect(drawn).toBe(ink);
+  expect(drawn).not.toBe(primary);
+  expect(label).toContain("inset");
   await Promise.all(contexts.map((c) => c.close()));
 });
 
@@ -128,20 +147,49 @@ test("comes back to what was written after a reload", async ({ page }) => {
   await expect(body(page)).toContainText("Still here later");
 });
 
-test("the slash menu and the formatting toolbar work", async ({ page }) => {
+test("the slash menu lists the block kinds and Diagram, on Unicron's command list", async ({ page }) => {
   await open(page);
   await body(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("/");
-  await expect(page.getByText("Heading 1").first()).toBeVisible();
+  const menu = page.locator('[data-slot="command"]');
+  await expect(menu.getByRole("option", { name: /^Heading 1/ })).toBeVisible();
+  // BlockNote drives it from the text's keys: the first kind is picked, and the arrows move the pick.
+  await expect(menu.getByRole("option", { selected: true })).toContainText("Heading 1");
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("option", { selected: true })).toContainText("Heading 2");
+  await expect(body(page)).toBeFocused();
+  await page.keyboard.type("diag");
+  await expect(menu.getByRole("option")).toHaveCount(1);
+  await expect(menu.getByRole("option", { name: /Diagram/ })).toContainText("A flowchart or sequence, written as text");
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Backspace");
+  await expect(menu).toHaveCount(0);
+});
+
+test("the formatting toolbar shows on a selection, on Unicron's Toolbar, and formats", async ({ page }) => {
+  await open(page);
+  await body(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
   await page.keyboard.type("Select me");
+  await expect(page.getByRole("toolbar", { name: "Formatting" })).toHaveCount(0);
   await page.keyboard.press("Shift+Home");
-  await expect(page.locator(".bn-formatting-toolbar")).toBeVisible();
-  // Unicron's own, recognisable by the slot it marks its parts with.
+  const bar = page.getByRole("toolbar", { name: "Formatting" });
+  await expect(bar).toBeVisible();
+  await expect(bar).toHaveAttribute("data-slot", "toolbar");
+  // The block kind is still Unicron's select.
   await expect(page.locator('.bn-formatting-toolbar [data-slot="select-trigger"]')).toBeVisible();
+  const bold = bar.getByRole("button", { name: "Bold" });
+  await expect(bold).toHaveAttribute("aria-pressed", "false");
+  await bold.click();
+  await expect(body(page).locator("strong")).toHaveText("Select me");
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
+  // What has no glyph in Unicron's set sits in a menu, and still works.
+  await bar.getByRole("button", { name: "More formatting" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Underline" }).click();
+  await expect(body(page).locator("u")).toHaveText("Select me");
+  await expect(bar.getByRole("button", { name: "Add comment" })).toBeVisible();
 });
 
 test("Rename opens the title as a field, saved when you leave it; an empty one keeps the old name", async ({ page }) => {
@@ -208,6 +256,17 @@ test("draws a diagram from text, says when it can't, and syncs it", async ({ bro
   await text.fill("flowchart TD\n  this is -> not valid [[[");
   await expect(block.getByRole("status")).toContainText("can't be drawn");
   await expect(block.locator("svg.flowchart")).toContainText("Changed here");
+  // The drawing is one image, named, for a screen reader.
+  await expect(block.getByRole("img", { name: "Diagram" })).toContainText("Changed here");
+
+  // Escape leaves the field, back to the button that opened it, and the text stays.
+  await text.press("Escape");
+  await expect(text).toHaveCount(0);
+  await expect(block.getByRole("button", { name: "Edit diagram" })).toBeFocused();
+  await block.getByRole("button", { name: "Edit diagram" }).click();
+  await expect(text).toHaveValue(/not valid/);
+  await block.getByRole("button", { name: "Done" }).click();
+  await expect(text).toHaveCount(0);
   await Promise.all(contexts.map((c) => c.close()));
 });
 

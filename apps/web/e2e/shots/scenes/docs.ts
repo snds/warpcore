@@ -10,17 +10,18 @@ import { TASKS_NOT_WAITING } from "../world/tasks";
 
 /**
  * Docs (Warpcore U-16, U-17): the list, nothing picked yet on a desktop, none at all, and a doc open:
- * reading on a phone, beside the list on a desktop, being edited, reconnecting, and gone.
- * The reader scenes show today's editor skin; C2 skins it and sends their pictures to Sean.
+ * reading on a phone, beside the list on a desktop, being edited, reconnecting, and gone. Then the
+ * editor's own parts (U-17 "In the editor"): the slash menu, the formatting toolbar over a selection,
+ * and the diagram block, drawn and with text it can't draw.
  */
 
 const docs = (page: Page) => page.getByRole("region", { name: "Docs" });
 
 /** Typed into the canvas, since its words live on the sync server and not in the API. `## ` and `- ` are the editor's own shortcuts. */
 const CANVAS_LINES = [
-  "## Why",
+  "### Why",
   "The vault login sends a password hash to the server. OPAQUE keeps the password on the device.",
-  "## What changes",
+  "### What changes",
   "- New routes beside the old login",
   "Accounts move over the next time they sign in",
   "The old route stays until every account has an envelope",
@@ -69,6 +70,41 @@ async function openCanvas(page: Page, phone: boolean, stayEditing = false) {
     await page.getByRole("button", { name: "Done" }).click();
     await page.evaluate(() => window.scrollTo(0, 0));
   }
+}
+
+/** Chat workspace 06's login flow, as text: three lifelines and five numbered messages. */
+const LOGIN_FLOW = [
+  "sequenceDiagram",
+  "  participant SDK",
+  "  participant Auth as Auth service",
+  "  participant DB as Vault DB",
+  "  SDK->>Auth: 01 // loginStart(msg1)",
+  "  Auth->>DB: 02 // read OPAQUE record",
+  "  DB-->>Auth: 03 // record",
+  "  Auth-->>SDK: 04 // msg2 + session hold 60 s",
+  "  SDK->>Auth: 05 // loginFinish(msg3)",
+].join("\n");
+
+/** A new line under the canvas's words, ready for a block kind. */
+async function newLine(page: Page) {
+  await page.keyboard.press("Control+End");
+  // The words end in a list: Enter starts an item, and Enter on an empty item leaves the list.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+}
+
+/** Adds the login flow as a diagram block under the canvas's words, and leaves its text field. */
+async function addDiagram(page: Page) {
+  await newLine(page);
+  await page.keyboard.type("/diagram");
+  await expect(page.getByRole("option", { name: /Diagram/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  const block = page.getByTestId("mermaid-block");
+  await expect(block.locator("svg")).toBeVisible();
+  await block.getByRole("button", { name: "Edit diagram" }).click();
+  await block.getByRole("textbox", { name: "Diagram text" }).fill(LOGIN_FLOW);
+  await expect(block.getByRole("img", { name: "Diagram" })).toContainText("loginFinish");
+  return block;
 }
 
 export const scenes: Scene[] = [
@@ -221,6 +257,82 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto(`/docs/${id(4, 99)}?chat=${SESSION.opaque}`);
       await expect(page.getByText("This doc isn't here any more.")).toBeVisible();
+    },
+  },
+  {
+    // Typing / on a new line: the block kinds, Diagram among them, on Unicron's command list.
+    name: "docs-slash-menu",
+    area: "docs",
+    screen: "slash-menu",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-17",
+    frames: ["37:631", "38:3257"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await openCanvas(page, at.size.name === "phone", true);
+      await newLine(page);
+      await page.keyboard.type("/");
+      await expect(page.getByRole("option", { name: /^Heading 1/ })).toBeVisible();
+    },
+  },
+  {
+    // A selection: the formatting toolbar over it, on Unicron's Toolbar, with Add comment on a canvas.
+    name: "docs-toolbar",
+    area: "docs",
+    screen: "toolbar",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-17",
+    frames: ["37:631", "38:3257"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await openCanvas(page, at.size.name === "phone", true);
+      await editor(page).getByText("keeps the password").selectText();
+      const bar = page.getByRole("toolbar", { name: "Formatting" });
+      await expect(bar).toBeVisible();
+      await expect(bar.getByRole("button", { name: "Add comment" })).toBeVisible();
+    },
+  },
+  {
+    // A diagram block in Warpcore's diagram theme: Chat workspace 06's lifelines, arrows and mono labels.
+    name: "docs-diagram",
+    area: "docs",
+    screen: "diagram",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-17",
+    frames: ["45:4070"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      const phone = at.size.name === "phone";
+      await openCanvas(page, phone, true);
+      const block = await addDiagram(page);
+      await block.getByRole("button", { name: "Done" }).click();
+      if (phone) await page.getByRole("button", { name: "Done" }).click();
+      await expect(block.getByRole("textbox", { name: "Diagram text" })).toHaveCount(0);
+      // Off the block, so it shows as read, not as the picked block.
+      if (!phone) await editor(page).getByText("Accounts move over").click();
+      await block.scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    // Text that can't be drawn: one critical line, and the last good drawing kept.
+    name: "docs-diagram-error",
+    area: "docs",
+    screen: "diagram-error",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-17",
+    frames: ["45:4070"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await openCanvas(page, at.size.name === "phone", true);
+      const block = await addDiagram(page);
+      await block.getByRole("textbox", { name: "Diagram text" }).fill(`${LOGIN_FLOW}\n  SDK->>`);
+      await expect(block.getByRole("status")).toHaveText("This diagram can't be drawn yet. Check its text.");
+      await expect(block.getByRole("img", { name: "Diagram" })).toContainText("loginFinish");
+      await block.getByRole("status").scrollIntoViewIfNeeded();
     },
   },
 ];
