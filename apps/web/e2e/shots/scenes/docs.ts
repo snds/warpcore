@@ -12,7 +12,8 @@ import { TASKS_NOT_WAITING } from "../world/tasks";
  * Docs (Warpcore U-16, U-17): the list, nothing picked yet on a desktop, none at all, and a doc open:
  * reading on a phone, beside the list on a desktop, being edited, reconnecting, and gone. Then the
  * editor's own parts (U-17 "In the editor"): the slash menu, the formatting toolbar over a selection,
- * and the diagram block, drawn and with text it can't draw.
+ * and the diagram block, drawn and with text it can't draw. Then the reader's layers (Rename, Delete) and a
+ * canvas's comments (U-18): beside the text on a desktop, docked under it on a phone and at medium width.
  */
 
 const docs = (page: Page) => page.getByRole("region", { name: "Docs" });
@@ -107,6 +108,44 @@ async function addDiagram(page: Page) {
   return block;
 }
 
+/** Comments on the canvas's words: the first with a reply, a second one open. Leaves the list showing. */
+async function addComments(page: Page) {
+  const comment = async (words: string, text: string) => {
+    await editor(page).getByText(words).selectText();
+    await page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Add comment" }).click();
+    const box = page.getByRole("textbox", { name: "Write a comment" });
+    await box.fill(text);
+    await comments(page).getByRole("button", { name: "Comment", exact: true }).click();
+    await expect(box).toHaveCount(0);
+  };
+  await comment("OPAQUE keeps the password on the device", "Does this hold for the SDK's offline login too?");
+  await comment("The old route stays until every account has an envelope", "How long do we expect that to take?");
+  await page.keyboard.press("Escape");
+}
+
+const comments = (page: Page) => page.getByRole("region", { name: "Comments" });
+
+/** On a phone or at medium width the comments are docked: opens the bar if it's shut. */
+async function openDock(page: Page) {
+  const bar = comments(page).getByRole("button", { name: /^Comments/ });
+  if ((await bar.count()) > 0 && (await bar.getAttribute("aria-expanded")) === "false") await bar.click();
+}
+
+/** One thread open, with a reply in it. */
+async function openThread(page: Page) {
+  await openDock(page);
+  await comments(page).getByRole("button", { name: /offline login/ }).click();
+  const reply = comments(page).getByRole("textbox", { name: "Reply" });
+  await reply.fill("Yes: the envelope is stored on the device after the first login.");
+  await comments(page).getByRole("button", { name: "Reply", exact: true }).click();
+  await expect(comments(page)).toContainText("stored on the device");
+}
+
+const menu = async (page: Page, item: string) => {
+  await page.getByRole("button", { name: "Canvas actions" }).click();
+  await page.getByRole("menuitem", { name: item }).or(page.getByRole("button", { name: item })).first().click();
+};
+
 export const scenes: Scene[] = [
   {
     // Mobile 04, and medium width, where the list is the screen. On a desktop nothing is picked yet: docs-nothing-open.
@@ -153,11 +192,12 @@ export const scenes: Scene[] = [
   {
     name: "doc-new",
     area: "docs",
-    screen: "new",
+    screen: "new-doc",
     kind: "undrawn",
     world: QUIET,
     brief: "U-16",
     frames: [],
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/docs");
       await expect(rows(page)).toHaveCount(6);
@@ -333,6 +373,120 @@ export const scenes: Scene[] = [
       await expect(block.getByRole("status")).toHaveText("This diagram can't be drawn yet. Check its text.");
       await expect(block.getByRole("img", { name: "Diagram" })).toContainText("loginFinish");
       await block.getByRole("status").scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    // The reader's Rename layer: a question-size form, a sheet on a phone.
+    name: "docs--rename",
+    area: "docs",
+    screen: "rename",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-17",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await openCanvas(page, at.size.name === "phone");
+      await menu(page, "Rename");
+      await expect(page.getByRole("dialog", { name: "Rename canvas" }).getByRole("textbox", { name: "Name" })).toBeFocused();
+    },
+  },
+  {
+    // Delete this canvas?, with focus on Cancel.
+    name: "docs--delete",
+    area: "docs",
+    screen: "delete",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-17",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await openCanvas(page, at.size.name === "phone");
+      await menu(page, "Delete");
+      await expect(page.getByRole("dialog", { name: "Delete this canvas?" }).getByRole("button", { name: "Cancel" })).toBeFocused();
+    },
+  },
+  {
+    // Desktop 09's reader with the comments beside the text: the list of open threads.
+    name: "docs--comments-column",
+    area: "docs",
+    screen: "comments-column",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-18",
+    frames: ["38:3257"],
+    sizes: ["desktop"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await openCanvas(page, false);
+      await addComments(page);
+      await expect(comments(page).getByRole("listitem")).toHaveCount(2);
+      await editor(page).getByText("Accounts move over").click();
+    },
+  },
+  {
+    // A phone's reader and medium width: the comments docked under the text, the list open.
+    name: "docs--comments-dock",
+    area: "docs",
+    screen: "comments-dock",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-18",
+    frames: ["37:631"],
+    sizes: ["phone", "medium"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      const phone = at.size.name === "phone";
+      await openCanvas(page, phone, true);
+      await addComments(page);
+      if (phone) await page.getByRole("button", { name: "Done" }).click();
+      await openDock(page);
+      await expect(comments(page).getByRole("listitem")).toHaveCount(2);
+      await comments(page).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    // One thread: its quote, each comment with its author and time, Resolve, and the reply box.
+    name: "docs--comment-thread",
+    area: "docs",
+    screen: "comment-thread",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-18",
+    frames: ["38:3257", "37:631"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      const phone = at.size.name === "phone";
+      await openCanvas(page, phone, true);
+      await addComments(page);
+      if (phone) await page.getByRole("button", { name: "Done" }).click();
+      await openThread(page);
+      await comments(page).getByRole("button", { name: "Resolve" }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    // Delete this comment?, over a thread.
+    name: "docs--comment-delete",
+    area: "docs",
+    screen: "comment-delete",
+    kind: "undrawn",
+    world: QUIET,
+    brief: "U-18",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      const phone = at.size.name === "phone";
+      await openCanvas(page, phone, true);
+      await addComments(page);
+      if (phone) await page.getByRole("button", { name: "Done" }).click();
+      await openThread(page);
+      await comments(page).getByRole("button", { name: /^Delete comment/ }).first().click();
+      await expect(page.getByRole("dialog", { name: "Delete this comment?" }).getByRole("button", { name: "Cancel" })).toBeFocused();
     },
   },
 ];

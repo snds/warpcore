@@ -192,26 +192,52 @@ test("the formatting toolbar shows on a selection, on Unicron's Toolbar, and for
   await expect(bar.getByRole("button", { name: "Add comment" })).toBeVisible();
 });
 
-test("Rename opens the title as a field, saved when you leave it; an empty one keeps the old name", async ({ page }) => {
+test("Rename is a layer: the name filled in and selected, Save off with its reason while empty, and a changed name asked about on Escape", async ({ page }) => {
   const state = await open(page);
   await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
   await pick(page, "Rename");
-  const title = page.getByRole("textbox", { name: "Title of this canvas" });
-  await expect(title).toBeFocused();
-  await title.fill("A better plan");
-  await title.blur();
+  const layer = page.getByRole("dialog", { name: "Rename canvas" });
+  const name = layer.getByRole("textbox", { name: "Name" });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("The plan");
+  expect(await name.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 8]);
+  await expect(name).toHaveAttribute("maxlength", "200");
+  // Empty: Save is off, says why, and stays in reach.
+  await name.fill("");
+  const save = layer.getByRole("button", { name: "Save" });
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(layer).toContainText("A name is needed.");
+  await name.fill("A better plan");
+  await save.click();
   await expect.poll(() => state.renamed).toEqual(["A better plan"]);
+  await expect(layer).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "A better plan" })).toBeVisible();
+
+  // Escape with a changed name asks first; Keep editing goes back to it, Discard drops it.
   await pick(page, "Rename");
-  await title.fill("   ");
-  await title.blur();
-  await expect(page.getByRole("heading", { name: "A better plan" })).toBeVisible();
-  // Escape leaves it as it was.
+  await layer.getByRole("textbox", { name: "Name" }).fill("Not this");
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("dialog", { name: "Discard changes?" });
+  await expect(discard.getByRole("button", { name: "Keep editing" })).toBeFocused();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(layer.getByRole("textbox", { name: "Name" })).toHaveValue("Not this");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard" }).click();
+  await expect(layer).toHaveCount(0);
+  // Cancel drops it without asking.
   await pick(page, "Rename");
-  await title.fill("Not this");
-  await title.press("Escape");
+  await expect(layer.getByRole("textbox", { name: "Name" })).toHaveValue("A better plan");
+  await layer.getByRole("textbox", { name: "Name" }).fill("Nor this");
+  await layer.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "A better plan" })).toBeVisible();
   expect(state.renamed).toEqual(["A better plan"]);
+});
+
+test("a note's Rename layer is Rename note", async ({ page }) => {
+  await open(page, [NOTE]);
+  await pick(page, "Rename", "Note");
+  await expect(page.getByRole("dialog", { name: "Rename note" })).toBeVisible();
 });
 
 test("asks before deleting, then goes back to the list", async ({ page }) => {
@@ -270,25 +296,23 @@ test("draws a diagram from text, says when it can't, and syncs it", async ({ bro
   await Promise.all(contexts.map((c) => c.close()));
 });
 
-test("a note adds its text to the message box, unsent", async ({ page }) => {
+test("a note adds its text to the message box, unsent: its chat opens with the text there, and a toast says so", async ({ page }) => {
   await open(page, [NOTE]);
   await expect(page.getByRole("heading", { name: "A reminder" })).toBeVisible();
   // A note has no comments button; a canvas does.
   await expect(page.getByRole("button", { name: /^Comments/ })).toHaveCount(0);
   await pick(page, "Add to message", "Note");
   await expect(page.getByRole("alert")).toHaveText("This note is empty.");
+  await expect(page).toHaveURL(/\/docs\//);
 
   await body(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Remember the fold");
   await pick(page, "Add to message", "Note");
-  // No chat is on screen in Docs. The text waits in the note's own chat, and the line says so and leads there.
-  const added = page.getByRole("status").filter({ hasText: "It isn't sent yet" });
-  await expect(added).toBeVisible();
-  await added.getByRole("link", { name: "Open chat" }).click();
   await expect(page).toHaveURL(new RegExp(`/c/${SESSION}$`));
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(/Remember the fold/);
+  await expect(page.getByText("Added to your message, not sent")).toBeVisible();
   // This page is the newest build, so nothing should offer another. Preload links once made it think otherwise.
   await expect(page.getByText("A new version")).toHaveCount(0);
 });
@@ -329,50 +353,74 @@ async function commentOn(page: Page, words: string, comment: string) {
 
 const openFresh = (page: Page, fresh: { id: string; title: string }) => open(page, [fresh]);
 
-test("a comment reaches the other device, takes replies, and can be resolved, reopened and deleted", async ({ browser }) => {
+/** The comments region, beside the text or docked under it. */
+const commentsOf = (page: Page) => page.getByRole("region", { name: "Comments" });
+
+test("a comment sits beside the text at 1440 × 900, reaches the other device, takes replies, and can be resolved, reopened and deleted", async ({ browser }) => {
   const contexts = [await browser.newContext({ viewport: { width: 1440, height: 900 } }), await browser.newContext({ viewport: { width: 1440, height: 900 } })];
   const [one, two] = await Promise.all(contexts.map((c) => c.newPage()));
   const fresh = { ...doc, id: "88888888-8888-4888-8888-888888888888", title: "Commented" };
   await openFresh(one!, fresh);
   await openFresh(two!, fresh);
+
+  // The column: beside the text, headed Comments, saying how to start before there are any.
+  const column = two!.getByRole("region", { name: "Comments" });
+  await expect(column).toHaveAttribute("data-part", "comments-column");
+  await expect(column.getByRole("heading", { name: /^Comments/ })).toBeVisible();
+  await expect(column).toContainText("Select some text, then Add comment.");
+  const text = (await body(two!).boundingBox())!;
+  const side = (await column.boundingBox())!;
+  expect(side.x).toBeGreaterThanOrEqual(text.x + text.width);
+  expect(Math.round(side.width)).toBe(256);
+
   await commentOn(one!, "Words to discuss", "Is this right?");
   await expect(one!.locator(".bn-thread-mark")).toHaveText("Words to discuss");
 
-  // On the other device, it's on the text and in the list.
-  const dock = two!.getByRole("region", { name: "Comments" });
+  // On the other device, it's on the text and in the list, with its quote.
   await expect(two!.locator(".bn-thread-mark")).toHaveText("Words to discuss");
-  await dock.getByRole("button", { name: /^Comments\s*1 open$/ }).click();
-  await dock.getByRole("button", { name: /Is this right\?/ }).click();
-  await expect(dock.locator("blockquote")).toHaveText("Words to discuss");
+  const row = column.getByRole("button", { name: /Is this right\?/ });
+  await expect(column.getByRole("listitem").filter({ hasText: "Is this right?" })).toContainText("Words to discuss");
+  await row.click();
+  await expect(column.locator("blockquote")).toHaveText("Words to discuss");
+  // Each comment as its author ("You" for the reader), day and clock.
+  await expect(column.getByText(/^You \/\/ .+ \/\/ \d\d:\d\d$/)).toHaveCount(1);
 
-  await dock.getByRole("textbox", { name: "Reply" }).fill("It is");
-  await dock.getByRole("button", { name: "Reply" }).click();
-  await expect(dock).toContainText("It is");
+  // A reply, sent with Ctrl+Enter.
+  await column.getByRole("textbox", { name: "Reply" }).fill("It is");
+  await column.getByRole("textbox", { name: "Reply" }).press("Control+Enter");
+  await expect(column).toContainText("It is");
+  await expect(column.getByText(/^You \/\/ /)).toHaveCount(2);
+
+  // All comments goes back to the list.
+  await column.getByRole("button", { name: "All comments" }).click();
+  await expect(column.getByRole("button", { name: /Is this right\?/ })).toBeVisible();
 
   // Tapping the commented text brings up its thread, with the reply in it.
-  const oneDock = one!.getByRole("region", { name: "Comments" });
+  const oneColumn = commentsOf(one!);
   await one!.locator(".bn-thread-mark").click();
-  await expect(oneDock).toContainText("It is");
-  await oneDock.getByRole("button", { name: "Resolve" }).click();
+  await expect(oneColumn).toContainText("It is");
+  await oneColumn.getByRole("button", { name: "Resolve" }).click();
   await expect(two!.locator('.bn-thread-mark[data-orphan="false"]')).toHaveCount(0);
-  await expect(dock.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
 
-  // BlockNote lets go of a resolved thread, on both devices. The list has it, with the way back.
-  await expect(oneDock.getByRole("heading", { name: "Resolved" })).toBeVisible();
-  await dock.getByRole("button", { name: /Is this right\?/ }).click();
-  await expect(dock.getByRole("textbox", { name: "Reply" })).toHaveCount(0);
-  await dock.getByRole("button", { name: "Reopen" }).click();
-  await expect(dock.getByRole("button", { name: /^Comments\s*1 open$/ })).toBeVisible();
+  // BlockNote lets go of a resolved thread, on both devices. The list has it under Resolved, with the way back.
+  await expect(oneColumn.getByRole("heading", { name: /^Resolved/ })).toBeVisible();
+  await column.getByRole("button", { name: /Is this right\?/ }).click();
+  await expect(column.getByRole("textbox", { name: "Reply" })).toHaveCount(0);
+  await column.getByRole("button", { name: "Reopen" }).click();
+  await expect(two!.getByRole("button", { name: "Comments, 01 open" })).toBeVisible();
 
-  // Deleting says what goes, and the last comment takes its thread.
-  await dock.getByRole("button", { name: /^Delete comment/ }).first().click();
-  await two!.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await expect(dock).not.toContainText("Is this right?");
-  await expect(dock).toContainText("It is");
-  await dock.getByRole("button", { name: /^Delete comment/ }).click();
+  // Deleting asks, with focus on Cancel, and says what goes; the last comment takes its thread.
+  await column.getByRole("button", { name: /^Delete comment/ }).first().click();
+  const asked = two!.getByRole("dialog", { name: "Delete this comment?" });
+  await expect(asked).toContainText("It will be gone for good, on every device.");
+  await expect(asked.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await asked.getByRole("button", { name: "Delete" }).click();
+  await expect(column).not.toContainText("Is this right?");
+  await expect(column).toContainText("It is");
+  await column.getByRole("button", { name: /^Delete comment/ }).click();
   await expect(two!.getByRole("dialog")).toContainText("the thread goes too");
   await two!.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await expect(oneDock.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
+  await expect(oneColumn).toContainText("Select some text, then Add comment.");
   await Promise.all(contexts.map((c) => c.close()));
 });
 
@@ -387,23 +435,68 @@ test("comments stay with the canvas after a reload", async ({ page }) => {
   await page.reload();
   await expect(body(page)).toContainText("Remember this");
   await expect(page.locator(".bn-thread-mark")).toHaveText("Remember this");
-  await page.getByRole("button", { name: /^Comments\s*1 open$/ }).click();
-  await expect(page.getByRole("region", { name: "Comments" })).toContainText("Still here");
+  await expect(commentsOf(page)).toContainText("Still here");
 });
 
-test("the head's comments button carries the open count, and opens and closes the comments", async ({ page }) => {
+test("the head's comments button carries the open count, and shows or hides the column, as this device remembers", async ({ page }) => {
   const fresh = { ...doc, id: "abababab-abab-4bab-8bab-abababababab", title: "Head button" };
   await openFresh(page, fresh);
-  const button = page.getByRole("button", { name: /^Comments, / });
-  await expect(page.getByRole("button", { name: "Comments", exact: true }).first()).toBeVisible();
+  const button = page.getByRole("button", { name: /^Comments/ }).first();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
   await commentOn(page, "Point at this", "A question");
   await page.keyboard.press("Escape");
-  await expect(button).toHaveAccessibleName("Comments, 01 open");
-  const dock = page.getByRole("region", { name: "Comments" });
-  const shown = await button.getAttribute("aria-expanded");
-  await button.click();
-  await expect(button).toHaveAttribute("aria-expanded", shown === "true" ? "false" : "true");
-  if (shown !== "true") await expect(dock).toContainText("A question");
+  await expect(page.getByRole("button", { name: "Comments, 01 open" })).toBeVisible();
+  await page.getByRole("button", { name: "Comments, 01 open" }).click();
+  await expect(commentsOf(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Comments, 01 open" })).toHaveAttribute("aria-expanded", "false");
+  // Hidden stays hidden on this device, and comes back on a press. (This test's server keeps a document only while someone has it open.)
+  const keeper = await page.context().newPage();
+  await openFresh(keeper, fresh);
+  await expect(body(keeper)).toContainText("Point at this");
+  await page.reload();
+  await expect(body(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Comments, 01 open" })).toHaveAttribute("aria-expanded", "false");
+  await expect(commentsOf(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Comments, 01 open" }).click();
+  await expect(commentsOf(page)).toContainText("A question");
+  // Add comment brings a hidden column out to write in.
+  await page.getByRole("button", { name: "Comments, 01 open" }).click();
+  await body(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("More words");
+  await page.keyboard.press("Shift+Home");
+  await page.locator(".bn-formatting-toolbar").getByRole("button", { name: "Add comment" }).click();
+  await expect(page.getByRole("textbox", { name: "Write a comment" })).toBeFocused();
+});
+
+test.describe("at medium width", () => {
+  test.use({ viewport: { width: 820, height: 1180 } });
+
+  test("comments dock under the text, behind a bar that opens and closes them", async ({ page }) => {
+    const fresh = { ...doc, id: "dededede-dede-4ede-8ede-dededededede", title: "Medium" };
+    await openFresh(page, fresh);
+    const dock = commentsOf(page);
+    await expect(dock).toHaveAttribute("data-part", "comments-dock");
+    const bar = dock.getByRole("button", { name: /^Comments/ });
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
+    expect(Math.round((await bar.boundingBox())!.height)).toBe(48);
+    await commentOn(page, "Narrower words", "Docked here");
+    await page.keyboard.press("Escape");
+    await expect(dock.getByRole("button", { name: /^Comments\s*01 open$/ })).toBeVisible();
+    await dock.getByRole("button", { name: /^Comments\s*01 open$/ }).click();
+    await expect(dock.getByRole("button", { name: /Docked here/ })).toBeVisible();
+    const text = (await body(page).boundingBox())!;
+    expect((await dock.boundingBox())!.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+    await dock.getByRole("button", { name: /Docked here/ }).click();
+    await dock.getByRole("textbox", { name: "Reply" }).fill("And a reply");
+    await dock.getByRole("button", { name: "Reply" }).click();
+    await expect(dock).toContainText("And a reply");
+    await dock.getByRole("button", { name: "Resolve" }).click();
+    await expect(dock.getByRole("heading", { name: /^Resolved/ })).toBeVisible();
+    await dock.getByRole("button", { name: /^Comments/ }).click();
+    await expect(dock.getByRole("button", { name: /^Comments/ })).toHaveAttribute("aria-expanded", "false");
+  });
 });
 
 test("a note has no comments", async ({ page }) => {
@@ -438,19 +531,29 @@ test.describe("on a phone", () => {
     expect((await type.boundingBox())!.width).toBeGreaterThan(60);
   });
 
-  test("comments fit under the canvas", async ({ page }) => {
+  test("comments dock under the canvas, fit, and a grabber drags them shut", async ({ page }) => {
     const fresh = { ...doc, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", title: "On a phone" };
     await open(page, [fresh]);
     await page.getByRole("button", { name: "Edit" }).click();
     await commentOn(page, "Small screen words", "Fits here");
     await page.locator(".bn-thread-mark").click();
-    const dock = page.getByRole("region", { name: "Comments" });
+    const dock = commentsOf(page);
+    await expect(dock).toHaveAttribute("data-part", "comments-dock");
     await expect(dock.getByRole("textbox", { name: "Reply" })).toBeVisible();
     const box = (await dock.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(390);
-    expect(box.y + box.height).toBeLessThanOrEqual(844);
     expect(box.height).toBeLessThanOrEqual(844 / 2 + 1);
     await page.screenshot({ path: "test-results/shots/comments-phone.png" });
+
+    // Dragged down by its grabber, it shuts.
+    const bar = dock.getByRole("button", { name: /^Comments/ });
+    await expect(bar).toHaveAttribute("aria-expanded", "true");
+    const grip = (await dock.locator('[data-part="comments-bar"]').boundingBox())!;
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + 80, { steps: 6 });
+    await page.mouse.up();
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
   });
 });
 

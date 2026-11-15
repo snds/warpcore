@@ -37,7 +37,9 @@ async function open(page: Page, path = "/docs", items: object[] = ITEMS) {
       made.push({ chat: id, body });
       return r.fulfill({ status: 201, json: { doc: doc(MADE, id, body.title, body.kind) } });
     }
-    return r.fulfill({ json: { docs: ITEMS.filter((i) => i.sessionId === id).map(({ sessionTitle: _s, snippet: _n, ...d }) => d) } });
+    // What New doc made here is in its chat from then on.
+    const fresh = made.filter((m) => m.chat === id).map((m) => doc(MADE, id, (m.body as { title: string }).title, (m.body as { kind: string }).kind));
+    return r.fulfill({ json: { docs: [...ITEMS.filter((i) => i.sessionId === id).map(({ sessionTitle: _s, snippet: _n, ...d }) => d), ...fresh] } });
   });
   await page.route(/\/api\/docs(\?.*)?$/, (r) => {
     const url = new URL(r.request().url());
@@ -209,6 +211,53 @@ test.describe("on a laptop", () => {
     expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled canvas", kind: "canvas" } }]);
   });
 
+  test("Rename and Delete are layers from the reader's menu: the list follows, and Delete asks first with focus on Cancel", async ({ page }) => {
+    const changes: string[] = [];
+    await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => {
+      const method = r.request().method();
+      changes.push(method);
+      if (method === "DELETE") return r.fulfill({ status: 204 });
+      const title = (r.request().postDataJSON() as { title: string }).title;
+      return r.fulfill({ json: { doc: { ...doc(PLAN, SECOND, title, "canvas") } } });
+    });
+    await open(page, `/docs/${PLAN}?chat=${SECOND}`);
+    await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Canvas actions" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    const rename = page.getByRole("dialog", { name: "Rename canvas" });
+    await expect(rename.getByRole("textbox", { name: "Name" })).toBeFocused();
+    await rename.getByRole("textbox", { name: "Name" }).fill("The new plan");
+    await rename.getByRole("textbox", { name: "Name" }).press("Enter");
+    await expect(rename).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "The new plan" })).toBeVisible();
+    expect(changes).toEqual(["PATCH"]);
+
+    await page.getByRole("button", { name: "Canvas actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const asked = page.getByRole("dialog", { name: "Delete this canvas?" });
+    await expect(asked).toContainText("The new plan will be gone for good, on every device.");
+    await expect(asked.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(asked).toHaveCount(0);
+    expect(changes).toEqual(["PATCH"]);
+    await page.getByRole("button", { name: "Canvas actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await asked.getByRole("button", { name: "Delete" }).click();
+    await expect(page).toHaveURL(/\/docs$/);
+    expect(changes).toEqual(["PATCH", "DELETE"]);
+  });
+
+  test("a delete the server refuses says why in its words, and the question stays", async ({ page }) => {
+    await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => r.fulfill({ status: 409, json: { error: { code: "conflict", message: "A task is writing in this canvas." } } }));
+    await open(page, `/docs/${PLAN}?chat=${SECOND}`);
+    await page.getByRole("button", { name: "Canvas actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const asked = page.getByRole("dialog", { name: "Delete this canvas?" });
+    await asked.getByRole("button", { name: "Delete" }).click();
+    await expect(asked).toContainText("A task is writing in this canvas.");
+  });
+
   // Finding a doc by its words is Search's job now: those tests are in search.e2e.ts. The kind filter
   // went with U-16: the two sections cover it, each from its own read.
   test("reads each kind on its own, shows them as two sections, and has no kind filter or search field", async ({ page }) => {
@@ -330,6 +379,20 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Back to Docs" }).click();
     await expect(page).toHaveURL(/\/docs$/);
     await expect(rows(page)).toHaveCount(2);
+  });
+
+  test("New doc is a sheet, and the doc it makes opens ready to type in, not for reading", async ({ page }) => {
+    await open(page);
+    await expect(rows(page)).toHaveCount(2);
+    await page.getByRole("button", { name: "New doc", exact: true }).first().click();
+    const form = page.getByRole("dialog", { name: "New doc" });
+    await expect(form).toBeVisible();
+    await form.getByRole("radio", { name: "Note" }).click();
+    await form.getByRole("button", { name: "Create note" }).click();
+    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}\\?chat=${FIRST}$`));
+    expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled note", kind: "note" } }]);
+    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
+    await expect(page.locator(".bn-editor")).toHaveAttribute("contenteditable", "true");
   });
 
   test("Check again reads the list again", async ({ page }) => {

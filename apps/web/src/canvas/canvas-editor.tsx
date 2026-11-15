@@ -48,7 +48,7 @@ import {
   TooltipTrigger,
 } from "@unicron/ui";
 import * as Y from "yjs";
-import { CommentsDock, type CommentsReport } from "./comments-dock";
+import { CanvasComments, type CommentsLayout, type CommentsReport } from "./comments-dock";
 import { DocOpening } from "./opening";
 import { EditorBlockKinds, EditorFormatting } from "./editor-skin";
 import { createMermaidBlock, STARTING_DIAGRAM } from "./mermaid-block";
@@ -94,7 +94,7 @@ const cursorColor = () => getComputedStyle(document.documentElement).getProperty
 type Connection = { document: Y.Doc; provider: HocuspocusProvider };
 
 /** What the panel can ask of an open document, without knowing about the editor. */
-export type DocHandle = { toMarkdown: () => Promise<string> };
+export type DocHandle = { toMarkdown: () => Promise<string>; focus: () => void };
 
 /** Where the connection to the sync server is: opening, open, lost for now, or refused (the doc is gone). */
 export type SyncState = "connecting" | "live" | "away" | "refused";
@@ -109,6 +109,8 @@ export type EditorMount = {
   onState?: (state: SyncState) => void;
   /** Hears the comments' open count and the dock's state, and gets a way to open or close it. */
   onComments?: (report: CommentsReport | null) => void;
+  /** Where a canvas's comments sit: beside the text, or docked under it (the default, with no grabber). */
+  comments?: CommentsLayout;
 };
 
 /** Comment authors are stored by name, as there's nobody to look up. */
@@ -163,26 +165,47 @@ function Editor({
   );
 
   useEffect(() => {
-    onHandle?.({ toMarkdown: () => Promise.resolve(editor.blocksToMarkdownLossy(editor.document)) });
+    onHandle?.({
+      toMarkdown: () => Promise.resolve(editor.blocksToMarkdownLossy(editor.document)),
+      focus: () => {
+        editor.focus();
+        editor.setTextCursorPosition(editor.document.at(-1)!, "end");
+      },
+    });
     return () => onHandle?.(null);
   }, [editor, onHandle]);
 
+  const layout: CommentsLayout = mount.comments ?? { kind: "dock" };
+  const beside = threadStore !== null && layout.kind === "column";
+  const text = (
+    // The reader places the text itself (flush with its head, inset on a phone); the panel's editor keeps a gutter of its own.
+    <div data-editor-place={placed ? "reader" : "panel"} className={mount.scroll === "column" ? "py-2" : beside ? "min-h-0 min-w-0 flex-1 overflow-y-auto py-2" : "min-h-0 flex-1 overflow-y-auto py-2"}>
+      <AppFrameInset>
+        <BlockNoteView editor={editor} editable={mount.editable ?? true} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} formattingToolbar={false} comments={false}>
+          <SuggestionMenuController
+            triggerCharacter="/"
+            suggestionMenuComponent={EditorBlockKinds}
+            getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)}
+          />
+          <FormattingToolbarController formattingToolbar={EditorFormatting} />
+        </BlockNoteView>
+      </AppFrameInset>
+    </div>
+  );
+  const thread = threadStore && <CanvasComments editor={editor as never} store={threadStore} viewer={viewer} layout={layout} onReport={mount.onComments} />;
+
+  // Beside the text (U-18): the text, then the comments column with its rule, side by side under the head.
+  if (beside)
+    return (
+      <div data-comments="column" className="flex min-h-0 flex-1">
+        {text}
+        {thread}
+      </div>
+    );
   return (
     <>
-      {/* The reader places the text itself (flush with its head, inset on a phone); the panel's editor keeps a gutter of its own. */}
-      <div data-editor-place={placed ? "reader" : "panel"} className={mount.scroll === "column" ? "py-2" : "min-h-0 flex-1 overflow-y-auto py-2"}>
-        <AppFrameInset>
-          <BlockNoteView editor={editor} editable={mount.editable ?? true} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} formattingToolbar={false} comments={false}>
-            <SuggestionMenuController
-              triggerCharacter="/"
-              suggestionMenuComponent={EditorBlockKinds}
-              getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)}
-            />
-            <FormattingToolbarController formattingToolbar={EditorFormatting} />
-          </BlockNoteView>
-        </AppFrameInset>
-      </div>
-      {threadStore && <CommentsDock editor={editor as never} store={threadStore} viewer={viewer} onReport={mount.onComments} />}
+      {text}
+      {thread}
     </>
   );
 }

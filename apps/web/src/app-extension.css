@@ -26,6 +26,11 @@
   --c-thread-mark: var(--primary-soft);
   /* The Docs reader's text width, as Desktop 09 draws it (648). */
   --c-docs-reading: 40.5rem;
+  /* With comments beside it (U-18): text 600, a 32 gap with its rule, the 240 column. */
+  --c-docs-reading-comments: 54.5rem;
+  --c-comments-column: 15rem;
+  /* A phone's dock: half the screen at most, as the page scrolls rather than the editor. */
+  --c-comments-dock-phone: 50dvh;
 
   /*
    * A stand-in, until the chat workspace slice of the redesign: it re-maps a Unicron knob for

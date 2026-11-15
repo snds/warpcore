@@ -1,18 +1,20 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, ConfirmDialog, EmptyState, FloatButton, Input, PageHead, useAppFrame } from "@unicron/ui";
+import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, PageHead, useAppFrame } from "@unicron/ui";
 import type { Doc, DocKind } from "@warpcore/contracts";
 import type { DocHandle, EditorMount, SyncState } from "../canvas/canvas-editor";
-import type { CommentsReport } from "../canvas/comments-dock";
+import type { CommentsLayout, CommentsReport } from "../canvas/comments-dock";
 import { DocOpening } from "../canvas/opening";
 import { api, ApiFailure } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
-import { readDraft, saveDraft } from "../chat/drafts";
+import { readDraft } from "../chat/drafts";
 import { DOCS_PATH, sessionPath } from "../chat/route";
 import { UNTITLED } from "../chat/title";
 import { DetailChrome } from "../shell/detail-chrome";
 import { markCount, meta } from "../shell/format";
 import { goBack, navigate, useRoute } from "../shell/navigation";
 import { useViewer } from "../shell/status";
+import { useToast } from "../shell/toasts";
+import { DeleteDocLayer, RenameDocLayer, takeFresh } from "./doc-layers";
 import { DocsListsReload } from "./docs-list";
 
 const CanvasEditor = lazy(() => import("../canvas/canvas-editor"));
@@ -75,13 +77,14 @@ const isDark = () => document.documentElement.classList.contains("dark");
  *   scrolls under it.
  * - On a phone it opens for reading, so scrolling never raises the keyboard. Edit makes it
  *   editable and becomes Done.
- * - The overflow menu holds Rename, Add to message (a note), Open chat and Delete. Until C3's layers,
- *   Rename turns the title into today's field, saved when you leave it.
+ * - The overflow menu holds Rename (a question-size form), Add to message (a note), Open chat and
+ *   Delete (a ConfirmDialog). A canvas's comments stand beside the text when the reader has 880 px,
+ *   else docked under it (U-18).
  */
 export function DocReader({ docId, layout }: { docId: string; layout: "page" | "beside" }) {
   const route = useRoute();
   const { phone } = useAppFrame();
-  const { session, sessions, draft, setDraft } = useConversation();
+  const { session, sessions, draft, setDraft, open } = useConversation();
   const viewer = useViewer();
   const reloadList = useContext(DocsListsReload);
   // The chat the address names: `/docs/<id>?chat=`, or the chat this stands beside.
@@ -89,15 +92,27 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   const [found, setFound] = useState<Found>({ state: "looking" });
   const [sync, setSync] = useState<SyncState>("connecting");
   const [comments, setComments] = useState<CommentsReport | null>(null);
-  const [editing, setEditing] = useState(false);
+  // A doc New doc just made opens ready to type in, on a phone too (U-16).
+  const [fresh] = useState(() => takeFresh(docId));
+  const [editing, setEditing] = useState(fresh);
   const [renaming, setRenaming] = useState(false);
-  const [title, setTitle] = useState("");
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [added, setAdded] = useState<ReactNode>(null);
+  const toast = useToast();
+  const box = useBoxWidth();
+  const [columnShown, setColumnShown] = useState(readColumnChoice);
+  const showColumn = useCallback((shown: boolean) => {
+    setColumnShown(shown);
+    saveColumnChoice(shown);
+  }, []);
   const handle = useRef<DocHandle | null>(null);
+  const focusWhenLive = useRef(fresh);
   const setHandle = useCallback((next: DocHandle | null) => {
     handle.current = next;
+    if (next && focusWhenLive.current) {
+      focusWhenLive.current = false;
+      requestAnimationFrame(() => next.focus());
+    }
   }, []);
 
   const look = useCallback(() => {
@@ -160,76 +175,35 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   // A phone reads until Edit. Everywhere else the text can be typed in at once.
   const editable = !phonePage || editing;
 
-  const startRename = () => {
-    setTitle(doc.title);
-    setProblem(null);
-    setRenaming(true);
-  };
-  const saveTitle = () => {
-    setRenaming(false);
-    const trimmed = title.trim();
-    if (!trimmed || trimmed === doc.title) return;
-    api.renameDoc(doc.id, trimmed).then(
-      (next) => {
-        setFound({ ...found, doc: next });
-        reloadList?.();
-      },
-      (err: unknown) => setProblem(wordsFor(err)),
-    );
-  };
-  const onTitleKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") e.currentTarget.blur();
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setTitle(doc.title);
-      setRenaming(false);
-    }
-  };
-
-  // Into its chat's message box, unsent. That chat may not be the one on screen, or no chat may be:
-  // the text then waits in that chat's draft, which is where its box starts from when it opens.
+  // Into its chat's message box, unsent. Beside its own chat, the box is on screen. From Docs, that chat opens with the text in its box.
   const addToMessage = async () => {
     const text = (await handle.current?.toMarkdown())?.trim();
     if (!text) {
-      setAdded(null);
       setProblem("This note is empty.");
       return;
     }
     setProblem(null);
-    if (session?.id === doc.sessionId) {
+    if (session?.id === doc.sessionId && !page) {
       setDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
-      setAdded("Added to your message. It isn't sent yet.");
-      return;
+    } else {
+      const waiting = session?.id === doc.sessionId ? draft : readDraft(doc.sessionId);
+      // `open` shows the chat at once, so the box set next is that chat's.
+      void open(doc.sessionId);
+      setDraft(waiting.trim() ? `${waiting.trimEnd()}\n\n${text}` : text);
     }
-    const waiting = readDraft(doc.sessionId);
-    saveDraft(doc.sessionId, waiting.trim() ? `${waiting.trimEnd()}\n\n${text}` : text);
-    setAdded(
-      <>
-        Added to your message in its chat. It isn't sent yet.{" "}
-        <a href={sessionPath(doc.sessionId)} className="text-primary-text underline underline-offset-4">
-          Open chat
-        </a>
-      </>,
-    );
+    toast("Added to your message, not sent");
   };
 
-  const remove = () =>
-    api.deleteDoc(doc.id).then(
-      () => {
-        reloadList?.();
-        if (page) navigate(DOCS_PATH, { replace: true });
-        else leave();
-      },
-      (err: unknown) => {
-        setProblem(wordsFor(err));
-        throw err;
-      },
-    );
+  const removed = () => {
+    reloadList?.();
+    if (page) navigate(DOCS_PATH, { replace: true });
+    else leave();
+  };
 
   const size = phonePage ? "l" : "m";
   const menu = (
     <AdaptiveMenu title={`${words.overline} actions`} align="end" trigger={<FloatButton size={size} icon="overflow-menu--horizontal" label={`${words.overline} actions`} />}>
-      <AdaptiveMenuItem icon="edit" onSelect={startRename}>
+      <AdaptiveMenuItem icon="edit" onSelect={() => setRenaming(true)}>
         Rename
       </AdaptiveMenuItem>
       {doc.kind === "note" && (
@@ -245,8 +219,11 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
       </AdaptiveMenuItem>
     </AdaptiveMenu>
   );
+  // Beside the text when the reader has the room (U-18): a canvas, not on a phone, 880 px or more.
+  const wide = doc.kind === "canvas" && !phonePage && box.width >= COLUMN_FROM;
+  const commentsLayout: CommentsLayout = wide ? { kind: "column", shown: columnShown, onShown: showColumn } : { kind: "dock", grab: phonePage };
   // A canvas's comments, with the open count as its mark. Its words repeat the mark as drawn (`01 open`): Unicron's own words say `1`.
-  // A canvas's comments, with the open count as its mark. Until C3 it opens the dock under the text. A phone has the dock's own bar.
+  // A phone has the dock's own bar under the text instead.
   const commentsButton =
     doc.kind === "canvas" && comments && !phonePage ? (
       <FloatButton size="m" icon="chat" label="Comments" mark={comments.open > 0 ? { count: comments.open, label: `${markCount(comments.open)} open` } : undefined} aria-expanded={comments.expanded} onClick={comments.toggle} />
@@ -271,20 +248,13 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
     </div>
   );
 
-  const head = renaming ? (
-    <AppFrameInset>
-      <div className="flex flex-col gap-1 pb-4">
-        <p className="type-overline text-muted-foreground">{overline}</p>
-        <Input aria-label={`Title of this ${words.one}`} autoFocus maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} onKeyDown={onTitleKey} />
-      </div>
-    </AppFrameInset>
-  ) : page ? (
+  const head = page ? (
     <AppFramePageHead size={phone ? "sm" : "md"} gap="sm" overline={overline} title={doc.title} actions={actions} />
   ) : (
     <PageHead size="sm" overline={overline} title={doc.title} actions={actions} />
   );
 
-  const mount: EditorMount = { editable, scroll: phonePage ? "column" : "self", onState: setSync, onComments: setComments };
+  const mount: EditorMount = { editable, scroll: phonePage ? "column" : "self", onState: setSync, onComments: setComments, comments: commentsLayout };
 
   return (
     <>
@@ -294,7 +264,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
           {menu}
         </>,
       )}
-      <Column phone={phonePage} reading data-doc={doc.id} data-layout={layout} data-editing={editable || undefined}>
+      <Column phone={phonePage} reading={wide && columnShown ? "comments" : "text"} measure={box.measure} data-doc={doc.id} data-layout={layout} data-editing={editable || undefined}>
         {head}
         {problem && (
           <AppFrameInset>
@@ -303,26 +273,21 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
             </p>
           </AppFrameInset>
         )}
-        {added && (
-          <AppFrameInset>
-            <p role="status" className="type-caption text-muted-foreground pb-2">
-              {added}
-            </p>
-          </AppFrameInset>
-        )}
         <Suspense fallback={<DocOpening />}>
           <CanvasEditor key={doc.id} docId={doc.id} viewer={viewer ?? "You"} dark={isDark()} comments={doc.kind === "canvas"} onHandle={setHandle} mount={mount} />
         </Suspense>
       </Column>
-      <ConfirmDialog
-        open={asking}
-        onOpenChange={setAsking}
-        title={`Delete this ${words.one}?`}
-        description={`${doc.title} will be gone for good, on every device.`}
-        confirmLabel="Delete"
-        tone="destructive"
-        onConfirm={remove}
+      <RenameDocLayer
+        key={`rename:${doc.id}:${doc.title}`}
+        doc={doc}
+        open={renaming}
+        onOpenChange={setRenaming}
+        onRenamed={(next) => {
+          setFound({ ...found, doc: next });
+          reloadList?.();
+        }}
       />
+      <DeleteDocLayer doc={doc} open={asking} onOpenChange={setAsking} onDeleted={removed} />
     </>
   );
 }
@@ -332,10 +297,54 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
  * frames draw at each side. Elsewhere it fills the column and keeps to the doc's reading width, its
  * head fixed and its text scrolling under it.
  */
-function Column({ phone, reading = false, children, ...rest }: { phone: boolean; reading?: boolean; children: ReactNode } & Record<`data-${string}`, unknown>) {
+function Column({
+  phone,
+  reading,
+  measure,
+  children,
+  ...rest
+}: { phone: boolean; reading?: "text" | "comments"; measure?: (el: HTMLElement | null) => void; children: ReactNode } & Record<`data-${string}`, unknown>) {
+  const max = reading === "comments" ? "max-w-(--c-docs-reading-comments)" : reading === "text" ? "max-w-(--c-docs-reading)" : "";
   return (
-    <div {...rest} className={phone ? "flex flex-col pb-6" : `flex h-full min-h-0 w-full min-w-0 flex-col ${reading ? "max-w-(--c-docs-reading)" : ""}`}>
+    <div {...rest} ref={measure} className={phone ? "flex flex-col pb-6" : `flex h-full min-h-0 w-full min-w-0 flex-col ${max}`}>
       {children}
     </div>
   );
+}
+
+/** The reader's content box at least this wide puts the comments beside the text (U-18). */
+const COLUMN_FROM = 880;
+const COLUMN_KEY = "warpcore.comments-column";
+
+/** Whether the comments column shows, as this device last left it. Shown until hidden. */
+function readColumnChoice(): boolean {
+  try {
+    return localStorage.getItem(COLUMN_KEY) !== "hidden";
+  } catch {
+    return true;
+  }
+}
+function saveColumnChoice(shown: boolean) {
+  try {
+    localStorage.setItem(COLUMN_KEY, shown ? "shown" : "hidden");
+  } catch {
+    // Not kept. It holds for this page.
+  }
+}
+
+/** The width of the box the reader stands in (its column's parent), kept up to date. A number, with `measure` as the ref that finds the box. */
+function useBoxWidth(): { width: number; measure: (el: HTMLElement | null) => void } {
+  const [width, setWidth] = useState(0);
+  const watching = useRef<ResizeObserver | null>(null);
+  const measure = useCallback((el: HTMLElement | null) => {
+    watching.current?.disconnect();
+    watching.current = null;
+    const box = el?.parentElement;
+    if (!box) return;
+    const observer = new ResizeObserver(() => setWidth(box.clientWidth));
+    observer.observe(box);
+    watching.current = observer;
+    setWidth(box.clientWidth);
+  }, []);
+  return { width, measure };
 }
