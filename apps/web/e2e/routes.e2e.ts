@@ -113,7 +113,7 @@ const tab = (page: Page, name: string) => sections(page).getByRole("link", { nam
 const settingsButton = (page: Page) => bar(page).getByRole("button", { name: /^Settings/ });
 const searchButton = (page: Page) => bar(page).getByRole("button", { name: "Search", exact: true });
 const spendStatus = (page: Page) => bar(page).locator('[data-slot="status-item"]');
-const chatList = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
+const chatList = (page: Page) => page.getByRole("navigation", { name: "Chats" });
 const docsList = (page: Page) => page.getByRole("region", { name: "Docs" });
 const tasksList = (page: Page) => page.getByRole("region", { name: "Tasks" });
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });

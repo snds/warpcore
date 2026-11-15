@@ -35,7 +35,7 @@ async function open(page: Page, path = "/new", sessions: object[] = [session]) {
 }
 
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
-const list = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
+const list = (page: Page) => page.getByRole("navigation", { name: "Chats" });
 /** A chat's row is a link to it. (Its overflow button carries the title in its name too, so the role matters.) */
 const row = (page: Page) => list(page).getByRole("link", { name: /Planning the shell/ });
 
@@ -57,13 +57,31 @@ test.describe("on a laptop", () => {
     expect(content.x).toBeGreaterThanOrEqual(conversations.x + conversations.width);
   });
 
-  test("New conversation sits at the top of the list", async ({ page }) => {
+  test("the column's head is Chats with its count, View options and Hide chats, above the rows", async ({ page }) => {
     await open(page, `/c/${ID}`);
-    const button = (await page.getByRole("button", { name: "New conversation" }).boundingBox())!;
-    expect(button.y).toBeLessThan((await row(page).boundingBox())!.y);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    const column = page.getByRole("complementary", { name: "Conversation list" });
+    const head = column.getByRole("heading", { name: /^Chats \/\/ \d\d$/ });
+    await expect(head).toBeVisible();
+    const hide = column.getByRole("button", { name: "Hide chats" });
+    expect((await hide.boundingBox())!.y).toBeLessThan((await row(page).boundingBox())!.y);
+    await expect(column.getByRole("button", { name: /^View options/ })).toBeVisible();
+    // No New button and no search field of its own: the top bar's New chat and Search do those jobs.
+    await expect(column.getByRole("button", { name: /New/ })).toHaveCount(0);
+    await expect(column.getByRole("searchbox")).toHaveCount(0);
+    await page.getByRole("button", { name: "New chat" }).click();
     await expect(page).toHaveURL("/new");
     await expect(page.getByText("What's next?")).toBeVisible();
+  });
+
+  test("Hide chats puts the column away and Show chats brings it back, focus following", async ({ page }) => {
+    await open(page, `/c/${ID}`);
+    await page.getByRole("button", { name: "Hide chats" }).click();
+    await expect(list(page)).toHaveCount(0);
+    const show = page.getByRole("button", { name: "Show chats" });
+    await expect(show).toBeVisible();
+    await show.click();
+    await expect(list(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Hide chats" })).toBeVisible();
   });
 
   test("the open conversation is marked, and another can be chosen", async ({ page }) => {
@@ -119,16 +137,30 @@ test.describe("on a laptop", () => {
   });
 });
 
-/** On a phone the list is a sheet, reached from the chat head's Chat sheet: All chats (Warpcore U-07). */
+/** On a phone the list is reached from the chat head's Chat sheet: All chats (Warpcore U-06, U-07). */
 async function showChatsOnPhone(page: Page) {
   await page.getByRole("button", { name: /Chat menu$/ }).click();
   await page.locator("[data-chat-sheet]").getByRole("link", { name: "All chats" }).click();
 }
 
-for (const [name, width, height] of [
-  ["iPhone", 390, 844],
-  ["iPhone sideways", 844, 390],
-] as const) {
+test.describe("iPhone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the list is the pushed /chats screen, and goes when one's chosen", async ({ page }) => {
+    await open(page);
+    await expect(list(page)).toHaveCount(0);
+    await showChatsOnPhone(page);
+    await expect(page).toHaveURL("/chats");
+    await expect(row(page)).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+    await row(page).click();
+    await expect(list(page)).toHaveCount(0);
+    await expect(page.getByText("Inside the conversation")).toBeVisible();
+    await expect(page).toHaveURL(`/c/${ID}`);
+  });
+});
+
+for (const [name, width, height] of [["iPhone sideways", 844, 390]] as const) {
   test.describe(name, () => {
     test.use({ viewport: { width, height } });
 
@@ -214,7 +246,7 @@ test.describe("an iPad in landscape, where the list and the open panel don't bot
     await expect(list(page)).toBeVisible();
     await expect(panel(page)).toHaveAttribute("data-state", "rail");
     // The list wasn't put away by the person, so it's there for a chat with no panel too.
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New chat" }).click();
     await expect(list(page)).toBeVisible();
   });
 
@@ -282,18 +314,19 @@ test.describe("a new conversation", () => {
     await page.getByRole("textbox", { name: "Message" }).fill("Half a thought");
     await row(page).click();
     await expect(page.getByText("Inside the conversation")).toBeVisible();
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New chat" }).click();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Half a thought");
     // Each chat keeps its own draft: the chat's box is empty, and the new chat's comes back with it.
     await row(page).click();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New chat" }).click();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Half a thought");
   });
 
-  test("with no conversations at all, the list says what will go there", async ({ page }) => {
+  test("with no chats at all, the list says what will go there", async ({ page }) => {
     await open(page, "/new", []);
-    await expect(page.getByText("Your conversations will appear here.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Chats // 00" })).toBeVisible();
+    await expect(page.getByText("Your chats will be listed here.")).toBeVisible();
     await expect(page.getByText("What's next?")).toBeVisible();
   });
 });

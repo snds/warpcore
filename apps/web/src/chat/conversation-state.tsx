@@ -104,6 +104,8 @@ export type ConversationState = {
   /** These two throw when they fail, because the list has the place to say so. */
   changeSession: (sessionId: string, change: UpdateSessionRequest) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
+  /** Asks for the list of chats again (Check again, Warpcore U-06). It throws when that fails, so the list can say so. */
+  refreshSessions: () => Promise<void>;
   /** Connecting or removing a provider changes where an alias falls back to. */
   refreshAliases: () => Promise<void>;
 };
@@ -731,6 +733,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     saveAlias(next);
   }, []);
 
+  const refreshSessions = useCallback(async () => remember(await api.sessions()), [remember]);
+
   const refreshAliases = useCallback(async () => {
     setAliases(await api.aliases().catch(() => aliases));
   }, [aliases]);
@@ -744,8 +748,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

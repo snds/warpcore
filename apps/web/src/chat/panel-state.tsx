@@ -25,6 +25,8 @@ import {
  */
 export type ListPanel = {
   mode: "pinned" | "pushed" | "sheet";
+  /** The chat wears the phone's head (the Chat menu): a phone, a short screen, a book-pose fold. */
+  phoneHead: boolean;
   open: boolean;
   toggle: () => void;
   /** Brings the list into view, if it isn't. */
@@ -33,7 +35,7 @@ export type ListPanel = {
   dismiss: () => void;
 };
 
-const ListPanelContext = createContext<ListPanel>({ mode: "sheet", open: false, toggle: () => {}, show: () => {}, dismiss: () => {} });
+const ListPanelContext = createContext<ListPanel>({ mode: "sheet", phoneHead: true, open: false, toggle: () => {}, show: () => {}, dismiss: () => {} });
 
 export const ListPanelProvider = ListPanelContext.Provider;
 export const useListPanel = () => useContext(ListPanelContext);
@@ -156,7 +158,9 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
     }
   }, [collapsed, state, tab]);
 
-  const mode = listModeFor({ width, widthClass, short, detailPlacement });
+  // A phone's list is the pushed `/chats` screen, as at medium width (Warpcore U-06). A short screen and a
+  // book-pose fold keep the sheet that `listModeFor` gives them.
+  const mode = widthClass === "compact" && !short && detailPlacement !== "fold" ? "pushed" : listModeFor({ width, widthClass, short, detailPlacement });
 
   /*
    * The pane beside the chat (Warpcore U-10) takes over `openBeside`, so a page, a canvas or note, a
@@ -211,8 +215,8 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
       } else setSheetOpen(false);
     };
     const open = mode === "pinned" ? !collapsed && !givenWay && !besideShown : mode === "pushed" ? onChats : sheetOpen;
-    return { mode, open, show, toggle: () => (open ? hide() : show()), dismiss: () => setSheetOpen(false) };
-  }, [besideShown, collapsed, givenWay, mode, onChats, route, sheetOpen]);
+    return { mode, phoneHead: mode === "sheet" || widthClass === "compact", open, show, toggle: () => (open ? hide() : show()), dismiss: () => setSheetOpen(false) };
+  }, [besideShown, collapsed, givenWay, mode, onChats, route, sheetOpen, widthClass]);
 
   const clearPendingDoc = useCallback(() => setPendingDoc(null), []);
   const requestDoc = useCallback((sessionId: string, id: string) => setPendingDoc({ sessionId, docId: id }), []);

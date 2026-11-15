@@ -3,7 +3,7 @@ import { FilterChip, FilterChipGroup, Sheet, SheetBody, SheetContent, SheetHeade
 import { meta } from "../shell/format";
 import { useConversation } from "./conversation-state";
 import { useContextControls } from "./panel-state";
-import { UNTITLED } from "./title";
+import { UNTITLED_CHAT } from "./title";
 import type { ContextTab } from "./context-panel/state";
 
 /** The panel's name, everywhere it shows: beside the chat, as a sheet, on a fold. */
@@ -60,7 +60,7 @@ export function ContextSheet({ open, onOpenChange, covers, tabs, body }: { open:
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side={covers ? "bottom" : "right"} size="md" height={covers ? "full" : undefined} aria-labelledby={`${overlineId} ${titleId}`} data-context-sheet="">
         <SheetHeader>
-          <SheetOverline id={overlineId}>{meta(session ? (session.title ?? UNTITLED) : null, CONTEXT_LABEL.toLowerCase())}</SheetOverline>
+          <SheetOverline id={overlineId}>{meta(session ? (session.title ?? UNTITLED_CHAT) : null, CONTEXT_LABEL.toLowerCase())}</SheetOverline>
           <SheetTitle id={titleId}>{SHEET_TITLE[tab]}</SheetTitle>
         </SheetHeader>
         <SheetBody>

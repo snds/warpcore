@@ -1,12 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Button, Dialog, DialogAction, DialogActions, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@unicron/ui";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { AdaptiveDialog, Banner, Button, ConfirmDialog, FilterChip, FilterChipGroup, TextField } from "@unicron/ui";
 import type { Session, UpdateSessionRequest } from "@warpcore/contracts";
-import { api, ApiFailure } from "./api";
-import { UNTITLED } from "./title";
+import { api, ApiFailure, Offline } from "./api";
+import { UNTITLED_CHAT } from "./title";
 
-const words = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
+/** A failed action, in the server's words when it sent any (Warpcore 4.0). */
+export const wordsFor = (err: unknown) =>
+  err instanceof ApiFailure ? err.message : err instanceof Offline ? "You're offline. Try again when you're back." : "That didn't go through. Check your connection and try again.";
 
-/** Keeps a dialog open when what it asked for didn't work, and says why inside it. */
+/** Keeps a layer open when what it asked for didn't work, and says why inside it. */
 function useAttempt(onDone: () => void) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -17,7 +19,7 @@ function useAttempt(onDone: () => void) {
       await work();
       onDone();
     } catch (err) {
-      setProblem(words(err));
+      setProblem(wordsFor(err));
     } finally {
       setBusy(false);
     }
@@ -25,119 +27,187 @@ function useAttempt(onDone: () => void) {
   return { problem, busy, attempt };
 }
 
-const Problem = ({ text }: { text: string | null }) =>
-  text ? (
-    <p role="alert" className="text-sm text-destructive">
-      {text}
-    </p>
-  ) : null;
-
 type DialogProps = { session: Session; onClose: () => void; onChange: (id: string, change: UpdateSessionRequest) => Promise<void> };
 
-export function RenameDialog({ session, onClose, onChange }: DialogProps) {
-  const [title, setTitle] = useState(session.title ?? "");
-  const { problem, busy, attempt } = useAttempt(onClose);
-  const trimmed = title.trim();
-
+/**
+ * A one-field form at question size (Warpcore 4.0): Cancel discards, Save is the one primary. Closed any
+ * other way (Escape, a press outside, Back) with the text changed, it asks "Discard changes?" first.
+ */
+function OneFieldLayer({
+  title,
+  description,
+  changed,
+  busy,
+  problem,
+  saveOff,
+  saveReason,
+  onSave,
+  onClose,
+  children,
+}: {
+  title: string;
+  description?: string;
+  changed: boolean;
+  busy: boolean;
+  problem: string | null;
+  saveOff: boolean;
+  saveReason?: string;
+  onSave: () => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const formId = useId();
+  const [asking, setAsking] = useState(false);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (trimmed) void attempt(() => onChange(session.id, { title: trimmed }));
+    if (!saveOff && !busy) onSave();
   };
-
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false}>
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>Rename conversation</DialogTitle>
-          </DialogHeader>
-          <Input aria-label="Name" autoFocus maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <Problem text={problem} />
-          <DialogActions>
-            <DialogAction kind="cancel" type="button" onClick={onClose}>
+    <>
+      <AdaptiveDialog
+        open
+        size="question"
+        title={title}
+        description={description}
+        onOpenChange={(open) => {
+          if (open || busy) return;
+          if (changed) setAsking(true);
+          else onClose();
+        }}
+        footer={
+          <>
+            <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
               Cancel
-            </DialogAction>
-            <DialogAction type="submit" disabled={!trimmed || busy}>
+            </Button>
+            <Button type="submit" form={formId} loading={busy} disabled={saveOff} focusableWhenDisabled disabledReason={saveOff ? saveReason : undefined}>
               Save
-            </DialogAction>
-          </DialogActions>
+            </Button>
+          </>
+        }
+      >
+        <form id={formId} className="flex flex-col gap-4" onSubmit={submit}>
+          {children}
+          {problem && <Banner tone="critical" size="compact" body={problem} />}
         </form>
-      </DialogContent>
-    </Dialog>
+      </AdaptiveDialog>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="Discard changes?"
+        description="What you typed here will be lost."
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        tone="destructive"
+        onConfirm={onClose}
+      />
+    </>
   );
 }
 
+/** Rename (Warpcore U-06): the name filled in and selected, 200 characters at most, Save off while it's empty. */
+export function RenameDialog({ session, onClose, onChange }: DialogProps) {
+  const was = session.title ?? "";
+  const [title, setTitle] = useState(was);
+  const { problem, busy, attempt } = useAttempt(onClose);
+  const field = useRef<HTMLInputElement>(null);
+  const trimmed = title.trim();
+  // Filled in and selected, so typing replaces it.
+  useEffect(() => {
+    const timer = setTimeout(() => field.current?.select(), 0);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <OneFieldLayer
+      title="Rename chat"
+      changed={title !== was}
+      busy={busy}
+      problem={problem}
+      saveOff={!trimmed}
+      saveReason="A name is needed."
+      onSave={() => void attempt(() => onChange(session.id, { title: trimmed }))}
+      onClose={onClose}
+    >
+      <TextField ref={field} label="Name" autoFocus maxLength={200} disabled={busy} value={title} onChange={(e) => setTitle(e.target.value)} />
+    </OneFieldLayer>
+  );
+}
+
+/**
+ * Project (Warpcore U-06): a helper, the field, and the person's four most recent other projects as
+ * single-choice chips; picking one fills the field. `projects` comes newest first.
+ */
 export function ProjectDialog({ session, projects, onClose, onChange }: DialogProps & { projects: string[] }) {
-  const [project, setProject] = useState(session.projectTag ?? "");
+  const was = session.projectTag ?? "";
+  const [project, setProject] = useState(was);
   const { problem, busy, attempt } = useAttempt(onClose);
   const trimmed = project.trim();
-  const others = projects.filter((p) => p !== trimmed);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void attempt(() => onChange(session.id, { projectTag: trimmed || null }));
-  };
-
+  // The chips stay put while typing: the four the dialog opened with, other than this chat's own.
+  const [offered] = useState(() => projects.filter((p) => p !== was).slice(0, 4));
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false}>
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>Project</DialogTitle>
-            <DialogDescription>Type a new one, or leave it empty for none.</DialogDescription>
-          </DialogHeader>
-          <Input aria-label="Project" autoFocus maxLength={100} value={project} onChange={(e) => setProject(e.target.value)} />
-          {others.length > 0 && (
-            <div role="group" aria-label="Your projects" className="flex flex-wrap gap-1">
-              {others.map((name) => (
-                <Button key={name} type="button" variant="outline" size="sm" onClick={() => setProject(name)}>
-                  {name}
-                </Button>
-              ))}
-            </div>
-          )}
-          <Problem text={problem} />
-          <DialogActions>
-            <DialogAction kind="cancel" type="button" onClick={onClose}>
-              Cancel
-            </DialogAction>
-            <DialogAction type="submit" disabled={busy}>
-              Save
-            </DialogAction>
-          </DialogActions>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <OneFieldLayer
+      title="Project"
+      description="Type a new one, or leave it empty for none."
+      changed={project !== was}
+      busy={busy}
+      problem={problem}
+      saveOff={false}
+      onSave={() => void attempt(() => onChange(session.id, { projectTag: trimmed || null }))}
+      onClose={onClose}
+    >
+      <TextField label="Project" autoFocus maxLength={100} disabled={busy} value={project} onChange={(e) => setProject(e.target.value)} />
+      {offered.length > 0 && (
+        <FilterChipGroup type="single" label="Your projects" value={offered.includes(trimmed) ? trimmed : null} onValueChange={(name) => setProject(name)}>
+          {offered.map((name) => (
+            <FilterChip key={name} value={name} disabled={busy}>
+              {name}
+            </FilterChip>
+          ))}
+        </FilterChipGroup>
+      )}
+    </OneFieldLayer>
   );
 }
 
-export function DeleteDialog({ session, onClose, onDelete }: { session: Session; onClose: () => void; onDelete: (id: string) => Promise<void> }) {
-  const { problem, busy, attempt } = useAttempt(onClose);
+/** "2 canvases and 1 note", from what the chat made. */
+export function madeWords(made: { canvases: number; notes: number }): string | null {
+  const parts = [made.canvases === 1 ? "1 canvas" : made.canvases > 1 && `${made.canvases} canvases`, made.notes === 1 ? "1 note" : made.notes > 1 && `${made.notes} notes`].filter(Boolean);
+  return parts.length ? parts.join(" and ") : null;
+}
+
+/**
+ * Delete (Warpcore U-06): asks once, naming everything that goes, with the docs the chat made counted
+ * from its own list. Focus starts on Cancel. A failed delete stays open and says why.
+ */
+export function DeleteQuestion({ session, onClose, onDelete }: { session: Session; onClose: () => void; onDelete: (id: string) => Promise<void> }) {
   const [made, setMade] = useState({ canvases: 0, notes: 0 });
+  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
     api.docs(session.id).then((docs) => setMade({ canvases: docs.filter((d) => d.kind === "canvas").length, notes: docs.filter((d) => d.kind === "note").length }), () => {});
   }, [session.id]);
-  const things = [made.canvases === 1 ? "its canvas" : made.canvases > 1 && `its ${made.canvases} canvases`, made.notes === 1 ? "its note" : made.notes > 1 && `its ${made.notes} notes`].filter(Boolean);
-  const going = things.length ? `all its messages, and ${things.join(" and ")},` : "all its messages";
+  const name = session.title ?? UNTITLED_CHAT;
+  const docs = madeWords(made);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Delete this conversation?</DialogTitle>
-          <DialogDescription>
-            {session.title ?? UNTITLED} and {going} will be gone for good. To keep it out of the way without losing it, archive it instead.
-          </DialogDescription>
-        </DialogHeader>
-        <Problem text={problem} />
-        <DialogActions>
-          <DialogAction kind="destructive" disabled={busy} onClick={() => void attempt(() => onDelete(session.id))}>
-            Delete
-          </DialogAction>
-          <DialogAction kind="cancel" onClick={onClose}>
-            Cancel
-          </DialogAction>
-        </DialogActions>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Delete this chat?"
+      description={`${docs ? `${name}, all its messages, and its ${docs}` : `${name} and all its messages`} will be gone for good. Archive keeps it out of the way instead.`}
+      confirmLabel="Delete"
+      confirmIcon="trash-can"
+      tone="destructive"
+      error={problem}
+      onConfirm={async () => {
+        setProblem(null);
+        try {
+          await onDelete(session.id);
+        } catch (err) {
+          setProblem(wordsFor(err));
+          throw err;
+        }
+      }}
+    />
   );
 }
+
+/** Search (F5's `chat-actions.tsx`) knows it by its old name. */
+export { DeleteQuestion as DeleteDialog };

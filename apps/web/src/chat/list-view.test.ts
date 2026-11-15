@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Session } from "@warpcore/contracts";
-import { arrange, DEFAULT_VIEW, isFiltered, NO_PROJECT, projectsIn } from "./list-view";
+import { arrange, cleared, DEFAULT_VIEW, filterWords, isFiltered, NO_PROJECT, projectsIn, recentProjects } from "./list-view";
 
 const NOW = new Date(2026, 10, 6, 12).getTime();
 const daysAgo = (days: number) => new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString();
@@ -88,5 +88,37 @@ describe("the rest", () => {
     expect(isFiltered(DEFAULT_VIEW)).toBe(false);
     expect(isFiltered({ ...DEFAULT_VIEW, sort: "name", group: "none" })).toBe(false);
     expect(isFiltered({ ...DEFAULT_VIEW, archived: true })).toBe(true);
+  });
+});
+
+describe("the view's words", () => {
+  it("says what narrows the list, in the filter line's order, and nothing for sort or group", () => {
+    expect(filterWords(DEFAULT_VIEW)).toEqual([]);
+    expect(filterWords({ ...DEFAULT_VIEW, sort: "name", group: "none" })).toEqual([]);
+    expect(filterWords({ ...DEFAULT_VIEW, archived: true, partition: "work", project: "Lockdown" })).toEqual(["Archived", "Work", "Lockdown"]);
+    expect(filterWords({ ...DEFAULT_VIEW, partition: "personal" })).toEqual(["Personal"]);
+  });
+
+  it("Clear takes the filters off and keeps sort and group", () => {
+    const view = { sort: "name", group: "project", partition: "work", project: "vale", archived: true } as const;
+    expect(cleared(view)).toEqual({ ...DEFAULT_VIEW, sort: "name", group: "project" });
+    expect(isFiltered(cleared(view))).toBe(false);
+  });
+});
+
+describe("recentProjects", () => {
+  it("gives the four most recently used projects, newest first, once each, without the one typed", () => {
+    const sessions = [
+      make("a", { projectTag: "old", updatedAt: daysAgo(9) }),
+      make("b", { projectTag: "vale", updatedAt: daysAgo(1) }),
+      make("c", { projectTag: "lockdown", updatedAt: daysAgo(0) }),
+      make("d", { projectTag: "vale", updatedAt: daysAgo(2) }),
+      make("e", { projectTag: "synapse", updatedAt: daysAgo(3) }),
+      make("f", { projectTag: "unicron", updatedAt: daysAgo(4) }),
+      make("g", { updatedAt: daysAgo(0) }),
+    ];
+    expect(recentProjects(sessions)).toEqual(["lockdown", "vale", "synapse", "unicron"]);
+    expect(recentProjects(sessions, { except: "vale" })).toEqual(["lockdown", "synapse", "unicron", "old"]);
+    expect(recentProjects([])).toEqual([]);
   });
 });

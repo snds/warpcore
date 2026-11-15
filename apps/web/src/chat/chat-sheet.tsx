@@ -10,7 +10,7 @@ import { useContextReach } from "./context-panel/workspace";
 import type { ContextTab } from "./context-panel/state";
 import { choiceLabel } from "./model-picker";
 import { CHATS_PATH, sessionPath } from "./route";
-import { UNTITLED } from "./title";
+import { UNTITLED_CHAT } from "./title";
 
 /** How many recent chats the sheet lists after the pinned ones (Warpcore U-07). */
 export const RECENT_CHATS = 5;
@@ -55,7 +55,7 @@ export function ChatSheet({ open, onOpenChange, onWhoAnswers }: { open: boolean;
       <SheetContent side="bottom" height="full" data-chat-sheet="">
         <SheetHeader>
           <SheetOverline>Chat</SheetOverline>
-          <SheetTitle>{session ? (session.title ?? UNTITLED) : "New chat"}</SheetTitle>
+          <SheetTitle>{session ? (session.title ?? UNTITLED_CHAT) : "New chat"}</SheetTitle>
         </SheetHeader>
         <SheetBody>
           <div className="flex flex-col gap-6">

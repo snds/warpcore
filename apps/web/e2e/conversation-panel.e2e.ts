@@ -358,7 +358,7 @@ test.describe("on a laptop", () => {
     await expect(list).not.toContainText("Vale only");
     await expect(body(page)).not.toContainText(/Machines|This Mac/);
 
-    await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /In the cloud/ }).click();
+    await page.getByRole("navigation", { name: "Chats" }).getByRole("link", { name: /In the cloud/ }).click();
     await expect(body(page).getByRole("region", { name: "Model" })).toContainText("Cloud, as a fallback");
     await expect(body(page).getByRole("region", { name: "Model" })).toContainText("$0.03");
     await expect(body(page).getByRole("region", { name: "This chat" })).toContainText("None");
@@ -388,7 +388,7 @@ test.describe("on a laptop", () => {
     await open(page, { path: "/new", kept: { state: "open" } });
     await expect(panel(page)).toHaveCount(0);
     await expect(showContext(page)).toHaveCount(0);
-    await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /On the desktop/ }).click();
+    await page.getByRole("navigation", { name: "Chats" }).getByRole("link", { name: /On the desktop/ }).click();
     await expect(panel(page)).toHaveAttribute("data-state", "open");
   });
 
@@ -401,7 +401,7 @@ test.describe("on a laptop", () => {
 // Under 1280 px the conversation has room for one companion beside it: the list, or the open panel.
 test.describe("an iPad in landscape", () => {
   test.use({ viewport: { width: 1180, height: 820 } });
-  const list = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
+  const list = (page: Page) => page.getByRole("navigation", { name: "Chats" });
 
   test("opening the panel hides the list; the head's Show chats brings it back and turns the panel to the rail", async ({ page }) => {
     await open(page);
@@ -573,7 +573,7 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(pane.getByRole("heading", { name: "Task 1" }).first()).toBeFocused();
     // The panel, its rail and the chat list give the pane their room.
     await expect(panel(page)).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Chats" })).toHaveCount(0);
     // Open in Tasks goes to the task's own place.
     await expect(pane.getByRole("button", { name: "Open in Tasks" })).toBeVisible();
     await pane.getByRole("button", { name: "Close" }).click();
@@ -763,12 +763,16 @@ test.describe("on a phone", () => {
     // All chats: the list.
     await chatMenu(page).click();
     await chatSheet(page).getByRole("link", { name: "All chats" }).click();
-    await expect(page.getByRole("dialog", { name: "Chats" }).getByRole("navigation", { name: "Conversations" })).toBeVisible();
+    // All chats: the list, as the pushed /chats screen (Warpcore U-06).
+    await expect(page).toHaveURL("/chats");
+    await expect(page.getByRole("region", { name: "Chats" }).getByRole("navigation", { name: "Chats" })).toBeVisible();
   });
 
   test("the Chat sheet reaches every context tab, whatever strip shows", async ({ page }) => {
     // A task waiting on the person: the shell's yellow strip is the one strip, and the context strip stands down.
-    await open(page, { has: { tasks: [taskOf(3, { state: "needs_you", waiting: question("Can I install vitest?") })] } });
+    // A proposal, not a question: lane A's question opens its own sheet on a phone, over the context sheet, at a
+    // time of its own, which made this test flaky (B5's hand-off). The strip is the same yellow either way.
+    await open(page, { has: { tasks: [taskOf(3, { state: "needs_you", waiting: proposal([{ path: "a.ts", change: "added" }]) })] } });
     await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toBeVisible();
     await expect(strip(page)).toHaveCount(0);
     for (const name of ["Tasks", "Artifacts", "Envs", "Files"]) {

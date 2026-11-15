@@ -7,7 +7,7 @@ import { aliasLabel } from "../auto-alias";
 import { useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
 import { useContextControls, useConversationPanel, useListPanel } from "../panel-state";
-import { UNTITLED } from "../title";
+import { UNTITLED_CHAT } from "../title";
 import { FOCUS } from "./workspace";
 
 /**
@@ -41,7 +41,7 @@ export function ChatHead() {
       <PageHead
         size="xs"
         overline={meta("Chat", session?.partition === "work" && "Work", session?.projectTag, answeredBy && aliasLabel(answeredBy))}
-        title={session ? (session.title ?? UNTITLED) : "New chat"}
+        title={session ? (session.title ?? UNTITLED_CHAT) : "New chat"}
         actions={
           listAway || contextAway ? (
             <>

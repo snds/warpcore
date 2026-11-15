@@ -97,10 +97,26 @@ test("send and stop by keyboard keep focus in the box", async ({ page }) => {
   await expect(box).toBeFocused();
 });
 
+test("Shift+F10 on a chat opens its menu; archiving from it puts focus on Undo, and Undo brings the chat back", async ({ page }) => {
+  await serve(page);
+  await page.goto(`/c/${OTHER}`);
+  const row = page.getByRole("navigation", { name: "Chats" }).getByRole("listitem").filter({ hasText: "First" });
+  await row.getByRole("link").focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveCount(0);
+  const undo = page.locator("[data-sonner-toast]").filter({ hasText: "Archived First" }).getByRole("button", { name: "Undo" });
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(row).toBeVisible();
+});
+
 test("archiving by keyboard puts focus on Undo, in the toast that names it", async ({ page }) => {
   await serve(page);
   await page.goto(`/c/${OTHER}`);
-  const row = page.getByRole("navigation", { name: "Conversations" }).getByRole("listitem").filter({ hasText: "First" });
+  const row = page.getByRole("navigation", { name: "Chats" }).getByRole("listitem").filter({ hasText: "First" });
   await row.getByRole("button", { name: "Conversation actions" }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Archive", exact: true }).focus();

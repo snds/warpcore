@@ -7,13 +7,45 @@ import { TASK, TASKS_NOT_WAITING } from "../world/tasks";
 import { NOW, SESSION, WORLD } from "../world";
 import { PAGE_WRITING, PAGE_WRITTEN_SO_FAR, FIVE_CHOICES, NO_MODELS, LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
 
-/** The list is pinned on a desktop. On a phone it's a sheet, reached from the Chat sheet's All chats; at medium width a screen of its own. */
+/**
+ * The list is pinned on a desktop. On a phone it's the pushed `/chats` screen, reached from the Chat sheet's All chats;
+ * at medium width the same screen, from the head's Show chats (Warpcore U-06).
+ */
 async function chatList(page: Page, at: At) {
   if (phoneLike(at)) {
     await chatMenu(page);
     await page.locator("[data-chat-sheet]").getByRole("link", { name: "All chats" }).click();
   } else if (at.narrow) await page.getByRole("button", { name: "Show chats" }).click();
-  await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Chats" })).toBeVisible();
+}
+
+/** A phone is a touch screen: rows swipe, and their overflow button always shows. The harness's phone has a mouse, so say so here. */
+async function asTouch(page: Page, at: At) {
+  if (!phoneLike(at)) return;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+}
+
+/** A chat's row in the list. */
+const chatRow = (page: Page, title: string) => page.getByRole("navigation", { name: "Chats" }).getByRole("listitem").filter({ hasText: title });
+
+/** A row's menu, from its overflow button (on hover with a mouse, always on touch), then one of its actions. */
+async function rowAction(page: Page, title: string, action: string) {
+  await chatRow(page, title).hover();
+  await chatRow(page, title).getByRole("button", { name: "Conversation actions" }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+/** A finger part way across a row to the left, so it rests open on its tiles (Warpcore U-06). */
+async function swipeOpen(page: Page, title: string) {
+  const box = (await chatRow(page, title).boundingBox())!;
+  const y = Math.round(box.y + box.height / 2);
+  const from = box.x + box.width - 40;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: Math.round(from), y }] });
+  for (let step = 1; step <= 10; step += 1) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.round(from - (box.width * 0.4 * step) / 10), y }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
 }
 
 /** The phone's frame: the chat head is the Chat menu, and the context a sheet from its rows. */
@@ -92,6 +124,7 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["37:110", "38:3108"],
     sizes: ["phone", "desktop", "medium", "short"],
+    world: QUIET,
     draw: async (page) => {
       await page.goto("/new");
       await expect(composer(page)).toBeVisible();
@@ -106,6 +139,7 @@ export const scenes: Scene[] = [
     // Mobile 03's sheet, and chat workspace 07's popover above the chip, built as the model picker.
     frames: ["37:178", "45:4250"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: async (page, at) => {
       await conversation(page, SESSION.opaque);
       // A phone's chat has no chips row: Who answers is the head's Chat sheet's first row (U-07).
@@ -124,6 +158,7 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["37:110", "38:3108"],
     sizes: ["phone", "desktop", "medium", "short"],
+    world: QUIET,
     draw: async (page) => {
       await page.goto("/new");
       await composer(page).fill("Why does vault/login.ts still send a password hash?");
@@ -138,6 +173,7 @@ export const scenes: Scene[] = [
     brief: "U-08",
     frames: ["37:110", "38:3108"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: async (page) => {
       await page.goto("/new");
       await page.getByRole("button", { name: "Work", exact: true }).click();
@@ -153,7 +189,7 @@ export const scenes: Scene[] = [
     brief: "U-08",
     frames: ["37:110", "38:3108"],
     sizes: ["phone", "desktop", "medium"],
-    world: { aliases: FIVE_CHOICES },
+    world: { ...QUIET, aliases: FIVE_CHOICES },
     draw: async (page) => {
       await page.goto("/new");
       await expect(page.locator("[data-model-picker]")).toHaveText("Auto // General");
@@ -167,7 +203,7 @@ export const scenes: Scene[] = [
     brief: "U-08",
     frames: ["37:178", "45:4250"],
     sizes: ["phone", "desktop", "medium"],
-    world: { aliases: FIVE_CHOICES },
+    world: { ...QUIET, aliases: FIVE_CHOICES },
     draw: async (page) => {
       await page.goto("/new");
       await page.locator("[data-model-picker]").click();
@@ -182,6 +218,7 @@ export const scenes: Scene[] = [
     brief: "U-08",
     frames: ["37:45", "45:2087"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.drift);
       // The stand-in answers through `page.route` even offline, and any answer tells the app it's back: so nothing does.
@@ -203,7 +240,7 @@ export const scenes: Scene[] = [
     brief: "U-26",
     frames: ["37:110", "38:3108"],
     sizes: ["phone", "desktop", "medium"],
-    world: { aliases: NO_MODELS },
+    world: { ...QUIET, aliases: NO_MODELS },
     draw: async (page) => {
       // Not now was chosen on the first run's step, on this device.
       await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
@@ -220,7 +257,7 @@ export const scenes: Scene[] = [
     brief: "U-26",
     frames: ["37:110", "38:3108"],
     sizes: ["phone", "desktop", "medium"],
-    world: { aliases: NO_MODELS, providers: { ...WORLD.providers, canEdit: false } },
+    world: { ...QUIET, aliases: NO_MODELS, providers: { ...WORLD.providers, canEdit: false } },
     draw: async (page) => {
       await page.goto("/new");
       await expect(page.getByText("Ask an owner to connect one.")).toBeVisible();
@@ -233,6 +270,7 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["37:45", "38:2857", "45:2087", "45:3928"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
       await expect(page.getByText("They keep the old record")).toBeVisible();
@@ -241,17 +279,139 @@ export const scenes: Scene[] = [
   {
     name: "conversation-list",
     area: "chat",
-    screen: "chats-list",
+    screen: "chats-column",
     kind: "undrawn",
     brief: "U-06",
-    // Nearest: the list column of Desktop 07 and Chat workspace 01. No phone frame shows the list.
+    // The list column of Desktop 07 and Chat workspace 01 (B1 owns the frames, B6 builds the column).
     frames: ["38:2857", "45:2087"],
-    // At medium width the list is a screen of its own, `/chats`.
-    sizes: ["phone", "desktop", "medium"],
+    sizes: ["desktop"],
+    world: QUIET,
     draw: async (page, at) => {
       await conversation(page, SESSION.opaque);
       await chatList(page, at);
-      await expect(page.getByRole("navigation", { name: "Conversations" }).getByText("How do tides work?")).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Chats" }).getByText("How do tides work?")).toBeVisible();
+    },
+  },
+  {
+    name: "chat--chats-phone",
+    area: "chat",
+    screen: "chats-phone",
+    kind: "undrawn",
+    brief: "U-06",
+    frames: [],
+    // The pushed `/chats` screen: a phone, and medium width (builders only).
+    sizes: ["phone", "medium"],
+    world: QUIET,
+    draw: async (page, at) => {
+      await asTouch(page, at);
+      await conversation(page, SESSION.opaque);
+      await chatList(page, at);
+      await expect(page).toHaveURL(/\/chats$/);
+      await expect(page.getByRole("navigation", { name: "Chats" }).getByText("How do tides work?")).toBeVisible();
+    },
+  },
+  {
+    name: "chat--chats-view-options",
+    area: "chat",
+    screen: "chats-view-options",
+    kind: "undrawn",
+    brief: "U-06",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
+    draw: async (page, at) => {
+      await asTouch(page, at);
+      await conversation(page, SESSION.opaque);
+      await chatList(page, at);
+      await page.getByRole("button", { name: /^View options/ }).click();
+      await expect(page.getByText("Archived only")).toBeVisible();
+    },
+  },
+  {
+    name: "chat--chats-rename",
+    area: "chat",
+    screen: "chats-rename",
+    kind: "undrawn",
+    brief: "U-06",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
+    draw: async (page, at) => {
+      await asTouch(page, at);
+      await conversation(page, SESSION.opaque);
+      await chatList(page, at);
+      await rowAction(page, "Baseline drift check", "Rename");
+      await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Baseline drift check");
+    },
+  },
+  {
+    name: "chat--chats-project",
+    area: "chat",
+    screen: "chats-project",
+    kind: "undrawn",
+    brief: "U-06",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
+    draw: async (page, at) => {
+      await asTouch(page, at);
+      await conversation(page, SESSION.opaque);
+      await chatList(page, at);
+      await rowAction(page, "Baseline drift check", "Project");
+      await expect(page.getByRole("radiogroup", { name: "Your projects" })).toBeVisible();
+    },
+  },
+  {
+    name: "chat--chats-delete",
+    area: "chat",
+    screen: "chats-delete",
+    kind: "undrawn",
+    brief: "U-06",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
+    draw: async (page, at) => {
+      await asTouch(page, at);
+      await conversation(page, SESSION.opaque);
+      await chatList(page, at);
+      await rowAction(page, "OPAQUE login", "Delete");
+      // The docs it made are counted from its own list before the question settles.
+      await expect(page.getByRole("dialog", { name: "Delete this chat?" })).toContainText(/its \d+ canvas/);
+      await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+    },
+  },
+  {
+    name: "chat--chats-empty",
+    area: "chat",
+    screen: "chats-empty",
+    kind: "undrawn",
+    brief: "U-06",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    world: { sessions: [], messages: {}, ...QUIET },
+    draw: async (page, at) => {
+      await asTouch(page, at);
+      if (phoneLike(at) || at.narrow) await page.goto("/chats");
+      else await page.goto("/new");
+      await expect(page.getByRole("navigation", { name: "Chats" })).toContainText("No chats yet.");
+    },
+  },
+  {
+    name: "chat--chats-swipe",
+    area: "chat",
+    screen: "chats-swipe",
+    kind: "undrawn",
+    brief: "U-06",
+    frames: [],
+    // A touch screen's gesture.
+    sizes: ["phone"],
+    world: QUIET,
+    draw: async (page, at) => {
+      await asTouch(page, at);
+      await conversation(page, SESSION.opaque);
+      await chatList(page, at);
+      await swipeOpen(page, "Baseline drift check");
+      await expect(chatRow(page, "Baseline drift check").locator('[data-slot="swipe-row"]')).toHaveAttribute("data-open", "trailing");
     },
   },
   {
@@ -285,7 +445,7 @@ export const scenes: Scene[] = [
     frames: ["45:3584"],
     // The rail is the expanded width's; narrower, the panel is a sheet.
     sizes: ["desktop"],
-    world: RUNNING,
+    world: QUIET_RUNNING,
     draw: async (page) => {
       await keepContext(page, "rail");
       await conversation(page, SESSION.opaque);
@@ -300,7 +460,7 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["45:3928"],
     sizes: ["desktop", "medium"],
-    world: RUNNING,
+    world: QUIET_RUNNING,
     draw: async (page) => {
       await keepContext(page, "hidden", "tasks", true);
       await conversation(page, SESSION.opaque);
@@ -316,6 +476,7 @@ export const scenes: Scene[] = [
     brief: "U-09",
     frames: ["45:2087"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: (page, at) => contextOn(page, at, SESSION.tides, "tasks", "No tasks in this chat."),
   },
   {
@@ -326,6 +487,7 @@ export const scenes: Scene[] = [
     brief: "U-09",
     frames: ["45:2087"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "files", "Read by tasks");
       await expect(page.getByText("docs/rollback.md").first()).toBeVisible();
@@ -339,6 +501,7 @@ export const scenes: Scene[] = [
     brief: "U-09",
     frames: ["45:2087"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: (page, at) => contextOn(page, at, SESSION.tides, "files", "No files yet."),
   },
   {
@@ -497,7 +660,7 @@ export const scenes: Scene[] = [
     brief: "U-07",
     frames: ["37:45", "45:2087"],
     sizes: ["phone", "desktop", "medium"],
-    world: { messages: { ...WORLD.messages, ...UNANSWERED }, activeReplies: { [SESSION.opaque]: WRITING } },
+    world: { ...QUIET, messages: { ...WORLD.messages, ...UNANSWERED }, activeReplies: { [SESSION.opaque]: WRITING } },
     draw: async (page) => {
       // The reply as its stream has it so far; `retry` keeps the browser from asking again while the picture is taken.
       await page.route(`**/api/sessions/${SESSION.opaque}/replies/${WRITING.id}/events*`, (r) =>
@@ -519,7 +682,7 @@ export const scenes: Scene[] = [
     brief: "U-07",
     frames: ["37:45"],
     sizes: ["phone", "desktop", "medium"],
-    world: { messages: { ...WORLD.messages, ...UNANSWERED } },
+    world: { ...QUIET, messages: { ...WORLD.messages, ...UNANSWERED } },
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
       await expect(page.getByText(ASKED_NOW.content)).toBeVisible();
@@ -534,6 +697,7 @@ export const scenes: Scene[] = [
     brief: "U-07",
     frames: [],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: async (page) => {
       await page.goto(`/c/${SESSION.gone}`);
       await expect(page.getByText("This chat isn't here.")).toBeVisible();
@@ -547,7 +711,7 @@ export const scenes: Scene[] = [
     brief: "U-07",
     frames: ["37:45"],
     sizes: ["phone", "desktop", "medium"],
-    world: { messages: { ...WORLD.messages, [SESSION.tides]: LONG_CHAT } },
+    world: { ...QUIET, messages: { ...WORLD.messages, [SESSION.tides]: LONG_CHAT } },
     draw: async (page) => {
       // What came before is on its way, and stays on its way while the picture is taken.
       await page.route(`**/api/sessions/${SESSION.tides}/messages?before=*`, () => new Promise<void>(() => {}));
@@ -566,6 +730,7 @@ export const scenes: Scene[] = [
     brief: "U-07",
     frames: ["37:45", "45:2087"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
       // The code block and the table under it.
@@ -582,6 +747,8 @@ export const scenes: Scene[] = [
     brief: "U-04",
     frames: ["45:3584"],
     sizes: ["desktop", "medium"],
+    // The shell\'s strip above the composer (U-04): after-merge.
+    sean: "after-merge",
     draw: async (page) => {
       // The chat's task runs, then has finished at the next look (chat workspace 04).
       let looks = 0;
@@ -600,6 +767,8 @@ export const scenes: Scene[] = [
     brief: "U-04",
     frames: ["45:3584"],
     sizes: ["desktop", "medium"],
+    // The shell\'s strip above the composer (U-04): after-merge.
+    sean: "after-merge",
     draw: async (page) => {
       await conversation(page, SESSION.drift);
       await composer(page).fill("Half a thought");
@@ -643,6 +812,8 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["47:3311", "45:2630"],
     sizes: ["phone"],
+    // Its Diffs section is a task waiting on a review, so the shell's needs-you block or strip shows (U-04): after-merge.
+    sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
       await expect(page.locator("[data-context-sheet]").getByText("Diff // 06 files")).toBeVisible();
@@ -655,6 +826,7 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["47:3311"],
     sizes: ["phone"],
+    world: QUIET,
     draw: (page, at) => contextOn(page, at, SESSION.opaque, "files", "Read by tasks"),
   },
   {
@@ -665,6 +837,7 @@ export const scenes: Scene[] = [
     // Chat workspace M4, built as the Envs tab of the context sheet.
     frames: ["47:3773"],
     sizes: ["phone"],
+    world: QUIET,
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "envs", "Route");
       await expect(page.locator("[data-context-sheet]").getByText("npm registry")).toBeVisible();
@@ -678,6 +851,7 @@ export const scenes: Scene[] = [
     brief: "U-07",
     frames: ["47:3223"],
     sizes: ["phone"],
+    world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
       await chatMenu(page);
@@ -691,6 +865,8 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["45:2630"],
     sizes: ["desktop", "medium"],
+    // Its Diffs section is a task waiting on a review, so the shell's needs-you block or strip shows (U-04): after-merge.
+    sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
       await expect(page.getByText("Diff // 06 files").first()).toBeVisible();
@@ -704,6 +880,7 @@ export const scenes: Scene[] = [
     brief: "U-09",
     frames: ["45:2630"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: (page, at) => contextOn(page, at, SESSION.page, "artifacts", "Pages in view"),
   },
   {
@@ -714,6 +891,7 @@ export const scenes: Scene[] = [
     brief: "U-09",
     frames: ["45:2630"],
     sizes: ["phone", "desktop", "medium"],
+    world: QUIET,
     draw: (page, at) => contextOn(page, at, SESSION.vale, "artifacts", "Nothing made yet."),
   },
   {
@@ -723,6 +901,7 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["45:3003"],
     sizes: ["desktop", "medium"],
+    world: QUIET,
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "envs", "Route");
       await expect(page.getByText("From this chat's latest task.")).toBeVisible();

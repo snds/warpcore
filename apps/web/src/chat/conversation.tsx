@@ -33,7 +33,7 @@ import { usd } from "./provenance";
 import { count, meta } from "../shell/format";
 import { useShellNotices } from "../shell/notices";
 import { openBeside, useRoute } from "../shell/navigation";
-import { UNTITLED } from "./title";
+import { UNTITLED_CHAT } from "./title";
 import { useChatTasks } from "./context-panel/data";
 import { ChatHead } from "./context-panel/head";
 import { contextStrip, tasksAmongMessages } from "./context-panel/state";
@@ -47,7 +47,7 @@ const SETTLE_MS = 220;
 
 function ConversationHeader({ fresh }: { fresh: boolean }) {
   const list = useListPanel();
-  if (list.mode !== "sheet") {
+  if (!list.phoneHead) {
     // A new chat's words are its own head (Warpcore U-26): only the way back to the list stays, while it's away.
     if (fresh) {
       const listAway = list.mode === "pushed" || (list.mode === "pinned" && !list.open);
@@ -94,7 +94,7 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
   };
   return (
     <div data-chat-head="" className="shrink-0 px-3 pt-2 pb-3 short:pt-0 short:pb-1">
-      <PageHead size="xs" overline={overline} title={session ? (session.title ?? UNTITLED) : "New chat"} collapsed={short} switcher={{ label: "Chat menu", onClick: openMenu }} />
+      <PageHead size="xs" overline={overline} title={session ? (session.title ?? UNTITLED_CHAT) : "New chat"} collapsed={short} switcher={{ label: "Chat menu", onClick: openMenu }} />
       {menuUsed && (
         <Suspense fallback={null}>
           <ChatSheet
@@ -186,7 +186,7 @@ function useChatStrip(): AccessoryProps | null {
   const { phone } = useAppFrame();
   if (phone) return null;
   if (elsewhere) {
-    const title = elsewhere.title ?? UNTITLED;
+    const title = elsewhere.title ?? UNTITLED_CHAT;
     const go = () => void open(elsewhere.id);
     return {
       tone: "neutral",
@@ -688,7 +688,7 @@ export function Conversation() {
           // and the box stands on the bottom row.
           <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${centered ? "justify-end pb-6" : "pt-4"}`}>
             <div className={`w-full px-3 ${centered ? "mx-auto max-w-2xl" : ""}`}>
-              <NewChat canConnect={canConnect} headed={list.mode === "sheet"} />
+              <NewChat canConnect={canConnect} headed={list.phoneHead} />
             </div>
           </div>
         ) : opening ? (

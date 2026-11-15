@@ -350,7 +350,7 @@ test.describe("a page from a reply", () => {
     await expect(region.getByRole("heading", { name: "Page" })).toBeFocused();
     await expect(page.frameLocator('[data-testid="artifact-frame"]').locator("#result")).not.toHaveText("running", { timeout: 15_000 });
     // The list hides beside it.
-    await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Chats" })).toHaveCount(0);
 
     await page.reload();
     await expect(page.getByRole("complementary", { name: "Page" })).toBeVisible();

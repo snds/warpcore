@@ -65,7 +65,7 @@ test.describe("a conversation's address", () => {
     await fakeApi(page);
     await page.goto(`/c/${FIRST}`);
     await expect(page.getByText("Inside The newest one")).toBeVisible();
-    await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /An older one/ }).click();
+    await page.getByRole("navigation", { name: "Chats" }).getByRole("link", { name: /An older one/ }).click();
     await expect(page).toHaveURL(`/c/${SECOND}`);
     await expect(page.getByText("Inside An older one")).toBeVisible();
 
@@ -80,7 +80,7 @@ test.describe("a conversation's address", () => {
     await fakeApi(page);
     await page.goto(`/c/${FIRST}`);
     await expect(page.getByText("Inside The newest one")).toBeVisible();
-    await page.getByRole("button", { name: "New conversation" }).first().click();
+    await page.getByRole("button", { name: "New chat" }).first().click();
     await expect(page).toHaveURL("/new");
     await page.reload();
     await expect(page.getByText("What's next?")).toBeVisible();

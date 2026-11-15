@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AppFrameColumn, AppFrameList, Sheet, SheetContent, SheetHeader, SheetTitle, useAppFrame } from "@unicron/ui";
 import { navigate, useRoute } from "../shell/navigation";
 import { ShellNotices } from "../shell/notices";
 import { useReselect } from "../shell/refresh";
 import { Conversation } from "./conversation";
-import { ConversationList } from "./conversation-list";
 import { ChatTasksProvider } from "./context-panel/data";
 import { ChatWorkspace } from "./context-panel/workspace";
 import { useConversation } from "./conversation-state";
@@ -18,6 +17,12 @@ import { useConversationPanel, useListPanel } from "./panel-state";
  * would wrap again a moment later and move what they were reading.
  */
 const ALONE = "mx-auto w-full max-w-(--c-app-frame-reading) lg:max-w-none";
+
+/**
+ * The chat list loads beside the first draw, not in it: on a phone the chat comes first and the list is a
+ * screen of its own, and its menus, layers and swipes shouldn't slow the chat's start (the mid-range phone budget).
+ */
+const ConversationList = lazy(() => import("./conversation-list").then((m) => ({ default: m.ConversationList })));
 
 /** A conversation and what belongs to it. There's no panel without a conversation for it to belong to. */
 function ConversationArea() {
@@ -78,12 +83,9 @@ export function ChatSection({ viewer }: { viewer: string | null | undefined }) {
 
   if (listScreen && mode === "pushed") {
     return (
-      <AppFrameColumn aria-label="Chats">
-        <div className={`${ALONE} flex h-full min-h-0 min-w-0 flex-col`}>
-          <ShellNotices />
-          <ConversationList viewer={viewer} />
-        </div>
-      </AppFrameColumn>
+      <Suspense fallback={null}>
+        <ConversationList placement="screen" />
+      </Suspense>
     );
   }
 
@@ -94,15 +96,19 @@ export function ChatSection({ viewer }: { viewer: string | null | undefined }) {
           <SheetHeader>
             <SheetTitle>Chats</SheetTitle>
           </SheetHeader>
-          <ConversationList viewer={viewer} onChosen={list.dismiss} />
+          <Suspense fallback={null}>
+            <ConversationList placement="sheet" onChosen={list.dismiss} viewer={viewer} />
+          </Suspense>
         </SheetContent>
       </Sheet>
 
       {mode === "pinned" && list.open && (
         <AppFrameList size="narrow" role="complementary" aria-label="Conversation list">
-          {/* The list scrolls inside itself, with who's signed in held at its foot, so it needs the column's height. */}
+          {/* The list scrolls inside itself, under its head, so it needs the column's height. */}
           <div className="flex h-full min-h-0 flex-col">
-            <ConversationList viewer={viewer} onCollapse={list.toggle} />
+            <Suspense fallback={null}>
+              <ConversationList placement="column" onCollapse={list.toggle} viewer={viewer} />
+            </Suspense>
           </div>
         </AppFrameList>
       )}
