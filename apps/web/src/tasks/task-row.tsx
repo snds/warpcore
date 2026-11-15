@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ListRow } from "@unicron/ui";
 import { isTaskActive, type TaskView } from "@warpcore/contracts";
 import { aliasLabel } from "../chat/auto-alias";
@@ -17,8 +18,10 @@ export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elap
  * One task, in any list of tasks: its title, then `<chat title> // Coding // 3h`, and its state's
  * word. No number in front: the server gives a task none, and a position would read as one. A
  * running task is in the live ink, with a bar of its plan's steps. The row is a link to the task.
+ * `menu` (optional, A3) is the row's overflow menu: `DropdownMenuItem`s, shown as Unicron's overflow
+ * button on hover and focus (always on touch), and on the Menu key, Shift+F10 and a right click.
  */
-export function TaskRow({ task, selected = false, href }: { task: TaskView; selected?: boolean; href: string }) {
+export function TaskRow({ task, selected = false, href, menu }: { task: TaskView; selected?: boolean; href: string; menu?: ReactNode }) {
   const running = isTaskActive(task.state) && !task.stopping;
   const steps = running ? task.progress : null;
   return (
@@ -35,6 +38,7 @@ export function TaskRow({ task, selected = false, href }: { task: TaskView; sele
       status={taskStatusWord(task)}
       tone={running ? "live" : "neutral"}
       marks={task.gaming ? <GamingMark task={task} /> : undefined}
+      menu={menu}
       // A cell per step of the plan, as many filled as are done.
       progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of, segments: Math.min(steps.of, 32) } : undefined}
     />

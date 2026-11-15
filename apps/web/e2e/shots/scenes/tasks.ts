@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { Scene } from "../support/scene";
 import { EMPTY, TASK } from "../world";
-import { DETAIL_STATES, ENDED_STATES } from "../world/tasks";
+import { CAPPED, DETAIL_STATES, ENDED_STATES, TASKS_NOT_WAITING } from "../world/tasks";
 
 /** Tasks: the list and its filters, and a task in each state, from the form to the review. */
 
@@ -12,6 +12,25 @@ async function openTask(page: Page, taskId: string) {
   await page.goto("/tasks");
   await tasksPlace(page).locator(`[data-task="${taskId}"]`).getByRole("link").click();
   await expect(page).toHaveURL(`/tasks/${taskId}`);
+}
+
+/**
+ * A row dragged sideways by `dx` with synthetic pointer events, as a finger would, starting clear of the screen's back
+ * edge. (A mouse drag on the row's link would start the browser's own link drag instead.)
+ */
+export async function swipe(page: Page, taskId: string, dx: number) {
+  const row = page.locator(`[data-swipe-task="${taskId}"]`);
+  const box = (await row.boundingBox())!;
+  await row.locator('[data-slot="swipe-row-content"]').evaluate(
+    (el, { x, y, dx }) => {
+      const fire = (type: string, at: number) =>
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, button: type === "pointermove" ? -1 : 0, clientX: at, clientY: y }));
+      fire("pointerdown", x);
+      for (let step = 1; step <= 8; step++) fire("pointermove", x + (dx * step) / 8);
+      fire("pointerup", x + dx);
+    },
+    { x: box.x + box.width / 2, y: box.y + box.height / 2, dx },
+  );
 }
 
 export const scenes: Scene[] = [
@@ -245,36 +264,165 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["37:666", "38:756"],
     sizes: ["phone", "desktop", "medium"],
-    draw: async (page) => {
+    draw: async (page, at) => {
       await page.goto("/tasks");
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(7);
+      await expect(page.getByRole("radio", { name: /^All/ })).toBeVisible();
+      // Desktop 01: the first row is chosen, and the task that waits stands beside the list.
+      if (!at.narrow) await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
     },
   },
   {
     name: "tasks-needs-you",
     area: "tasks",
-    screen: "needs-you",
-    kind: "drawn",
+    screen: "list-waiting",
+    kind: "undrawn",
+    brief: "U-15",
+    // Nearest: the list (M06, D01), with the Waiting chip on.
     frames: ["37:666", "38:756"],
-    draw: async (page) => {
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page, at) => {
       await page.goto("/tasks");
-      const show = tasksPlace(page).getByRole("group", { name: "Show" });
-      await show.getByRole("radio", { name: "Needs you" }).or(show.getByRole("button", { name: "Needs you" })).click();
+      await page.getByRole("radio", { name: /^Waiting/ }).click();
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(2);
+      if (!at.narrow) await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
+    },
+  },
+  {
+    name: "tasks--list-nothing-waiting",
+    area: "tasks",
+    screen: "list-nothing-waiting",
+    kind: "drawn",
+    frames: ["37:1714", "38:2706"],
+    world: { tasks: TASKS_NOT_WAITING },
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page, at) => {
+      await page.goto("/tasks");
+      await page.getByRole("radio", { name: /^Waiting/ }).click();
+      await expect(tasksPlace(page)).toContainText("Nothing waits on you.");
+      if (!at.narrow) await expect(page.getByRole("region", { name: "Running now" }).getByRole("listitem")).toHaveCount(2);
     },
   },
   {
     name: "tasks-empty",
     area: "tasks",
-    screen: "empty",
+    screen: "list-empty",
     kind: "undrawn",
     brief: "U-15",
     // Nearest: nothing waiting (M12, D06). No frame shows no tasks at all.
     frames: ["37:1714", "38:2706"],
     world: EMPTY,
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/tasks");
-      await expect(tasksPlace(page)).toContainText("No tasks yet");
+      await expect(tasksPlace(page)).toContainText("No tasks yet.");
+    },
+  },
+  {
+    name: "tasks--list-planned",
+    area: "tasks",
+    screen: "list-planned",
+    kind: "undrawn",
+    brief: "U-15",
+    frames: ["37:666", "38:756"],
+    // Desktop shows the plan beside the list, which A4 rebuilds: Sean's desktop picture waits for it.
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await page.goto("/tasks");
+      await page.getByRole("radio", { name: /^Planned/ }).click();
+      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(1);
+      await expect(tasksPlace(page)).toContainText("01 planned");
+    },
+  },
+  {
+    name: "tasks--list-loading",
+    area: "tasks",
+    screen: "list-loading",
+    kind: "undrawn",
+    brief: "U-15",
+    // Nearest: States 04, the loading list.
+    frames: ["51:6352"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      // The list's read never answers; everything else does.
+      await page.route(/\/api\/tasks$/, () => undefined);
+      await page.goto("/tasks");
+      await expect(tasksPlace(page)).toContainText("Tasks // Loading");
+    },
+  },
+  {
+    name: "tasks--list-failed",
+    area: "tasks",
+    screen: "list-failed",
+    kind: "undrawn",
+    brief: "U-15",
+    frames: ["37:666", "38:756"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      // The first read answers; the next one fails, and the last good list stays under the Banner.
+      let reads = 0;
+      await page.route(/\/api\/tasks$/, (route) => (reads++ === 0 ? route.fallback() : route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "The server is starting." } } })));
+      await page.goto("/tasks");
+      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(7);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(tasksPlace(page).getByRole("alert").filter({ hasText: "Tasks couldn't be loaded." })).toBeVisible();
+    },
+  },
+  {
+    name: "tasks--list-unreadable",
+    area: "tasks",
+    screen: "list-unreadable",
+    kind: "undrawn",
+    brief: "U-15",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await page.route(/\/api\/tasks$/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "The server is starting." } } }));
+      await page.goto("/tasks");
+      await expect(tasksPlace(page)).toContainText("Tasks couldn't be loaded.");
+    },
+  },
+  {
+    name: "tasks--list-capped",
+    area: "tasks",
+    screen: "list-capped",
+    kind: "undrawn",
+    brief: "U-15",
+    frames: ["37:666", "38:756"],
+    world: CAPPED,
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await page.goto("/tasks");
+      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(200);
+      await expect(tasksPlace(page)).toContainText("/200+");
+    },
+  },
+  {
+    name: "tasks--swipe",
+    area: "tasks",
+    screen: "swipe",
+    kind: "drawn",
+    frames: ["51:5677"],
+    sizes: ["phone"],
+    draw: async (page) => {
+      // States 01, row 1: swiped right, the yellow Review that only opens the review.
+      await page.goto("/tasks");
+      await swipe(page, TASK.opaque, 120);
+      await expect(page.locator(`[data-swipe-task="${TASK.opaque}"]`)).toHaveAttribute("data-open", "leading");
+    },
+  },
+  {
+    name: "tasks--swipe-stop",
+    area: "tasks",
+    screen: "swipe-stop",
+    kind: "drawn",
+    frames: ["51:5677"],
+    sizes: ["phone"],
+    draw: async (page) => {
+      // States 01, row 2: swiped left, Stop. There's no Pause, and Stop doesn't run on a full swipe.
+      await page.goto("/tasks");
+      await swipe(page, TASK.drift, -120);
+      await expect(page.locator(`[data-swipe-task="${TASK.drift}"]`)).toHaveAttribute("data-open", "trailing");
     },
   },
 ];

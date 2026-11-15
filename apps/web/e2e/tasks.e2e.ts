@@ -599,3 +599,247 @@ test.describe("a task that's gone", () => {
     await expectNoBlockingViolations(page);
   });
 });
+
+/* ── The list (Warpcore U-15, A3): chips, order, the first row beside it, menus, swipes, Check again ── */
+
+const listId = (n: number) => `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`;
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const PROPOSAL = { kind: "proposal", summary: "Added hello.txt.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" };
+const QUESTION = { kind: "question", question: "Can I install vitest?", permission: true, expiresInMs: 29 * 60_000 };
+/** One task in each group, with what waits on the person changed longest ago, so the order is the list's own. */
+const LIST = [
+  baseTask({ id: listId(1), title: "Done thing", state: "done", outcome: "Done.", updatedAt: ago(1) }),
+  baseTask({ id: listId(2), title: "Running thing", state: "working", progress: { step: 1, of: 2 }, elapsedMs: 12_000, updatedAt: ago(2) }),
+  baseTask({ id: listId(3), title: "Planned thing", state: "planned", updatedAt: ago(3) }),
+  baseTask({ id: listId(4), title: "Question thing", state: "needs_you", waiting: QUESTION, updatedAt: ago(30) }),
+  baseTask({ id: listId(5), title: "Review thing", state: "needs_you", waiting: PROPOSAL, updatedAt: ago(20) }),
+  baseTask({ id: listId(6), title: "Paused thing", state: "paused", updatedAt: ago(4) }),
+];
+
+type ListFake = { tasks: Record<string, unknown>[]; sent: string[]; reads: number; failing: boolean };
+
+/** A fake API with many tasks: the list's read, one task's read, and stop. `sent` is every action, as `stop <id>`. */
+async function openList(page: Page, path: string, tasks: Record<string, unknown>[]) {
+  const fake: ListFake = { tasks: tasks.map((t) => ({ ...t })), sent: [], reads: 0, failing: false };
+  await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
+  await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
+  await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
+  await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
+  await page.route("**/api/monitor/attention", (r) => r.fulfill({ json: { paused: [], flagged: [] } }));
+  await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: [session(SESSION, "Repo work", true)] } }));
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { session: session(SESSION, "Repo work", true) } }));
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages/, (r) => r.fulfill({ json: { messages: [] } }));
+  await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/(docs|tasks)$/, (r) => r.fulfill({ json: r.request().url().endsWith("docs") ? { docs: [] } : { tasks: [], available: true } }));
+  await page.route(/\/api\/tasks(\?.*)?$/, (r) => {
+    const state = new URL(r.request().url()).searchParams.get("state");
+    if (!state) {
+      fake.reads += 1;
+      if (fake.failing) return r.fulfill({ status: 503, json: { error: { code: "unavailable", message: "The server is starting." } } });
+    }
+    return r.fulfill({ json: { tasks: fake.tasks.filter((t) => !state || t.state === state), available: true } });
+  });
+  await page.route(/\/api\/tasks\/[0-9a-f-]{36}(\/[a-z]+)?$/, (r) => {
+    const [, taskId, action] = /\/tasks\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(new URL(r.request().url()).pathname)!;
+    const found = fake.tasks.find((t) => t.id === taskId);
+    if (!found) return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such task." } } });
+    if (r.request().method() === "GET") return r.fulfill({ json: action === "diff" ? { diff: DIFF } : { task: found, trace: [] } });
+    fake.sent.push(`${action} ${taskId}`);
+    if (action === "stop") Object.assign(found, found.state === "planned" ? { state: "stopped" } : { stopping: true });
+    return r.fulfill({ json: { task: found } });
+  });
+  await page.goto(path);
+  return fake;
+}
+
+/** A finger's drag across a row by `dx`, from `from` (the row's middle by default). */
+async function swipeRow(page: Page, title: string, dx: number, from?: number) {
+  const row = page.locator("[data-slot=swipe-row]").filter({ hasText: title });
+  const box = (await row.boundingBox())!;
+  await row.locator('[data-slot="swipe-row-content"]').evaluate(
+    (el, { x, y, dx }) => {
+      const fire = (type: string, at: number) =>
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, button: type === "pointermove" ? -1 : 0, clientX: at, clientY: y }));
+      fire("pointerdown", x);
+      for (let step = 1; step <= 10; step++) fire("pointermove", x + (dx * step) / 10);
+      fire("pointerup", x + dx);
+    },
+    { x: from ?? box.x + box.width / 2, y: box.y + box.height / 2, dx },
+  );
+  return row;
+}
+const chip = (page: Page, name: string) => place(page).getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: new RegExp(`^${name}`) });
+
+test.describe("the list, on a laptop", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("five chips whose counts add up to All, and what needs you first", async ({ page }) => {
+    await openList(page, "/tasks", LIST);
+    await expect(row(page)).toHaveCount(6);
+    const counts: Record<string, number> = {};
+    for (const name of ["All", "Planned", "Running", "Waiting", "Done"]) counts[name] = Number(/(\d+)/.exec((await chip(page, name).textContent()) ?? "")![1]);
+    expect(counts).toEqual({ All: 6, Planned: 1, Running: 2, Waiting: 2, Done: 1 });
+    expect(counts.Planned! + counts.Running! + counts.Waiting! + counts.Done!).toBe(counts.All);
+    await expect(place(page).getByText("Tasks // 02 running // 02 waiting on you // 01 planned")).toBeVisible();
+    // What waits first, the one waiting longest at the top; then the newest change.
+    expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
+    await chip(page, "Waiting").click();
+    await expect(row(page)).toHaveCount(2);
+    await chip(page, "Done").click();
+    await expect(row(page)).toHaveCount(1);
+  });
+
+  test("the first row stands beside the list on arrival, marked current, with no way back and no focus taken", async ({ page }) => {
+    const fake = await openList(page, "/tasks", LIST);
+    await expect(row(page).first().getByRole("link")).toHaveAttribute("aria-current", "true");
+    await expect(detail(page).getByRole("heading", { name: "Question thing" })).toBeVisible();
+    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(detail(page).getByRole("button", { name: /^Back/ })).toHaveCount(0);
+    // A question shown only because it's first doesn't take focus: a key pressed now answers nothing.
+    await expect(detail(page).locator("[data-prompt] [data-safe]")).not.toBeFocused();
+    await page.waitForTimeout(800);
+    await page.keyboard.press("n");
+    await page.keyboard.press("y");
+    await page.waitForTimeout(300);
+    expect(fake.sent).toEqual([]);
+    await expectNoBlockingViolations(page);
+  });
+
+  test("a row's menu has Open, Open chat and Stop, by keyboard; Stop is one press", async ({ page }) => {
+    const fake = await openList(page, "/tasks", LIST);
+    const link = row(page).filter({ hasText: "Running thing" }).getByRole("link");
+    await link.focus();
+    await page.keyboard.press("Shift+F10");
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Open chat", "Stop"]);
+    await menu.getByRole("menuitem", { name: "Stop" }).press("Enter");
+    await expect.poll(() => fake.sent).toEqual([`stop ${listId(2)}`]);
+    // A plan's menu ends with Cancel task, which asks first, focus on Cancel.
+    await row(page).filter({ hasText: "Planned thing" }).getByRole("link").click({ button: "right" });
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open", "Open chat", "Cancel task"]);
+    await page.getByRole("menuitem", { name: "Cancel task" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Cancel this task?" }).or(page.getByRole("dialog", { name: "Cancel this task?" }));
+    await expect(ask.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+    await ask.getByRole("button", { name: "Cancel task" }).click();
+    await expect.poll(() => fake.sent).toEqual([`stop ${listId(2)}`, `stop ${listId(3)}`]);
+    await expect(page.getByText("Cancelled Planned thing")).toBeVisible();
+  });
+
+  test("a list at the server's cap says 200+ and ends with the newest 200", async ({ page }) => {
+    const many = Array.from({ length: 200 }, (_, i) => baseTask({ id: listId(100 + i), title: `Check ${i + 1}`, state: "done", updatedAt: ago(i + 1) }));
+    await openList(page, "/tasks", many);
+    await expect(row(page)).toHaveCount(200);
+    await expect(place(page).getByText("/200+")).toBeVisible();
+    await expect(chip(page, "All")).toContainText("200+");
+    await expect(place(page).getByText("Showing the newest 200.")).toBeVisible();
+  });
+
+  test("an empty Waiting chip says what runs now, and Show running shows it", async ({ page }) => {
+    await openList(page, "/tasks", LIST.filter((t) => t.state !== "needs_you"));
+    await chip(page, "Waiting").click();
+    await expect(place(page).getByText("Nothing waits on you.")).toBeVisible();
+    await expect(place(page).getByText(/Two are running now\.$/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Running now" }).getByRole("listitem")).toHaveCount(2);
+    await place(page).getByRole("button", { name: "Show running" }).click();
+    await expect(chip(page, "Running")).toHaveAttribute("aria-checked", "true");
+    await expect(row(page)).toHaveCount(2);
+  });
+
+  test("a read that fails keeps the last list under a Banner with Try again", async ({ page }) => {
+    const fake = await openList(page, "/tasks", LIST);
+    await expect(row(page)).toHaveCount(6);
+    fake.failing = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(place(page).getByRole("alert").filter({ hasText: "Tasks couldn't be loaded." })).toBeVisible();
+    await expect(row(page)).toHaveCount(6);
+    fake.failing = false;
+    await place(page).getByRole("button", { name: "Try again" }).click();
+    await expect(place(page).getByRole("alert")).toHaveCount(0);
+  });
+});
+
+test.describe("the list, on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("Stop never runs on a full swipe: the row opens, and the tile stops it", async ({ page }) => {
+    const fake = await openList(page, "/tasks", LIST);
+    const swiped = await swipeRow(page, "Running thing", -330);
+    await expect(swiped).toHaveAttribute("data-open", "trailing");
+    await page.waitForTimeout(300);
+    expect(fake.sent).toEqual([]);
+    await swiped.locator("[data-slot=swipe-action]", { hasText: "Stop" }).click();
+    await expect.poll(() => fake.sent).toEqual([`stop ${listId(2)}`]);
+  });
+
+  test("Cancel task never runs on a full swipe either, and its tile asks first", async ({ page }) => {
+    const fake = await openList(page, "/tasks", LIST);
+    const swiped = await swipeRow(page, "Planned thing", -330);
+    await expect(swiped).toHaveAttribute("data-open", "trailing");
+    expect(fake.sent).toEqual([]);
+    await swiped.locator("[data-slot=swipe-action]", { hasText: "Cancel task" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Cancel this task?" }).or(page.getByRole("dialog", { name: "Cancel this task?" }));
+    await expect(ask.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+    expect(fake.sent).toEqual([]);
+  });
+
+  test("a leading swipe only opens the screen, and none starts at the screen's edge", async ({ page }) => {
+    const fake = await openList(page, "/tasks", LIST);
+    // From the back edge it's the system's gesture: the row stays.
+    const edge = await swipeRow(page, "Review thing", 150, 8);
+    await expect(edge).not.toHaveAttribute("data-open", /.+/);
+    await swipeRow(page, "Review thing", 330);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${listId(5)}/review$`));
+    expect(fake.sent).toEqual([]);
+  });
+
+  test("every swipe action is in the row's menu, reached by keyboard", async ({ page }) => {
+    const fake = await openList(page, "/tasks", LIST);
+    await row(page).filter({ hasText: "Review thing" }).getByRole("link").focus();
+    await page.keyboard.press("Shift+F10");
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Review", "Stop", "Open", "Open chat"]);
+    await page.keyboard.press("Escape");
+    await row(page).filter({ hasText: "Planned thing" }).getByRole("link").focus();
+    await page.keyboard.press("ContextMenu");
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Plan", "Cancel task", "Open", "Open chat"]);
+    await page.keyboard.press("Escape");
+    // An ended task has no swipe, and its menu still opens.
+    await row(page).filter({ hasText: "Done thing" }).getByRole("link").focus();
+    await page.keyboard.press("Shift+F10");
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open", "Open chat"]);
+    await page.keyboard.press("Escape");
+    expect(fake.sent).toEqual([]);
+  });
+
+  test("Check again reads the list again, as a pull does", async ({ page }) => {
+    const fake = await openList(page, "/tasks", LIST);
+    await expect(row(page)).toHaveCount(6);
+    const before = fake.reads;
+    await place(page).getByRole("button", { name: "Check again" }).click();
+    await expect.poll(() => fake.reads).toBeGreaterThan(before);
+  });
+});
+
+for (const theme of ["light", "dark"] as const) {
+  for (const [name, width, height] of [
+    ["laptop", 1440, 900],
+    ["phone", 390, 844],
+  ] as const) {
+    test.describe(`list states, axe, ${theme}, ${name}`, () => {
+      test.use({ viewport: { width, height } });
+      for (const [state, tasks, chipName] of [
+        ["the list", LIST, null],
+        ["nothing waiting", LIST.filter((t) => t.state !== "needs_you"), "Waiting"],
+        ["no tasks", [], null],
+      ] as const) {
+        test(`${state} finds nothing serious`, async ({ page }) => {
+          await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+          await openList(page, "/tasks", [...tasks]);
+          if (chipName) await chip(page, chipName).click();
+          await expect(place(page)).toBeVisible();
+          await page.evaluate(() => document.fonts.ready);
+          await expectNoBlockingViolations(page);
+        });
+      }
+    });
+  }
+}

@@ -249,7 +249,7 @@ const typing = (el: Element | null) => !!el && (el.matches("input, textarea, sel
  * Ended (A2): Done says what came of its changes and links to them; Stopped and Failed offer
  * "New task from this one". Until A4 a planned task shows today's plan card.
  */
-export function TaskDetail({ taskId, layout }: { taskId: string; layout: "page" | "beside" }) {
+export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; layout: "page" | "beside"; /** Shown beside the list because it's the list's first row (A3), not because the person opened it: it takes no focus, hears no answer keys, and has no way back. */ auto?: boolean }) {
   const [task, setTask] = useState<TaskView | null>(null);
   const [trace, setTrace] = useState<TaskTraceEntry[]>([]);
   const [receivedAt, setReceivedAt] = useState(0);
@@ -296,7 +296,8 @@ export function TaskDetail({ taskId, layout }: { taskId: string; layout: "page" 
     },
     [load, refreshNeedsYou],
   );
-  const host = useMemo(() => ({ onChange: changed, listen: true }), [changed]);
+  // Shown only as the list's first row, its question neither takes focus nor hears Y, N and 3: the person hasn't opened it.
+  const host = useMemo(() => ({ onChange: changed, listen: !auto }), [changed, auto]);
 
   // Stop is one press (Warpcore 6.4), and keeps its word, working, until the server says the run has ended.
   const stop = () => {
@@ -322,14 +323,14 @@ export function TaskDetail({ taskId, layout }: { taskId: string; layout: "page" 
   const focusedFor = useRef<string | null>(null);
   const asking = task?.waiting?.kind === "question";
   useEffect(() => {
-    if (!asking || focusedFor.current === taskId) return;
+    if (!asking || auto || focusedFor.current === taskId) return;
     focusedFor.current = taskId;
     const frame = requestAnimationFrame(() => {
       if (typing(document.activeElement)) return;
       root.current?.querySelector<HTMLElement>("[data-prompt] [data-safe]")?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [asking, taskId]);
+  }, [asking, auto, taskId]);
 
   const run = useMemo(() => (task ? traceOf(trace, task.state) : { steps: [], marks: [] }), [task, trace]);
   const ticking = !!task && isTaskActive(task.state) && task.elapsedMs !== null;
@@ -517,7 +518,7 @@ export function TaskDetail({ taskId, layout }: { taskId: string; layout: "page" 
       )}
       {/* A phone's way back is its top bar; at medium width it's the frame's (tasks-section hides this one). Beside the
           list, or beside a chat, it closes the task. */}
-      {!(page && phone) && (
+      {!(page && phone) && !auto && (
         <div className="flex items-center gap-2 pb-2">
           <Button variant="ghost" size="icon-sm" aria-label={page ? "Back to Tasks" : "Back to the conversation's things"} onClick={back}>
             <Icon name="arrow--left" />

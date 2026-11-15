@@ -481,6 +481,26 @@ export const DETAIL_STATES = { tasks: [...MORE, ...TASKS], traces: { ...TRACES, 
 /** The world with the done, stopped and blocked tasks in it, for the scenes of the ended details and the blocked review. */
 export const ENDED_STATES = { tasks: [...ENDED, ...TASKS], traces: { ...TRACES, ...ENDED_TRACES }, diffs: { ...DIFFS, ...ENDED_DIFFS } };
 
+/**
+ * A list at the server's cap: the world's tasks, then done ones back over the weeks, 200 in all. The list says `200+`
+ * and ends with "Showing the newest 200."
+ */
+export const CAPPED = {
+  tasks: [
+    ...TASKS,
+    ...Array.from({ length: 200 - TASKS.length }, (_, n) =>
+      task(id(2, 300 + n), [SESSION.opaque, SESSION.vale, SESSION.drift, SESSION.audit][n % 4]!, `Nightly check ${n + 1}\n- run the checks`, (2 + n) * 6 * HOUR, {
+        state: "done",
+        stepsDone: 1,
+        spentUsd: 0.04,
+        elapsedMs: 50_000,
+        outcome: "Nothing to change.",
+        resolution: null,
+      }),
+    ),
+  ],
+};
+
 export type TasksWorld = { tasks: TaskView[]; traces: Record<string, TaskTraceEntry[]>; diffs: Record<string, string>; attention: MonitorAttention };
 
 export const tasks: Area<TasksWorld> = {

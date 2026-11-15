@@ -9,6 +9,8 @@ import { TaskPane } from "./task-pane";
 import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
 import { activityOf, runOf, traceOf } from "./trace";
+import { CancelTaskAsk } from "./task-cancel";
+import { countsOf, leadingFor, orderTasks, runningSentence, tasksCount, tasksOverline, TasksPlace, type Show } from "./tasks-place";
 
 // The New task form itself is new-task's test; here, only what "New task from this one" hands it.
 const newTaskOpened = vi.fn();
@@ -576,5 +578,115 @@ describe("detail parts", () => {
     expect(timeLeftWords(28 * 60_000)).toBe("28 minutes to answer before it denies.");
     expect(timeLeftWords(60_000)).toBe("1 minute to answer before it denies.");
     expect(timeLeftWords(45_000)).toBe("Under a minute to answer before it denies.");
+  });
+});
+
+describe("the Tasks list (Warpcore U-15)", () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 10, 12, 14, 0) - minutes * 60_000).toISOString();
+  const n = (i: number) => `22222222-2222-4222-8222-${String(i).padStart(12, "0")}`;
+  const MIX: TaskView[] = [
+    task({ id: n(1), title: "Done one", state: "done", updatedAt: at(1) }),
+    task({ id: n(2), title: "Waited long", state: "needs_you", waiting: { kind: "proposal", summary: "", files: [], applyBlocked: null, applyAs: null }, updatedAt: at(50) }),
+    task({ id: n(3), title: "Running", state: "working", progress: { step: 1, of: 2 }, elapsedMs: 1000, updatedAt: at(2) }),
+    task({ id: n(4), title: "Paused", state: "paused", updatedAt: at(3) }),
+    task({ id: n(5), title: "Planned", state: "planned", updatedAt: at(4) }),
+    task({ id: n(6), title: "Failed", state: "failed", updatedAt: at(5) }),
+    task({ id: n(7), title: "Waited less", state: "needs_you", waiting: { kind: "question", question: "Can I?", permission: true, expiresInMs: 60_000 }, updatedAt: at(10) }),
+    task({ id: n(8), title: "Queued", state: "queued", updatedAt: at(6) }),
+  ];
+  const refresh = () => ({ onRefresh: vi.fn(() => Promise.resolve()), checkAgain: vi.fn(() => Promise.resolve()), checking: false });
+  const place = (tasks: TaskView[] | null, over: { show?: Show; failed?: boolean; onShow?: (s: Show) => void } = {}) => {
+    const read = { tasks, failed: over.failed ?? false, load: vi.fn(() => Promise.resolve()), put: vi.fn() };
+    render(<TasksPlace read={read} show={over.show ?? "all"} onShow={over.onShow ?? (() => {})} selectedId={null} refresh={refresh()} />);
+    return read;
+  };
+
+  it("counts the five chips so the four groups add up to All: Running covers queued, thinking, working and paused", () => {
+    const counts = countsOf(MIX);
+    expect(counts).toEqual({ all: 8, planned: 1, running: 3, waiting: 2, done: 2 });
+    expect(counts.planned + counts.running + counts.waiting + counts.done).toBe(counts.all);
+    place(MIX);
+    const chips = screen.getByRole("radiogroup", { name: "Show" });
+    for (const [name, shown] of [["All", "08"], ["Planned", "01"], ["Running", "03"], ["Waiting", "02"], ["Done", "02"]])
+      expect(within(chips).getByRole("radio", { name: new RegExp(`^${name}`) }).textContent).toContain(shown);
+  });
+
+  it("puts what needs you first, the longest waiting at the top, then the newest change", () => {
+    expect(orderTasks(MIX).map((t) => t.title)).toEqual(["Waited long", "Waited less", "Done one", "Running", "Paused", "Planned", "Failed", "Queued"]);
+  });
+
+  it("heads the list with its counts, and planned only when there is one", () => {
+    expect(tasksOverline(countsOf(MIX))).toBe("Tasks // 03 running // 02 waiting on you // 01 planned");
+    expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("Tasks // 03 running // 02 waiting on you");
+    expect(tasksCount(12)).toBe("/12");
+  });
+
+  it("says 200+ at the server's cap, on the count and the chips, and ends with the newest 200", { timeout: 30_000 }, () => {
+    const many = Array.from({ length: 200 }, (_, i) => task({ id: n(100 + i), title: `T${i}`, state: "done" }));
+    expect(tasksCount(200)).toBe("/200+");
+    place(many);
+    expect(screen.getByText("/200+")).toBeTruthy();
+    expect(within(screen.getByRole("radiogroup", { name: "Show" })).getByRole("radio", { name: /^All/ }).textContent).toContain("200+");
+    expect(screen.getByText("Showing the newest 200.")).toBeTruthy();
+  });
+
+  it("says what runs now under an empty Waiting chip, from the real count, or nothing at 0", () => {
+    expect(runningSentence(0)).toBeNull();
+    expect(runningSentence(1)).toBe("One is running now.");
+    expect(runningSentence(3)).toBe("Three are running now.");
+    const onShow = vi.fn();
+    place(MIX.filter((t) => t.state !== "needs_you"), { show: "waiting", onShow });
+    expect(screen.getByText("Nothing waits on you.")).toBeTruthy();
+    expect(screen.getByText(/Three are running now\.$/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show running" }));
+    expect(onShow).toHaveBeenCalledWith("running");
+  });
+
+  it("has an empty state for no tasks at all, and one for each chip with nothing in it", () => {
+    place([]);
+    expect(screen.getByText("Tasks // 00")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
+    cleanup();
+    place(MIX.filter((t) => t.state !== "planned"), { show: "planned" });
+    expect(screen.getByText("Nothing is planned.")).toBeTruthy();
+  });
+
+  it("keeps the last list under a critical Banner when a read fails, and says so plainly when there's nothing", () => {
+    const read = place(MIX, { failed: true });
+    expect(screen.getByRole("alert")).toHaveTextContent("Tasks couldn't be loaded.");
+    expect(screen.getAllByRole("listitem")).toHaveLength(8);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(read.load).toHaveBeenCalled();
+    cleanup();
+    place(null, { failed: true });
+    expect(screen.getByText("Tasks couldn't be loaded.")).toBeTruthy();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("loads as skeleton rows, under the real head", () => {
+    place(null);
+    expect(screen.getByText("Tasks // Loading")).toBeTruthy();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("opens a right swipe's screen only, and only on a task that waits or is planned", () => {
+    const [done, review, , , planned, , question] = MIX;
+    expect(leadingFor(done!)).toBeNull();
+    expect(leadingFor(review!)).toMatchObject({ label: "Review", tone: "needs-you", to: `/tasks/${n(2)}/review` });
+    expect(leadingFor(question!)).toMatchObject({ label: "Answer", to: `/tasks/${n(7)}` });
+    expect(leadingFor(planned!)).toMatchObject({ label: "Plan", tone: "neutral" });
+  });
+
+  it("asks before Cancel task, with focus on Cancel; the yes ends the plan and says so in a toast", async () => {
+    const plan = task({ title: "Rotate the token" });
+    const stop = vi.spyOn(api, "taskAction").mockResolvedValue({ ...plan, state: "stopped" });
+    const done = vi.fn();
+    render(<CancelTaskAsk task={plan} onOpenChange={() => {}} onCancelled={done} />);
+    const ask = await screen.findByRole("alertdialog", { name: "Cancel this task?" }).catch(() => screen.getByRole("dialog", { name: "Cancel this task?" }));
+    await waitFor(() => expect(within(ask).getByRole("button", { name: "Cancel" })).toHaveFocus());
+    expect(stop).not.toHaveBeenCalled();
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel task" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(stop).toHaveBeenCalledWith(plan.id, "stop");
   });
 });

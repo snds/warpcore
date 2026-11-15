@@ -183,6 +183,18 @@ export function useMonitorShowing(): boolean {
 }
 
 /**
+ * The Tasks page head's way into the monitor (Warpcore U-05's entry): how many things it paused or
+ * flagged, and what opens its list. Null while there's nothing, so the entry shows only then, and
+ * still shows after the banner was put away.
+ */
+export function useMonitorEntry(): { count: number; review: () => void } | null {
+  const monitor = useContext(MonitorContext);
+  const seen = monitor?.seen;
+  const n = seen ? seen.paused.length + seen.flagged.length : 0;
+  return monitor && n > 0 ? { count: n, review: monitor.review } : null;
+}
+
+/**
  * The monitor's banner (Warpcore U-04, channel 5): a shield, "Monitor", and counts, not sentences;
  * the detail is one press away (Review), and the rest is in logs. Warning when anything is paused or
  * urgent, info otherwise. Compact on a short screen. Under a `MonitorProvider`.

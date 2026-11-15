@@ -273,7 +273,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expectPlace(page, "Tasks");
       await page.goBack();
       await expect(page).toHaveURL("/tasks");
-      await expect(openTask(page)).toHaveCount(0);
+      // No task is open: at most the list's first row stands beside it (lane A, A3), with no way back.
+      await expect(openTask(page).getByRole("button", { name: /^Back/ })).toHaveCount(0);
       await page.goBack();
       await expect(page).toHaveURL(`/c/${OLDER}`);
       await expect(page.getByText("Inside An older chat")).toBeVisible();
