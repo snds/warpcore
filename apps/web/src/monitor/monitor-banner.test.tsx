@@ -56,7 +56,7 @@ describe("MonitorNotice", () => {
     expect(second.container.querySelector("[data-monitor-banner]")).toBeNull();
   });
 
-  it("shows counts, not sentences, in the warning tone while something is paused, and opens the sheet", async () => {
+  it("shows counts, not sentences, in the warning tone while something is paused, and opens the review", async () => {
     answer(SEEN);
     show();
     const banner = await screen.findByRole("status");
@@ -64,23 +64,31 @@ describe("MonitorNotice", () => {
     expect(banner.textContent).toContain("01 paused // 02 flagged");
     expect(banner.getAttribute("data-tone")).toBe("warning");
     fireEvent.click(within(banner).getByRole("button", { name: "Review" }));
-    const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByRole("list", { name: "Paused" })).toBeTruthy();
-    const flagged = within(sheet).getByRole("list", { name: "Flagged" });
-    expect(within(flagged).getByLabelText("Urgent")).toBeTruthy();
-    expect(within(flagged).getByLabelText("Next review")).toBeTruthy();
-    // A triage session already opened shows its check.
-    expect(within(flagged).getByRole("button", { name: "Triage, opened" })).toBeTruthy();
+    const review = await screen.findByRole("dialog", { name: "Monitor" });
+    expect(review.textContent).toContain("Monitor // 01 paused // 02 flagged");
+    const paused = within(review).getByRole("list", { name: "Paused" });
+    expect(within(paused).getByText("BND-001 // MON-0007")).toBeTruthy();
+    const flagged = within(review).getByRole("list", { name: "Flagged" });
+    expect(within(flagged).getByText("Urgent")).toBeTruthy();
+    expect(within(flagged).getByText("Next review")).toBeTruthy();
+    expect(within(flagged).getByText("PATH-002 // 3 sessions // now")).toBeTruthy();
+    // Triage names its row's code; one whose session was opened says so, with its check.
+    expect(within(paused).getByRole("button", { name: "Triage BND-001" })).toBeTruthy();
+    expect(within(flagged).getByRole("button", { name: "Triage PATH-002, opened" })).toBeTruthy();
+    expect(review.textContent).toContain("Triage opens Claude Desktop, with the prompt filled in.");
+    // No primary: Triage leaves the app.
+    expect(review.querySelector('[data-variant="default"][data-slot="button"]')).toBeNull();
   });
 
-  it("opens a triage session in Desktop and tells the monitor", async () => {
+  it("opens a triage session in Desktop, tells the monitor, and marks it opened", async () => {
     answer(SEEN);
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
-    const flagged = within(await screen.findByRole("dialog")).getByRole("list", { name: "Flagged" });
-    fireEvent.click(within(flagged).getAllByRole("button", { name: "Triage" })[0]!);
+    const flagged = within(await screen.findByRole("dialog", { name: "Monitor" })).getByRole("list", { name: "Flagged" });
+    fireEvent.click(within(flagged).getByRole("button", { name: "Triage BND-001" }));
     expect(assign).toHaveBeenCalledWith("claude://claude.ai/new?q=Triage%20MON-0007");
     expect(calls).toContain("POST /api/monitor/issues/MON-0007/triage/opened");
+    expect(within(flagged).getByRole("button", { name: "Triage BND-001, opened" })).toBeTruthy();
   });
 
   it("goes to a paused task, at the task's own address", async () => {
@@ -88,8 +96,8 @@ describe("MonitorNotice", () => {
     const push = vi.spyOn(window.history, "pushState");
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
-    const paused = within(await screen.findByRole("dialog")).getByRole("list", { name: "Paused" });
-    fireEvent.click(within(paused).getByText("Secret in a log"));
+    const paused = within(await screen.findByRole("dialog", { name: "Monitor" })).getByRole("list", { name: "Paused" });
+    fireEvent.click(within(paused).getByRole("button", { name: "Secret in a log" }));
     expect(push).toHaveBeenCalledWith(expect.anything(), "", `/tasks/${TASK}`);
     push.mockRestore();
   });

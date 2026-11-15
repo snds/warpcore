@@ -48,3 +48,16 @@ no pause: a task held while your desktop plays a game goes on by itself when the
 
 Each task stops at its budget cap. Your daily cap (Spend) still applies on top. A task that hit its cap
 shows as Failed; **New task from this one** starts again with the same plan and a cap you choose.
+
+## Spend
+
+**Spend** shows today's spend against the daily cap, and each alias against its own. Open it from the
+top bar on a computer, or from Settings on a phone. Near the cap it says **Near cap**; at the cap paid
+models wait until 00:00 UTC, and free local models still answer. **Change** opens both caps: the
+daily cap ($0 to $50) and the per-task cap ($0 to $10), in whole cents.
+
+## Monitor
+
+The session monitor can pause a task or flag an issue. Its banner's **Review**, or **Monitor** in the
+Tasks heading, lists both. Press a paused row to open its task. **Triage** opens Claude Desktop with
+the prompt filled in, not sent; the row then shows a check.

@@ -82,12 +82,16 @@ const openSpend = async (page: Page, phone: boolean) => {
 };
 
 async function expectNoBlockingViolations(page: Page) {
+  // The pointer off the top bar's status it pressed: its hover wash is Unicron's (see the A5 hand-off).
+  await page.mouse.move(700, 880);
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const blocking = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .map((v) => ({ rule: v.id, impact: v.impact, nodes: v.nodes.map((n) => n.target.join(" ")) }));
   expect(blocking).toEqual([]);
 }
+
+const spendPage = (page: Page) => page.locator("#settings-spend");
 
 for (const viewport of [
   { name: "laptop", width: 1440, height: 900 },
@@ -98,44 +102,123 @@ for (const viewport of [
 
     const phone = viewport.name === "phone";
 
-    test("Spend shows today's spend, each alias, and which is paused", async ({ page }) => {
-      await open(page, 10);
+    test("Spend shows today against the cap, each alias against its own, and both caps", async ({ page }) => {
+      await open(page, 3.4);
       await openSpend(page, phone);
-      const spend = page.locator("#settings-spend");
-      await expect(spend.getByRole("heading", { name: "Spend" })).toBeVisible();
-      await expect(spend.getByRole("heading", { name: "Spend" }).locator("..")).toContainText("Paused");
-      await expect(spend.getByRole("meter", { name: "Today" })).toHaveAttribute("data-state", "paused");
-      await expect(spend.getByRole("meter", { name: "strongest" })).toHaveAttribute("aria-valuetext", "$10.00 of $10.00, paused");
-      await expect(spend.getByRole("meter", { name: "general" })).toHaveAttribute("data-state", "ok");
-      // Nothing spills sideways at phone width.
+      const spend = spendPage(page);
+      const today = spend.getByRole("progressbar", { name: "Today" });
+      await expect(today).toHaveAttribute("aria-valuetext", "$3.40 of $10.00");
+      await expect(today).toHaveAttribute("data-tone", "primary");
+      // 64 segments where the hero has room, 32 on a phone, as drawn.
+      await expect(today.locator('[data-slot="progress-segment"]')).toHaveCount(phone ? 32 : 64);
+      await expect(spend.getByText("of $10.00 today")).toBeVisible();
+      await expect(spend.getByText(/^Spend \/\/ \w+day \d\d\.\d\d$/)).toBeVisible();
+      const aliases = spend.getByRole("list", { name: "By alias" });
+      await expect(aliases.getByRole("listitem")).toHaveCount(2);
+      await expect(aliases.locator('[data-alias="general"]')).toContainText("$0.50");
+      await expect(spend.getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
+      await expect(spend.getByRole("group", { name: "Per task" })).toContainText("$2.00");
+      await expect(spend.getByText("Warns at 80%. Paid models wait at 100% until 00:00 UTC.")).toBeVisible();
+      // No tab is active here; on a desktop the top bar's status says where the person is.
+      await expect(page.locator('[aria-current="page"]').filter({ hasText: /Chat|Docs|Tasks/ })).toHaveCount(0);
+      if (!phone) await expect(page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]')).toHaveAttribute("aria-current", "page");
+      // One primary shape: the bar. No primary button on the page.
+      await expect(spend.locator('[data-slot="button"][data-variant="default"]')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expectNoBlockingViolations(page);
     });
 
-    test("both caps are set from Spend, and a cap out of range is refused before it's sent", async ({ page }) => {
+    test("near the cap it warns, and at the cap it says paid models wait", async ({ page }) => {
+      await open(page, 8.5);
+      await openSpend(page, phone);
+      const spend = spendPage(page);
+      await expect(spend.getByRole("progressbar", { name: "Today" })).toHaveAttribute("data-tone", "warning");
+      await expect(spend.getByText("Near cap", { exact: true })).toBeVisible();
+      await expect(spend.locator('[data-alias="strongest"]')).toContainText("of $10.00 // near cap");
+      await expect(spend.getByText("Paid models wait until 00:00 UTC. Free local models still answer.")).toHaveCount(0);
+
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await open(page, 10);
+      await openSpend(page, phone);
+      const paused = spendPage(page);
+      const today = paused.getByRole("progressbar", { name: "Today" });
+      await expect(today).toHaveAttribute("data-tone", "critical");
+      await expect(today).toHaveAttribute("aria-valuetext", "$10.00 of $10.00, paused");
+      await expect(paused.getByText("Paused", { exact: true })).toBeVisible();
+      await expect(paused.locator('[data-alias="strongest"]')).toContainText("of $10.00 // paused");
+      await expect(paused.getByText("Paid models wait until 00:00 UTC. Free local models still answer.")).toBeVisible();
+      await expectNoBlockingViolations(page);
+    });
+
+    test("a cap out of range is refused before it's sent, and a save is silent", async ({ page }) => {
       const opened = await open(page, 1);
       await openSpend(page, phone);
-      const daily = page.getByLabel("Daily cap");
-      const task = page.getByLabel("Per task");
-      await expect(daily).toHaveValue("10");
-      await expect(task).toHaveValue("2");
+      await spendPage(page).getByRole("group", { name: "Daily cap" }).getByRole("button", { name: "Change" }).click();
+      const layer = page.getByRole("dialog", { name: "Caps" });
+      const daily = layer.getByRole("textbox", { name: "Daily cap" });
+      const task = layer.getByRole("textbox", { name: "Per task" });
+      await expect(daily).toBeFocused();
+      await expect(daily).toHaveValue("10.00");
+      await expect(task).toHaveValue("2.00");
+      await expectNoBlockingViolations(page);
 
       await daily.fill("60");
-      await expect(page.getByRole("alert")).toHaveText("Daily $0–50, per task $0–10.");
-      await expect(page.getByRole("button", { name: "Save caps" })).toBeDisabled();
+      await expect(layer.getByRole("alert")).toHaveText("Daily $0–50, per task $0–10.");
+      const save = layer.getByRole("button", { name: "Save" });
+      // Off, but still in the tab order, with the range as its reason.
+      await expect(save).toHaveAttribute("aria-disabled", "true");
+      await expect(save).toHaveAccessibleDescription("Daily $0–50, per task $0–10.");
+      await save.focus();
+      await expect(save).toBeFocused();
+      await page.keyboard.press("Enter");
+      await daily.press("Enter");
+      expect(opened.puts).toEqual([]);
 
       await daily.fill("25");
-      await task.fill("0.5");
-      await page.getByRole("button", { name: "Save caps" }).click();
-      await expect(page.getByRole("button", { name: "Save caps" })).toHaveCount(0);
+      await task.fill("0.50");
+      await save.click();
+      await expect(layer).toHaveCount(0);
       expect(opened.puts).toEqual([{ dailyUsd: 25, taskUsd: 0.5 }]);
-      await expect(page.locator("#settings-spend").getByText("$1.00 / $25.00")).toBeVisible();
-      // The status in the top bar reads against the new cap too, and marks Spend as the place showing.
+      // Silent: no toast; the page and the top bar read spend again against the new cap.
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+      await expect(spendPage(page).getByRole("group", { name: "Daily cap" })).toContainText("$25.00");
+      await expect(spendPage(page).getByText("of $25.00 today")).toBeVisible();
       if (!phone) {
         const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
         await expect(status.getByRole("link", { name: "Spend // $1.00 of $25.00" })).toBeVisible();
-        await expect(status).toHaveAttribute("aria-current", "page");
       }
+    });
+
+    test("closing the caps with a change typed asks first; Cancel doesn't", async ({ page }) => {
+      const opened = await open(page, 1);
+      await openSpend(page, phone);
+      const change = spendPage(page).getByRole("group", { name: "Per task" }).getByRole("button", { name: "Change" });
+      await change.click();
+      const layer = page.getByRole("dialog", { name: "Caps" });
+      const task = layer.getByRole("textbox", { name: "Per task" });
+      await expect(task).toBeFocused();
+      await task.fill("3");
+      await page.keyboard.press("Escape");
+      const ask = page.getByRole("alertdialog", { name: "Discard changes?" }).or(page.getByRole("dialog", { name: "Discard changes?" }));
+      await expect(ask.getByRole("button", { name: "Keep editing" })).toBeFocused();
+      await ask.getByRole("button", { name: "Keep editing" }).click();
+      await expect(task).toHaveValue("3");
+      await layer.getByRole("button", { name: "Cancel" }).click();
+      await expect(layer).toHaveCount(0);
+      expect(opened.puts).toEqual([]);
+      await expect(change).toBeFocused();
     });
   });
 }
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the caps are a sheet on a phone", async ({ page }) => {
+    await open(page, 1);
+    await openSpend(page, true);
+    await spendPage(page).getByRole("group", { name: "Daily cap" }).getByRole("button", { name: "Change" }).click();
+    const layer = page.getByRole("dialog", { name: "Caps" });
+    await expect(layer).toHaveAttribute("data-slot", /sheet/);
+  });
+});

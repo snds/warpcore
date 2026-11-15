@@ -472,6 +472,18 @@ export const MONITOR = MonitorAttention.parse({
   flagged: [{ issueId: "MON-0009", code: "PATH-002", title: "The harness path keeps missing", severity: "next_review", sessions: 3, lastSeen: ago(40 * MINUTE), triage: "claude://claude.ai/new?q=Triage%20MON-0009", triageOpenedAt: null }],
 });
 
+/**
+ * The Monitor's review (Warpcore U-05): two paused tasks, an urgent issue whose triage session was opened, and one for
+ * the next review.
+ */
+export const MONITOR_REVIEW = MonitorAttention.parse({
+  paused: MONITOR.paused,
+  flagged: [
+    { issueId: "MON-0007", code: "BND-001", title: "A secret written to a log", severity: "urgent", sessions: 1, lastSeen: ago(12 * MINUTE), triage: "claude://claude.ai/new?q=Triage%20MON-0007", triageOpenedAt: ago(5 * MINUTE) },
+    ...MONITOR.flagged,
+  ],
+});
+
 /** The tasks with nothing waiting on the person: for pictures of another notice than the needs-you one. */
 export const TASKS_NOT_WAITING = TASKS.filter((t) => t.state !== "needs_you");
 

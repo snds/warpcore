@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { Scene } from "../support/scene";
 import { EMPTY, TASK } from "../world";
-import { CAPPED, DETAIL_STATES, ENDED_STATES, REFUSED, TASKS_NOT_WAITING } from "../world/tasks";
+import { CAPPED, DETAIL_STATES, ENDED_STATES, MONITOR_REVIEW, REFUSED, TASKS_NOT_WAITING } from "../world/tasks";
 
 /** Tasks: the list and its filters, and a task in each state, from the form to the review. */
 
@@ -48,6 +48,15 @@ async function pickChat(page: Page, form: Locator, title: string) {
   await form.getByRole("button", { name: /^Chat / }).click();
   await page.getByRole("dialog", { name: "Chat" }).getByRole("option", { name: new RegExp(title) }).click();
   await expect(form.getByRole("button", { name: `Chat ${title}` })).toBeVisible();
+}
+
+/** The Monitor's review, from the Tasks page head's way in, which stays after the banner is put away. */
+async function monitorReview(page: Page) {
+  await page.goto("/tasks");
+  await tasksPlace(page).getByRole("button", { name: "Monitor // 04" }).click();
+  const review = page.getByRole("dialog", { name: "Monitor" });
+  await expect(review.getByRole("list", { name: "Flagged" })).toBeVisible();
+  return review;
 }
 
 export const scenes: Scene[] = [
@@ -530,6 +539,39 @@ export const scenes: Scene[] = [
       await page.goto("/tasks");
       await swipe(page, TASK.drift, -120);
       await expect(page.locator(`[data-swipe-task="${TASK.drift}"]`)).toHaveAttribute("data-open", "trailing");
+    },
+  },
+  {
+    // U-05: what the session monitor paused and flagged, a dialog on a desktop and a full-height sheet on a phone.
+    name: "tasks--monitor-review",
+    area: "tasks",
+    screen: "monitor-review",
+    kind: "undrawn",
+    brief: "U-05",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    world: { tasks: TASKS_NOT_WAITING, attention: MONITOR_REVIEW },
+    draw: async (page) => {
+      const review = await monitorReview(page);
+      await expect(review.getByText("Monitor // 02 paused // 02 flagged")).toBeVisible();
+    },
+  },
+  {
+    // U-05: everything it held cleared while the review was open.
+    name: "tasks--monitor-empty",
+    area: "tasks",
+    screen: "monitor-empty",
+    kind: "undrawn",
+    brief: "U-05",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    world: { tasks: TASKS_NOT_WAITING, attention: MONITOR_REVIEW },
+    draw: async (page) => {
+      const review = await monitorReview(page);
+      // The monitor's next look finds nothing held; coming back to the window looks at once.
+      await page.route("**/api/monitor/attention", (route) => route.fulfill({ json: { paused: [], flagged: [] } }));
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(review.getByText("Nothing held.")).toBeVisible();
     },
   },
 ];
