@@ -405,7 +405,7 @@ test.describe("with model providers", () => {
     return providers;
   }
 
-  test("with no models, Send is off and its line's Connect opens Settings at Model providers", async ({ page }) => {
+  test("with no models, Send is off and its line's Connect opens Settings at Models", async ({ page }) => {
     // The first run's step was put away on this device (Warpcore U-26), so the chat opens with its note.
     await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
     await open(page);
@@ -424,7 +424,7 @@ test.describe("with model providers", () => {
     await expect(send).toBeDisabled();
     await expectNoBlockingViolations(page);
     await reason.getByRole("button", { name: "Connect" }).click();
-    const heading = page.getByRole("heading", { name: "Model providers" });
+    const heading = page.getByRole("heading", { name: "Models", exact: true });
     await expect(heading).toBeInViewport();
     await expect(heading).toBeFocused();
   });

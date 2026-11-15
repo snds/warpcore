@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { CommentData, ThreadData } from "@blocknote/core/comments";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CommentThread } from "./comment-thread";
+import { CommentBox, CommentThread, commentMeta } from "./comment-thread";
 import { bodyFromText, sortThreads, standing, textFromBody } from "./comment-threads";
 
 const comment = (id: string, deleted = false) => ({ type: "comment", id, userId: "me", createdAt: new Date(0), updatedAt: new Date(0), reactions: [], metadata: {}, ...(deleted ? { deletedAt: new Date(0), body: undefined } : { body: bodyFromText(id) }) }) as CommentData;
@@ -53,8 +53,12 @@ describe("CommentThread", () => {
   it("sends a reply, then clears the box", () => {
     const on = handlers();
     render(<CommentThread quote="The text" comments={comments} resolved={false} {...on} />);
-    expect((button("Reply") as HTMLButtonElement).disabled).toBe(true);
+    // Nothing to send: the box says so, and nothing goes.
+    fireEvent.click(button("Reply"));
+    expect(on.onReply).not.toHaveBeenCalled();
+    expect(screen.getByText("Write something first.")).toBeTruthy();
     fireEvent.change(replyBox(), { target: { value: "It is" } });
+    expect(screen.queryByText("Write something first.")).toBeNull();
     fireEvent.click(button("Reply"));
     expect(on.onReply).toHaveBeenCalledWith("It is");
     expect((replyBox() as HTMLTextAreaElement).value).toBe("");
@@ -91,5 +95,33 @@ describe("CommentThread", () => {
     render(<CommentThread quote="The text" comments={comments} resolved={false} {...on} />);
     fireEvent.click(button("Delete comment by You"));
     expect(on.onDelete).toHaveBeenCalledWith(comments[0]);
+  });
+
+  it("has a way back to every comment, when it's given one", () => {
+    const onBack = vi.fn();
+    render(<CommentThread quote="The text" comments={comments} resolved={false} onBack={onBack} {...handlers()} />);
+    fireEvent.click(button("All comments"));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it("shows each comment's author, day and clock as a meta line", () => {
+    render(<CommentThread quote="The text" comments={comments} resolved={false} {...handlers()} />);
+    expect(screen.getByText(commentMeta(comments[0]!))).toBeTruthy();
+    expect(commentMeta(comments[0]!)).toMatch(/^You \/\/ .+ \/\/ \d\d:\d\d$/);
+  });
+});
+
+describe("CommentBox", () => {
+  afterEach(cleanup);
+
+  it("sends with Cmd+Enter as well, and Cancel leaves without sending", () => {
+    const onSubmit = vi.fn();
+    const onCancel = vi.fn();
+    render(<CommentBox label="Write a comment" submit="Comment" value="A thought" onChange={() => {}} onSubmit={onSubmit} onCancel={onCancel} />);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a comment" }), { key: "Enter", metaKey: true });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });

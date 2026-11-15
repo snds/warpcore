@@ -1,0 +1,52 @@
+import type { ProviderInfo, ProviderPlan, ProvidersResponse } from "@warpcore/contracts";
+import { ApiFailure } from "../../chat/api";
+import { modelName } from "../../chat/provenance";
+import { meta } from "../../shell/format";
+
+/** The words of the Models section (Warpcore U-22), in one place, so the list, the detail and the tests say the same. */
+
+export const FALLBACK_ERROR = "That didn't go through. Check your connection and try again.";
+export const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : FALLBACK_ERROR);
+
+export const PLAN_WORDS: Record<ProviderPlan, string> = {
+  free: "Free",
+  paid: "Paid",
+};
+export const CAPTION = "Your messages go to the provider that answers.";
+export const READ_ONLY = "Only owners can change providers.";
+export const TRAINS = "May train on prompts. Tasks never use it.";
+export const KEY_SAVED = "Saved. Never shown again.";
+export const SIGN_IN_LINE = "You approve on OpenRouter's site and come straight back.";
+export const SIGN_IN_FAILED = "OpenRouter sign-in didn't finish.";
+export const SIGNED_IN = "Connected OpenRouter";
+
+/** Aliases a provider can back, when nothing listed says otherwise. */
+const DEFAULT_ALIASES = ["general", "coding"];
+
+/** The same model often backs several aliases, so group them: `general, coding` with `gpt-oss-120b`. */
+export function backing(provider: ProviderInfo) {
+  const byModel = new Map<string, string[]>();
+  for (const { alias, model } of provider.aliases) byModel.set(model, [...(byModel.get(model) ?? []), alias]);
+  return [...byModel.entries()].map(([model, aliases]) => ({
+    model: modelName(model),
+    aliases,
+  }));
+}
+
+/** A provider's row meta: `free // general, coding // gpt-oss-120b`, then `// rate-limited`. */
+export function providerMeta(provider: ProviderInfo): string {
+  return meta(PLAN_WORDS[provider.plan], ...backing(provider).flatMap(({ model, aliases }) => [aliases.join(", "), model]), provider.rateLimited && "Rate-limited");
+}
+
+/** A row's name says what opening it does. Someone who isn't an owner only looks. */
+export const rowName = (provider: ProviderInfo, canEdit: boolean) => (canEdit ? `${provider.connected ? "Manage" : "Connect"} ${provider.label}` : provider.label);
+
+/** Every alias a new endpoint could back: the usual two first, then any other a provider serves. */
+export function aliasesOf(state: ProvidersResponse | null): string[] {
+  if (!state) return DEFAULT_ALIASES;
+  const served = state.providers.flatMap((p) => p.aliases.map((a) => a.alias));
+  return [...new Set([...DEFAULT_ALIASES.filter((a) => served.includes(a)), ...served])];
+}
+
+/** An account ID is 32 characters, digits and a to f. */
+export const ACCOUNT_ID = /^[0-9a-f]{32}$/;

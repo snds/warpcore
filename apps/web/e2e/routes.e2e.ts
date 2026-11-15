@@ -87,7 +87,7 @@ async function serve(page: Page, world: World = {}) {
     }
     if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") ? [] : SESSIONS });
     if (path === "/sessions/search") return json({ results: [] });
-    if (path === "/docs") return json({ items: [{ ...CANVAS, sessionTitle: "An older chat", snippet: null }] });
+    if (path === "/docs") return json({ items: url.searchParams.get("kind") === "note" ? [] : [{ ...CANVAS, sessionTitle: "An older chat", snippet: null }] });
     if (path === "/tasks") {
       const sessionId = url.searchParams.get("sessionId");
       return json({ tasks: !sessionId || sessionId === OLDER ? [WAITING] : [], available: true });
@@ -108,7 +108,7 @@ async function serve(page: Page, world: World = {}) {
 }
 
 const bar = (page: Page) => page.locator('[data-slot="app-frame-top-bar"]');
-const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections", exact: true });
 const tab = (page: Page, name: string) => sections(page).getByRole("link", { name: new RegExp(`^${name}`) });
 const settingsButton = (page: Page) => bar(page).getByRole("button", { name: /^Settings/ });
 const searchButton = (page: Page) => bar(page).getByRole("button", { name: "Search", exact: true });
@@ -150,7 +150,7 @@ for (const size of [DESKTOP, MEDIUM]) {
         ? { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() }
         : { address: "/chats", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
       { address: "/docs", lands: "/docs", section: "Docs", there: (page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1) },
-      { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Docs", there: (page) => expect(page.getByRole("textbox", { name: "Title of this canvas" })).toHaveValue("The plan") },
+      { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: "/tasks", lands: "/tasks", section: "Tasks", there: (page) => expect(tasksList(page).getByRole("listitem")).toHaveCount(1) },
       // The New task form is a layer over the list, so its address becomes the list's.
       { address: "/tasks/new", lands: "/tasks", section: "Tasks", layer: "New task", there: (page) => expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused() },
@@ -170,11 +170,11 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: "/search", lands: "/search", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toBeFocused() },
       { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
-      { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Model providers" })) },
-      { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Download sources" })) },
-      { address: "/settings/appearance", lands: "/settings/appearance", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Appearance" })) },
-      { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Updates" })) },
-      { address: "/settings/models/openrouter", lands: "/settings/models/openrouter", section: null, also: "settings", there: (page) => expect(page.locator('[data-provider="openrouter"]')).toBeVisible() },
+      { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Models", exact: true })) },
+      { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Tasks", exact: true })) },
+      { address: "/settings/appearance", lands: "/settings/appearance", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Appearance", exact: true })) },
+      { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "About", exact: true })) },
+      { address: "/settings/models/openrouter", lands: "/settings/models/openrouter", section: null, also: "settings", layer: "OpenRouter", there: (page) => expect(page.getByRole("dialog", { name: "OpenRouter" })).toBeVisible() },
     ];
 
     for (const place of PLACES) {
@@ -215,10 +215,10 @@ for (const size of [DESKTOP, MEDIUM]) {
 
     for (const [old, now, there] of [
       ["/library", "/docs", (page: Page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1)],
-      ["/settings/updates", "/settings/about", (page: Page) => focused(page.getByRole("heading", { name: "Updates" }))],
+      ["/settings/updates", "/settings/about", (page: Page) => focused(page.getByRole("heading", { name: "About", exact: true }))],
       // Back from a provider's sign-in page, as the server still sends the browser.
-      ["/new?settings=providers&signin=connected", "/settings/models", (page: Page) => expect(page.getByRole("status").filter({ hasText: "OpenRouter connected." })).toBeVisible()],
-      [`/c/${OLDER}?settings=providers&signin=failed`, "/settings/models", (page: Page) => focused(page.getByRole("heading", { name: "Model providers" }))],
+      ["/new?settings=providers&signin=connected", "/settings/models", (page: Page) => expect(page.locator("[data-sonner-toast]").filter({ hasText: "Connected OpenRouter" })).toBeVisible()],
+      [`/c/${OLDER}?settings=providers&signin=failed`, "/settings/models", (page: Page) => focused(page.getByRole("heading", { name: "Models", exact: true }))],
     ] as const) {
       test(`the old address ${old} opens ${now}`, async ({ page }) => {
         await serve(page);
@@ -237,7 +237,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.goto("/new");
       await page.locator('[data-slot="composer-reason"]').getByRole("button", { name: "Connect" }).click();
       await expect(page).toHaveURL("/settings/models");
-      await focused(page.getByRole("heading", { name: "Model providers" }));
+      await focused(page.getByRole("heading", { name: "Models", exact: true }));
       await expectPlace(page, null, "settings");
       await page.goBack();
       await expect(page).toHaveURL("/new");

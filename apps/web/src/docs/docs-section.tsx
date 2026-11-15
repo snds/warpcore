@@ -1,20 +1,46 @@
-import { AppFrameColumn } from "@unicron/ui";
-import type { Route } from "../chat/route";
+import { AppFrameDetail, AppFrameList, EmptyState, useAppFrame } from "@unicron/ui";
+import { DOCS_PATH, type Route } from "../chat/route";
+import { goBack } from "../shell/navigation";
 import { ShellNotices } from "../shell/notices";
+import { scrollContentToTop, useReselect, useSectionRefresh } from "../shell/refresh";
 import { DocReader } from "./doc-reader";
-import { DocsList } from "./docs-list";
+import { docsShape, DocsList, DocsListsReload, useDocsLists } from "./docs-list";
 
 /**
- * The Docs section: every canvas and note, from every chat, and one of them open at its own
- * address, `/docs/<id>?chat=<chat>`. The doc opens here, in Docs, and no longer in its chat's panel.
+ * The Docs section (Warpcore U-16, U-17): every canvas and note from every chat, and one of them
+ * open at its own address, `/docs/<id>?chat=<chat>`.
+ *
+ * - From 1024 px the list stands at the left and the reader beside it. Nothing opens until the
+ *   person picks a doc (decisions §9): the list doesn't put what waits on them first.
+ * - Narrower, the list is the screen and a doc is pushed over it; Back returns to the list.
  */
 export function DocsSection({ route }: { route: Route }) {
+  const { split } = useAppFrame();
+  const lists = useDocsLists();
+  const refresh = useSectionRefresh(lists.load);
+  // A second press on the Docs tab: the list, its top, and every read again (the shell's defaults).
+  useReselect("docs", () => scrollContentToTop());
+  const id = route.kind === "doc" ? route.id : null;
+  const pushed = id !== null && !split;
+  const empty = docsShape(lists).empty;
+
   return (
-    <AppFrameColumn>
-      <div className="flex h-full min-h-0 min-w-0 flex-col">
-        <ShellNotices />
-        <div className="flex min-h-0 min-w-0 flex-1">{route.kind === "doc" ? <DocReader key={route.id} docId={route.id} layout="page" /> : <DocsList />}</div>
-      </div>
-    </AppFrameColumn>
+    <DocsListsReload.Provider value={lists.load}>
+      {/* With nothing at all, the empty list has the room: a reader beside it would have nothing to pick. */}
+      <AppFrameList size={empty && !id ? "fill" : "default"} onRefresh={refresh.onRefresh}>
+        {!pushed && <ShellNotices />}
+        <DocsList lists={lists} openId={id} refresh={refresh} />
+      </AppFrameList>
+      {(id || (split && !empty)) && (
+        <AppFrameDetail open={id !== null} size="fill" onBack={() => goBack(DOCS_PATH)} backLabel="Back to Docs" aria-label="Doc">
+          {pushed && <ShellNotices />}
+          {id ? (
+            <DocReader key={id} docId={id} layout="page" />
+          ) : (
+            <EmptyState overline="Docs" title="Nothing open." body="Pick a doc to see it here." />
+          )}
+        </AppFrameDetail>
+      )}
+    </DocsListsReload.Provider>
   );
 }

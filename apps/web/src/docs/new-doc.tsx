@@ -7,6 +7,7 @@ import { useConversation } from "../chat/conversation-state";
 import { docPath } from "../chat/route";
 import { ChatPicker } from "../shell/chat-picker";
 import { navigate } from "../shell/navigation";
+import { markFresh } from "./doc-layers";
 
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
 
@@ -17,9 +18,9 @@ const KIND_HELP: Record<DocKind, string> = {
 const CREATE: Record<DocKind, string> = { canvas: "Create canvas", note: "Create note" };
 
 /**
- * New doc, from anywhere. A doc always belongs to a chat, so the form asks which: the chat that's
- * open or the newest one, or "New chat", which is made first and named after the doc. Then the
- * kind, a canvas or a note, and a title, which may be left empty. The new doc opens at its own
+ * New doc, from anywhere (Warpcore U-16): a title, which may be left empty; the kind, a canvas or a
+ * note; and the chat, since a doc always belongs to one: the chat that's open or the newest one, or
+ * "New chat", which is made first and named after the doc. The new doc opens at its own
  * address, ready to type in.
  *
  * Cancel empties the form. Closed any other way, what was typed is still there when it opens again.
@@ -63,6 +64,7 @@ export function NewDocLayer({ open, onOpenChange }: { open: boolean; onOpenChang
       const doc = await api.createDoc(into, name, kind);
       empty();
       onOpenChange(false);
+      markFresh(doc.id);
       navigate(docPath(doc.id, into));
     } catch (err) {
       setProblem(wordsFor(err));
@@ -105,7 +107,7 @@ export function NewDocLayer({ open, onOpenChange }: { open: boolean; onOpenChang
           void create();
         }}
       >
-        <ChatPicker value={chat} onChange={setPicked} also={made} disabled={busy} helper="A doc belongs to a chat." />
+        <TextField label="Title" placeholder={DOC_WORDS[kind].title} maxLength={200} disabled={busy} value={title} onChange={(e) => setTitle(e.target.value)} />
         <Field>
           <FieldLabel id={kindId}>Kind</FieldLabel>
           <FilterChipGroup aria-labelledby={kindId} aria-describedby={kindHelpId} value={kind} onValueChange={(next) => (next === "canvas" || next === "note") && setKind(next)}>
@@ -118,7 +120,7 @@ export function NewDocLayer({ open, onOpenChange }: { open: boolean; onOpenChang
           </FilterChipGroup>
           <FieldDescription id={kindHelpId}>{KIND_HELP[kind]}</FieldDescription>
         </Field>
-        <TextField label="Title" placeholder={DOC_WORDS[kind].title} maxLength={200} disabled={busy} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <ChatPicker value={chat} onChange={setPicked} also={made} disabled={busy} helper="A doc belongs to a chat." />
         {problem && <Banner tone="critical" size="compact" body={problem} />}
       </form>
     </AdaptiveDialog>

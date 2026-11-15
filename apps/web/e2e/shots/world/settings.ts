@@ -1,5 +1,5 @@
 import { HealthResponse, MeResponse, ProvidersResponse, SourcesResponse, UpdateStatus } from "@warpcore/contracts";
-import { ago, answer, DAY, id, MINUTE, type Area } from "./kit";
+import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /**
  * Settings' part of the stand-in: who's signed in, the server, its updates, the model providers and the download
@@ -24,11 +24,50 @@ const PROVIDERS = ProvidersResponse.parse({
         { alias: "coding", model: "openrouter/qwen/qwen3-coder-30b-a3b-instruct" },
       ],
     },
+    {
+      id: "gemini",
+      label: "Google AI Studio",
+      keysUrl: "https://aistudio.google.com/apikey",
+      connected: true,
+      plan: "free",
+      plans: ["free"],
+      trains: true,
+      rateLimited: true,
+      aliases: [{ alias: "general", model: "gemini/gemini-3.8-flash" }],
+    },
+    {
+      id: "groq",
+      label: "Groq",
+      keysUrl: "https://console.groq.com/keys",
+      connected: false,
+      plan: "free",
+      plans: ["free"],
+      aliases: [
+        { alias: "general", model: "groq/openai/gpt-oss-120b" },
+        { alias: "coding", model: "groq/openai/gpt-oss-120b" },
+      ],
+    },
+    {
+      id: "cloudflare",
+      label: "Cloudflare Workers AI",
+      keysUrl: "https://dash.cloudflare.com/profile/api-tokens",
+      connected: false,
+      plan: "free",
+      plans: ["free"],
+      needsAccountId: true,
+      aliases: [{ alias: "general", model: "openai/@cf/openai/gpt-oss-120b" }],
+    },
     { id: "deepinfra", label: "DeepInfra", keysUrl: "https://deepinfra.com/dash/api_keys", connected: false, aliases: [{ alias: "general", model: "deepinfra/Qwen/Qwen3.6-35B-A3B" }] },
   ],
-  hidden: [],
+  hidden: [{ id: "mistral", label: "Mistral" }],
   canEdit: true,
 });
+
+/** As someone who isn't an owner sees the providers: the same list, nothing to change. */
+export const PROVIDERS_READ_ONLY = ProvidersResponse.parse({ ...PROVIDERS, hidden: [], canEdit: false });
+
+/** OpenRouter not connected yet: its detail offers the sign-in first. */
+export const PROVIDERS_SIGN_IN = ProvidersResponse.parse({ ...PROVIDERS, providers: PROVIDERS.providers.map((p) => (p.id === "openrouter" ? { ...p, connected: false } : p)) });
 
 const SOURCES = SourcesResponse.parse({
   sources: [
@@ -59,6 +98,23 @@ const UPDATES = UpdateStatus.parse({
 
 /** The server has a newer build on offer: the mark on the way into Settings. */
 export const UPDATE_OFFERED = UpdateStatus.parse({ ...UPDATES, state: "available", offered: "0.1.0-main.20261112140000" });
+
+/** One click through the restart helper, with what the last three updates did: the About screen with an update on offer. */
+const HISTORY = [
+  { version: "0.1.0-main.20261111020000", from: "0.1.0-main.20261110020000", at: ago(DAY + 12 * HOUR), ok: true, failedStep: null, error: null, backup: "2026-11-11T021500Z", selfTest: { ok: true, output: "" } },
+  { version: "0.1.0-main.20261110020000", from: "0.1.0-main.20261109020000", at: ago(2 * DAY + 12 * HOUR), ok: false, failedStep: "before", error: "The disk was full.", backup: null, selfTest: null },
+  { version: "0.1.0-main.20261109020000", from: "0.1.0-main.20261108020000", at: ago(3 * DAY + 12 * HOUR), ok: true, failedStep: null, error: null, backup: "2026-11-09T031500Z", selfTest: { ok: true, output: "" } },
+];
+export const UPDATE_READY = UpdateStatus.parse({ ...UPDATE_OFFERED, install: { kind: "helper" }, canReload: true, history: HISTORY });
+
+/** The same offer while two tasks hold a VM: Update and Reload server wait for them, and say so. */
+export const UPDATE_BLOCKED = UpdateStatus.parse({
+  ...UPDATE_READY,
+  blockers: [
+    { id: "t1", title: "Migrate vault login" },
+    { id: "t2", title: "Add drift check" },
+  ],
+});
 
 /** Nobody signed in: who's asking is answered 401, as Cloudflare Access's server does once a sign-in runs out. */
 export const SIGNED_OUT = null;

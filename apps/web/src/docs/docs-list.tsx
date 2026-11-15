@@ -1,112 +1,176 @@
-import { useEffect, useState } from "react";
-import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Icon, SectionHeader, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
+import { createContext, useCallback, useEffect, useRef, useState } from "react";
+import { AppFramePageHead, Banner, Button, EmptyState, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
 import type { DocKind, LibraryItem } from "@warpcore/contracts";
-import { api } from "../chat/api";
+import { api, ApiFailure } from "../chat/api";
 import { docPath } from "../chat/route";
 import { useOpenCreate } from "../shell/create";
+import { cappedCount, count } from "../shell/format";
+import type { SectionRefresh } from "../shell/refresh";
 import { DocRow } from "./doc-row";
 
-type Kind = "all" | DocKind;
+/** The server sends the newest 100 of each kind (`LIBRARY_PAGE` in the API). */
+export const DOCS_CAP = 100;
 
 const KINDS: { kind: DocKind; heading: string }[] = [
   { kind: "canvas", heading: "Canvases" },
   { kind: "note", heading: "Notes" },
 ];
 
+/** Asks the Docs list to read again: a doc was renamed or deleted in the reader. Null outside Docs. */
+export const DocsListsReload = createContext<(() => void) | null>(null);
+
+/** One kind's read: its docs, newest edit first, or null before the first answer; and whether the last read failed. */
+type Read = { items: LibraryItem[] | null; failed: boolean };
+export type DocsLists = Record<DocKind, Read> & { load: () => Promise<void> };
+
+const newestFirst = (items: LibraryItem[]) => [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
 /**
- * Everything conversations have made, for finding it again. Opening an item goes to its own address,
- * `/docs/<id>?chat=<conversation>`. Finding a doc by its words is Search's job (its Docs chip).
+ * The two reads Docs makes, `GET /api/docs?kind=canvas` and `?kind=note`, so each kind gets its own
+ * newest 100. A read that fails keeps the last good answer, and says it failed.
  */
-export function DocsList() {
-  const [kind, setKind] = useState<Kind>("all");
-  const [items, setItems] = useState<LibraryItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const openCreate = useOpenCreate();
-
-  /** No docs at all: the empty state, with New doc as its one action. */
-  const nothingYet = !failed && items?.length === 0 && kind === "all";
-
+export function useDocsLists(): DocsLists {
+  const [reads, setReads] = useState<Record<DocKind, Read>>({ canvas: { items: null, failed: false }, note: { items: null, failed: false } });
+  const alive = useRef(true);
   useEffect(() => {
-    let current = true;
-    api.library({ kind: kind === "all" ? undefined : kind }).then(
-      (found) => {
-        if (!current) return;
-        setItems(found);
-        setFailed(false);
-      },
-      () => {
-        if (current) setFailed(true);
-      },
-    );
+    alive.current = true;
     return () => {
-      current = false;
+      alive.current = false;
     };
-  }, [kind]);
+  }, []);
+
+  const load = useCallback(
+    () =>
+      Promise.all(
+        KINDS.map(({ kind }) =>
+          api.library({ kind }).then(
+            (items) => {
+              if (alive.current) setReads((now) => ({ ...now, [kind]: { items: newestFirst(items), failed: false } }));
+            },
+            (err: unknown) => {
+              // A 401 is the shell's to say, once, as the sign-in banner (Warpcore U-04): the list keeps what it had.
+              if (err instanceof ApiFailure && err.status === 401) return;
+              if (alive.current) setReads((now) => ({ ...now, [kind]: { ...now[kind], failed: true } }));
+            },
+          ),
+        ),
+      ).then(() => undefined),
+    [],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return { ...reads, load };
+}
+
+/** What the lists hold, as the page says it: nothing yet, nothing at all, or some. */
+export function docsShape(lists: Pick<DocsLists, DocKind>) {
+  const reads = KINDS.map(({ kind }) => lists[kind]);
+  const answered = reads.filter((r) => r.items !== null);
+  const total = answered.reduce((n, r) => n + r.items!.length, 0);
+  const failed = reads.some((r) => r.failed);
+  const waiting = reads.some((r) => r.items === null && !r.failed);
+  return {
+    loading: waiting && answered.length === 0 && !failed,
+    /** Nothing could be read, and nothing was read before. */
+    unreadable: failed && answered.length === 0 && !waiting,
+    /** Both kinds answered, with nothing in either. */
+    empty: !failed && !waiting && total === 0,
+    failed,
+    total,
+    capped: reads.some((r) => (r.items?.length ?? 0) >= DOCS_CAP),
+  };
+}
+
+/** `Docs // 41`, with a plus when either read came back at its cap. */
+export const docsOverline = (total: number, capped: boolean) => `Docs // ${count(total)}${capped ? "+" : ""}`;
+
+/**
+ * Every canvas and note, from every chat, in two sections (Warpcore U-16). A row opens the doc at
+ * its own address, `/docs/<id>?chat=<chat>`; `openId` is the one open beside the list. Finding a doc
+ * by its words is Search's job.
+ */
+export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId: string | null; refresh: SectionRefresh }) {
+  const { phone, split } = useAppFrame();
+  const openCreate = useOpenCreate();
+  const shape = docsShape(lists);
+  const retry = () => void lists.load();
+
+  // A phone pulls to fetch again; Check again is the same, without the gesture (decisions §8).
+  const checkAgain = phone ? (
+    <Button variant="ghost" size="sm" loading={refresh.checking} onClick={() => void refresh.checkAgain()}>
+      Check again
+    </Button>
+  ) : undefined;
+
+  if (shape.empty)
+    return (
+      <section aria-label="Docs">
+        <EmptyState
+          overline="Docs // 00"
+          title="No docs yet."
+          body="Canvases are shared with models. Notes are yours."
+          action={
+            <Button variant="secondary" onClick={() => openCreate("doc")}>
+              New doc
+            </Button>
+          }
+        />
+      </section>
+    );
+
+  if (shape.unreadable)
+    return (
+      <section aria-label="Docs">
+        <EmptyState tone="critical" overline="Docs" title="Docs couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+      </section>
+    );
 
   return (
-    <section aria-label="Docs" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface-slot">
-      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 p-3">
-        <div className="flex shrink-0 items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold tracking-tight">Docs</h2>
+    <section aria-label="Docs" aria-busy={shape.loading || undefined} className="flex flex-col pb-6">
+      <AppFramePageHead overline={shape.loading ? "Docs // Loading" : docsOverline(shape.total, shape.capped)} title="Docs" actions={checkAgain} />
+      {shape.failed && (
+        // A kind that couldn't be read now: the other, or the last good answer, stays under it.
+        <div className={`pb-4 ${phone ? "px-4" : ""}`}>
+          <Banner
+            tone="critical"
+            size="compact"
+            title={lists.canvas.failed && lists.note.failed ? "Docs couldn't be loaded." : lists.canvas.failed ? "Canvases couldn't be loaded." : "Notes couldn't be loaded."}
+            action={
+              <Button variant="ghost" size="sm" onClick={retry}>
+                Try again
+              </Button>
+            }
+          />
         </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <ToggleGroup
-            aria-label="Show"
-            value={[kind]}
-            onValueChange={(next: unknown[]) => {
-              if (next[0] === "all" || next[0] === "canvas" || next[0] === "note") setKind(next[0]);
-            }}
-          >
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="canvas">Canvases</ToggleGroupItem>
-            <ToggleGroupItem value="note">Notes</ToggleGroupItem>
-          </ToggleGroup>
+      )}
+      {shape.loading ? (
+        <div className={`flex flex-col gap-5 py-5 ${phone ? "px-4" : ""}`}>
+          {Array.from({ length: 5 }, (_, n) => (
+            <Skeleton key={n} variant="row" />
+          ))}
         </div>
-
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {failed ? (
-            <p role="alert" className="py-4 text-center text-sm text-destructive">
-              Docs couldn't be loaded. Check your connection and try again.
-            </p>
-          ) : items === null ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">Loading.</p>
-          ) : items.length > 0 ? (
-            // By kind, each with its count, since a row no longer says which it is.
-            KINDS.map(({ kind: of, heading }) => {
-              const mine = items.filter((item) => item.kind === of);
-              if (mine.length === 0) return null;
-              return (
-                <section key={of} aria-label={heading} className="flex flex-col">
-                  <SectionHeader title={heading} count={mine.length} level={3} />
-                  <div role="list" aria-label={heading}>
-                    {mine.map((item) => (
-                      <DocRow key={item.id} doc={item} href={docPath(item.id, item.sessionId)} />
-                    ))}
-                  </div>
-                </section>
-              );
-            })
-          ) : kind !== "all" ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">Nothing matches that.</p>
-          ) : (
-            <Empty className="flex-1">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Icon name="document" />
-                </EmptyMedia>
-                <EmptyTitle>Nothing here yet</EmptyTitle>
-                <EmptyDescription>Canvases are shared with models. Notes are yours.</EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="secondary" onClick={() => openCreate("doc")}>
-                  New doc
-                </Button>
-              </EmptyContent>
-            </Empty>
-          )}
+      ) : (
+        <div className="flex flex-col gap-4">
+          {KINDS.map(({ kind, heading }) => {
+            const items = lists[kind].items;
+            if (!items?.length) return null;
+            const capped = items.length >= DOCS_CAP;
+            return (
+              <section key={kind} aria-label={heading} className="flex flex-col">
+                <SectionHeader title={heading} count={cappedCount(items.length, DOCS_CAP)} level={2} inset={phone} />
+                <div role="list" aria-label={heading}>
+                  {items.map((item) => (
+                    <DocRow key={item.id} doc={item} selected={split && item.id === openId} href={docPath(item.id, item.sessionId)} />
+                  ))}
+                </div>
+                {capped && <p className={`type-meta text-muted-foreground pt-3 ${phone ? "px-4" : ""}`}>Showing the newest {DOCS_CAP}. Search finds older ones.</p>}
+              </section>
+            );
+          })}
         </div>
-      </div>
+      )}
     </section>
   );
 }

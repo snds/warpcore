@@ -24,6 +24,13 @@
   --c-search-column: 48.375rem;
   /* Commented text in a canvas: the selection tint, as a selected row takes. */
   --c-thread-mark: var(--primary-soft);
+  /* The Docs reader's text width, as Desktop 09 draws it (648). */
+  --c-docs-reading: 40.5rem;
+  /* With comments beside it (U-18): text 600, a 32 gap with its rule, the 240 column. */
+  --c-docs-reading-comments: 54.5rem;
+  --c-comments-column: 15rem;
+  /* A phone's dock: half the screen at most, as the page scrolls rather than the editor. */
+  --c-comments-dock-phone: 50dvh;
 
   /*
    * A stand-in, until the chat workspace slice of the redesign: it re-maps a Unicron knob for
@@ -77,20 +84,184 @@
   --muted-foreground: var(--text-secondary);
 }
 
-/* BlockNote: the app's own type, and a toolbar that fits a phone by scrolling rather than squashing its controls. */
-.bn-container {
-  --bn-font-family: inherit;
-  font-family: inherit;
+/*
+ * Editor skin (Warpcore U-17, "In the editor"; Unicron contract 5.1b: app-level). BlockNote's
+ * content in Unicron's type roles and surfaces, on either ground. Its toolbar and slash menu are
+ * Unicron parts (canvas/editor-skin.tsx); this dresses the frames they sit in, the text, and other
+ * people's cursors. Every value is a role, a type role or a --c-* knob.
+ */
+:root,
+.light,
+.dark,
+[data-theme] {
+  /* Space above a heading block, and above a paragraph after another. Desktop 09: 24 above "WHY", 8 between lines of text. */
+  --c-editor-heading-gap: 1.5rem;
+  --c-editor-block-gap: 0.5rem;
+  /* The slash menu's width: a block kind's name and its one line, as Unicron's menus are drawn. */
+  --c-editor-menu-width: 20rem;
+  --c-editor-menu-max: calc(100vw - 2rem);
+  /* The toolbar's inset round its buttons. */
+  --c-editor-toolbar-inset: 0.25rem;
+  /* The panel editor's side room, for BlockNote's add and drag handles. */
+  --c-editor-panel-gutter: 3.375rem;
 }
+
+/* BlockNote's own colour variables, pointed at roles: the editor, its menus, the side handle, the chips. */
+.bn-root.bn-container[data-color-scheme],
+.bn-root[data-color-scheme] {
+  --bn-font-family: var(--type-response-family);
+  --bn-colors-editor-text: var(--text-body);
+  --bn-colors-editor-background: transparent;
+  --bn-colors-menu-text: var(--text-body);
+  --bn-colors-menu-background: var(--surface-raised);
+  --bn-colors-tooltip-text: var(--text-body);
+  --bn-colors-tooltip-background: var(--surface-raised);
+  --bn-colors-hovered-text: var(--text-body);
+  --bn-colors-hovered-background: var(--state-hover);
+  --bn-colors-selected-text: var(--surface-ground);
+  --bn-colors-selected-background: var(--text-body);
+  --bn-colors-disabled-text: var(--text-faint);
+  --bn-colors-disabled-background: var(--surface-raised);
+  --bn-colors-shadow: transparent;
+  --bn-colors-border: var(--line-rule);
+  --bn-colors-side-menu: var(--text-label);
+  --bn-border-radius: var(--radius);
+}
+
+/* The text: the response role, on the page's own ground, flush with the head above it. No box, no gutter. */
 .bn-container .bn-editor {
-  font-family: inherit;
+  background-color: transparent;
+  border-radius: 0;
+  padding-inline: 0;
+  color: var(--text-body);
+  font-family: var(--type-response-family);
+  font-size: var(--type-response-size);
+  font-weight: var(--type-response-weight);
+  line-height: var(--type-response-leading);
+  letter-spacing: var(--type-response-tracking);
 }
-.bn-formatting-toolbar {
+.bn-container .bn-default-styles {
+  font-family: var(--type-response-family);
+  font-size: var(--type-response-size);
+}
+.bn-container .bn-block-outer:not(:first-child) > .bn-block > .bn-block-content {
+  padding-block-start: var(--c-editor-block-gap);
+}
+
+/* Headings in the roles, from large to small: lead, subtitle, then the overline Desktop 09 draws its sections in. */
+.bn-container .bn-block-content[data-content-type="heading"] {
+  --level: var(--type-lead-size);
+  font-size: var(--level);
+  font-family: var(--type-lead-family);
+  font-weight: var(--type-lead-weight);
+  line-height: var(--type-lead-leading);
+  letter-spacing: var(--type-lead-tracking);
+}
+.bn-container .bn-block-outer:not(:first-child) > .bn-block > .bn-block-content[data-content-type="heading"] {
+  padding-block-start: var(--c-editor-heading-gap);
+}
+.bn-container .bn-block-content[data-content-type="heading"][data-level="2"] {
+  --level: var(--type-subtitle-size);
+  font-family: var(--type-subtitle-family);
+  font-weight: var(--type-subtitle-weight);
+  line-height: var(--type-subtitle-leading);
+  letter-spacing: var(--type-subtitle-tracking);
+}
+.bn-container .bn-block-content[data-content-type="heading"]:is([data-level="3"], [data-level="4"], [data-level="5"], [data-level="6"]) {
+  --level: var(--type-overline-size);
+  font-family: var(--type-overline-family);
+  font-weight: var(--type-overline-weight);
+  line-height: var(--type-overline-leading);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+  color: var(--text-label);
+}
+
+/* The heading element inside a block takes the block's role, not the browser's or BlockNote's bold. */
+.bn-container .bn-block-content[data-content-type="heading"] > :is(h1, h2, h3, h4, h5, h6) {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+/* The chat panel's editor (until the chat workspace slice) has no frame inset round it, so it keeps a gutter of its own. */
+[data-editor-place="panel"] .bn-container .bn-editor {
+  padding-inline: var(--c-editor-panel-gutter);
+}
+
+/* Quotes, code and links: a rule, the code roles, and the body ink underlined (the identity colour is kept for the one primary action). */
+.bn-container .bn-block-content[data-content-type="quote"] blockquote {
+  border-inline-start: var(--stroke-emphasis) solid var(--line-rule);
+  color: var(--text-secondary);
+}
+.bn-container .bn-block-content[data-content-type="codeBlock"] {
+  background-color: var(--surface-raised);
+  color: var(--text-body);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 var(--stroke-rule) var(--line-rule);
+}
+.bn-container .bn-block-content[data-content-type="codeBlock"] code {
+  font-family: var(--type-code-display-family);
+  font-size: var(--type-code-display-size);
+  line-height: var(--type-code-display-leading);
+}
+.bn-container .bn-editor code:not(pre code) {
+  font-family: var(--type-code-inline-family);
+  font-size: var(--type-code-inline-size);
+  background-color: var(--surface-raised);
+  border-radius: var(--radius);
+}
+.bn-shadcn .bn-container .bn-editor a,
+.bn-container .bn-editor a {
+  color: var(--text-body);
+  text-decoration: underline;
+}
+.bn-container .bn-editor ::selection {
+  background-color: var(--primary-soft);
+}
+.bn-container .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before,
+.bn-container .bn-editor [data-placeholder]::before {
+  color: var(--text-faint);
+}
+
+/*
+ * Other people's cursors: the body ink, never the identity colour (U-17), whatever colour the other
+ * device sent. The name sits in an outlined label in the meta role. Yjs paints both inline, hence !important.
+ */
+.bn-container .bn-collaboration-cursor__caret {
+  background-color: var(--text-body) !important;
+}
+.bn-container .bn-collaboration-cursor__label {
+  background-color: var(--surface-ground) !important;
+  box-shadow: inset 0 0 0 var(--stroke-rule) var(--text-body);
+  border-radius: var(--radius);
+}
+.bn-container .bn-collaboration-cursor__base[data-active] .bn-collaboration-cursor__label {
+  color: var(--text-body);
+  font-family: var(--type-meta-family);
+  font-size: var(--type-meta-size);
+  font-weight: var(--type-meta-weight);
+}
+
+/* The formatting toolbar's frame: the raised surface and a 1px rule, square; it scrolls sideways on a phone. */
+.warpcore-format-frame {
+  background-color: var(--surface-raised);
+  border: var(--stroke-rule) solid var(--line-rule);
+  border-radius: var(--radius);
+  padding: var(--c-editor-toolbar-inset);
   max-width: 100%;
   overflow-x: auto;
 }
-.bn-formatting-toolbar > * {
+.warpcore-format-frame [data-slot="toolbar"] > * {
   flex-shrink: 0;
+}
+
+/* The slash menu's frame, round Unicron's command list: a 1px rule, the menu width. */
+.warpcore-block-kinds {
+  width: var(--c-editor-menu-width);
+  max-width: var(--c-editor-menu-max);
+  border: var(--stroke-rule) solid var(--line-rule);
+  border-radius: var(--radius);
 }
 /* Commented text, in the app's colour rather than BlockNote's fixed yellow. The chosen thread's sits inside it, so a second tint would stack and lose contrast. */
 .bn-container .bn-thread-mark:not([data-orphan="true"]) {
@@ -99,4 +270,9 @@
 .bn-container .bn-thread-mark .bn-thread-mark-selected {
   background: transparent;
   text-decoration: underline;
+}
+
+/* A Settings section's heading takes focus when the section opens, so a screen reader starts there; it is not a control, so it draws no ring. */
+[data-slot="settings-frame-head"] h2:focus {
+  outline: none;
 }

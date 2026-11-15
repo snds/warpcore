@@ -1,0 +1,256 @@
+import { useEffect, useState } from "react";
+import { AppFrameColumn, AppFrameInset, Badge, Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
+import type { ProviderInfo } from "@warpcore/contracts";
+import { api } from "../../chat/api";
+import { useConversation } from "../../chat/conversation-state";
+import { settingsPath } from "../../chat/route";
+import { DetailChrome } from "../../shell/detail-chrome";
+import { count } from "../../shell/format";
+import { goBack, navigate, useRoute } from "../../shell/navigation";
+import { useToast } from "../../shell/toasts";
+import { takeSignInOutcome } from "../open-settings";
+import { AddEndpoint } from "./add-endpoint";
+import { ProviderDetail } from "./provider-detail";
+import { applyProviders, loadProviders, useProviders } from "./providers-store";
+import { aliasesOf, CAPTION, providerMeta, READ_ONLY, rowName, SIGN_IN_FAILED, SIGNED_IN, TRAINS, wordsFor } from "./words";
+
+const MODELS = settingsPath("models");
+const ADD_ENDPOINT_ID = "add-endpoint";
+const rowId = (id: string) => `provider-row-${id}`;
+
+/** The provider a detail was open for, so focus goes back to its row once it closes, here or after a pushed screen. */
+let returnTo: string | null = null;
+/** The toast for a finished sign-in is raised once, however often the section is drawn. */
+let announced = false;
+
+/** The provider the address names: `/settings/models/<id>`. */
+export function useProviderAddress(): string | null {
+  const route = useRoute();
+  return route.kind === "settings" && route.section === "models" ? route.provider : null;
+}
+
+/** Back to the list; the browser's Back when the detail was pushed from it. */
+export const closeProvider = (id: string) => {
+  returnTo = id;
+  goBack(MODELS);
+};
+
+function ProviderRow({ provider, canEdit }: { provider: ProviderInfo; canEdit: boolean }) {
+  return (
+    <ListRow
+      render={<li />}
+      data-provider={provider.id}
+      data-plan={provider.plan}
+      title={provider.label}
+      meta={providerMeta(provider)}
+      detail={provider.trains ? TRAINS : undefined}
+      badge={<Badge tone={provider.connected ? "success" : "neutral"}>{provider.connected ? "Connected" : "Not connected"}</Badge>}
+      onClick={() => navigate(settingsPath("models", provider.id))}
+      mainRender={<span id={rowId(provider.id)} aria-label={rowName(provider, canEdit)} />}
+    />
+  );
+}
+
+/**
+ * The Models section (Warpcore U-22): every provider as a row, its plan, the models it backs and
+ * whether it's connected; the detail opens over the list at the provider's own address. Removed
+ * providers can be added back; Add endpoint and Restore defaults sit under the lists. Someone who
+ * isn't an owner opens each one read only. Back from OpenRouter's sign-in, a toast says so, or a
+ * banner offers another go.
+ */
+export function ProviderSettings() {
+  const { data, failed } = useProviders();
+  const { refreshAliases } = useConversation();
+  const toast = useToast();
+  const open = useProviderAddress();
+  const [outcome] = useState(takeSignInOutcome);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [signInError, setSignInError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadProviders();
+  }, []);
+
+  useEffect(() => {
+    if (outcome !== "connected" || announced) return;
+    announced = true;
+    toast(SIGNED_IN);
+  }, [outcome, toast]);
+
+  // Focus goes back to the row a detail was opened from.
+  useEffect(() => {
+    if (open || !returnTo || !data) return;
+    const id = returnTo;
+    returnTo = null;
+    requestAnimationFrame(() => (document.getElementById(rowId(id)) ?? document.getElementById(ADD_ENDPOINT_ID))?.focus());
+  }, [open, data]);
+
+  const shown = open && data ? data.providers.find((p) => p.id === open) : undefined;
+  // An address for a provider that isn't listed (removed, or never there): the list.
+  useEffect(() => {
+    if (open && data && !shown) navigate(MODELS, { replace: true });
+  }, [open, data, shown]);
+
+  const act = (work: () => Promise<Parameters<typeof applyProviders>[0]>) => {
+    setBusy(true);
+    setActionError(null);
+    work().then(
+      (next) => {
+        applyProviders(next);
+        void refreshAliases();
+        setBusy(false);
+      },
+      (err: unknown) => {
+        setActionError(wordsFor(err));
+        setBusy(false);
+      },
+    );
+  };
+
+  const signInAgain = async () => {
+    setSignInError(null);
+    try {
+      window.location.assign(await api.startOpenRouterSignIn());
+    } catch (err) {
+      setSignInError(wordsFor(err));
+    }
+  };
+
+  const tryAgain = (
+    <Button variant="secondary" size="sm" onClick={() => void loadProviders()}>
+      Try again
+    </Button>
+  );
+
+  return (
+    <section aria-label="Model providers" className="flex flex-col">
+      <p className="type-caption pb-2 text-text-secondary">{CAPTION}</p>
+      {data && !data.canEdit && <p className="type-caption pb-2 text-text-secondary">{READ_ONLY}</p>}
+      {outcome === "failed" && (
+        <Banner
+          tone="critical"
+          title={SIGN_IN_FAILED}
+          body={signInError ?? undefined}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void signInAgain()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {failed && data && <Banner tone="critical" title={failed} action={tryAgain} />}
+      {failed && !data && <EmptyState tone="critical" overline="Providers" title="Couldn't load the providers." body={failed} action={tryAgain} />}
+      {!data && !failed && (
+        <div aria-label="Loading providers" className="flex flex-col gap-5 pt-4">
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+        </div>
+      )}
+      {data && (
+        <>
+          <SectionHeader title="Providers" count={count(data.providers.length)} level={3} />
+          <ul role="list">
+            {data.providers.map((provider) => (
+              <ProviderRow key={provider.id} provider={provider} canEdit={data.canEdit} />
+            ))}
+          </ul>
+          {data.canEdit && data.hidden.length > 0 && (
+            <div className="pt-6">
+              <SectionHeader title="Removed" count={count(data.hidden.length)} level={3} />
+              <ul role="list">
+                {data.hidden.map((p) => (
+                  <ListRow
+                    key={p.id}
+                    render={<li />}
+                    data-hidden-provider={p.id}
+                    title={p.label}
+                    action={
+                      <Button variant="ghost" size="sm" disabled={busy} aria-label={`Add ${p.label} back`} onClick={() => act(() => api.restoreProviders(p.id))}>
+                        Add back
+                      </Button>
+                    }
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+          {data.canEdit && (
+            <div className="flex flex-col gap-2 pt-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button id={ADD_ENDPOINT_ID} variant="secondary" onClick={() => setAdding(true)}>
+                  Add endpoint
+                </Button>
+                <Button variant="ghost" loading={busy} onClick={() => act(() => api.restoreProviders())}>
+                  Restore defaults
+                </Button>
+              </div>
+              {actionError && (
+                <p role="alert" className="type-caption text-critical-text">
+                  {actionError}
+                </p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {shown && data && <ProviderDetail key={shown.id} provider={shown} canEdit={data.canEdit} screen={false} onClose={() => closeProvider(shown.id)} />}
+      <AddEndpoint
+        open={adding}
+        aliases={aliasesOf(data)}
+        onClose={() => {
+          setAdding(false);
+          requestAnimationFrame(() => document.getElementById(ADD_ENDPOINT_ID)?.focus());
+        }}
+      />
+    </section>
+  );
+}
+
+/**
+ * A provider's detail as a pushed screen on a phone (U-22): its own address, the shell's top bar with
+ * Back, and the page in place of Settings. Until the list has come, the screen waits.
+ */
+export function ProviderScreen({ id }: { id: string }) {
+  const { data, failed } = useProviders();
+  useEffect(() => {
+    if (!data) void loadProviders();
+  }, [data]);
+  const provider = data?.providers.find((p) => p.id === id);
+  useEffect(() => {
+    if (data && !provider) navigate(MODELS, { replace: true });
+  }, [data, provider]);
+  const back = <DetailChrome back={{ onBack: () => goBack(MODELS), label: "Back to Models" }} />;
+  if (!data || !provider)
+    return (
+      <AppFrameColumn aria-label="Provider">
+        {failed ? (
+          <AppFrameInset>
+            {back}
+            <EmptyState
+              tone="critical"
+              overline="Providers"
+              title="Couldn't load the providers."
+              body={failed}
+              action={
+                <Button variant="secondary" onClick={() => void loadProviders()}>
+                  Try again
+                </Button>
+              }
+            />
+          </AppFrameInset>
+        ) : (
+          <AppFrameInset>
+            {back}
+            <div aria-label="Loading providers" className="flex flex-col gap-5 pt-4">
+              <Skeleton />
+              <Skeleton />
+            </div>
+          </AppFrameInset>
+        )}
+      </AppFrameColumn>
+    );
+  return <ProviderDetail key={provider.id} provider={provider} canEdit={data.canEdit} screen onClose={() => closeProvider(provider.id)} />;
+}
