@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TaskTraceEntry, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { ConversationPanelProvider, type ConversationPanelState } from "../chat/panel-state";
-import { TaskDetail } from "./task-detail";
+import { askedBeyond, stepStatuses, TaskDetail } from "./task-detail";
+import { TaskReview } from "./task-review";
 import { TaskPane } from "./task-pane";
-import { TaskQuestion } from "./task-question";
+import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
-import { runOf, traceOf } from "./trace";
+import { activityOf, runOf, traceOf } from "./trace";
 
 afterEach(() => {
   cleanup();
@@ -81,7 +82,8 @@ describe("status orb", () => {
   it("shows spend against the cap as a budget bar", () => {
     render(<SpendBar spent={1.9} cap={2} />);
     const bar = screen.getByRole("progressbar", { name: "Spend" });
-    expect(bar).toHaveAttribute("aria-valuetext", "$1.90 of $2");
+    expect(bar).toHaveAttribute("aria-valuetext", "$1.90 of $2.00");
+    expect(bar).toHaveAttribute("data-variant", "segmented");
     expect(bar).toHaveAttribute("data-level", "over");
   });
 });
@@ -272,38 +274,173 @@ describe("task pane", () => {
   });
 });
 
-describe("task detail", () => {
-  it("lists changes beside the task, opens a diff, and explains why Accept is off", async () => {
+describe("task review (moved from the detail: approving happens at /tasks/<id>/review)", () => {
+  it("lists the changes, opens a diff, and explains why Accept is off", async () => {
     vi.spyOn(api, "task").mockResolvedValue({
       task: task({ state: "needs_you", stepsDone: 1, waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: "Accept needs a GitHub token on the server. Save the patch to apply it yourself.", applyAs: "pull_request" } }),
-      trace: [entry(1, { type: "started" }), entry(2, { type: "step_started", step: 0, title: "Write" }), entry(3, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" }), entry(4, { type: "step_done", step: 0, summary: "Added hello" })],
+      trace: [entry(1, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" })],
     });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const reject = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "rejected" }));
-    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    render(<TaskReview taskId={TASK} layout="page" />);
     const changes = await screen.findByRole("region", { name: "Changes" });
     fireEvent.click(await within(changes).findByRole("button", { name: /hello\.txt/ }));
     expect(within(changes).getByLabelText("Diff").textContent).toContain("+hi");
-    const accept = within(changes).getByRole("button", { name: "Accept" });
-    expect(accept).toBeDisabled();
+    expect(within(changes).getByRole("button", { name: "Accept" })).toBeDisabled();
     expect(within(changes).getByText("Accept needs a GitHub token on the server. Save the patch to apply it yourself.", { selector: ".sr-only" })).toBeTruthy();
-    expect(within(changes).getByText("Pull request")).toBeTruthy();
     fireEvent.click(within(changes).getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(reject).toHaveBeenCalledWith(TASK, "reject"));
   });
 
-  it("accepts when it can, saying where the changes go, then links to them", async () => {
+  it("accepts when it can, saying where the changes go; the ended task then links to them", async () => {
     const waiting = task({ state: "needs_you", waiting: { kind: "proposal", summary: "Added hello", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } });
     const applied = task({ state: "done", resolution: "applied", outcome: "Pushed to main.", resultUrl: "https://github.com/snds/warpcore/commit/0123456789abcdef0123456789abcdef01234567" });
     const shown = vi.spyOn(api, "task").mockResolvedValue({ task: waiting, trace: [entry(1, { type: "proposal", step: 0, proposalId: "p", summary: "Added hello", diff: "" })] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const approve = vi.spyOn(api, "taskAction").mockResolvedValue(applied);
-    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    render(<TaskReview taskId={TASK} layout="page" />);
     const changes = await screen.findByRole("region", { name: "Changes" });
     expect(within(changes).getByText("Push to main")).toBeTruthy();
-    shown.mockResolvedValue({ task: applied, trace: [] });
     fireEvent.click(within(changes).getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, "approve"));
+    cleanup();
+    shown.mockResolvedValue({ task: applied, trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
     expect(await screen.findByRole("link", { name: "Commit" })).toHaveAttribute("href", applied.resultUrl);
+  });
+});
+
+const RUNNING_TRACE = [
+  entry(1, { type: "started" }),
+  entry(2, { type: "step_started", step: 0, title: "Read the config" }),
+  entry(3, { type: "step_done", step: 0, summary: "Read it." }),
+  entry(4, { type: "step_started", step: 1, title: "Write drift.ts" }),
+  entry(5, { type: "file_changed", step: 1, path: "drift.ts", change: "added" }),
+];
+
+describe("task detail, live and waiting (Warpcore U-15)", () => {
+  it("heads a task with its state, repo and branch, never a made-up number", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "working", progress: { step: 2, of: 3 }, spentUsd: 0.42, elapsedMs: 252_000 }), trace: RUNNING_TRACE });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    expect(await screen.findByText("Working // snds/warpcore // main")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Say hello" })).toBeTruthy();
+  });
+
+  it("shows a running task as its live row, Runs with, and its activity, with Stop and Open chat and no Pause", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "working", progress: { step: 2, of: 3 }, spentUsd: 0.42, elapsedMs: 252_000 }), trace: RUNNING_TRACE });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    const row = (await screen.findByText(/^Running 04:1\d$/)).closest("[data-slot=list-row]")!;
+    expect(row.textContent).toContain("$0.42 of $2.00 // step 2 of 3");
+    expect(row.querySelector("[data-slot=list-row-status]")?.textContent).toBe("Live");
+    expect(screen.getByRole("button", { name: /Runs with/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Coding // $2.00 cap")).toBeTruthy();
+    const activity = screen.getByRole("region", { name: "Activity" });
+    expect(within(activity).getAllByRole("listitem").map((li) => li.textContent?.replace(/^\d\d:\d\d/, "").trim())).toEqual(["Read the config", "Read it.", "Write drift.ts", "Added drift.ts"]);
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Pause/ })).toBeNull();
+  });
+
+  it("stops in one press, and Stop keeps its word, working, until the run ends", async () => {
+    const shown = vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 4000 }), trace: [] });
+    const stopping = task({ state: "working", stopping: true, progress: { step: 1, of: 2 }, elapsedMs: 4000 });
+    const stop = vi.spyOn(api, "taskAction").mockImplementation(async () => {
+      shown.mockResolvedValue({ task: stopping, trace: [] });
+      return stopping;
+    });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(stop).toHaveBeenCalledWith(TASK, "stop"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("aria-busy", "true"));
+    expect(screen.getByText(/^Stopping \/\//)).toBeTruthy();
+    // A second press asks nothing more of the server.
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a task paused for a game with a neutral badge named by its sentence, and no live colour", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "paused", progress: { step: 1, of: 2 }, elapsedMs: 4000, gaming: { how: "paused", fromAlias: "coding", since: new Date(0).toISOString() } }), trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    const badge = await screen.findByRole("img", { name: "Paused while the desktop games. It goes on when the game ends." });
+    expect(badge.textContent).toBe("Paused for a game");
+    expect(badge).toHaveAttribute("data-tone", "neutral");
+    expect(document.querySelector("[data-part=run] [data-slot=list-row]")?.getAttribute("data-tone")).not.toBe("live");
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+  });
+
+  it("puts a waiting proposal's block at the foot: Review diff solid, Stop task quiet, Open chat above it", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({
+      task: task({ state: "needs_you", plan: ["Write it", "Test it"], spentUsd: 1.6, waiting: { kind: "proposal", summary: "Added hello.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } }),
+      trace: [entry(1, { type: "step_started", step: 0, title: "Write it" }), entry(2, { type: "step_done", step: 0, summary: "Wrote it." })],
+    });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    const block = await screen.findByRole("region", { name: "Awaiting your review // 01 file" });
+    expect(within(block).getByRole("button", { name: "Review diff" })).toHaveAttribute("data-variant", "needs-you");
+    expect(within(block).getByRole("button", { name: "Stop task" })).toHaveAttribute("data-variant", "needs-you-text");
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    // Steps: the plan's own numbers, Done, then Next; a row opens its trace under it.
+    const steps = screen.getByRole("region", { name: "Steps" });
+    const rows = within(steps).getAllByRole("listitem");
+    expect(rows.map((r) => r.querySelector("[data-slot=list-row-status]")?.textContent ?? "")).toEqual(["Done", "Next"]);
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: "Write it" }));
+    expect(within(steps).getByText("Wrote it.")).toBeTruthy();
+    // Spend: the bar warns past 70%.
+    expect(screen.getByRole("progressbar", { name: "Spend" })).toHaveAttribute("data-level", "warning");
+  });
+
+  it("asks a question with Deny solid, Stop and Open chat above it", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "needs_you", waiting: { kind: "question", question: "Can I install vitest?", permission: true, expiresInMs: 28 * 60_000 } }), trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    const prompt = await screen.findByRole("group", { name: "Question from the task" });
+    expect(prompt.textContent).toContain("Question // denies in 28:00");
+    expect(within(prompt).getByRole("button", { name: "Deny" })).toHaveAttribute("data-safe");
+    expect(within(prompt).getByRole("button", { name: "Allow once" })).toBeTruthy();
+    expect(within(prompt).getByRole("button", { name: "Always for warpcore" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
+  });
+
+  it("holds for the monitor with Triage and Go on", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "needs_you", waiting: { kind: "monitor", issueId: "MON-0007", code: "BND-001", title: "A secret written to a log", triage: "claude://x", resumable: true } }), trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    const block = await screen.findByRole("region", { name: "Monitor // BND-001 // MON-0007" });
+    expect(within(block).getByRole("button", { name: "Triage" })).toBeTruthy();
+    expect(within(block).getByRole("button", { name: "Go on" })).toBeTruthy();
+  });
+
+  it("says when a task is gone", async () => {
+    vi.spyOn(api, "task").mockRejectedValue(new Error("404"));
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    expect(await screen.findByText("That task isn't here any more.")).toBeTruthy();
+  });
+});
+
+describe("detail parts", () => {
+  it("leaves the title and the plan's lines out of what was asked", () => {
+    expect(askedBeyond({ title: "Say hello", instructions: "Say hello\n- add hello.txt", plan: ["add hello.txt"] })).toBeNull();
+    expect(askedBeyond({ title: "Say hello", instructions: "Say hello\nKeep it short.\n- add hello.txt", plan: ["add hello.txt"] })).toBe("Keep it short.");
+  });
+
+  it("names each step's status from the trace, with Next only on the first not begun", () => {
+    const { steps } = traceOf([entry(1, { type: "step_started", step: 0, title: "A" }), entry(2, { type: "step_done", step: 0, summary: "" }), entry(3, { type: "step_started", step: 1, title: "B" })], "working");
+    expect(stepStatuses(["A", "B", "C", "D"], steps, { state: "working" })).toEqual([
+      { word: "Done", live: false },
+      { word: "Running", live: true },
+      { word: "Next", live: false },
+      { live: false },
+    ]);
+  });
+
+  it("logs a question that ran out of time as denied", () => {
+    expect(activityOf([entry(1, { type: "answered", how: "timeout", answer: "" })]).map((line) => line.text)).toEqual(["No answer in time: denied"]);
+  });
+
+  it("says the time left on arrival, at five minutes and at one", () => {
+    expect(timeLeftWords(28 * 60_000)).toBe("28 minutes to answer before it denies.");
+    expect(timeLeftWords(60_000)).toBe("1 minute to answer before it denies.");
+    expect(timeLeftWords(45_000)).toBe("Under a minute to answer before it denies.");
   });
 });

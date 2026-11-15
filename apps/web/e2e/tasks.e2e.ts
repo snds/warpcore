@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoBlockingViolations } from "./support/axe";
 
 /**
  * Tasks in the Tasks section: the list at `/tasks`, a task at `/tasks/<id>`, its changes at
@@ -188,7 +189,8 @@ test.describe("on a laptop", () => {
     expect(fake.sent[0]!.body).toMatchObject({ instructions: "Say hello\n- add hello.txt\n- tidy the README", repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" } });
 
     await detail(page).getByRole("button", { name: "Start" }).click();
-    await expect(detail(page).getByRole("img", { name: "Working 1/2" })).toBeVisible();
+    await expect(detail(page).getByText(/^Working \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+    await expect(detail(page).locator("[data-part=run]")).toContainText("step 1 of 2");
     // The list beside it says the same, in its own words, by its next look at the server.
     await expect(row(page).first()).toContainText("+ Running", { timeout: 20_000 });
 
@@ -199,6 +201,8 @@ test.describe("on a laptop", () => {
     await expect(attention(page)).toHaveCount(1, { timeout: 20_000 });
     await expect(tasksNav(page)).toHaveAccessibleName("Tasks, 1 needs you");
 
+    // Settled: the question has taken focus for its safe answer, as it does on arrival.
+    await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();
     await prompt.getByRole("button", { name: "Always for warpcore" }).click();
     expect(fake.sent.at(-1)).toEqual({ path: "answer", body: { how: "always" } });
     await expect(prompt).toHaveCount(0);
@@ -226,19 +230,75 @@ test.describe("on a laptop", () => {
     await expect(row(page).first()).toContainText("Done", { timeout: 20_000 });
   });
 
-  test("an honest stop says stopping until the run has ended", async ({ page }) => {
+  test("an honest stop: one press, no question, and Stop keeps its word until the run has ended", async ({ page }) => {
     const fake = newFake(baseTask({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 12_000 }));
     await open(page, `/tasks/${TASK}`, fake);
-    await detail(page).getByRole("button", { name: "Stop" }).click();
-    await expect(detail(page).getByRole("img", { name: "Stopping" })).toBeVisible();
-    await expect(detail(page).getByRole("button", { name: "Stopping" })).toBeDisabled();
+    const stop = detail(page).getByRole("button", { name: "Stop", exact: true });
+    await stop.click();
+    // Stop is one press (Warpcore 6.4): nothing asks first.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(fake.sent.map((s) => s.path)).toEqual(["stop"]);
+    await expect(stop).toHaveAttribute("aria-busy", "true");
+    await expect(detail(page).getByText(/^Stopping \/\/ snds\/hello \/\/ main$/)).toBeVisible();
     await page.waitForTimeout(3000);
-    // Still stopping: only the server's word that the run ended changes it.
-    await expect(detail(page).getByRole("img", { name: "Stopping" })).toBeVisible();
+    // Still stopping, with its word: only the server's word that the run ended changes it.
+    await expect(stop).toHaveAttribute("aria-busy", "true");
+    await expect(stop).toHaveText(/Stop/);
     await expect(row(page).first()).toContainText("Stopping");
+    // A second press sends nothing more.
+    await stop.click({ force: true });
+    expect(fake.sent.map((s) => s.path)).toEqual(["stop"]);
     fake.task = { ...fake.task!, state: "stopped", stopping: false, outcome: "Stopped." };
-    await expect(detail(page).getByRole("img", { name: "Stopped" })).toBeVisible({ timeout: 10_000 });
+    await expect(detail(page).getByText(/^Stopped \/\/ snds\/hello \/\/ main$/)).toBeVisible({ timeout: 10_000 });
     await expect(detail(page).getByRole("button", { name: /^Stop/ })).toHaveCount(0);
+  });
+
+  test("a question takes Deny's focus on arrival, and Y, N and 3 answer by meaning, whatever the order", async ({ page }) => {
+    const fake = newFake(baseTask({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 12_000 }));
+    askQuestion(fake);
+    await open(page, "/tasks", fake);
+    await row(page).first().getByRole("link", { name: "Say hello" }).click();
+    const prompt = detail(page).getByRole("group", { name: "Question from the task" });
+    await expect(prompt).toContainText("Can I install vitest?");
+    await expect(prompt).toContainText(/Question \/\/ denies in 2\d:\d\d/);
+    // Deny is first and solid, but the keys don't follow places: Y is Allow once, the second button.
+    const buttons = prompt.getByRole("button");
+    await expect(buttons.nth(0)).toHaveAccessibleName("Deny");
+    await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();
+
+    const answerWith = async (key: string, how: string) => {
+      const sent = fake.sent.length;
+      // Unicron's prompt hears no key for its first half second.
+      await page.waitForTimeout(700);
+      await page.keyboard.press(key);
+      await expect.poll(() => fake.sent.length).toBe(sent + 1);
+      expect(fake.sent.at(-1)).toEqual({ path: "answer", body: { how } });
+    };
+    await answerWith("y", "once");
+    // The run asks again: the next look brings the question back.
+    askQuestion(fake);
+    await expect(prompt.getByRole("button", { name: "Deny" })).toBeEnabled({ timeout: 10_000 });
+    await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();
+    await answerWith("n", "deny");
+    askQuestion(fake);
+    await expect(prompt.getByRole("button", { name: "Deny" })).toBeEnabled({ timeout: 10_000 });
+    // 3 allows for good, so it answers only while focus is inside the question, as it is on arrival.
+    await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();
+    await answerWith("3", "always");
+  });
+
+  test("a key typed in another field answers nothing", async ({ page }) => {
+    const fake = newFake(baseTask());
+    askQuestion(fake);
+    fake.task = { ...fake.task!, waiting: { kind: "question", question: "Which colour?", permission: false, expiresInMs: 29 * 60_000 } };
+    await open(page, `/tasks/${TASK}`, fake);
+    const prompt = detail(page).getByRole("group", { name: "Question from the task" });
+    const box = prompt.getByRole("textbox", { name: "Your answer" });
+    await box.fill("y n 3");
+    await page.waitForTimeout(700);
+    expect(fake.sent).toEqual([]);
+    await expect(prompt.getByRole("button", { name: "Reply" })).toBeEnabled();
   });
 
   test("a task's address works from a link, and /tasks/new opens the form over the list", async ({ page }) => {
@@ -352,3 +412,65 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+/** Warpcore U-14 and U-15: a held task, a task paused for a game, a running one with Runs with open, and a proposal. */
+const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<void>][] = [
+  [
+    "held by the monitor",
+    { state: "needs_you", waiting: { kind: "monitor", issueId: "MON-0007", code: "BND-001", title: "A secret written to a log", triage: "claude://x", resumable: true } },
+    async (page) => {
+      const block = detail(page).getByRole("region", { name: "Monitor // BND-001 // MON-0007" });
+      await expect(block.getByRole("button", { name: "Triage" })).toBeVisible();
+      await expect(block.getByRole("button", { name: "Go on" })).toBeVisible();
+    },
+  ],
+  [
+    "paused for a game",
+    { state: "paused", progress: { step: 1, of: 2 }, elapsedMs: 12_000, gaming: { how: "paused", fromAlias: "coding", since: NOW } },
+    async (page) => {
+      await expect(detail(page).getByRole("img", { name: /^Paused while the desktop games/ })).toBeVisible();
+      await detail(page).getByRole("button", { name: /Runs with/ }).click();
+      await expect(detail(page).getByRole("group", { name: "Context" })).toBeVisible();
+      // The pointer off the heading: its hover wash isn't what a reader sees at rest.
+      await page.mouse.move(0, 0);
+    },
+  ],
+  [
+    "waiting on a review",
+    { state: "needs_you", spentUsd: 1.9, waiting: { kind: "proposal", summary: "Added hello.txt.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } },
+    async (page) => {
+      await expect(detail(page).getByRole("region", { name: "Awaiting your review // 01 file" })).toBeVisible();
+    },
+  ],
+];
+
+for (const theme of ["light", "dark"] as const) {
+  for (const [name, width, height] of [
+    ["laptop", 1440, 900],
+    ["phone", 390, 844],
+  ] as const) {
+    test.describe(`detail states, ${theme}, ${name}`, () => {
+      test.use({ viewport: { width, height } });
+      for (const [state, over, check] of DETAIL_STATES) {
+        test(`a task ${state} finds nothing serious, and has one needs-you shape at most`, async ({ page }) => {
+          await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+          await open(page, `/tasks/${TASK}`, newFake(baseTask(over)));
+          await check(page);
+          await page.evaluate(() => document.fonts.ready);
+          expect(await page.locator("[data-slot=needs-you]:visible, [data-slot=agent-prompt]:visible").count()).toBeLessThanOrEqual(1);
+          await expectNoBlockingViolations(page);
+        });
+      }
+    });
+  }
+}
+
+test.describe("a task that's gone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("says so, with the way back", async ({ page }) => {
+    await open(page, `/tasks/${TASK}`, newFake(null));
+    await expect(page.getByText("That task isn't here any more.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to Tasks" })).toBeVisible();
+    await expectNoBlockingViolations(page);
+  });
+});

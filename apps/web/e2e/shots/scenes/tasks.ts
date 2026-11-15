@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { Scene } from "../support/scene";
 import { EMPTY, TASK } from "../world";
+import { DETAIL_STATES } from "../world/tasks";
 
 /** Tasks: the list and its filters, and a task in each state, from the form to the review. */
 
@@ -45,26 +46,98 @@ export const scenes: Scene[] = [
   {
     name: "task-question",
     area: "tasks",
-    screen: "question",
+    screen: "detail-question",
     kind: "undrawn",
     brief: "U-13",
     // Nearest: a task waiting on you (M07, D01).
     frames: ["37:944", "38:756"],
+    sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await openTask(page, TASK.popover);
-      await expect(page.locator("[data-prompt]").filter({ hasText: "Can I add @axe-core/playwright" }).first()).toBeVisible();
+      const prompt = page.getByRole("group", { name: "Question from the task" });
+      await expect(prompt).toContainText("Can I add @axe-core/playwright");
+      // Deny takes focus on arrival; the picture is of the screen as it opens.
+      await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();
     },
   },
   {
     name: "task-running",
     area: "tasks",
-    screen: "running",
+    screen: "detail-running",
     kind: "drawn",
     frames: ["37:1425", "38:1585"],
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await openTask(page, TASK.drift);
-      await expect(page.getByRole("region", { name: "Steps" })).toContainText("Read the visual QA config");
+      await expect(page.getByRole("region", { name: "Activity" })).toContainText("Running tests: 41 of 57");
+    },
+  },
+  {
+    name: "tasks--detail-needs-you",
+    area: "tasks",
+    screen: "detail-needs-you",
+    kind: "drawn",
+    frames: ["37:944", "38:756"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await openTask(page, TASK.opaque);
+      await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Steps" })).toContainText("run the full test suite");
+    },
+  },
+  {
+    name: "tasks--detail-hold",
+    area: "tasks",
+    screen: "detail-hold",
+    kind: "undrawn",
+    brief: "U-14",
+    frames: ["37:944", "38:756"],
+    sizes: ["phone", "desktop", "medium"],
+    world: DETAIL_STATES,
+    draw: async (page) => {
+      await openTask(page, TASK.held);
+      await expect(page.getByRole("region", { name: "Monitor // BND-001 // MON-0007" })).toBeVisible();
+    },
+  },
+  {
+    name: "tasks--detail-paused-game",
+    area: "tasks",
+    screen: "detail-paused-game",
+    kind: "undrawn",
+    brief: "U-14",
+    frames: ["37:1425", "38:1585"],
+    sizes: ["phone", "desktop", "medium"],
+    world: DETAIL_STATES,
+    draw: async (page) => {
+      await openTask(page, TASK.game);
+      await expect(page.getByRole("region", { name: "Task", exact: true }).getByRole("img", { name: /^Paused while the desktop games/ })).toBeVisible();
+    },
+  },
+  {
+    name: "tasks--detail-stopping",
+    area: "tasks",
+    screen: "detail-stopping",
+    kind: "undrawn",
+    brief: "U-14",
+    frames: ["37:1425", "38:1585"],
+    sizes: ["phone", "desktop", "medium"],
+    world: DETAIL_STATES,
+    draw: async (page) => {
+      await openTask(page, TASK.stopping);
+      await expect(page.getByRole("region", { name: "Activity" })).toContainText("Stop asked");
+    },
+  },
+  {
+    name: "tasks--detail-gone",
+    area: "tasks",
+    screen: "detail-gone",
+    kind: "undrawn",
+    brief: "U-15",
+    frames: [],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await page.goto(`/tasks/${TASK.gone}`);
+      await expect(page.getByText("That task isn't here any more.")).toBeVisible();
     },
   },
   {

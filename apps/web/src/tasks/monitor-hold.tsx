@@ -1,6 +1,7 @@
-import { Button, Icon } from "@unicron/ui";
+import { Button, NeedsYou } from "@unicron/ui";
 import type { TaskWaiting } from "@warpcore/contracts";
 import { ApiFailure } from "../chat/api";
+import { meta } from "../shell/format";
 
 type Hold = Extract<TaskWaiting, { kind: "monitor" }>;
 
@@ -13,30 +14,39 @@ export async function releaseHold(taskId: string): Promise<void> {
   }
 }
 
+/** Where Triage goes, said in the block: its `claude://` link does nothing on a device without Claude Desktop. */
+export const TRIAGE_WHERE = "Triage opens Claude Desktop, with the prompt filled in.";
+
 /**
- * The session monitor paused this task. Shown, not explained: the shield, the rule's code and its line.
- * Triage opens Claude Desktop with the prompt filled in, for Sean to read and send.
+ * The session monitor held this task (Warpcore U-14): the screen's one needs-you, titled with the
+ * rule's code and the ledger's issue. Triage is the solid action: look first. Go on, the quiet one,
+ * only when the hold can be let go (`resumable`); a held run that was stopped has nothing to go on to.
  */
-export function MonitorHold({ hold, busy, onGoOn }: { hold: Hold; busy: boolean; onGoOn: () => void }) {
+export function MonitorHold({ hold, busy, more, onGoOn }: { hold: Hold; busy: boolean; more?: number; onGoOn: () => void }) {
   return (
-    <div data-monitor-hold={hold.issueId} className="flex items-center gap-2 text-sm">
-      <span className="inline-flex text-warning" aria-label="Paused by the monitor" role="img">
-        <Icon name="shield--alert" />
-      </span>
-      <span className="shrink-0 rounded border px-1 font-mono text-xs text-muted-foreground" title={hold.issueId}>
-        {hold.code}
-      </span>
-      <span className="min-w-0 flex-1 truncate" title={hold.title}>
-        {hold.title}
-      </span>
-      <Button size="sm" variant="outline" onClick={() => window.location.assign(hold.triage)}>
-        Triage
-      </Button>
-      {hold.resumable && (
-        <Button size="sm" disabled={busy} onClick={onGoOn}>
-          Go on
+    <NeedsYou
+      data-monitor-hold={hold.issueId}
+      title={meta("Monitor", hold.code, hold.issueId)}
+      more={more || undefined}
+      body={
+        <>
+          {hold.title}
+          <br />
+          {TRIAGE_WHERE}
+        </>
+      }
+      action={
+        <Button variant="needs-you" onClick={() => window.location.assign(hold.triage)}>
+          Triage
         </Button>
-      )}
-    </div>
+      }
+      secondaryAction={
+        hold.resumable ? (
+          <Button variant="needs-you-text" loading={busy} onClick={onGoOn}>
+            Go on
+          </Button>
+        ) : undefined
+      }
+    />
   );
 }

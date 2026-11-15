@@ -1,38 +1,267 @@
-import { useCallback, useMemo, useState } from "react";
-import { Button, formatRunDuration, Icon, RunTrace } from "@unicron/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AdaptiveMenu, AdaptiveMenuItem, AppFramePageHead, Button, EmptyState, FieldRow, FloatButton, Icon, ListRow, LogRow, PageHead, RunTrace, SectionHeader, useAppFrame } from "@unicron/ui";
 import { isTaskActive, isTaskEnded, type TaskTraceEntry, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversationPanel } from "../chat/panel-state";
-import { TASKS_PATH } from "../chat/route";
-import { goBack } from "../shell/navigation";
-import { ContextChip } from "./context-chip";
-import { GamingMark } from "./gaming-mark";
-import { PlanCard, repoName, Steps, TaskBlockHostProvider, TaskNeedsYouBlock, wordsFor } from "./task-block";
+import { sessionPath, TASKS_PATH } from "../chat/route";
+import { DetailChrome } from "../shell/detail-chrome";
+import { meta, runClock } from "../shell/format";
+import { useNow } from "../shell/needs-you";
+import { goBack, navigate, openBeside } from "../shell/navigation";
+import { RunsWith } from "./runs-with";
+import { GamingBadge } from "./gaming-mark";
+import { PlanCard, TaskBlockHostProvider, TaskNeedsYouBlock, wordsFor } from "./task-block";
 import { Changes } from "./task-review";
-import { SpendBar, TaskOrb } from "./task-status";
+import { ORB_COPY, SpendBar, spendWords } from "./task-status";
 import { usePolling, useNeedsYou } from "./tasks-state";
-import { runOf, traceOf } from "./trace";
+import { activityOf, runOf, traceOf, type TraceMark, type TraceStep } from "./trace";
+
+/** Where a task works: `snds/lockdown`. */
+export const repoPath = (remote: string) => remote.replace(/^https:\/\/[^/]+\//, "").replace(/\.git$/, "");
+
+/** The state's word for the head and the run row. A stop that hasn't ended the run yet says so. */
+export const stateWord = (task: Pick<TaskView, "state" | "stopping">) => (task.stopping ? "Stopping" : ORB_COPY[task.state]);
+
+/** The head's overline: `Needs you // snds/lockdown // main` (Warpcore U-15; the drawn task number has no data). */
+export const headOverline = (task: Pick<TaskView, "state" | "stopping" | "repo">) => meta(stateWord(task), repoPath(task.repo.remote), task.repo.baseRef);
 
 /**
- * One task in full: where it stands, its plan to check and start, what it's asking, what it
- * changed, and every step. As a `page` it is `/tasks/<id>`, and its way back is the Tasks list.
- * `beside` it stands in a chat's panel, and its way back is that chat's own things.
+ * What was asked, beyond the title: the instructions without their first line when it is the title,
+ * and without the lines that are already the plan's steps. Null when nothing is left.
+ */
+export function askedBeyond(task: Pick<TaskView, "title" | "instructions" | "plan">): string | null {
+  const lines = task.instructions.split("\n");
+  if (lines[0]?.trim() === task.title.trim()) lines.shift();
+  const steps = new Set(task.plan.map((step) => step.trim()));
+  const rest = lines.filter((line) => !steps.has(line.trim().replace(/^[-*]\s+/, "")));
+  const text = rest.join("\n").trim();
+  return text || null;
+}
+
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+/** A log's time: `14:06`. */
+export const logTime = (at: number) => clock.format(at);
+
+export type StepStatus = { word?: string; live: boolean };
+
+/** Each plan step's status from the trace: Done, Running (live), Needs you, Failed, Stopped, or Next for the first not begun. */
+export function stepStatuses(plan: string[], steps: TraceStep[], task: Pick<TaskView, "state">): StepStatus[] {
+  const last = new Map<number, TraceStep>();
+  for (const step of steps) last.set(step.step, step);
+  let next = !isTaskEnded(task.state);
+  return plan.map((_, at) => {
+    const step = last.get(at);
+    if (!step) {
+      if (!next) return { live: false };
+      next = false;
+      return { word: "Next", live: false };
+    }
+    switch (step.state) {
+      case "done":
+        return { word: "Done", live: false };
+      case "failed":
+        return { word: "Failed", live: false };
+      case "stopped":
+        return { word: "Stopped", live: false };
+      case "needs_you":
+        return { word: "Needs you", live: false };
+      case "working":
+        return isTaskActive(task.state) ? { word: "Running", live: true } : { word: stateWordOf(task.state), live: false };
+    }
+  });
+}
+const stateWordOf = (state: TaskView["state"]) => ORB_COPY[state];
+
+/** What was asked: three lines, then Show all. */
+function Asked({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const long = text.split("\n").length > 3 || text.length > 240;
+  return (
+    <div data-part="asked" className="flex flex-col items-start gap-2">
+      <p className={`type-body whitespace-pre-wrap wrap-anywhere text-support-foreground ${all ? "" : "line-clamp-3"}`}>{text}</p>
+      {long && (
+        <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? "Show less" : "Show all"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** One step's trace, under its row: the summary, the files, the last command line, and the marks after it. */
+function StepTrace({ id, steps, marks }: { id: string; steps: TraceStep[]; marks: TraceMark[] }) {
+  const ids = new Set(steps.map((step) => step.id));
+  const after = marks.filter((mark) => mark.afterStep !== null && ids.has(mark.afterStep));
+  const step = steps.at(-1);
+  const empty = !step?.detail && !step?.notes?.length && after.length === 0;
+  return (
+    <div id={id} data-step-trace className="flex flex-col gap-2 pe-4 pb-4 ps-14">
+      {empty && <p className="type-caption text-muted-foreground">Nothing recorded yet.</p>}
+      {step?.detail && <p className="type-body whitespace-pre-wrap wrap-anywhere">{step.detail}</p>}
+      {step?.notes?.map((note, n) => (
+        <p key={n} className="flex items-start gap-2 type-meta text-muted-foreground">
+          <Icon name={note.icon} size="sm" />
+          <span className="min-w-0 wrap-anywhere">{note.text}</span>
+        </p>
+      ))}
+      {after.length > 0 && (
+        <ol aria-label="Between steps" className="flex flex-col">
+          {after.map((mark) => (
+            <LogRow key={mark.id} render={<li />} time={logTime(mark.at)} dateTime={new Date(mark.at).toISOString()}>
+              {mark.text}
+            </LogRow>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/** The plan, a row per step with its real number; a row opens its trace under it. */
+function StepsPart({ task, steps, marks, inset }: { task: TaskView; steps: TraceStep[]; marks: TraceMark[]; inset: boolean }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const statuses = stepStatuses(task.plan, steps, task);
+  return (
+    <section aria-label="Steps" data-part="steps" className="flex flex-col">
+      <SectionHeader title="Steps" count={task.plan.length} level={3} inset={inset} />
+      <ol className="flex flex-col">
+        {task.plan.map((title, at) => {
+          const status = statuses[at]!;
+          const shown = open === at;
+          const traceId = `${task.id}-step-${at}`;
+          return (
+            <li key={at} data-step={at + 1}>
+              <ListRow
+                index={String(at + 1).padStart(2, "0")}
+                title={title}
+                status={status.word}
+                tone={status.live ? "live" : "neutral"}
+                onClick={() => setOpen(shown ? null : at)}
+                mainRender={<span aria-expanded={shown} aria-controls={shown ? traceId : undefined} />}
+              />
+              {shown && (
+                <StepTrace
+                  id={traceId}
+                  steps={steps.filter((step) => step.step === at)}
+                  marks={marks}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+const ACTIVITY_SHOWN = 6;
+
+/** The run's activity log, oldest first: the newest six, then Show all. */
+function ActivityPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolean }) {
+  const lines = useMemo(() => activityOf(trace), [trace]);
+  const [all, setAll] = useState(false);
+  if (lines.length === 0) return null;
+  const shown = all ? lines : lines.slice(-ACTIVITY_SHOWN);
+  return (
+    <section aria-label="Activity" data-part="activity" className="flex flex-col">
+      <SectionHeader
+        title="Activity"
+        count={lines.length}
+        level={3}
+        inset={inset}
+        action={
+          lines.length > ACTIVITY_SHOWN ? (
+            <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+              {all ? "Show less" : "Show all"}
+            </Button>
+          ) : undefined
+        }
+      />
+      <ol className={`flex flex-col ${inset ? "px-4" : ""}`}>
+        {shown.map((line) => (
+          <LogRow key={line.id} render={<li />} time={logTime(line.at)} dateTime={new Date(line.at).toISOString()}>
+            {line.text}
+          </LogRow>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The run as one row (Mobile 10): `Running 04:12`, `$0.42 of $2.00 // step 3 of 4`, its steps' bar. Live colour only while it runs. */
+function RunRow({ task, elapsed }: { task: TaskView; elapsed: number | null }) {
+  const running = isTaskActive(task.state) && !task.stopping;
+  const title = task.state === "queued" ? "Queued" : `${task.stopping ? "Stopping" : running ? "Running" : stateWord(task)}${elapsed !== null ? ` ${runClock(elapsed)}` : ""}`;
+  const steps = task.progress;
+  return (
+    <div data-part="run">
+      <ListRow
+        title={title}
+        meta={meta(task.spentUsd !== null ? spendWords(task.spentUsd, task.spendCapUsd) : null, steps ? `step ${steps.step} of ${steps.of}` : null)}
+        metaStyle="label"
+        status={running ? "Live" : undefined}
+        tone={running ? "live" : "neutral"}
+        marks={task.gaming ? <GamingBadge task={task} /> : undefined}
+        progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of, segments: Math.min(Math.max(steps.of, 3), 32), tone: running ? "live" : "neutral" } : undefined}
+      />
+    </div>
+  );
+}
+
+/** Spend against the cap, with the bar that warns past 70% and turns critical past 90%. */
+function SpendPart({ task, inset }: { task: TaskView; inset: boolean }) {
+  if (task.spentUsd === null) return null;
+  return (
+    <div data-part="spend" className="flex flex-col gap-2">
+      <FieldRow label="Spend" inset={inset}>{spendWords(task.spentUsd, task.spendCapUsd)}</FieldRow>
+      <div className={inset ? "px-4" : undefined}>
+        <SpendBar spent={task.spentUsd} cap={task.spendCapUsd} />
+      </div>
+    </div>
+  );
+}
+
+function savePatch(diff: string, name: string) {
+  const url = URL.createObjectURL(new Blob([diff], { type: "text/x-diff" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${name.replace(/[^\w.-]+/g, "-").slice(0, 60) || "task"}.patch`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A field, an editable region or a text role: focus there is someone typing, which nothing takes away. */
+const typing = (el: Element | null) => !!el && (el.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']") || el.closest("[role=textbox], [role=combobox], [role=searchbox]") !== null);
+
+/**
+ * One task in full (Warpcore U-15's "Detail by state", for the live and waiting states; U-13, U-14).
+ * As a `page` it is `/tasks/<id>`: the right column beside the list from 1024 px, a pushed screen
+ * narrower, with the phone's own chrome (F6's `DetailChrome`) under 600. `beside` it stands in a
+ * chat's panel or beside pane, and its way back is that chat's own things.
+ *
+ * Until A4 a planned task shows today's plan card; until A2 an ended one shows today's outcome,
+ * changes and trace.
  */
 export function TaskDetail({ taskId, layout }: { taskId: string; layout: "page" | "beside" }) {
   const [task, setTask] = useState<TaskView | null>(null);
   const [trace, setTrace] = useState<TaskTraceEntry[]>([]);
+  const [receivedAt, setReceivedAt] = useState(0);
   const [available, setAvailable] = useState(true);
   const [missing, setMissing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const { refresh: refreshNeedsYou } = useNeedsYou();
   const { setTaskId } = useConversationPanel();
+  const { phone } = useAppFrame();
+  const page = layout === "page";
+  const root = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
     api.task(taskId).then(
       (r) => {
         setTask(r.task);
         setTrace(r.trace);
+        setReceivedAt(Date.now());
       },
       () => setMissing(true),
     );
@@ -61,88 +290,197 @@ export function TaskDetail({ taskId, layout }: { taskId: string; layout: "page" 
     [load, refreshNeedsYou],
   );
   const host = useMemo(() => ({ onChange: changed, listen: true }), [changed]);
-  const act = (run: () => Promise<TaskView>) => {
-    setBusy(true);
-    setProblem(null);
-    run()
-      .then(changed, (err: unknown) => setProblem(wordsFor(err)))
-      .finally(() => setBusy(false));
-  };
 
-  const run = useMemo(() => {
-    if (!task) return { steps: [], marks: [] };
-    const { steps, marks } = traceOf(trace, task.state);
-    return runOf(steps, marks);
-  }, [task, trace]);
-  const proposed = trace.some((entry) => entry.event.type === "proposal");
-  const back = layout === "page" ? () => goBack(TASKS_PATH) : () => setTaskId(null);
+  // Stop is one press (Warpcore 6.4), and keeps its word, working, until the server says the run has ended.
+  const stop = () => {
+    if (!task || stopping || task.stopping) return;
+    setStopping(true);
+    setProblem(null);
+    api
+      .taskAction(task.id, "stop")
+      .then(changed, (err: unknown) => setProblem(wordsFor(err)))
+      .finally(() => setStopping(false));
+  };
+  const openChat = () => task && navigate(sessionPath(task.sessionId));
+  const patch = () => task && api.taskDiff(task.id).then((diff) => savePatch(diff, task.title), (err: unknown) => setProblem(wordsFor(err)));
+
+  // Opening the task's screen moves focus to a question's safe answer (Deny), unless someone is typing (U-13).
+  const focusedFor = useRef<string | null>(null);
+  const asking = task?.waiting?.kind === "question";
+  useEffect(() => {
+    if (!asking || focusedFor.current === taskId) return;
+    focusedFor.current = taskId;
+    const frame = requestAnimationFrame(() => {
+      if (typing(document.activeElement)) return;
+      root.current?.querySelector<HTMLElement>("[data-prompt] [data-safe]")?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [asking, taskId]);
+
+  const run = useMemo(() => (task ? traceOf(trace, task.state) : { steps: [], marks: [] }), [task, trace]);
+  const ticking = !!task && isTaskActive(task.state) && task.elapsedMs !== null;
+  const now = useNow(ticking);
+  const elapsed = task?.elapsedMs == null ? null : task.elapsedMs + (ticking ? Math.max(0, now - receivedAt) : 0);
+
+  const ended = task ? isTaskEnded(task.state) : false;
+  const waiting = task?.state === "needs_you" ? task.waiting : null;
+  const runs = !!task && !planned && !ended && !waiting;
+  const proposal = waiting?.kind === "proposal";
+  const hasDiff = proposal || trace.some((entry) => entry.event.type === "proposal");
+  const canStop = !!task && !planned && !ended;
+  const stopBusy = stopping || !!task?.stopping;
+  // Phone page: the frame's column scrolls, under the floating chrome. Elsewhere the detail scrolls by
+  // itself and the needs-you block stands at its foot, always in view (U-13).
+  const columnScrolls = page && phone;
+  const blockInline = phone;
+  const back = () => (page ? goBack(TASKS_PATH) : setTaskId(null));
+  // A phone's rows and headers reach the screen's edges with their own 16 inside; everything else keeps 16 in.
+  const pad = (node: ReactNode) => (columnScrolls ? <div className="px-4">{node}</div> : node);
+
+  const head = task ? (
+    page ? (
+      <AppFramePageHead size="sm" gap="none" overline={headOverline(task)} title={task.title} />
+    ) : (
+      <PageHead size="sm" overline={headOverline(task)} title={task.title} />
+    )
+  ) : null;
+
+  const buttons = (children: ReactNode) => (
+    <div data-part="buttons" className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-3">{children}</div>
+    </div>
+  );
+  const stopButton = (
+    <Button variant="secondary" loading={stopBusy} focusableWhenDisabled onClick={stop}>
+      <Icon name="stop--filled" data-icon="inline-start" />
+      Stop
+    </Button>
+  );
+  const openChatButton = (
+    <Button variant="secondary" onClick={openChat}>
+      <Icon name="chat" data-icon="inline-start" />
+      Open chat
+    </Button>
+  );
+  const problemLine = problem && (
+    <p role="alert" className="type-caption text-critical-text">
+      {problem}
+    </p>
+  );
+  const block = task && waiting ? <TaskNeedsYouBlock task={task} /> : null;
+
+  let body: ReactNode = null;
+  if (task && planned) {
+    // Until A4: the plan's own card says where it works, its cap and its context.
+    body = <PlanCard key={task.id} task={task} available={available} />;
+  } else if (task && ended) {
+    // Until A2: today's outcome, its link, its changes and every step.
+    const traced = runOf(run.steps, run.marks);
+    body = (
+      <>
+        {task.outcome && <p className={`type-body whitespace-pre-wrap wrap-anywhere ${task.state === "failed" ? "text-critical-text" : ""}`}>{task.outcome}</p>}
+        {task.resultUrl && (
+          <a href={task.resultUrl} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 type-ui text-primary-text underline-offset-4 hover:underline">
+            <Icon name="launch" />
+            {task.resultUrl.includes("/pull/") ? "Pull request" : "Commit"}
+          </a>
+        )}
+        {problemLine}
+        {hasDiff && <Changes key={`${task.id}:${task.state}`} task={task} waitingFiles={null} onChange={changed} />}
+        <section aria-label="Steps" className="flex flex-col gap-2">
+          {traced.steps.length || traced.marks.length ? <RunTrace steps={traced.steps} marks={traced.marks} live={false} defaultOpen /> : <p className="type-caption text-muted-foreground">No steps ran.</p>}
+        </section>
+      </>
+    );
+  } else if (task && runs) {
+    body = (
+      <>
+        <RunRow task={task} elapsed={elapsed} />
+        <RunsWith task={task} asked inset={columnScrolls} />
+        <ActivityPart trace={trace} inset={columnScrolls} />
+        {!phone && buttons([<span key="stop">{stopButton}</span>, <span key="chat">{openChatButton}</span>])}
+        {problemLine && pad(problemLine)}
+      </>
+    );
+  } else if (task && waiting) {
+    const asked = askedBeyond(task);
+    body = (
+      <>
+        {asked && pad(<Asked text={asked} />)}
+        {blockInline && pad(block)}
+        <RunsWith task={task} inset={columnScrolls} />
+        {task.plan.length > 0 && <StepsPart task={task} steps={run.steps} marks={run.marks} inset={columnScrolls} />}
+        <SpendPart task={task} inset={columnScrolls} />
+        {!phone && buttons(proposal ? <span>{openChatButton}</span> : [<span key="stop">{stopButton}</span>, <span key="chat">{openChatButton}</span>])}
+        {problemLine && pad(problemLine)}
+      </>
+    );
+  }
+
+  const chrome =
+    page && task ? (
+      <DetailChrome
+        back={{ onBack: back, label: "Back to Tasks" }}
+        actions={
+          <AdaptiveMenu title="Task actions" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="Task actions" />}>
+            <AdaptiveMenuItem icon="chat" onSelect={openChat}>
+              Open chat
+            </AdaptiveMenuItem>
+            {hasDiff && (
+              <AdaptiveMenuItem icon="download" onSelect={() => void patch()}>
+                Patch
+              </AdaptiveMenuItem>
+            )}
+          </AdaptiveMenu>
+        }
+        start={canStop ? <FloatButton size="l" extended icon="stop--filled" label="Stop" aria-busy={stopBusy || undefined} aria-disabled={stopBusy || undefined} onClick={stop} /> : undefined}
+        end={proposal ? <FloatButton size="l" kind="primary" icon="arrow--right" label="Review diff" onClick={() => openBeside("diff", task.id)} /> : undefined}
+      />
+    ) : page && missing ? (
+      <DetailChrome back={{ onBack: back, label: "Back to Tasks" }} />
+    ) : null;
+
+  const content =
+    missing && !task ? (
+      <EmptyState data-part="gone" overline="Tasks" title="That task isn't here any more." />
+    ) : task ? (
+      <TaskBlockHostProvider value={host}>
+        <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-6">
+            {head}
+            {body}
+          </div>
+        </div>
+      </TaskBlockHostProvider>
+    ) : null;
 
   return (
-    <div data-layout={layout} className="flex min-h-0 flex-1 flex-col text-sm">
-      <div className="flex items-center gap-2 border-b p-2">
-        <Button variant="ghost" size="icon-sm" aria-label={layout === "page" ? "Back to Tasks" : "Back to the conversation's things"} onClick={back}>
-          <Icon name="arrow--left" />
-        </Button>
-        {task && <TaskOrb state={task.state} progress={task.progress} stopping={task.stopping} />}
-        <h3 className="min-w-0 flex-1 truncate font-medium">{task?.title ?? (missing ? "Task" : "")}</h3>
-        {task && <GamingMark task={task} />}
-        {task && !isTaskEnded(task.state) && task.state !== "planned" && (
-          <Button variant="ghost" size="sm" disabled={busy || task.stopping} onClick={() => act(() => api.taskAction(task.id, "stop"))}>
-            <Icon name={task.stopping ? "hourglass" : "stop--filled"} data-icon="inline-start" />
-            {task.stopping ? "Stopping" : "Stop"}
+    <div ref={root} data-layout={layout} data-task-detail={taskId} className={columnScrolls ? "flex flex-col pb-6" : "flex min-h-0 flex-1 flex-col"}>
+      {chrome}
+      {/* A phone's way back is its top bar; at medium width it's the frame's (tasks-section hides this one). Beside the
+          list, or beside a chat, it closes the task. */}
+      {!(page && phone) && (
+        <div className="flex items-center gap-2 pb-2">
+          <Button variant="ghost" size="icon-sm" aria-label={page ? "Back to Tasks" : "Back to the conversation's things"} onClick={back}>
+            <Icon name="arrow--left" />
           </Button>
-        )}
-      </div>
-
-      {missing && !task ? (
-        <p className="p-3 text-muted-foreground">That task isn't here any more.</p>
-      ) : task ? (
-        <TaskBlockHostProvider value={host}>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-            {planned ? (
-              // The plan's own card says where it works, its cap and its context.
-              <PlanCard key={task.id} task={task} available={available} />
-            ) : (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <ContextChip context={task.context} />
-                {task.elapsedMs !== null && <span>{formatRunDuration(task.elapsedMs)}</span>}
-                <span title={task.repo.remote}>{repoName(task.repo)}</span>
-              </div>
-            )}
-            {(task.progress || task.spentUsd !== null) && (
-              <div className="flex flex-col gap-2">
-                {task.progress && !isTaskEnded(task.state) && <Steps progress={task.progress} />}
-                {task.spentUsd !== null && <SpendBar spent={task.spentUsd} cap={task.spendCapUsd} />}
-              </div>
-            )}
-
-            <TaskNeedsYouBlock task={task} />
-
-            {task.outcome && isTaskEnded(task.state) && <p className={`whitespace-pre-wrap wrap-anywhere ${task.state === "failed" ? "text-destructive" : ""}`}>{task.outcome}</p>}
-            {task.resultUrl && (
-              <a href={task.resultUrl} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 text-primary-text underline-offset-4 hover:underline">
-                <Icon name="launch" />
-                {task.resultUrl.includes("/pull/") ? "Pull request" : "Commit"}
-              </a>
-            )}
-
-            {problem && (
-              <p role="alert" className="text-destructive">
-                {problem}
-              </p>
-            )}
-
-            {(proposed || task.waiting?.kind === "proposal") && <Changes key={`${task.id}:${task.state}`} task={task} waitingFiles={task.waiting?.kind === "proposal" ? task.waiting.files : null} onChange={changed} />}
-
-            {/* A plan not yet started has no steps taken: its card above is the plan. */}
-            {(!planned || run.steps.length > 0 || run.marks.length > 0) && (
-              <section aria-label="Steps" className="flex flex-col gap-2">
-                {run.steps.length || run.marks.length ? <RunTrace steps={run.steps} marks={run.marks} live={isTaskActive(task.state) || task.state === "needs_you"} defaultOpen /> : <p className="text-muted-foreground">Starting.</p>}
-              </section>
-            )}
+        </div>
+      )}
+      {columnScrolls ? (
+        content
+      ) : (
+        <>
+          <div data-detail-scroller className={`min-h-0 flex-1 overflow-y-auto ${page ? "pe-1" : "px-4"} pb-6`}>
+            {content}
           </div>
-        </TaskBlockHostProvider>
-      ) : null}
+          {!blockInline && block && (
+            <div data-detail-foot className={`shrink-0 pt-4 ${page ? "" : "px-4"}`}>
+              <TaskBlockHostProvider value={host}>{block}</TaskBlockHostProvider>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
+

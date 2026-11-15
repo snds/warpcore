@@ -1,10 +1,24 @@
 import { MonitorAttention, TaskTraceEntry, TaskView } from "@warpcore/contracts";
 import { SESSION, SESSIONS, titleOf } from "./chat";
-import { ago, HOUR, id, MINUTE, type Area } from "./kit";
+import { ago, answer, HOUR, id, MINUTE, type Area } from "./kit";
 
 /** Tasks' part of the stand-in: tasks in every state the app draws, their runs and diffs, and the Monitor's list. */
 
-export const TASK = { opaque: id(2, 1), rollback: id(2, 2), drift: id(2, 3), popover: id(2, 4), index: id(2, 5), token: id(2, 6), audit: id(2, 7) };
+export const TASK = {
+  opaque: id(2, 1),
+  rollback: id(2, 2),
+  drift: id(2, 3),
+  popover: id(2, 4),
+  index: id(2, 5),
+  token: id(2, 6),
+  audit: id(2, 7),
+  // Only in the scenes that ask for them (`DETAIL_STATES`), so the other areas' pictures keep their counts.
+  held: id(2, 8),
+  game: id(2, 9),
+  stopping: id(2, 10),
+  /** A task that was deleted: the server answers 404 for it. */
+  gone: id(2, 99),
+};
 
 /** w6-01: what Synapse picked for a task, as the server shows it. */
 const CONTEXT = {
@@ -246,6 +260,67 @@ const DIFFS: Record<string, string> = {
   [TASK.rollback]: "diff --git a/docs/rollback.md b/docs/rollback.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/rollback.md\n@@ -0,0 +1,3 @@\n+# Rolling back OPAQUE\n+\n+Turn the old route back on, then drop the envelopes table.\n",
 };
 
+/**
+ * Three more states of a task's detail (Warpcore U-14), laid over the world by the scenes that draw
+ * them: held by the monitor, paused for a game, and stopping. Not in `TASKS`, so the Tasks list, the
+ * nav's count and the other areas' pictures stay as they are.
+ */
+const MORE = [
+  task(TASK.held, SESSION.vale, "Index the Vale mail archive\n- list the archive folders\n- write the index\n- run the tests", 3 * MINUTE, {
+    state: "needs_you",
+    stepsDone: 1,
+    spentUsd: 0.31,
+    elapsedMs: 3 * MINUTE + 40_000,
+    repo: { remote: "https://github.com/snds/vale.git", baseRef: "main" },
+    waiting: { kind: "monitor", issueId: "MON-0007", code: "BND-001", title: "A secret written to a log", triage: "claude://claude.ai/new?q=Triage%20MON-0007", resumable: true },
+  }),
+  task(TASK.game, SESSION.drift, "Tidy the visual QA fixtures\n- find unused fixtures\n- remove them\n- run the tests", 2 * MINUTE, {
+    state: "paused",
+    progress: { step: 2, of: 3 },
+    stepsDone: 1,
+    spentUsd: 0.18,
+    elapsedMs: 2 * MINUTE + 30_000,
+    gaming: { how: "paused", fromAlias: "coding", since: ago(2 * MINUTE) },
+    repo: { remote: "https://github.com/snds/unicron.git", baseRef: "main" },
+  }),
+  task(TASK.stopping, SESSION.popover, "Rename the Popover tokens\n- rename the tokens\n- update the components\n- run the tests", 30_000, {
+    state: "working",
+    stopping: true,
+    progress: { step: 2, of: 3 },
+    stepsDone: 1,
+    spentUsd: 0.27,
+    elapsedMs: 3 * MINUTE + 5_000,
+    repo: { remote: "https://github.com/snds/unicron.git", baseRef: "main" },
+  }),
+];
+
+const MORE_TRACES: Record<string, TaskTraceEntry[]> = {
+  [TASK.held]: trace(3 * MINUTE, 3 * MINUTE + 40_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "List the archive folders" },
+    { type: "step_done", step: 0, summary: "Found 14 folders." },
+    { type: "step_started", step: 1, title: "Write the index" },
+    { type: "command_output", step: 1, stream: "stdout", text: "Wrote index/archive.json" },
+  ]),
+  [TASK.game]: trace(2 * MINUTE, 2 * MINUTE + 30_000, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Find unused fixtures" },
+    { type: "step_done", step: 0, summary: "12 fixtures aren't used." },
+    { type: "step_started", step: 1, title: "Remove them" },
+    { type: "file_changed", step: 1, path: "harness/visual-qa/fixtures/old-card.json", change: "deleted" },
+    { type: "gaming", how: "paused" },
+  ]),
+  [TASK.stopping]: trace(30_000, 3 * MINUTE, [
+    { type: "started" },
+    { type: "step_started", step: 0, title: "Rename the tokens" },
+    { type: "file_changed", step: 0, path: "packages/tokens/tokens/popover.json", change: "modified" },
+    { type: "step_done", step: 0, summary: "Renamed 8 tokens." },
+    { type: "step_started", step: 1, title: "Update the components" },
+    { type: "file_changed", step: 1, path: "packages/ui/src/components/ui/popover.tsx", change: "modified" },
+    { type: "stop_asked" },
+  ]),
+};
+
 /** The Monitor's paused tasks and flagged issues: none, so no banner. */
 const ATTENTION = MonitorAttention.parse({ paused: [], flagged: [] });
 
@@ -261,6 +336,9 @@ export const MONITOR = MonitorAttention.parse({
 /** The tasks with nothing waiting on the person: for pictures of another notice than the needs-you one. */
 export const TASKS_NOT_WAITING = TASKS.filter((t) => t.state !== "needs_you");
 
+/** The world with the held, paused and stopping tasks in it, for the scenes of those details. */
+export const DETAIL_STATES = { tasks: [...MORE, ...TASKS], traces: { ...TRACES, ...MORE_TRACES } };
+
 export type TasksWorld = { tasks: TaskView[]; traces: Record<string, TaskTraceEntry[]>; diffs: Record<string, string>; attention: MonitorAttention };
 
 export const tasks: Area<TasksWorld> = {
@@ -273,6 +351,7 @@ export const tasks: Area<TasksWorld> = {
     },
     "GET /tasks/:id": ({ world, params }) => {
       const match = world.tasks.find((t) => t.id === params.id);
+      if (params.id === TASK.gone) return answer(404, { error: { code: "not_found", message: "No such task." } });
       return match && { task: match, trace: world.traces[params.id!] ?? [] };
     },
     "GET /tasks/:id/diff": ({ world, params }) => (world.diffs[params.id!] === undefined ? undefined : { diff: world.diffs[params.id!] }),
