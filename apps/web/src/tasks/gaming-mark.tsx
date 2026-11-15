@@ -28,3 +28,24 @@ export function GamingMark({ task }: { task: Pick<TaskView, "gaming" | "alias"> 
     </span>
   );
 }
+
+/** The badge's word: what the game did, in two or three words (Warpcore U-14). */
+export function gamingBadgeWord(gaming: NonNullable<TaskView["gaming"]>, alias: string): string {
+  return gaming.how === "paused" ? "Paused for a game" : `Moved to ${alias}`;
+}
+
+/**
+ * The run row's badge for a game (Warpcore U-14): neutral, never the live colour (a hold is not
+ * agent activity), with the controller and the full sentence as its name.
+ */
+export function GamingBadge({ task }: { task: Pick<TaskView, "gaming" | "alias"> }) {
+  const gaming = task.gaming;
+  if (!gaming) return null;
+  const words = gamingWords(gaming, task.alias);
+  return (
+    <Badge tone="neutral" role="img" aria-label={words} title={words} data-gaming={gaming.how}>
+      <Icon name="game--console" data-icon="inline-start" aria-hidden />
+      <span aria-hidden>{gamingBadgeWord(gaming, task.alias)}</span>
+    </Badge>
+  );
+}

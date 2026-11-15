@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it } from "vitest";
 import type { WorkspaceContextView } from "@warpcore/contracts";
 import { ContextChip, tokenCount } from "./context-chip";
+import { RunsWith } from "./runs-with";
 
 afterEach(cleanup);
 
@@ -48,5 +49,45 @@ describe("context chip (w6-01)", () => {
   it("rounds tokens to a few characters", () => {
     expect(tokenCount(840)).toBe("840");
     expect(tokenCount(12_400)).toBe("12k");
+  });
+});
+
+describe("Runs with (Warpcore U-15)", () => {
+  const runs = { alias: "coding", spendCapUsd: 2, instructions: "Say hello\n- add hello.txt", context: ATTACHED };
+
+  it("is shut to one line: alias, cap and how many files", () => {
+    render(<RunsWith task={runs} />);
+    const head = screen.getByRole("button", { name: /Runs with/ });
+    expect(head).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Coding // $2.00 cap // 02 files")).toBeTruthy();
+  });
+
+  it("opens to the alias, the cap and the context, whose Show lists skills, files and what didn't fit", async () => {
+    render(<RunsWith task={runs} />);
+    fireEvent.click(screen.getByRole("button", { name: /Runs with/ }));
+    expect(screen.getByRole("group", { name: "Alias" }).textContent).toContain("Coding");
+    expect(screen.getByRole("group", { name: "Cap" }).textContent).toContain("$2.00");
+    expect(screen.getByRole("group", { name: "Context" }).textContent).toContain("02 files // 3k tokens");
+    fireEvent.click(screen.getByRole("button", { name: /Show workspace context/ }));
+    const layer = await screen.findByRole("dialog", { name: "Workspace context" });
+    expect(within(layer).getByRole("list", { name: "Skills" }).textContent).toContain("release-notes");
+    expect(within(layer).getAllByRole("listitem").length).toBeGreaterThanOrEqual(3);
+    expect(within(layer).getByText("1 more didn't fit")).toBeTruthy();
+  });
+
+  it("has no Context row without Synapse, and says why when there's none", () => {
+    render(<RunsWith task={{ ...runs, context: null }} defaultOpen />);
+    expect(screen.queryByRole("group", { name: "Context" })).toBeNull();
+    cleanup();
+    render(<RunsWith task={{ ...runs, context: null }} />);
+    expect(screen.getByText("Coding // $2.00 cap")).toBeTruthy();
+    cleanup();
+    render(<RunsWith task={{ ...runs, context: { state: "locked", skills: [], files: [], tokens: 0, left: [] } }} defaultOpen />);
+    expect(screen.getByRole("group", { name: "Context" }).textContent).toContain("Synapse is locked.");
+  });
+
+  it("shows the instructions too, for a running task", () => {
+    render(<RunsWith task={runs} asked defaultOpen />);
+    expect(screen.getByRole("group", { name: "Asked" }).textContent).toContain("Say hello");
   });
 });

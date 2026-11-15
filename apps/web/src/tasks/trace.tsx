@@ -4,6 +4,8 @@ import type { TaskRunState, TaskTraceEntry } from "@warpcore/contracts";
 /** A step as the task's events tell it, before it becomes one of RunTrace's steps. */
 export type TraceStep = {
   id: string;
+  /** The plan step it works on, from 0, as the engine numbers it. */
+  step: number;
   title: string;
   state: "working" | "done" | "failed" | "stopped" | "needs_you";
   startedAt: number;
@@ -56,7 +58,7 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
     at = Date.parse(when);
     switch (event.type) {
       case "step_started": {
-        const step: TraceStep = { id: `s${event.step}-${seq}`, title: event.title || "Step", state: "working", startedAt: at, notes: [] };
+        const step: TraceStep = { id: `s${event.step}-${seq}`, step: event.step, title: event.title || "Step", state: "working", startedAt: at, notes: [] };
         steps.push(step);
         byStep.set(event.step, step);
         break;
@@ -136,6 +138,71 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
     for (const step of steps) if (step.state === "working") end(step, state === "done" ? "done" : state);
   }
   return { steps, marks };
+}
+
+/** One line of a run's activity log: when, and what happened, in a sentence. */
+export type ActivityLine = { id: string; at: number; text: string };
+
+const CHANGED: Record<"added" | "modified" | "deleted" | "renamed", string> = { added: "Added", modified: "Modified", deleted: "Deleted", renamed: "Renamed" };
+
+/**
+ * A task's events as the lines of its activity log (Warpcore U-15, as Mobile 10 draws it): what a
+ * step read, wrote and ran, and what the person and the server did, oldest first. A timed-out
+ * question says "No answer in time: denied" (U-13).
+ */
+export function activityOf(entries: TaskTraceEntry[]): ActivityLine[] {
+  const lines: ActivityLine[] = [];
+  for (const { seq, at: when, event } of entries) {
+    const at = Date.parse(when);
+    const line = (text: string) => text && lines.push({ id: `a${seq}`, at, text });
+    switch (event.type) {
+      case "step_started":
+        line(event.title || "Step");
+        break;
+      case "file_changed":
+        line(`${CHANGED[event.change]} ${event.path}`);
+        break;
+      case "command_output":
+        line(lastLine(event.text));
+        break;
+      case "step_done":
+        line(event.summary);
+        break;
+      case "needs_input":
+        line(`Asked: ${event.question.split("\n")[0]!.slice(0, 160)}`);
+        break;
+      case "proposal":
+        line("Changes ready to review");
+        break;
+      case "failed":
+        line(event.message);
+        break;
+      case "started":
+        break;
+      case "answered":
+        line(event.how === "reply" ? `You: ${event.answer}` : ANSWERED[event.how]!);
+        break;
+      case "stop_asked":
+        line("Stop asked");
+        break;
+      case "stopped":
+        line("Stopped");
+        break;
+      case "rejected":
+        line("Changes rejected");
+        break;
+      case "applied":
+        line("Changes applied");
+        break;
+      case "note":
+        line(event.message);
+        break;
+      case "gaming":
+        line(event.how === "migrated" ? `${GAMING_COPY.migrated} ${event.alias ?? ""}`.trim() : GAMING_COPY[event.how]);
+        break;
+    }
+  }
+  return lines;
 }
 
 const RUN_STATE: Record<TraceStep["state"], RunStep["state"]> = { working: "running", needs_you: "needs-you", done: "done", failed: "failed", stopped: "stopped" };

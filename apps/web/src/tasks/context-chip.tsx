@@ -1,9 +1,9 @@
 import { Chip, ChipAction, Icon, Popover, PopoverContent, PopoverTrigger } from "@unicron/ui";
 import type { WorkspaceContextView } from "@warpcore/contracts";
 
-const ICON = { attached: "document", none: "search", locked: "locked", unreachable: "cloud--offline" } as const;
+export const ICON = { attached: "document", none: "search", locked: "locked", unreachable: "cloud--offline" } as const;
 /** Why there's none, in a line, for when the chip is opened. */
-const WHY = {
+export const WHY = {
   none: "Nothing in your workspace matched this task.",
   locked: "Synapse is locked. Unlock it, then edit the task to pick again.",
   unreachable: "Synapse didn't answer, so this task runs without workspace context.",
@@ -13,7 +13,7 @@ const WHY = {
 export const tokenCount = (n: number) => (n < 1000 ? String(n) : `${Math.round(n / 1000)}k`);
 
 /** The file's name, for the list: the last part of its path, which the title holds in full. */
-const fileName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? path;
+export const fileName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? path;
 
 /** w6-01: the workspace context a task carries, as a chip that opens to what's in it. Nothing without Synapse. */
 export function ContextChip({ context }: { context: WorkspaceContextView | null }) {

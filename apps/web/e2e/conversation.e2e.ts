@@ -382,7 +382,7 @@ test.describe("in a conversation", () => {
     await expect(page).toHaveURL("/spend");
     await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
     await expect(page.locator("#settings-spend")).toBeInViewport();
-    await expect(page.getByText("Near cap")).toBeVisible();
+    await expect(page.getByText("Near cap", { exact: true })).toBeVisible();
   });
 
   test("paused, it says so in a word, and a refused reply says why", async ({ page }) => {

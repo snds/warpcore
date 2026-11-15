@@ -168,7 +168,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       // Search is a place under no section: its own button is the one marked.
       { address: "/search?q=plan&in=docs", lands: "/search?q=plan&in=docs", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveValue("plan") },
       { address: "/search", lands: "/search", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toBeFocused() },
-      { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByLabel("Daily cap")).toHaveValue("10") },
+      { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
       { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Model providers" })) },
       { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Download sources" })) },
@@ -273,7 +273,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expectPlace(page, "Tasks");
       await page.goBack();
       await expect(page).toHaveURL("/tasks");
-      await expect(openTask(page)).toHaveCount(0);
+      // No task is open: at most the list's first row stands beside it (lane A, A3), with no way back.
+      await expect(openTask(page).getByRole("button", { name: /^Back/ })).toHaveCount(0);
       await page.goBack();
       await expect(page).toHaveURL(`/c/${OLDER}`);
       await expect(page.getByText("Inside An older chat")).toBeVisible();

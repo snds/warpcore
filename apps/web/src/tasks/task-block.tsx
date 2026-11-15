@@ -1,8 +1,9 @@
 import { createContext, useContext, useState } from "react";
-import { Button, Icon, Input, Progress } from "@unicron/ui";
+import { Button, Icon, Input, NeedsYou, Progress } from "@unicron/ui";
 import type { TaskView } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { useOwnNeedsYou } from "../shell/needs-you";
+import { count, meta } from "../shell/format";
 import { openBeside } from "../shell/navigation";
 import { ContextChip } from "./context-chip";
 import { MonitorHold, releaseHold } from "./monitor-hold";
@@ -105,27 +106,31 @@ export function PlanCard({ task, available }: { task: TaskView; available: boole
   );
 }
 
+/** The proposal's title: `Awaiting your review // 06 files`. */
+export const reviewTitle = (files: number) => meta("Awaiting your review", `${count(files)} ${files === 1 ? "file" : "files"}`);
+
 /**
- * What a task waits on a person for: its question, the monitor's hold, or its changes to review.
- * Nothing when it waits on nothing. `more` is how many other things wait besides this one; the
- * redesigned block says it after its title (`// +1`), and today's parts have no title to say it in.
+ * What a task waits on a person for, as the screen's one needs-you (Warpcore U-13, U-14, U-15): its
+ * question, the monitor's hold, or its changes to review. Nothing when it waits on nothing. Used on
+ * the task's page, in a chat's panel and in the beside pane. `more` is how many other things wait
+ * besides this one: `// +1` after the block's title.
  */
 export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?: number }) {
   const { onChange, listen } = useTaskBlockHost();
   // This block is the screen's one needs-you while it shows: the shell's top block and strip stand down (Warpcore U-04).
   const own = useOwnNeedsYou(task.waiting ? task.id : null);
   const more = given ?? own.more;
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const waiting = task.waiting;
   if (!waiting) return null;
 
-  const act = (run: () => Promise<TaskView>) => {
-    setBusy(true);
+  const act = (what: string, run: () => Promise<TaskView>) => {
+    setBusy(what);
     setProblem(null);
     run()
       .then(onChange, (err: unknown) => setProblem(wordsFor(err)))
-      .finally(() => setBusy(false));
+      .finally(() => setBusy(null));
   };
 
   return (
@@ -137,18 +142,20 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
           permission={waiting.permission}
           expiresInMs={waiting.expiresInMs}
           scope={task.projectTag ?? "this project"}
-          busy={busy}
+          more={more}
+          busy={busy !== null}
           listen={listen}
-          onAnswer={(answer: PromptAnswer) => act(() => api.answerTask(task.id, answer))}
+          onAnswer={(answer: PromptAnswer) => act("answer", () => api.answerTask(task.id, answer))}
         />
       )}
 
       {waiting.kind === "monitor" && (
         <MonitorHold
           hold={waiting}
-          busy={busy}
+          more={more}
+          busy={busy === "go-on"}
           onGoOn={() =>
-            act(async () => {
+            act("go-on", async () => {
               await releaseHold(task.id);
               return (await api.task(task.id)).task;
             })
@@ -157,22 +164,28 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
       )}
 
       {waiting.kind === "proposal" && (
-        <div className="flex items-center gap-2 text-sm">
-          <span className="inline-flex text-muted-foreground">
-            <Icon name="compare" />
-          </span>
-          <span className="min-w-0 flex-1">
-            {waiting.files.length} {waiting.files.length === 1 ? "file" : "files"} changed
-          </span>
-          {/* It opens the review. It approves nothing. */}
-          <Button size="sm" onClick={() => openBeside("diff", task.id)}>
-            Review diff
-          </Button>
-        </div>
+        <NeedsYou
+          data-proposal
+          title={reviewTitle(waiting.files.length)}
+          more={more || undefined}
+          body={waiting.summary || `${waiting.files.length} ${waiting.files.length === 1 ? "file" : "files"} changed.`}
+          // It opens the review. It approves nothing.
+          action={
+            <Button variant="needs-you" onClick={() => openBeside("diff", task.id)}>
+              Review diff
+            </Button>
+          }
+          // Stop in place of the drawn "Pause task": the server has no pause (Warpcore U-15).
+          secondaryAction={
+            <Button variant="needs-you-text" loading={busy === "stop" || task.stopping} onClick={() => !task.stopping && act("stop", () => api.taskAction(task.id, "stop"))}>
+              Stop task
+            </Button>
+          }
+        />
       )}
 
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="type-caption text-critical-text">
           {problem}
         </p>
       )}
