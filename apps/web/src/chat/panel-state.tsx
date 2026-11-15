@@ -4,7 +4,7 @@ import { listFitsBesidePanel, listModeFor } from "../layout/layout";
 import { goBack, navigate, registerBesidePane, useRoute } from "../shell/navigation";
 import { besideFor, forgetBeside, openBesideAt } from "./beside";
 import { useConversation } from "./conversation-state";
-import { CHATS_PATH, docPath, sessionPath, taskPath } from "./route";
+import { CHATS_PATH, sessionPath, taskPath } from "./route";
 import {
   CONTEXT_KEY,
   CONTEXT_TAB_KEY,
@@ -50,16 +50,6 @@ export type ConversationPanelState = {
   open: boolean;
   /** Beside the chat, open or back to the rail; as a sheet, up or down. */
   setOpen: (open: boolean) => void;
-  /** The canvas open in it. Kept up here so a rotation, which rebuilds the panel, doesn't close it. */
-  docId: string | null;
-  setDocId: (docId: string | null) => void;
-  /** Goes to a doc from outside its conversation: its address, `/docs/<id>?chat=<conversation>`. */
-  showDoc: (sessionId: string, docId: string) => void;
-  /** Asks for a doc in its conversation's panel, once that conversation has opened. */
-  requestDoc: (sessionId: string, docId: string) => void;
-  /** A doc asked for by `requestDoc`, until its conversation has opened. */
-  pendingDoc: { sessionId: string; docId: string } | null;
-  clearPendingDoc: () => void;
   /**
    * A task of this chat that was asked to be shown in the panel (the shell's needs-you block in its
    * own chat): the panel opens on its Tasks tab, where the chat's waiting task has its block.
@@ -83,12 +73,6 @@ const ConversationPanelContext = createContext<ConversationPanelState>({
   placement: "sheet",
   open: false,
   setOpen: nothing,
-  docId: null,
-  setDocId: nothing,
-  showDoc: nothing,
-  requestDoc: nothing,
-  pendingDoc: null,
-  clearPendingDoc: nothing,
   taskId: null,
   setTaskId: nothing,
   showTask: nothing,
@@ -141,8 +125,6 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const [tab, setTab] = useState<ContextTab>(() => storedTab(read(CONTEXT_TAB_KEY)));
   // Not remembered: a sheet covering everything is a poor thing to come back to.
   const [panelSheetOpen, setPanelSheetOpen] = useState(false);
-  const [docId, setDocId] = useState<string | null>(null);
-  const [pendingDoc, setPendingDoc] = useState<ConversationPanelState["pendingDoc"]>(null);
   const [taskId, setShownTask] = useState<string | null>(null);
   // A task from elsewhere opens at its own address now, so nothing waits for its conversation.
   const pendingTask: ConversationPanelState["pendingTask"] = null;
@@ -218,11 +200,8 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
     return { mode, phoneHead: mode === "sheet" || widthClass === "compact", open, show, toggle: () => (open ? hide() : show()), dismiss: () => setSheetOpen(false) };
   }, [besideShown, collapsed, givenWay, mode, onChats, route, sheetOpen, widthClass]);
 
-  const clearPendingDoc = useCallback(() => setPendingDoc(null), []);
-  const requestDoc = useCallback((sessionId: string, id: string) => setPendingDoc({ sessionId, docId: id }), []);
   const clearPendingTask = nothing;
   const clearPendingCreate = useCallback(() => setPendingCreate(null), []);
-  const showDoc = useCallback((sessionId: string, id: string) => navigate(docPath(id, sessionId)), []);
   const showTask = useCallback((_sessionId: string, id: string) => navigate(taskPath(id)), []);
   const ask = useCallback((asked: ContextAsk) => setState((was) => nextState(was, asked)), []);
   const setTaskId = useCallback((id: string | null) => {
@@ -238,12 +217,6 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
       placement: detailPlacement,
       open: detailPlacement === "beside" ? besideOpenFlag : detailPlacement === "sheet" ? panelSheetOpen : true,
       setOpen: detailPlacement === "beside" ? setBesideOpen : setPanelSheetOpen,
-      docId,
-      setDocId,
-      showDoc,
-      requestDoc,
-      pendingDoc,
-      clearPendingDoc,
       taskId,
       setTaskId,
       showTask,
@@ -254,7 +227,7 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
       clearPendingCreate,
       viewer,
     }),
-    [besideOpenFlag, clearPendingCreate, clearPendingDoc, clearPendingTask, detailPlacement, docId, panelSheetOpen, pendingCreate, pendingDoc, pendingTask, requestDoc, setBesideOpen, setTaskId, showDoc, showTask, taskId, viewer],
+    [besideOpenFlag, clearPendingCreate, clearPendingTask, detailPlacement, panelSheetOpen, pendingCreate, pendingTask, setBesideOpen, setTaskId, showTask, taskId, viewer],
   );
 
   return (

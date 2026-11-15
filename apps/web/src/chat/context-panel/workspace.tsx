@@ -102,8 +102,10 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
   const { session } = useConversation();
   const { tasks } = useChatTasks();
   // Read again when the pane beside the chat closes: what it showed may have changed or been made there.
-  const docs = useChatDocs(sessionId, `${panel.tab}:${panel.docId}:${panel.state}:${showing}:${besideShown}`);
-  const diffs = useDecidedDiffs(tasks ?? [], showing && panel.tab === "files");
+  const docs = useChatDocs(sessionId, `${panel.tab}:${panel.state}:${showing}:${besideShown}`);
+  // Read as soon as the panel or the sheet shows, on any tab, so the Files chip has its count from the start
+  // and doesn't change as the person moves between tabs.
+  const diffs = useDecidedDiffs(tasks ?? [], showing);
   const list = tasks ?? [];
   const tabs: ContextPanelTab[] = [
     { value: "tasks", ...TAB_WORDS.tasks, count: tasks ? shownCount(tasksCount(list)) : undefined, live: tasksLive(list), liveLabel: "running" },

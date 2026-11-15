@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type MouseEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { AppFrame, AppFrameMain, AppFrameTopBar, AppLockup, FloatButton, StatusItem, TopTab, TopTabs, useAppFrame, useViewport, type NavMarkProp } from "@unicron/ui";
 import type { Spend } from "@warpcore/contracts";
 import { ChatSection } from "../chat/chat-section";
@@ -10,7 +10,7 @@ import { MonitorProvider } from "../monitor/monitor-banner";
 import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
 import { useTheme } from "../theme";
 import { CREATE_LABEL, CreateProvider, createKindFor, useOpenCreate } from "./create";
-import { DetailChromeProvider } from "./detail-chrome";
+import { DetailChromeHost, DetailChromeProvider } from "./detail-chrome";
 import { moveAlong, useShellKeys } from "./keys";
 import { goBack, navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
 import { AppLoading, CantReach, FirstRun, SignedOut, useFirstRun } from "./focus-frame";
@@ -19,6 +19,7 @@ import { useNewerBuild } from "./new-version";
 import { OFFLINE_SAID, ShellNoticesProvider, useShellNotices } from "./notices";
 import { loadAgain } from "./load-again";
 import { PhoneChrome } from "./phone-chrome";
+import { FramePinProvider, PagePrimaryProvider, useFramePinned, usePrimaryClaimed } from "./primary";
 import { RefreshProvider } from "./refresh";
 import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
 import { ToastsProvider } from "./toasts";
@@ -124,6 +125,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const { spend, refreshSpend, online, status } = useAppStatus();
   const [theme, setTheme] = useTheme();
   const openCreate = useOpenCreate();
+  // One solid action per screen: while the page or a needs-you block holds one, create is a neutral button (./primary.tsx).
+  const pageHasPrimary = usePrimaryClaimed();
   const newerBuild = useNewerBuild();
   const create = createKindFor(section);
   const inSettings = route.kind === "settings";
@@ -221,9 +224,10 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
         lockup={lockup}
         tabs={tabs}
         status={<SpendStatus spend={spend} current={route.kind === "spend"} online={online} />}
-        action={{ label: CREATE_LABEL[create], icon: "add", onClick: () => openCreate(create) }}
+        action={pageHasPrimary ? undefined : { label: CREATE_LABEL[create], icon: "add", onClick: () => openCreate(create) }}
         actions={
           <>
+            {pageHasPrimary && <FloatButton size="m" label={CREATE_LABEL[create]} icon="add" data-create="" onClick={() => openCreate(create)} />}
             {search}
             {settings}
           </>
@@ -231,12 +235,15 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
         back={back}
       />
 
+      {/* A pushed screen's own rows: first in the tab order, as they were, but outside its scrolling column (./detail-chrome.tsx). */}
+      <DetailChromeHost />
+
       <AppFrameMain>
         {status === "loading" && section !== "chat" ? (
           // The app's start (States 04): the shell stands, and the page shows its head and skeleton rows. Chat draws its own.
           <AppLoading place={section ?? route.kind} />
         ) : section === "chat" ? (
-          <ChatSection viewer={viewer} />
+          <ChatSection />
         ) : (
           <Suspense fallback={null}>
             {section === "docs" ? (
@@ -295,7 +302,9 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
                 <ViewerProvider value={viewer}>
                   <CreateProvider>
                     <DetailChromeProvider>
-                      <Frame viewer={viewer} />
+                      <PagePrimaryProvider>
+                        <Frame viewer={viewer} />
+                      </PagePrimaryProvider>
                     </DetailChromeProvider>
                   </CreateProvider>
                 </ViewerProvider>
@@ -305,6 +314,16 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
         </OwnNeedsYouProvider>
       </ChatPanelsProvider>
     </WaitingTasksProvider>
+  );
+}
+
+/** The frame, pinned to its scrolled form on a phone while a screen's strip stands in the bottom row (./primary.tsx). */
+function Framed({ children, widthClass, fold }: { children: ReactNode; widthClass: string; fold: boolean }) {
+  const pinned = useFramePinned();
+  return (
+    <AppFrame data-width={widthClass} layout={fold ? "phone" : undefined} minimized={pinned ? true : undefined}>
+      {children}
+    </AppFrame>
   );
 }
 
@@ -321,12 +340,14 @@ export function Shell() {
     <div className="contents" data-composer-foot={section === "chat" ? "" : undefined}>
       {/* On a book-pose fold 1.0's desktop shell has gutters outside its fold grid, so nothing in it lands on
           the fold. Its phone shell has none, so the conversation and its panel still take a side each. */}
-      <AppFrame data-width={widthClass} layout={detailPlacement === "fold" ? "phone" : undefined}>
-        {/* Above the layout and every section, so changing either never interrupts a reply. */}
-        <ConversationProvider>
-          <Body viewer={viewer} />
-        </ConversationProvider>
-      </AppFrame>
+      <FramePinProvider>
+        <Framed widthClass={widthClass} fold={detailPlacement === "fold"}>
+          {/* Above the layout and every section, so changing either never interrupts a reply. */}
+          <ConversationProvider>
+            <Body viewer={viewer} />
+          </ConversationProvider>
+        </Framed>
+      </FramePinProvider>
     </div>
   );
 }

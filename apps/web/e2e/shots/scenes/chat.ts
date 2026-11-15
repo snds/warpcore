@@ -633,7 +633,12 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page) => {
       await page.goto(`/c/${SESSION.opaque}?beside=diff:${TASK.opaque}`);
-      await expect(page.getByRole("complementary", { name: "Migrate vault login to OPAQUE" })).toContainText(/Diff \/\/ \d+ files/);
+      const pane = page.getByRole("complementary", { name: "Migrate vault login to OPAQUE" });
+      await expect(pane).toContainText(/Diff \/\/ \d+ files/);
+      // The files have arrived, not only the pane's head (under load the picture showed an empty box).
+      await expect(pane.getByRole("region", { name: "Changes" }).locator("[data-file]").first()).toBeVisible();
+      // The diff beside is this task's own block: no top block for the same task (U-04).
+      await expect(page.locator(`[data-slot="needs-you"][data-task="${TASK.opaque}"]`)).toHaveCount(0);
     },
   },
   {

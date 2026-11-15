@@ -27,13 +27,12 @@ const ConversationList = lazy(() => import("./conversation-list").then((m) => ({
 /** A conversation and what belongs to it. There's no panel without a conversation for it to belong to. */
 function ConversationArea() {
   const { session } = useConversation();
-  const { setDocId, setTaskId } = useConversationPanel();
+  const { setTaskId } = useConversationPanel();
   const sessionId = session?.id ?? null;
-  // A canvas or task belongs to its conversation, so it doesn't stay open beside another one.
+  // A task belongs to its conversation, so it doesn't stay open beside another one.
   const [shownFor, setShownFor] = useState(sessionId);
   if (shownFor !== sessionId) {
     setShownFor(sessionId);
-    setDocId(null);
     setTaskId(null);
   }
   return (
@@ -59,7 +58,7 @@ function ConversationArea() {
  *   at `/chats`, and the panel a sheet from the side.
  * - A phone, a short screen, a book-pose fold: the conversation, with the list in a sheet.
  */
-export function ChatSection({ viewer }: { viewer: string | null | undefined }) {
+export function ChatSection() {
   const route = useRoute();
   const list = useListPanel();
   const { layout } = useAppFrame();
@@ -97,7 +96,7 @@ export function ChatSection({ viewer }: { viewer: string | null | undefined }) {
             <SheetTitle>Chats</SheetTitle>
           </SheetHeader>
           <Suspense fallback={null}>
-            <ConversationList placement="sheet" onChosen={list.dismiss} viewer={viewer} />
+            <ConversationList placement="sheet" onChosen={list.dismiss} />
           </Suspense>
         </SheetContent>
       </Sheet>
@@ -107,7 +106,7 @@ export function ChatSection({ viewer }: { viewer: string | null | undefined }) {
           {/* The list scrolls inside itself, under its head, so it needs the column's height. */}
           <div className="flex h-full min-h-0 flex-col">
             <Suspense fallback={null}>
-              <ConversationList placement="column" onCollapse={list.toggle} viewer={viewer} />
+              <ConversationList placement="column" onCollapse={list.toggle} />
             </Suspense>
           </div>
         </AppFrameList>

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
-import { Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
+import { Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
 import { isTaskActive, type TaskView } from "@warpcore/contracts";
 import { ACTION_WORD, waitingKind } from "../../shell/needs-you";
 import { openBeside } from "../../shell/navigation";
@@ -62,6 +62,12 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
   const [formUsed, setFormUsed] = useState(false);
   const rows = useMemo(() => tasksTabRows(sessionId, tasks ?? [], [...waitingAnywhere, ...(running?.tasks ?? [])]), [running, sessionId, tasks, waitingAnywhere]);
   const host = useMemo(() => ({ onChange: put, listen: true }), [put]);
+  // On a phone the waiting state is the yellow strip (decisions §1.3): the sheet lists what waits as ordinary rows,
+  // as the drawn context sheet (chat workspace M2) does, and no block opens it.
+  const { layout } = useAppFrame();
+  const compact = layout === "phone" || layout === "rail";
+  const block = compact ? null : rows.block;
+  const waitingRows = compact && rows.block ? [rows.block, ...rows.waiting] : rows.waiting;
 
   const newTask = () => {
     setFormUsed(true);
@@ -89,17 +95,17 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
     body = (
       <div className="flex flex-col gap-6">
         {failed && <Banner tone="critical" size="compact" title="Tasks couldn't be loaded." body="These may be out of date." action={<Button variant="secondary" size="sm" onClick={reload}>Try again</Button>} />}
-        {rows.block && (
+        {block && (
           <TaskBlockHostProvider value={host}>
             {/* This chat's task that has waited longest. It is the screen's one needs-you while it shows. */}
-            <TaskNeedsYouBlock task={rows.block} more={rows.waiting.length} />
+            <TaskNeedsYouBlock task={block} more={rows.waiting.length} />
           </TaskBlockHostProvider>
         )}
-        {rows.waiting.length > 0 && (
+        {waitingRows.length > 0 && (
           <section aria-label="Waiting on you" className="flex flex-col gap-2">
-            <SectionHeader title="Waiting on you" count={rows.waiting.length} level={3} />
+            <SectionHeader title="Waiting on you" count={waitingRows.length} level={3} />
             <Rows label="Waiting on you">
-              {rows.waiting.map((task) => (
+              {waitingRows.map((task) => (
                 <WaitingRow key={task.id} task={task} />
               ))}
             </Rows>

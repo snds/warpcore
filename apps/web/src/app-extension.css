@@ -72,6 +72,16 @@
  */
 [data-slot="list-row"][data-selected] {
   --muted-foreground: var(--text-secondary);
+  /* The theme's live ink, resolved here so the status word below can start from it. */
+  --app-row-live: var(--secondary-live);
+}
+/*
+ * The same gap for the live ink: "+ Running 04:12" on a selected row was 3.99 to 1 on stone (#007491
+ * on #D5DDFF). A quarter of the way toward the body ink it passes on both grounds and keeps the live
+ * hue; the `+` and the word still say it. Take this out with the rule above when ListRow does it.
+ */
+[data-slot="list-row"][data-selected] [data-slot="list-row-status"] {
+  --secondary-live: color-mix(in oklab, var(--app-row-live) 75%, var(--text-body));
 }
 
 /*
@@ -133,6 +143,13 @@
 .bn-container .bn-default-styles {
   font-family: var(--type-response-family);
   font-size: var(--type-response-size);
+  line-height: var(--type-response-leading);
+  letter-spacing: var(--type-response-tracking);
+}
+/* BlockNote sets 1.5 on every block, which is 25.5 px at 17 px and off the 4 px grid (rules §12.4).
+   The response role's 28 px wins; headings set their own leading on their content, below. */
+.bn-container .bn-block-outer {
+  line-height: var(--type-response-leading);
 }
 .bn-container .bn-block-outer:not(:first-child) > .bn-block > .bn-block-content {
   padding-block-start: var(--c-editor-block-gap);
@@ -265,4 +282,12 @@
 /* A Settings section's heading takes focus when the section opens, so a screen reader starts there; it is not a control, so it draws no ring. */
 [data-slot="settings-frame-head"] h2:focus {
   outline: none;
+}
+
+/*
+ * Quick create (States 03) is drawn 240 wide. Unicron's menus size to their items (156 here) and have
+ * no named 240 width yet (a gap); the menu's own knob, on the 4 px scale, sets it for this one menu.
+ */
+[data-quick-create] {
+  --c-menu-min-width: calc(var(--spacing) * 60);
 }

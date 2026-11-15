@@ -40,6 +40,8 @@ function Today({ spend, hero }: { spend: Spend; hero: boolean }) {
   const { value, max } = bar(spend.todayUsd, spend.capUsd);
   return (
     <div className="flex max-w-(--c-app-frame-reading) flex-col gap-4" data-state={state}>
+      {/* Mobile 14 draws the hero (no rule, the cap beside the amount), but Unicron's hero doesn't shrink and "$3.40"
+          runs off a 390 px screen in it: the phone keeps the default size until Unicron has a phone hero (a gap). */}
       <Metric size={hero ? "hero" : "default"} label={meta("Spend", dayWords())} value={usd(spend.todayUsd)} delta={`of ${usd(spend.capUsd)} today`} badge={stateBadge(state)}>
         <Progress
           variant="segmented"

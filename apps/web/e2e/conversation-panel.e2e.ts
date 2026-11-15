@@ -795,9 +795,13 @@ test.describe("on a phone", () => {
     await expect(strip(page)).toContainText("Context // 01 running");
     await expect(strip(page)).toContainText("Full test suite");
     await expect(strip(page)).toHaveAttribute("data-tone", "live");
-    // Two bars at the foot at most: the strip stands at the top of the chat.
+    // As drawn (chat workspace M1): in the bottom row, beside the tab bar shrunk to the Chat tab, under the composer.
+    // Two bars at the foot: the composer and the row.
+    const row = page.locator('[data-slot="app-frame-bottom-row"]');
+    await expect(row.locator("[data-context-strip]")).toBeVisible();
+    await expect(row.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-minimized", "");
     const composer = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
-    expect((await strip(page).boundingBox())!.y).toBeLessThan(composer.y - 200);
+    expect((await strip(page).boundingBox())!.y).toBeGreaterThan(composer.y + composer.height);
     await strip(page).getByRole("button").first().click();
     await expect(sheet(page).getByRole("radio", { name: /^Tasks/ })).toBeChecked();
   });

@@ -340,7 +340,7 @@ test.describe("turning and folding", () => {
     await expect(topRow(page).locator('[data-slot="app-lockup"]')).toHaveCount(0);
     await expect(topRow(page).getByRole("button")).toHaveCount(0);
     await page.getByRole("button", { name: "Settings" }).click();
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   });
 
   test("a draft survives folding and unfolding a Duo", async ({ page }) => {

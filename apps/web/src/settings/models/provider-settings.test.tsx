@@ -92,7 +92,7 @@ describe("the Models section", () => {
     expect(row("gemini").getByText("May train on prompts. Tasks never use it.")).toBeTruthy();
     expect(providerMeta(LIST.providers[1]!)).toBe("Free // general // gemini-3.8-flash // Rate-limited");
     expect(screen.getByRole("heading", { name: /Removed/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add DeepInfra back" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add back DeepInfra" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add endpoint" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Restore defaults" })).toBeTruthy();
   });
@@ -283,8 +283,8 @@ describe("the Models section", () => {
     render(<ProviderSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Restore defaults" }));
     await waitFor(() => expect(restore).toHaveBeenCalledWith());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Add DeepInfra back" }).hasAttribute("disabled")).toBe(false));
-    fireEvent.click(screen.getByRole("button", { name: "Add DeepInfra back" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add back DeepInfra" }).hasAttribute("disabled")).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Add back DeepInfra" }));
     await waitFor(() => expect(restore).toHaveBeenCalledWith("deepinfra"));
   });
 

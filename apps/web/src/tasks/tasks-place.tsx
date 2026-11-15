@@ -8,6 +8,7 @@ import {
   EmptyState,
   FilterChip,
   FilterChipGroup,
+  FloatButton,
   Icon,
   SectionHeader,
   Skeleton,
@@ -70,9 +71,12 @@ export function orderTasks(tasks: TaskView[]): TaskView[] {
 /** A count from a list the server capped: a lower bound, so it takes a plus (U-15). */
 const shown = (n: number, capped: boolean) => `${count(n)}${capped ? "+" : ""}`;
 
-/** `Tasks // 03 running // 01 waiting on you`, then `// 01 planned` when any. */
-export function tasksOverline(counts: Record<Show, number>, capped = false): string {
-  return meta("Tasks", `${shown(counts.running, capped)} running`, `${shown(counts.waiting, capped)} waiting on you`, counts.planned > 0 && `${shown(counts.planned, capped)} planned`);
+/**
+ * `Tasks // 03 running // 01 waiting on you`, then `// 01 planned` when any. `short` (a phone) leaves the
+ * planned count to its chip, so the line fits one line at 390 px.
+ */
+export function tasksOverline(counts: Record<Show, number>, capped = false, short = false): string {
+  return meta("Tasks", `${shown(counts.running, capped)} running`, `${shown(counts.waiting, capped)} waiting on you`, !short && counts.planned > 0 && `${shown(counts.planned, capped)} planned`);
 }
 
 /** The title's count: `/12`, and `/200+` at the cap. */
@@ -89,13 +93,17 @@ export function runningSentence(n: number): string | null {
 /** Stop works on anything that hasn't ended or isn't merely planned. */
 const stoppable = (task: TaskView) => !isTaskEnded(task.state) && task.state !== "planned";
 
-/** A right swipe's one action: only on a task that waits, and it only opens the screen. */
+/**
+ * A right swipe's one action: only on a task that waits, and it only opens the screen. Neutral, with
+ * the needs-you word: the yellow strip for the same task stays on screen while a row is swiped, and
+ * one thing never gets two yellow shapes (decisions §1).
+ */
 export function leadingFor(task: TaskView): { label: string; icon: "arrow--right" | "reply" | "view" | "list--checked"; tone: "needs-you" | "neutral"; to: string } | null {
   if (task.state === "planned") return { label: "Plan", icon: "list--checked", tone: "neutral", to: taskPath(task.id) };
   if (task.state !== "needs_you" || !task.waiting) return null;
-  if (task.waiting.kind === "proposal") return { label: "Review", icon: "arrow--right", tone: "needs-you", to: taskReviewPath(task.id) };
-  if (task.waiting.kind === "question") return { label: "Answer", icon: "reply", tone: "needs-you", to: taskPath(task.id) };
-  return { label: "Open", icon: "view", tone: "needs-you", to: taskPath(task.id) };
+  if (task.waiting.kind === "proposal") return { label: "Review", icon: "arrow--right", tone: "neutral", to: taskReviewPath(task.id) };
+  if (task.waiting.kind === "question") return { label: "Answer", icon: "reply", tone: "neutral", to: taskPath(task.id) };
+  return { label: "Open", icon: "view", tone: "neutral", to: taskPath(task.id) };
 }
 
 export type TasksRead = { tasks: TaskView[] | null; failed: boolean; load: () => Promise<unknown>; put: (task: TaskView) => void };
@@ -167,11 +175,8 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
             {`Monitor // ${count(monitor.count)}`}
           </Button>
         )}
-        {phone && (
-          <Button variant="ghost" size="sm" loading={refresh.checking} onClick={() => void refresh.checkAgain()}>
-            Check again
-          </Button>
-        )}
+        {/* Beside the title, so the chips stand right under it (Mobile 06). */}
+        {phone && <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />}
       </>
     ) : undefined;
 
@@ -259,7 +264,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
 
   return (
     <section aria-label="Tasks" aria-busy={loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? "Tasks // Loading" : tasksOverline(counts, capped)} title="Tasks" count={loading ? undefined : tasksCount(counts.all)} actions={actions} below={chips} />
+      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? "Tasks // Loading" : tasksOverline(counts, capped, phone)} title="Tasks" count={loading ? undefined : tasksCount(counts.all)} actions={actions} below={chips} />
       {(read.failed || problem) && (
         <AppFrameInset>
           <div className="flex flex-col gap-4 pb-4">

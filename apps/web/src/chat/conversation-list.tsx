@@ -69,7 +69,7 @@ function useCoarsePointer() {
  * or Unpin, Archive or Unarchive, Delete) and, on a touch screen, its swipes; the capped foot. Finding
  * a chat by its words is Search's job (the top bar, `/`, or the screen's search button).
  */
-export function ConversationList({ placement, onChosen, onCollapse, viewer }: { placement: ListPlacement; onChosen?: () => void; onCollapse?: () => void; viewer?: string | null }) {
+export function ConversationList({ placement, onChosen, onCollapse }: { placement: ListPlacement; onChosen?: () => void; onCollapse?: () => void }) {
   const { sessions, session, open, startNew, changeSession, deleteSession, refreshSessions } = useConversation();
   const { widthClass } = useViewport();
   const phone = widthClass === "compact";
@@ -395,7 +395,6 @@ export function ConversationList({ placement, onChosen, onCollapse, viewer }: { 
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
       {/* Who's signed in, until lane C's Settings holds it for every screen (U-06 moves it there; the foundation's shell test still looks here). */}
-      {viewer !== undefined && <p className="shrink-0 truncate type-meta text-muted-foreground">{viewer ?? "Not signed in"}</p>}
       {layers}
     </div>
   );

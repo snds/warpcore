@@ -41,6 +41,18 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
 const row = () => screen.getByRole("listitem");
 
 describe("a task row", () => {
+  it("marks a task held or moved for a game, with where it went", () => {
+    const since = new Date(0).toISOString();
+    render(
+      <>
+        <TaskRow task={task({ state: "paused", gaming: { how: "paused", fromAlias: "coding", since } })} href={`/tasks/${TASK}`} />
+        <TaskRow task={task({ id: "33333333-3333-4333-8333-333333333333", state: "working", progress: { step: 2, of: 3 }, alias: "coding-fallback", gaming: { how: "migrated", fromAlias: "coding", since } })} href="/tasks/x" />
+      </>,
+    );
+    expect(screen.getByRole("img", { name: "Paused while the desktop games. It goes on when the game ends." })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Moved from coding to coding-fallback for a game. It finishes there." }).textContent).toContain("coding-fallback");
+  });
+
   it("is a link to the task, named by its title alone, with no number in front", () => {
     render(<TaskRow task={task()} href={`/tasks/${TASK}`} />);
     const link = screen.getByRole("link", { name: "Say hello" });

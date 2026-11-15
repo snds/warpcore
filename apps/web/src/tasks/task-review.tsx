@@ -4,6 +4,7 @@ import { isTaskActive, isTaskEnded, type FileChange, type TaskView } from "@warp
 import { api } from "../chat/api";
 import { taskPath } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
+import { useClaimPrimary } from "../shell/primary";
 import { meta } from "../shell/format";
 import { goBack, navigate, openBeside } from "../shell/navigation";
 import { wordsFor } from "./task-block";
@@ -42,6 +43,15 @@ export function changeSummary(files: ChangedFile[]): string {
 }
 
 /** What approving does, as the server says (decisions §12): push to the task's base branch, open a pull request, or just Approve. */
+/**
+ * The line under the decision (Desktop 02): what approving does, and that nothing lands any other way.
+ * Approving happens only here, by a press: never from a swipe or a notification (apps-contract §4).
+ */
+export function approveConsequence(applyAs: "push" | "pull_request" | null, baseRef: string): string {
+  const what = applyAs === "push" ? `Approving pushes to ${baseRef}.` : applyAs === "pull_request" ? `Approving opens a pull request into ${baseRef}.` : "Approving applies the changes.";
+  return `${what} Nothing lands from a swipe or a notification.`;
+}
+
 export function approveWord(applyAs: "push" | "pull_request" | null, baseRef: string): string {
   if (applyAs === "push") return `Push to ${baseRef}`;
   if (applyAs === "pull_request") return "Open pull request";
@@ -197,6 +207,8 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   };
 
   const blocked = proposal?.applyBlocked ?? null;
+  // Approve (or Open pull request) is the screen's one solid action.
+  useClaimPrimary(proposal !== null);
   const approve = () => {
     if (!task || !proposal || blocked || approving) return;
     setApproving(true);
@@ -249,12 +261,22 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
       <div data-part="summary" className="flex flex-col gap-1 px-4">
         {summary && <p className="type-overline text-muted-foreground">{summary}</p>}
         {proposal?.summary && <p className="type-body wrap-anywhere">{proposal.summary}</p>}
+        {proposal && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo.baseRef)}</p>}
         {phoneReason}
       </div>
     ) : (
       <div data-part="summary" className="flex flex-col gap-2">
         {/* Beside a chat the pane draws the head. */}
-        {page && <AppFramePageHead size="sm" gap="none" overline={meta("Review", summary)} title={task.title} />}
+        {/* Beside the list the way back to the task sits in the head's trailing slot, not over the drawn head (Desktop 02). */}
+        {page && (
+          <AppFramePageHead
+            size="sm"
+            gap="none"
+            overline={meta("Review", summary)}
+            title={task.title}
+            actions={<FloatButton size="m" icon="close" label="Back to the task" onClick={toTask} />}
+          />
+        )}
         {proposal?.summary && <p className="type-body wrap-anywhere text-support-foreground">{proposal.summary}</p>}
       </div>
     )
@@ -299,6 +321,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
             {word}
           </Button>
         </div>
+        {task && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo.baseRef)}</p>}
       </div>
     ) : null;
 
@@ -328,7 +351,8 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
         {head}
         {list}
       </div>
-      <div data-part="review-diff" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
+      {/* Columns split by a 1 px rule (Desktop 02: x 474), as the Tasks split is. */}
+      <div data-part="review-diff" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto ps-(--c-app-frame-split-gap) pb-6 rule-l">
         {diffPart}
         {decision}
         {problemLine}
@@ -374,20 +398,13 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   return (
     <div data-review={taskId} data-layout={layout} className={phonePage ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
       {chrome}
-      {/* Beside a list or a chat, a small way back to the task; at medium width the frame's own (tasks-section hides this one). */}
-      {!phonePage && (
+      {/* Beside a chat the pane's head names the task, so the way to it says its word. (Beside the list it is in the head.) */}
+      {!page && (
         <div className="flex items-center gap-2 pb-2">
-          {page ? (
-            <Button variant="ghost" size="icon-sm" aria-label="Back to the task" onClick={toTask}>
-              <Icon name="arrow--left" />
-            </Button>
-          ) : (
-            // Beside a chat the pane's head names the task, so the way to it says its word.
-            <Button variant="ghost" size="sm" aria-label="Back to the task" onClick={toTask}>
-              <Icon name="arrow--left" data-icon="inline-start" />
-              Task
-            </Button>
-          )}
+          <Button variant="ghost" size="sm" aria-label="Back to the task" onClick={toTask}>
+            <Icon name="arrow--left" data-icon="inline-start" />
+            Task
+          </Button>
         </div>
       )}
       {content}

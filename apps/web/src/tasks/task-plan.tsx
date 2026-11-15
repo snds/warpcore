@@ -3,6 +3,7 @@ import { AdaptiveMenu, AdaptiveMenuItem, Button, FloatButton, Icon, SectionHeade
 import type { TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { DetailChrome } from "../shell/detail-chrome";
+import { useClaimPrimary } from "../shell/primary";
 import { RunsWith } from "./runs-with";
 import { wordsFor } from "./task-block";
 import { CancelTaskAsk } from "./task-cancel";
@@ -62,6 +63,8 @@ export function TaskPlan({
   const focusNext = useRef<number | null>(null);
   const oneId = useId();
   const reasonId = useId();
+  // Start is the screen's one solid action.
+  useClaimPrimary(true);
 
   useEffect(() => {
     if (focusNext.current === null) return;

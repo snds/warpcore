@@ -16,7 +16,7 @@ import { api } from "../chat/api";
 import { useAppStatus } from "../chat/conversation-state";
 import { SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
-import { meta } from "../shell/format";
+import { count, meta } from "../shell/format";
 import { goBack, navigate } from "../shell/navigation";
 import { useNewerBuild } from "../shell/new-version";
 import { ShellNotices } from "../shell/notices";
@@ -85,17 +85,18 @@ function PhoneOverview({ connected, viewer, section }: { connected: ProviderInfo
           <ListRow render={<li />} size="compact" title="Spend" status={spend ? `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}` : undefined} onClick={() => navigate(SPEND_PATH)} />
         </ul>
       )}
-      <AppFrameInset>
-        {connected && connected.length > 0 && (
-          <>
-            <SectionHeader title="Models" count={connected.length} />
+      {connected && connected.length > 0 && (
+        // A provider is a row with its name as written, saying Connected, that opens its detail (Warpcore U-21).
+        <section aria-label="Models" className="flex flex-col">
+          <SectionHeader title="Models" count={connected.length} inset={phone} />
+          <ul role="list">
             {connected.map((p) => (
-              <FieldRow key={p.id} size="stacked" label={p.label} action={<FieldRowAction onClick={() => navigate(settingsPath("models", p.id))}>Manage</FieldRowAction>}>
-                Connected
-              </FieldRow>
+              <ListRow key={p.id} render={<li />} size="compact" title={p.label} status="Connected" onClick={() => navigate(settingsPath("models", p.id))} />
             ))}
-          </>
-        )}
+          </ul>
+        </section>
+      )}
+      <AppFrameInset>
         <SectionHeader title="Budget" />
         <FieldRow size="stacked" label="Daily cap" action={<FieldRowAction onClick={() => setCaps(true)}>Change</FieldRowAction>}>
           {spend ? usd(spend.capUsd) : "—"}
@@ -107,8 +108,8 @@ function PhoneOverview({ connected, viewer, section }: { connected: ProviderInfo
         <FieldRow size="stacked" label="Before anything lands">
           You review every task's changes.
         </FieldRow>
-        {viewer && <p className="type-meta pt-6 pb-2 text-text-label">{meta("Signed in", viewer)}</p>}
-        <SectionHeader title="Sections" count={SECTIONS.length} />
+        {viewer !== undefined && <p className="type-meta pt-6 pb-2 text-text-label">{viewer ? meta("Signed in", viewer) : "Not signed in"}</p>}
+        <SectionHeader title="All settings" count={SECTIONS.length} />
       </AppFrameInset>
       <CapsLayer open={caps} onOpenChange={setCaps} />
     </>
@@ -147,7 +148,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     label: s.label,
     icon: s.icon,
     description: s.description,
-    mark: s.value === "models" && connected?.length ? { count: connected.length, label: "connected" } : s.value === "about" ? update : undefined,
+    mark: s.value === "models" && connected?.length ? { count: connected.length, label: `${count(connected.length)} connected` } : s.value === "about" ? update : undefined,
   }));
   const current = SECTIONS.find((s) => s.value === open);
 
@@ -161,7 +162,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
         sections={sections}
         value={open}
         onValueChange={(next) => (next ? navigate(settingsPath(next as SettingsSection)) : goBack(SETTINGS_PATH_ROOT))}
-        head={phone ? undefined : <AppFramePageHead overline={viewer ? meta("Settings", viewer) : "Settings"} title="Settings" />}
+        head={phone ? undefined : <AppFramePageHead overline={viewer ? meta("Settings", viewer) : viewer === null ? meta("Settings", "Not signed in") : "Settings"} title="Settings" />}
         overview={split ? undefined : <PhoneOverview connected={connected} viewer={viewer} section={section} />}
       >
         <AppFrameInset>

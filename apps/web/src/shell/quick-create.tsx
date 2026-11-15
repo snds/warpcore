@@ -93,7 +93,7 @@ export function QuickCreate({ kind }: { kind: CreateKind }) {
           />
         }
       />
-      <DropdownMenuContent side="top" align="end" sideOffset={8} width="auto" scrim aria-label="Create">
+      <DropdownMenuContent side="top" align="end" sideOffset={8} width="auto" scrim aria-label="Create" data-quick-create="">
         <DropdownMenuLabel>Create // long press</DropdownMenuLabel>
         {ROWS.map((row) => (
           <DropdownMenuItem key={row.kind} onClick={() => openCreate(row.kind)}>

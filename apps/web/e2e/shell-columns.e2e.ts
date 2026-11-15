@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** The sections, the conversation list and the centered composer, at the sizes that change them. */
+/** The sections, the conversation list and the new chat's composer at the column's foot, at the sizes that change them. */
 const ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date(0).toISOString();
 const session = { id: ID, title: "Planning the shell", projectTag: null, partition: "personal", lastSeq: 1, createdAt: NOW, updatedAt: NOW };
@@ -131,8 +131,11 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL("/new");
   });
 
-  test("says who's signed in", async ({ page }) => {
+  test("says who's signed in in Settings, not at the foot of the chat list", async ({ page }) => {
     await open(page);
+    await expect(list(page)).toBeVisible();
+    await expect(list(page).getByText("viewer@example.com")).toHaveCount(0);
+    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "Settings" }).click();
     await expect(page.getByText("viewer@example.com")).toBeVisible();
   });
 });
@@ -275,11 +278,15 @@ test.describe("a laptop from 1280 px", () => {
 test.describe("a new conversation", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("puts the composer in the middle of the screen", async ({ page }) => {
+  test("starts its words at the top of the column and keeps the composer at the foot (Desktop 08)", async ({ page }) => {
     await open(page);
     const box = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
-    expect(box.y).toBeGreaterThan(300);
-    expect(box.y).toBeLessThan(600);
+    expect(box.y).toBeGreaterThan(700);
+    const title = (await page.getByRole("heading", { name: "What's next?" }).boundingBox())!;
+    expect(title.y).toBeLessThan(250);
+    // Left-aligned with the column, not centred in it.
+    const area = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
+    expect(title.x - area.x).toBeLessThan(40);
   });
 
   test("moves it to the bottom once there's a conversation", async ({ page }) => {
@@ -289,7 +296,7 @@ test.describe("a new conversation", () => {
     expect(box.y).toBeGreaterThan(700);
   });
 
-  test("the composer settles at the bottom with the first message, and keeps focus", async ({ page }) => {
+  test("the composer stays at the bottom with the first message, and keeps focus", async ({ page }) => {
     await open(page, "/new", []);
     const created = { ...session, title: "Half a thought", lastSeq: 0 };
     await page.route("**/api/sessions", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 201, json: { session: created } }) : r.fulfill({ json: { sessions: [] } })));
@@ -301,7 +308,8 @@ test.describe("a new conversation", () => {
       r.fulfill({ headers: { "content-type": "text/event-stream" }, body: `id: 1\ndata: ${JSON.stringify({ type: "done", message: { ...reply, seq: 2 } })}\n\n` }),
     );
     const box = page.getByRole("textbox", { name: "Message" });
-    expect((await box.boundingBox())!.y).toBeLessThan(600);
+    const before = (await box.boundingBox())!.y;
+    expect(before).toBeGreaterThan(700);
     await box.fill("Half a thought");
     await page.keyboard.press("Enter");
     await expect(page.getByText("Inside the conversation")).toBeVisible();
@@ -334,15 +342,12 @@ test.describe("a new conversation", () => {
 test.describe("a new conversation on a phone turned sideways", () => {
   test.use({ viewport: { width: 852, height: 393 } });
 
-  test("still centers the composer", async ({ page }) => {
+  test("keeps the composer at the foot of the conversation", async ({ page }) => {
     await open(page);
     const box = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     const area = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
-    // It starts at the middle of the room under the conversation's own header, however tall that header's controls are.
-    const headerFoot = await page.getByRole("heading", { name: "New chat" }).evaluate((el) => el.parentElement!.getBoundingClientRect().bottom);
-    const middle = headerFoot + (area.y + area.height - headerFoot) / 2;
-    expect(box.y).toBeGreaterThan(middle - 20);
-    expect(box.y).toBeLessThan(middle + 20);
+    expect(area.y + area.height - (box.y + box.height)).toBeLessThan(64);
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeInViewport();
   });
 });
 

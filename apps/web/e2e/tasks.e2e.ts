@@ -457,6 +457,14 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
     "waiting on a review",
     { state: "needs_you", spentUsd: 1.9, waiting: { kind: "proposal", summary: "Added hello.txt.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } },
     async (page) => {
+      if ((page.viewportSize()?.width ?? 0) < 600) {
+        // A phone (Mobile 07, decisions §1.3): no yellow block; the bottom row's one primary opens the review, and one Stop.
+        await expect(page.getByRole("button", { name: "Review diff" })).toHaveCount(1);
+        await expect(page.getByRole("button", { name: "Review diff" })).toHaveAttribute("data-kind", "primary");
+        await expect(page.getByRole("button", { name: "Stop task" })).toHaveCount(0);
+        await expect(page.locator("[data-slot=needs-you]")).toHaveCount(0);
+        return;
+      }
       await expect(detail(page).getByRole("region", { name: "Awaiting your review // 01 file" })).toBeVisible();
     },
   ],
@@ -741,6 +749,61 @@ test.describe("New task, on a laptop", () => {
     await ask.getByRole("button", { name: "Cancel task" }).click();
     await expect(page.getByText("Cancelled Say hello")).toBeVisible();
     expect(fake.sent.map((s) => s.path)).toEqual(["stop"]);
+  });
+});
+
+/** apps-contract §5: one solid action per screen. The top bar's create stands down while the page has its own. */
+const primaries = (page: Page) => page.locator('button[data-variant="default"]:visible, [data-slot="float-button"][data-kind="primary"]:visible');
+
+test.describe("one primary per screen, on a laptop", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a review, a plan and an ended task each have one, and New task is still there, neutral", async ({ page }) => {
+    const fake = newFake(baseTask());
+    propose(fake);
+    await open(page, `/tasks/${TASK}/review`, fake);
+    await expect(page.getByRole("button", { name: "Open pull request" })).toBeVisible();
+    await expect(primaries(page)).toHaveCount(1);
+    const create = page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task" });
+    await expect(create).toBeVisible();
+    await expect(create).toHaveAttribute("data-kind", "neutral");
+
+    fake.task = baseTask({ state: "failed", outcome: "The task reached its spend cap." });
+    await page.goto(`/tasks/${TASK}`);
+    await expect(page.getByRole("button", { name: "New task from this one" })).toBeVisible();
+    await expect(primaries(page)).toHaveCount(1);
+
+    fake.task = baseTask({ state: "planned", plan: ["Write it"] });
+    await page.goto(`/tasks/${TASK}`);
+    await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+    await expect(primaries(page)).toHaveCount(1);
+  });
+});
+
+test.describe("the review on a phone, by keyboard", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("Tab to Reject keeps the top bar and the bottom row where they stand, however long the diff", async ({ page }) => {
+    const fake = newFake(baseTask());
+    propose(fake);
+    // A diff taller than the screen, so the review's column has somewhere to scroll.
+    const long = `diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1,80 @@\n${Array.from({ length: 80 }, (_, i) => `+line ${i + 1}`).join("\n")}\n`;
+    await open(page, `/tasks/${TASK}/review`, fake);
+    await page.route(`**/api/tasks/${TASK}/diff`, (r) => r.fulfill({ json: { diff: long } }));
+    await page.reload();
+    const bottom = page.locator('[data-slot="app-frame-bottom-row"]');
+    const reject = bottom.getByRole("button", { name: "Reject" });
+    await expect(reject).toBeVisible();
+    const before = (await bottom.boundingBox())!.y;
+    for (let i = 0; i < 40 && !(await reject.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(reject).toBeFocused();
+    expect((await bottom.boundingBox())!.y).toBe(before);
+    await expect(page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back to the task" })).toBeInViewport();
+    // Scrolling the review moves the diff, never the rows.
+    await page.mouse.move(195, 400);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(async () => (await bottom.boundingBox())!.y).toBe(before);
+    await expect(page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back to the task" })).toBeInViewport();
   });
 });
 
@@ -1064,6 +1127,18 @@ for (const theme of ["light", "dark"] as const) {
           await expectNoBlockingViolations(page);
         });
       }
+
+      if (width >= 1024)
+        test("a running task, selected, keeps its live status word readable", async ({ page }) => {
+          await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+          await openList(page, `/tasks/${listId(2)}`, [...LIST]);
+          const selected = place(page).locator('[data-slot="list-row"][data-selected]');
+          await expect(selected).toContainText("Running thing");
+          await expect(selected.locator('[data-slot="list-row-status"]')).toContainText("Running");
+          await page.mouse.move(0, 0);
+          await page.evaluate(() => document.fonts.ready);
+          await expectNoBlockingViolations(page);
+        });
     });
   }
 }

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AppFrameBottomRow, AppFrameTopRow, TopBar } from "@unicron/ui";
 
 /**
@@ -35,17 +36,29 @@ export type DetailChromeProps = {
   end?: ReactNode;
 };
 
-type Stack = { ids: string[]; push: (id: string) => void; pop: (id: string) => void };
+type Stack = { ids: string[]; push: (id: string) => void; pop: (id: string) => void; host: HTMLElement | null; setHost: (el: HTMLElement | null) => void };
 
 const DetailChromeContext = createContext<Stack | null>(null);
 
 /** In the shell, above every section. */
 export function DetailChromeProvider({ children }: { children: ReactNode }) {
   const [ids, setIds] = useState<string[]>([]);
+  const [host, setHost] = useState<HTMLElement | null>(null);
   const push = useCallback((id: string) => setIds((now) => [...now.filter((x) => x !== id), id]), []);
   const pop = useCallback((id: string) => setIds((now) => now.filter((x) => x !== id)), []);
-  const value = useMemo(() => ({ ids, push, pop }), [ids, pop, push]);
+  const value = useMemo(() => ({ ids, push, pop, host, setHost }), [host, ids, pop, push]);
   return <DetailChromeContext.Provider value={value}>{children}</DetailChromeContext.Provider>;
+}
+
+/**
+ * Where a pushed screen's rows stand: beside the frame's main area, where the tab rows stand, never
+ * inside the screen's own scrolling column. Inside it, the rows (absolutely placed) scrolled away with
+ * the content, and focus on a bottom-row button scrolled the column to show it: the top bar left the
+ * screen and the bottom row floated mid-screen over a review's diff.
+ */
+export function DetailChromeHost() {
+  const stack = useContext(DetailChromeContext);
+  return <div ref={stack?.setHost} data-detail-chrome-host="" className="contents" />;
 }
 
 /** Whether a pushed screen holds the phone's chrome now. The shell's tab rows step aside while it does. */
@@ -68,7 +81,7 @@ export function DetailChrome({ title, back, leading, actions, start, end }: Deta
 
   const onBack = typeof back === "function" ? back : back?.onBack;
   const backLabel = typeof back === "function" ? undefined : back?.label;
-  return (
+  const rows = (
     <>
       <AppFrameTopRow>
         <TopBar title={title} onBack={onBack} backLabel={backLabel} start={leading} actions={actions} />
@@ -76,4 +89,5 @@ export function DetailChrome({ title, back, leading, actions, start, end }: Deta
       {start || end ? <AppFrameBottomRow variant="detail" start={start} end={end} /> : null}
     </>
   );
+  return stack?.host ? createPortal(rows, stack.host) : rows;
 }

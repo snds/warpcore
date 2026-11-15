@@ -3,6 +3,7 @@ import { Button, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger,
 import type { UpdateCommandReason, UpdateRecord, UpdateStatus } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { meta } from "../shell/format";
+import { useClaimPrimary } from "../shell/primary";
 
 /** The helper's steps, in a word or two each. */
 const STEPS: Record<string, string> = {
@@ -145,6 +146,9 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting]);
 
+  // Update to … is About's one solid action while the server offers one.
+  useClaimPrimary(status?.install?.kind === "helper" && !!status.offered);
+
   if (!status) return null;
 
   const act = async (run: () => Promise<UpdateStatus>, then?: "update" | "reload") => {
@@ -207,7 +211,7 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
           )}
         </div>
       )}
-      {install?.kind === "command" && status.offered && !busy && <ManualUpdate command={install.command} reason={install.reason} />}
+      {install?.kind === "command" && status.offered && !busy && <ManualUpdate command={install.command} reason={install.reason ?? (status.byHand ? "by-hand" : "no-helper")} />}
       {error && (
         <p role="alert" className="type-caption pt-2 text-critical-text">
           {error}

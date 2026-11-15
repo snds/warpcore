@@ -168,7 +168,7 @@ export function ProviderSettings() {
                     data-hidden-provider={p.id}
                     title={p.label}
                     action={
-                      <Button variant="ghost" size="sm" disabled={busy} aria-label={`Add ${p.label} back`} onClick={() => act(() => api.restoreProviders(p.id))}>
+                      <Button variant="ghost" size="sm" disabled={busy} aria-label={`Add back ${p.label}`} onClick={() => act(() => api.restoreProviders(p.id))}>
                         Add back
                       </Button>
                     }

@@ -5,7 +5,6 @@ import { api } from "../chat/api";
 import { ConversationPanelProvider, type ConversationPanelState } from "../chat/panel-state";
 import { askedBeyond, stepStatuses, TaskDetail } from "./task-detail";
 import { TaskReview } from "./task-review";
-import { TaskPane } from "./task-pane";
 import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
 import { activityOf, runOf, traceOf } from "./trace";
@@ -71,7 +70,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
 const entry = (seq: number, event: TaskTraceEntry["event"]): TaskTraceEntry => ({ seq, at: new Date(0).toISOString(), event });
 
 function withPanel(ui: React.ReactNode, over: Partial<ConversationPanelState> = {}) {
-  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, docId: null, setDocId: () => {}, showDoc: () => {}, pendingDoc: null, clearPendingDoc: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, requestDoc: () => {}, pendingCreate: null, requestCreate: () => {}, clearPendingCreate: () => {}, viewer: null, ...over };
+  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, pendingCreate: null, requestCreate: () => {}, clearPendingCreate: () => {}, viewer: null, ...over };
   return <ConversationPanelProvider value={panel}>{ui}</ConversationPanelProvider>;
 }
 
@@ -239,56 +238,6 @@ describe("trace", () => {
     expect(screen.getByText("1m 05s · 3 steps · 1 failed")).toBeTruthy();
     fireEvent.click(screen.getByRole("button"));
     expect(onOpen).toHaveBeenCalled();
-  });
-});
-
-describe("task pane", () => {
-  it("shows the plan to edit, and starts only when asked", async () => {
-    vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [task()], available: true });
-    vi.spyOn(api, "updateTaskPlan").mockResolvedValue(task({ plan: ["Say hello", "Say goodbye"] }));
-    const start = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "queued" }));
-    render(withPanel(<TaskPane sessionId={SESSION} />));
-    const plan = await screen.findByRole("list", { name: "Plan" });
-    expect(within(plan).getByRole("textbox", { name: "Step 1" })).toHaveValue("Say hello");
-    expect(start).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Step" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Step 2" }), { target: { value: "Say goodbye" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    await waitFor(() => expect(start).toHaveBeenCalledWith(TASK, "start"));
-    expect(api.updateTaskPlan).toHaveBeenCalledWith(TASK, ["Say hello", "Say goodbye"]);
-  });
-
-  it("puts a question inside the task, and answers it there", async () => {
-    vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [task({ state: "needs_you", elapsedMs: 4000, waiting: { kind: "question", question: "Can I install vitest?", permission: true, expiresInMs: 600_000 } })], available: true });
-    const answer = vi.spyOn(api, "answerTask").mockResolvedValue(task({ state: "queued" }));
-    render(withPanel(<TaskPane sessionId={SESSION} />));
-    fireEvent.click(await screen.findByRole("button", { name: "Always for warpcore" }));
-    await waitFor(() => expect(answer).toHaveBeenCalledWith(TASK, { how: "always" }));
-  });
-
-  it("shows a task held for a game as paused, and one moved for a game with where it went", async () => {
-    const since = new Date(0).toISOString();
-    vi.spyOn(api, "tasks").mockResolvedValue({
-      tasks: [
-        task({ state: "paused", stepsDone: 1, gaming: { how: "paused", fromAlias: "coding", since } }),
-        task({ id: "33333333-3333-4333-8333-333333333333", title: "Fix the build", state: "working", progress: { step: 2, of: 3 }, alias: "coding-fallback", urgent: true, gaming: { how: "migrated", fromAlias: "coding", since } }),
-      ],
-      available: true,
-    });
-    render(withPanel(<TaskPane sessionId={SESSION} />));
-    expect(await screen.findByRole("img", { name: "Paused" })).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Paused while the desktop games. It goes on when the game ends." })).toBeTruthy();
-    const moved = screen.getByRole("img", { name: "Moved from coding to coding-fallback for a game. It finishes there." });
-    expect(moved.textContent).toContain("coding-fallback");
-    // Held, it can still be stopped.
-    expect(screen.getAllByRole("button", { name: "Stop task" })).toHaveLength(2);
-  });
-
-  it("shows a running task's progress, and a stop that waits for the run", async () => {
-    vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [task({ state: "working", progress: { step: 2, of: 3 }, elapsedMs: 42_000, stopping: true })], available: true });
-    render(withPanel(<TaskPane sessionId={SESSION} />));
-    expect(await screen.findByRole("img", { name: "Stopping" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Stopping" })).toBeDisabled();
   });
 });
 
@@ -634,6 +583,8 @@ describe("the Tasks list (Warpcore U-15)", () => {
   it("heads the list with its counts, and planned only when there is one", () => {
     expect(tasksOverline(countsOf(MIX))).toBe("Tasks // 03 running // 02 waiting on you // 01 planned");
     expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("Tasks // 03 running // 02 waiting on you");
+    // A phone leaves planned to its chip, so the line fits.
+    expect(tasksOverline(countsOf(MIX), false, true)).toBe("Tasks // 03 running // 02 waiting on you");
     expect(tasksCount(12)).toBe("/12");
   });
 
@@ -688,7 +639,8 @@ describe("the Tasks list (Warpcore U-15)", () => {
   it("opens a right swipe's screen only, and only on a task that waits or is planned", () => {
     const [done, review, , , planned, , question] = MIX;
     expect(leadingFor(done!)).toBeNull();
-    expect(leadingFor(review!)).toMatchObject({ label: "Review", tone: "needs-you", to: `/tasks/${n(2)}/review` });
+    // Neutral: the strip for the same task is the one yellow shape (decisions §1).
+    expect(leadingFor(review!)).toMatchObject({ label: "Review", tone: "neutral", to: `/tasks/${n(2)}/review` });
     expect(leadingFor(question!)).toMatchObject({ label: "Answer", to: `/tasks/${n(7)}` });
     expect(leadingFor(planned!)).toMatchObject({ label: "Plan", tone: "neutral" });
   });

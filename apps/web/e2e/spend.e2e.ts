@@ -72,7 +72,7 @@ async function open(page: Page, todayUsd: number): Promise<Opened> {
 const openSpend = async (page: Page, phone: boolean) => {
   if (phone) {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Spend", exact: true }).click();
   } else {
     await page.locator('[data-slot="app-frame-top-bar"]').getByRole("link", { name: /^Spend \/\/ / }).click();

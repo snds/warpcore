@@ -54,7 +54,7 @@ export const scenes: Scene[] = [
       } else {
         if (at.size.name === "phone") await expect(page.getByRole("button", { name: "Spend", exact: true })).toBeVisible();
         await expect(page.getByText("$10.00", { exact: true })).toBeVisible();
-        await expect(page.getByRole("button", { name: "Manage" }).first()).toBeVisible();
+        await expect(page.getByRole("region", { name: "Models" }).getByRole("listitem").first()).toContainText("Connected");
       }
     },
   },
@@ -89,7 +89,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await openSection(page, "models", "Models");
       await expect(providerRow(page, "openrouter")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Add Mistral back" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add back Mistral" })).toBeVisible();
     },
   },
   {

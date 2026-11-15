@@ -294,8 +294,26 @@ for (const size of [DESKTOP, MEDIUM]) {
       await tasksList(page).getByRole("listitem").first().getByRole("link", { name: "Say hello" }).click();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       const steps = await page.evaluate(() => window.history.length);
+      if (!medium) {
+        // From 1024 px the list stands beside the task: choosing a row is the way, and no Back sits over the drawn head
+        // (Desktop 01). The browser's Back still pops the screen.
+        await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(0);
+        await page.goBack();
+        await expect(page).toHaveURL("/tasks");
+        await page.goForward();
+        await expect(page).toHaveURL(`/tasks/${TASK}`);
+        // The review takes the whole content, so its head holds the way back to the task.
+        await page.goto(`/tasks/${TASK}/review`);
+        await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeVisible();
+        await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(1);
+        await page.getByRole("button", { name: "Back to the task" }).click();
+        await expect(page).toHaveURL(`/tasks/${TASK}`);
+        await expect(openTask(page).getByRole("region", { name: "Steps" })).toBeVisible();
+        await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
+        return;
+      }
       // The way back pops the screen, as the browser's Back does. Pushed at medium width it's the bar's button, and the only one.
-      const back = medium ? bar(page).getByRole("button", { name: "Back", exact: true }) : openTask(page).getByRole("button", { name: /^Back/ });
+      const back = bar(page).getByRole("button", { name: "Back", exact: true });
       await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(1);
       await back.click();
       await expect(page).toHaveURL("/tasks");

@@ -214,9 +214,11 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["37:944", "38:756"],
     sizes: ["phone", "desktop", "medium"],
-    draw: async (page) => {
+    draw: async (page, at) => {
       await openTask(page, TASK.opaque);
-      await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
+      // On a phone the bottom row's Review diff says it (Mobile 07): no block.
+      if (at.size.name === "phone") await expect(page.getByRole("button", { name: "Review diff" })).toBeVisible();
+      else await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
       await expect(page.getByRole("region", { name: "Steps" })).toContainText(/run the full test suite/i);
     },
   },
@@ -447,7 +449,8 @@ export const scenes: Scene[] = [
       await page.goto("/tasks");
       await page.getByRole("radio", { name: /^Planned/ }).click();
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(1);
-      await expect(tasksPlace(page)).toContainText("01 planned");
+      // The chip says how many are planned; on a phone the overline leaves it to the chip, so it fits one line.
+      await expect(page.getByRole("radio", { name: /^Planned/ })).toContainText("01");
     },
   },
   {

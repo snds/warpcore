@@ -170,7 +170,7 @@ test("Remove asks first, with focus on Cancel, and the provider can be added bac
   await page.locator('[data-slot="confirm-dialog-confirm"]').click();
   await expect(row(page, "openrouter")).toHaveCount(0);
   await expect(page).toHaveURL("/settings/models");
-  await page.getByRole("button", { name: "Add OpenRouter back" }).click();
+  await page.getByRole("button", { name: "Add back OpenRouter" }).click();
   await expect(row(page, "openrouter")).toBeVisible();
 });
 

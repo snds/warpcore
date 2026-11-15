@@ -4,6 +4,7 @@ import { isTaskActive, isTaskEnded, type TaskTraceEntry, type TaskView } from "@
 import { api } from "../chat/api";
 import { sessionPath, TASKS_PATH } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
+import { useClaimPrimary } from "../shell/primary";
 import { meta, runClock } from "../shell/format";
 import { useNow } from "../shell/needs-you";
 import { goBack, navigate, openBeside } from "../shell/navigation";
@@ -361,6 +362,8 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
     </Button>
   );
   const renewable = task?.state === "stopped" || task?.state === "failed";
+  // New task from this one is the screen's one solid action (its button here, or the phone's bottom row).
+  useClaimPrimary(renewable && page);
   const renewButton = (
     <Button onClick={renew}>
       <Icon name="renew" data-icon="inline-start" />
@@ -372,7 +375,10 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
       {problem}
     </p>
   );
-  const block = task && waiting ? <TaskNeedsYouBlock task={task} /> : null;
+  // On a phone the task's own screen says a proposal waits with its bottom row's primary, Review diff, and its
+  // Stop: no yellow block over the content as well (decisions §1.3, Mobile 07). Questions and holds keep theirs:
+  // they are where the person answers.
+  const block = task && waiting && !(phone && page && proposal) ? <TaskNeedsYouBlock task={task} /> : null;
 
   let body: ReactNode = null;
   if (task && planned) {
@@ -505,15 +511,9 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
           <NewTaskLayer open={renewing} onOpenChange={setRenewing} from={task} />
         </Suspense>
       )}
-      {/* A phone's way back is its top bar; at medium width it's the frame's (tasks-section hides this one). Beside the
-          list it closes the task; beside a chat the pane's own Close does. */}
-      {page && !phone && !auto && (
-        <div className="flex items-center gap-2 pb-2">
-          <Button variant="ghost" size="icon-sm" aria-label="Back to Tasks" onClick={back}>
-            <Icon name="arrow--left" />
-          </Button>
-        </div>
-      )}
+      {/* A phone's way back is its top bar; at medium width it's the frame's (the status line's back). Beside the list
+          (from 1024 px) choosing another row is the way: no control over the drawn head (Desktop 01, decisions §14).
+          Beside a chat the pane's own Close is. */}
       {columnScrolls ? (
         content
       ) : (

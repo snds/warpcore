@@ -77,7 +77,8 @@ export function RunsWith({ task, asked = false, defaultOpen = false, inset = fal
         {context &&
           (context.state === "attached" ? (
             <FieldRow inset={inset} label="Context" action={<ContextShow context={context} />}>
-              {holds(context)}
+              {/* A short fact: it wraps rather than lose its token count to a middle cut. */}
+              <FieldRowValue truncate="wrap">{holds(context)}</FieldRowValue>
             </FieldRow>
           ) : (
             <FieldRow inset={inset} label="Context" description={WHY[context.state]}>

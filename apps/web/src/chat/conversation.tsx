@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffec
 import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 import {
   Accessory,
+  AppFrameAccessory,
   Button,
   Composer,
   EmptyDescription,
@@ -32,6 +33,7 @@ import { aliasLabel } from "./auto-alias";
 import { usd } from "./provenance";
 import { count, meta } from "../shell/format";
 import { useShellNotices } from "../shell/notices";
+import { usePinScrolledFrame } from "../shell/primary";
 import { openBeside, useRoute } from "../shell/navigation";
 import { UNTITLED_CHAT } from "./title";
 import { useChatTasks } from "./context-panel/data";
@@ -41,9 +43,6 @@ import { useContextReach } from "./context-panel/workspace";
 import { openTaskBeside } from "./context-panel/open-task";
 import { TaskRow } from "../tasks/task-row";
 import { taskPath } from "./route";
-
-/** How long the composer takes to move down from the center. */
-const SETTLE_MS = 220;
 
 function ConversationHeader({ fresh }: { fresh: boolean }) {
   const list = useListPanel();
@@ -94,7 +93,8 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
   };
   return (
     <div data-chat-head="" className="shrink-0 px-3 pt-2 pb-3 short:pt-0 short:pb-1">
-      <PageHead size="xs" overline={overline} title={session ? (session.title ?? UNTITLED_CHAT) : "New chat"} collapsed={short} switcher={{ label: "Chat menu", onClick: openMenu }} />
+      {/* The large page-head title, as Tasks and Docs on a phone (Mobile 01, Mobile 02); one line on a short screen. */}
+      <PageHead size="md" overline={overline} title={session ? (session.title ?? UNTITLED_CHAT) : "New chat"} collapsed={short} switcher={{ label: "Chat menu", onClick: openMenu }} />
       {menuUsed && (
         <Suspense fallback={null}>
           <ChatSheet
@@ -117,8 +117,9 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
  * this chat's tasks run, else `Context // 03 tasks // 04 artifacts`, and the newest running task,
  * else the newest task or artifact. A tap or a swipe up opens the context sheet. It is the lowest of
  * the phone's strips: it shows only while the shell's strip doesn't, and never for a chat with nothing.
- * It stands at the top of the chat, where the shell's strips stand in a chat, so the foot never holds
- * three bars (F6 gap 4: Unicron can't keep it in the bottom row unscrolled).
+ * As drawn, it stands in the bottom row, beside the tab bar shrunk to the Chat tab, so the foot holds
+ * two bars: the composer and the row. Unicron puts a strip in the row only once the page has scrolled,
+ * so while it shows the frame is pinned to that form (shell/primary.tsx).
  */
 function ContextStrip() {
   const { phone } = useAppFrame();
@@ -129,13 +130,13 @@ function ContextStrip() {
   const { artifacts, openOn } = useContextReach();
   const { tab } = useContextControls();
   const facts = useMemo(() => (tasks && artifacts ? contextStrip(tasks, artifacts) : null), [artifacts, tasks]);
-  if (!phone || !session || keyboardOpen || (shell.strip && shell.kind !== "running") || !facts) return null;
+  const shows = phone && !!session && !keyboardOpen && !(shell.strip && shell.kind !== "running") && !!facts;
+  usePinScrolledFrame(shows);
+  if (!shows || !facts) return null;
   const open = () => openOn(facts.live ? "tasks" : tab);
   const line = facts.live ? meta("Context", `${count(facts.running)} running`) : meta("Context", facts.tasks > 0 && `${count(facts.tasks)} tasks`, facts.artifacts > 0 && `${count(facts.artifacts)} artifacts`);
   return (
-    <div className="shrink-0 px-3 pt-2 pb-2">
-      <Accessory role="status" data-context-strip="" tone={facts.live ? "live" : "neutral"} meta={line} title={facts.title} onOpen={open} openLabel="Open this chat's context" announce={`${line.replace(/ \/\/ /g, ", ")}.`} />
-    </div>
+    <AppFrameAccessory role="status" data-context-strip="" tone={facts.live ? "live" : "neutral"} meta={line} title={facts.title} onOpen={open} openLabel="Open this chat's context" announce={`${line.replace(/ \/\/ /g, ", ")}.`} />
   );
 }
 
@@ -629,27 +630,13 @@ export function Conversation() {
   else if (live) announcement.current = "";
   wasLive.current = Boolean(live);
 
-  // A new conversation is just the composer, in the middle. It settles at the bottom once there's something to read.
-  // On a phone held upright it starts at the bottom, on the bottom row, where the thumb and the keyboard are.
-  const { layout, phone } = useAppFrame();
+  // A new chat starts its empty state at the top of the column, under the chat's head, and the composer
+  // stands at the column's foot, as in an open chat (Desktop 08, Mobile 02): it never moves when the first
+  // message goes.
+  const { phone } = useAppFrame();
   const list = useListPanel();
   const fresh = !session && messages.length === 0 && !live && !notice;
   const canConnect = useCanConnect(status === "ready" && modelCount === 0);
-  const centered = fresh && layout !== "phone";
-  const bottom = useRef<HTMLDivElement>(null);
-  const lastTop = useRef<number | null>(null);
-  const wasCentered = useRef(centered);
-  useLayoutEffect(() => {
-    const el = bottom.current;
-    if (!el) return;
-    const top = el.getBoundingClientRect().top;
-    const moved = lastTop.current !== null && wasCentered.current !== centered ? lastTop.current - top : 0;
-    wasCentered.current = centered;
-    lastTop.current = top;
-    if (moved && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      el.animate?.([{ transform: `translateY(${moved}px)` }, { transform: "translateY(0)" }], { duration: SETTLE_MS, easing: "cubic-bezier(0.2, 0, 0, 1)" });
-    }
-  });
 
   // Loading is the page head and skeleton rows (States 04). Signed out and nothing loaded close the whole app:
   // the shell shows those (shell/focus-frame.tsx).
@@ -684,10 +671,8 @@ export function Conversation() {
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
         {fresh ? (
-          // Centred, the words end just above the middle and the box starts there; on a phone they start at the top
-          // and the box stands on the bottom row.
-          <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${centered ? "justify-end pb-6" : "pt-4"}`}>
-            <div className={`w-full px-3 ${centered ? "mx-auto max-w-2xl" : ""}`}>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-4">
+            <div className="w-full px-3">
               <NewChat canConnect={canConnect} headed={list.phoneHead} />
             </div>
           </div>
@@ -696,9 +681,9 @@ export function Conversation() {
         ) : (
           <MessageList stopping={stopping} />
         )}
-        <div className={`flex flex-col ${centered ? "flex-1 frame-tight:flex-none" : ""}`}>
+        <div className="flex flex-col">
           {/* The composer and its room below: where the chat's foot stands on a phone's bottom row. */}
-          <div ref={bottom} data-chat-composer="" className={`flex w-full flex-col px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2 ${centered ? "mx-auto max-w-2xl" : ""}`}>
+          <div data-chat-composer="" className="flex w-full flex-col px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
             <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} />
           </div>
         </div>
