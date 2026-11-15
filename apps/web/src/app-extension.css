@@ -31,16 +31,6 @@
   --c-comments-column: 15rem;
   /* A phone's dock: half the screen at most, as the page scrolls rather than the editor. */
   --c-comments-dock-phone: 50dvh;
-
-  /*
-   * A stand-in, until the chat workspace slice of the redesign: it re-maps a Unicron knob for
-   * today's screens, and goes when that screen is rebuilt.
-   *
-   * Today's one conversation panel does two jobs that Unicron draws apart: the context panel (400) and
-   * the pane beside the chat (696). It keeps the width it had, the context panel's.
-   */
-  --c-app-frame-beside: 25rem;
-  --c-app-frame-beside-min: 20rem;
 }
 
 /*

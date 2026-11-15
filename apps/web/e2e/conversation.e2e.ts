@@ -185,6 +185,8 @@ for (const viewport of VIEWPORTS) {
         } else await modelChip(page).focus();
         await page.keyboard.press("Enter");
         await expect(pickerRows(page).getByRole("button", { name: "Strongest" })).toBeVisible();
+        // On a phone the Chat sheet fades out as the picker comes in: axe reads its half-faded words as low contrast.
+        await expect(page.locator("[data-chat-sheet]")).toHaveCount(0);
         await expectNoBlockingViolations(page);
       });
 

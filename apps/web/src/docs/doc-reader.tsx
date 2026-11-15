@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, PageHead, useAppFrame } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, useAppFrame } from "@unicron/ui";
 import type { Doc, DocKind } from "@warpcore/contracts";
 import type { DocHandle, EditorMount, SyncState } from "../canvas/canvas-editor";
 import type { CommentsLayout, CommentsReport } from "../canvas/comments-dock";
@@ -239,19 +239,20 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
       }}
     />
   );
-  const beside = !page ? <FloatButton size="m" icon="arrow--left" label={backLabel} onClick={leave} /> : null;
   const actions = phonePage ? undefined : (
     <div className="flex gap-2">
-      {beside}
       {commentsButton}
       {menu}
     </div>
   );
 
+  // Beside a chat the pane draws the head (overline, title, Close): the reader keeps only its actions.
   const head = page ? (
     <AppFramePageHead size={phone ? "sm" : "md"} gap="sm" overline={overline} title={doc.title} actions={actions} />
   ) : (
-    <PageHead size="sm" overline={overline} title={doc.title} actions={actions} />
+    <div data-part="actions" className="flex justify-end pb-2">
+      {actions}
+    </div>
   );
 
   const mount: EditorMount = { editable, scroll: phonePage ? "column" : "self", onState: setSync, onComments: setComments, comments: commentsLayout };

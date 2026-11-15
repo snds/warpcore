@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Button, CodeBlock, EmptyState, FilterChip, FilterChipGroup, FloatButton, Icon, PageHead, Skeleton } from "@unicron/ui";
+import { CodeBlock, EmptyState, FilterChip, FilterChipGroup, FloatButton, PageHead, Skeleton } from "@unicron/ui";
 import { isTaskActive, type Doc, type TaskView } from "@warpcore/contracts";
 import { ArtifactFrame } from "../artifacts/artifact-frame";
 import { htmlBlocksIn } from "../artifacts/html-blocks";
@@ -8,6 +8,7 @@ import { DetailChrome } from "../shell/detail-chrome";
 import { count, meta } from "../shell/format";
 import { navigate } from "../shell/navigation";
 import { ORB_COPY } from "../tasks/task-status";
+import { repoPath, resolutionWords } from "../tasks/task-words";
 import { usePolling } from "../tasks/tasks-state";
 import { api, ApiFailure } from "./api";
 import { forgetBeside, openedHere, writingSeq } from "./beside";
@@ -175,16 +176,6 @@ function useTask(id: string): { task: TaskView | null; gone: boolean; failed: bo
   return { task: task?.id === id ? task : null, gone: problem === "gone", failed: problem === "failed" && !task, again: load };
 }
 
-/** Saves a task's diff as a .patch file, to apply by hand. */
-function savePatch(diff: string, name: string) {
-  const url = URL.createObjectURL(new Blob([diff], { type: "text/x-diff" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${name.replace(/[^\w.-]+/g, "-").slice(0, 60) || "task"}.patch`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function useDiff(id: string): Shown {
   const { task, gone, failed, again } = useTask(id);
   const [diff, setDiff] = useState<string | null | undefined>(undefined);
@@ -207,12 +198,7 @@ function useDiff(id: string): Shown {
     state: "ready",
     overline: stats ? meta("Diff", `${count(stats.files)} files`, `+${stats.added} −${stats.removed}`) : meta("Diff", diff === undefined && "…"),
     title: task.title,
-    actions: diff ? (
-      <Button variant="ghost" size="sm" onClick={() => savePatch(diff, task.title)}>
-        <Icon name="download" data-icon="inline-start" />
-        Patch
-      </Button>
-    ) : null,
+    // Patch is the review's own, on its Files header.
     body: (
       <Suspense fallback={<Loading label="Opening" />}>
         <TaskReview taskId={id} layout="beside" />
@@ -231,7 +217,8 @@ function useTaskShown(id: string): Shown {
   if (!task) return { state: "loading", word: "Task" };
   return {
     state: "ready",
-    overline: meta("Task", taskWord(task)),
+    // The detail beside a chat has no head of its own, so the pane's says where the task works too.
+    overline: meta("Task", taskWord(task), resolutionWords(task), repoPath(task.repo.remote), task.repo.baseRef),
     title: task.title,
     actions: <FloatButton icon="launch" label="Open in Tasks" onClick={() => navigate(taskPath(id))} />,
     body: (

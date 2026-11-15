@@ -498,6 +498,8 @@ for (const theme of ["light", "dark"] as const) {
           await chatMenu(page).click();
           await chatRow(page, name.toLowerCase()).click();
           await expect(sheet(page).getByRole("radio", { name: new RegExp(`^${name}`) })).toBeChecked();
+          // The Chat sheet fades out as the context sheet comes in: axe reads its half-faded words as low contrast.
+          await expect(page.locator("[data-chat-sheet]")).toHaveCount(0);
           await expectNoBlockingViolations(page);
         });
       }
@@ -719,8 +721,10 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(editor(page)).toBeVisible();
     await editor(page).click();
     await page.keyboard.type("Remember the fold");
-    await page.getByRole("button", { name: "Add to message" }).click();
-    await expect(page.getByText(/It isn't sent yet/)).toBeVisible();
+    // Add to message is in the note's own menu (lane C, C3), and says so in a toast.
+    await page.getByRole("button", { name: "Note actions" }).click();
+    await page.getByRole("menuitem", { name: "Add to message" }).click();
+    await expect(page.getByText("Added to your message, not sent")).toBeVisible();
     await page.goBack();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(/Remember the fold/);
   });

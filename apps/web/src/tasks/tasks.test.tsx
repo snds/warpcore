@@ -302,7 +302,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
   it("sums the changes from the diff, lists the files with their state words, and shows the chosen file's diff", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(TWO_FILES);
-    render(<TaskReview taskId={TASK} layout="beside" />);
+    render(<TaskReview taskId={TASK} layout="page" />);
     expect(await screen.findByText("Review // 02 files // +3 \u22121")).toBeTruthy();
     expect(screen.getByText("Added hello")).toBeTruthy();
     const files = screen.getByRole("region", { name: "Changes" });
@@ -403,7 +403,7 @@ describe("task detail, ended (Warpcore U-15)", () => {
     const applied = task({ state: "done", plan: ["Write it", "Test it"], resolution: "applied", outcome: "Opened a pull request.", resultUrl: "https://github.com/snds/warpcore/pull/12" });
     vi.spyOn(api, "task").mockResolvedValue({ task: applied, trace: [...ENDED_TRACE, entry(6, { type: "applied" })] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
-    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    render(withPanel(<TaskDetail taskId={TASK} layout="page" />));
     expect(await screen.findByText("Done // changes applied // snds/warpcore // main")).toBeTruthy();
     expect(screen.getByText("Opened a pull request.")).toBeTruthy();
     const link = screen.getByRole("link", { name: "Pull request" });
@@ -444,7 +444,7 @@ describe("task detail, ended (Warpcore U-15)", () => {
   it("offers New task from this one on a stopped task, which opens the form filled from it", async () => {
     const stopped = task({ state: "stopped", instructions: "Say hello\n- Write it", plan: ["Write it"], outcome: "Stopped.", repo: { remote: "https://github.com/snds/hello.git", baseRef: "dev" } });
     vi.spyOn(api, "task").mockResolvedValue({ task: stopped, trace: [] });
-    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    render(withPanel(<TaskDetail taskId={TASK} layout="page" />));
     expect(await screen.findByText("Stopped // snds/hello // dev")).toBeTruthy();
     expect(screen.getByText("Stopped.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New task from this one" }));
@@ -462,9 +462,18 @@ const RUNNING_TRACE = [
 ];
 
 describe("task detail, live and waiting (Warpcore U-15)", () => {
+  it("beside a chat brings no head or way back of its own: the pane draws them", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "working", progress: { step: 2, of: 3 }, spentUsd: 0.42, elapsedMs: 252_000 }), trace: RUNNING_TRACE });
+    const { container } = render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    await waitFor(() => expect(container.querySelector("[data-task-detail]")?.textContent).toContain("Write drift.ts"));
+    expect(screen.queryByText("Working // snds/warpcore // main")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Say hello" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
+  });
+
   it("heads a task with its state, repo and branch, never a made-up number", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "working", progress: { step: 2, of: 3 }, spentUsd: 0.42, elapsedMs: 252_000 }), trace: RUNNING_TRACE });
-    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    render(withPanel(<TaskDetail taskId={TASK} layout="page" />));
     expect(await screen.findByText("Working // snds/warpcore // main")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Say hello" })).toBeTruthy();
   });
@@ -491,7 +500,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
       shown.mockResolvedValue({ task: stopping, trace: [] });
       return stopping;
     });
-    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    render(withPanel(<TaskDetail taskId={TASK} layout="page" />));
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     await waitFor(() => expect(stop).toHaveBeenCalledWith(TASK, "stop"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -964,7 +973,7 @@ describe("plan review (Warpcore U-12)", () => {
   it("is TaskDetail's planned state, headed Planned with its repo and branch, and never yellow", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: task({ instructions: "Say hello\nand mean it" }), trace: [] });
     vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [], available: true });
-    const { container } = render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    const { container } = render(withPanel(<TaskDetail taskId={TASK} layout="page" />));
     expect(await screen.findByText("Planned // snds/warpcore // main")).toBeTruthy();
     expect(screen.getByText("and mean it")).toBeTruthy();
     expect(screen.getByRole("list", { name: "Plan" })).toBeTruthy();

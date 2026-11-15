@@ -253,7 +253,8 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
       </div>
     ) : (
       <div data-part="summary" className="flex flex-col gap-2">
-        <AppFramePageHead size="sm" gap="none" overline={meta("Review", summary)} title={task.title} />
+        {/* Beside a chat the pane draws the head. */}
+        {page && <AppFramePageHead size="sm" gap="none" overline={meta("Review", summary)} title={task.title} />}
         {proposal?.summary && <p className="type-body wrap-anywhere text-support-foreground">{proposal.summary}</p>}
       </div>
     )
@@ -376,9 +377,17 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
       {/* Beside a list or a chat, a small way back to the task; at medium width the frame's own (tasks-section hides this one). */}
       {!phonePage && (
         <div className="flex items-center gap-2 pb-2">
-          <Button variant="ghost" size="icon-sm" aria-label="Back to the task" onClick={toTask}>
-            <Icon name="arrow--left" />
-          </Button>
+          {page ? (
+            <Button variant="ghost" size="icon-sm" aria-label="Back to the task" onClick={toTask}>
+              <Icon name="arrow--left" />
+            </Button>
+          ) : (
+            // Beside a chat the pane's head names the task, so the way to it says its word.
+            <Button variant="ghost" size="sm" aria-label="Back to the task" onClick={toTask}>
+              <Icon name="arrow--left" data-icon="inline-start" />
+              Task
+            </Button>
+          )}
         </div>
       )}
       {content}

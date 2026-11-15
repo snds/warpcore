@@ -71,7 +71,7 @@ test.describe("on a laptop", () => {
     await expect(rows(page)).toHaveCount(2);
     await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
     await expect(section(page, "Chat")).not.toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Chats" })).toHaveCount(0);
     await expect(message(page)).toHaveCount(0);
     // A row says its chat and when it was edited. Its kind is the section it's under, with its count.
     await expect(rows(page).first()).toContainText("Where the plan lives // edited");

@@ -27,7 +27,7 @@ describe("a doc row", () => {
     expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(/^edited 2d$/);
     unmount();
     render(<DocRow doc={doc({ sessionTitle: null })} href="/docs/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Untitled conversation // edited 2d");
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Untitled chat // edited 2d");
   });
 
   it("shows what a search matched, with the words marked", () => {

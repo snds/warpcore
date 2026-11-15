@@ -71,11 +71,7 @@ export function knob(name: string, fallbackRem: number): number {
   return fallbackRem * rem;
 }
 
-/**
- * The conversation's least width beside the panel (Warpcore U-03: never under 480). Unicron's knob
- * for it, `--c-app-frame-beside-min`, is re-mapped to 320 by a stand-in in app-extension.css for the
- * old one-panel layout, so the brief's number is here until that stand-in goes (B1 hand-off).
- */
+/** The conversation's least width beside the panel (Warpcore U-03: never under 480). */
 const CHAT_MIN_REM = 30;
 
 /** The panel's widths: 400 by default, 320 to 560 (the knobs), each with the 12 after the rule; the chat keeps 480 and its 24 before it. */
@@ -90,18 +86,14 @@ function paneSizes() {
 }
 
 /**
- * The beside pane's widths (Warpcore U-10, chat workspace 06): the pane 696 by default, 480 at least;
- * the conversation keeps 400 at least. Each with the 24 on its side of the rule. Unicron's knobs for
- * the pane, `--c-app-frame-beside(-min)`, are re-mapped by a stand-in in app-extension.css for the
- * old one-panel layout (lane C's file), so its own defaults are here until that stand-in goes.
+ * The beside pane's widths (Warpcore U-10, chat workspace 06): Unicron's knobs, the pane 696 by default
+ * and 480 at least; the conversation keeps 400 at least. Each with the 24 on its side of the rule.
  */
-const BESIDE_REM = 43.5;
-const BESIDE_MIN_REM = 30;
 const BESIDE_CHAT_MIN_REM = 25;
 function besideSizes() {
   const step = knob("--spacing", 0.25);
   const rem = knob("--warpcore-no-such-knob", 1);
-  return { pane: BESIDE_REM * rem + 6 * step, min: BESIDE_MIN_REM * rem + 6 * step, chat: BESIDE_CHAT_MIN_REM * rem + 6 * step };
+  return { pane: knob("--c-app-frame-beside", 43.5) + 6 * step, min: knob("--c-app-frame-beside-min", 30) + 6 * step, chat: BESIDE_CHAT_MIN_REM * rem + 6 * step };
 }
 
 /** What every form of the panel shows: the four tabs with their counts, and the chosen tab's body. */

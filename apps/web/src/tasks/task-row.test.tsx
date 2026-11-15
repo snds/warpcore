@@ -90,6 +90,6 @@ describe("a task row", () => {
 
   it("falls back to a plain name when its chat has no title", () => {
     render(<TaskRow task={task({ sessionTitle: null })} href="/tasks/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Untitled conversation // Coding // 3h");
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Untitled chat // Coding // 3h");
   });
 });

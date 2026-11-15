@@ -42,7 +42,7 @@ describe("the chat picker", () => {
     state.sessions = [chat(1, "Oldest", 50), chat(2, "Newest", 1), chat(3, null, 5)];
     render(<ChatPicker value={null} onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Chat New chat" }));
-    expect(options()).toEqual(["New chat", "Newest1h", "Untitled conversation5h", "Oldest2d"]);
+    expect(options()).toEqual(["New chat", "Newest1h", "Untitled chat5h", "Oldest2d"]);
   });
 
   it("narrows the chats as the person types, and keeps New chat first", () => {

@@ -174,8 +174,9 @@ function useStrips(running: Running | null, route: Route, section: Section | nul
   const strips: Partial<Record<StripKind, Strip | null>> = {
     "needs-you": needsYou,
     offline: online ? null : { tone: "neutral", meta: "Offline", title: "Drafts are kept. Messages send when you're back.", announce: OFFLINE_SAID },
-    "spend-paused": spend.paused,
-    "spend-near-cap": spend.nearCap,
+    // On the Spend page the page itself says it: no strip repeats it under it.
+    "spend-paused": route.kind === "spend" ? null : spend.paused,
+    "spend-near-cap": route.kind === "spend" ? null : spend.nearCap,
     "new-activity": elsewhere
       ? {
           tone: "neutral",
@@ -358,8 +359,10 @@ export function ShellStrip() {
   const section = useSection();
   const toasts = useToastsPending();
   const { status } = useAppStatus();
+  const route = useRoute();
   // While the app loads, the page's head and skeleton rows are the screen (States 04): the strip comes after.
-  if (!strip || !kind || section === "chat" || status !== "ready") return null;
+  // A full-screen form (a phone's New task) ends in its own fields, as M09 draws it: no strip over them.
+  if (!strip || !kind || section === "chat" || route.kind === "task-new" || status !== "ready") return null;
   const yields = toasts && strip.tone !== "needs-you" && strip.tone !== "critical";
   return (
     <AppFrameAccessory

@@ -19,7 +19,7 @@ import { TASKS_NOT_WAITING } from "../world/tasks";
 const docs = (page: Page) => page.getByRole("region", { name: "Docs" });
 
 /** Typed into the canvas, since its words live on the sync server and not in the API. `## ` and `- ` are the editor's own shortcuts. */
-const CANVAS_LINES = [
+export const CANVAS_LINES = [
   "### Why",
   "The vault login sends a password hash to the server. OPAQUE keeps the password on the device.",
   "### What changes",

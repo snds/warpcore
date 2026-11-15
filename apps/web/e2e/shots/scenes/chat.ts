@@ -3,6 +3,7 @@ import { TaskView } from "@warpcore/contracts";
 import { composer, conversation, type At, type Scene } from "../support/scene";
 import { syncServer } from "../support/sync";
 import { DOC } from "../world/docs";
+import { CANVAS_LINES } from "./docs";
 import { TASK, TASKS_NOT_WAITING } from "../world/tasks";
 import { NOW, SESSION, WORLD } from "../world";
 import { PAGE_WRITING, PAGE_WRITTEN_SO_FAR, FIVE_CHOICES, NO_MODELS, LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
@@ -269,7 +270,7 @@ export const scenes: Scene[] = [
     screen: "conversation",
     kind: "drawn",
     frames: ["37:45", "38:2857", "45:2087", "45:3928"],
-    sizes: ["phone", "desktop", "medium"],
+    sizes: ["phone", "desktop", "medium", "short"],
     world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
@@ -650,6 +651,11 @@ export const scenes: Scene[] = [
       await page.goto(`/c/${SESSION.opaque}?beside=canvas:${DOC.migration}`);
       await expect(page.getByRole("complementary", { name: "OPAQUE login migration" })).toContainText("Canvas // edited");
       await expect(page.locator(".bn-editor")).toBeVisible();
+      // A canvas's words live on the sync server: typed in, as the Docs scenes do.
+      await page.locator(".bn-editor").click();
+      await page.keyboard.type(CANVAS_LINES.join("\n"));
+      await expect(page.locator(".bn-editor")).toContainText(CANVAS_LINES.at(-1)!);
+      await page.locator(".bn-editor").blur();
     },
   },
   {

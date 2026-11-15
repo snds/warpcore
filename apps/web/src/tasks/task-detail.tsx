@@ -1,8 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, AppFramePageHead, Banner, Button, buttonVariants, EmptyState, FieldRow, FloatButton, Icon, ListRow, LogRow, PageHead, SectionHeader, useAppFrame } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, AppFramePageHead, Banner, Button, buttonVariants, EmptyState, FieldRow, FloatButton, Icon, ListRow, LogRow, SectionHeader, useAppFrame } from "@unicron/ui";
 import { isTaskActive, isTaskEnded, type TaskTraceEntry, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { useConversationPanel } from "../chat/panel-state";
 import { sessionPath, TASKS_PATH } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { meta, runClock } from "../shell/format";
@@ -20,20 +19,8 @@ import { activityOf, traceOf, type TraceMark, type TraceStep } from "./trace";
 // The form loads when "New task from this one" is first pressed.
 const NewTaskLayer = lazy(() => import("./new-task").then((m) => ({ default: m.NewTaskLayer })));
 
-/** Where a task works: `snds/lockdown`. */
-export const repoPath = (remote: string) => remote.replace(/^https:\/\/[^/]+\//, "").replace(/\.git$/, "");
-
-/** The state's word for the head and the run row. A stop that hasn't ended the run yet says so. */
-export const stateWord = (task: Pick<TaskView, "state" | "stopping">) => (task.stopping ? "Stopping" : ORB_COPY[task.state]);
-
-/** What a done task's changes came to: `changes applied` or `changes rejected`. */
-export const resolutionWords = (task: Pick<TaskView, "state" | "resolution">) => (task.state === "done" && task.resolution ? `changes ${task.resolution}` : null);
-
-/**
- * The head's overline: `Needs you // snds/lockdown // main` (Warpcore U-15; the drawn task number has
- * no data). A done task says what came of its changes: `Done // changes applied // …`.
- */
-export const headOverline = (task: Pick<TaskView, "state" | "stopping" | "repo" | "resolution">) => meta(stateWord(task), resolutionWords(task), repoPath(task.repo.remote), task.repo.baseRef);
+export { headOverline, repoPath, resolutionWords, stateWord } from "./task-words";
+import { headOverline, stateWord } from "./task-words";
 
 /**
  * What was asked, beyond the title: the instructions without their first line when it is the title,
@@ -259,7 +246,6 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const { refresh: refreshNeedsYou } = useNeedsYou();
-  const { setTaskId } = useConversationPanel();
   const { phone } = useAppFrame();
   const page = layout === "page";
   const root = useRef<HTMLDivElement>(null);
@@ -350,17 +336,12 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   // itself and the needs-you block stands at its foot, always in view (U-13).
   const columnScrolls = page && phone;
   const blockInline = phone;
-  const back = () => (page ? goBack(TASKS_PATH) : setTaskId(null));
+  const back = () => goBack(TASKS_PATH);
   // A phone's rows and headers reach the screen's edges with their own 16 inside; everything else keeps 16 in.
   const pad = (node: ReactNode) => (columnScrolls ? <div className="px-4">{node}</div> : node);
 
-  const head = task ? (
-    page ? (
-      <AppFramePageHead size="sm" gap="none" overline={headOverline(task)} title={task.title} />
-    ) : (
-      <PageHead size="sm" overline={headOverline(task)} title={task.title} />
-    )
-  ) : null;
+  // Beside a chat the pane draws the head (overline, title, Close): the detail brings only its body.
+  const head = task && page ? <AppFramePageHead size="sm" gap="none" overline={headOverline(task)} title={task.title} /> : null;
 
   const buttons = (children: ReactNode) => (
     <div data-part="buttons" className="flex flex-col gap-2">
@@ -525,10 +506,10 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         </Suspense>
       )}
       {/* A phone's way back is its top bar; at medium width it's the frame's (tasks-section hides this one). Beside the
-          list, or beside a chat, it closes the task. */}
-      {!(page && phone) && !auto && (
+          list it closes the task; beside a chat the pane's own Close does. */}
+      {page && !phone && !auto && (
         <div className="flex items-center gap-2 pb-2">
-          <Button variant="ghost" size="icon-sm" aria-label={page ? "Back to Tasks" : "Back to the conversation's things"} onClick={back}>
+          <Button variant="ghost" size="icon-sm" aria-label="Back to Tasks" onClick={back}>
             <Icon name="arrow--left" />
           </Button>
         </div>
