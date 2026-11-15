@@ -235,7 +235,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
       await serve(page, { aliases: [] });
       await page.goto("/new");
-      await page.getByRole("button", { name: "Connect one" }).click();
+      await page.locator('[data-slot="composer-reason"]').getByRole("button", { name: "Connect" }).click();
       await expect(page).toHaveURL("/settings/models");
       await focused(page.getByRole("heading", { name: "Model providers" }));
       await expectPlace(page, null, "settings");
@@ -322,10 +322,10 @@ for (const size of [DESKTOP, MEDIUM]) {
       const steps = () => page.evaluate(() => window.history.length);
       const before = await steps();
 
-      await page.getByRole("button", { name: /^Alias:/ }).click();
-      await expect(page.getByRole("combobox", { name: "Find an alias" })).toBeVisible();
+      await page.locator("[data-model-picker]").click();
+      await expect(page.getByRole("list", { name: "Who answers" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("combobox", { name: "Find an alias" })).toHaveCount(0);
+      await expect(page.getByRole("list", { name: "Who answers" })).toHaveCount(0);
 
       if (medium) {
         // The chat's panel is a sheet here.

@@ -53,6 +53,30 @@ const ALIASES = [
   { alias: "strongest", description: "The strongest model, billed per token", model: "anthropic/claude-opus-5-5", fallback: "anthropic/claude-opus-5-5" },
 ];
 
+/** A task of the chat, as the server lists it: what the repository chip reads. */
+const taskView = (over: Record<string, unknown>) => ({
+  sessionTitle: "Earlier conversation",
+  instructions: "Run the tests",
+  plan: ["run the tests"],
+  stopping: false,
+  progress: null,
+  stepsDone: 1,
+  alias: "coding",
+  spendCapUsd: 2,
+  spentUsd: 0.2,
+  repo: { remote: "https://github.com/snds/lockdown.git", baseRef: "main" },
+  projectTag: null,
+  waiting: null,
+  outcome: null,
+  resolution: null,
+  resultUrl: null,
+  context: null,
+  elapsedMs: 60_000,
+  createdAt: NOW,
+  updatedAt: NOW,
+  ...over,
+});
+
 const sse = (events: object[]) => events.map((e, i) => `id: ${i + 1}\ndata: ${JSON.stringify(e)}\n\n`).join("");
 
 const FINISHED = message(5, {
@@ -126,12 +150,15 @@ async function expectNoBlockingViolations(page: Page) {
   expect(blocking).toEqual([]);
 }
 
+/** In a new chat, who answers is a row of chips (four choices or fewer). */
 const pickAlias = async (page: Page, alias: string) => {
-  await page.getByRole("button", { name: /^Alias:/ }).click();
-  await page.getByRole("option", { name: new RegExp(`^${alias}`) }).click();
-  await expect(page.getByRole("button", { name: `Alias: ${alias}. Change alias.` })).toBeVisible();
-  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
+  await page.getByRole("radio", { name: alias, exact: true }).click();
+  await expect(page.getByRole("radio", { name: alias, exact: true })).toBeChecked();
 };
+
+/** In a chat, the model chip opens the picker: a popover above it, or a sheet on a phone. */
+const modelChip = (page: Page) => page.locator("[data-model-picker]");
+const pickerRows = (page: Page) => page.getByRole("list", { name: "Who answers" });
 
 for (const viewport of VIEWPORTS) {
   for (const theme of THEMES) {
@@ -147,10 +174,20 @@ for (const viewport of VIEWPORTS) {
         await expectNoBlockingViolations(page);
       });
 
-      test("the alias picker has no blocking violations", async ({ page }) => {
+      test("the model picker has no blocking violations", async ({ page }) => {
         await open(page, { theme, messages: EARLIER });
-        await page.getByRole("button", { name: /^Alias:/ }).click();
-        await expect(page.getByRole("option", { name: /^Strongest/ })).toBeVisible();
+        // By keys: a pointer left resting on the chip draws Unicron's hover wash under it, which on stone puts its
+        // label at 3.9:1 (a Unicron gap, in the B3 hand-off), on every chip and not only this one.
+        await modelChip(page).focus();
+        await page.keyboard.press("Enter");
+        await expect(pickerRows(page).getByRole("button", { name: "Strongest" })).toBeVisible();
+        await expectNoBlockingViolations(page);
+      });
+
+      test("a new chat and its chips have no blocking violations", async ({ page }) => {
+        await open(page, { theme });
+        await expect(page.getByRole("radiogroup", { name: "Who answers" })).toBeVisible();
+        await expect(page.getByText("What's next?")).toBeVisible();
         await expectNoBlockingViolations(page);
       });
 
@@ -186,15 +223,48 @@ test.describe("laptop", () => {
     await expect(page.getByText("qwen3-coder:30b")).toBeVisible();
   });
 
-  test("works the alias picker by keyboard", async ({ page }) => {
-    await open(page);
-    await page.getByRole("button", { name: /^Alias:/ }).focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("textbox", { name: "Find an alias" }).or(page.getByRole("combobox", { name: "Find an alias" }))).toBeFocused();
-    await page.keyboard.type("strongest");
-    await expect(page.getByRole("option")).toHaveCount(1);
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "Alias: Strongest. Change alias." })).toBeFocused();
+  test("the picker shows each alias's model, spend and fallbacks, and the chosen row", async ({ page }) => {
+    await open(page, { messages: EARLIER });
+    // Today's spend by alias, read again when the page comes back into view.
+    await page.route("**/api/spend", (r) =>
+      r.fulfill({ json: { spend: { todayUsd: 1, capUsd: 10, warning: false, aliases: [{ alias: "strongest", todayUsd: 0.42, capUsd: 10, state: "ok" }] } } }),
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    // Auto decided once: the chat's last message went to General.
+    await expect(modelChip(page)).toHaveText("Auto // General");
+    await modelChip(page).click();
+    const popover = page.locator('[data-slot="popover-content"]');
+    await expect(popover.getByText("Who answers", { exact: true })).toBeVisible();
+    await expect(popover.getByText("Coding for code, files or errors. General otherwise.")).toBeVisible();
+    await expect(popover.getByText("claude-opus-5-5 // $0.42 today")).toBeVisible();
+    await expect(popover.getByText("Everyday questions and first drafts. Then claude-haiku-5-5.")).toBeVisible();
+    // Above the chip, 420 at most, and the one row chosen.
+    const anchor = (await modelChip(page).boundingBox())!;
+    const box = (await popover.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(anchor.y);
+    await expect(pickerRows(page).locator('[aria-current="true"]')).toHaveText("Auto");
+    await expect(pickerRows(page).getByRole("button", { name: "Auto" })).toBeFocused();
+    await expect(popover.getByText("Selected", { exact: true })).toHaveCount(1);
+    await pickerRows(page).getByRole("button", { name: "Strongest" }).click();
+    await expect(modelChip(page)).toHaveText("Strongest");
+    await expect(modelChip(page)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("the repository chip names the chat's newest task and opens the context panel on Envs", async ({ page }) => {
+    const task = {
+      id: "44444444-4444-4444-8444-444444444444",
+      sessionId: SESSION_ID,
+      title: "Run the tests",
+      state: "done",
+    };
+    await page.route(/\/api\/tasks\?sessionId=/, (r) => r.fulfill({ json: { tasks: [taskView(task)], available: true } }));
+    await open(page, { messages: EARLIER });
+    const repo = page.getByRole("button", { name: "snds/lockdown // main" });
+    await expect(repo).toBeVisible();
+    await expect(repo).not.toHaveAttribute("aria-pressed", /.*/);
+    await repo.click();
+    await expect(page.locator('[data-slot="context-panel"]')).toHaveAttribute("data-state", "open");
+    await expect(page.getByRole("tab", { name: /^Envs/ })).toHaveAttribute("aria-selected", "true");
   });
 
   test("a reply that left this machine says `// cloud`; one from the desktop doesn't", async ({ page }) => {
@@ -274,14 +344,22 @@ test.describe("phone", () => {
     expect(overflow.pre).toBe(true);
   });
 
-  test("the alias picker fits the screen", async ({ page }) => {
-    await open(page);
-    await page.getByRole("button", { name: /^Alias:/ }).click();
-    await expect(page.getByRole("option", { name: /^Strongest/ })).toBeVisible();
-    const box = await page.locator('[data-slot="popover-content"]').boundingBox();
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-    expect(box!.y).toBeGreaterThanOrEqual(0);
+  test("the model picker is the drawn sheet, and a new chat has no picker to open", async ({ page }) => {
+    await open(page, { messages: EARLIER });
+    await modelChip(page).tap();
+    const sheet = page.locator('[data-slot="sheet-content"]');
+    await expect(sheet.getByText("Who answers", { exact: true })).toBeVisible();
+    await expect(pickerRows(page).getByRole("button", { name: "Strongest" })).toBeVisible();
+    // Once it has slid in.
+    await expect(async () => {
+      const box = (await sheet.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(box.y + box.height).toBeLessThanOrEqual(844);
+    }).toPass();
+    // No chips row in a phone's chat: the bottom keeps two bars.
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[data-slot="composer-chips"]')).toHaveCount(0);
   });
 });
 
@@ -321,15 +399,25 @@ test.describe("with model providers", () => {
     return providers;
   }
 
-  test("with no models, the composer's note opens Settings at Model providers", async ({ page }) => {
+  test("with no models, Send is off and its line's Connect opens Settings at Model providers", async ({ page }) => {
     // The first run's step was put away on this device (Warpcore U-26), so the chat opens with its note.
     await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
     await open(page);
     // Registered after `open`, so it wins over its aliases.
     await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
     await page.reload();
-    await expect(page.getByText("No models are connected yet.")).toBeVisible();
-    await page.getByRole("button", { name: "Connect one" }).click();
+    // In place of the new chat's words, for an owner: Connect a model.
+    await expect(page.getByText("Models // 00 connected")).toBeVisible();
+    await expect(page.getByText("Connect a model.")).toBeVisible();
+    await expect(page.getByText("Your desktop's, or a provider's. Nothing answers until one is connected.")).toBeVisible();
+    const reason = page.locator('[data-slot="composer-reason"]');
+    await expect(reason).toContainText("No models connected.");
+    const send = page.getByRole("button", { name: "Send" });
+    await expect(send).toHaveAccessibleDescription(/No models connected\./);
+    await page.getByRole("textbox", { name: "Message" }).fill("Anyone there?");
+    await expect(send).toBeDisabled();
+    await expectNoBlockingViolations(page);
+    await reason.getByRole("button", { name: "Connect" }).click();
     const heading = page.getByRole("heading", { name: "Model providers" });
     await expect(heading).toBeInViewport();
     await expect(heading).toBeFocused();

@@ -29,6 +29,14 @@ const ALIASES = AliasesResponse.parse({
   ],
 });
 
+/** A fourth alias, so a new chat has five choices and its model chip opens the picker (Warpcore U-08). */
+export const FIVE_CHOICES = AliasesResponse.parse({
+  aliases: [...ALIASES.aliases, { alias: "vision", description: "Pictures and screenshots", model: "ollama_chat/qwen3-vl:32b", fallback: "anthropic/claude-haiku-5-5" }],
+});
+
+/** No model connected yet (Warpcore U-26). */
+export const NO_MODELS = AliasesResponse.parse({ aliases: [] });
+
 const session = (sessionId: string, title: string, updated: number, fields: Partial<Session> = {}) =>
   Session.parse({ id: sessionId, title, projectTag: null, partition: "personal", lastSeq: 2, createdAt: ago(updated + 20 * MINUTE), updatedAt: ago(updated), ...fields });
 

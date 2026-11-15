@@ -135,7 +135,7 @@ const source = () => FakeSource.opened.at(-1)!;
 
 async function startReplying() {
   show();
-  await screen.findByRole("button", { name: /^Alias:/ });
+  await screen.findByRole("radio", { name: /^Auto/ });
   type("hello");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
@@ -197,7 +197,7 @@ describe("sending", () => {
   it("sends with Enter, and leaves Shift+Enter for a new line", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
     type("hello");
     const box = screen.getByRole("textbox", { name: "Message" });
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
@@ -209,9 +209,10 @@ describe("sending", () => {
   it("does nothing with an empty message", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
     type("   ");
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    // Unicron's Send with nothing to send: drawn at full strength, but it can't send.
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
     await act(async () => {});
     expect(calls.some((c) => c.method === "POST")).toBe(false);
@@ -220,7 +221,7 @@ describe("sending", () => {
   it("puts the words back when the message never reached the server", async () => {
     fakeApi({ "POST /api/sessions": { status: 500, body: { error: { message: "Something went wrong on the server." } } } });
     show();
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
     type("keep me");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByRole("alert");
@@ -264,7 +265,7 @@ describe("provenance", () => {
     );
     expect(screen.getByLabelText("Today")).toHaveTextContent("not known yet");
     await waitFor(() => expect(screen.getByLabelText("Today")).toHaveTextContent("1 of 10, ok"));
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
@@ -294,26 +295,25 @@ describe("provenance", () => {
     expect(calls.filter((c) => c.path === "/api/spend").length).toBe(before + 1);
   });
 
-  it("offers aliases with their models, and remembers the choice", async () => {
+  it("offers Auto and each alias as chips in a new chat, and remembers the choice", async () => {
     fakeApi();
     show();
-    fireEvent.click(await screen.findByRole("button", { name: /^Alias:/ }));
-    expect(await screen.findByText("qwen3.6:35b")).toBeVisible();
-    expect(screen.getByText("Fallback: claude-haiku-5-5")).toBeVisible();
-    fireEvent.click(screen.getByText("The strongest model"));
-    await screen.findByRole("button", { name: /Alias: Strongest/ });
+    expect(await screen.findByRole("radio", { name: "Auto // General" })).toBeChecked();
+    expect(screen.getByRole("radiogroup", { name: "Who answers" })).toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: "Strongest" }));
+    expect(screen.getByRole("radio", { name: "Strongest" })).toBeChecked();
     expect(localStorage.getItem("warpcore.aliasChoice")).toBe("frontier");
     cleanup();
     fakeApi();
     show();
-    await screen.findByRole("button", { name: /Alias: Strongest/ });
+    expect(await screen.findByRole("radio", { name: "Strongest" })).toBeChecked();
   });
 
   it("forgets a remembered alias that no longer exists", async () => {
     localStorage.setItem("warpcore.aliasChoice", "retired");
     fakeApi();
     show();
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
   });
 });
 
@@ -359,15 +359,21 @@ describe("when things go wrong", () => {
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   });
 
-  it("explains an empty picker when no gateway is connected", async () => {
+  it("says Send is off with no model, and its Connect opens Settings at models", async () => {
     fakeApi({ "GET /api/aliases": { body: { aliases: [] } } });
     show();
-    expect(await screen.findByText("No models are connected yet.")).toBeVisible();
-    // Settings is a page: the link goes to its models section.
-    fireEvent.click(screen.getByRole("button", { name: "Connect one" }));
+    // Not an owner (the providers read isn't answered here): no Connect in the empty state, only the ask.
+    expect(await screen.findByText("Connect a model.")).toBeVisible();
+    expect(await screen.findByText("Ask an owner to connect one.")).toBeVisible();
+    expect(screen.getByText("No models connected.")).toBeVisible();
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send).toHaveAttribute("aria-disabled", "true");
+    expect(send).toHaveAccessibleDescription(/No models connected\./);
+    // Settings is a page: the line's Connect goes to its models section.
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     expect(window.location.pathname).toBe("/settings/models");
-    expect(screen.getByRole("button", { name: "No aliases available" })).toBeDisabled();
   });
+
 });
 
 describe("another device", () => {
@@ -385,7 +391,7 @@ describe("another device", () => {
   it("catches up on coming back to the page", async () => {
     const api = fakeApi({ "GET /api/sessions": { body: { sessions: [session()] } } });
     show();
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("textbox", { name: "Message" });
     api.routes[`GET /api/sessions/${SESSION_ID}/messages`] = { body: { messages: [message({ role: "user", content: "from the phone" })] } };
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     act(() => {
@@ -406,7 +412,7 @@ describe("the conversation slot", () => {
       return <p>{useConversation().live?.text ?? "nothing"}</p>;
     }
     const { rerender } = render(<Slots showing />);
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
@@ -496,7 +502,7 @@ describe("connection", () => {
   it("holds a message sent offline, says why, and sends what the box says once back", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
     act(() => reportDown());
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -514,7 +520,7 @@ describe("connection", () => {
   it("lets a waiting send be called off", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
     act(() => reportDown());
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -528,7 +534,7 @@ describe("connection", () => {
   it("waits, rather than failing, when a send is lost on the way", async () => {
     const { routes } = fakeApi();
     show();
-    await screen.findByRole("button", { name: /^Alias:/ });
+    await screen.findByRole("radio", { name: /^Auto/ });
     const working = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, init) => {
       if (String(url) === "/api/sessions" && init?.method === "POST") throw new TypeError("Failed to fetch");
@@ -557,7 +563,7 @@ describe("reading offline", () => {
     expect(await screen.findByText("Answered on wifi")).toBeVisible();
     expect(connection()).toHaveTextContent("offline");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("No models are connected yet.")).toBeNull();
+    expect(screen.queryByText("No models connected.")).toBeNull();
 
     // Back: the server's copy replaces the kept one, with no reload.
     calls.length = 0;

@@ -1,17 +1,20 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 import {
   Accessory,
   Badge,
   Button,
+  Composer,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyOverline,
   EmptyState,
+  EmptyTitle,
   FloatButton,
   FoldPanes,
   Icon,
   Skeleton,
   Spinner,
-  Textarea,
-  Toggle,
   useAppFrame,
   useViewport,
   type AccessoryProps,
@@ -21,7 +24,8 @@ import { refocusIfLost } from "../shell/focus";
 import { LoadingRows } from "../shell/focus-frame";
 import { useConversationPanel, useListPanel } from "./panel-state";
 import { useNeedsYou } from "../tasks/tasks-state";
-import { AliasPicker } from "./alias-picker";
+import { ChatFacts, ModelPicker, NewChatChoices } from "./model-picker";
+import { api } from "./api";
 import { useAppStatus, useConversation, type LiveReply } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { aliasLabel } from "./auto-alias";
@@ -42,13 +46,24 @@ const SETTLE_MS = 220;
 /** A task here waits on the person. */
 const ATTENTION = { kind: "attention" } as const;
 
-function ConversationHeader() {
+function ConversationHeader({ fresh }: { fresh: boolean }) {
   const { session, startNew } = useConversation();
   const list = useListPanel();
   const panel = useConversationPanel();
-  // Beside the list and the panel, and at medium width, the chat workspace's head (Warpcore U-09).
+  if (list.mode !== "sheet") {
+    // A new chat's words are its own head (Warpcore U-26): only the way back to the list stays, while it's away.
+    if (fresh) {
+      const listAway = list.mode === "pushed" || (list.mode === "pinned" && !list.open);
+      return listAway ? (
+        <div className="flex shrink-0 justify-end px-3 pt-2">
+          <FloatButton icon="chat" label="Show chats" aria-expanded={false} onClick={list.show} />
+        </div>
+      ) : null;
+    }
+    // Beside the list and the panel, and at medium width, the chat workspace's head (Warpcore U-09).
+    return <ChatHead />;
+  }
   // Where the list is a sheet (a phone, a short screen, a fold) today's bar stays until slice B4.
-  if (list.mode !== "sheet") return <ChatHead />;
   return <PhoneHeader session={session} startNew={startNew} list={list} panel={panel} />;
 }
 
@@ -66,8 +81,10 @@ function PhoneHeader({ session, startNew, list, panel }: { session: ReturnType<t
           <Icon name="side-panel--open" />
         </Button>
       )}
-      <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New conversation"}</h3>
+      <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{session ? session.title ?? UNTITLED : "New chat"}</h3>
       {session?.partition === "work" && <Badge variant="outline">Work</Badge>}
+      {/* Who answers, until the phone's head and its Chat sheet (slice B4) carry it: a phone has no chips row. */}
+      {session && <ModelPicker />}
       {alone && <FloatButton icon="chat" label="Show chats" onClick={list.show} />}
       {offerPanel && alone && (
         <FloatButton
@@ -398,10 +415,55 @@ function MessageList({ stopping }: { stopping: boolean }) {
   );
 }
 
-function Composer({ centered, stopping, onStop, strip }: { centered: boolean; stopping: boolean; onStop: () => void; strip: AccessoryProps | null }) {
-  const { aliases, aliasChoice, alias, setAlias, draft, setDraft, send, live, session, partition, setPartition, waitingToSend, cancelWaiting, putBack } = useConversation();
+/** Whoever may connect a model: asked of the server only when none is connected (Warpcore U-26). */
+function useCanConnect(ask: boolean): boolean | null {
+  const [canEdit, setCanEdit] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!ask || canEdit !== null) return;
+    let current = true;
+    api.providers().then(
+      (r) => current && setCanEdit(r.canEdit),
+      // Unknown: said as it is to someone who can't.
+      () => current && setCanEdit(false),
+    );
+    return () => {
+      current = false;
+    };
+  }, [ask, canEdit]);
+  return canEdit;
+}
+
+/** Why Send is off, said above the box and tied to it (U-08): no model, or none a work chat may use. */
+function SendOff({ models }: { models: number }) {
+  if (models > 0) return <>No model on this server answers work chats.</>;
+  return (
+    <>
+      No models connected.
+      <Button variant="link" size="xs" onClick={() => openSettings("providers")}>
+        Connect
+      </Button>
+    </>
+  );
+}
+
+/** While Send waits for the network: what happens next. On a phone a tooltip would never show, so it's said here. */
+function WaitingLine({ id }: { id: string }) {
+  return (
+    <p id={id} className="flex items-center gap-1 type-caption text-text-secondary">
+      <Icon name="cloud--offline" size="sm" />
+      Sends when you're back online.
+    </p>
+  );
+}
+
+/**
+ * Where the message is typed (Unicron's Composer, Warpcore U-08): Send, Stop while a reply is written,
+ * a clock while it waits for the network; the chat's strip and the waiting line above it; the model and
+ * repository chips in a chat on desktop and medium. One line on a short screen.
+ */
+function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean }) {
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
-  // Unicron's box is as tall as its rows, so a short screen asks for one: the box sits beside its controls there.
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
   useEffect(() => {
@@ -423,89 +485,100 @@ function Composer({ centered, stopping, onStop, strip }: { centered: boolean; st
     else refocusIfLost(box.current);
   }, [replying, waitingToSend]);
   // On a touch keyboard, Return makes a new line and the button sends.
-  const [enterSends] = useState(() => !window.matchMedia("(pointer: coarse)").matches);
+  const [sendKey] = useState(() => (window.matchMedia("(pointer: coarse)").matches ? "none" : "enter") as "none" | "enter");
+  const noAlias = !alias;
+  // The waiting line is why Send hasn't sent: tied to the clock button for a screen reader on it. Unicron's
+  // Composer gives that button no description of its own (a gap, in the B3 hand-off), so it's set here.
+  const waitingId = useId();
+  const foot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const button = foot.current?.querySelector('[data-slot="composer-send"][data-action="waiting"]');
+    if (waitingToSend) button?.setAttribute("aria-describedby", waitingId);
+  }, [waitingToSend, waitingId]);
+  const status =
+    (strip && !short) || waitingToSend ? (
+      <div className="flex flex-col gap-3">
+        {strip && !short && <ChatStrip strip={strip} />}
+        {waitingToSend && <WaitingLine id={waitingId} />}
+      </div>
+    ) : undefined;
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (enterSends && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      void send();
-    }
-  };
-
+  const composer = (
+    <Composer
+      value={draft}
+      onValueChange={setDraft}
+      onSend={() => void send()}
+      placeholder="Ask anything"
+      streaming={Boolean(live)}
+      onStop={onStop}
+      stopping={stopping}
+      waiting={waitingToSend}
+      onCancelWaiting={cancelWaiting}
+      sendDisabled={noAlias}
+      disabledReason={noAlias ? <SendOff models={modelCount} /> : undefined}
+      size={short ? "line" : "default"}
+      sendKey={sendKey}
+      status={status}
+      chips={facts && !short ? <ChatFacts /> : undefined}
+      fieldRef={box}
+    />
+  );
+  // On a short screen the chat's strip sits in the composer row, compact (U-04).
   return (
-    <form
-      className={`flex shrink-0 flex-col gap-2 p-3 short:flex-row short:items-end short:p-2 frame-minimal:flex-row frame-minimal:items-end frame-minimal:p-2 ${centered ? "" : "border-t"}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send();
-      }}
-    >
-      {/* On a short screen the chat's strip sits in the composer row, compact (U-04). */}
+    <div ref={foot} className="flex min-w-0 items-end gap-2">
       {short && strip && (
-        <div className="min-w-0 short:max-w-1/3 short:self-stretch">
+        <div className="min-w-0 max-w-1/3 self-stretch">
           <ChatStrip strip={strip} compact />
         </div>
       )}
-      {/* A long draft scrolls inside the box rather than pushing the messages away. */}
-      <div className="max-h-[var(--c-composer-max-height)] min-w-0 flex-1 overflow-y-auto p-0.5 short:max-h-[var(--c-composer-max-height-short)] frame-minimal:max-h-[var(--c-composer-max-height-short)]">
-        <Textarea
-          ref={box}
-          aria-label="Message"
-          placeholder="Message"
-          rows={short ? 1 : 2}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKeyDown}
-        />
-      </div>
-      <div className="flex shrink-0 items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <AliasPicker aliases={aliases} choice={aliasChoice} value={alias} onChange={setAlias} />
-          {/* Set once, when it starts. After that the header says which it is. */}
-          {!session && (
-            <Toggle variant="outline" size="sm" aria-label="Work conversation" pressed={partition === "work"} onPressedChange={(on) => setPartition(on ? "work" : "personal")}>
-              <Icon name="portfolio" data-icon="inline-start" />
-              Work
-            </Toggle>
-          )}
-        </div>
-        {live ? (
-          // Stop for the whole reply; while it stops it keeps its word, busy (U-07).
-          <Button type="button" variant="outline" size="sm" loading={stopping} onClick={onStop}>
-            <Icon name="stop--filled" data-icon="inline-start" />
-            Stop
-          </Button>
-        ) : waitingToSend ? (
-          // Pressing it again changes its mind. The words stay in the box either way.
-          <Button type="button" variant="outline" size="sm" aria-label="Waiting to send. Cancel" aria-describedby="send-waiting" onClick={cancelWaiting}>
-            <Icon name="time" data-icon="inline-start" />
-            Waiting
-          </Button>
-        ) : (
-          <Button type="submit" size="sm" disabled={!draft.trim() || !alias}>
-            <Icon name="send--alt" data-icon="inline-start" />
-            Send
-          </Button>
-        )}
-      </div>
-    </form>
+      <div className="min-w-0 flex-1">{composer}</div>
+    </div>
   );
 }
 
-/** Why Send hasn't sent. On a phone a tooltip would never show, so it's said where the box is. */
-function SendWaiting() {
-  const { waitingToSend } = useConversation();
-  if (!waitingToSend) return null;
+/**
+ * A new chat (Mobile 02, Desktop 08; Warpcore U-26): `Chat // new`, "What's next?", one line, then
+ * who answers and Work. With no model connected, in its place: connect one, or ask an owner to.
+ */
+function NewChat({ canConnect }: { canConnect: boolean | null }) {
+  const { modelCount } = useConversation();
+  const { short } = useViewport();
+  // Empty State's parts, flush with the composer under them (Desktop 08 draws one left edge for all three).
+  if (modelCount === 0) {
+    const owner = canConnect === true;
+    return (
+      <div className="flex flex-col items-start gap-6">
+        <EmptyHeader>
+          <EmptyOverline>{meta("Models", "00 connected")}</EmptyOverline>
+          <EmptyTitle>
+            <h2>Connect a model.</h2>
+          </EmptyTitle>
+          {!short && <EmptyDescription>{owner ? "Your desktop's, or a provider's. Nothing answers until one is connected." : "Ask an owner to connect one."}</EmptyDescription>}
+        </EmptyHeader>
+        {owner && (
+          <Button variant="secondary" onClick={() => openSettings("providers")}>
+            Connect
+          </Button>
+        )}
+      </div>
+    );
+  }
   return (
-    <p id="send-waiting" className="flex items-center gap-1 px-3 text-xs text-muted-foreground">
-      <Icon name="cloud--offline" />
-      Sends when you're back online.
-    </p>
+    <div className="flex flex-col items-stretch gap-6">
+      <EmptyHeader>
+        <EmptyOverline>{meta("Chat", "new")}</EmptyOverline>
+        <EmptyTitle>
+          <h2>What's next?</h2>
+        </EmptyTitle>
+        {!short && <EmptyDescription>Ask anything. Tasks and docs you start here stay with this chat.</EmptyDescription>}
+      </EmptyHeader>
+      <NewChatChoices />
+    </div>
   );
 }
 
 export function Conversation() {
-  const { status, aliases, live, session, messages, notice, missing, takingBack, stop, startNew } = useConversation();
+  const { status, live, session, messages, notice, missing, takingBack, stop, startNew, modelCount } = useConversation();
   const route = useRoute();
   const strip = useChatStrip();
   const { online } = useAppStatus();
@@ -532,8 +605,9 @@ export function Conversation() {
 
   // A new conversation is just the composer, in the middle. It settles at the bottom once there's something to read.
   // On a phone held upright it starts at the bottom, on the bottom row, where the thumb and the keyboard are.
-  const { layout } = useAppFrame();
+  const { layout, phone } = useAppFrame();
   const fresh = !session && messages.length === 0 && !live && !notice;
+  const canConnect = useCanConnect(status === "ready" && modelCount === 0);
   const centered = fresh && layout !== "phone";
   const bottom = useRef<HTMLDivElement>(null);
   const lastTop = useRef<number | null>(null);
@@ -578,13 +652,16 @@ export function Conversation() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ConversationHeader />
+      <ConversationHeader fresh={fresh} />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
         {fresh ? (
-          // The spacer stays on a short screen, so the composer is still centered. Only the words go.
-          <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-3 pb-3 text-center">
-            <p className="font-medium text-balance short:hidden frame-tight:hidden">What's next?</p>
+          // Centred, the words end just above the middle and the box starts there; on a phone they start at the top
+          // and the box stands on the bottom row.
+          <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${centered ? "justify-end pb-6" : "pt-4"}`}>
+            <div className={`w-full px-3 ${centered ? "mx-auto max-w-2xl" : ""}`}>
+              <NewChat canConnect={canConnect} />
+            </div>
           </div>
         ) : opening ? (
           <OpeningMessages />
@@ -592,22 +669,9 @@ export function Conversation() {
           <MessageList stopping={stopping} />
         )}
         <div className={`flex flex-col ${centered ? "flex-1 frame-tight:flex-none" : ""}`}>
-          <div ref={bottom} className={`flex w-full flex-col ${centered ? "mx-auto max-w-2xl" : ""}`}>
-            {aliases.length === 0 && (
-              <p className="flex flex-wrap items-center gap-1 px-3 text-xs text-muted-foreground">
-                No models are connected yet.
-                <Button variant="link" size="xs" onClick={() => openSettings("providers")}>
-                  Connect one
-                </Button>
-              </p>
-            )}
-            {strip && !short && (
-              <div className="px-3 py-3">
-                <ChatStrip strip={strip} />
-              </div>
-            )}
-            <SendWaiting />
-            <Composer centered={centered} stopping={stopping} onStop={onStop} strip={strip} />
+          {/* The composer and its room below: where the chat's foot stands on a phone's bottom row. */}
+          <div ref={bottom} data-chat-composer="" className={`flex w-full flex-col px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2 ${centered ? "mx-auto max-w-2xl" : ""}`}>
+            <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} />
           </div>
         </div>
       </FoldPanes>

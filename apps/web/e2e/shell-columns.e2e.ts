@@ -251,11 +251,36 @@ test.describe("a new conversation", () => {
     expect(box.y).toBeGreaterThan(700);
   });
 
+  test("the composer settles at the bottom with the first message, and keeps focus", async ({ page }) => {
+    await open(page, "/new", []);
+    const created = { ...session, title: "Half a thought", lastSeq: 0 };
+    await page.route("**/api/sessions", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 201, json: { session: created } }) : r.fulfill({ json: { sessions: [] } })));
+    await page.route(`**/api/sessions/${ID}/messages*`, (r) =>
+      r.request().method() === "POST" ? r.fulfill({ status: 201, json: { message: { ...reply, id: "33333333-3333-4333-8333-000000000009", role: "user", content: "Half a thought", alias: "draft" } } }) : r.fulfill({ json: { messages: [] } }),
+    );
+    await page.route(`**/api/sessions/${ID}/replies`, (r) => r.fulfill({ status: 202, json: { reply: { id: "22222222-2222-4222-8222-222222222222", sessionId: ID, alias: "draft", state: "running" } } }));
+    await page.route(`**/api/sessions/${ID}/replies/*/events*`, (r) =>
+      r.fulfill({ headers: { "content-type": "text/event-stream" }, body: `id: 1\ndata: ${JSON.stringify({ type: "done", message: { ...reply, seq: 2 } })}\n\n` }),
+    );
+    const box = page.getByRole("textbox", { name: "Message" });
+    expect((await box.boundingBox())!.y).toBeLessThan(600);
+    await box.fill("Half a thought");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Inside the conversation")).toBeVisible();
+    await expect(box).toBeFocused();
+    await expect.poll(async () => (await box.boundingBox())!.y).toBeGreaterThan(700);
+  });
+
   test("the draft and focus survive the move", async ({ page }) => {
     await open(page);
     await page.getByRole("textbox", { name: "Message" }).fill("Half a thought");
     await row(page).click();
     await expect(page.getByText("Inside the conversation")).toBeVisible();
+    await page.getByRole("button", { name: "New conversation" }).click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Half a thought");
+    // Each chat keeps its own draft: the chat's box is empty, and the new chat's comes back with it.
+    await row(page).click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
     await page.getByRole("button", { name: "New conversation" }).click();
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Half a thought");
   });
@@ -275,7 +300,7 @@ test.describe("a new conversation on a phone turned sideways", () => {
     const box = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     const area = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
     // It starts at the middle of the room under the conversation's own header, however tall that header's controls are.
-    const headerFoot = await page.getByRole("heading", { name: "New conversation" }).evaluate((el) => el.parentElement!.getBoundingClientRect().bottom);
+    const headerFoot = await page.getByRole("heading", { name: "New chat" }).evaluate((el) => el.parentElement!.getBoundingClientRect().bottom);
     const middle = headerFoot + (area.y + area.height - headerFoot) / 2;
     expect(box.y).toBeGreaterThan(middle - 20);
     expect(box.y).toBeLessThan(middle + 20);

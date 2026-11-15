@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { TaskView } from "@warpcore/contracts";
 import { composer, conversation, type At, type Scene } from "../support/scene";
 import { NOW, SESSION, WORLD } from "../world";
-import { LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
+import { FIVE_CHOICES, NO_MODELS, LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
 
 /** The list is pinned on a desktop. On a phone it's a sheet, and at medium width a screen of its own. */
 async function chatList(page: Page, narrow: boolean) {
@@ -42,10 +42,11 @@ export const scenes: Scene[] = [
     screen: "new",
     kind: "drawn",
     frames: ["37:110", "38:3108"],
+    sizes: ["phone", "desktop", "medium", "short"],
     draw: async (page) => {
       await page.goto("/new");
       await expect(composer(page)).toBeVisible();
-      await expect(page.getByRole("button", { name: /^Alias: / })).toBeVisible();
+      await expect(page.getByRole("radiogroup", { name: "Who answers" })).toBeVisible();
     },
   },
   {
@@ -53,11 +54,123 @@ export const scenes: Scene[] = [
     area: "chat",
     screen: "model-picker",
     kind: "drawn",
-    frames: ["37:178"],
+    // Mobile 03's sheet, and chat workspace 07's popover above the chip, built as the model picker.
+    frames: ["37:178", "45:4250"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await conversation(page, SESSION.opaque);
+      await page.locator("[data-model-picker]").click();
+      // It opens on the chosen row.
+      await expect(page.getByRole("list", { name: "Who answers" }).getByRole("button", { name: "Auto" })).toBeFocused();
+    },
+  },
+  {
+    name: "chat--new-typing",
+    area: "chat",
+    screen: "new-typing",
+    kind: "drawn",
+    frames: ["37:110", "38:3108"],
+    sizes: ["phone", "desktop", "medium", "short"],
     draw: async (page) => {
       await page.goto("/new");
-      await page.getByRole("button", { name: /^Alias: / }).click();
-      await expect(page.getByRole("combobox", { name: "Find an alias" })).toBeVisible();
+      await composer(page).fill("Why does vault/login.ts still send a password hash?");
+      await expect(page.getByRole("radio", { name: "Auto // Coding" })).toBeChecked();
+    },
+  },
+  {
+    name: "chat--new-work",
+    area: "chat",
+    screen: "new-work",
+    kind: "undrawn",
+    brief: "U-08",
+    frames: ["37:110", "38:3108"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await page.goto("/new");
+      await page.getByRole("button", { name: "Work", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Work", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("radio", { name: "Strongest" })).toHaveCount(0);
+    },
+  },
+  {
+    name: "chat--new-trigger",
+    area: "chat",
+    screen: "new-trigger",
+    kind: "undrawn",
+    brief: "U-08",
+    frames: ["37:110", "38:3108"],
+    sizes: ["phone", "desktop", "medium"],
+    world: { aliases: FIVE_CHOICES },
+    draw: async (page) => {
+      await page.goto("/new");
+      await expect(page.locator("[data-model-picker]")).toHaveText("Auto // General");
+    },
+  },
+  {
+    name: "chat--model-picker-new",
+    area: "chat",
+    screen: "model-picker-new",
+    kind: "undrawn",
+    brief: "U-08",
+    frames: ["37:178", "45:4250"],
+    sizes: ["phone", "desktop", "medium"],
+    world: { aliases: FIVE_CHOICES },
+    draw: async (page) => {
+      await page.goto("/new");
+      await page.locator("[data-model-picker]").click();
+      await expect(page.getByRole("list", { name: "Who answers" }).getByRole("button", { name: "Vision" })).toBeVisible();
+    },
+  },
+  {
+    name: "chat--composer-waiting",
+    area: "chat",
+    screen: "composer-waiting",
+    kind: "undrawn",
+    brief: "U-08",
+    frames: ["37:45", "45:2087"],
+    sizes: ["phone", "desktop", "medium"],
+    draw: async (page) => {
+      await conversation(page, SESSION.drift);
+      // The stand-in answers through `page.route` even offline, and any answer tells the app it's back: so nothing does.
+      await page.route("**/api/**", (r) => r.abort("internetdisconnected"));
+      await page.context().setOffline(true);
+      // The app has seen it: Send now waits rather than trying.
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await composer(page).fill("Rerun the drift check on the new baseline when you can.");
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
+      await expect(page.getByText("Sends when you're back online.")).toBeVisible();
+    },
+  },
+  {
+    name: "chat--no-model",
+    area: "chat",
+    screen: "no-model",
+    kind: "undrawn",
+    brief: "U-26",
+    frames: ["37:110", "38:3108"],
+    sizes: ["phone", "desktop", "medium"],
+    world: { aliases: NO_MODELS },
+    draw: async (page) => {
+      // Not now was chosen on the first run's step, on this device.
+      await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
+      await page.goto("/new");
+      await expect(page.getByText("Connect a model.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Connect" }).first()).toBeVisible();
+    },
+  },
+  {
+    name: "chat--no-model-viewer",
+    area: "chat",
+    screen: "no-model-viewer",
+    kind: "undrawn",
+    brief: "U-26",
+    frames: ["37:110", "38:3108"],
+    sizes: ["phone", "desktop", "medium"],
+    world: { aliases: NO_MODELS, providers: { ...WORLD.providers, canEdit: false } },
+    draw: async (page) => {
+      await page.goto("/new");
+      await expect(page.getByText("Ask an owner to connect one.")).toBeVisible();
     },
   },
   {

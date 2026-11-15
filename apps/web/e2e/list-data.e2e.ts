@@ -221,7 +221,7 @@ test("archiving the open conversation goes to a new one, and Undo goes back to i
   await open(page, [make(1, "Open")], `/c/${id(1)}`);
   await act(page, "Open", "Archive");
   await expect(page).toHaveURL(/\/new$/);
-  await expect(page.getByRole("heading", { name: "New chat" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What's next?" })).toBeVisible();
   // No dialog: it's done, and the toast offers it back.
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
@@ -310,22 +310,24 @@ test("starts with everything read, then marks what's new until it's opened", asy
 
 // Finding a chat by its words is Search's job now: those tests are in search.e2e.ts.
 
-test("a new work conversation is created as work, with cloud aliases off the menu", async ({ page }) => {
+test("a new work chat is created as work, with cloud aliases off the choices", async ({ page }) => {
   const state = await open(page, [make(1, "Earlier")]);
-  await page.getByRole("button", { name: /^Alias:/ }).click();
-  await page.getByRole("option", { name: /^Strongest/ }).click();
-  await expect(page.getByRole("button", { name: /^Alias:/ })).toHaveText(/^Strongest/);
+  await page.getByRole("radio", { name: "Strongest", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Strongest", exact: true })).toBeChecked();
 
-  await page.getByRole("button", { name: "Work conversation" }).click();
-  await expect(page.getByRole("button", { name: /^Alias:/ })).toHaveText(/Auto · General/);
-  await page.getByRole("button", { name: /^Alias:/ }).click();
-  await expect(page.getByRole("option", { name: /^Strongest/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  const work = page.getByRole("button", { name: "Work", exact: true });
+  await work.click();
+  await expect(work).toHaveAttribute("aria-pressed", "true");
+  // Strongest is a cloud model: it leaves the choices, and Auto takes its place.
+  await expect(page.getByRole("radio", { name: "Strongest", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /^Auto/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Auto/ })).toHaveText("Auto // General");
 
   await page.getByRole("textbox", { name: "Message" }).fill("Something for the office");
   await page.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => state.created).toEqual([{ title: "Something for the office", partition: "work" }]);
-  await expect(page.getByRole("button", { name: "Work conversation" })).toHaveCount(0);
+  // Set once, when it starts: the chat's head says Work from then on.
+  await expect(page.getByRole("button", { name: "Work", exact: true })).toHaveCount(0);
 });
 
 test("offers the work filter only once there's a work conversation", async ({ page }) => {

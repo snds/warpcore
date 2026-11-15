@@ -519,7 +519,7 @@ test.describe("partly folded", () => {
   test("tabletop pose: messages above the fold, the composer below it", async ({ page }) => {
     await open(page, { withMessages: true });
     await foldAt(page, "horizontal", 430);
-    await expect.poll(async () => (await page.locator("form").boundingBox())!.y).toBe(430);
+    await expect.poll(async () => (await page.locator("[data-chat-composer]").boundingBox())!.y).toBe(430);
     const list = (await page.getByRole("group", { name: "Messages" }).boundingBox())!;
     expect(list.y + list.height).toBe(430);
     await expectFitsTheScreen(page);
