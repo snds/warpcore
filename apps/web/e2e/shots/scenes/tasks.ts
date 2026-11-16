@@ -53,7 +53,7 @@ async function pickChat(page: Page, form: Locator, title: string) {
 /** The Monitor's review, from the Tasks page head's way in, which stays after the banner is put away. */
 async function monitorReview(page: Page) {
   await page.goto("/tasks");
-  await tasksPlace(page).getByRole("button", { name: "Monitor // 04" }).click();
+  await tasksPlace(page).getByRole("button", { name: "Monitor // 004" }).click();
   const review = page.getByRole("dialog", { name: "Monitor" });
   await expect(review.getByRole("list", { name: "Flagged" })).toBeVisible();
   return review;
@@ -556,7 +556,7 @@ export const scenes: Scene[] = [
     world: { tasks: TASKS_NOT_WAITING, attention: MONITOR_REVIEW },
     draw: async (page) => {
       const review = await monitorReview(page);
-      await expect(review.getByText("Monitor // 02 paused // 02 flagged")).toBeVisible();
+      await expect(review.getByText("Monitor // 002 paused // 002 flagged")).toBeVisible();
     },
   },
   {

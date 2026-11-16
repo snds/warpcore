@@ -135,7 +135,7 @@ export function FilesTab({ tasks, diffs }: { tasks: TaskView[] | null; diffs: Re
   const stillComing = changing.some((c) => c.files === null);
 
   if (read.length === 0 && changing.length === 0) {
-    return <EmptyState overline="Files // 00" title="No files yet." body="Files appear when a task reads your workspace or changes a repo." />;
+    return <EmptyState overline="Files // 000" title="No files yet." body="Files appear when a task reads your workspace or changes a repo." />;
   }
 
   return (

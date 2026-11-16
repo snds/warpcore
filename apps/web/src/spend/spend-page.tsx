@@ -46,6 +46,8 @@ function Today({ spend, hero }: { spend: Spend; hero: boolean }) {
         <Progress
           variant="segmented"
           segments={hero ? 64 : 32}
+          // 8 tall, as the Spend frames draw the day's bar (Unicron 49).
+          size={8}
           tone={BAR_TONE[state]}
           value={value}
           max={max}

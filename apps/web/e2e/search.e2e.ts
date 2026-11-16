@@ -43,11 +43,11 @@ test("finds chats by title and by message text, marks the match, and opens the r
 test("says when nothing matches", async ({ page }) => {
   await serve(page);
   await page.goto("/search?q=zzz");
-  await expect(search(page).getByText("Search // 00")).toBeVisible();
+  await expect(search(page).getByText("Search // 000")).toBeVisible();
   await expect(search(page).getByText("Nothing matches.")).toBeVisible();
   await expect(search(page).getByText("Try fewer or different words.")).toBeVisible();
   await expect(said(page)).toHaveText("No results");
-  for (const name of ["All", "Tasks", "Docs", "Chats"]) await expect(chip(page, new RegExp(`^${name}`))).toHaveText(new RegExp(`${name}\\s*00`));
+  for (const name of ["All", "Tasks", "Docs", "Chats"]) await expect(chip(page, new RegExp(`^${name}`))).toHaveText(new RegExp(`${name}\\s*000`));
   // Nothing to press: the only way on is other words.
   await expect(search(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
@@ -80,10 +80,10 @@ test("finds docs by their titles and by what's written in them, and marks what m
 test("the Docs chip shows canvases and notes only, and notes are a section of their own", async ({ page }) => {
   await serve(page);
   await page.goto("/search?q=tides");
-  await expect(chip(page, /^Docs/)).toHaveText(/Docs\s*02/);
+  await expect(chip(page, /^Docs/)).toHaveText(/Docs\s*002/);
   await chip(page, /^Docs/).click();
   await expect(page).toHaveURL("/search?q=tides&in=docs");
-  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/Canvases\s*01/, /Notes\s*01/]);
+  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/Canvases\s*001/, /Notes\s*001/]);
   await expect.poll(() => titles(page, "Notes")).toEqual(["Tides, a reminder"]);
 
   // A note found by what's written in it.
@@ -98,9 +98,9 @@ test("finds tasks by title and instructions, on this device, and says how many o
   await page.goto("/search?q=tides");
   await expect.poll(() => titles(page, "Tasks")).toEqual(["Chart the harbour"]);
   await expect(rows(page, "Tasks")).toContainText("Ocean notes // Coding");
-  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/Tasks\s*01/, /Canvases\s*01/, /Notes\s*01/, /Chats\s*02/]);
-  await expect(chip(page, /^All/)).toHaveText(/All\s*05/);
-  await expect(chip(page, /^Chats/)).toHaveText(/Chats\s*02/);
+  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/Tasks\s*001/, /Canvases\s*001/, /Notes\s*001/, /Chats\s*002/]);
+  await expect(chip(page, /^All/)).toHaveText(/All\s*005/);
+  await expect(chip(page, /^Chats/)).toHaveText(/Chats\s*002/);
   await expect(said(page)).toHaveText("5 results");
 
   // The list of tasks is read once and searched here: other words ask the server for chats and docs only.
@@ -150,7 +150,7 @@ test("one failed search leaves the other sections, and can be tried again", asyn
   await expect.poll(() => titles(page, "Canvases")).toEqual(["The plan"]);
   await expect.poll(() => titles(page, "Notes")).toEqual(["Tides, a reminder"]);
   // What isn't known isn't counted, and isn't called nothing.
-  await expect(chip(page, /^Tasks/)).toHaveText(/Tasks\s*01/);
+  await expect(chip(page, /^Tasks/)).toHaveText(/Tasks\s*001/);
   await expect(chip(page, /^Chats/)).toHaveText("Chats");
   await expect(chip(page, /^All/)).toHaveText("All");
   await expect(search(page).getByText("Nothing matches.")).toHaveCount(0);
@@ -158,7 +158,7 @@ test("one failed search leaves the other sections, and can be tried again", asyn
   state.failing.delete("chats");
   await section(page, "Chats").getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => titles(page, "Chats")).toEqual(["Ocean notes", "Tides, last year"]);
-  await expect(chip(page, /^All/)).toHaveText(/All\s*05/);
+  await expect(chip(page, /^All/)).toHaveText(/All\s*005/);
 
   // A failed read of the tasks is asked for again by Try again, too.
   state.failing.add("tasks");
@@ -180,14 +180,14 @@ test("a section at its limit says so, and the tasks say how far back they go", a
   await serve(page, many);
   await page.goto("/search?q=harbour");
   // The server sends 30 chats at most, so a full section may have more. 31 canvases is one more than fits.
-  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/Tasks\s*03/, /Canvases\s*30\+/, /Chats\s*30\+/]);
+  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/Tasks\s*003/, /Canvases\s*030\+/, /Chats\s*030\+/]);
   await expect(rows(page, "Canvases")).toHaveCount(30);
   await expect(section(page, "Canvases")).toContainText("Showing the first 30. Add words to narrow it.");
   await expect(section(page, "Chats")).toContainText("Showing the first 30. Add words to narrow it.");
   await expect(section(page, "Tasks")).not.toContainText("Showing the first 30.");
   await expect(section(page, "Tasks")).toContainText("Searches the newest 200 tasks.");
-  await expect(chip(page, /^All/)).toHaveText(/All\s*63\+/);
-  await expect(chip(page, /^Docs/)).toHaveText(/Docs\s*30\+/);
+  await expect(chip(page, /^All/)).toHaveText(/All\s*063\+/);
+  await expect(chip(page, /^Docs/)).toHaveText(/Docs\s*030\+/);
   await expect(said(page)).toHaveText("63+ results");
 });
 

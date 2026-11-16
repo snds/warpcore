@@ -3,10 +3,10 @@ import { sourceRisk } from "@warpcore/contracts";
 import { ago, cappedCount, count, countdown, markCount, meta, riskWord, runClock } from "./format";
 
 describe("counts", () => {
-  it("have two digits, three from 100, and a comma from 1,000", () => {
-    expect(count(0)).toBe("00");
-    expect(count(7)).toBe("07");
-    expect(count(41)).toBe("41");
+  it("have three digits, and a comma from 1,000 (Unicron 13)", () => {
+    expect(count(0)).toBe("000");
+    expect(count(7)).toBe("007");
+    expect(count(41)).toBe("041");
     expect(count(100)).toBe("100");
     expect(count(146)).toBe("146");
     expect(count(1204)).toBe("1,204");
@@ -19,7 +19,7 @@ describe("counts", () => {
   });
 
   it("take a plus when the list came back at its cap", () => {
-    expect(cappedCount(12, 200)).toBe("12");
+    expect(cappedCount(12, 200)).toBe("012");
     expect(cappedCount(199, 200)).toBe("199");
     expect(cappedCount(200, 200)).toBe("200+");
     expect(cappedCount(100, 100)).toBe("100+");

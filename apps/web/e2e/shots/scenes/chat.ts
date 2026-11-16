@@ -592,7 +592,7 @@ export const scenes: Scene[] = [
     world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.page);
-      await expect(page.locator('[data-opens="page:2.1"]')).toContainText("HTML // 12 lines");
+      await expect(page.locator('[data-opens="page:2.1"]')).toContainText("HTML // 012 lines");
     },
   },
   {
@@ -801,7 +801,7 @@ export const scenes: Scene[] = [
     world: QUIET_RUNNING,
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
-      await expect(page.locator("[data-context-strip]")).toContainText("Context // 01 running");
+      await expect(page.locator("[data-context-strip]")).toContainText("Context // 001 running");
     },
   },
   {
@@ -827,7 +827,7 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
-      await expect(page.locator("[data-context-sheet]").getByText("Diff // 06 files")).toBeVisible();
+      await expect(page.locator("[data-context-sheet]").getByText("Diff // 006 files")).toBeVisible();
     },
   },
   {
@@ -880,7 +880,7 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
-      await expect(page.getByText("Diff // 06 files").first()).toBeVisible();
+      await expect(page.getByText("Diff // 006 files").first()).toBeVisible();
     },
   },
   {

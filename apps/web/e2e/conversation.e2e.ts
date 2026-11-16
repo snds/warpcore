@@ -415,7 +415,7 @@ test.describe("with model providers", () => {
     await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
     await page.reload();
     // In place of the new chat's words, for an owner: Connect a model.
-    await expect(page.getByText("Models // 00 connected")).toBeVisible();
+    await expect(page.getByText("Models // 000 connected")).toBeVisible();
     await expect(page.getByText("Connect a model.")).toBeVisible();
     await expect(page.getByText("Your desktop's, or a provider's. Nothing answers until one is connected.")).toBeVisible();
     const reason = page.locator('[data-slot="composer-reason"]');

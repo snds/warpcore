@@ -108,7 +108,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
     return (
       <section aria-label="Docs">
         <EmptyState
-          overline="Docs // 00"
+          overline="Docs // 000"
           title="No docs yet."
           body="Canvases are shared with models. Notes are yours."
           action={

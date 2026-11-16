@@ -30,9 +30,9 @@ describe("the Docs list's shape", () => {
 });
 
 describe("the Docs overline", () => {
-  it("says how many, two digits, with a plus at the cap", () => {
-    expect(docsOverline(6, false)).toBe("Docs // 06");
-    expect(docsOverline(41, false)).toBe("Docs // 41");
+  it("says how many, three digits, with a plus at the cap", () => {
+    expect(docsOverline(6, false)).toBe("Docs // 006");
+    expect(docsOverline(41, false)).toBe("Docs // 041");
     expect(docsOverline(137, true)).toBe("Docs // 137+");
   });
 });

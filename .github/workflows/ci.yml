@@ -25,6 +25,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint:tokens
+      # Warpcore's own theme (src/warpcore-theme.css) on both grounds, with Unicron 1.1's contrast tool.
+      - run: pnpm contrast
       - run: pnpm test
       - run: pnpm build
       # Bundle sizes against apps/web/perf-budgets.json, and budgets only tighten. Needs the last commit too.

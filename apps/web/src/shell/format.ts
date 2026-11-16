@@ -1,4 +1,4 @@
-import { formatListCount } from "@unicron/ui";
+import { formatListCount, formatNavCount } from "@unicron/ui";
 
 /**
  * How the app writes numbers, times and lines of facts, in one place, so a row in Tasks, Docs, Chat
@@ -9,14 +9,17 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** A count shown as data: two digits (`07`), three from 100, a comma from 1,000. Unicron's own rule. */
+/**
+ * A count shown as data, in an overline, a chip or a badge: three digits (`007`, `012`, `146`), a comma from 1,000.
+ * Unicron's own rule since 1.1 (Unicron 13, the cross-app settlement). A count in a sentence is a plain number.
+ */
 export function count(n: number): string {
   return formatListCount(Math.max(0, Math.floor(n)));
 }
 
-/** A count on a mark at an icon's corner: it has no room past two digits, so `99+`. */
+/** A count on a mark at an icon's corner: two digits, as Figma draws a badge, and `99+` past them (Unicron's `cap`). */
 export function markCount(n: number): string {
-  return n > 99 ? "99+" : count(n);
+  return formatNavCount(Math.max(0, Math.floor(n)), { cap: true });
 }
 
 /**

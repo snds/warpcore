@@ -35,12 +35,12 @@ import { useToastsPending } from "./toasts";
 
 /* ── Which strip, which banner: pure, so the order is tested (notices.test.ts) ─────────────────── */
 
-export type StripKind = "needs-you" | "offline" | "spend-paused" | "spend-near-cap" | "new-activity" | "finished" | "running" | "chat-context";
+export type StripKind = "needs-you" | "offline" | "spend-near-cap" | "new-activity" | "finished" | "running" | "chat-context";
 
 /** One strip shows on a phone, the first of these that applies (U-04, "Strip priority on a phone"). */
-export const STRIP_ORDER: readonly StripKind[] = ["needs-you", "offline", "spend-paused", "spend-near-cap", "new-activity", "finished", "running", "chat-context"];
+export const STRIP_ORDER: readonly StripKind[] = ["needs-you", "offline", "spend-near-cap", "new-activity", "finished", "running", "chat-context"];
 
-/** Only these can be put away. A waiting task, being offline, paid models paused and a running task stay until they end. */
+/** Only these can be put away. A waiting task, being offline and a running task stay until they end. */
 export const DISMISSABLE_STRIPS: ReadonlySet<StripKind> = new Set(["spend-near-cap", "new-activity", "finished"]);
 
 /** Which strips apply now, and whether a keyboard is up (no strip shows then). */
@@ -51,10 +51,14 @@ export function pickStrip(state: StripState): StripKind | null {
   return STRIP_ORDER.find((kind) => state[kind]) ?? null;
 }
 
-export type BannerKind = "sign-in" | "monitor" | "too-old";
+export type BannerKind = "sign-in" | "spend-paused" | "monitor" | "too-old";
 
-/** One banner at a time, in this order. With the keyboard up only the sign-in banner stays. */
-export const BANNER_ORDER: readonly BannerKind[] = ["sign-in", "monitor", "too-old"];
+/**
+ * One banner at a time, in this order. With the keyboard up only the sign-in banner stays. Paid models paused is
+ * a phone's banner: a desktop's top bar says it in its critical status. It was a critical strip until Unicron 1.1,
+ * where a strip is never critical: something broken the person can fix is a critical Banner (Unicron 62, 67).
+ */
+export const BANNER_ORDER: readonly BannerKind[] = ["sign-in", "spend-paused", "monitor", "too-old"];
 
 export type BannerState = Partial<Record<BannerKind, boolean>> & { keyboard?: boolean };
 
@@ -135,21 +139,14 @@ function useFinishedStrip(running: Running | null, route: Route): Strip | null {
   };
 }
 
-/** Today's spend near the cap, put away until the next reply moves it. */
-function useSpendStrips(): { paused: Strip | null; nearCap: Strip | null } {
+/** Today's spend near the cap, put away until the next reply moves it. Paused is a banner (`SpendPaused`), not a strip. */
+function useSpendStrips(): { nearCap: Strip | null } {
   const { spend } = useAppStatus();
   const [awayAt, setAwayAt] = useState<number | null>(null);
-  if (!spend) return { paused: null, nearCap: null };
+  if (!spend || spend.state === "paused") return { nearCap: null };
   const toSpend = () => navigate(SPEND_PATH);
-  if (spend.state === "paused") {
-    return {
-      paused: { tone: "critical", meta: "Spend // paused", title: "Paid models wait until 00:00 UTC", ...opens("Open", toSpend), openLabel: "Open Spend" },
-      nearCap: null,
-    };
-  }
-  if (!spend.warning || awayAt === spend.todayUsd) return { paused: null, nearCap: null };
+  if (!spend.warning || awayAt === spend.todayUsd) return { nearCap: null };
   return {
-    paused: null,
     nearCap: {
       tone: "neutral",
       meta: `Spend // ${usd(spend.todayUsd)} of ${usd(spend.capUsd)}`,
@@ -176,7 +173,6 @@ function useStrips(running: Running | null, route: Route, section: Section | nul
     "needs-you": needsYou,
     offline: online ? null : { tone: "neutral", meta: "Offline", title: "Drafts are kept. Messages send when you're back.", announce: OFFLINE_SAID },
     // On the Spend page the page itself says it: no strip repeats it under it.
-    "spend-paused": route.kind === "spend" ? null : spend.paused,
     "spend-near-cap": route.kind === "spend" ? null : spend.nearCap,
     "new-activity": elsewhere
       ? {
@@ -251,6 +247,23 @@ function SignInExpired({ compact }: { compact: boolean }) {
   );
 }
 
+/** Paid models paused, on a phone: critical, with no close, until the cap resets or is raised. Open Spend is the fix. */
+function SpendPaused({ compact }: { compact: boolean }) {
+  return (
+    <Banner
+      tone="critical"
+      size={compact ? "compact" : "default"}
+      title="Today's spend cap is reached."
+      body="Paid models wait until 00:00 UTC."
+      action={
+        <Button variant="secondary" size="sm" onClick={() => navigate(SPEND_PATH)}>
+          Open Spend
+        </Button>
+      }
+    />
+  );
+}
+
 function OutOfDate({ compact, notNow }: { compact: boolean; notNow: () => void }) {
   return (
     <Banner
@@ -270,13 +283,16 @@ function OutOfDate({ compact, notNow }: { compact: boolean; notNow: () => void }
 
 /** What stands at the top of a section: one banner, then (on a desktop) the one needs-you block, or (a phone in a chat) its strip. */
 function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | null }) {
-  const { signInExpired } = useAppStatus();
+  const { signInExpired, spend } = useAppStatus();
   const { short, keyboardOpen } = useViewport();
   const { phone } = useAppFrame();
   const section = useSection();
   const monitor = useMonitorShowing();
   const tooOld = useTooOld();
-  const banner = pickBanner({ "sign-in": signInExpired, monitor, "too-old": tooOld.show, keyboard: keyboardOpen });
+  const route = useRoute();
+  // A phone's only word on paid models paused: a desktop's top bar says it, and the Spend page is about it.
+  const paused = phone && spend?.state === "paused" && route.kind !== "spend";
+  const banner = pickBanner({ "sign-in": signInExpired, "spend-paused": paused, monitor, "too-old": tooOld.show, keyboard: keyboardOpen });
   // A chat ends in its composer: a strip at its foot would be a third bar there, so a phone shows it at the top (lane B moves it into the row).
   const chatStrip = phone && section === "chat" && strip && kind !== "running" && !keyboardOpen;
   const block = !phone && !keyboardOpen;
@@ -284,6 +300,7 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
     <AppFrameInset data-shell-notices="">
       <div className="flex flex-col gap-4 pb-6 empty:hidden">
         {banner === "sign-in" && <SignInExpired compact={short} />}
+        {banner === "spend-paused" && <SpendPaused compact={short} />}
         {banner === "monitor" && <MonitorNotice compact={short} />}
         {banner === "too-old" && <OutOfDate compact={short} notNow={tooOld.notNow} />}
         {block && <NeedsYouBlock />}
@@ -292,6 +309,8 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
             role="status"
             tone={strip.tone}
             meta={strip.meta}
+            countdown={strip.countdown}
+            announceAt={strip.announceAt}
             title={strip.title}
             action={strip.action}
             onOpen={strip.onOpen}
@@ -373,6 +392,8 @@ export function ShellStrip() {
       role="status"
       tone={strip.tone}
       meta={strip.meta}
+      countdown={strip.countdown}
+      announceAt={strip.announceAt}
       title={strip.title}
       action={yields || (pagePrimary && strip.tone === "needs-you") ? undefined : strip.action}
       onOpen={strip.onOpen}

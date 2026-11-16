@@ -248,12 +248,12 @@ test.describe("on a laptop", () => {
   test("each tab says when it has nothing, and shows no count of 0", async ({ page }) => {
     await open(page, { path: `/c/${SECOND}`, kept: { state: "open" } });
     for (const name of ["Tasks", "Artifacts", "Envs", "Files"]) await expect(tab(page, name)).toHaveText(name);
-    await expect(body(page)).toContainText("Tasks // 00");
+    await expect(body(page)).toContainText("Tasks // 000");
     await expect(body(page)).toContainText("No tasks in this chat.");
     await expect(body(page).getByRole("button", { name: "New task" })).toHaveCount(1);
     await tab(page, "Artifacts").click();
     // The page in this chat's reply is the only thing it made, and that's another chat's: here, nothing.
-    await expect(body(page)).toContainText("Artifacts // 00");
+    await expect(body(page)).toContainText("Artifacts // 000");
     await expect(body(page)).toContainText("Nothing made yet.");
     await expect(body(page).getByRole("button", { name: "New canvas" })).toHaveCount(1);
     // Envs is never empty: who answered, the project, and where tasks may download from.
@@ -264,7 +264,7 @@ test.describe("on a laptop", () => {
     await expect(body(page).getByRole("region", { name: "Workspace" })).toHaveCount(0);
     await expect(body(page).getByRole("list", { name: "Download sources" })).toContainText("npm registry");
     await tab(page, "Files").click();
-    await expect(body(page)).toContainText("Files // 00");
+    await expect(body(page)).toContainText("Files // 000");
     await expect(body(page)).toContainText("No files yet.");
   });
 
@@ -284,9 +284,9 @@ test.describe("on a laptop", () => {
       },
     });
     // Three not ended; the page in the reply isn't an artifact that counts.
-    await expect(tab(page, "Tasks")).toHaveText("Tasks 03");
+    await expect(tab(page, "Tasks")).toHaveText("Tasks 003");
     await expect(body(page).locator("[data-task]")).toHaveCount(3);
-    await expect(tab(page, "Artifacts")).toHaveText("Artifacts 04");
+    await expect(tab(page, "Artifacts")).toHaveText("Artifacts 004");
     await tab(page, "Artifacts").click();
     await expect(body(page).getByRole("region", { name: "Canvases" })).toContainText("The plan");
     await expect(body(page).getByRole("region", { name: "Canvases" })).toContainText("Canvas // edited");
@@ -294,17 +294,17 @@ test.describe("on a laptop", () => {
     // Two diffs: the waiting proposal (its diff unread here, so the proposal's files) and the applied one, measured.
     const diffs = body(page).getByRole("list", { name: "Diffs" });
     await expect(diffs.locator("[data-diff]")).toHaveCount(2);
-    await expect(diffs.locator('[data-diff="aaaaaaaa-aaaa-4aaa-8aaa-000000000004"]')).toContainText("Diff // 01 files // +0 \u22120");
-    await expect(diffs.locator('[data-diff="aaaaaaaa-aaaa-4aaa-8aaa-000000000001"]')).toContainText("Diff // 02 files");
+    await expect(diffs.locator('[data-diff="aaaaaaaa-aaaa-4aaa-8aaa-000000000004"]')).toContainText("Diff // 001 files // +0 \u22120");
+    await expect(diffs.locator('[data-diff="aaaaaaaa-aaaa-4aaa-8aaa-000000000001"]')).toContainText("Diff // 002 files");
     // The page is listed, but not counted: no version text anywhere.
     await expect(body(page).getByRole("list", { name: "Pages in view" }).locator("[data-page]")).toHaveCount(1);
     await expect(body(page).getByRole("list", { name: "Pages in view" })).toContainText("Flow");
-    await expect(body(page).getByRole("list", { name: "Pages in view" })).toContainText("HTML // 01 lines");
+    await expect(body(page).getByRole("list", { name: "Pages in view" })).toContainText("HTML // 001 lines");
     await expect(body(page)).not.toContainText(/\bv\d/);
 
     // Files: read a.md and b.ts, changed b.ts, e.ts and old.ts: four paths, b.ts once.
     await tab(page, "Files").click();
-    await expect(tab(page, "Files")).toHaveText("Files 04");
+    await expect(tab(page, "Files")).toHaveText("Files 004");
     await expect(body(page).getByRole("region", { name: "Read by tasks" }).locator("[data-path]")).toHaveCount(2);
     await expect(body(page).getByRole("region", { name: "Read by tasks" })).toContainText("~2k");
     await expect(body(page).getByRole("region", { name: "Read by tasks" })).toContainText("readme");
@@ -348,7 +348,7 @@ test.describe("on a laptop", () => {
     const repo = body(page).getByRole("region", { name: "Repository" });
     await expect(repo).toContainText("snds/lockdown");
     await expect(repo).toContainText("From this chat's latest task.");
-    await expect(body(page).getByRole("region", { name: "Workspace" })).toContainText("Attached // 01 files");
+    await expect(body(page).getByRole("region", { name: "Workspace" })).toContainText("Attached // 001 files");
     // npm first, then the sources for every project and this chat's, each with its risk in words.
     const list = body(page).getByRole("list", { name: "Download sources" });
     await expect(list.locator("[data-source]")).toHaveCount(3);
@@ -642,7 +642,7 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(besidePane(page, "Untitled canvas")).toContainText("Canvas // edited");
     await expect(editor(page)).toBeVisible();
     await page.goBack();
-    await expect(tab(page, "Artifacts")).toHaveText("Artifacts 01");
+    await expect(tab(page, "Artifacts")).toHaveText("Artifacts 001");
     await expect(body(page).getByRole("list", { name: "Canvases" })).toContainText("Untitled canvas");
     await body(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: "New note" }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=note:55555555-5555-4555-8555-555555555555$`));
@@ -666,7 +666,7 @@ test.describe("this chat's tasks and canvases", () => {
     await body(page).getByRole("link", { name: /Task 4/ }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=diff:aaaaaaaa-aaaa-4aaa-8aaa-000000000004$`));
     const diff = besidePane(page, "Task 4");
-    await expect(diff).toContainText("Diff // 01 files // +1 −0");
+    await expect(diff).toContainText("Diff // 001 files // +1 −0");
     await expect(diff.getByRole("button", { name: "Patch" })).toBeVisible();
     // Escape from inside closes it.
     await diff.getByRole("button", { name: "Patch" }).focus();
@@ -708,7 +708,7 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(besidePane(page, "Task 4")).toContainText("Task // Done");
     await expectNoBlockingViolations(page);
     await page.goto(`/c/${FIRST}?beside=diff:aaaaaaaa-aaaa-4aaa-8aaa-000000000004`);
-    await expect(besidePane(page, "Task 4")).toContainText("Diff // 01 files");
+    await expect(besidePane(page, "Task 4")).toContainText("Diff // 001 files");
     await expectNoBlockingViolations(page);
     await page.goto(`/c/${FIRST}?beside=canvas:${DOC}`);
     await expect(editor(page)).toBeVisible();
@@ -747,8 +747,8 @@ test.describe("on a phone", () => {
     const here = menu.getByRole("list", { name: "This chat" });
     await expect(here.getByRole("listitem")).toHaveCount(5);
     await expect(here.locator('[data-row="who-answers"]')).toContainText("Auto");
-    await expect(here.locator('[data-row="tasks"]')).toContainText("02");
-    await expect(here.locator('[data-row="artifacts"]')).toContainText("01");
+    await expect(here.locator('[data-row="tasks"]')).toContainText("002");
+    await expect(here.locator('[data-row="artifacts"]')).toContainText("001");
     await expect(here.locator('[data-row="envs"]')).not.toContainText(/\d/);
     const chats = menu.getByRole("list", { name: "Chats" });
     await expect(chats.getByRole("link", { name: /In the cloud/ })).toBeVisible();
@@ -792,7 +792,7 @@ test.describe("on a phone", () => {
 
   test("the context strip says what's running, and opens the context sheet", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, title: "Full test suite" }), taskOf(1, { state: "done" })] } });
-    await expect(strip(page)).toContainText("Context // 01 running");
+    await expect(strip(page)).toContainText("Context // 001 running");
     await expect(strip(page)).toContainText("Full test suite");
     await expect(strip(page)).toHaveAttribute("data-tone", "live");
     // As drawn (chat workspace M1): in the bottom row, beside the tab bar shrunk to the Chat tab, under the composer.
@@ -808,7 +808,7 @@ test.describe("on a phone", () => {
 
   test("with nothing running, the strip counts tasks and artifacts; with nothing at all, there's none", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(1, { state: "done", resolution: "applied" })], docs: [plan] } });
-    await expect(strip(page)).toContainText("Context // 01 tasks // 02 artifacts");
+    await expect(strip(page)).toContainText("Context // 001 tasks // 002 artifacts");
     await expect(strip(page)).toHaveAttribute("data-tone", "neutral");
     await chatMenu(page).click();
     await chatSheet(page).getByRole("link", { name: /In the cloud/ }).click();

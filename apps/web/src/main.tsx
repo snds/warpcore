@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "./app-icons";
 import { buildWatch } from "./shell/build-watch";
 import { Shell } from "./shell/shell";
 import "./index.css";

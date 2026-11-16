@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "contrast": "unicron-contrast src/warpcore-theme.css --exceptions src/contrast-exceptions.json",
     "a11y": "node scripts/a11y.mjs",
     "shots": "node scripts/shots.mjs"
   },
@@ -17,8 +18,8 @@
     "@blocknote/react": "0.56.0",
     "@blocknote/shadcn": "0.56.0",
     "@hocuspocus/provider": "4.7.1",
-    "@unicron/tokens": "file:../../vendor/unicron/unicron-tokens-1.0.0-pre.2.tgz",
-    "@unicron/ui": "file:../../vendor/unicron/unicron-ui-1.0.0-pre.2.tgz",
+    "@unicron/tokens": "file:../../vendor/unicron/unicron-tokens-1.1.0-pre.1.tgz",
+    "@unicron/ui": "file:../../vendor/unicron/unicron-ui-1.1.0-pre.1.tgz",
     "@warpcore/contracts": "workspace:*",
     "mermaid": "12.2.0",
     "react": "^19.2.8",

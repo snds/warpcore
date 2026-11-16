@@ -13,11 +13,12 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test && node --test deploy/release/manifest.test.mjs",
     "lint:tokens": "node scripts/lint-tokens.mjs",
+    "contrast": "pnpm --filter @warpcore/web contrast",
     "ds:ratchet": "dsa ratchet",
     "perf:bundle": "node apps/web/scripts/perf-budget.mjs bundle",
     "a11y": "pnpm --filter @warpcore/web a11y",
     "shots": "pnpm --filter @warpcore/web shots",
-    "check": "pnpm typecheck && pnpm lint:tokens && pnpm test && pnpm build && pnpm perf:bundle && pnpm ds:ratchet && pnpm a11y"
+    "check": "pnpm typecheck && pnpm lint:tokens && pnpm contrast && pnpm test && pnpm build && pnpm perf:bundle && pnpm ds:ratchet && pnpm a11y"
   },
   "devDependencies": {
     "@snds/dsa": "https://github.com/snds/dsa/releases/download/v0.3.1/snds-dsa-0.3.1.tgz"

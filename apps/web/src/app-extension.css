@@ -232,9 +232,10 @@
 .bn-container .bn-editor ::selection {
   background-color: var(--primary-soft);
 }
+/* A placeholder is read, so it takes the label ink: text-faint is never for reading (Unicron 1.1, Unicron 25). */
 .bn-container .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before,
 .bn-container .bn-editor [data-placeholder]::before {
-  color: var(--text-faint);
+  color: var(--text-label);
 }
 
 /*

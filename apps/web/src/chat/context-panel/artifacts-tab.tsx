@@ -130,7 +130,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
   if (docs.length === 0 && withDiff.length === 0 && pages.length === 0) {
     return (
       <div data-tab="artifacts" className="flex flex-col gap-2">
-        <EmptyState overline="Artifacts // 00" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
+        <EmptyState overline="Artifacts // 000" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
         {problemLine("canvas")}
       </div>
     );

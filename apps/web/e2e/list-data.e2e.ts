@@ -357,7 +357,7 @@ test("offers the work filter only once there's a work chat", async ({ page }) =>
 test("the head counts the chats, and says so at the server's cap with a foot line", async ({ page }) => {
   await open(page, [make(1, "One"), make(2, "Two")]);
   const column = page.getByRole("complementary", { name: "Conversation list" });
-  await expect(column.getByRole("heading", { name: "Chats // 02" })).toBeVisible();
+  await expect(column.getByRole("heading", { name: "Chats // 002" })).toBeVisible();
   await expect(column).not.toContainText("Showing the newest");
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -383,7 +383,7 @@ test("says what a filter narrows to, marks View options, and Clear takes it off"
 
 test("with no chats, says so, with no action of its own", async ({ page }) => {
   await open(page, []);
-  await expect(page.getByRole("heading", { name: "Chats // 00" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chats // 000" })).toBeVisible();
   await expect(list(page)).toContainText("No chats yet.");
   await expect(list(page).getByRole("button")).toHaveCount(0);
 });

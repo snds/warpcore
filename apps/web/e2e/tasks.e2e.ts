@@ -382,7 +382,7 @@ for (const [name, width, height] of [
       await open(page, `/tasks/${TASK}`, fake);
       await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
       const context = detail(page).getByRole("group", { name: "Context" });
-      await expect(context).toContainText("02 files // 3k tokens");
+      await expect(context).toContainText("002 files // 3k tokens");
       const show = context.getByRole("button", { name: "Show workspace context" });
       const box = await show.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(24);
@@ -466,7 +466,7 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
         await expect(page.locator("[data-slot=needs-you]")).toHaveCount(0);
         return;
       }
-      await expect(detail(page).getByRole("region", { name: "Awaiting your review // 01 file" })).toBeVisible();
+      await expect(detail(page).getByRole("region", { name: "Awaiting your review // 001 file" })).toBeVisible();
     },
   ],
 ];
@@ -1026,7 +1026,7 @@ test.describe("the list, on a laptop", () => {
     for (const name of ["All", "Planned", "Running", "Waiting", "Done"]) counts[name] = Number(/(\d+)/.exec((await chip(page, name).textContent()) ?? "")![1]);
     expect(counts).toEqual({ All: 6, Planned: 1, Running: 2, Waiting: 2, Done: 1 });
     expect(counts.Planned! + counts.Running! + counts.Waiting! + counts.Done!).toBe(counts.All);
-    await expect(place(page).getByText("Tasks // 02 running // 02 waiting on you // 01 planned")).toBeVisible();
+    await expect(place(page).getByText("Tasks // 002 running // 002 waiting on you // 001 planned")).toBeVisible();
     // What waits first, the one waiting longest at the top; then the newest change.
     expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
     await chip(page, "Waiting").click();

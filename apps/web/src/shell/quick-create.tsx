@@ -56,7 +56,7 @@ const ROWS: { kind: CreateKind; icon: "task" | "chat" | "document" }[] = [
  * Close while it's open.
  *
  * Every gesture has a key: the button says `aria-haspopup="menu"`, Arrow Up opens the menu, and so
- * do Shift+Enter and the context-menu key (the float button's long-press keys).
+ * do Shift+F10 and the context-menu key (the float button's long-press keys since Unicron 1.1).
  */
 export function QuickCreate({ kind }: { kind: CreateKind }) {
   const openCreate = useOpenCreate();

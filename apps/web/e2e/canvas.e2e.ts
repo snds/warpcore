@@ -483,8 +483,8 @@ test.describe("at medium width", () => {
     expect(Math.round((await bar.boundingBox())!.height)).toBe(48);
     await commentOn(page, "Narrower words", "Docked here");
     await page.keyboard.press("Escape");
-    await expect(dock.getByRole("button", { name: /^Comments\s*01 open$/ })).toBeVisible();
-    await dock.getByRole("button", { name: /^Comments\s*01 open$/ }).click();
+    await expect(dock.getByRole("button", { name: /^Comments\s*001 open$/ })).toBeVisible();
+    await dock.getByRole("button", { name: /^Comments\s*001 open$/ }).click();
     await expect(dock.getByRole("button", { name: /Docked here/ })).toBeVisible();
     const text = (await body(page).boundingBox())!;
     expect((await dock.boundingBox())!.y).toBeGreaterThanOrEqual(text.y + text.height - 1);

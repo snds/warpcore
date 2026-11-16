@@ -61,11 +61,11 @@ describe("MonitorNotice", () => {
     show();
     const banner = await screen.findByRole("status");
     expect(banner.textContent).toContain("Monitor");
-    expect(banner.textContent).toContain("01 paused // 02 flagged");
+    expect(banner.textContent).toContain("001 paused // 002 flagged");
     expect(banner.getAttribute("data-tone")).toBe("warning");
     fireEvent.click(within(banner).getByRole("button", { name: "Review" }));
     const review = await screen.findByRole("dialog", { name: "Monitor" });
-    expect(review.textContent).toContain("Monitor // 01 paused // 02 flagged");
+    expect(review.textContent).toContain("Monitor // 001 paused // 002 flagged");
     const paused = within(review).getByRole("list", { name: "Paused" });
     expect(within(paused).getByText("BND-001 // MON-0007")).toBeTruthy();
     const flagged = within(review).getByRole("list", { name: "Flagged" });

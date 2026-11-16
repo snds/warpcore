@@ -253,7 +253,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   } else if (view.archived && archived === null) {
     body = <EmptyState tone="critical" overline="Archived" title="Archived chats couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
   } else if (sections.length === 0 && isFiltered(view)) {
-    // The head above already says `Chats // 00`, so the empty state doesn't say it twice.
+    // The head above already says `Chats // 000`, so the empty state doesn't say it twice.
     body = <EmptyState title="Nothing here with these options." actionLabel="Clear" onAction={() => setView(cleared(view))} />;
   } else if (sections.length === 0) {
     // No action: the message box is on screen, or New chat is.

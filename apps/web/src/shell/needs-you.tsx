@@ -208,23 +208,22 @@ export function NeedsYouBlock() {
   );
 }
 
-/** The meta line of a phone's needs-you strip: `Question // 28:14`, `Review // 06 files`, `Monitor // BND-001`, then `// +1`. */
-function stripMeta(task: TaskView, kind: WaitingKind, left: number | null, more: number): ReactNode {
+/**
+ * The meta line of a phone's needs-you strip: `Question`, `Review // 06 files`, `Monitor // BND-001`, then `// +1`.
+ * A question's time left follows it as the strip's own countdown (`// 28:14`), which says it out loud at five
+ * minutes and at one (Unicron 33; WCAG 2.2.1).
+ */
+function stripMeta(task: TaskView, kind: WaitingKind, more: number): string {
   const waiting = task.waiting;
   const plus = more > 0 ? ` // +${more}` : "";
-  if (kind === "question")
-    return (
-      <>
-        Question
-        {/* The clock ticks; a screen reader hears the strip's sentence once instead. */}
-        <span aria-hidden="true"> // {countdown(left ?? 0)}</span>
-        {plus}
-      </>
-    );
+  if (kind === "question") return `Question${plus}`;
   if (kind === "review" && waiting?.kind === "proposal") return `${meta("Review", `${count(waiting.files.length)} files`)}${plus}`;
   if (waiting?.kind === "monitor") return `${meta("Monitor", waiting.code)}${plus}`;
   return `Waiting${plus}`;
 }
+
+/** Warpcore's warnings before a question runs out: five minutes, then one (Unicron 33). */
+export const ANNOUNCE_AT = [300, 60] as const;
 
 /** A phone's needs-you strip: yellow, never swiped or put away, its text area and its action both open the task. */
 export function useNeedsYouStrip(): AccessoryProps | null {
@@ -234,7 +233,9 @@ export function useNeedsYouStrip(): AccessoryProps | null {
   const what = kind === "question" ? "has a question for you" : kind === "review" ? "has changes for you to review" : "is held for you to look at";
   return {
     tone: "needs-you",
-    meta: stripMeta(task, kind, left, more),
+    meta: stripMeta(task, kind, more),
+    countdown: kind === "question" && left !== null ? Math.ceil(left / 1000) : undefined,
+    announceAt: kind === "question" ? ANNOUNCE_AT : undefined,
     title: task.title,
     action: { label: ACTION_WORD[kind], onClick: open },
     onOpen: open,

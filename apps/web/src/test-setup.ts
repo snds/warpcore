@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import "./app-icons";
 
 // jsdom has no ResizeObserver; ResizablePanes measures its group with it.
 if (typeof globalThis.ResizeObserver === "undefined") {

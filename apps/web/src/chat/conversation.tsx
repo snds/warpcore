@@ -575,7 +575,7 @@ function NewChat({ canConnect, headed }: { canConnect: boolean | null; headed: b
     return (
       <div className="flex flex-col items-start gap-6">
         <EmptyHeader>
-          <EmptyOverline>{meta("Models", "00 connected")}</EmptyOverline>
+          <EmptyOverline>{meta("Models", "000 connected")}</EmptyOverline>
           <EmptyTitle>
             <h2>Connect a model.</h2>
           </EmptyTitle>

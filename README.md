@@ -33,7 +33,7 @@ loopback only. The API brings the database schema up to date when it starts. Aft
 `apps/api/src/db/schema.ts`, run `pnpm --filter @warpcore/api db:generate` and commit the migration.
 Tests run against an in-process Postgres (PGlite), so they need no database.
 
-`pnpm check` runs the same steps as CI: typecheck, token lint, tests, build, the DSA ratchet,
+`pnpm check` runs the same steps as CI: typecheck, token lint, the theme's contrast (Unicron's `unicron-contrast`), tests, build, the DSA ratchet,
 and axe. axe drives the Chrome already on the machine (Edge on Windows) and downloads nothing;
 set `A11Y_BROWSER` to use another Playwright channel.
 

@@ -93,8 +93,8 @@ export const scenes: Scene[] = [
     draw: async (page, at) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      if (at.size.name === "phone") await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review // 06 files // +1");
-      else await expect(page.locator('[data-slot="needs-you"]')).toContainText("06 files changed // +");
+      if (at.size.name === "phone") await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review // 006 files // +1");
+      else await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed // +");
     },
   },
   {
@@ -110,7 +110,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      await expect(page.locator("[data-monitor-banner]")).toContainText("02 paused // 01 flagged");
+      await expect(page.locator("[data-monitor-banner]")).toContainText("002 paused // 001 flagged");
     },
   },
   {

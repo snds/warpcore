@@ -344,7 +344,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   };
   const nothing = task && diff === "" && files.length === 0;
   const body = !task ? null : nothing ? (
-    <EmptyState overline="Review // 00" title="Nothing to review." body="This task has no changes to review." />
+    <EmptyState overline="Review // 000" title="Nothing to review." body="This task has no changes to review." />
   ) : twoColumns ? (
     <div className="flex min-h-0 flex-1 gap-(--c-app-frame-split-gap)">
       <div data-part="review-list" className="flex min-h-0 w-(--c-app-frame-list) shrink-0 flex-col gap-6 overflow-y-auto pb-6">
