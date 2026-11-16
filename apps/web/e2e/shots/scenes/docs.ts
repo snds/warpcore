@@ -60,7 +60,8 @@ const editor = (page: Page) => page.locator(".bn-editor");
 async function openCanvas(page: Page, phone: boolean, stayEditing = false) {
   await page.goto("/docs");
   await rows(page).filter({ hasText: "OPAQUE login migration" }).getByRole("link").click();
-  await expect(page).toHaveURL(/\/docs\/[0-9a-f-]{36}\?chat=/);
+  // Its own address, with no ?chat= (Warpcore 13).
+  await expect(page).toHaveURL(/\/docs\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "OPAQUE login migration" })).toBeVisible();
   await expect(editor(page)).toBeVisible();
   if (phone) await page.getByRole("button", { name: "Edit" }).click();
