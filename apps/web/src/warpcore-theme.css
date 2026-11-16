@@ -1,0 +1,41 @@
+/*
+ * Warpcore's theme: its two hues and its neutrals, on both grounds (graphite and stone).
+ *
+ * Unicron 1.1 ships no app's theme (Sean's ruling on Unicron 1): each app declares its own 28 theme
+ * slots, 14 per ground, in its own layer, and switches them on with data-theme on <html> (index.html).
+ * These are exactly the values @unicron/tokens 1.0 shipped under data-theme="warpcore", which are
+ * Figma's `warpcore / graphite` and `warpcore / stone` modes. Unicron docs/05-consuming.md §3a.
+ *
+ * `pnpm contrast` measures them with Unicron's contrast tool against contrast-exceptions.json.
+ * The two ground colours also live in index.html's first-paint script; e2e/install.e2e.ts holds them equal.
+ */
+[data-theme="warpcore"] {
+  --g-theme-graphite-ground: #18191D;
+  --g-theme-graphite-raised: #212125;
+  --g-theme-graphite-rule: #313238;
+  --g-theme-graphite-grid-dot: #393A40;
+  --g-theme-graphite-faint: #5F6066;
+  --g-theme-graphite-label: #B2B4BA;
+  --g-theme-graphite-secondary: #D3D4D8;
+  --g-theme-graphite-body: #EFF0F3;
+  --g-theme-graphite-primary-fill: #5146EE;
+  --g-theme-graphite-primary-on-fill: #FFFFFF;
+  --g-theme-graphite-primary-text: #A1AEFF;
+  --g-theme-graphite-primary-soft: #1F2343;
+  --g-theme-graphite-primary-display: #888EFF;
+  --g-theme-graphite-live: #1EC5E4;
+  --g-theme-stone-ground: #EFF0F5;
+  --g-theme-stone-raised: #F7F8FD;
+  --g-theme-stone-rule: #D1D2D9;
+  --g-theme-stone-grid-dot: #BCBDC4;
+  --g-theme-stone-faint: #A3A4AB;
+  --g-theme-stone-label: #67696E;
+  --g-theme-stone-secondary: #3C3D40;
+  --g-theme-stone-body: #151618;
+  --g-theme-stone-primary-fill: #4837E0;
+  --g-theme-stone-primary-on-fill: #FFFFFF;
+  --g-theme-stone-primary-text: #4E4DCD;
+  --g-theme-stone-primary-soft: #D5DDFF;
+  --g-theme-stone-primary-display: #4837E0;
+  --g-theme-stone-live: #007491;
+}

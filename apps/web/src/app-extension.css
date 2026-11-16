@@ -5,7 +5,8 @@
  *
  * Every role below only points at a core role, so it is the same on both grounds. Each is declared
  * once, on the core's four selectors, so it also follows a nested .dark, .light or data-theme box.
- * The app's theme is not set here: it is data-theme="warpcore" on <html> (index.html).
+ * The app's theme is in warpcore-theme.css, imported before this file, and switched on by
+ * data-theme="warpcore" on <html> (index.html).
  */
 
 :root,

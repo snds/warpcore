@@ -8,6 +8,9 @@
 //       that reference a token, such as h-[var(--c-shell-bar-height)], are fine.
 //   (d) No raw lengths in CSS, except on app-only component knobs (--c-*), which exist to hold them
 //       (see app-extension.css).
+//   (e) The one place raw colours belong: the app's own theme, its 28 theme slots (--g-theme-graphite-*,
+//       --g-theme-stone-*), as Unicron 1.1 asks each app to declare them (warpcore-theme.css). Only a slot's
+//       value may be a colour literal; any other declaration in that file, or anywhere, still may not.
 //
 // Tests are skipped. Run: pnpm lint:tokens [dir] · exit 1 with every violation listed, 0 when clean.
 
@@ -25,6 +28,10 @@ const LENGTH = /(?<![\w.-])-?\d*\.?\d+(?:px|rem|em|ch|vh|vw|dvh|dvw)\b/;
 const ARBITRARY_LENGTH = /[\w-]+-\[[^\]\s]*\]/g;
 const INLINE_STYLE = /style=\{\{[^}]*\}\}/g;
 const DECLARATION = /([\w-]+)\s*:\s*([^;{}]+);/g;
+/** Unicron's 28 theme slots (@unicron/tokens dist/tokens.json `themeSlots`), 14 per ground. */
+const THEME_SLOT = /^--g-theme-(?:graphite|stone)-(?:ground|raised|rule|grid-dot|faint|label|secondary|body|primary-fill|primary-on-fill|primary-text|primary-soft|primary-display|live)$/;
+/** The spans of a CSS file that are a theme slot's value: the only place (e) lets a colour literal stand. */
+const slotValues = (text) => [...text.matchAll(DECLARATION)].filter((m) => THEME_SLOT.test(m[1])).map((m) => [m.index, m.index + m[0].length]);
 
 const violations = [];
 
@@ -51,7 +58,11 @@ function report(file, text, index, message) {
 for (const file of walk(root)) {
   const text = stripComments(fs.readFileSync(file, "utf8"));
 
-  for (const m of text.matchAll(COLOR_LITERAL)) report(file, text, m.index, `colour literal "${m[0]}"; use a token`);
+  const slots = file.endsWith(".css") ? slotValues(text) : [];
+  for (const m of text.matchAll(COLOR_LITERAL)) {
+    if (slots.some(([from, to]) => m.index >= from && m.index < to)) continue;
+    report(file, text, m.index, `colour literal "${m[0]}"; use a token`);
+  }
 
   if (file.endsWith(".css")) {
     for (const m of text.matchAll(DECLARATION)) {
