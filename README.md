@@ -44,6 +44,10 @@ set `A11Y_BROWSER` to use another Playwright channel.
 - **Bundle** (gzipped KB): what the first load fetches, the largest lazy chunk, and all JS. `pnpm perf:bundle`, in `pnpm check`.
 - **Phone** (ms): first paint, largest paint, blocking time, ready to type, and the slowest tap or keypress (as INP counts it), on a mid-range phone: 4× slower CPU, slow 4G. `e2e/perf.e2e.ts`, in CI only.
 
+The stylesheet is Unicron's lean entry (`apps/web/src/unicron.css`): classes only for the Unicron modules the app
+imports. It is generated: after importing a Unicron part the app didn't use before, run
+`node apps/web/scripts/unicron-modules.mjs write`, or `pnpm test` fails and says so.
+
 Budgets only tighten. To lower them to today's figures, run `node apps/web/scripts/perf-budget.mjs tighten [perf.json]` (the `perf` artifact from a CI run). To raise one, add a `Perf-budget-raised: <why>` line to the commit message, or CI refuses it.
 
 ### Screenshots
