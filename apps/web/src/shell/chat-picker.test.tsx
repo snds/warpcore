@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@warpcore/contracts";
 import { ChatPicker } from "./chat-picker";
+import { rowTime } from "./format";
 
 const state = vi.hoisted(() => ({ sessions: [] as Session[] }));
 vi.mock("../chat/conversation-state", () => ({ useConversation: () => ({ sessions: state.sessions }) }));
@@ -26,6 +27,8 @@ const chat = (n: number, title: string | null, hoursAgo: number): Session => ({
   needsYou: false,
 });
 
+/** A chat's time as its row shows it, for one made `hoursAgo` (as `chat` makes them). */
+const at = (hoursAgo: number) => rowTime(new Date(Date.now() - hoursAgo * HOUR - 60_000).toISOString());
 const options = () => within(screen.getByRole("dialog", { name: "Chat" })).getAllByRole("option").map((o) => o.textContent);
 
 describe("the chat picker", () => {
@@ -42,7 +45,8 @@ describe("the chat picker", () => {
     state.sessions = [chat(1, "Oldest", 50), chat(2, "Newest", 1), chat(3, null, 5)];
     render(<ChatPicker value={null} onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Chat New chat" }));
-    expect(options()).toEqual(["New chat", "Newest1h", "Untitled chat5h", "Oldest2d"]);
+    // Each with its time by the rows' rule (Warpcore 32).
+    expect(options()).toEqual(["New chat", `Newest${at(1)}`, `Untitled chat${at(5)}`, `Oldest${at(50)}`]);
   });
 
   it("narrows the chats as the person types, and keeps New chat first", () => {
@@ -50,7 +54,7 @@ describe("the chat picker", () => {
     render(<ChatPicker value={null} onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Chat New chat" }));
     fireEvent.change(screen.getByPlaceholderText("Find a chat"), { target: { value: "va" } });
-    expect(options()).toEqual(["New chat", "Vale decisions1h", "Vault login2h"]);
+    expect(options()).toEqual(["New chat", `Vale decisions${at(1)}`, `Vault login${at(2)}`]);
     fireEvent.change(screen.getByPlaceholderText("Find a chat"), { target: { value: "zzz" } });
     expect(options()).toEqual(["New chat"]);
     expect(screen.getByText("No chat has that name.")).toBeInTheDocument();

@@ -151,7 +151,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
                   icon={words.icon}
                   title={doc.title}
                   meta={meta(words.word, `edited ${clock(doc.updatedAt)}`)}
-                  href={docPath(doc.id, sessionId)}
+                  href={docPath(doc.id)}
                   onClick={plainPress(() => {
                     onLeave?.();
                     openBeside(kind, doc.id);

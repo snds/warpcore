@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonitorAttention } from "@warpcore/contracts";
 import { MonitorNotice, MonitorProvider } from "./monitor-banner";
+import { rowTime } from "../shell/format";
 
 const TASK = "11111111-1111-4111-8111-111111111111";
 const SESSION = "22222222-2222-4222-8222-222222222222";
@@ -71,7 +72,7 @@ describe("MonitorNotice", () => {
     const flagged = within(review).getByRole("list", { name: "Flagged" });
     expect(within(flagged).getByText("Urgent")).toBeTruthy();
     expect(within(flagged).getByText("Next review")).toBeTruthy();
-    expect(within(flagged).getByText("PATH-002 // 3 sessions // now")).toBeTruthy();
+    expect(flagged.textContent).toContain(`PATH-002 // 3 sessions // ${rowTime(NOW)}`);
     // Triage names its row's code; one whose session was opened says so, with its check.
     expect(within(paused).getByRole("button", { name: "Triage BND-001" })).toBeTruthy();
     expect(within(flagged).getByRole("button", { name: "Triage PATH-002, opened" })).toBeTruthy();

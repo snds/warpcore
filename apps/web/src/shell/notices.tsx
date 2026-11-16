@@ -354,8 +354,12 @@ export function ShellNoticesProvider({ phone, children }: { phone: boolean; chil
   );
 }
 
-/** Where the notices show in a section: first in its main column. */
-export function ShellNotices() {
+/**
+ * Where the notices show in a section: first in its main column. A page whose content keeps to the reading column
+ * passes `column="reading"`, so a desktop's needs-you block and banners keep to it rather than span the page
+ * (Warpcore 8: Docs, whose list fills the page while it is empty, and Settings).
+ */
+export function ShellNotices({ column }: { column?: "reading" } = {}) {
   const host = useContext(HostContext);
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -366,7 +370,7 @@ export function ShellNotices() {
       if (host.parentNode === el) el.removeChild(host);
     };
   }, [host]);
-  return <div ref={slot} className="contents" />;
+  return <div ref={slot} className={column === "reading" ? "w-full max-w-(--c-app-frame-reading)" : "contents"} />;
 }
 
 /**

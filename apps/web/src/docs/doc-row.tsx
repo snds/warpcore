@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ListRow } from "@unicron/ui";
 import type { LibraryItem } from "@warpcore/contracts";
 import { UNTITLED } from "../chat/title";
-import { ago, meta } from "../shell/format";
+import { metaLine, When } from "../shell/when";
 
 /** What a doc row needs. A doc listed inside its own chat has no chat title to say. */
 export type DocRowDoc = Pick<LibraryItem, "id" | "title" | "kind" | "updatedAt"> & { sessionTitle?: string | null };
@@ -22,7 +22,7 @@ export function DocRow({ doc, selected = false, href, snippet }: { doc: DocRowDo
       current="page"
       href={href}
       title={doc.title}
-      meta={meta(doc.sessionTitle === undefined ? null : (doc.sessionTitle ?? UNTITLED), `edited ${ago(doc.updatedAt)}`)}
+      meta={metaLine(doc.sessionTitle === undefined ? null : (doc.sessionTitle ?? UNTITLED), <When at={doc.updatedAt} prefix="edited" />)}
       detail={snippet}
     />
   );

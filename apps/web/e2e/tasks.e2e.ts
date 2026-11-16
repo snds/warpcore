@@ -904,6 +904,29 @@ test.describe("New task and the plan, on a phone", () => {
     await expect(page).toHaveURL(/\/tasks$/);
   });
 
+  test("the top row's ⋯ discards the draft, with Undo (Warpcore 24)", async ({ page }) => {
+    const fake = newFake();
+    await open(page, "/tasks", fake);
+    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    const form = page.getByRole("form", { name: "New task" });
+    const top = page.locator('[data-slot="app-frame-top-row"]');
+    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
+    await top.getByRole("button", { name: "New task actions" }).click();
+    // A phone's menu is a sheet of buttons.
+    await page.getByRole("dialog", { name: "New task actions" }).getByRole("button", { name: "Discard draft" }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
+    // Undo, not a question first: the draft comes back as it was.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello");
+    // Thrown away for good, it doesn't come back with the next New task.
+    await top.getByRole("button", { name: "New task actions" }).click();
+    // A phone's menu is a sheet of buttons.
+    await page.getByRole("dialog", { name: "New task actions" }).getByRole("button", { name: "Discard draft" }).click();
+    await top.getByRole("button", { name: "Close" }).click();
+    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
+  });
+
   test("the plan's bottom row: an extended Cancel task and an extended primary Start", async ({ page }) => {
     const fake = newFake(baseTask());
     await open(page, `/tasks/${TASK}`, fake);

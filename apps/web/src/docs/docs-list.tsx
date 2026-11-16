@@ -88,7 +88,7 @@ export const docsOverline = (total: number, capped: boolean) => `Docs // ${count
 
 /**
  * Every canvas and note, from every chat, in two sections (Warpcore U-16). A row opens the doc at
- * its own address, `/docs/<id>?chat=<chat>`; `openId` is the one open beside the list. Finding a doc
+ * its own address, `/docs/<id>` (Warpcore 13); `openId` is the one open beside the list. Finding a doc
  * by its words is Search's job.
  */
 export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId: string | null; refresh: SectionRefresh }) {
@@ -104,11 +104,12 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
     </Button>
   ) : undefined;
 
+  // Empty, the page still has its head (Warpcore 27): every section shows one, so it says where you are.
   if (shape.empty)
     return (
-      <section aria-label="Docs">
+      <section aria-label="Docs" className="flex flex-col pb-6">
+        <AppFramePageHead overline={docsOverline(0, false)} title="Docs" actions={checkAgain} />
         <EmptyState
-          overline="Docs // 000"
           title="No docs yet."
           body="Canvases are shared with models. Notes are yours."
           action={
@@ -162,7 +163,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
                 <SectionHeader title={heading} count={cappedCount(items.length, DOCS_CAP)} level={2} inset={phone} />
                 <div role="list" aria-label={heading}>
                   {items.map((item) => (
-                    <DocRow key={item.id} doc={item} selected={split && item.id === openId} href={docPath(item.id, item.sessionId)} />
+                    <DocRow key={item.id} doc={item} selected={split && item.id === openId} href={docPath(item.id)} />
                   ))}
                 </div>
                 {capped && <p className={`type-meta text-muted-foreground pt-3 ${phone ? "px-4" : ""}`}>Showing the newest {DOCS_CAP}. Search finds older ones.</p>}

@@ -170,7 +170,7 @@ for (const viewport of VIEWPORTS) {
         await expect(page.getByText("half a thou")).toBeVisible();
         // Today's spend, near the cap: the top bar's status, or on a phone the one strip (Warpcore U-04), at the top of a chat.
         if (viewport.width < 600) await expect(page.locator('[data-slot="accessory"]').getByText(/^Spend \/\/ \$8\.50/)).toBeVisible();
-        else await expect(page.getByRole("link", { name: /^Spend \/\/ \$8\.50/ })).toBeVisible();
+        else await expect(page.getByRole("link", { name: /^Spend \/\/ near cap \/\/ \$8\.50/ })).toBeVisible();
         await expectNoBlockingViolations(page);
       });
 
@@ -320,9 +320,9 @@ test.describe("laptop", () => {
   test("uses Unicron's warning mark near the cap", async ({ page }) => {
     await open(page, { messages: EARLIER, warning: true });
     // The spend is the top bar's status now, a Unicron part. Near the cap it carries Unicron's warning mark,
-    // in Unicron's own ink: nothing here is coloured by hand. (Its warning ink waits on Unicron: see shell.tsx.)
+    // in Unicron's own ink: nothing here is coloured by hand. It says "near cap" in words too (Warpcore 2).
     const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
-    await expect(status.getByRole("link", { name: "Spend // $8.50 of $10.00" })).toBeVisible();
+    await expect(status.getByRole("link", { name: "Spend // near cap // $8.50 of $10.00" })).toBeVisible();
     const mark = status.locator('[data-slot="status-item-glyph"]');
     await expect(mark.locator('[data-icon-name="warning--alt"]')).toBeVisible();
     const ink = (el: Element) => getComputedStyle(el).color;
@@ -419,13 +419,16 @@ test.describe("with model providers", () => {
     await expect(page.getByText("Connect a model.")).toBeVisible();
     await expect(page.getByText("Your desktop's, or a provider's. Nothing answers until one is connected.")).toBeVisible();
     const reason = page.locator('[data-slot="composer-reason"]');
-    await expect(reason).toContainText("No models connected.");
+    await expect(reason).toContainText("Connect a model to send.");
     const send = page.getByRole("button", { name: "Send" });
-    await expect(send).toHaveAccessibleDescription(/No models connected\./);
+    await expect(send).toHaveAccessibleDescription(/Connect a model to send\./);
     await page.getByRole("textbox", { name: "Message" }).fill("Anyone there?");
     await expect(send).toBeDisabled();
     await expectNoBlockingViolations(page);
-    await reason.getByRole("button", { name: "Connect" }).click();
+    // One Connect on the screen (Warpcore 15): the empty state's. The reason above the box is a line.
+    await expect(reason.getByRole("button")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Connect" })).toHaveCount(1);
+    await page.getByRole("button", { name: "Connect" }).click();
     const heading = page.getByRole("heading", { name: "Models", exact: true });
     await expect(heading).toBeInViewport();
     await expect(heading).toBeFocused();
@@ -502,7 +505,7 @@ test.describe("in a conversation", () => {
     await open(page, 8.5);
     const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
     await expect(status.locator('[data-icon-name="warning--alt"]')).toBeVisible();
-    await status.getByRole("link", { name: "Spend // $8.50 of $10.00" }).click();
+    await status.getByRole("link", { name: "Spend // near cap // $8.50 of $10.00" }).click();
     await expect(page).toHaveURL("/spend");
     await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
     await expect(page.locator("#settings-spend")).toBeInViewport();

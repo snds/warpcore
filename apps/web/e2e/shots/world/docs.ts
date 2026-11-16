@@ -1,6 +1,6 @@
 import { Doc, LibraryItem } from "@warpcore/contracts";
 import { holds, SESSION, titleOf, type ChatWorld } from "./chat";
-import { ago, DAY, HOUR, id, MINUTE, type Area } from "./kit";
+import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /** Docs' part of the stand-in: canvases and notes, the list of every one, and searching it. */
 
@@ -37,6 +37,11 @@ export const docs: Area<DocsWorld, DocsWorld & Pick<ChatWorld, "sessions">> = {
   empty: { docs: [] },
   handlers: {
     "GET /docs": ({ world, query }) => ({ items: library(world, query.get("q"), query.get("kind")) }),
+    // One doc by its id (Warpcore 13), with the Library's row for it; a doc not here is the server's 404.
+    "GET /docs/:id": ({ world, params }) => {
+      const found = world.docs.find(({ doc: d }) => d.id === params.id);
+      return found ? { doc: LibraryItem.parse({ ...found.doc, sessionTitle: titleOf(world.sessions, found.doc.sessionId), snippet: null }) } : answer(404, { error: { code: "not_found", message: "That isn't here any more." } });
+    },
     "GET /sessions/:id/docs": ({ world, params }) => ({ docs: world.docs.filter(({ doc: d }) => d.sessionId === params.id).map(({ doc: d }) => d) }),
   },
 };

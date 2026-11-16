@@ -689,6 +689,10 @@ test.describe("a task that needs you", () => {
     askQuestion(fake);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     const row = page.getByRole("listitem").filter({ hasText: "Repo work" });
-    await expect(row.locator("[data-slot=list-row-status]")).toHaveText("Needs you", { timeout: 20_000 });
+    // In the 270 column the status is a mark on a yellow tile, with its word as what a screen reader hears (Warpcore 18).
+    const mark = row.locator("[data-slot=list-row-status-mark]");
+    await expect(mark).toHaveAttribute("data-tone", "needs-you", { timeout: 20_000 });
+    await expect(row.getByRole("link").first()).toHaveAccessibleDescription(/Needs you/);
+    await expect(row.locator("[data-slot=list-row-status]")).toHaveCount(0);
   });
 });

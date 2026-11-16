@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AppFrameColumn, AppFrameInset, Badge, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, useAppFrame, type ProgressTone } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, Badge, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
 import { SPEND_WARN_AT, type AliasSpend, type Spend, type SpendCaps, type SpendState } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { aliasLabel } from "../chat/auto-alias";
@@ -18,11 +18,32 @@ const ROW_TONE: Record<SpendState, ProgressTone> = { ok: "neutral", warning: "wa
 /** The day's state. An older server sends only `warning`, which then says "near cap". */
 export const stateOf = (spend: Spend): SpendState => (spend.state !== "ok" ? spend.state : spend.warning ? "warning" : "ok");
 
-/** `Thursday 11.12`: the day the cap counts, which ends at 00:00 UTC. */
+/**
+ * `Thursday 11.12 UTC`: the day the cap counts, which ends at 00:00 UTC. It says UTC (Warpcore 25): in the evening
+ * here an unlabelled date would already read as tomorrow's.
+ */
 export function dayWords(now = new Date()): string {
   const weekday = now.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
   const two = (n: number) => String(n).padStart(2, "0");
-  return `${weekday} ${two(now.getUTCMonth() + 1)}.${two(now.getUTCDate())}`;
+  return `${weekday} ${two(now.getUTCMonth() + 1)}.${two(now.getUTCDate())} UTC`;
+}
+
+/** When the cap resets, on this device's clock: `Resets at 19:00 your time` (the next 00:00 UTC). */
+export function resetWords(now = new Date()): string {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `Resets at ${two(next.getHours())}:${two(next.getMinutes())} your time`;
+}
+
+/** The day's overline, with when it resets as its tooltip, which a screen reader hears as its description. */
+function DayLabel() {
+  const reset = resetWords();
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span aria-description={reset} />}>{meta("Spend", dayWords())}</TooltipTrigger>
+      <TooltipContent>{reset}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 /** A bar's value and range: the share spent, full at a $0 cap. */
@@ -42,7 +63,7 @@ function Today({ spend, hero }: { spend: Spend; hero: boolean }) {
     <div className="flex max-w-(--c-app-frame-reading) flex-col gap-4" data-state={state}>
       {/* Mobile 14 draws the hero (no rule, the cap beside the amount), but Unicron's hero doesn't shrink and "$3.40"
           runs off a 390 px screen in it: the phone keeps the default size until Unicron has a phone hero (a gap). */}
-      <Metric size={hero ? "hero" : "default"} label={meta("Spend", dayWords())} value={usd(spend.todayUsd)} delta={`of ${usd(spend.capUsd)} today`} badge={stateBadge(state)}>
+      <Metric size={hero ? "hero" : "default"} label={<DayLabel />} value={usd(spend.todayUsd)} delta={`of ${usd(spend.capUsd)} today`} badge={stateBadge(state)}>
         <Progress
           variant="segmented"
           segments={hero ? 64 : 32}

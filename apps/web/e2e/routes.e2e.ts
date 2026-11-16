@@ -89,6 +89,8 @@ async function serve(page: Page, world: World = {}) {
     }
     if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") ? [] : SESSIONS });
     if (path === "/sessions/search") return json({ results: [] });
+    // The one-doc read (Warpcore 13).
+    if (path === `/docs/${DOC}`) return json({ doc: { ...CANVAS, sessionTitle: "An older chat", snippet: null } });
     if (path === "/docs") return json({ items: url.searchParams.get("kind") === "note" ? [] : [{ ...CANVAS, sessionTitle: "An older chat", snippet: null }] });
     if (path === "/tasks") {
       const sessionId = url.searchParams.get("sessionId");
@@ -153,6 +155,8 @@ for (const size of [DESKTOP, MEDIUM]) {
         ? { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() }
         : { address: "/chats", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
       { address: "/docs", lands: "/docs", section: "Docs", there: (page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1) },
+      // A doc's address is its own (Warpcore 13); an old link's ?chat= still opens it.
+      { address: `/docs/${DOC}`, lands: `/docs/${DOC}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: "/tasks", lands: "/tasks", section: "Tasks", there: (page) => expect(tasksList(page).getByRole("listitem")).toHaveCount(1) },
       // The New task form is a layer over the list, so its address becomes the list's.
@@ -238,7 +242,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
       await serve(page, { aliases: [] });
       await page.goto("/new");
-      await page.locator('[data-slot="composer-reason"]').getByRole("button", { name: "Connect" }).click();
+      // The empty state's Connect: the Send line says why in words and holds no second one (Warpcore 15).
+      await page.getByRole("button", { name: "Connect", exact: true }).click();
       await expect(page).toHaveURL("/settings/models");
       await focused(page.getByRole("heading", { name: "Models", exact: true }));
       await expectPlace(page, null, "settings");
@@ -477,6 +482,22 @@ for (const size of [DESKTOP, MEDIUM]) {
   });
 }
 
+test.describe("the Chat tab", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("goes back to the chat last open after Settings, not to the newest (Warpcore 3)", async ({ page }) => {
+    await serve(page);
+    await page.goto(`/c/${OLDER}`);
+    await expect(page.getByText("Inside An older chat")).toBeVisible();
+    await settingsButton(page).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(tab(page, "Chat")).toHaveAttribute("href", `/c/${OLDER}`);
+    await tab(page, "Chat").click();
+    await expect(page).toHaveURL(`/c/${OLDER}`);
+    await expect(page.getByText("Inside An older chat")).toBeVisible();
+  });
+});
+
 test.describe("as the bar runs out of room", () => {
   test("it gives up the status's words, the wordmark, the button's word, then the tabs' words, and never the spend", async ({ page }) => {
     await page.setViewportSize({ width: 1023, height: 900 });
@@ -503,7 +524,7 @@ test.describe("as the bar runs out of room", () => {
       given = Math.max(given, now.filter(Boolean).length);
       // The spend is always there, in words or as the amount, and always the way into Spend.
       await expect(now[0] ? short : full).toBeVisible();
-      await expect(spendStatus(page).getByRole("link")).toHaveAccessibleName("Spend // $8.20 of $10.00");
+      await expect(spendStatus(page).getByRole("link")).toHaveAccessibleName("Spend // near cap // $8.20 of $10.00");
       // Every control keeps its name, whatever it gave up.
       await expect(bar(page).getByRole("button", { name: "New task", exact: true })).toBeVisible();
       await expect(tab(page, "Docs")).toHaveAccessibleName("Docs");

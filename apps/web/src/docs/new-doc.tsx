@@ -65,7 +65,7 @@ export function NewDocLayer({ open, onOpenChange }: { open: boolean; onOpenChang
       empty();
       onOpenChange(false);
       markFresh(doc.id);
-      navigate(docPath(doc.id, into));
+      navigate(docPath(doc.id));
     } catch (err) {
       setProblem(wordsFor(err));
     } finally {

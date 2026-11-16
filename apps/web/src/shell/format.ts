@@ -30,17 +30,33 @@ export function cappedCount(n: number, cap: number): string {
   return n >= cap ? `${count(cap)}+` : count(n);
 }
 
-/** `now`, `4m`, `3h`, `2d`, then a date (`Nov 9`): a row has room for very little. */
-export function ago(at: string, now = Date.now()): string {
-  const since = now - new Date(at).getTime();
-  if (since < MINUTE) return "now";
-  if (since < HOUR) return `${Math.floor(since / MINUTE)}m`;
-  if (since < DAY) return `${Math.floor(since / HOUR)}h`;
-  if (since < 7 * DAY) return `${Math.floor(since / DAY)}d`;
-  return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const two = (n: number) => String(n).padStart(2, "0");
+const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/**
+ * When, in a row, by the rule the four apps share (Warpcore 32): the clock time today (`14:26`), the weekday this
+ * week (`Mon`), the date before that (`Nov 9`), with the year once it isn't this one (`Nov 9, 2025`). Local time.
+ * How long ago goes in the row's tooltip (`ageWords`).
+ */
+export function rowTime(at: string, now = Date.now()): string {
+  const when = new Date(at);
+  const today = new Date(now);
+  const days = Math.round((dayStart(today) - dayStart(when)) / DAY);
+  if (days <= 0) return `${two(when.getHours())}:${two(when.getMinutes())}`;
+  if (days < 7) return when.toLocaleDateString("en-US", { weekday: "short" });
+  if (when.getFullYear() === today.getFullYear()) return when.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return when.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
+/** How long ago, in words, for the tooltip beside a row's time: `just now`, `5 minutes ago`, `3 hours ago`, `2 days ago`. */
+export function ageWords(at: string, now = Date.now()): string {
+  const since = Math.max(0, now - new Date(at).getTime());
+  const say = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  if (since < MINUTE) return "just now";
+  if (since < HOUR) return say(Math.floor(since / MINUTE), "minute");
+  if (since < DAY) return say(Math.floor(since / HOUR), "hour");
+  return say(Math.floor(since / DAY), "day");
+}
 
 /** How long something has run, as a clock: `04:12`, and `1:04:12` past an hour. */
 export function runClock(ms: number): string {

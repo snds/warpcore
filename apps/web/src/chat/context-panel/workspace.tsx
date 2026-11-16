@@ -16,7 +16,7 @@ import { refocusSoon } from "../../shell/focus";
 import { besideKey, closeBeside, useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
 import { ContextBody, ContextSheet, CONTEXT_LABEL } from "../context-sheet";
-import { useContextControls, useConversationPanel, useListPanel } from "../panel-state";
+import { useContextControls, useConversationPanel } from "../panel-state";
 import { useChatDocs, useChatTasks, useDecidedDiffs } from "./data";
 import { artifactsCount, filesCount, hasDiff, shownCount, tasksCount, tasksLive, type ContextTab } from "./state";
 
@@ -149,7 +149,6 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
 export function ChatWorkspace({ children }: { children: ReactNode }) {
   const panel = { ...useConversationPanel(), ...useContextControls() };
   const { session } = useConversation();
-  const list = useListPanel();
   const { widthClass, short } = useViewport();
   const sessionId = session?.id ?? null;
   const beside = panel.placement === "beside";
@@ -270,10 +269,13 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
     );
   }
 
-  const followed = state !== "hidden";
-  // A new chat beside the chat list starts at the column's left edge, flush with the list (Desktop 08). An open
-  // chat with its panel folded keeps to the centred reading column (cw-04), and so does anything with no list (cw-05).
-  const reading = open ? "" : sessionId === null && list.mode === "pinned" && list.open ? "max-w-(--c-app-frame-reading)" : "mx-auto max-w-(--c-app-frame-reading)";
+  // A new chat has no panel yet, but its first send brings the rail: until then the rail's room is kept, unseen,
+  // so the reading column is centred in the same place before and after (Warpcore 35).
+  const railRoom = sessionId === null && beside && panel.state === "rail";
+  const followed = state !== "hidden" || railRoom;
+  // With the panel folded, a chat keeps to the centred reading column (cw-04, cw-05). A new chat does too, so
+  // nothing jumps on the first send (Warpcore 35; Desktop 08, which drew it at the list's edge, goes to Sean to redraw).
+  const reading = open ? "" : "mx-auto max-w-(--c-app-frame-reading)";
   return reached(
     <div data-context={state} className="flex h-full min-h-0 min-w-0 flex-1">
       <div className="flex h-full min-h-0 min-w-0 flex-1">
@@ -294,6 +296,12 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
           )}
         </ResizablePanes>
       </div>
+      {railRoom && (
+        <div aria-hidden="true" inert className="invisible grid h-full min-h-0 shrink-0 grid-rows-[minmax(0,1fr)_auto] justify-items-center ps-3 rule-l">
+          <ContextPanel label={CONTEXT_LABEL} state="rail" tabs={[]} value={panel.tab} onValueChange={() => {}} collapseLabel="Collapse context" expandLabel="Expand context" />
+          <FloatButton label="Hide context" icon="side-panel--close" />
+        </div>
+      )}
       {state === "rail" && (
         <div className="grid h-full min-h-0 shrink-0 grid-rows-[minmax(0,1fr)_auto] justify-items-center ps-3 rule-l">
           {contextPanel}

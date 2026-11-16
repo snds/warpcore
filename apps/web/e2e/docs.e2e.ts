@@ -52,6 +52,16 @@ async function open(page: Page, path = "/docs", items: object[] = ITEMS) {
       .map((i) => (q === "tides" ? { ...i, snippet: "how do tides work?" } : i));
     return r.fulfill({ json: { items: found } });
   });
+  // The one-doc read (Warpcore 13): every doc listed, and what New doc made.
+  await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    const id = r.request().url().split("/docs/")[1]!.slice(0, 36);
+    const listed = (items as typeof ITEMS).find((i) => i.id === id);
+    const fresh = made.find(() => id === MADE);
+    if (listed) return r.fulfill({ json: { doc: listed } });
+    if (fresh) return r.fulfill({ json: { doc: { ...doc(MADE, fresh.chat, (fresh.body as { title: string }).title, (fresh.body as { kind: string }).kind), sessionTitle: null, snippet: null } } });
+    return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That isn't here any more." } } });
+  });
   await page.goto(path);
   return asked;
 }
@@ -127,7 +137,7 @@ test.describe("on a laptop", () => {
   test("opens a doc in Docs, at its own address, and Back is the list again", async ({ page }) => {
     await open(page);
     await rows(page).first().getByRole("link", { name: "The plan" }).click();
-    await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}\\?chat=${SECOND}$`));
+    await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}$`));
     await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
     // The list stays beside it, with its row picked. The overline says the kind, the chat and when it was edited.
     await expect(rows(page)).toHaveCount(2);
@@ -188,7 +198,7 @@ test.describe("on a laptop", () => {
     await form.getByRole("textbox", { name: "Title" }).fill("Things to check");
     await form.getByRole("button", { name: "Create note" }).click();
 
-    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}\\?chat=${SECOND}$`));
+    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}$`));
     expect(made).toEqual([{ chat: SECOND, body: { title: "Things to check", kind: "note" } }]);
     await expect(form).toHaveCount(0);
   });
@@ -207,7 +217,7 @@ test.describe("on a laptop", () => {
     await create.click();
     await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("");
     await form.getByRole("button", { name: "Create canvas" }).click();
-    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}\\?chat=${FIRST}$`));
+    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}$`));
     expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled canvas", kind: "canvas" } }]);
   });
 
@@ -215,6 +225,8 @@ test.describe("on a laptop", () => {
     const changes: string[] = [];
     await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => {
       const method = r.request().method();
+      // The reader's one-doc read isn't a change: it goes on to the stand-in's own answer.
+      if (method === "GET") return r.fallback();
       changes.push(method);
       if (method === "DELETE") return r.fulfill({ status: 204 });
       const title = (r.request().postDataJSON() as { title: string }).title;
@@ -295,7 +307,10 @@ test.describe("on a laptop", () => {
 
   test("explains itself when there's nothing in it yet", async ({ page }) => {
     await open(page, "/docs", []);
+    // The page keeps its head (Warpcore 27), and nothing open beside it.
+    await expect(docs(page).getByRole("heading", { name: "Docs", exact: true })).toBeVisible();
     await expect(docs(page)).toContainText("Docs // 000");
+    await expect(page.getByText("Nothing open.")).toHaveCount(0);
     await expect(docs(page)).toContainText("No docs yet.");
     await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");
     // The one action there is the way to start one.
@@ -346,7 +361,7 @@ for (const [name, width, height] of [
       await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
 
       await rows(page).first().getByRole("link", { name: "The plan" }).click();
-      await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}\\?chat=${SECOND}$`));
+      await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}$`));
       await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
       // Pushed over the list: the list is put away until Back.
       await expect(rows(page).first()).toBeHidden();
@@ -389,7 +404,7 @@ test.describe("on a phone", () => {
     await expect(form).toBeVisible();
     await form.getByRole("radio", { name: "Note" }).click();
     await form.getByRole("button", { name: "Create note" }).click();
-    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}\\?chat=${FIRST}$`));
+    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}$`));
     expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled note", kind: "note" } }]);
     await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
     await expect(page.locator(".bn-editor")).toHaveAttribute("contenteditable", "true");

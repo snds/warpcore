@@ -8,7 +8,7 @@ import { docsShape, DocsList, DocsListsReload, useDocsLists } from "./docs-list"
 
 /**
  * The Docs section (Warpcore U-16, U-17): every canvas and note from every chat, and one of them
- * open at its own address, `/docs/<id>?chat=<chat>`.
+ * open at its own address, `/docs/<id>` (Warpcore 13).
  *
  * - From 1024 px the list stands at the left and the reader beside it. Nothing opens until the
  *   person picks a doc (decisions §9): the list doesn't put what waits on them first.
@@ -28,12 +28,12 @@ export function DocsSection({ route }: { route: Route }) {
     <DocsListsReload.Provider value={lists.load}>
       {/* With nothing at all, the empty list has the room: a reader beside it would have nothing to pick. */}
       <AppFrameList size={empty && !id ? "fill" : "default"} onRefresh={refresh.onRefresh}>
-        {!pushed && <ShellNotices />}
+        {!pushed && <ShellNotices column="reading" />}
         <DocsList lists={lists} openId={id} refresh={refresh} />
       </AppFrameList>
       {(id || (split && !empty)) && (
         <AppFrameDetail open={id !== null} size="fill" onBack={() => goBack(DOCS_PATH)} backLabel="Back to Docs" aria-label="Doc">
-          {pushed && <ShellNotices />}
+          {pushed && <ShellNotices column="reading" />}
           {id ? (
             <DocReader key={id} docId={id} layout="page" />
           ) : (

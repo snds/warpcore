@@ -174,10 +174,10 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
               {(scope === "all" || scope === "docs") && (
                 <>
                   <ResultSection title="Canvases" found={canvases} onRetry={search.retry.canvases}>
-                    {(doc) => <DocRow key={doc.id} doc={doc} href={docPath(doc.id, doc.sessionId)} snippet={marked(doc.snippet)} />}
+                    {(doc) => <DocRow key={doc.id} doc={doc} href={docPath(doc.id)} snippet={marked(doc.snippet)} />}
                   </ResultSection>
                   <ResultSection title="Notes" found={notes} onRetry={search.retry.notes}>
-                    {(doc) => <DocRow key={doc.id} doc={doc} href={docPath(doc.id, doc.sessionId)} snippet={marked(doc.snippet)} />}
+                    {(doc) => <DocRow key={doc.id} doc={doc} href={docPath(doc.id)} snippet={marked(doc.snippet)} />}
                   </ResultSection>
                 </>
               )}

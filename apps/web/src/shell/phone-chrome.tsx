@@ -3,7 +3,7 @@ import { AppFrameBottomRow, AppFrameTopRow, AppLockup, FloatButton, TabBar, TabB
 import { DOCS_PATH, SETTINGS_PATH_ROOT, TASKS_PATH, type Route, type Section } from "../chat/route";
 import { createKindFor } from "./create";
 import { DetailChrome, useDetailChromeShown } from "./detail-chrome";
-import { goBack, navigate } from "./navigation";
+import { goBack, navigate, useChatTabPath } from "./navigation";
 import { ShellStrip } from "./notices";
 import { QuickCreate, useSwipeUp } from "./quick-create";
 import { useRunReselect } from "./refresh";
@@ -49,6 +49,8 @@ export function PhoneChrome({ route, section, update, waiting, openSearch }: Pho
   const inSettings = route.kind === "settings";
   const searchSwipe = useSwipeUp(openSearch);
   const reselect = useRunReselect(route);
+  // The Chat tab goes back to the chat last open (Warpcore 3).
+  const chatPath = useChatTabPath();
   const back = () => goBack("/");
 
   const strip = <ShellStrip />;
@@ -87,7 +89,7 @@ export function PhoneChrome({ route, section, update, waiting, openSearch }: Pho
                 <TabBarItem
                   key={tab.section}
                   value={tab.section}
-                  href={tab.path}
+                  href={tab.section === "chat" ? chatPath : tab.path}
                   icon={tab.icon}
                   label={tab.label}
                   mark={tab.section === "tasks" ? waiting : undefined}

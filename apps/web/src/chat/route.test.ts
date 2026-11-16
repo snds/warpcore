@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { goTo, onRouteChange, pathFor, pushedScreens, redirectFor, routeFor, sectionOf, type Route } from "./route";
+import { chatTabPath, forgetLastChat, goTo, noteLastChat, onRouteChange, pathFor, pushedScreens, redirectFor, routeFor, sectionOf, type Route } from "./route";
 
 const CHAT = "11111111-1111-4111-8111-111111111111";
 const DOC = "22222222-2222-4222-8222-222222222222";
@@ -118,5 +118,25 @@ describe("going somewhere", () => {
     stop();
     goTo("/docs", "push");
     expect(heard).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the Chat tab (Warpcore 3)", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+  it("goes back to the chat last open, past every other place, and to the newest before any", () => {
+    expect(chatTabPath()).toBe("/");
+    noteLastChat(routeFor(`/c/${ID}`, "?beside=task:22222222-2222-4222-8222-222222222222"));
+    for (const elsewhere of ["/settings/models", "/spend", "/docs", "/tasks", "/search"]) noteLastChat(routeFor(elsewhere));
+    expect(chatTabPath()).toBe(`/c/${ID}`);
+    noteLastChat(routeFor("/new"));
+    expect(chatTabPath()).toBe("/new");
+  });
+
+  it("forgets a chat that was archived or deleted, and goes to the newest instead", () => {
+    noteLastChat(routeFor(`/c/${ID}`));
+    forgetLastChat("33333333-3333-4333-8333-333333333333");
+    expect(chatTabPath()).toBe(`/c/${ID}`);
+    forgetLastChat(ID);
+    expect(chatTabPath()).toBe("/");
   });
 });

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@warpcore/contracts";
 import { ChatRow, ChatRowHostProvider } from "./chat-row";
+import { rowTime } from "../shell/format";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const state = vi.hoisted(() => ({ unread: new Set<string>(), live: null as { reply: { sessionId: string } } | null, waiting: null as Set<string> | null }));
@@ -36,14 +37,16 @@ describe("a chat row", () => {
   it("is a link to the chat, with when, its project and Work", () => {
     render(<ChatRow session={session()} href={`/c/${ID}`} />);
     expect(screen.getByRole("link", { name: "Budget for audits" })).toHaveAttribute("href", `/c/${ID}`);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("3h // Lockdown // Work");
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`${rowTime(session().updatedAt)} // Lockdown // Work`);
+    // Clock time in the row, how long ago in its tooltip (Warpcore 32).
+    expect(row().querySelector("time")).toHaveAccessibleDescription("3 hours ago");
     expect(status()).toBeNull();
   });
 
   it("leaves out what a chat doesn't have", () => {
     render(<ChatRow session={session({ title: null, projectTag: null, partition: "personal" })} href="/c/x" />);
     expect(screen.getByRole("link", { name: "Untitled chat" })).toBeInTheDocument();
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(/^3h$/);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(rowTime(session().updatedAt), { normalizeWhitespace: true });
   });
 
   it("says one status word: Needs you before Running before Failed", () => {

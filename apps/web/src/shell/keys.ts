@@ -21,6 +21,14 @@ export function modKey(): "Cmd" | "Ctrl" {
   return /mac|iphone|ipad/i.test(platform) ? "Cmd" : "Ctrl";
 }
 
+/** Inside a doc's editor (BlockNote's contenteditable). */
+const inEditor = (target: EventTarget | null) => target instanceof HTMLElement && target.closest('[contenteditable="true"]') !== null;
+/** Text is selected, so a doc's Cmd + K makes a link of it. */
+const textSelected = () => {
+  const selection = typeof window === "undefined" ? null : window.getSelection();
+  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
+};
+
 /** A place that takes typing, where `/` and `?` are letters. And a layer, which has keys of its own. */
 function takesTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -32,15 +40,22 @@ function takesTyping(target: EventTarget | null): boolean {
  * The keys that work from anywhere. Whatever has focus: Cmd or Ctrl + K opens the command menu,
  * Cmd or Ctrl + comma opens Settings, and Cmd or Ctrl + backslash shows or hides the chat list.
  * Outside a field and with no layer open: `/` goes to Search, and `?` opens the list of keys.
- * A key something on the page has already used (a doc's own Cmd + K, which makes a link) is left alone.
+ * A key something on the page has already used is left alone, but for Cmd or Ctrl + K in a doc: the editor
+ * takes it for a link only while text is selected, and otherwise it still opens the menu (Warpcore 5).
  */
 export function useShellKeys(actions: ShellKeyActions) {
   const latest = useRef(actions);
   latest.current = actions;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.repeat) return;
+      if (event.altKey || event.repeat) return;
       const held = event.metaKey || event.ctrlKey;
+      const menuKey = held && !event.shiftKey && (event.key === "k" || event.key === "K");
+      // A doc's editor claims every Cmd + K it sees, but it makes a link only of selected text: with nothing
+      // selected the key is the command menu's after all (Warpcore 5). Anything else that used a key keeps it.
+      const editorsLink = menuKey && inEditor(event.target) && textSelected();
+      if (event.defaultPrevented && !(menuKey && inEditor(event.target) && !editorsLink)) return;
+      if (editorsLink) return;
       let run: (() => void) | undefined;
       if (held && !event.shiftKey) {
         if (event.key === ",") run = latest.current.settings;

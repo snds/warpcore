@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import {
   AdaptiveDialog,
   AdaptiveMenu,
+  AdaptiveMenuItem,
   AdaptiveMenuRadioGroup,
   AdaptiveMenuRadioItem,
   Banner,
@@ -24,6 +25,7 @@ import { api } from "../chat/api";
 import { aliasLabel } from "../chat/auto-alias";
 import { NEW_TASK_PATH, TASKS_PATH, taskPath } from "../chat/route";
 import { ChatPicker } from "../shell/chat-picker";
+import { useUndoToast } from "../shell/toasts";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count, meta } from "../shell/format";
 import { goBack, navigate, openBeside, useRoute } from "../shell/navigation";
@@ -110,6 +112,11 @@ const subscribe = (listen: () => void) => {
 /** Cancel, or a task planned: the form starts empty next time. */
 const discard = () => {
   draft = fresh();
+  for (const listen of listeners) listen();
+};
+/** Puts back a draft that was thrown away (Discard draft's Undo). */
+const restore = (kept: Draft) => {
+  draft = kept;
   for (const listen of listeners) listen();
 };
 export const useDraft = () => useSyncExternalStore(subscribe, current, current);
@@ -532,6 +539,15 @@ export function NewTaskScreen() {
   const reasonId = useId();
   const form = useNewTask(true, (created) => navigate(taskPath(created.id), { replace: true }));
   const { busy, problem, reason, plan } = form;
+  const offerUndo = useUndoToast();
+  // Close keeps the draft, so a draft that can't be thrown away comes back every time (Warpcore 24): the ⋯ can,
+  // with Undo rather than a question (cross-app §10).
+  const discardDraft = () => {
+    const kept = current();
+    discard();
+    task.current?.focus();
+    offerUndo({ what: "Draft discarded", undo: () => restore(kept) });
+  };
 
   useEffect(() => {
     task.current?.focus();
@@ -543,7 +559,13 @@ export function NewTaskScreen() {
         title="New task"
         leading={<FloatButton size="l" icon="close" label="Close" onClick={() => goBack(TASKS_PATH)} />}
         actions={
-          <FloatButton
+          <>
+            <AdaptiveMenu title="New task actions" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="New task actions" />}>
+              <AdaptiveMenuItem icon="trash-can" disabled={busy} onSelect={discardDraft}>
+                Discard draft
+              </AdaptiveMenuItem>
+            </AdaptiveMenu>
+            <FloatButton
             size="l"
             kind="primary"
             icon="checkmark"
@@ -553,6 +575,7 @@ export function NewTaskScreen() {
             aria-describedby={reason ? reasonId : undefined}
             onClick={() => void plan()}
           />
+          </>
         }
       />
       <form

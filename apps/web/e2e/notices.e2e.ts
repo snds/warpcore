@@ -201,6 +201,25 @@ test.describe("needs you on a desktop", () => {
     await expect(page).toHaveURL(`/tasks/${REVIEW.id}`);
   });
 
+  test("on Settings it stands in the page's 720 column, beside the section list, not across the page (Warpcore 8)", async ({ page }) => {
+    await open(page, "/settings/appearance");
+    await expect(block(page)).toHaveCount(1);
+    const box = (await block(page).boundingBox())!;
+    const sections = (await page.locator('[data-slot="settings-frame-nav"]').boundingBox())!;
+    // Right of the section list, and no wider than the column.
+    expect(box.x).toBeGreaterThan(sections.x + sections.width);
+    expect(box.width).toBeLessThanOrEqual(720 + 1);
+  });
+
+  test("on Docs it keeps to the page's column, even while the empty list fills the page (Warpcore 8)", async ({ page }) => {
+    await open(page, "/docs");
+    const box = (await block(page).boundingBox())!;
+    const head = (await page.getByRole("region", { name: "Docs" }).boundingBox())!;
+    // The page's left edge, and the reading column's width (720) at most, never the 1344 across.
+    expect(Math.abs(box.x - head.x)).toBeLessThanOrEqual(1);
+    expect(box.width).toBeLessThanOrEqual(720 + 1);
+  });
+
   test("in the task's own chat, Answer opens it in the conversation panel", async ({ page }) => {
     await open(page, `/c/${HERE.id}`, make({ tasks: [QUESTION] }));
     await block(page).getByRole("button", { name: "Answer" }).click();

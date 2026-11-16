@@ -251,5 +251,6 @@ export function contextStrip(tasks: readonly TaskView[], artifacts: readonly { t
   const pick = running.length
     ? newest(running.map((task) => ({ title: task.title, at: task.createdAt })))
     : newest([...tasks.map((task) => ({ title: task.title, at: task.createdAt })), ...artifacts]);
-  return { live: running.length > 0, running: running.length, tasks: tasks.length, artifacts: artifacts.length, title: pick!.title };
+  // Open tasks only, as the Tasks chip counts them (Warpcore 11): ended tasks are not status.
+  return { live: running.length > 0, running: running.length, tasks: tasksCount(tasks), artifacts: artifacts.length, title: pick!.title };
 }

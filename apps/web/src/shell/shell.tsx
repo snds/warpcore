@@ -12,7 +12,7 @@ import { useTheme } from "../theme";
 import { CREATE_LABEL, CreateProvider, createKindFor, useOpenCreate } from "./create";
 import { DetailChromeHost, DetailChromeProvider } from "./detail-chrome";
 import { moveAlong, useShellKeys } from "./keys";
-import { goBack, navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
+import { goBack, navigate, settleAddress, useChatTabPath, useInAppLinks, useRoute, useSection } from "./navigation";
 import { AppLoading, CantReach, FirstRun, SignedOut, useFirstRun } from "./focus-frame";
 import { OwnNeedsYouProvider } from "./needs-you";
 import { useNewerBuild } from "./new-version";
@@ -65,9 +65,8 @@ const needYou = (count: number) => (count === 1 ? "1 needs you" : `${count} need
  * paid models are paused, marked with a warning near the cap, quiet otherwise. Nothing shows until
  * the server has answered, and at medium width it shortens to the amount but never hides.
  *
- * Near the cap the design asks for Unicron's warning tone. Its ink on the stone ground is under the
- * contrast this app's checks hold small text to (4.5 to 1), so until Unicron's warning ink passes on
- * both grounds, near the cap keeps the quiet ink and says it with the warning mark.
+ * Near the cap it says so in words beside the warning mark (Warpcore 2): `Spend // near cap // $8.20 of
+ * $10.00`. This is money, and a mark in quiet ink is easy to miss when it is the only sign.
  */
 function SpendStatus({ spend, current, online }: { spend: Spend | null; current: boolean; online: boolean }) {
   // Highest first (Warpcore U-01): without the server there is no spend to tell, and no way into Spend.
@@ -79,7 +78,7 @@ function SpendStatus({ spend, current, online }: { spend: Spend | null; current:
     <StatusItem
       tone={paused ? "critical" : "neutral"}
       mark={paused || spend.warning ? "warning--alt" : undefined}
-      text={paused ? `Spend // paused // ${amount}` : `Spend // ${amount}`}
+      text={paused ? `Spend // paused // ${amount}` : spend.warning ? `Spend // near cap // ${amount}` : `Spend // ${amount}`}
       short={usd(spend.todayUsd)}
       href={SPEND_PATH}
       aria-current={current ? "page" : undefined}
@@ -129,6 +128,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const pageHasPrimary = usePrimaryClaimed();
   const newerBuild = useNewerBuild();
   const create = createKindFor(section);
+  // The Chat tab goes back to the chat last open (Warpcore 3); the chat stays loaded under every page anyway.
+  const chatPath = useChatTabPath();
   const inSettings = route.kind === "settings";
   const onSearch = route.kind === "search";
   // A phone: the bottom row along the foot, or the frame's trailing column on a short screen.
@@ -205,7 +206,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       {SECTIONS.map((s) => (
         <TopTab
           key={s.section}
-          href={s.path}
+          href={s.section === "chat" ? chatPath : s.path}
           icon={s.icon}
           label={s.label}
           current={section === s.section}

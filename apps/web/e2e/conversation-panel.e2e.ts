@@ -593,6 +593,25 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000001$/);
   });
 
+  test("with a pane beside the chat, Cmd or Ctrl + \\ brings the list over it and the pane stays (Warpcore 12)", async ({ page }) => {
+    await open(page, { kept: { state: "open" }, has: { tasks: [taskOf(1, { state: "done", stepsDone: 1, elapsedMs: 65_000 })] } });
+    await body(page).getByRole("link", { name: "Task 1" }).click();
+    const pane = besidePane(page, "Task 1");
+    await expect(pane).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Backslash");
+    const over = page.getByRole("dialog", { name: "Chats" });
+    await expect(over.getByRole("navigation", { name: "Chats" })).toBeVisible();
+    // Asking for the list never loses the open artifact.
+    await expect(page).toHaveURL(/\?beside=task:/);
+    await page.keyboard.press("Escape");
+    await expect(over).toHaveCount(0);
+    await expect(pane).toBeVisible();
+    // A pick closes it and opens that chat.
+    await page.keyboard.press("ControlOrMeta+Backslash");
+    await over.getByRole("navigation", { name: "Chats" }).getByRole("link").nth(1).click();
+    await expect(over).toHaveCount(0);
+  });
+
   test("says when the server can't run tasks", async ({ page }) => {
     await open(page, { kept: { state: "open" }, has: { available: false } });
     await expect(body(page)).toContainText("Tasks can't run on this server yet.");
@@ -808,7 +827,9 @@ test.describe("on a phone", () => {
 
   test("with nothing running, the strip counts tasks and artifacts; with nothing at all, there's none", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(1, { state: "done", resolution: "applied" })], docs: [plan] } });
-    await expect(strip(page)).toContainText("Context // 001 tasks // 002 artifacts");
+    // Open tasks only, as the Tasks chip counts them (Warpcore 11): this chat's one task has ended.
+    await expect(strip(page)).toContainText("Context // 002 artifacts");
+    await expect(strip(page)).not.toContainText("tasks");
     await expect(strip(page)).toHaveAttribute("data-tone", "neutral");
     await chatMenu(page).click();
     await chatSheet(page).getByRole("link", { name: /In the cloud/ }).click();

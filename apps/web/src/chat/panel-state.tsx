@@ -2,9 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useViewport } from "@unicron/ui";
 import { listFitsBesidePanel, listModeFor } from "../layout/layout";
 import { goBack, navigate, registerBesidePane, useRoute } from "../shell/navigation";
-import { besideFor, forgetBeside, openBesideAt } from "./beside";
+import { besideFor, openBesideAt } from "./beside";
 import { useConversation } from "./conversation-state";
-import { CHATS_PATH, sessionPath, taskPath } from "./route";
+import { CHATS_PATH, taskPath } from "./route";
 import {
   CONTEXT_KEY,
   CONTEXT_TAB_KEY,
@@ -28,6 +28,11 @@ export type ListPanel = {
   /** The chat wears the phone's head (the Chat menu): a phone, a short screen, a book-pose fold. */
   phoneHead: boolean;
   open: boolean;
+  /**
+   * The list over the content, as a sheet from the side, while a pane is open beside the chat (Warpcore 12): asking
+   * for the list never closes the pane. Escape or a pick puts it away.
+   */
+  overlay: boolean;
   toggle: () => void;
   /** Brings the list into view, if it isn't. */
   show: () => void;
@@ -35,7 +40,7 @@ export type ListPanel = {
   dismiss: () => void;
 };
 
-const ListPanelContext = createContext<ListPanel>({ mode: "sheet", phoneHead: true, open: false, toggle: () => {}, show: () => {}, dismiss: () => {} });
+const ListPanelContext = createContext<ListPanel>({ mode: "sheet", phoneHead: true, open: false, overlay: false, toggle: () => {}, show: () => {}, dismiss: () => {} });
 
 export const ListPanelProvider = ListPanelContext.Provider;
 export const useListPanel = () => useContext(ListPanelContext);
@@ -121,6 +126,7 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const { session } = useConversation();
   const [collapsed, setCollapsed] = useState(() => readFlag(LIST_KEY));
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [overlay, setOverlay] = useState(false);
   const [state, setState] = useState<ContextState>(() => storedState(read(CONTEXT_KEY), read(LEGACY_PANEL_KEY)));
   const [tab, setTab] = useState<ContextTab>(() => storedTab(read(CONTEXT_TAB_KEY)));
   // Not remembered: a sheet covering everything is a poor thing to come back to.
@@ -180,10 +186,10 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const list = useMemo<ListPanel>(() => {
     const show = () => {
       if (mode === "pinned") {
-        // The list and the pane don't stand together: bringing the list back closes the pane.
-        if (besideShown && route.kind === "session") {
-          forgetBeside();
-          navigate(sessionPath(route.id), { replace: true });
+        // The list and the pane don't stand side by side: with a pane open, the list comes over the content and the pane stays (Warpcore 12).
+        if (besideShown) {
+          setOverlay(true);
+          return;
         }
         setCollapsed(false);
         if (givenWay) setState((was) => stateAfterShowingList({ crowded: true, state: was }));
@@ -191,14 +197,27 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
       else setSheetOpen(true);
     };
     const hide = () => {
-      if (mode === "pinned") setCollapsed(true);
+      if (overlay) setOverlay(false);
+      else if (mode === "pinned") setCollapsed(true);
       else if (mode === "pushed") {
         if (onChats) goBack("/");
       } else setSheetOpen(false);
     };
     const open = mode === "pinned" ? !collapsed && !givenWay && !besideShown : mode === "pushed" ? onChats : sheetOpen;
-    return { mode, phoneHead: mode === "sheet" || widthClass === "compact", open, show, toggle: () => (open ? hide() : show()), dismiss: () => setSheetOpen(false) };
-  }, [besideShown, collapsed, givenWay, mode, onChats, route, sheetOpen, widthClass]);
+    const shownOver = overlay && besideShown;
+    return {
+      mode,
+      phoneHead: mode === "sheet" || widthClass === "compact",
+      open: open || shownOver,
+      overlay: shownOver,
+      show,
+      toggle: () => (open || shownOver ? hide() : show()),
+      dismiss: () => {
+        setSheetOpen(false);
+        setOverlay(false);
+      },
+    };
+  }, [besideShown, collapsed, givenWay, mode, onChats, overlay, route, sheetOpen, widthClass]);
 
   const clearPendingTask = nothing;
   const clearPendingCreate = useCallback(() => setPendingCreate(null), []);

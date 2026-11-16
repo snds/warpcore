@@ -72,7 +72,7 @@ test("finds docs by their titles and by what's written in them, and marks what m
   expect(state.asked).toEqual(expect.arrayContaining(["docs canvas tides", "docs note tides"]));
 
   await rows(page, "Canvases").getByRole("link", { name: "The plan" }).click();
-  await expect(page).toHaveURL(`/docs/${WORLD.docs[0]!.id}?chat=${OCEAN.id}`);
+  await expect(page).toHaveURL(`/docs/${WORLD.docs[0]!.id}`);
   await page.goBack();
   await expect(field(page)).toHaveValue("tides");
 });
@@ -227,7 +227,7 @@ test("Arrow Down moves from the field into the results, and Enter opens one", as
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`/docs/${WORLD.docs[0]!.id}?chat=${OCEAN.id}`);
+  await expect(page).toHaveURL(`/docs/${WORLD.docs[0]!.id}`);
 });
 
 test("Escape clears, then leaves", async ({ page }) => {

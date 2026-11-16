@@ -278,15 +278,16 @@ test.describe("a laptop from 1280 px", () => {
 test.describe("a new conversation", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("starts its words at the top of the column and keeps the composer at the foot (Desktop 08)", async ({ page }) => {
+  test("starts its words at the top of the centred reading column and keeps the composer at the foot", async ({ page }) => {
     await open(page);
     const box = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     expect(box.y).toBeGreaterThan(700);
     const title = (await page.getByRole("heading", { name: "What's next?" }).boundingBox())!;
     expect(title.y).toBeLessThan(250);
-    // Left-aligned with the column, not centred in it.
-    const area = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
-    expect(title.x - area.x).toBeLessThan(40);
+    // In the centred reading column, as an open chat is (Warpcore 35), not flush with the list beside it.
+    const list = (await page.getByRole("complementary", { name: "Conversation list" }).boundingBox())!;
+    expect(box.x - (list.x + list.width)).toBeGreaterThan(40);
+    expect(Math.abs(title.x - box.x)).toBeLessThanOrEqual(16);
   });
 
   test("moves it to the bottom once there's a conversation", async ({ page }) => {
@@ -308,13 +309,15 @@ test.describe("a new conversation", () => {
       r.fulfill({ headers: { "content-type": "text/event-stream" }, body: `id: 1\ndata: ${JSON.stringify({ type: "done", message: { ...reply, seq: 2 } })}\n\n` }),
     );
     const box = page.getByRole("textbox", { name: "Message" });
-    const before = (await box.boundingBox())!.y;
-    expect(before).toBeGreaterThan(700);
+    const before = (await box.boundingBox())!;
+    expect(before.y).toBeGreaterThan(700);
     await box.fill("Half a thought");
     await page.keyboard.press("Enter");
     await expect(page.getByText("Inside the conversation")).toBeVisible();
     await expect(box).toBeFocused();
     await expect.poll(async () => (await box.boundingBox())!.y).toBeGreaterThan(700);
+    // Nothing jumps sideways on the first send (Warpcore 35): the new chat was already in the reading column.
+    expect((await box.boundingBox())!.x).toBeCloseTo(before.x, 0);
   });
 
   test("the draft and focus survive the move", async ({ page }) => {

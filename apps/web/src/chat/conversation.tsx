@@ -459,17 +459,14 @@ function useCanConnect(ask: boolean): boolean | null {
   return canEdit;
 }
 
-/** Why Send is off, said above the box and tied to it (U-08): no model, or none a work chat may use. */
+/**
+ * Why Send is off, said above the box and tied to it (U-08): no model, or none a work chat may use. Only the
+ * empty state holds Connect: one primary per screen, and a disabled control's reason is a line, not a second
+ * button (Warpcore 15).
+ */
 function SendOff({ models }: { models: number }) {
   if (models > 0) return <>No model on this server answers work chats.</>;
-  return (
-    <>
-      No models connected.
-      <Button variant="link" size="xs" onClick={() => openSettings("providers")}>
-        Connect
-      </Button>
-    </>
-  );
+  return <>Connect a model to send.</>;
 }
 
 /** While Send waits for the network: what happens next. On a phone a tooltip would never show, so it's said here. */
@@ -575,7 +572,7 @@ function NewChat({ canConnect, headed }: { canConnect: boolean | null; headed: b
     return (
       <div className="flex flex-col items-start gap-6">
         <EmptyHeader>
-          <EmptyOverline>{meta("Models", "000 connected")}</EmptyOverline>
+          <EmptyOverline>{meta("Models", `${count(0)} connected`)}</EmptyOverline>
           <EmptyTitle>
             <h2>Connect a model.</h2>
           </EmptyTitle>
