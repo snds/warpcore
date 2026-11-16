@@ -62,6 +62,21 @@ export function createDocStore(db: Db) {
       return rows.length > 0;
     },
 
+    /**
+     * One doc by its id, with its chat's title: the Library's row for it, under the Library's rule (the
+     * owner's only). `null` for another viewer's, exactly as for one that doesn't exist.
+     */
+    async get(ownerSub: string, id: string): Promise<LibraryItem | null> {
+      const [row] = await db
+        .select({ ...COLUMNS, sessionTitle: sessions.title })
+        .from(docs)
+        .innerJoin(sessions, eq(sessions.id, docs.sessionId))
+        .where(and(eq(docs.id, id), eq(sessions.ownerSub, ownerSub)));
+      if (!row) return null;
+      const { sessionTitle, ...doc } = row;
+      return { ...toDoc(doc), sessionTitle, snippet: null };
+    },
+
     /** Across every conversation, newest first. A search matches a title or what's written, every word of it. */
     async library(ownerSub: string, opts: { q?: string; kind?: DocKind } = {}): Promise<LibraryItem[]> {
       const words = opts.q === undefined ? [] : searchWords(opts.q);
