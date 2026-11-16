@@ -16,11 +16,13 @@ import { cpuBench } from "../scripts/cpu-bench.mjs";
  * the slow link too; it answers at once, so this measures the front end and the network, not the API.
  * Each figure is the median of three runs, written to test-results/perf.json for `perf-budget.mjs tighten`.
  *
- * CI runners differ in speed, and throttling slows each by the same factor, so a slower runner made a slower
- * "phone": the same build measured 150 ms or 300 ms to respond depending on the machine (2026-11-08). So each run
- * times a fixed piece of work (scripts/cpu-bench.mjs) on the throttled page, and the CPU-bound figures, blocking
- * time and the slowest interaction, are scaled to the reference phone in perf-budgets.json. Scaling only ever
- * lowers a figure. Load times are mostly the throttled network, so they're kept as measured.
+ * CI runners differ in speed, and a fixed 4× slowdown made a slower runner a slower "phone": the same build measured
+ * 150 ms or 300 ms to respond depending on the machine (2026-11-08), and a runner 2.7× slower failed the load times
+ * on its own. So each run first times a fixed piece of work (scripts/cpu-bench.mjs) on the page unthrottled, then
+ * sets the slowdown that makes this runner the reference phone: perf-budgets.json's `referenceBenchMs` (a 24 ms
+ * desktop slowed 4×) over that time, never under 1 (Warpcore 34). Every runner then emulates the same phone, so
+ * every figure is kept as measured against budgets that never move. A runner slower than the reference phone
+ * itself can't be sped up: its figures are as measured, and perf.json says so (`rate` 1).
  */
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(web, "dist");
@@ -101,7 +103,6 @@ async function phone(browser: Browser) {
   await cdp.send("Network.enable");
   await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 });
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.addInitScript(() => {
     const w = window as unknown as { __perf: { lcp: number; longTask: number; events: number[] } };
@@ -112,16 +113,19 @@ async function phone(browser: Browser) {
     // From input to the next paint, as INP counts it.
     new PerformanceObserver((list) => list.getEntries().forEach((entry) => w.__perf.events.push(entry.duration))).observe({ type: "event", buffered: true, durationThreshold: 16 } as PerformanceObserverInit);
   });
-  return { page, close: () => context.close() };
+  return { page, cdp, close: () => context.close() };
 }
 
 async function measure(browser: Browser, origin: string, run: number) {
-  const { page, close } = await phone(browser);
+  const { page, cdp, close } = await phone(browser);
   apiLog.length = 0;
   try {
-    // How fast this runner's throttled CPU is, on the blank page before the app loads.
+    // How fast this runner's own CPU is, on the blank page before the app loads, and the slowdown that makes it the reference phone.
     const benchMs = await page.evaluate(cpuBench);
-    const scale = Math.min(1, budgets.calibration.referenceBenchMs / benchMs);
+    const rate = Math.max(1, budgets.calibration.referenceBenchMs / benchMs);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+    // The same work, slowed: about referenceBenchMs on every runner that can be slowed to it. Logged, not used.
+    const phoneBenchMs = await page.evaluate(cpuBench);
     await page.goto(`${origin}/c/${SESSION_ID}`);
     // Ready to type: the composer is there and the conversation has drawn. Read on the page's clock, so it's
     // a little late by however long the check takes, never early.
@@ -142,18 +146,8 @@ async function measure(browser: Browser, origin: string, run: number) {
     // Event entries arrive after the paint they wait for.
     await page.waitForTimeout(500);
     const events = await page.evaluate(() => (window as unknown as { __perf: { events: number[] } }).__perf.events);
-    const raw = { longTaskMs: loaded.longTask, interactionMs: Math.max(0, ...events) };
-    return {
-      fcpMs,
-      lcpMs: loaded.lcp,
-      readyMs,
-      longTaskMs: raw.longTaskMs * scale,
-      interactionMs: raw.interactionMs * scale,
-      benchMs,
-      scale,
-      rawLongTaskMs: raw.longTaskMs,
-      rawInteractionMs: raw.interactionMs,
-    };
+    // Every figure as measured: the slowdown already made this runner the reference phone.
+    return { fcpMs, lcpMs: loaded.lcp, readyMs, longTaskMs: loaded.longTask, interactionMs: Math.max(0, ...events), benchMs, rate, phoneBenchMs };
   } catch (error) {
     // CI uploads test-results/shots, the only way to see what the phone showed.
     mkdirSync(join(web, "test-results", "shots"), { recursive: true });
@@ -183,7 +177,7 @@ test.describe("on a mid-range phone", () => {
     const result = Object.fromEntries(
       Object.keys(runs[0]!).map((key) => {
         const value = median(runs.map((r) => r[key as keyof typeof r]));
-        return [key, key === "scale" ? Math.round(value * 100) / 100 : Math.round(value)];
+        return [key, key === "rate" ? Math.round(value * 100) / 100 : Math.round(value)];
       }),
     );
     mkdirSync(join(web, "test-results"), { recursive: true });

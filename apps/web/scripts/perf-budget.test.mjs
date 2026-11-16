@@ -13,7 +13,7 @@ describe("performance budgets", () => {
     expect(loosened(before, { bundle: { initialJsGzipKb: 280 }, phone: {} })).toEqual(["phone.lcpMs: 3000 → removed"]);
   });
 
-  it("count a lower CPU reference as looser, since it scales the CPU-bound figures", () => {
+  it("count a lower CPU reference as looser, since it makes the emulated phone faster", () => {
     const calibrated = { ...before, calibration: { referenceBenchMs: 96 } };
     expect(loosened(calibrated, { ...before, calibration: { referenceBenchMs: 120 } })).toEqual([]);
     expect(loosened(calibrated, { ...before, calibration: { referenceBenchMs: 80 } })).toEqual(["calibration.referenceBenchMs: 96 → 80"]);
