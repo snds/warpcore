@@ -236,6 +236,26 @@ test("archiving the open chat goes to a new one, and Undo goes back to it", asyn
   await expect(page).toHaveURL(`/c/${id(1)}`);
 });
 
+test.describe("the chat list as its own screen", () => {
+  test.use({ viewport: { width: 820, height: 1180 } });
+
+  test("archiving the open chat from /chats stays on the list (Warpcore 17)", async ({ page }) => {
+    await open(page, [make(1, "Open"), make(2, "Other")], `/c/${id(1)}`);
+    await expect(page.getByText("What's next?")).toHaveCount(0);
+    // To the list, inside the app, with the chat still open behind it.
+    await page.evaluate(() => {
+      window.history.pushState({ pushed: 1 }, "", "/chats");
+      window.dispatchEvent(new Event("warpcore:route"));
+    });
+    await expect(page).toHaveURL(/\/chats$/);
+    await act(page, "Open", "Archive");
+    await expect(row(page, "Open")).toHaveCount(0);
+    // The person is working in the list: it stays, and the chat behind it is a new one.
+    await expect(page).toHaveURL(/\/chats$/);
+    await expect(row(page, "Other")).toBeVisible();
+  });
+});
+
 test("Undo pins again what was unpinned", async ({ page }) => {
   await open(page, [make(1, "Newer"), make(50, "Older")]);
   await act(page, "Older", "Pin");
