@@ -253,6 +253,11 @@ test.describe("the chat list as its own screen", () => {
     // The person is working in the list: it stays, and the chat behind it is a new one.
     await expect(page).toHaveURL(/\/chats$/);
     await expect(row(page, "Other")).toBeVisible();
+    // Back doesn't reopen the archived chat as if it were live: a new chat takes its place.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/new$/);
+    await expect(page.getByRole("heading", { name: "What's next?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Open" })).toHaveCount(0);
   });
 });
 
