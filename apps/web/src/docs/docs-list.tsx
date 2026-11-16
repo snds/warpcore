@@ -109,15 +109,19 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
     return (
       <section aria-label="Docs" className="flex flex-col pb-6">
         <AppFramePageHead overline={docsOverline(0, false)} title="Docs" actions={checkAgain} />
-        <EmptyState
-          title="No docs yet."
-          body="Canvases are shared with models. Notes are yours."
-          action={
-            <Button variant="secondary" onClick={() => openCreate("doc")}>
-              New doc
-            </Button>
-          }
-        />
+        {/* EmptyState keeps 16 in from the column's edge. On a phone the head is 16 in too; on a wider
+            screen the head starts at the edge, so the empty state is drawn out to it: one left edge. */}
+        <div className={phone ? undefined : "-mx-4"}>
+          <EmptyState
+            title="No docs yet."
+            body="Canvases are shared with models. Notes are yours."
+            action={
+              <Button variant="secondary" onClick={() => openCreate("doc")}>
+                New doc
+              </Button>
+            }
+          />
+        </div>
       </section>
     );
 
