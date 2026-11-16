@@ -59,7 +59,7 @@ describe("Runs with (Warpcore U-15)", () => {
     render(<RunsWith task={runs} />);
     const head = screen.getByRole("button", { name: /Runs with/ });
     expect(head).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Coding // $2.00 cap // 02 files")).toBeTruthy();
+    expect(screen.getByText("Coding // $2.00 cap // 002 files")).toBeTruthy();
   });
 
   it("opens to the alias, the cap and the context, whose Show lists skills, files and what didn't fit", async () => {
@@ -67,7 +67,7 @@ describe("Runs with (Warpcore U-15)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Runs with/ }));
     expect(screen.getByRole("group", { name: "Alias" }).textContent).toContain("Coding");
     expect(screen.getByRole("group", { name: "Cap" }).textContent).toContain("$2.00");
-    expect(screen.getByRole("group", { name: "Context" }).textContent).toContain("02 files // 3k tokens");
+    expect(screen.getByRole("group", { name: "Context" }).textContent).toContain("002 files // 3k tokens");
     fireEvent.click(screen.getByRole("button", { name: /Show workspace context/ }));
     const layer = await screen.findByRole("dialog", { name: "Workspace context" });
     expect(within(layer).getByRole("list", { name: "Skills" }).textContent).toContain("release-notes");

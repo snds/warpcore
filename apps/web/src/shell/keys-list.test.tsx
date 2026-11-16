@@ -46,11 +46,15 @@ describe("the keys list", () => {
     expect(within(group("Docs")).getByRole("group", { name: /in a doc/ })).toBeInTheDocument();
   });
 
-  it("shows Cmd on a Mac", () => {
+  it("shows ⌘ on a Mac, named Command (Warpcore 5)", () => {
     vi.stubGlobal("navigator", { platform: "MacIntel" });
     render(<KeysList open onOpenChange={() => {}} />);
-    expect(rows("Everywhere")[1]).toEqual(["Cmd K", "Commands and search"]);
-    expect(rows("Tasks")[3]).toEqual(["Cmd Enter", "Plan"]);
+    // What shows is ⌘; a screen reader hears "Command".
+    expect(rows("Everywhere")[1]).toEqual(["⌘Command K", "Commands and search"]);
+    expect(rows("Tasks")[3]).toEqual(["⌘Command Enter", "Plan"]);
+    const key = within(group("Everywhere")).getAllByRole("group")[1]!.querySelector("kbd[data-slot=kbd]")!;
+    expect(key.querySelector('[aria-hidden="true"]')).toHaveTextContent("⌘");
+    expect(key.querySelector(".sr-only")).toHaveTextContent("Command");
   });
 
   it("has no primary action: only its close button", () => {

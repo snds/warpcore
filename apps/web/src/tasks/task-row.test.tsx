@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TaskView } from "@warpcore/contracts";
 import { TaskRow, taskStatusWord } from "./task-row";
+import { rowTime } from "../shell/format";
 
 afterEach(cleanup);
 
@@ -62,8 +63,8 @@ describe("a task row", () => {
 
   it("says its chat, its alias and when it last moved, with // between them", () => {
     render(<TaskRow task={task()} href="/tasks/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Repo work // Coding // 3h");
-    expect(screen.getByRole("link")).toHaveAccessibleDescription("Repo work // Coding // 3h Planned");
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Repo work // Coding // ${rowTime(task().updatedAt)}`);
+    expect(screen.getByRole("link")).toHaveAccessibleDescription(`Repo work // Coding // ${rowTime(task().updatedAt)} Planned`);
   });
 
   it("says the state's word", () => {
@@ -83,9 +84,17 @@ describe("a task row", () => {
     expect(bar).toHaveAttribute("aria-valuemax", "4");
   });
 
-  it("says Running without a clock before the run has one, for a queued or thinking task too", () => {
-    expect(taskStatusWord({ state: "queued", stopping: false, elapsedMs: null })).toBe("+ Running");
+  it("says Running without a clock before the run has one, for a thinking task too", () => {
+    expect(taskStatusWord({ state: "thinking", stopping: false, elapsedMs: null })).toBe("+ Running");
     expect(taskStatusWord({ state: "thinking", stopping: false, elapsedMs: 61_000 })).toBe("+ Running 01:01");
+  });
+
+  it("says Queued for a task that hasn't started, quiet and with no bar (Warpcore 23, M06)", () => {
+    expect(taskStatusWord({ state: "queued", stopping: false, elapsedMs: null })).toBe("Queued");
+    render(<TaskRow task={task({ state: "queued", progress: { step: 1, of: 4 } })} href="/tasks/x" />);
+    expect(row().querySelector("[data-slot=list-row-status]")).toHaveTextContent("Queued");
+    expect(row()).toHaveAttribute("data-tone", "neutral");
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("is quiet, with no bar, once it is not running", () => {
@@ -102,6 +111,6 @@ describe("a task row", () => {
 
   it("falls back to a plain name when its chat has no title", () => {
     render(<TaskRow task={task({ sessionTitle: null })} href="/tasks/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Untitled chat // Coding // 3h");
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Untitled chat // Coding // ${rowTime(task().updatedAt)}`);
   });
 });

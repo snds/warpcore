@@ -252,7 +252,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(TWO_FILES);
     render(<TaskReview taskId={TASK} layout="page" />);
-    expect(await screen.findByText("Review // 02 files // +3 \u22121")).toBeTruthy();
+    expect(await screen.findByText("Review // 002 files // +3 \u22121")).toBeTruthy();
     expect(screen.getByText("Added hello")).toBeTruthy();
     const files = screen.getByRole("region", { name: "Changes" });
     const rows = within(files).getAllByRole("listitem");
@@ -476,7 +476,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
       trace: [entry(1, { type: "step_started", step: 0, title: "Write it" }), entry(2, { type: "step_done", step: 0, summary: "Wrote it." })],
     });
     render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
-    const block = await screen.findByRole("region", { name: "Awaiting your review // 01 file" });
+    const block = await screen.findByRole("region", { name: "Awaiting your review // 001 file" });
     expect(within(block).getByRole("button", { name: "Review diff" })).toHaveAttribute("data-variant", "needs-you");
     expect(within(block).getByRole("button", { name: "Stop task" })).toHaveAttribute("data-variant", "needs-you-text");
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
@@ -581,11 +581,11 @@ describe("the Tasks list (Warpcore U-15)", () => {
   });
 
   it("heads the list with its counts, and planned only when there is one", () => {
-    expect(tasksOverline(countsOf(MIX))).toBe("Tasks // 03 running // 02 waiting on you // 01 planned");
-    expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("Tasks // 03 running // 02 waiting on you");
+    expect(tasksOverline(countsOf(MIX))).toBe("Tasks // 003 running // 002 waiting on you // 001 planned");
+    expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("Tasks // 003 running // 002 waiting on you");
     // A phone leaves planned to its chip, so the line fits.
-    expect(tasksOverline(countsOf(MIX), false, true)).toBe("Tasks // 03 running // 02 waiting on you");
-    expect(tasksCount(12)).toBe("/12");
+    expect(tasksOverline(countsOf(MIX), false, true)).toBe("Tasks // 003 running // 002 waiting on you");
+    expect(tasksCount(12)).toBe("/012");
   });
 
   it("says 200+ at the server's cap, on the count and the chips, and ends with the newest 200", { timeout: 30_000 }, () => {
@@ -611,7 +611,7 @@ describe("the Tasks list (Warpcore U-15)", () => {
 
   it("has an empty state for no tasks at all, and one for each chip with nothing in it", () => {
     place([]);
-    expect(screen.getByText("Tasks // 00")).toBeTruthy();
+    expect(screen.getByText("Tasks // 000")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
     cleanup();
     place(MIX.filter((t) => t.state !== "planned"), { show: "planned" });
@@ -782,7 +782,7 @@ describe("New task (Warpcore U-11)", () => {
     expect(field(dialog, "Branch")).toHaveValue("dev");
     expect(field(dialog, "Budget cap")).toHaveValue("5.00");
     expect(within(dialog).getByRole("button", { name: "Chat Repo work" })).toBeTruthy();
-    expect(within(dialog).getByText("04 steps // from Migrate vault login")).toBeTruthy();
+    expect(within(dialog).getByText("004 steps // from Migrate vault login")).toBeTruthy();
     const createTask = vi.spyOn(api, "createTask").mockResolvedValue(task());
     fireEvent.click(screen.getByRole("button", { name: "Plan" }));
     await waitFor(() => expect(createTask).toHaveBeenCalled());

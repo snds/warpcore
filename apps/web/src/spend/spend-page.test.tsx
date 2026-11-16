@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Spend } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
-import { dayWords, SpendPage, stateOf } from "./spend-page";
+import { dayWords, resetWords, SpendPage, stateOf } from "./spend-page";
 
 const refreshSpend = vi.hoisted(() => vi.fn());
 vi.mock("../chat/conversation-state", () => ({ useAppStatus: () => ({ refreshSpend }) }));
@@ -34,10 +34,20 @@ const open = (spend: Spend | Error = spendAt(3.4, "ok"), caps: { dailyUsd: numbe
 };
 
 describe("Spend (Warpcore U-20)", () => {
-  it("names the day the cap counts", () => {
-    expect(dayWords(new Date("2026-11-12T14:26:00Z"))).toBe("Thursday 11.12");
+  it("names the day the cap counts, and says it is UTC's (Warpcore 25)", () => {
+    expect(dayWords(new Date("2026-11-12T14:26:00Z"))).toBe("Thursday 11.12 UTC");
     // Past midnight UTC it's the next day, whatever the clock where the person is.
-    expect(dayWords(new Date("2026-11-12T23:59:00-05:00"))).toBe("Friday 11.13");
+    expect(dayWords(new Date("2026-11-12T23:59:00-05:00"))).toBe("Friday 11.13 UTC");
+    // When it resets, in the person's own time: the next 00:00 UTC.
+    const midnight = new Date(Date.UTC(2026, 10, 13));
+    const two = (n: number) => String(n).padStart(2, "0");
+    expect(resetWords(new Date("2026-11-12T14:26:00Z"))).toBe(`Resets at ${two(midnight.getHours())}:${two(midnight.getMinutes())} your time`);
+  });
+
+  it("puts when the cap resets on the day's overline, as its description", async () => {
+    open();
+    const day = await screen.findByText(/^Spend \/\/ \w+ \d\d\.\d\d UTC$/);
+    expect(day).toHaveAccessibleDescription(/^Resets at \d\d:\d\d your time$/);
   });
 
   it("says near cap from an older server's warning alone", () => {

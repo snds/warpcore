@@ -3,13 +3,15 @@ import { ListRow } from "@unicron/ui";
 import { isTaskActive, type TaskView } from "@warpcore/contracts";
 import { aliasLabel } from "../chat/auto-alias";
 import { UNTITLED } from "../chat/title";
-import { ago, meta, runClock } from "../shell/format";
+import { runClock } from "../shell/format";
+import { metaLine, When } from "../shell/when";
 import { GamingMark } from "./gaming-mark";
 import { ORB_COPY } from "./task-status";
 
-/** The state's word. A task that's running says so with how long it has run: `+ Running 04:12`. */
+/** The state's word. A task that's running says so with how long it has run: `+ Running 04:12`. One that hasn't started yet is `Queued` (M06). */
 export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elapsedMs">): string {
   if (task.stopping) return "Stopping";
+  if (task.state === "queued") return "Queued";
   if (isTaskActive(task.state)) return task.elapsedMs !== null ? `+ Running ${runClock(task.elapsedMs)}` : "+ Running";
   return ORB_COPY[task.state];
 }
@@ -22,7 +24,7 @@ export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elap
  * button on hover and focus (always on touch), and on the Menu key, Shift+F10 and a right click.
  */
 export function TaskRow({ task, selected = false, href, menu }: { task: TaskView; selected?: boolean; href: string; menu?: ReactNode }) {
-  const running = isTaskActive(task.state) && !task.stopping;
+  const running = isTaskActive(task.state) && task.state !== "queued" && !task.stopping;
   const steps = running ? task.progress : null;
   return (
     <ListRow
@@ -34,7 +36,7 @@ export function TaskRow({ task, selected = false, href, menu }: { task: TaskView
       selected={selected}
       href={href}
       title={task.title}
-      meta={meta(task.sessionTitle ?? UNTITLED, aliasLabel(task.alias), ago(task.updatedAt))}
+      meta={metaLine(task.sessionTitle ?? UNTITLED, aliasLabel(task.alias), <When at={task.updatedAt} />)}
       status={taskStatusWord(task)}
       tone={running ? "live" : "neutral"}
       marks={task.gaming ? <GamingMark task={task} /> : undefined}

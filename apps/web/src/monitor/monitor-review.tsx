@@ -2,7 +2,8 @@ import { useState } from "react";
 import { AdaptiveDialog, Badge, Button, DropdownMenuItem, EmptyState, Icon, ListRow, SectionHeader, useAdaptiveSheet } from "@unicron/ui";
 import type { MonitorAttention, MonitorFlag, MonitorPaused } from "@warpcore/contracts";
 import { taskPath } from "../chat/route";
-import { ago, count, meta } from "../shell/format";
+import { count, meta } from "../shell/format";
+import { metaLine, When } from "../shell/when";
 import { navigate } from "../shell/navigation";
 
 /** Opens the triage session in Claude Desktop, prompt filled in and not sent, and tells the monitor. */
@@ -91,7 +92,7 @@ export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAtten
         data-flag={flag.issueId}
         data-severity={flag.severity}
         title={flag.title}
-        meta={meta(flag.code, sheet && severityWord(flag).toLowerCase(), sessionsWords(flag.sessions), ago(flag.lastSeen))}
+        meta={metaLine(flag.code, sheet && severityWord(flag).toLowerCase(), sessionsWords(flag.sessions), <When at={flag.lastSeen} />)}
         badge={sheet ? undefined : <Badge tone={urgent ? "critical" : "neutral"}>{severityWord(flag)}</Badge>}
         action={sheet ? undefined : triageButton(flag.code, done, () => triage(flag.issueId, flag.triage))}
         menu={
@@ -110,7 +111,7 @@ export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAtten
   return (
     <AdaptiveDialog open={open} onOpenChange={onOpenChange} size="review" height="full" overline={empty ? undefined : reviewOverline(seen)} title="Monitor">
       {empty ? (
-        <EmptyState overline="Monitor // 00" title="Nothing held." />
+        <EmptyState overline="Monitor // 000" title="Nothing held." />
       ) : (
         <div className="flex flex-col gap-6" data-monitor-review="">
           {seen.paused.length > 0 && (

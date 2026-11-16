@@ -195,10 +195,29 @@ test.describe("needs you on a desktop", () => {
 
   test("a review says how many files and, once read, how many lines", async ({ page }) => {
     await open(page, "/docs", make({ tasks: [REVIEW] }));
-    await expect(block(page)).toContainText("06 files changed // +2 −1");
+    await expect(block(page)).toContainText("006 files changed // +2 −1");
     await expect(block(page)).not.toContainText("+1 //");
     await block(page).getByRole("button", { name: "Review" }).click();
     await expect(page).toHaveURL(`/tasks/${REVIEW.id}`);
+  });
+
+  test("on Settings it stands in the page's 720 column, beside the section list, not across the page (Warpcore 8)", async ({ page }) => {
+    await open(page, "/settings/appearance");
+    await expect(block(page)).toHaveCount(1);
+    const box = (await block(page).boundingBox())!;
+    const sections = (await page.locator('[data-slot="settings-frame-nav"]').boundingBox())!;
+    // Right of the section list, and no wider than the column.
+    expect(box.x).toBeGreaterThan(sections.x + sections.width);
+    expect(box.width).toBeLessThanOrEqual(720 + 1);
+  });
+
+  test("on Docs it keeps to the page's column, even while the empty list fills the page (Warpcore 8)", async ({ page }) => {
+    await open(page, "/docs");
+    const box = (await block(page).boundingBox())!;
+    const head = (await page.getByRole("region", { name: "Docs" }).boundingBox())!;
+    // The page's left edge, and the reading column's width (720) at most, never the 1344 across.
+    expect(Math.abs(box.x - head.x)).toBeLessThanOrEqual(1);
+    expect(box.width).toBeLessThanOrEqual(720 + 1);
   });
 
   test("in the task's own chat, Answer opens it in the conversation panel", async ({ page }) => {
@@ -231,7 +250,8 @@ test.describe("the phone's one strip", () => {
     await open(page, "/docs");
     await expect(strip(page)).toHaveCount(1);
     await expect(strip(page)).toHaveAttribute("data-tone", "needs-you");
-    await expect(strip(page)).toContainText(/Question \/\/ 28:\d\d \/\/ \+1/);
+    // The time left is the strip's own countdown, after the meta (Unicron 33: it warns at five minutes and at one).
+    await expect(strip(page)).toContainText(/Question \/\/ \+1 \/\/ 28:\d\d/);
     await expect(strip(page)).toContainText("Add axe to the dev dependencies");
     await expect(strip(page)).toHaveAttribute("role", "status");
     await expect(strip(page).getByRole("button", { name: /Dismiss|Not now/ })).toHaveCount(0);
@@ -240,7 +260,7 @@ test.describe("the phone's one strip", () => {
     await expect(page).toHaveURL(`/tasks/${QUESTION.id}`);
   });
 
-  test("then offline, then spend paused, then near the cap, which can be put away", async ({ page, context }) => {
+  test("near the cap, which can be put away; spend paused, a critical banner with no close; then offline", async ({ page, context }) => {
     const world = make({ tasks: [], spend: { todayUsd: 8.2, capUsd: 10, warning: true, state: "ok", aliases: [] } });
     await open(page, "/docs", world);
     await expect(strip(page)).toContainText("Spend // $8.20 of $10.00");
@@ -250,9 +270,17 @@ test.describe("the phone's one strip", () => {
 
     world.spend = { todayUsd: 10, capUsd: 10, warning: true, state: "paused", aliases: [] };
     await page.reload();
-    await expect(strip(page)).toHaveAttribute("data-tone", "critical");
-    await expect(strip(page)).toContainText("Paid models wait until 00:00 UTC");
-    await expect(strip(page).getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+    // A strip is never critical (Unicron 1.1): paid models paused is a critical banner at the top of the section, with no close.
+    await expect(strip(page)).toHaveCount(0);
+    const paused = page.locator('[data-shell-notices] [data-slot="banner"]');
+    await expect(paused).toHaveAttribute("data-tone", "critical");
+    await expect(paused).toContainText("Paid models wait until 00:00 UTC.");
+    await expect(paused.getByRole("button", { name: /Dismiss|Close/ })).toHaveCount(0);
+    await paused.getByRole("button", { name: "Open Spend" }).click();
+    await expect(page).toHaveURL("/spend");
+    // The Spend page is about it: the banner doesn't repeat it there.
+    await expect(page.locator('[data-shell-notices] [data-slot="banner"]')).toHaveCount(0);
+    await page.goBack();
 
     world.down = true;
     await context.setOffline(true);
@@ -270,7 +298,7 @@ test.describe("banners", () => {
     await open(page, "/docs", make({ tasks: [], attention: ATTENTION }));
     const banner = page.locator("[data-monitor-banner]");
     await expect(banner).toHaveAttribute("data-tone", "warning");
-    await expect(banner).toContainText("01 paused // 01 flagged");
+    await expect(banner).toContainText("001 paused // 001 flagged");
     await page.getByRole("link", { name: /^Tasks/ }).first().click();
     await expect(banner).toBeVisible();
     await banner.getByRole("button", { name: "Not now" }).click();

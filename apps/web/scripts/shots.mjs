@@ -5,7 +5,7 @@
 // The default run writes `<scene>-<size>-<light|dark>.png` to apps/web/test-results/screens, which the next
 // browser-test run clears; `--out` keeps them somewhere else. `--sizes phone` (or desktop, medium, short, or a
 // comma list) takes only those. `--sean` takes Sean's pictures instead: twice the pixel density, named
-// `<kind>/<area>--<screen>__<size>__<graphite|stone>.png`, in SHOTS_SEAN_OUT or `--out` (else apps/web/shots-sean), never at medium width,
+// `<kind>/<area>--<screen>__<size>__<graphite|stone>.png`, in SHOTS_SEAN_OUT or `--out` (one of them is needed), never at medium width,
 // and without the scenes marked after-merge unless `--after-merge` is passed too. Anything else goes to
 // Playwright, such as `-g tasks` for the scenes with "tasks" in their title. WARPCORE_E2E_PORT moves the servers.
 import { spawnSync } from "node:child_process";
@@ -18,8 +18,6 @@ if (process.platform === "win32" && process.env.WARPCORE_E2E_ON_WINDOWS !== "1")
   process.exit(1);
 }
 
-/** Where Sean's pictures go when neither SHOTS_SEAN_OUT nor --out says: apps/web/shots-sean, which git ignores. */
-const SEAN_FOLDER = "shots-sean";
 const SIZE_NAMES = ["phone", "desktop", "medium", "short"];
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,6 +51,8 @@ const sizes = option("--sizes");
 const outArg = option("--out");
 
 if (afterMerge && !sean) fail("--after-merge only means something with --sean: the default run takes every scene.");
+// No default folder for Sean's pictures (Warpcore 9): one that means nothing on his machines is worse than asking.
+if (sean && outArg === null && !process.env.SHOTS_SEAN_OUT) fail("--sean needs a folder: set SHOTS_SEAN_OUT or pass --out <folder>.");
 const wanted = sizes === null ? null : sizes.split(",").map((size) => size.trim());
 for (const size of wanted ?? []) {
   if (!SIZE_NAMES.includes(size)) fail(`--sizes takes ${SIZE_NAMES.join(", ")}, not "${size}".`);
@@ -61,7 +61,7 @@ for (const size of wanted ?? []) {
 
 // A relative folder is from where the command was typed, which pnpm keeps in INIT_CWD.
 const fromTyped = (folder) => resolve(process.env.INIT_CWD ?? process.cwd(), folder);
-const out = outArg !== null ? fromTyped(outArg) : sean ? (process.env.SHOTS_SEAN_OUT ? fromTyped(process.env.SHOTS_SEAN_OUT) : resolve(web, SEAN_FOLDER)) : resolve(web, "test-results/screens");
+const out = outArg !== null ? fromTyped(outArg) : sean ? fromTyped(process.env.SHOTS_SEAN_OUT) : resolve(web, "test-results/screens");
 
 const run = (command, commandArgs, env = process.env) => spawnSync(command, commandArgs, { cwd: web, env, stdio: "inherit", shell: process.platform === "win32" }).status ?? 1;
 

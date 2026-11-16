@@ -3,9 +3,9 @@ import { ArtifactCard, Button, EmptyState, SectionHeader, Skeleton } from "@unic
 import type { Doc, DocKind, TaskView } from "@warpcore/contracts";
 import { count, meta } from "../../shell/format";
 import { openBeside } from "../../shell/navigation";
+import { metaLine, When } from "../../shell/when";
 import { api, ApiFailure } from "../api";
 import { useConversation } from "../conversation-state";
-import { clock } from "../message-bubble";
 import { docPath, taskReviewPath } from "../route";
 import { useChatTasks, useTaskDiffs } from "./data";
 import { diffStats, hasDiff, pagesIn, type PageInView } from "./state";
@@ -130,7 +130,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
   if (docs.length === 0 && withDiff.length === 0 && pages.length === 0) {
     return (
       <div data-tab="artifacts" className="flex flex-col gap-2">
-        <EmptyState overline="Artifacts // 00" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
+        <EmptyState overline="Artifacts // 000" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
         {problemLine("canvas")}
       </div>
     );
@@ -150,8 +150,8 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
                 <ArtifactCard
                   icon={words.icon}
                   title={doc.title}
-                  meta={meta(words.word, `edited ${clock(doc.updatedAt)}`)}
-                  href={docPath(doc.id, sessionId)}
+                  meta={metaLine(words.word, <When at={doc.updatedAt} prefix="edited" />)}
+                  href={docPath(doc.id)}
                   onClick={plainPress(() => {
                     onLeave?.();
                     openBeside(kind, doc.id);
@@ -208,7 +208,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
                 <ArtifactCard
                   icon="code"
                   title={page.title}
-                  meta={meta("HTML", `${count(page.lines)} lines`, clock(page.createdAt))}
+                  meta={metaLine("HTML", `${count(page.lines)} lines`, <When at={page.createdAt} />)}
                   onClick={() => {
                     onLeave?.();
                     showPage(page, messageIds);

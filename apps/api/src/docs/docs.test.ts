@@ -9,7 +9,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
-import { Doc, LibraryItem } from "@warpcore/contracts";
+import { Doc, DocResponse, LibraryItem } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
@@ -101,9 +101,21 @@ describe("a canvas's details", () => {
     expect(await docs.list(ALICE, session.id)).toEqual([]);
   });
 
+  it("reads one doc by its id, with where it lives, in the Library's own shape (Warpcore 13)", async () => {
+    const { session, doc } = await newDoc(ALICE, "Rollback");
+    await sessions.update(ALICE, session.id, { title: "OPAQUE login" });
+    const res = await call(ALICE, `/docs/${doc.id}`);
+    expect(res.status).toBe(200);
+    const body = DocResponse.parse(await res.json());
+    expect(body.doc).toEqual({ ...doc, sessionTitle: "OPAQUE login", snippet: null });
+    expect(body.doc).not.toHaveProperty("state");
+    expect((await call(ALICE, "/docs/not-an-id")).status).toBe(404);
+  });
+
   it("answers another viewer's exactly like one that doesn't exist", async () => {
     const { session, doc } = await newDoc();
     for (const [path, init] of [
+      [`/docs/${doc.id}`, {}],
       [`/sessions/${session.id}/docs`, {}],
       [`/sessions/${session.id}/docs`, { body: { title: "Mine now" } }],
       [`/docs/${doc.id}`, { method: "PATCH", body: { title: "Mine now" } }],
@@ -120,6 +132,7 @@ describe("a canvas's details", () => {
   it("needs a verified viewer", async () => {
     const res = await app.request(`/api/docs/${NO_SUCH_ID}`, { method: "DELETE" });
     expect(res.status).toBe(401);
+    expect((await app.request(`/api/docs/${NO_SUCH_ID}`)).status).toBe(401);
   });
 });
 

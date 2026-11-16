@@ -1,4 +1,10 @@
 import "@testing-library/jest-dom/vitest";
+import "./app-icons";
+import { afterEach } from "vitest";
+import { resetLastChat } from "./chat/route";
+
+// The Chat tab remembers the chat last open (Warpcore 3): each test starts with none.
+afterEach(() => resetLastChat());
 
 // jsdom has no ResizeObserver; ResizablePanes measures its group with it.
 if (typeof globalThis.ResizeObserver === "undefined") {

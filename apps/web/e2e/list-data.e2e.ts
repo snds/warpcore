@@ -236,6 +236,31 @@ test("archiving the open chat goes to a new one, and Undo goes back to it", asyn
   await expect(page).toHaveURL(`/c/${id(1)}`);
 });
 
+test.describe("the chat list as its own screen", () => {
+  test.use({ viewport: { width: 820, height: 1180 } });
+
+  test("archiving the open chat from /chats stays on the list (Warpcore 17)", async ({ page }) => {
+    await open(page, [make(1, "Open"), make(2, "Other")], `/c/${id(1)}`);
+    await expect(page.getByText("What's next?")).toHaveCount(0);
+    // To the list, inside the app, with the chat still open behind it.
+    await page.evaluate(() => {
+      window.history.pushState({ pushed: 1 }, "", "/chats");
+      window.dispatchEvent(new Event("warpcore:route"));
+    });
+    await expect(page).toHaveURL(/\/chats$/);
+    await act(page, "Open", "Archive");
+    await expect(row(page, "Open")).toHaveCount(0);
+    // The person is working in the list: it stays, and the chat behind it is a new one.
+    await expect(page).toHaveURL(/\/chats$/);
+    await expect(row(page, "Other")).toBeVisible();
+    // Back doesn't reopen the archived chat as if it were live: a new chat takes its place.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/new$/);
+    await expect(page.getByRole("heading", { name: "What's next?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Open" })).toHaveCount(0);
+  });
+});
+
 test("Undo pins again what was unpinned", async ({ page }) => {
   await open(page, [make(1, "Newer"), make(50, "Older")]);
   await act(page, "Older", "Pin");
@@ -357,7 +382,7 @@ test("offers the work filter only once there's a work chat", async ({ page }) =>
 test("the head counts the chats, and says so at the server's cap with a foot line", async ({ page }) => {
   await open(page, [make(1, "One"), make(2, "Two")]);
   const column = page.getByRole("complementary", { name: "Conversation list" });
-  await expect(column.getByRole("heading", { name: "Chats // 02" })).toBeVisible();
+  await expect(column.getByRole("heading", { name: "Chats // 002" })).toBeVisible();
   await expect(column).not.toContainText("Showing the newest");
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -383,7 +408,7 @@ test("says what a filter narrows to, marks View options, and Clear takes it off"
 
 test("with no chats, says so, with no action of its own", async ({ page }) => {
   await open(page, []);
-  await expect(page.getByRole("heading", { name: "Chats // 00" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chats // 000" })).toBeVisible();
   await expect(list(page)).toContainText("No chats yet.");
   await expect(list(page).getByRole("button")).toHaveCount(0);
 });
@@ -689,6 +714,10 @@ test.describe("a task that needs you", () => {
     askQuestion(fake);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     const row = page.getByRole("listitem").filter({ hasText: "Repo work" });
-    await expect(row.locator("[data-slot=list-row-status]")).toHaveText("Needs you", { timeout: 20_000 });
+    // In the 270 column the status is a mark on a yellow tile, with its word as what a screen reader hears (Warpcore 18).
+    const mark = row.locator("[data-slot=list-row-status-mark]");
+    await expect(mark).toHaveAttribute("data-tone", "needs-you", { timeout: 20_000 });
+    await expect(row.getByRole("link").first()).toHaveAccessibleDescription(/Needs you/);
+    await expect(row.locator("[data-slot=list-row-status]")).toHaveCount(0);
   });
 });

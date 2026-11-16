@@ -4,7 +4,7 @@ import { expect, test, type BrowserContext, type Page, type WebSocketRoute } fro
 import { WebSocket } from "ws";
 
 /**
- * The real editor against a real Hocuspocus server, on a doc's own address, `/docs/<id>?chat=<chat>`.
+ * The real editor against a real Hocuspocus server, on a doc's own address, `/docs/<id>` (old links add `?chat=<chat>`).
  * Access and ownership are the API's, tested in its own suite over real sockets; the rest of the API
  * is stood in for here. What a chat's panel does with a canvas is in conversation-panel.e2e.ts.
  */
@@ -69,6 +69,11 @@ async function open(page: Page, docs: AnyDoc[] = [doc], at: AnyDoc | null = docs
     return r.fulfill({ json: { items: state.docs.filter((d) => !kind || (d.kind ?? "canvas") === kind).map((d) => ({ ...doc, ...d, sessionTitle: session.title, snippet: null })) } });
   });
   await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => {
+    if (r.request().method() === "GET") {
+      // The one-doc read (Warpcore 13): the Library's row for it, or the server's 404.
+      const found = state.docs.find((d) => r.request().url().endsWith(d.id));
+      return found ? r.fulfill({ json: { doc: { ...doc, ...found, sessionTitle: session.title, snippet: null } } }) : r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That isn't here any more." } } });
+    }
     if (r.request().method() === "DELETE") {
       const id = r.request().url().split("/").at(-1)!;
       state.deleted.push(id);
@@ -317,25 +322,66 @@ test("a note adds its text to the message box, unsent: its chat opens with the t
   await expect(page.getByText("A new version")).toHaveCount(0);
 });
 
-test("a doc that's gone says so, once its chat and both lists have been asked", async ({ page }) => {
+/** The doc reads a page makes while it opens: the one-doc read, a chat's docs, the two lists. */
+function docReads(page: Page) {
   const asked: string[] = [];
   page.on("request", (r) => {
     const url = new URL(r.url());
-    if (/\/api\/(sessions\/[0-9a-f-]{36}\/docs|docs)$/.test(url.pathname)) asked.push(`${url.pathname.replace(/^\/api/, "")}${url.search}`);
+    if (r.method() === "GET" && /\/api\/(sessions\/[0-9a-f-]{36}\/docs|docs(\/[0-9a-f-]{36})?)$/.test(url.pathname)) asked.push(`${url.pathname.replace(/^\/api/, "")}${url.search}`);
   });
+  return asked;
+}
+
+test("a doc that's gone says so from its one read, without looking through the lists (Warpcore 13)", async ({ page }) => {
   await open(page, [doc], null);
+  const asked = docReads(page);
   await page.goto(`/docs/dddddddd-dddd-4ddd-8ddd-dddddddddddd?chat=${SESSION}`);
   await expect(page.getByText("This doc isn't here any more.")).toBeVisible();
-  expect(asked).toEqual(expect.arrayContaining([`/sessions/${SESSION}/docs`, "/docs?kind=canvas", "/docs?kind=note"]));
+  // The Docs list beside it reads its own lists; the reader never goes looking through them, nor through the chat's.
+  expect(asked.filter((path) => !path.startsWith("/docs?"))).toEqual(["/docs/dddddddd-dddd-4ddd-8ddd-dddddddddddd"]);
   await page.getByRole("button", { name: "All docs" }).click();
   await expect(page).toHaveURL(/\/docs$/);
 });
 
-test("a link without its chat still finds the doc, in the lists Docs reads", async ({ page }) => {
+test("a doc's address is /docs/<id>: it opens with one read, and an old link's ?chat= still works (Warpcore 13)", async ({ page }) => {
   await open(page, [doc], null);
+  const asked = docReads(page);
   await page.goto(`/docs/${DOC}`);
   await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
   await expect(body(page)).toBeVisible();
+  expect(asked.filter((path) => !path.startsWith("/docs?"))).toEqual([`/docs/${DOC}`]);
+  await page.goto(`/docs/${DOC}?chat=${SESSION}`);
+  await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+  await expect(body(page)).toBeVisible();
+});
+
+test("with no one-doc read (an older server), a bare link still finds the doc in the lists Docs reads", async ({ page }) => {
+  await open(page, [doc], null);
+  await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => (r.request().method() === "GET" ? r.fulfill({ status: 502, body: "" }) : r.fallback()));
+  await page.goto(`/docs/${DOC}`);
+  await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+  await expect(body(page)).toBeVisible();
+});
+
+test("in a doc, Cmd or Ctrl + K opens the command menu, and makes a link only of selected text (Warpcore 5)", async ({ page }) => {
+  await open(page);
+  await body(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Link me");
+  // Nothing selected: the command menu, as everywhere.
+  await page.keyboard.press("ControlOrMeta+k");
+  const menu = page.getByRole("dialog", { name: "Commands" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  // Words selected: the editor's link, and no menu.
+  await body(page).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.waitForTimeout(300);
+  await expect(menu).toHaveCount(0);
 });
 
 /** Types some words into an empty canvas, selects them and writes a comment on them. */
@@ -483,8 +529,8 @@ test.describe("at medium width", () => {
     expect(Math.round((await bar.boundingBox())!.height)).toBe(48);
     await commentOn(page, "Narrower words", "Docked here");
     await page.keyboard.press("Escape");
-    await expect(dock.getByRole("button", { name: /^Comments\s*01 open$/ })).toBeVisible();
-    await dock.getByRole("button", { name: /^Comments\s*01 open$/ }).click();
+    await expect(dock.getByRole("button", { name: /^Comments\s*001 open$/ })).toBeVisible();
+    await dock.getByRole("button", { name: /^Comments\s*001 open$/ }).click();
     await expect(dock.getByRole("button", { name: /Docked here/ })).toBeVisible();
     const text = (await body(page).boundingBox())!;
     expect((await dock.boundingBox())!.y).toBeGreaterThanOrEqual(text.y + text.height - 1);

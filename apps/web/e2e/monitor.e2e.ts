@@ -79,18 +79,18 @@ test.describe("laptop", () => {
   test("the banner's Review opens the review: overline, both lists, Triage on each row, the foot line, no primary", async ({ page }) => {
     await open(page, "/docs");
     const banner = page.locator("[data-monitor-banner]");
-    await expect(banner).toContainText("01 paused // 02 flagged");
+    await expect(banner).toContainText("001 paused // 002 flagged");
     await banner.getByRole("button", { name: "Review" }).click();
     const layer = review(page);
     await expect(layer).toBeVisible();
-    await expect(layer.getByText("Monitor // 01 paused // 02 flagged")).toBeVisible();
+    await expect(layer.getByText("Monitor // 001 paused // 002 flagged")).toBeVisible();
     const paused = layer.getByRole("list", { name: "Paused" });
     await expect(paused.getByRole("listitem")).toHaveCount(1);
     await expect(paused).toContainText("BND-001 // MON-0007");
     await expect(paused.getByRole("button", { name: "Triage BND-001" })).toBeVisible();
     const flagged = layer.getByRole("list", { name: "Flagged" });
     await expect(flagged.getByRole("listitem")).toHaveCount(2);
-    await expect(flagged.locator('[data-flag="MON-0009"]')).toContainText("PATH-002 // 3 sessions // 2h");
+    await expect(flagged.locator('[data-flag="MON-0009"]')).toContainText(/PATH-002 \/\/ 3 sessions \/\/ (\d\d:\d\d|[A-Z][a-z]{2})/);
     await expect(flagged.locator('[data-flag="MON-0009"]').getByText("Urgent", { exact: true })).toBeVisible();
     await expect(flagged.locator('[data-flag="MON-0010"]').getByText("Next review", { exact: true })).toBeVisible();
     // A triage session already opened says so, with its check.
@@ -116,7 +116,7 @@ test.describe("laptop", () => {
     await open(page, "/tasks");
     await page.locator("[data-monitor-banner]").getByRole("button", { name: "Not now" }).click();
     await expect(page.locator("[data-monitor-banner]")).toHaveCount(0);
-    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor // 03" }).click();
+    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor // 003" }).click();
     const layer = review(page);
     await layer.getByRole("list", { name: "Paused" }).getByRole("button", { name: "A secret written to a log" }).click();
     await expect(layer).toHaveCount(0);
@@ -130,7 +130,7 @@ test.describe("laptop", () => {
     fake.attention = { paused: [], flagged: [] };
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(review(page).getByText("Nothing held.")).toBeVisible();
-    await expect(review(page).getByText("Monitor // 00")).toBeVisible();
+    await expect(review(page).getByText("Monitor // 000")).toBeVisible();
   });
 });
 
@@ -139,14 +139,14 @@ test.describe("phone", () => {
 
   test("a full-height sheet, with Triage and Open task in each row's menu", async ({ page }) => {
     const fake = await open(page, "/tasks");
-    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor // 03" }).click();
+    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor // 003" }).click();
     const layer = review(page);
     await expect(layer).toBeVisible();
     const box = (await layer.boundingBox())!;
     expect(box.height).toBeGreaterThan(844 * 0.8);
     // The status word joins the meta; no Triage button on the row itself.
     const flagged = layer.getByRole("list", { name: "Flagged" });
-    await expect(flagged.locator('[data-flag="MON-0009"]')).toContainText("PATH-002 // urgent // 3 sessions // 2h");
+    await expect(flagged.locator('[data-flag="MON-0009"]')).toContainText(/PATH-002 \/\/ urgent \/\/ 3 sessions \/\/ (\d\d:\d\d|[A-Z][a-z]{2})/);
     await expect(layer.getByRole("button", { name: /^Triage / })).toHaveCount(0);
     await expectNoBlockingViolations(page);
 
@@ -162,7 +162,7 @@ test.describe("phone", () => {
 
   test("Open task, from a paused row's menu", async ({ page }) => {
     await open(page, "/tasks");
-    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor // 03" }).click();
+    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor // 003" }).click();
     const row = review(page).getByRole("list", { name: "Paused" }).getByRole("listitem").first();
     // A mouse shows the row's menu button on hover; a finger always sees it.
     await row.hover();

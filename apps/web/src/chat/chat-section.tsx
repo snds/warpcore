@@ -90,7 +90,8 @@ export function ChatSection() {
 
   return (
     <>
-      <Sheet open={mode === "sheet" && list.open} onOpenChange={(open) => (open ? list.show() : list.dismiss())}>
+      {/* A phone's list, and the list over a pane open beside the chat (Warpcore 12): Escape or a pick puts it away. */}
+      <Sheet open={(mode === "sheet" && list.open) || list.overlay} onOpenChange={(open) => (open ? list.show() : list.dismiss())}>
         <SheetContent side="left" aria-label="Conversation list">
           <SheetHeader>
             <SheetTitle>Chats</SheetTitle>
@@ -101,7 +102,7 @@ export function ChatSection() {
         </SheetContent>
       </Sheet>
 
-      {mode === "pinned" && list.open && (
+      {mode === "pinned" && list.open && !list.overlay && (
         <AppFrameList size="narrow" role="complementary" aria-label="Conversation list">
           {/* The list scrolls inside itself, under its head, so it needs the column's height. */}
           <div className="flex h-full min-h-0 flex-col">

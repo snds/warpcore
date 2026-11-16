@@ -54,6 +54,21 @@ describe("the keys that work from anywhere", () => {
     expect(actions.commands).not.toHaveBeenCalled();
   });
 
+  it("in a doc, Cmd or Ctrl + K makes a link only of selected text, and is the command menu otherwise (Warpcore 5)", () => {
+    const actions = setup();
+    const doc = screen.getByLabelText("A doc");
+    doc.textContent = "Some words";
+    // The editor takes the key for itself, as BlockNote does.
+    doc.addEventListener("keydown", (event) => event.key === "k" && event.preventDefault());
+    window.getSelection()!.collapse(doc.firstChild!, 2);
+    fireEvent.keyDown(doc, { key: "k", metaKey: true });
+    expect(actions.commands).toHaveBeenCalledTimes(1);
+    window.getSelection()!.setBaseAndExtent(doc.firstChild!, 0, doc.firstChild!, 4);
+    fireEvent.keyDown(doc, { key: "k", metaKey: true });
+    expect(actions.commands).toHaveBeenCalledTimes(1);
+    window.getSelection()!.removeAllRanges();
+  });
+
   it("/ goes to Search and ? opens the keys list, and the browser doesn't get the key", () => {
     const actions = setup();
     const slash = fireEvent.keyDown(screen.getByRole("button", { name: "Somewhere" }), { key: "/" });

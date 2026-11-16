@@ -127,6 +127,10 @@ export const LibraryItem = Doc.extend({
 });
 export type LibraryItem = z.infer<typeof LibraryItem>;
 
+/** GET /api/docs/:id: one doc, with where it lives (Warpcore 13). The same access as the list: the owner's only. */
+export const DocResponse = z.object({ doc: LibraryItem });
+export type DocResponse = z.infer<typeof DocResponse>;
+
 /** GET /api/docs */
 export const LibraryQuery = z.object({
   q: storableText(200).optional(),

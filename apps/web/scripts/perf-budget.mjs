@@ -54,7 +54,7 @@ export function loosened(before, now) {
       if (typeof next !== "number" || next > limit) found.push(`${group}.${key}: ${limit} → ${next ?? "removed"}`);
     }
   }
-  // CPU-bound figures are scaled by reference / measured, so a lower reference passes slower code.
+  // The phone test slows each runner to the reference phone (reference / the runner's own time), so a lower reference is a faster phone.
   const reference = before.calibration?.referenceBenchMs;
   const nextReference = now.calibration?.referenceBenchMs;
   if (typeof reference === "number" && !(typeof nextReference === "number" && nextReference >= reference)) {

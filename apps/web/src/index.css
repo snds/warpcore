@@ -1,2 +1,4 @@
-@import "@unicron/ui/styles";
+/* Unicron's lean entry: classes only for the modules the app uses (Unicron 103). scripts/unicron-modules.mjs writes it. */
+@import "./unicron.css";
+@import "./warpcore-theme.css";
 @import "./app-extension.css";

@@ -3,7 +3,7 @@ import { AdaptivePopover, Button, Command, CommandGroup, CommandInput, CommandIt
 import type { Session } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { UNTITLED } from "../chat/title";
-import { ago } from "./format";
+import { When } from "./when";
 
 /** The picker's first row: a chat that doesn't exist yet, made when the form is sent. */
 export const NEW_CHAT = "New chat";
@@ -83,7 +83,9 @@ export function ChatPicker({
               {shown.map((s) => (
                 <CommandItem key={s.id} value={s.id} onSelect={() => pick(s.id)} aria-current={value === s.id ? "true" : undefined}>
                   <span className="min-w-0 flex-1 truncate">{s.title ?? UNTITLED}</span>
-                  <span className="shrink-0 type-meta text-muted-foreground">{ago(s.updatedAt)}</span>
+                  <span className="shrink-0 type-meta text-muted-foreground">
+                    <When at={s.updatedAt} />
+                  </span>
                 </CommandItem>
               ))}
             </CommandGroup>

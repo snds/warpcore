@@ -359,19 +359,18 @@ describe("when things go wrong", () => {
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   });
 
-  it("says Send is off with no model, and its Connect opens Settings at models", async () => {
+  it("says why Send is off with no model, in a line tied to it, and adds no second Connect", async () => {
     fakeApi({ "GET /api/aliases": { body: { aliases: [] } } });
     show();
     // Not an owner (the providers read isn't answered here): no Connect in the empty state, only the ask.
     expect(await screen.findByText("Connect a model.")).toBeVisible();
     expect(await screen.findByText("Ask an owner to connect one.")).toBeVisible();
-    expect(screen.getByText("No models connected.")).toBeVisible();
+    expect(screen.getByText("Connect a model to send.")).toBeVisible();
     const send = screen.getByRole("button", { name: "Send" });
     expect(send).toHaveAttribute("aria-disabled", "true");
-    expect(send).toHaveAccessibleDescription(/No models connected\./);
-    // Settings is a page: the line's Connect goes to its models section.
-    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
-    expect(window.location.pathname).toBe("/settings/models");
+    expect(send).toHaveAccessibleDescription(/Connect a model to send\./);
+    // The reason is a line, not a button (Warpcore 15): the empty state's Connect is the screen's only one.
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
   });
 
 });
@@ -563,7 +562,7 @@ describe("reading offline", () => {
     expect(await screen.findByText("Answered on wifi")).toBeVisible();
     expect(connection()).toHaveTextContent("offline");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("No models connected.")).toBeNull();
+    expect(screen.queryByText("Connect a model to send.")).toBeNull();
 
     // Back: the server's copy replaces the kept one, with no reload.
     calls.length = 0;

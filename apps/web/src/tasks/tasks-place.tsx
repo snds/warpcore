@@ -147,7 +147,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
     return (
       <section aria-label="Tasks">
         <EmptyState
-          overline="Tasks // 00"
+          overline="Tasks // 000"
           title="No tasks yet."
           body="Give an agent coding work. You check the plan, then review the changes."
           action={
@@ -244,7 +244,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
       const sentence = runningSentence(counts.running);
       return (
         <EmptyState
-          overline="Waiting // 00"
+          overline="Waiting // 000"
           title="Nothing waits on you."
           body={["Agents put tasks here when they need a review or a decision.", sentence].filter(Boolean).join(" ")}
           action={
@@ -259,7 +259,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
     }
     const title = show === "planned" ? "Nothing is planned." : show === "running" ? "Nothing is running." : "Nothing has finished.";
     const label = SHOWS.find((s) => s.value === show)!.label;
-    return <EmptyState overline={`${label} // 00`} title={title} />;
+    return <EmptyState overline={`${label} // 000`} title={title} />;
   })();
 
   return (

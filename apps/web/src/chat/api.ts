@@ -1,4 +1,4 @@
-import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus } from "@warpcore/contracts";
+import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -156,6 +156,8 @@ export const api = {
     const search = query.toString();
     return request(z.object({ items: z.array(LibraryItem) }), `/docs${search ? `?${search}` : ""}`).then((r) => r.items);
   },
+  /** One doc by its id, with its chat's title (Warpcore 13): what `/docs/<id>` opens on. */
+  doc: (id: string) => request(DocResponse, `/docs/${id}`).then((r) => r.doc),
   docs: (sessionId: string) => request(z.object({ docs: z.array(Doc) }), `/sessions/${sessionId}/docs`).then((r) => r.docs),
   createDoc: (sessionId: string, title: string, kind: DocKind) => request(z.object({ doc: Doc }), `/sessions/${sessionId}/docs`, { title, kind }).then((r) => r.doc),
   renameDoc: (id: string, title: string) => request(z.object({ doc: Doc }), `/docs/${id}`, { title }, "PATCH").then((r) => r.doc),

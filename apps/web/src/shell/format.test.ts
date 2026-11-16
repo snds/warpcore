@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { sourceRisk } from "@warpcore/contracts";
-import { ago, cappedCount, count, countdown, markCount, meta, riskWord, runClock } from "./format";
+import { ageWords, cappedCount, count, countdown, markCount, meta, riskWord, rowTime, runClock } from "./format";
 
 describe("counts", () => {
-  it("have two digits, three from 100, and a comma from 1,000", () => {
-    expect(count(0)).toBe("00");
-    expect(count(7)).toBe("07");
-    expect(count(41)).toBe("41");
+  it("have three digits, and a comma from 1,000 (Unicron 13)", () => {
+    expect(count(0)).toBe("000");
+    expect(count(7)).toBe("007");
+    expect(count(41)).toBe("041");
     expect(count(100)).toBe("100");
     expect(count(146)).toBe("146");
     expect(count(1204)).toBe("1,204");
@@ -19,27 +19,34 @@ describe("counts", () => {
   });
 
   it("take a plus when the list came back at its cap", () => {
-    expect(cappedCount(12, 200)).toBe("12");
+    expect(cappedCount(12, 200)).toBe("012");
     expect(cappedCount(199, 200)).toBe("199");
     expect(cappedCount(200, 200)).toBe("200+");
     expect(cappedCount(100, 100)).toBe("100+");
   });
 });
 
-describe("relative times", () => {
-  const now = new Date("2026-11-12T14:26:00Z").getTime();
-  const before = (ms: number) => new Date(now - ms).toISOString();
+describe("a row's time (Warpcore 32: the rule the four apps share)", () => {
+  // Thursday 12 November 2026, 14:26, on this device's clock.
+  const now = new Date(2026, 10, 12, 14, 26).getTime();
+  const at = (...parts: [number, number, number, number?, number?]) => new Date(...parts).toISOString();
 
-  it("go from now to minutes, hours and days", () => {
-    expect(ago(before(20_000), now)).toBe("now");
-    expect(ago(before(4 * 60_000), now)).toBe("4m");
-    expect(ago(before(3 * 3_600_000), now)).toBe("3h");
-    expect(ago(before(2 * 86_400_000), now)).toBe("2d");
+  it("is the clock time today, the weekday this week, and the date before that", () => {
+    expect(rowTime(at(2026, 10, 12, 9, 5), now)).toBe("09:05");
+    expect(rowTime(at(2026, 10, 12, 0, 1), now)).toBe("00:01");
+    expect(rowTime(at(2026, 10, 11, 23, 59), now)).toBe("Wed");
+    expect(rowTime(at(2026, 10, 6, 12), now)).toBe("Fri");
+    expect(rowTime(at(2026, 10, 5, 12), now)).toBe("Nov 5");
+    expect(rowTime(at(2025, 11, 30, 12), now)).toBe("Dec 30, 2025");
   });
 
-  it("become a date after a week", () => {
-    expect(ago("2026-11-03T12:00:00Z", now)).toBe(new Date("2026-11-03T12:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric" }));
-    expect(ago("2026-11-03T12:00:00Z", now)).not.toMatch(/\dd$/);
+  it("says how long ago in words, for its tooltip", () => {
+    const before = (ms: number) => new Date(now - ms).toISOString();
+    expect(ageWords(before(20_000), now)).toBe("just now");
+    expect(ageWords(before(60_000), now)).toBe("1 minute ago");
+    expect(ageWords(before(4 * 60_000), now)).toBe("4 minutes ago");
+    expect(ageWords(before(3 * 3_600_000), now)).toBe("3 hours ago");
+    expect(ageWords(before(2 * 86_400_000), now)).toBe("2 days ago");
   });
 });
 

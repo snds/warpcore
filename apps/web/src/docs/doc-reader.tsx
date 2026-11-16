@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, useAppFrame } from "@unicron/ui";
-import type { Doc, DocKind } from "@warpcore/contracts";
+import type { Doc, DocKind, LibraryItem } from "@warpcore/contracts";
 import type { DocHandle, EditorMount, SyncState } from "../canvas/canvas-editor";
 import type { CommentsLayout, CommentsReport } from "../canvas/comments-dock";
 import { DocOpening } from "../canvas/opening";
@@ -31,12 +31,18 @@ const KIND_WORD: Record<DocKind, { one: string; overline: string }> = {
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
 
 /**
- * Finds a doc by its id. The server has no read for one doc, so this looks where docs are listed:
- * first in its chat's own docs, when the address says which chat (every link the app makes does),
- * then in the two lists Docs reads, canvases and notes. Only when both have been asked and neither
- * holds it is the doc gone. A read that failed is not an answer, so that says so instead.
+ * Finds a doc by its id (Warpcore 13): the one-doc read, `GET /api/docs/<id>`, so `/docs/<id>` works alone, shared,
+ * bookmarked or on another device. Its 404 is the answer: the doc is gone (or someone else's, which looks the same).
+ * Any other failure is not, so the old way is tried before saying so: the chat the address names (`?chat=`, which old
+ * links still carry), then the two lists Docs reads. Only when every read answered and none holds it is the doc gone.
  */
 async function findDoc(docId: string, chat: string | null): Promise<Found> {
+  try {
+    const item = await api.doc(docId);
+    return { state: "open", doc: asDoc(item), chatTitle: item.sessionTitle };
+  } catch (err) {
+    if (err instanceof ApiFailure && err.status === 404) return { state: "gone" };
+  }
   let failed = false;
   if (chat) {
     const inChat = await api.docs(chat).catch(() => {
@@ -49,15 +55,13 @@ async function findDoc(docId: string, chat: string | null): Promise<Found> {
   const lists = await Promise.all((["canvas", "note"] as const).map((kind) => api.library({ kind }).catch(() => null)));
   for (const list of lists) {
     const item = list?.find((d) => d.id === docId);
-    if (item)
-      return {
-        state: "open",
-        doc: { id: item.id, sessionId: item.sessionId, kind: item.kind, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt },
-        chatTitle: item.sessionTitle,
-      };
+    if (item) return { state: "open", doc: asDoc(item), chatTitle: item.sessionTitle };
   }
   return failed || lists.some((list) => list === null) ? { state: "failed" } : { state: "gone" };
 }
+
+/** A Library row as the doc it describes. */
+const asDoc = (item: LibraryItem): Doc => ({ id: item.id, sessionId: item.sessionId, kind: item.kind, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt });
 
 /** When it was last edited, as the reader's overline says it: the clock today (`13:40`), else the day (`Nov 9`). */
 export function editedAt(at: string, now = new Date()): string {

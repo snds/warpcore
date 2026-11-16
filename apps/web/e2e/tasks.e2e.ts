@@ -382,7 +382,7 @@ for (const [name, width, height] of [
       await open(page, `/tasks/${TASK}`, fake);
       await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
       const context = detail(page).getByRole("group", { name: "Context" });
-      await expect(context).toContainText("02 files // 3k tokens");
+      await expect(context).toContainText("002 files // 3k tokens");
       const show = context.getByRole("button", { name: "Show workspace context" });
       const box = await show.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(24);
@@ -466,7 +466,7 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
         await expect(page.locator("[data-slot=needs-you]")).toHaveCount(0);
         return;
       }
-      await expect(detail(page).getByRole("region", { name: "Awaiting your review // 01 file" })).toBeVisible();
+      await expect(detail(page).getByRole("region", { name: "Awaiting your review // 001 file" })).toBeVisible();
     },
   ],
 ];
@@ -904,6 +904,29 @@ test.describe("New task and the plan, on a phone", () => {
     await expect(page).toHaveURL(/\/tasks$/);
   });
 
+  test("the top row's ⋯ discards the draft, with Undo (Warpcore 24)", async ({ page }) => {
+    const fake = newFake();
+    await open(page, "/tasks", fake);
+    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    const form = page.getByRole("form", { name: "New task" });
+    const top = page.locator('[data-slot="app-frame-top-row"]');
+    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
+    await top.getByRole("button", { name: "New task actions" }).click();
+    // A phone's menu is a sheet of buttons.
+    await page.getByRole("dialog", { name: "New task actions" }).getByRole("button", { name: "Discard draft" }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
+    // Undo, not a question first: the draft comes back as it was.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello");
+    // Thrown away for good, it doesn't come back with the next New task.
+    await top.getByRole("button", { name: "New task actions" }).click();
+    // A phone's menu is a sheet of buttons.
+    await page.getByRole("dialog", { name: "New task actions" }).getByRole("button", { name: "Discard draft" }).click();
+    await top.getByRole("button", { name: "Close" }).click();
+    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
+  });
+
   test("the plan's bottom row: an extended Cancel task and an extended primary Start", async ({ page }) => {
     const fake = newFake(baseTask());
     await open(page, `/tasks/${TASK}`, fake);
@@ -1026,7 +1049,7 @@ test.describe("the list, on a laptop", () => {
     for (const name of ["All", "Planned", "Running", "Waiting", "Done"]) counts[name] = Number(/(\d+)/.exec((await chip(page, name).textContent()) ?? "")![1]);
     expect(counts).toEqual({ All: 6, Planned: 1, Running: 2, Waiting: 2, Done: 1 });
     expect(counts.Planned! + counts.Running! + counts.Waiting! + counts.Done!).toBe(counts.All);
-    await expect(place(page).getByText("Tasks // 02 running // 02 waiting on you // 01 planned")).toBeVisible();
+    await expect(place(page).getByText("Tasks // 002 running // 002 waiting on you // 001 planned")).toBeVisible();
     // What waits first, the one waiting longest at the top; then the newest change.
     expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
     await chip(page, "Waiting").click();

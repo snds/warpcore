@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { currentAddress, docPath, goTo, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
+import { chatTabPath, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
 
 /**
  * How the app moves between its places. The address is the one source of truth: every screen reads
@@ -33,9 +33,17 @@ export function settleAddress() {
 }
 
 if (typeof window !== "undefined") {
+  noteLastChat(currentRoute());
   onRouteChange(() => {
     signIn = null;
+    noteLastChat(currentRoute());
   });
+}
+
+/** The Chat tab's address: the chat last open (Warpcore 3). Read on each draw, which every change of address brings. */
+export function useChatTabPath(): string {
+  useRoute();
+  return chatTabPath();
 }
 
 /**
@@ -92,7 +100,7 @@ export function registerBesidePane(open: (request: BesideRequest) => boolean): (
 /**
  * Opens something beside the chat: a page a reply made, a canvas, a note, a task's diff, a task.
  * Until the chat workspace registers its pane, each opens at its own address instead: a task at
- * `/tasks/<id>`, a diff at `/tasks/<id>/review`, a canvas or note at `/docs/<id>?chat=`. A page stays
+ * `/tasks/<id>`, a diff at `/tasks/<id>/review`, a canvas or note at `/docs/<id>`. A page stays
  * the block it is inside its reply, so there's nowhere to go and this answers false.
  */
 export function openBeside(kind: BesideKind, id: string): boolean {
@@ -100,7 +108,7 @@ export function openBeside(kind: BesideKind, id: string): boolean {
   const chat = route.kind === "session" ? route.id : null;
   if (pane?.({ kind, id, chat })) return true;
   if (kind === "page") return false;
-  navigate(kind === "task" ? taskPath(id) : kind === "diff" ? taskReviewPath(id) : docPath(id, chat));
+  navigate(kind === "task" ? taskPath(id) : kind === "diff" ? taskReviewPath(id) : docPath(id));
   return true;
 }
 

@@ -20,6 +20,14 @@ export function docRoutes(docs: DocStore, onDeleted: (docId: string) => void = (
     return c.json({ items: await docs.library(c.get("identity").sub, query.data) });
   });
 
+  // One doc, so a doc has one address that works on its own: shared, bookmarked, on another device (Warpcore 13).
+  app.get("/docs/:id", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const doc = await docs.get(c.get("identity").sub, id.data);
+    return doc ? c.json({ doc }) : notFound(c);
+  });
+
   app.get("/sessions/:sessionId/docs", async (c) => {
     const id = Id.safeParse(c.req.param("sessionId"));
     if (!id.success) return notFound(c);

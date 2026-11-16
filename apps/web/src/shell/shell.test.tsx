@@ -93,8 +93,11 @@ describe("the top bar's sections", () => {
     serve();
     render(<Shell />);
     expect(sections().closest('[data-slot="app-frame-top-bar"]')).not.toBeNull();
-    expect(within(sections()).getAllByRole("link").map((tab) => [tab.getAttribute("aria-label"), tab.getAttribute("href")])).toEqual([
-      ["Chat", "/"],
+    const tabs = within(sections()).getAllByRole("link").map((tab) => [tab.getAttribute("aria-label"), tab.getAttribute("href")]);
+    // Chat goes to the chat last open (Warpcore 3): with no chats yet that is the new chat, or the newest.
+    expect(tabs.map(([name]) => name)).toEqual(["Chat", "Docs", "Tasks"]);
+    expect(tabs[0]![1]).toMatch(/^\/(new)?$/);
+    expect(tabs.slice(1)).toEqual([
       ["Docs", "/docs"],
       ["Tasks", "/tasks"],
     ]);
@@ -201,8 +204,8 @@ describe("the spend status", () => {
     cleanup();
     serve({ spend: spendOf({ todayUsd: 8.2, warning: true, state: "warning" }) });
     render(<Shell />);
-    expect(await within(bar()).findByRole("link", { name: "Spend // $8.20 of $10.00" })).toBeInTheDocument();
-    // The mark says it, in the quiet ink: Unicron's warning ink is too faint on the stone ground (see shell.tsx).
+    // Words beside the mark (Warpcore 2): this is money, and a quiet mark alone is easy to miss.
+    expect(await within(bar()).findByRole("link", { name: "Spend // near cap // $8.20 of $10.00" })).toBeInTheDocument();
     expect(status()!.querySelector('[data-slot="status-item-glyph"] [data-icon-name="warning--alt"]')).not.toBeNull();
     expect(status()).toHaveAttribute("data-tone", "neutral");
     cleanup();

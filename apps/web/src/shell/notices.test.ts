@@ -22,8 +22,9 @@ const REVIEW = task(2, { kind: "proposal", summary: "Six files", files: [], appl
 const HOLD = task(3, { kind: "monitor", issueId: "MON-0007", code: "BND-001", title: "Secret in a log", triage: "claude://x", resumable: true });
 
 describe("the phone's one strip", () => {
-  it("is picked in the brief's order: needs you, offline, spend paused, near the cap, new activity, finished, running, chat context", () => {
-    expect(STRIP_ORDER).toEqual(["needs-you", "offline", "spend-paused", "spend-near-cap", "new-activity", "finished", "running", "chat-context"]);
+  it("is picked in the brief's order: needs you, offline, near the cap, new activity, finished, running, chat context", () => {
+    // Paid models paused left the strips for a critical banner in Unicron 1.1, where a strip is never critical.
+    expect(STRIP_ORDER).toEqual(["needs-you", "offline", "spend-near-cap", "new-activity", "finished", "running", "chat-context"]);
     // With everything at once, each kind in turn wins once those above it have gone.
     const left = { ...ALL_STRIPS };
     const picked: StripKind[] = [];
@@ -52,14 +53,15 @@ describe("the phone's one strip", () => {
     expect([...DISMISSABLE_STRIPS].sort()).toEqual(["finished", "new-activity", "spend-near-cap"]);
     // What waits on the person is never dismissable (nor swiped: Unicron's Accessory refuses onDismiss on needs-you too).
     expect(DISMISSABLE_STRIPS.has("needs-you")).toBe(false);
-    for (const stays of ["offline", "spend-paused", "running", "chat-context"] as const) expect(DISMISSABLE_STRIPS.has(stays)).toBe(false);
+    for (const stays of ["offline", "running", "chat-context"] as const) expect(DISMISSABLE_STRIPS.has(stays)).toBe(false);
   });
 });
 
 describe("the one banner", () => {
-  it("is sign-in, then the Monitor, then a copy too old", () => {
-    expect(BANNER_ORDER).toEqual(["sign-in", "monitor", "too-old"]);
-    expect(pickBanner({ "sign-in": true, monitor: true, "too-old": true })).toBe("sign-in");
+  it("is sign-in, then paid models paused, then the Monitor, then a copy too old", () => {
+    expect(BANNER_ORDER).toEqual(["sign-in", "spend-paused", "monitor", "too-old"]);
+    expect(pickBanner({ "sign-in": true, "spend-paused": true, monitor: true, "too-old": true })).toBe("sign-in");
+    expect(pickBanner({ "spend-paused": true, monitor: true, "too-old": true })).toBe("spend-paused");
     expect(pickBanner({ monitor: true, "too-old": true })).toBe("monitor");
     expect(pickBanner({ "too-old": true })).toBe("too-old");
     expect(pickBanner({})).toBeNull();

@@ -1,7 +1,7 @@
 {
   "bundle": {
     "initialJsGzipKb": 355.5,
-    "initialCssGzipKb": 38.5,
+    "initialCssGzipKb": 37.5,
     "largestLazyChunkGzipKb": 451.5,
     "totalJsGzipKb": 2319.5
   },
@@ -14,7 +14,7 @@
   },
   "calibration": {
     "referenceBenchMs": 96,
-    "note": "scripts/cpu-bench.mjs on the reference phone: a fast desktop (24 ms) slowed 4x. Lowering it loosens the CPU-bound budgets, so the ratchet treats it as one."
+    "note": "scripts/cpu-bench.mjs on the reference phone: a fast desktop (24 ms) slowed 4x. e2e/perf.e2e.ts slows each runner by this over its own unthrottled time (at least 1), so every runner emulates this phone. Lowering it makes the phone faster, which loosens every budget, so the ratchet treats it as one."
   },
   "margins": {
     "bundle": 0.03,

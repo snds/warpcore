@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { Highlight } from "@unicron/ui";
 import { afterEach, describe, expect, it } from "vitest";
 import { DocRow, type DocRowDoc } from "./doc-row";
+import { rowTime } from "../shell/format";
 
 afterEach(cleanup);
 
@@ -13,7 +14,7 @@ describe("a doc row", () => {
   it("is a link to the doc, with its chat and when it was edited", () => {
     render(<DocRow doc={doc()} href={`/docs/${DOC}?chat=abc`} />);
     expect(screen.getByRole("link", { name: "The plan" })).toHaveAttribute("href", `/docs/${DOC}?chat=abc`);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Budget for audits // edited 2d");
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Budget for audits // edited ${rowTime(doc().updatedAt)}`);
     expect(row()).toHaveAttribute("data-kind", "canvas");
   });
 
@@ -24,10 +25,10 @@ describe("a doc row", () => {
 
   it("leaves the chat out inside its own chat, and names an untitled one", () => {
     const { unmount } = render(<DocRow doc={doc({ sessionTitle: undefined })} href="/docs/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(/^edited 2d$/);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`edited ${rowTime(doc().updatedAt)}`);
     unmount();
     render(<DocRow doc={doc({ sessionTitle: null })} href="/docs/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent("Untitled chat // edited 2d");
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Untitled chat // edited ${rowTime(doc().updatedAt)}`);
   });
 
   it("shows what a search matched, with the words marked", () => {

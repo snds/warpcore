@@ -195,8 +195,8 @@ test.describe("on a phone", () => {
     await page.keyboard.press("Escape");
     await expect(quickCreate(page)).toHaveCount(0);
     await expect(make).toBeFocused();
-    // Shift+Enter, the float button's long-press keys, opens it too; then the arrows pick a row.
-    await page.keyboard.press("Shift+Enter");
+    // Shift+F10, the float button's long-press keys since Unicron 1.1 (Shift+Enter makes a new line in a field), opens it too; then the arrows pick a row.
+    await page.keyboard.press("Shift+F10");
     await expect(quickCreate(page)).toBeVisible();
     await page.keyboard.press("ArrowDown");
     await expect(quickCreate(page).getByRole("menuitem", { name: "New task" })).toBeFocused();
@@ -241,7 +241,7 @@ test.describe("on a phone", () => {
     await expect(frame).toHaveAttribute("data-minimized", "");
     await expect(page.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-minimized", "");
     await expect(page.locator('[data-slot="app-frame-bottom-row-strip"] [data-slot="accessory"]')).toHaveAttribute("data-compact", "");
-    await expect(strip(page)).toContainText("Tasks // 01 running");
+    await expect(strip(page)).toContainText("Tasks // 001 running");
     await expect(topRow(page)).toHaveAttribute("data-minimized", "");
     expect(await barsAtTheBottom(page)).toBe(1);
   });

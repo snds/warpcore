@@ -137,7 +137,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   const counted = cappedCount(listed.length, CHATS_CAP);
 
   const change = async (id: string, patch: UpdateSessionRequest) => {
-    await changeSession(id, patch);
+    // On its own screen (`/chats`) the person is working in the list: archiving the open chat leaves them there (Warpcore 17).
+    await changeSession(id, patch, { stay: placement === "screen" });
     if (view.archived) await loadArchived();
   };
 
@@ -199,7 +200,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   });
 
   // A row is a link to its chat. The list does the rest for it: its menu's actions, its swipes, and closing a sheet once one is chosen.
-  const host: ChatRowHost = { onAction, onChosen: () => onChosen?.(), swipe: coarse ? swipe : undefined };
+  const host: ChatRowHost = { onAction, onChosen: () => onChosen?.(), swipe: coarse ? swipe : undefined, narrow: placement === "column" };
 
   const viewOptions = (size: "m" | "l") => <ListViewMenu view={view} projects={projects} hasWork={hasWork} onChange={setView} size={size} />;
   const refresh = useSectionRefresh(checkAgain);
@@ -241,6 +242,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
     </>
   );
 
+  // The 270 column takes Unicron's smaller empty title: the large one crowds it (Warpcore 17).
+  const narrow = placement === "column" ? "sm" : undefined;
   let body: ReactNode;
   if (view.archived && archived === null && !archivedFailed) {
     body = (
@@ -251,13 +254,13 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
       </div>
     );
   } else if (view.archived && archived === null) {
-    body = <EmptyState tone="critical" overline="Archived" title="Archived chats couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
+    body = <EmptyState size={narrow} tone="critical" overline="Archived" title="Archived chats couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
   } else if (sections.length === 0 && isFiltered(view)) {
-    // The head above already says `Chats // 00`, so the empty state doesn't say it twice.
-    body = <EmptyState title="Nothing here with these options." actionLabel="Clear" onAction={() => setView(cleared(view))} />;
+    // The head above already says `Chats // 000`, so the empty state doesn't say it twice.
+    body = <EmptyState size={narrow} title="Nothing here with these options." actionLabel="Clear" onAction={() => setView(cleared(view))} />;
   } else if (sections.length === 0) {
     // No action: the message box is on screen, or New chat is.
-    body = <EmptyState title="No chats yet." body="Your chats will be listed here." />;
+    body = <EmptyState size={narrow} title="No chats yet." body="Your chats will be listed here." />;
   } else {
     body = (
       <div className="flex flex-col gap-6">

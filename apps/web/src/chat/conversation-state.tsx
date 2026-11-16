@@ -8,7 +8,7 @@ import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
-import { currentRoute, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
+import { currentRoute, forgetLastChat, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
 
 // A new key, because anything under the old one pinned an alias, and Auto is the default now.
 const ALIAS_KEY = "warpcore.aliasChoice";
@@ -102,7 +102,11 @@ export type ConversationState = {
   open: (sessionId: string) => Promise<void>;
   startNew: () => void;
   /** These two throw when they fail, because the list has the place to say so. */
-  changeSession: (sessionId: string, change: UpdateSessionRequest) => Promise<void>;
+  /**
+   * Changes a chat. Archiving the open one opens a new chat in its place; with `stay`, without going there
+   * (the list on its own screen stays where it is, Warpcore 17).
+   */
+  changeSession: (sessionId: string, change: UpdateSessionRequest, options?: { stay?: boolean }) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   /** Asks for the list of chats again (Check again, Warpcore U-06). It throws when that fails, so the list can say so. */
   refreshSessions: () => Promise<void>;
@@ -155,6 +159,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   /** The list of chats has arrived. Until then there's nothing to open, and the start shows the address itself. */
   const loaded = useRef(false);
   const openedId = useRef<string | null>(null);
+  /**
+   * Chats archived from the list on its own screen while they were open (Warpcore 17). The history entry
+   * behind `/chats` still points at one; Back to it opens a new chat in its place, not the archived one.
+   */
+  const leftBehind = useRef(new Set<string>());
   /** The newest conversation as last seen, by the server's own clock, so a phone's clock can't confuse this. */
   const seenNewest = useRef<{ id: string; updatedAt: string } | null>(null);
   const typed = useRef(draft);
@@ -386,6 +395,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (route.kind === "chats") return;
       if (!isChatRoute(route)) {
         if (openedId.current !== null) showNew();
+        return;
+      }
+      if (route.kind === "session" && leftBehind.current.has(route.id) && openedId.current !== route.id) {
+        if (openedId.current !== null) showNew();
+        goTo(NEW_PATH, "replace");
         return;
       }
       const id = route.kind === "session" ? route.id : route.kind === "home" ? list[0]?.id : undefined;
@@ -696,25 +710,33 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   }, [showNew]);
 
   const changeSession = useCallback(
-    async (sessionId: string, change: UpdateSessionRequest) => {
+    async (sessionId: string, change: UpdateSessionRequest, { stay = false }: { stay?: boolean } = {}) => {
       const fresh = await api.updateSession(sessionId, change);
       if (openedId.current === sessionId) setSession(fresh);
       if (change.archived === true) {
         setSessions((list) => list.filter((s) => s.id !== sessionId));
-        if (openedId.current === sessionId) startNew();
+        forgetLastChat(sessionId);
+        if (openedId.current === sessionId) {
+          if (stay) {
+            leftBehind.current.add(sessionId);
+            showNew();
+          } else startNew();
+        }
       } else if (change.archived === false) {
+        leftBehind.current.delete(sessionId);
         remember(await api.sessions());
       } else {
         // The answer to a change says nothing about replies, so what the list knew about those stays.
         setSessions((list) => list.map((s) => (s.id === sessionId ? { ...fresh, replyState: s.replyState } : s)));
       }
     },
-    [remember, startNew],
+    [remember, showNew, startNew],
   );
 
   const deleteSession = useCallback(
     async (sessionId: string) => {
       await api.deleteSession(sessionId);
+      forgetLastChat(sessionId);
       void offline.forgetConversation(sessionId);
       saveDraft(sessionId, "");
       setSessions((list) => list.filter((s) => s.id !== sessionId));

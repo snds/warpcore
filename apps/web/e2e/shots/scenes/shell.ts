@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { AliasesResponse } from "@warpcore/contracts";
 import { composer, type Scene } from "../support/scene";
 import { EMPTY } from "../world";
+import { DOC } from "../world/docs";
 import { SIGNED_OUT, UPDATE_OFFERED } from "../world/settings";
 import { NEAR_CAP, PAUSED } from "../world/spend";
 import { MONITOR, TASKS_NOT_WAITING } from "../world/tasks";
@@ -93,8 +94,36 @@ export const scenes: Scene[] = [
     draw: async (page, at) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      if (at.size.name === "phone") await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review // 06 files // +1");
-      else await expect(page.locator('[data-slot="needs-you"]')).toContainText("06 files changed // +");
+      if (at.size.name === "phone") await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review // 006 files // +1");
+      else await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed // +");
+    },
+  },
+  {
+    // Warpcore 8: on Docs and Settings the desktop's block stands in the page's content column, not across the page.
+    name: "shell--needs-you-settings",
+    area: "shell",
+    screen: "needs-you-settings",
+    kind: "undrawn",
+    brief: "Warpcore 8",
+    frames: ["38:756"],
+    sizes: ["desktop"],
+    draw: async (page) => {
+      await page.goto("/settings/models");
+      await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed // +");
+    },
+  },
+  {
+    name: "shell--needs-you-doc",
+    area: "shell",
+    screen: "needs-you-doc",
+    kind: "undrawn",
+    brief: "Warpcore 8",
+    frames: ["38:756"],
+    sizes: ["desktop"],
+    draw: async (page) => {
+      await page.goto(`/docs/${DOC.migration}`);
+      await expect(page.getByRole("heading", { name: "OPAQUE login migration" }).first()).toBeVisible();
+      await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed // +");
     },
   },
   {
@@ -110,7 +139,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      await expect(page.locator("[data-monitor-banner]")).toContainText("02 paused // 01 flagged");
+      await expect(page.locator("[data-monitor-banner]")).toContainText("002 paused // 001 flagged");
     },
   },
   {
@@ -150,8 +179,13 @@ export const scenes: Scene[] = [
       await page.goto(phone ? "/docs" : "/spend");
       const sections = page.getByRole("navigation", { name: "Sections" });
       // On a phone a task waiting on the person outranks spend in the strip (Warpcore U-04): the strip is yellow.
-      if (phone) await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toBeVisible();
-      else await expect(page.getByRole("link", { name: /^Spend \/\/ paused/ })).toBeVisible();
+      if (phone) {
+        await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toBeVisible();
+        // The picture is of the phone's new critical banner over the Docs list, so both have drawn first.
+        await expect(page.getByText("Today's spend cap is reached.")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Open Spend" })).toBeVisible();
+        await expect(page.getByRole("region", { name: "Docs" }).getByRole("listitem").first()).toBeVisible();
+      } else await expect(page.getByRole("link", { name: /^Spend \/\/ paused/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
       await expect(sections.getByRole("link", { name: "Tasks, 2 need you" })).toBeVisible();
       if (!phone) await expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00");

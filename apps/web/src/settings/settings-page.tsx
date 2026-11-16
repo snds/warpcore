@@ -166,7 +166,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
         overview={split ? undefined : <PhoneOverview connected={connected} viewer={viewer} section={section} />}
       >
         <AppFrameInset>
-          {(split || section) && <ShellNotices />}
+          {(split || section) && <ShellNotices column="reading" />}
           {open === "models" && <ProviderSettings />}
           {open === "tasks" && <TaskSettings />}
           {open === "appearance" && <AppearanceSettings theme={theme} onTheme={onTheme} />}

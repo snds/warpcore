@@ -33,7 +33,7 @@ loopback only. The API brings the database schema up to date when it starts. Aft
 `apps/api/src/db/schema.ts`, run `pnpm --filter @warpcore/api db:generate` and commit the migration.
 Tests run against an in-process Postgres (PGlite), so they need no database.
 
-`pnpm check` runs the same steps as CI: typecheck, token lint, tests, build, the DSA ratchet,
+`pnpm check` runs the same steps as CI: typecheck, token lint, the theme's contrast (Unicron's `unicron-contrast`), tests, build, the DSA ratchet,
 and axe. axe drives the Chrome already on the machine (Edge on Windows) and downloads nothing;
 set `A11Y_BROWSER` to use another Playwright channel.
 
@@ -42,7 +42,11 @@ set `A11Y_BROWSER` to use another Playwright channel.
 `apps/web/perf-budgets.json` holds them, just above what was measured; CI fails past any of them.
 
 - **Bundle** (gzipped KB): what the first load fetches, the largest lazy chunk, and all JS. `pnpm perf:bundle`, in `pnpm check`.
-- **Phone** (ms): first paint, largest paint, blocking time, ready to type, and the slowest tap or keypress (as INP counts it), on a mid-range phone: 4× slower CPU, slow 4G. `e2e/perf.e2e.ts`, in CI only.
+- **Phone** (ms): first paint, largest paint, blocking time, ready to type, and the slowest tap or keypress (as INP counts it), on a mid-range phone: slow 4G, and each runner's CPU slowed until it runs a fixed benchmark as fast as the reference phone, so every runner is the same phone and no budget is scaled. `e2e/perf.e2e.ts`, in CI only.
+
+The stylesheet is Unicron's lean entry (`apps/web/src/unicron.css`): classes only for the Unicron modules the app
+imports. It is generated: after importing a Unicron part the app didn't use before, run
+`node apps/web/scripts/unicron-modules.mjs write`, or `pnpm test` fails and says so.
 
 Budgets only tighten. To lower them to today's figures, run `node apps/web/scripts/perf-budget.mjs tighten [perf.json]` (the `perf` artifact from a CI run). To raise one, add a `Perf-budget-raised: <why>` line to the commit message, or CI refuses it.
 
@@ -57,7 +61,7 @@ compared, and `pnpm check` doesn't run it. Never on Windows, as with the browser
   (`phone`, `desktop`, or `medium` and `short` for the screens that ask for them).
 - `pnpm shots --sean` takes the pictures for Sean instead: twice the pixel density, named
   `<drawn|undrawn>/<area>--<screen>__<phone|desktop>__<graphite|stone>.png`, in `SHOTS_SEAN_OUT` or `--out`
-  (else `apps/web/shots-sean`, which git ignores).
+  (one of the two is needed: without either it stops and says so).
   Never at medium width; at 844 × 390 (`__short__`) only for a screen that asks. Screens marked `after-merge` wait
   for `--after-merge`, which whoever merges the lanes passes.
 - Each area's screens are in `apps/web/e2e/shots/scenes/`. What they show comes from `e2e/shots/world/`, which

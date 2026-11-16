@@ -231,8 +231,15 @@ describe("the Artifacts and Envs tabs, and the context strip (B4)", () => {
     expect(contextStrip([], [])).toBeNull();
     const running = task({ state: "working", title: "Full test suite", createdAt: "2026-11-12T14:00:00.000Z" });
     const done = task({ state: "done", title: "Older", createdAt: "2026-11-12T13:00:00.000Z" });
-    expect(contextStrip([running, done], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])).toEqual({ live: true, running: 1, tasks: 2, artifacts: 1, title: "Full test suite" });
-    expect(contextStrip([done], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])).toEqual({ live: false, running: 0, tasks: 1, artifacts: 1, title: "Plan" });
+    expect(contextStrip([running, done], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])).toEqual({ live: true, running: 1, tasks: 1, artifacts: 1, title: "Full test suite" });
+    // Open tasks only, as the Tasks chip counts them (Warpcore 11): an ended task isn't counted.
+    expect(contextStrip([done], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])).toEqual({ live: false, running: 0, tasks: 0, artifacts: 1, title: "Plan" });
+    const planned = task({ state: "planned", title: "Next", createdAt: "2026-11-12T12:00:00.000Z" });
+    expect(contextStrip([planned, done], [])?.tasks).toBe(1);
     expect(contextStrip([], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])?.title).toBe("Plan");
+    // Ended tasks alone are no context: no strip, and never an ended task's title.
+    expect(contextStrip([done], [])).toBeNull();
+    const newerDone = task({ state: "done", title: "Just ended", createdAt: "2026-11-12T15:00:00.000Z" });
+    expect(contextStrip([planned, newerDone], [])?.title).toBe("Next");
   });
 });

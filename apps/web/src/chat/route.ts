@@ -90,6 +90,7 @@ export const SEARCH_PATH = "/search";
 export const SPEND_PATH = "/spend";
 export const SETTINGS_PATH_ROOT = "/settings";
 export const sessionPath = (id: string, beside?: Beside | null) => `/c/${id}${beside ? `?beside=${besideText(beside)}` : ""}`;
+/** A doc's address. `chat` only for an address that already had one: links the app makes carry none (Warpcore 13). */
 export const docPath = (id: string, chat?: string | null) => `/docs/${id}${chat ? `?chat=${chat}` : ""}`;
 export const taskPath = (id: string) => `/tasks/${id}`;
 export const taskReviewPath = (id: string) => `/tasks/${id}/review`;
@@ -213,3 +214,28 @@ export function onRouteChange(listener: () => void): () => void {
 /** The address right now, as one string: what a store compares to know it moved. */
 export const currentAddress = here;
 export const currentRoute = () => routeFor(window.location.pathname, window.location.search);
+
+let lastChat: string | null = null;
+
+/**
+ * The chat last open, for the Chat tab (Warpcore 3): like a tab bar on iOS or Android, it goes back to where
+ * you were in that section. A new chat is `/new`; before any chat has been open, the bare address, which
+ * opens the newest. Called on every change of address (shell/navigation.tsx).
+ */
+export function noteLastChat(route: Route) {
+  if (route.kind === "session") lastChat = sessionPath(route.id);
+  else if (route.kind === "new") lastChat = NEW_PATH;
+}
+
+/** Where the Chat tab goes: the chat last open, else the newest (the bare address). */
+export const chatTabPath = () => lastChat ?? "/";
+
+/** A chat that was archived or deleted is no longer where the Chat tab goes back to. */
+export function forgetLastChat(id: string) {
+  if (lastChat === sessionPath(id)) lastChat = null;
+}
+
+/** For tests: no chat has been open yet. */
+export function resetLastChat() {
+  lastChat = null;
+}

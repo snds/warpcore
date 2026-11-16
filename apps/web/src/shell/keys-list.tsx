@@ -44,8 +44,19 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   },
 ];
 
+/** The key shortcuts are held with: ⌘ on a Mac, named "Command" for a screen reader, as Mac apps show it; Ctrl elsewhere (Warpcore 5). */
+function ModKey({ mod }: { mod: "Cmd" | "Ctrl" }) {
+  if (mod === "Ctrl") return <>Ctrl</>;
+  return (
+    <>
+      <span aria-hidden="true">⌘</span>
+      <span className="sr-only">Command</span>
+    </>
+  );
+}
+
 /** The keys of one row, each in its own key cap: "Cmd K", or "Menu or Shift F10". */
-function keysOf(row: Row, mod: string): ReactNode {
+function keysOf(row: Row, mod: "Cmd" | "Ctrl"): ReactNode {
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {row.keys.map((press, at) => (
@@ -53,7 +64,7 @@ function keysOf(row: Row, mod: string): ReactNode {
           {at > 0 && <span>or</span>}
           <KbdGroup>
             {press.map((key) => (
-              <Kbd key={key}>{key === "mod" ? mod : key}</Kbd>
+              <Kbd key={key}>{key === "mod" ? <ModKey mod={mod} /> : key}</Kbd>
             ))}
           </KbdGroup>
         </span>
@@ -65,7 +76,7 @@ function keysOf(row: Row, mod: string): ReactNode {
 
 /**
  * Every keyboard shortcut the app has, by where it works. Opened by `?` outside a field, and from
- * the command menu. It shows Ctrl on Windows and Linux, Cmd on a Mac. Two columns where there's room.
+ * the command menu. It shows Ctrl on Windows and Linux, ⌘ on a Mac. Two columns where there's room.
  */
 export function KeysList({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const mod = modKey();

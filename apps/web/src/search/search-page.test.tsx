@@ -70,8 +70,8 @@ describe("Search", () => {
     expect(asked.search).toHaveBeenCalledWith("tides");
     expect(asked.library).toHaveBeenCalledWith({ q: "tides", kind: "canvas" });
     expect(asked.library).toHaveBeenCalledWith({ q: "tides", kind: "note" });
-    expect(chipText(/^All/)).toBe("All 03");
-    expect(chipText(/^Docs/)).toBe("Docs 01");
+    expect(chipText(/^All/)).toBe("All 003");
+    expect(chipText(/^Docs/)).toBe("Docs 001");
     expect(screen.getByRole("status")).toHaveTextContent("3 results");
     // What matched in a message or a doc's text is marked.
     expect([...document.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual(["tides", "tides"]);
@@ -101,7 +101,7 @@ describe("Search", () => {
     serve({ chats: [], canvases: [], tasks: [] });
     show("/search?q=zzz");
     expect(await screen.findByText("Nothing matches.")).toBeInTheDocument();
-    expect(screen.getByText("Search // 00")).toBeInTheDocument();
+    expect(screen.getByText("Search // 000")).toBeInTheDocument();
     expect(screen.getByText("Try fewer or different words.")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("No results");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -117,13 +117,13 @@ describe("Search", () => {
     expect(titles("Canvases")).toEqual(["The plan"]);
     // What isn't known isn't counted, and nothing says "Nothing matches."
     expect(chipText(/^All/)).toBe("All");
-    expect(chipText(/^Tasks/)).toBe("Tasks 01");
+    expect(chipText(/^Tasks/)).toBe("Tasks 001");
     expect(screen.queryByText("Nothing matches.")).toBeNull();
 
     fireEvent.click(within(section("Chats")!).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(titles("Chats")).toEqual(["Ocean notes"]));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(chipText(/^All/)).toBe("All 03");
+    expect(chipText(/^All/)).toBe("All 003");
   });
 
   it("shows one kind under its chip, keeps the choice in the address, and says an archived chat is archived", async () => {
@@ -144,9 +144,9 @@ describe("Search", () => {
     serve({ chats: Array.from({ length: 30 }, (_, n) => found(chat(1, `Harbour ${n}`, { id: `11111111-1111-4111-8111-0000000001${String(n).padStart(2, "0")}` }))), canvases: [], tasks: [] });
     show("/search?q=harbour");
     await waitFor(() => expect(titles("Chats")).toHaveLength(30));
-    expect(within(section("Chats")!).getByRole("heading")).toHaveTextContent(/Chats\s*30\+/);
+    expect(within(section("Chats")!).getByRole("heading")).toHaveTextContent(/Chats\s*030\+/);
     expect(section("Chats")).toHaveTextContent("Showing the first 30. Add words to narrow it.");
-    expect(chipText(/^All/)).toBe("All 30+");
+    expect(chipText(/^All/)).toBe("All 030+");
     expect(screen.getByRole("status")).toHaveTextContent("30+ results");
   });
 
