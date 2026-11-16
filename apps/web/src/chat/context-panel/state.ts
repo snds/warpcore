@@ -241,16 +241,18 @@ export type ContextStripFacts = { live: boolean; running: number; tasks: number;
 
 /**
  * The phone's chat context strip: `Context // 02 running` while tasks of this chat run, else
- * `Context // 03 tasks // 04 artifacts`. Its title is the newest running task, else the newest task
- * or artifact. No strip for a chat with neither.
+ * `Context // 03 tasks // 04 artifacts`. Its title is the newest running task, else the newest open
+ * task or artifact. No strip for a chat with neither: ended tasks don't count.
  */
 export function contextStrip(tasks: readonly TaskView[], artifacts: readonly { title: string; at: string }[]): ContextStripFacts | null {
   const newest = <T extends { at: string }>(list: T[]) => [...list].sort((a, b) => b.at.localeCompare(a.at))[0];
-  const running = tasks.filter((task) => isTaskActive(task.state) && !task.stopping);
-  if (tasks.length === 0 && artifacts.length === 0) return null;
+  // Open tasks only, as the Tasks chip counts them (Warpcore 11): ended tasks are not status, so they
+  // neither name the strip nor make it show.
+  const open = tasks.filter((task) => !isTaskEnded(task.state));
+  const running = open.filter((task) => isTaskActive(task.state) && !task.stopping);
+  if (open.length === 0 && artifacts.length === 0) return null;
   const pick = running.length
     ? newest(running.map((task) => ({ title: task.title, at: task.createdAt })))
-    : newest([...tasks.map((task) => ({ title: task.title, at: task.createdAt })), ...artifacts]);
-  // Open tasks only, as the Tasks chip counts them (Warpcore 11): ended tasks are not status.
-  return { live: running.length > 0, running: running.length, tasks: tasksCount(tasks), artifacts: artifacts.length, title: pick!.title };
+    : newest([...open.map((task) => ({ title: task.title, at: task.createdAt })), ...artifacts]);
+  return { live: running.length > 0, running: running.length, tasks: open.length, artifacts: artifacts.length, title: pick!.title };
 }

@@ -237,5 +237,9 @@ describe("the Artifacts and Envs tabs, and the context strip (B4)", () => {
     const planned = task({ state: "planned", title: "Next", createdAt: "2026-11-12T12:00:00.000Z" });
     expect(contextStrip([planned, done], [])?.tasks).toBe(1);
     expect(contextStrip([], [{ title: "Plan", at: "2026-11-12T14:20:00.000Z" }])?.title).toBe("Plan");
+    // Ended tasks alone are no context: no strip, and never an ended task's title.
+    expect(contextStrip([done], [])).toBeNull();
+    const newerDone = task({ state: "done", title: "Just ended", createdAt: "2026-11-12T15:00:00.000Z" });
+    expect(contextStrip([planned, newerDone], [])?.title).toBe("Next");
   });
 });
