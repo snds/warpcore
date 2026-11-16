@@ -179,8 +179,13 @@ export const scenes: Scene[] = [
       await page.goto(phone ? "/docs" : "/spend");
       const sections = page.getByRole("navigation", { name: "Sections" });
       // On a phone a task waiting on the person outranks spend in the strip (Warpcore U-04): the strip is yellow.
-      if (phone) await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toBeVisible();
-      else await expect(page.getByRole("link", { name: /^Spend \/\/ paused/ })).toBeVisible();
+      if (phone) {
+        await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toBeVisible();
+        // The picture is of the phone's new critical banner over the Docs list, so both have drawn first.
+        await expect(page.getByText("Today's spend cap is reached.")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Open Spend" })).toBeVisible();
+        await expect(page.getByRole("region", { name: "Docs" }).getByRole("listitem").first()).toBeVisible();
+      } else await expect(page.getByRole("link", { name: /^Spend \/\/ paused/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
       await expect(sections.getByRole("link", { name: "Tasks, 2 need you" })).toBeVisible();
       if (!phone) await expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
