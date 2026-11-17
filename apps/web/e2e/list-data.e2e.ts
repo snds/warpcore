@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support/axe";
 
 /** The chats list (Warpcore U-06) against a small stand-in for the API that remembers what's changed. */
 const id = (n: number) => `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`;
@@ -579,6 +580,7 @@ test.describe("accessibility", () => {
       await document.fonts.ready;
       await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
     });
+    await settled(page);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target} ${n.failureSummary}`).join(", ")}`)).toEqual([]);

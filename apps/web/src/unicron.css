@@ -17,6 +17,7 @@
 @source not "../node_modules/@unicron/ui/dist/components/ui/input-group.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/native-select.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/radio-group.*";
+@source not "../node_modules/@unicron/ui/dist/components/ui/rolling-number.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/scroll-area.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/split-button.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/steps.*";

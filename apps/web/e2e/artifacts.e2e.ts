@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type FrameLocator, type Page, type Request } from "@playwright/test";
+import { settled } from "./support/axe";
 import { APP_ORIGIN, APP_PORT, ARTIFACT_ORIGIN } from "./support/ports";
 
 /**
@@ -290,6 +291,7 @@ for (const theme of ["light", "dark"] as const) {
         expect(box!.height).toBeGreaterThan(100);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
         await page.screenshot({ path: `test-results/shots/artifact-${theme}-${viewport.name}.png` });
+        await settled(page);
         const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
         expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
       });

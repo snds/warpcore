@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support/axe";
 
 /**
  * The core flows with a keyboard alone (w7-04): where focus goes after each step, and that the new
@@ -73,6 +74,7 @@ async function serve(page: Page) {
 
 async function expectNoBlockingViolations(page: Page) {
   await page.evaluate(() => document.fonts.ready);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => ({ rule: v.id, nodes: v.nodes.map((n) => n.target.join(" ")) }));
   expect(blocking).toEqual([]);

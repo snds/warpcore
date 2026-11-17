@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support/axe";
 
 /** Docs: the list, a doc open at its own address, and the New doc form. Runs in CI, never on Windows. */
 const FIRST = "11111111-1111-4111-8111-111111111111";
@@ -457,6 +458,7 @@ for (const theme of ["light", "dark"] as const) {
           await document.fonts.ready;
           await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
         });
+        await settled(page);
         const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
         expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
@@ -486,6 +488,7 @@ for (const theme of ["light", "dark"] as const) {
             await document.fonts.ready;
             await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
           });
+          await settled(page);
           const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
           expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
         };

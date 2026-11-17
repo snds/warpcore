@@ -1,6 +1,7 @@
 import { Server } from "@hocuspocus/server";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page, type WebSocketRoute } from "@playwright/test";
+import { settled } from "./support/axe";
 import { WebSocket } from "ws";
 
 /**
@@ -616,6 +617,7 @@ for (const theme of ["light", "dark"] as const) {
       await document.fonts.ready;
       await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
     });
+    await settled(page);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
@@ -634,6 +636,7 @@ for (const theme of ["light", "dark"] as const) {
           await document.fonts.ready;
           await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
         });
+        await settled(page);
         const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
       };

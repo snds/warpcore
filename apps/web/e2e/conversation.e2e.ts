@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support/axe";
 
 /** The conversation in a real browser, against a fake API. The API's own tests cover the server. */
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
@@ -143,6 +144,8 @@ async function open(page: Page, opts: { theme?: (typeof THEMES)[number]; message
 }
 
 async function expectNoBlockingViolations(page: Page) {
+  // Measure the page at rest: a sheet still fading in reads as low contrast (support/axe.ts).
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const blocking = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")

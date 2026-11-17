@@ -8,7 +8,7 @@ ARG VITE_ARTIFACT_ORIGIN
 ENV VITE_ARTIFACT_ORIGIN=${VITE_ARTIFACT_ORIGIN}
 # Dependencies first, from the lockfile alone, so a code change reuses this layer.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-# Unicron's pre-release tarballs, which the lockfile names by path. Gone once Unicron 1.1 is released.
+# Unicron's 1.1.0 tarballs, which the lockfile names by path. Gone once Unicron 1.1 is released.
 COPY vendor ./vendor
 RUN pnpm fetch
 COPY . .
