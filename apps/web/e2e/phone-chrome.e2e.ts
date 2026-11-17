@@ -205,11 +205,12 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL("/new");
   });
 
-  test("a second press on the active tab goes to its root, its top, and fetches again", async ({ page }) => {
-    const asked = await open(page, `/tasks/${WAITING.id}`, { tasks: [RUNNING, WAITING, ...many(30)] });
+  // From a pushed screen the press goes to the section's root: refresh.test.tsx covers that. On a phone a
+  // task's own page holds both rows (DetailChrome), so it has no tab bar to press once the task loads;
+  // this starts where the tab bar is, the Tasks list (approved by Sean, 2026-11-17).
+  test("a second press on the active tab goes to its top, and fetches again", async ({ page }) => {
+    const asked = await open(page, "/tasks", { tasks: [RUNNING, WAITING, ...many(30)] });
     await expect(sections(page).getByRole("link", { name: /^Tasks/ })).toHaveAttribute("aria-current", "page");
-    await sections(page).getByRole("link", { name: /^Tasks/ }).click();
-    await expect(page).toHaveURL("/tasks");
     await expect(page.getByText("Nightly audit number 30")).toBeAttached();
 
     // Scrolled down the list, the same press goes back to its top.
