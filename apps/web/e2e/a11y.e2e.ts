@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support/axe";
 
 /**
  * axe on the shell at each layout, in light and dark, signed in and not. A serious or critical
@@ -34,6 +35,7 @@ async function open(page: Page, theme: (typeof THEMES)[number], signedIn: boolea
 }
 
 async function expectNoBlockingViolations(page: Page) {
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const blocking = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")

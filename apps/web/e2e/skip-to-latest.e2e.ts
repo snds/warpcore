@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support/axe";
 
 /** The arrow that takes a reader to the newest thing, wherever they've scrolled to. */
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -131,6 +132,7 @@ test("a keyboard can use it, and axe is happy with it", async ({ page }) => {
   await arrow(page).focus();
   // Until the icon font loads, an icon is its ligature's text, which axe reports as a label mismatch.
   await page.evaluate(() => document.fonts.ready);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   await page.keyboard.press("Enter");
