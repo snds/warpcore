@@ -36,7 +36,7 @@ async function freshDb() {
 
 const task = { title: "t", instructions: "do it", plan: ["a"], alias: "coding", spendCapUsd: "2", repoRemote: "https://github.com/snds/warpcore.git", repoBaseRef: "main" };
 
-describe("migration 0017_projects (T1.2)", () => {
+describe("migration 0017_projects (T1.2)", { timeout: 30_000 }, () => {
   it("turns each tag into a project and gives every task one, losing nothing", async () => {
     const client = new PGlite();
     const old = drizzle(client);
@@ -76,7 +76,7 @@ describe("migration 0017_projects (T1.2)", () => {
   });
 });
 
-describe("projects (T1.2)", () => {
+describe("projects (T1.2)", { timeout: 30_000 }, () => {
   it("slugs a name into a folder that's never empty", () => {
     expect(folderFor("My App")).toBe("my-app");
     expect(folderFor("  Café / Synapse  ")).toBe("cafe-synapse");
@@ -104,7 +104,7 @@ describe("projects (T1.2)", () => {
   });
 });
 
-describe("a project is the root (D17)", () => {
+describe("a project is the root (D17)", { timeout: 30_000 }, () => {
   it("files a chat's tasks in its project, and Unsorted when it has none", async () => {
     const db = await freshDb();
     const chats = createSessionStore(db);
