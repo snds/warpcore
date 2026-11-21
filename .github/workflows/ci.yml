@@ -176,6 +176,9 @@ jobs:
           RELEASES_REPO: snds/releases
           FEED: https://github.com/snds/releases/releases/download/warpcore-main/latest.json
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          # Warpcore's server release key (a tauri signer key), for the warpcore-server channel.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.WARPCORE_SERVER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.WARPCORE_SERVER_KEY_PASSWORD }}
         run: sh deploy/release/publish.sh
       # Private packages count against storage, so only recent versions stay. Never fails the run.
       - name: Prune web
