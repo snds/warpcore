@@ -1,6 +1,6 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { TaskPolicy, ToolCall } from "@warpcore/contracts";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
@@ -14,6 +14,52 @@ export const messageStatus = pgEnum("message_status", ["complete", "interrupted"
 export const searchVector = (column: AnyPgColumn): SQL =>
   sql`to_tsvector('simple', regexp_replace(left(${column}, 100000), '[[:punct:][:space:]]+', ' ', 'g'))`;
 
+/**
+ * A project: the root of a person's work (D17). Tasks belong to one; conversations may. `folder` is a name, not
+ * a path: each computer resolves it to `<home>/Projects/<folder>` (T1.1, A1). One project per person is
+ * `unsorted`, for tasks started in a chat that's in no project (A3).
+ */
+export const projects = pgTable(
+  "projects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    name: text("name").notNull(),
+    folder: text("folder").notNull(),
+    /** Synapse's stable project-home id, once it has them (Synapse L8.4). */
+    homeId: text("home_id"),
+    partition: partition("partition").notNull().default("personal"),
+    unsorted: boolean("unsorted").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("projects_owner_name").on(t.ownerSub, t.name),
+    unique("projects_owner_folder").on(t.ownerSub, t.folder),
+    uniqueIndex("projects_owner_unsorted").on(t.ownerSub).where(sql`${t.unsorted}`),
+  ],
+);
+
+export const projectLinkKind = pgEnum("project_link_kind", ["uses", "feeds", "shares_repo", "related"]);
+
+/** Another project this one works with (T7 fills it). Both ends belong to the same person. */
+export const projectLinks = pgTable(
+  "project_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    fromProjectId: uuid("from_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    toProjectId: uuid("to_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    kind: projectLinkKind("kind").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("project_links_pair").on(t.fromProjectId, t.toProjectId, t.kind)],
+);
+
+/** What a conversation is: one on its own or in a project, or a project's own chat (T1.1, A5). */
+export const sessionKind = pgEnum("session_kind", ["conversation", "project_chat"]);
+
 /** A conversation. Its canvas joins it in W2. */
 export const sessions = pgTable(
   "sessions",
@@ -22,7 +68,10 @@ export const sessions = pgTable(
     /** Access's subject id for the viewer who owns it. Every query filters on this. */
     ownerSub: text("owner_sub").notNull(),
     title: text("title"),
+    /** The project's name, kept in step with `projectId` until the web app reads projects (T1.1, A4). */
     projectTag: text("project_tag"),
+    kind: sessionKind("kind").notNull().default("conversation"),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
     partition: partition("partition").notNull().default("personal"),
     /** The newest message's `seq`. Incrementing it is what orders a session's messages. */
     lastSeq: integer("last_seq").notNull().default(0),
@@ -32,7 +81,7 @@ export const sessions = pgTable(
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc())],
+  (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("sessions_project").on(t.projectId)],
 );
 
 export const docKind = pgEnum("doc_kind", ["canvas", "note"]);
@@ -125,9 +174,14 @@ export const tasks = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     ownerSub: text("owner_sub").notNull(),
-    sessionId: uuid("session_id")
+    /** The project it belongs to (D17). Required: a task outlives the chat it started in. */
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => sessions.id, { onDelete: "cascade" }),
+      .references(() => projects.id, { onDelete: "restrict" }),
+    /** The conversation it started from, while that exists. Deleting the conversation keeps the task (T1.1, A6). */
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** Which engine runs it (D7: Claude Code first). */
+    engine: text("engine").notNull().default("claude-code"),
     title: text("title").notNull(),
     /** The person's own words, and the only instructions in a task. */
     instructions: text("instructions").notNull(),
@@ -168,7 +222,7 @@ export const tasks = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("tasks_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("tasks_session").on(t.sessionId, t.createdAt), index("tasks_state").on(t.state)],
+  (t) => [index("tasks_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("tasks_session").on(t.sessionId, t.createdAt), index("tasks_project").on(t.projectId, t.createdAt), index("tasks_state").on(t.state)],
 );
 
 export type StoredGaming = { how: "paused" | "migrated"; fromAlias: string; since: string };

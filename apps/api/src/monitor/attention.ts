@@ -30,7 +30,8 @@ export async function attention(db: Db, ownerSub: string, appUrl: string, withWo
     .where(and(eq(tasks.ownerSub, ownerSub), eq(tasks.state, "needs_you"), withWork ? undefined : eq(sessions.partition, "personal"), sql`${tasks.waiting}->>'kind' = 'monitor'`))
     .orderBy(desc(tasks.updatedAt));
   const paused = held.flatMap(({ id, sessionId, waiting }) =>
-    waiting?.kind === "monitor" ? [{ taskId: id, sessionId, issueId: waiting.issueId, code: waiting.code, title: waiting.title, triage: waiting.triage, resumable: waiting.held !== null }] : [],
+    // Held tasks always have their chat here: the join above keeps only those (partition lives on the chat).
+    waiting?.kind === "monitor" && sessionId ? [{ taskId: id, sessionId, issueId: waiting.issueId, code: waiting.code, title: waiting.title, triage: waiting.triage, resumable: waiting.held !== null }] : [],
   );
 
   const flagged: MonitorFlag[] = [];

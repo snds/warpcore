@@ -20,6 +20,8 @@ const session = (over: Partial<Session> = {}): Session => ({
   id: ID,
   title: "Budget for audits",
   projectTag: "Lockdown",
+  projectId: null,
+  kind: "conversation",
   partition: "work",
   lastSeq: 4,
   createdAt: new Date(Date.now() - 86_400_000).toISOString(),

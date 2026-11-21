@@ -29,6 +29,8 @@ const task = (over: Partial<TaskView> = {}) =>
   TaskView.parse({
     id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(++n).padStart(12, "0")}`,
     sessionId: HERE,
+    projectId: "33333333-3333-4333-8333-333333333333",
+    engine: "claude-code",
     sessionTitle: "Here",
     title: `Task ${n}`,
     instructions: "Do it",

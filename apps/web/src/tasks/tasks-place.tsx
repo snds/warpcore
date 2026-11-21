@@ -198,10 +198,12 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
           Open
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem onClick={() => navigate(sessionPath(task.sessionId))}>
-        <Icon name="chat" />
-        Open chat
-      </DropdownMenuItem>
+      {task.sessionId && (
+        <DropdownMenuItem onClick={() => navigate(sessionPath(task.sessionId!))}>
+          <Icon name="chat" />
+          Open chat
+        </DropdownMenuItem>
+      )}
       {/* On a phone these are the row's swipes, which SwipeRow lists in this same menu. */}
       {!phone && stoppable(task) && (
         <DropdownMenuItem disabled={task.stopping} onClick={() => stop(task)}>

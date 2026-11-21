@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SessionKind } from "./projects";
 import { Spend } from "./spend";
 
 /** GET /api/health — liveness only; says nothing about the caller. */
@@ -49,6 +50,9 @@ export const Session = z.object({
   id: z.string().uuid(),
   title: z.string().nullable(),
   projectTag: z.string().nullable(),
+  /** The project it's in, or null for a conversation in no project (D17). */
+  projectId: z.string().uuid().nullable().default(null),
+  kind: SessionKind.default("conversation"),
   partition: Partition,
   lastSeq: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
@@ -325,3 +329,4 @@ export * from "./monitor";
 
 export * from "./updates";
 export * from "./glossary";
+export * from "./projects";

@@ -12,6 +12,8 @@ const HOURS = 3_600_000;
 const task = (over: Partial<TaskView> = {}): TaskView => ({
   id: TASK,
   sessionId: "11111111-1111-4111-8111-111111111111",
+  projectId: "33333333-3333-4333-8333-333333333333",
+  engine: "claude-code",
   sessionTitle: "Repo work",
   title: "Say hello",
   instructions: "Say hello",

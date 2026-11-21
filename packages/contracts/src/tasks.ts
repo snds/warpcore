@@ -153,7 +153,10 @@ export type WorkspaceContextView = z.infer<typeof WorkspaceContextView>;
 
 export const TaskView = z.object({
   id: z.string().uuid(),
-  sessionId: z.string().uuid(),
+  /** The conversation it started from, or null once that's deleted: the task stays, in its project (D17). */
+  sessionId: z.string().uuid().nullable(),
+  projectId: z.string().uuid(),
+  engine: z.string(),
   sessionTitle: z.string().nullable(),
   title: z.string(),
   instructions: z.string(),

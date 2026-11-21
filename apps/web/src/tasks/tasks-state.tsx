@@ -65,7 +65,7 @@ export function WaitingTasksProvider({ children }: { children: ReactNode }) {
   }, []);
   usePolling(refresh, WAITING_MS);
   const value = useMemo<NeedsYou>(
-    () => ({ sessions: waiting ? new Set(waiting.tasks.map((task) => task.sessionId)) : null, count: waiting?.tasks.length ?? 0, tasks: waiting?.tasks ?? [], at: waiting?.at ?? 0, refresh }),
+    () => ({ sessions: waiting ? new Set(waiting.tasks.flatMap((task) => (task.sessionId ? [task.sessionId] : []))) : null, count: waiting?.tasks.length ?? 0, tasks: waiting?.tasks ?? [], at: waiting?.at ?? 0, refresh }),
     [refresh, waiting],
   );
   return <NeedsYouContext.Provider value={value}>{children}</NeedsYouContext.Provider>;

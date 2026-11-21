@@ -297,7 +297,9 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
       .then(changed, (err: unknown) => setProblem(wordsFor(err)))
       .finally(() => setStopping(false));
   };
-  const openChat = () => task && navigate(sessionPath(task.sessionId));
+  // A task outlives its chat (D17): once the chat is deleted there's nothing to open.
+  const chatId = task?.sessionId ?? null;
+  const openChat = () => chatId && navigate(sessionPath(chatId));
   // Stopped and Failed start again from a new task, filled from this one, its plan included (U-15, U-11).
   const [renewing, setRenewing] = useState(false);
   const [renewOpened, setRenewOpened] = useState(false);

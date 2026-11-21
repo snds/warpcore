@@ -64,7 +64,7 @@ const RunSpan = { traceId: TraceId.optional(), runId: RunId.optional(), parentRu
 /** A job for an engine. D7: it belongs to a conversation. dec-02: the cap is $0 to $10, $2 by default. */
 export const TaskSpec = z.object({
   id: z.string().uuid(),
-  sessionId: z.string().uuid(),
+  sessionId: z.string().uuid().nullable(),
   engine: EngineId,
   alias: z.string().min(1).max(100),
   mode: EngineMode.default("gateway"),
