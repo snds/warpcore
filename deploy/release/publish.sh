@@ -11,6 +11,16 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/stderr}
 work=${RUNNER_TEMP:-/tmp}/publish
 mkdir -p "$work"
 
+# A wrong server key or password fails here, before anything is pushed, rather than after `:main`
+# and warpcore-main moved (a re-run then stops at "Already published" and never signs).
+if [ -n "${GH_TOKEN:-}" ] && [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  echo "key check" > "$work/key-check.txt"
+  # shellcheck disable=SC2086
+  ${TAURI:-npx --yes @tauri-apps/cli@2.12.3} signer sign -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
+    "$work/key-check.txt" > /dev/null ||
+    { echo "::error::the server release key didn't sign: WARPCORE_SERVER_KEY_PASSWORD must match WARPCORE_SERVER_KEY. Nothing was pushed."; exit 1; }
+fi
+
 digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest; }
 # The same manifest under another tag: no new digest, nothing pulled.
 retag() { docker buildx imagetools create --prefer-index=false -t "$2" "$1"; }
