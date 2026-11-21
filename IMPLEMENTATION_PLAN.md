@@ -186,7 +186,7 @@ Deliverable: live docs that belong to a conversation, edited on several devices 
 | <a id="w2-03"></a>w2-03 | Tables, checklists and Mermaid diagrams (`86e1f34`, SEA-44) — built | w2-02 | — |
 | <a id="w2-04"></a>w2-04 | CommentThread (`e5d5c5a`, `apps/web/src/canvas/comment-thread.tsx`, SEA-44) — built; a comment on a real device is unchecked | w2-01 | — |
 | <a id="w2-05"></a>w2-05 | Suggestion-layer prototype on real docs (SEA-44) — paused (Yjs 14) | w2-01, Yjs 14 | 5 |
-| <a id="w2-07"></a>w2-07 | A canvas belongs to a conversation (D7, SEA-44) — built; T1.3 changes the root to the project | w2-01 | — |
+| <a id="w2-07"></a>w2-07 | A canvas belongs to a conversation (D7, SEA-44) — built; since T1.3 it belongs to a project ([D17](DECISIONS.md#d17)) and keeps a link to the conversation it was made in, which outlives the chat | w2-01 | — |
 | <a id="w2-08"></a>w2-08 | Notes on a conversation (D7, SEA-44) — built | w2-07 | — |
 | <a id="w2-09"></a>w2-09 | Library place (`ffa0724`, D7, SEA-44) — built | w2-07 | — |
 | <a id="w2-06"></a>w2-06 | Exit check: two devices edit one doc live without conflicts (SEA-44) — built | w2-01 | — |

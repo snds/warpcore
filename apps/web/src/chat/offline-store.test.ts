@@ -9,6 +9,7 @@ const session = (n: number): Session => ({
   projectTag: null,
   projectId: null,
   kind: "conversation",
+  namedBy: null,
   partition: "personal",
   pinnedAt: null,
   archivedAt: null,

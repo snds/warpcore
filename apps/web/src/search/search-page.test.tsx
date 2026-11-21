@@ -11,9 +11,9 @@ vi.mock("../chat/conversation-state", () => ({ useConversation: () => ({ session
 vi.mock("../tasks/tasks-state", () => ({ useNeedsYou: () => ({ sessions: null, count: 0, refresh: () => {} }) }));
 
 const NOW = new Date().toISOString();
-const chat = (n: number, title: string, over: Partial<Session> = {}): Session => ({ id: `11111111-1111-4111-8111-00000000000${n}`, title, projectTag: null, projectId: null, kind: "conversation", partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW, pinnedAt: null, archivedAt: null, replyState: null, needsYou: false, ...over });
+const chat = (n: number, title: string, over: Partial<Session> = {}): Session => ({ id: `11111111-1111-4111-8111-00000000000${n}`, title, projectTag: null, projectId: null, kind: "conversation", namedBy: null, partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW, pinnedAt: null, archivedAt: null, replyState: null, needsYou: false, ...over });
 const found = (session: Session, snippet: string | null = null): SearchResult => ({ session, snippet });
-const item = (n: number, title: string, kind: "canvas" | "note", snippet: string | null = null): LibraryItem => ({ id: `44444444-4444-4444-8444-00000000000${n}`, sessionId: chat(1, "Ocean notes").id, title, kind, createdAt: NOW, updatedAt: NOW, sessionTitle: "Ocean notes", snippet });
+const item = (n: number, title: string, kind: "canvas" | "note", snippet: string | null = null): LibraryItem => ({ id: `44444444-4444-4444-8444-00000000000${n}`, sessionId: chat(1, "Ocean notes").id, projectId: null, title, kind, createdAt: NOW, updatedAt: NOW, sessionTitle: "Ocean notes", snippet });
 const task = (n: number, title: string, instructions = title) =>
   ({ id: `22222222-2222-4222-8222-00000000000${n}`, sessionId: chat(1, "x").id, sessionTitle: "Ocean notes", title, instructions, state: "done", stopping: false, progress: null, alias: "coding", gaming: null, elapsedMs: null, updatedAt: NOW }) as unknown as TaskView;
 

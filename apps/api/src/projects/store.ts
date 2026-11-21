@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import type { Project } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { projects } from "../db/schema";
+import { projects, sessions } from "../db/schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 
@@ -66,6 +66,35 @@ export function createProjectStore(db: Db) {
         if (made) return made;
       }
       throw new Error("couldn't find a free folder name for the project");
+    },
+
+    /**
+     * Renames or archives one. Its folder keeps its first name, so files on each computer don't move. Unsorted
+     * keeps its name and stays open, since tasks with nowhere else to go land there.
+     */
+    async update(ownerSub: string, id: string, change: { name?: string; archived?: boolean }): Promise<ProjectRow | "taken" | "unsorted" | null> {
+      const [row] = await db.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
+      if (!row) return null;
+      if (row.unsorted && (change.name !== undefined || change.archived)) return "unsorted";
+      const name = change.name?.trim();
+      if (name && name !== row.name) {
+        const [clash] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.name, name)));
+        if (clash) return "taken";
+      }
+      const [updated] = await db
+        .update(projects)
+        .set({
+          ...(name ? { name } : {}),
+          ...(change.archived !== undefined ? { archivedAt: change.archived ? sql`now()` : null } : {}),
+          updatedAt: sql`now()`,
+        })
+        .where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)))
+        .returning();
+      if (name && updated) {
+        // A chat's tag is its project's name until the web app reads projects (T1.1, A4).
+        await db.update(sessions).set({ projectTag: name }).where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.projectId, id)));
+      }
+      return updated ?? null;
     },
 
     /** The person's Unsorted project, for tasks from chats in no project (T1.1, A3). */

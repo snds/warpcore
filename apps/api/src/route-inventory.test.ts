@@ -37,6 +37,7 @@ function fullApp() {
     stub("caps"),
     { service: stub("updates"), isOwner },
     { isOwner, appUrl: "https://warpcore.example" },
+    stub("projects"),
   );
 }
 

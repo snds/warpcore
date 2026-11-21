@@ -29,3 +29,29 @@ export type SessionKind = z.infer<typeof SessionKind>;
 export function projectPath(home: string, folder: string, separator: "/" | "\\" = "/"): string {
   return [home.replace(/[\\/]+$/, ""), "Projects", folder].join(separator);
 }
+
+const projectName = z
+  .string()
+  .trim()
+  .min(1, "A project needs a name.")
+  .max(120)
+  .refine((v) => !/[\u0000-\u001f]/.test(v), "Use letters, numbers and spaces.");
+
+/** GET /api/projects */
+export const ProjectsResponse = z.object({ projects: z.array(Project) });
+export type ProjectsResponse = z.infer<typeof ProjectsResponse>;
+
+/** POST /api/projects: makes one, or returns the one with that name. */
+export const CreateProjectRequest = z.object({ name: projectName }).strict();
+export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
+
+/** PATCH /api/projects/:id. Its folder keeps its first name, so files on each computer don't move. */
+export const UpdateProjectRequest = z
+  .object({ name: projectName.optional(), archived: z.boolean().optional() })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, "nothing to change");
+export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;
+
+/** GET /api/projects/:id, POST and PATCH answers. */
+export const ProjectResponse = z.object({ project: Project });
+export type ProjectResponse = z.infer<typeof ProjectResponse>;

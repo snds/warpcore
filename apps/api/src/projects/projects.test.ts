@@ -36,7 +36,7 @@ async function freshDb() {
 
 const task = { title: "t", instructions: "do it", plan: ["a"], alias: "coding", spendCapUsd: "2", repoRemote: "https://github.com/snds/warpcore.git", repoBaseRef: "main" };
 
-describe("migration 0017_projects (T1.2)", () => {
+describe("migration 0017_projects (T1.2)", { timeout: 30_000 }, () => {
   it("turns each tag into a project and gives every task one, losing nothing", async () => {
     const client = new PGlite();
     const old = drizzle(client);
@@ -76,7 +76,33 @@ describe("migration 0017_projects (T1.2)", () => {
   });
 });
 
-describe("projects (T1.2)", () => {
+describe("migration 0018_conversations (T1.3)", { timeout: 30_000 }, () => {
+  it("gives every doc its owner and project, and marks existing titles as the person's", async () => {
+    const client = new PGlite();
+    const old = drizzle(client);
+    await migrate(old, { migrationsFolder: migrationsBefore("0018_conversations") });
+    const made = await old.execute(sql`
+      insert into sessions (owner_sub, title, project_tag) values ('sean', 'Named', 'Warpcore'), ('sean', null, null)
+      returning id, title`);
+    const [named, loose] = made.rows as { id: string; title: string | null }[];
+    await old.execute(sql`update sessions s set project_id = p.id from projects p where p.name = s.project_tag`);
+    await old.execute(sql`insert into projects (owner_sub, name, folder) values ('sean', 'Warpcore', 'warpcore') on conflict do nothing`);
+    await old.execute(sql`update sessions s set project_id = p.id from projects p where p.owner_sub = s.owner_sub and p.name = s.project_tag`);
+    await old.execute(sql`insert into docs (session_id, title) values (${named!.id}, 'In a project'), (${loose!.id}, 'In no project')`);
+
+    await migrate(old, { migrationsFolder: MIGRATIONS });
+
+    const chats = await old.execute(sql`select title, named_by from sessions order by title nulls last`);
+    expect(chats.rows).toEqual([{ title: "Named", named_by: "person" }, { title: null, named_by: null }]);
+    const docRows = await old.execute(sql`select d.title, d.owner_sub, p.name from docs d join projects p on p.id = d.project_id order by d.title`);
+    expect(docRows.rows).toEqual([
+      { title: "In a project", owner_sub: "sean", name: "Warpcore" },
+      { title: "In no project", owner_sub: "sean", name: "Unsorted" },
+    ]);
+  });
+});
+
+describe("projects (T1.2)", { timeout: 30_000 }, () => {
   it("slugs a name into a folder that's never empty", () => {
     expect(folderFor("My App")).toBe("my-app");
     expect(folderFor("  Café / Synapse  ")).toBe("cafe-synapse");
@@ -104,7 +130,7 @@ describe("projects (T1.2)", () => {
   });
 });
 
-describe("a project is the root (D17)", () => {
+describe("a project is the root (D17)", { timeout: 30_000 }, () => {
   it("files a chat's tasks in its project, and Unsorted when it has none", async () => {
     const db = await freshDb();
     const chats = createSessionStore(db);

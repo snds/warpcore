@@ -53,6 +53,8 @@ export const Session = z.object({
   /** The project it's in, or null for a conversation in no project (D17). */
   projectId: z.string().uuid().nullable().default(null),
   kind: SessionKind.default("conversation"),
+  /** Who named it: a person (never renamed after), Warpcore, or nobody yet. */
+  namedBy: z.enum(["person", "auto"]).nullable().default(null),
   partition: Partition,
   lastSeq: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
@@ -79,6 +81,8 @@ export const UpdateSessionRequest = z
   .object({
     title: storableText(200).optional(),
     projectTag: storableText(100).nullable().optional(),
+    /** Moves the conversation into a project, or out of every project with null (D17). Its tasks and docs follow. */
+    projectId: z.string().uuid().nullable().optional(),
     pinned: z.boolean().optional(),
     archived: z.boolean().optional(),
   })
@@ -116,7 +120,9 @@ export type DocKind = z.infer<typeof DocKind>;
 /** A canvas or a note, without its content, which moves over the sync connection. It always belongs to a conversation. */
 export const Doc = z.object({
   id: z.string().uuid(),
-  sessionId: z.string().uuid(),
+  /** The conversation it was made in, or null once that's deleted: the doc stays, in its project (D17). */
+  sessionId: z.string().uuid().nullable(),
+  projectId: z.string().uuid().nullable().default(null),
   kind: DocKind.default("canvas"),
   title: z.string(),
   createdAt: z.string().datetime(),

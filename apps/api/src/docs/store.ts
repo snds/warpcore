@@ -2,35 +2,33 @@ import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type Doc, type DocKind, type LibraryItem } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { docs, searchVector, sessions } from "../db/schema";
+import { createProjectStore } from "../projects/store";
 import { snippetFor } from "../sessions/store";
 import { textOfState } from "./text";
 
 export const LIBRARY_PAGE = 100;
 
-const COLUMNS = { id: docs.id, sessionId: docs.sessionId, kind: docs.kind, title: docs.title, createdAt: docs.createdAt, updatedAt: docs.updatedAt };
+const COLUMNS = { id: docs.id, sessionId: docs.sessionId, projectId: docs.projectId, kind: docs.kind, title: docs.title, createdAt: docs.createdAt, updatedAt: docs.updatedAt };
 
-const toDoc = (row: { id: string; sessionId: string; kind: DocKind; title: string; createdAt: Date; updatedAt: Date }): Doc => ({
+const toDoc = (row: { id: string; sessionId: string | null; projectId: string; kind: DocKind; title: string; createdAt: Date; updatedAt: Date }): Doc => ({
   ...row,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
 });
 
 /**
- * Canvases, each belonging to one conversation, and through it to one owner. As with sessions, someone
- * else's looks exactly like one that doesn't exist.
+ * Canvases and notes, each with its owner and project (D17), and the conversation it was made in while that
+ * exists. As with sessions, someone else's looks exactly like one that doesn't exist.
  */
 export function createDocStore(db: Db) {
   const ownedSession = (ownerSub: string, sessionId: string) => and(eq(sessions.id, sessionId), eq(sessions.ownerSub, ownerSub));
 
   /** Whether it's this owner's. Anything that takes a doc's id asks this first. */
   const owns = async (ownerSub: string, id: string) => {
-    const [row] = await db
-      .select({ id: docs.id })
-      .from(docs)
-      .innerJoin(sessions, eq(sessions.id, docs.sessionId))
-      .where(and(eq(docs.id, id), eq(sessions.ownerSub, ownerSub)));
+    const [row] = await db.select({ id: docs.id }).from(docs).where(and(eq(docs.id, id), eq(docs.ownerSub, ownerSub)));
     return Boolean(row);
   };
+  const projectStore = createProjectStore(db);
 
   return {
     owns,
@@ -44,9 +42,10 @@ export function createDocStore(db: Db) {
     },
 
     async create(ownerSub: string, sessionId: string, title: string, kind: DocKind = "canvas"): Promise<Doc | null> {
-      const [session] = await db.select({ id: sessions.id }).from(sessions).where(ownedSession(ownerSub, sessionId));
+      const [session] = await db.select({ id: sessions.id, projectId: sessions.projectId }).from(sessions).where(ownedSession(ownerSub, sessionId));
       if (!session) return null;
-      const [row] = await db.insert(docs).values({ sessionId, title, kind }).returning(COLUMNS);
+      const projectId = session.projectId ?? (await projectStore.unsorted(ownerSub)).id;
+      const [row] = await db.insert(docs).values({ ownerSub, projectId, sessionId, title, kind }).returning(COLUMNS);
       return toDoc(row!);
     },
 
@@ -70,8 +69,8 @@ export function createDocStore(db: Db) {
       const [row] = await db
         .select({ ...COLUMNS, sessionTitle: sessions.title })
         .from(docs)
-        .innerJoin(sessions, eq(sessions.id, docs.sessionId))
-        .where(and(eq(docs.id, id), eq(sessions.ownerSub, ownerSub)));
+        .leftJoin(sessions, eq(sessions.id, docs.sessionId))
+        .where(and(eq(docs.id, id), eq(docs.ownerSub, ownerSub)));
       if (!row) return null;
       const { sessionTitle, ...doc } = row;
       return { ...toDoc(doc), sessionTitle, snippet: null };
@@ -87,10 +86,10 @@ export function createDocStore(db: Db) {
       const rows = await db
         .select({ ...COLUMNS, sessionTitle: sessions.title, text: docs.text })
         .from(docs)
-        .innerJoin(sessions, eq(sessions.id, docs.sessionId))
+        .leftJoin(sessions, eq(sessions.id, docs.sessionId))
         .where(
           and(
-            eq(sessions.ownerSub, ownerSub),
+            eq(docs.ownerSub, ownerSub),
             opts.kind ? eq(docs.kind, opts.kind) : undefined,
             words.length ? or(sql`${searchVector(docs.title)} @@ ${query}`, sql`${searchVector(docs.text)} @@ ${query}`) : undefined,
           ),
