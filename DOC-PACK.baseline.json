@@ -1,0 +1,10 @@
+{
+ "adopted": "2026-11-21",
+ "reached": "none",
+ "fails": [
+  "testing: missing (TESTING.md)",
+  "no project intent (PROJECT.md or README '## Project intent')",
+  "readiness: 4 item(s) still open"
+ ],
+ "updated": "2026-11-21"
+}

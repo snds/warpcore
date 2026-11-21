@@ -1,0 +1,975 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Warpcore Field Survey</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a mission-control console — sticky top rail of places, one working surface below, dense data views scroll in their own frames. */
+:root{
+  --bg:#f4f6f9; --panel:#ffffff; --sunk:#eaeef4; --ink:#141922; --ink-2:#4a5468; --ink-3:#7a8497;
+  --line:#d8dee8; --accent:#2c5bd6; --accent-ink:#ffffff; --accent-soft:#e3eafb;
+  --full:#1f8a5b; --partial:#c98a12; --flag:#7b5bd6; --absent:#c2c8d3; --unknown:transparent;
+  --must:#c2412d; --should:#c98a12; --could:#5b6b86; --wont:#a0a8b6;
+  --diff:#b4317a;
+  --f-display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f131a; --panel:#161b24; --sunk:#1c2230; --ink:#e7ebf2; --ink-2:#aab3c4; --ink-3:#7d879a;
+  --line:#2a3242; --accent:#7f9fff; --accent-ink:#0f131a; --accent-soft:#1f2a45;
+  --full:#3fbf86; --partial:#e0a63a; --flag:#a48cf0; --absent:#3a4252;
+  --must:#ef6b55; --should:#e0a63a; --could:#8d9bb3; --wont:#5d6678; --diff:#e267a8; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f131a; --panel:#161b24; --sunk:#1c2230; --ink:#e7ebf2; --ink-2:#aab3c4; --ink-3:#7d879a;
+  --line:#2a3242; --accent:#7f9fff; --accent-ink:#0f131a; --accent-soft:#1f2a45;
+  --full:#3fbf86; --partial:#e0a63a; --flag:#a48cf0; --absent:#3a4252;
+  --must:#ef6b55; --should:#e0a63a; --could:#8d9bb3; --wont:#5d6678; --diff:#e267a8; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--panel)}
+header.rail{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--panel);border-bottom:1px solid var(--line)}
+.rail-in{display:flex;align-items:center;gap:16px;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1440px;margin:0 auto}
+.brand{font-family:var(--f-display);font-weight:700;font-size:17px;letter-spacing:.01em;white-space:nowrap}
+.brand small{display:block;font-family:var(--f-mono);font-weight:400;font-size:11px;color:var(--ink-3);letter-spacing:.04em}
+nav.places{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1}
+nav.places::-webkit-scrollbar{display:none}
+nav.places a{font-size:13.5px;font-weight:500;color:var(--ink-2);text-decoration:none;padding:7px 11px;border-radius:6px;white-space:nowrap}
+nav.places a:hover{background:var(--sunk);color:var(--ink)}
+nav.places a[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
+main{max-width:1440px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+section.view[hidden]{display:none!important}
+h1,h2,h3,h4{font-family:var(--f-display);text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:clamp(26px,3.4vw,38px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:600;margin-top:36px}
+h3{font-size:17px;font-weight:600}
+.lede{max-width:72ch;color:var(--ink-2);font-size:16px;margin-top:10px}
+.eyebrow{font-family:var(--f-mono);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:22px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.stat b{display:block;font-family:var(--f-display);font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;color:var(--ink-2)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin-top:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;min-width:0}
+.card h3{margin-bottom:8px}
+.card ul,.card ol{margin:6px 0 0;padding-left:20px}
+.card li{margin:4px 0}
+.answer{border-left:3px solid var(--accent);background:var(--panel);border-radius:0 var(--r) var(--r) 0;padding:16px 20px;margin-top:22px;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.answer ol{margin:0;padding-left:22px}
+.answer li{margin:6px 0;max-width:95ch}
+.tbl-wrap{overflow-x:auto;margin-top:10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--ink-2);background:var(--sunk);font-size:12.5px}
+tr:last-child td{border-bottom:0}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink-2);background:var(--panel);white-space:nowrap}
+.chip.must{color:var(--must);border-color:var(--must)}
+.chip.should{color:var(--should);border-color:var(--should)}
+.chip.could{color:var(--could);border-color:var(--could)}
+.chip.diff{color:var(--diff);border-color:var(--diff)}
+.chip.acc{color:var(--accent);border-color:var(--accent)}
+.note{font-size:13px;color:var(--ink-3)}
+.warn{border:1px solid var(--must);background:color-mix(in srgb,var(--must) 8%,var(--panel));border-radius:var(--r);padding:12px 16px;margin-top:18px}
+/* feature map */
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:18px}
+.filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-2);font-weight:500}
+select,input[type=search]{font:inherit;font-size:13.5px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);min-width:0}
+input[type=search]{width:min(260px,100%)}
+.toggle{flex-direction:row!important;align-items:center;gap:6px!important;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12.5px;color:var(--ink-2)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px}
+.dot.full{background:var(--full)} .dot.partial{background:linear-gradient(90deg,var(--partial) 50%,transparent 50%);border:1.5px solid var(--partial)}
+.dot.flag{background:transparent;border:2px dashed var(--flag)} .dot.absent{background:var(--absent);width:7px;height:7px;margin:2px}
+.dot.unknown{background:transparent;width:7px;height:7px;margin:2px;border:1px dotted var(--ink-3)}
+.matrix-wrap{overflow:auto;max-height:72vh;margin-top:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+table.matrix{font-size:12.5px;width:auto}
+table.matrix th,table.matrix td{padding:5px 6px;border-bottom:1px solid var(--line)}
+table.matrix thead th{position:sticky;top:0;z-index:2;background:var(--sunk)}
+table.matrix th.sv{writing-mode:vertical-rl;transform:rotate(180deg);height:128px;white-space:nowrap;font-weight:500;font-size:11.5px;padding:8px 4px;text-align:left;vertical-align:bottom}
+table.matrix th.sv.wc{color:var(--accent);font-weight:700}
+table.matrix td.fname,table.matrix th.fname{position:sticky;left:0;z-index:1;background:var(--panel);min-width:260px;max-width:320px}
+table.matrix thead th.fname{z-index:3;background:var(--sunk)}
+table.matrix td.c{text-align:center;width:22px;cursor:default}
+table.matrix tr.cat td{background:var(--sunk);font-family:var(--f-display);font-weight:600;font-size:13px;position:sticky;left:0}
+table.matrix tbody tr.f:hover td{background:var(--accent-soft)}
+table.matrix tbody tr.f{cursor:pointer}
+.wcv{font-family:var(--f-mono);font-size:10.5px;padding:1px 5px;border-radius:4px;white-space:nowrap}
+.wcv.built{background:color-mix(in srgb,var(--full) 18%,transparent);color:var(--full)}
+.wcv.built-unwired{background:color-mix(in srgb,var(--partial) 18%,transparent);color:var(--partial)}
+.wcv.planned{background:color-mix(in srgb,var(--flag) 18%,transparent);color:var(--flag)}
+.wcv.absent{background:var(--sunk);color:var(--ink-3)}
+.pri{font-family:var(--f-mono);font-size:10.5px;font-weight:600}
+.pri.must{color:var(--must)} .pri.should{color:var(--should)} .pri.could{color:var(--could)} .pri.wont{color:var(--wont)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:0;width:min(760px,calc(100vw - 32px));max-height:86vh}
+dialog::backdrop{background:rgb(10 14 20 / .45)}
+.dlg-h{display:flex;justify-content:space-between;gap:12px;align-items:start;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+.dlg-b{padding:14px 20px 20px;overflow:auto}
+button{font:inherit;cursor:pointer}
+.btn{font-size:13px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.btn:hover{background:var(--sunk)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:6px;margin-top:10px}
+.cell{display:flex;gap:8px;align-items:baseline;font-size:13px;padding:6px 8px;border-radius:6px;background:var(--sunk);min-width:0}
+.cell b{font-weight:600;white-space:nowrap}
+.cell span{color:var(--ink-2);overflow-wrap:anywhere}
+/* journeys */
+.jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px;margin-top:16px}
+.jcard{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;color:var(--ink)}
+.jcard[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.jcard .jid{font-family:var(--f-mono);font-size:11.5px;color:var(--ink-3)}
+.jcard .jt{font-family:var(--f-display);font-weight:600;font-size:14.5px;margin:2px 0 8px}
+.pain{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--ink-2);flex-wrap:wrap}
+.pbar{display:inline-flex;gap:2px}
+.pbar i{width:8px;height:8px;border-radius:2px;background:var(--sunk);display:inline-block}
+.pbar.today i.on{background:var(--must)} .pbar.target i.on{background:var(--full)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:18px}
+.seg button{border:0;background:var(--panel);color:var(--ink-2);padding:7px 14px;font-size:13.5px;font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.steps{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}
+.steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.steps .n{font-family:var(--f-display);font-weight:700;font-size:18px;color:var(--accent);font-variant-numeric:tabular-nums}
+.steps .scr{font-family:var(--f-mono);font-size:11.5px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em}
+.steps .act{font-weight:600;margin-top:2px}
+.steps .res{color:var(--ink-2)}
+.steps .st{margin-top:6px;font-size:12.5px;display:inline-block;padding:2px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent)}
+.heat{border-collapse:separate;border-spacing:4px;font-size:12.5px;width:auto}
+.heat th,.heat td{border:0;padding:4px 6px;background:transparent}
+.heat td.h{width:84px;text-align:center;border-radius:6px;font-family:var(--f-mono);cursor:pointer}
+/* markdown docs */
+.doc{max-width:980px}
+.doc-layout{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:28px;margin-top:18px}
+@media (max-width:860px){.doc-layout{grid-template-columns:minmax(0,1fr)}.toc{position:static!important;max-height:none!important}}
+.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);align-self:start;max-height:calc(100vh - 100px);overflow:auto;font-size:13px;border-right:1px solid var(--line);padding-right:12px}
+.toc a{display:block;color:var(--ink-2);text-decoration:none;padding:3px 0}
+.toc a.l3{padding-left:12px;font-size:12.5px;color:var(--ink-3)}
+.toc a:hover{color:var(--accent)}
+.md{min-width:0}
+.md h1{font-size:26px;margin:4px 0 12px}
+.md h2{font-size:21px;margin:34px 0 10px;padding-top:6px;border-top:1px solid var(--line)}
+.md h3{font-size:16.5px;margin:24px 0 8px}
+.md h4{font-size:15px;margin:18px 0 6px}
+.md p,.md li{max-width:80ch}
+.md table{display:block;overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:var(--r);font-size:13px;margin:10px 0}
+.md table th,.md table td{min-width:90px}
+.md code{font-family:var(--f-mono);font-size:.88em;background:var(--sunk);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.md pre{background:var(--sunk);padding:12px 14px;border-radius:var(--r);overflow-x:auto;font-size:12.5px}
+.md pre code{background:none;padding:0;overflow-wrap:normal}
+.md blockquote{margin:10px 0;padding:6px 14px;border-left:3px solid var(--line);color:var(--ink-2)}
+.md .mermaid{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;overflow-x:auto;margin:12px 0;text-align:center}
+.md .mermaid svg{max-width:100%;height:auto}
+.surfaces{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px;margin-top:16px}
+.scard{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;color:var(--ink);display:flex;flex-direction:column;gap:4px}
+.scard:hover{border-color:var(--accent)}
+.scard .sn{font-family:var(--f-display);font-weight:600;font-size:15px}
+.scard .sm{font-size:12px;color:var(--ink-3);font-family:var(--f-mono)}
+.covbar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--sunk);margin-top:6px}
+.covbar i{display:block;height:100%}
+.empty{padding:28px;text-align:center;color:var(--ink-3)}
+.loading{color:var(--ink-3);font-size:13px;margin-top:12px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ---------- visual TL;DR components ---------- */
+.tldr{margin-top:20px;display:grid;gap:16px}
+.tl-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tl-tag{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:999px}
+.tl-points{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;list-style:none;margin:0;padding:0}
+.tl-points li{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;font-size:14px;line-height:1.45;min-width:0}
+.tl-points li b{display:block;font-family:var(--f-display);font-size:15px;margin-bottom:3px}
+.tl-points li .big{font-family:var(--f-display);font-size:26px;font-weight:600;display:block;line-height:1.1;font-variant-numeric:tabular-nums}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.fig h3{font-size:15px;margin-bottom:12px}
+.fig .cap{font-size:12.5px;color:var(--ink-3);margin-top:10px}
+/* flow rows */
+.flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+.flow .node{flex:1 1 140px;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg);font-size:13px}
+.flow .node b{display:block;font-family:var(--f-display);font-size:14px}
+.flow .node.hl{border-color:var(--accent);background:var(--accent-soft)}
+.flow .node.syn{border-color:var(--flag);background:color-mix(in srgb,var(--flag) 10%,var(--panel))}
+.flow .arr{flex:0 0 auto;align-self:center;color:var(--ink-3);font-size:18px;line-height:1}
+@media (max-width:640px){.flow{flex-direction:column}.flow .node{flex:0 0 auto}.flow .arr{transform:rotate(90deg);align-self:center}}
+/* big picture */
+.pic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr);gap:12px;align-items:stretch}
+@media (max-width:860px){.pic{grid-template-columns:minmax(0,1fr)}}
+.zone{border:1px dashed var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.zone>.zt{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.zone.wc{border:1.5px solid var(--accent)}
+.zone.wc>.zt{color:var(--accent)}
+.zone.sy{border:1.5px solid var(--flag)}
+.zone.sy>.zt{color:var(--flag)}
+.box{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel);font-size:13px;min-width:0}
+.box b{font-family:var(--f-display);font-size:14px;display:block}
+.box.hub{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.inner{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:6px;margin-top:6px}
+.inner span{font-size:12px;background:var(--sunk);border-radius:6px;padding:4px 6px;text-align:center}
+.link-down{font-size:12px;color:var(--ink-3);text-align:center}
+/* states */
+.states{display:flex;flex-wrap:wrap;gap:8px}
+.state{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 8px;font-size:13px;font-weight:500;background:var(--panel)}
+.si{width:14px;height:14px;border-radius:50%;display:inline-block;flex:0 0 auto;position:relative}
+.si.you{background:var(--must)}
+.si.you::after{content:"!";position:absolute;inset:0;color:#fff;font-size:10px;font-weight:800;text-align:center;line-height:14px}
+.si.work{border:2.5px solid var(--accent);border-right-color:transparent}
+.si.wait{border:2.5px dotted var(--should)}
+.si.check{background:var(--full)}
+.si.check::after{content:"✓";position:absolute;inset:0;color:#fff;font-size:10px;font-weight:800;text-align:center;line-height:14px}
+.si.fin{background:linear-gradient(90deg,var(--full) 60%,var(--sunk) 60%)}
+.si.quiet{background:var(--absent)}
+.si.done{border:2px solid var(--ink-3)}
+.si.done::after{content:"✓";position:absolute;inset:0;color:var(--ink-3);font-size:9px;font-weight:800;text-align:center;line-height:10px}
+/* bars */
+.bars{display:grid;gap:7px}
+.bar-row{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 54px;gap:10px;align-items:center;font-size:12.5px}
+.bar-row .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+.bar-row .val{font-family:var(--f-mono);font-size:11.5px;color:var(--ink-3);text-align:right;font-variant-numeric:tabular-nums}
+.bar{display:flex;height:12px;border-radius:3px;overflow:hidden;background:var(--sunk)}
+.bar i{display:block;height:100%}
+@media (max-width:560px){.bar-row{grid-template-columns:minmax(0,110px) minmax(0,1fr) 44px}}
+.key{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink-2);margin-top:10px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:4px}
+/* roadmap */
+.road{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:760px){.road{grid-template-columns:minmax(0,1fr)}}
+.road>div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg);min-width:0}
+.road h4{font-size:14px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.road h4::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.road>div:nth-child(2) h4::before{background:var(--should)}
+.road>div:nth-child(3) h4::before{background:var(--could)}
+.road ul{margin:0;padding-left:18px;font-size:13px}
+.road li{margin:3px 0}
+/* layer stack */
+.stack{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:8px}
+.stack .layers{display:grid;gap:5px}
+.stack .layer{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg)}
+.stack .layer .ln{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}
+.stack .layer.syn{border-color:var(--flag)}
+.stack .wrap{border:2px dashed var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);font-family:var(--f-display);font-weight:600;color:var(--accent);font-size:13px}
+/* two-col boundary */
+.split{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1fr);gap:10px;align-items:stretch}
+@media (max-width:760px){.split{grid-template-columns:minmax(0,1fr)}}
+.split .side{border-radius:10px;padding:12px 14px;min-width:0}
+.split .side.w{border:1.5px solid var(--accent)}
+.split .side.s{border:1.5px solid var(--flag)}
+.split .side h4{font-size:15px;margin-bottom:6px}
+.split .side ul{margin:0;padding-left:18px;font-size:13px}
+.split .door{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:12px;color:var(--ink-2);gap:6px}
+.split .door b{font-family:var(--f-display);font-size:13px;color:var(--ink)}
+.split .door .arrows{font-size:20px;color:var(--ink-3)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--bg);font-size:13px;min-width:0}
+.tile .tn{font-family:var(--f-mono);font-size:11px;color:var(--ink-3)}
+.tile b{display:block;font-family:var(--f-display);font-size:14px;margin:1px 0 2px}
+.tile.must{border-left:3px solid var(--must)}
+/* before/after */
+.ba{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);gap:10px;align-items:center}
+@media (max-width:700px){.ba{grid-template-columns:minmax(0,1fr)}.ba .arr{transform:rotate(90deg)}}
+.ba .arr{text-align:center;font-size:22px;color:var(--ink-3)}
+.mess{display:flex;flex-wrap:wrap;gap:5px}
+.mess span{font-family:var(--f-mono);font-size:11px;padding:3px 7px;border-radius:5px;background:var(--sunk);color:var(--ink-3);white-space:nowrap}
+.homecard{border:1px solid var(--accent);border-radius:10px;padding:12px;background:var(--panel)}
+.homecard .row{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)}
+.homecard .row:last-child{border-bottom:0}
+.homecard .row em{font-style:normal;color:var(--ink-3);font-size:12px;margin-left:auto;white-space:nowrap}
+/* map table small */
+.maprows{display:grid;gap:5px;font-size:13px}
+.maprows div{display:grid;grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr);gap:8px;align-items:center}
+.maprows span{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+.maprows i{font-style:normal;text-align:center;color:var(--ink-3)}
+/* full write-up disclosure */
+details.full{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+details.full>summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font-size:15px;color:var(--accent);list-style:none;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--accent);border-radius:8px}
+details.full>summary::-webkit-details-marker{display:none}
+details.full>summary::before{content:"▸";transition:transform .15s}
+details.full[open]>summary::before{transform:rotate(90deg)}
+details.full>summary .note{font-family:var(--f-body);font-weight:400}
+
+</style>
+
+<header class="rail">
+  <div class="rail-in">
+    <div class="brand">Warpcore Field Survey<small>2026-11-21 · 39 surfaces</small></div>
+    <nav class="places" aria-label="Report sections">
+      <a href="#overview">Overview</a>
+      <a href="#features">Feature map</a>
+      <a href="#journeys">Journeys</a>
+      <a href="#design">Design</a>
+      <a href="#synapse">Synapse</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#extensibility">Plugins</a>
+      <a href="#pm">Project tracking</a>
+      <a href="#surfaces">Surfaces</a>
+      <a href="#decisions">Decisions</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<!-- OVERVIEW -->
+<section class="view" id="v-overview">
+  <div class="eyebrow">Teardown · recommendation</div>
+  <h1>What Warpcore should become</h1>
+  <p class="lede">We took 39 agent apps apart and compared them with Warpcore. Here's the short version in pictures. Every tab starts the same way, with its long write-up one click below.</p>
+
+  <div class="tldr">
+    <ul class="tl-points">
+      <li><span class="big">1 hub</span>The project holds the work: its chat, tasks, workers and notes. Context stays inside it.</li>
+      <li><span class="big">2 ways in</span>Conversations for anything at all, and projects for ongoing work. A conversation that turns into project work gets offered a move.</li>
+      <li><span class="big">7 words</span>People see plain states, not machinery. Swarms, locks and engines stay behind the scenes.</li>
+      <li><span class="big">Brain + hands</span>Synapse knows and remembers. Warpcore runs, locks and shows the work.</li>
+    </ul>
+
+    <div class="fig">
+      <h3>The whole system in one picture</h3>
+      <div class="pic">
+        <div class="zone">
+          <div class="zt">Ways in</div>
+          <div class="box"><b>Ask hotkey</b>From any app, like Raycast</div>
+          <div class="box"><b>Phone / iPad</b>Check, decide, steer</div>
+          <div class="box"><b>Linear issue</b>Delegate it, or "Open in coding tool"</div>
+          <div class="box"><b>Share / Shortcut</b>Capture for later</div>
+        </div>
+        <div class="zone wc">
+          <div class="zt">Warpcore: what you use</div>
+          <div class="flow">
+            <div class="node"><b>Conversations</b>No project. Named for you. Cite your notes.</div>
+            <div class="arr" title="suggested when it fits">→</div>
+            <div class="node hl"><b>Project (the hub)</b>
+              <div class="inner"><span>Project chat</span><span>Tasks</span><span>Workers</span><span>Notes</span><span>Files</span><span>Linked projects</span></div>
+            </div>
+          </div>
+          <div class="flow">
+            <div class="node"><b>Home</b>Since you left · Waiting on you</div>
+            <div class="node"><b>Board</b>Every task, grouped by what needs you</div>
+            <div class="node"><b>Computers</b>Mac · PC with GPU · home server</div>
+          </div>
+        </div>
+        <div class="zone sy">
+          <div class="zt">Synapse: the brain</div>
+          <div class="box"><b>Memory and notes</b>Versioned, with undo</div>
+          <div class="box"><b>Context</b>Cited sources</div>
+          <div class="box"><b>Rules, skills, tools</b>One set for every agent</div>
+          <div class="box"><b>Tokens</b>Linear, GitHub, Jira keys stay here</div>
+          <div class="link-down">Also serves Claude, Cursor, Zed, Obsidian…</div>
+        </div>
+      </div>
+      <p class="cap">Workers run on any of your computers: the Macs, the PC with the RTX 5090, or a home server with or without a GPU. Linear keeps a copy of the tasks.</p>
+    </div>
+
+    <div class="grid2" style="margin-top:0">
+      <div class="fig">
+        <h3>What people see: one set of states</h3>
+        <div class="states">
+          <span class="state"><i class="si you"></i>Waiting on you</span>
+          <span class="state"><i class="si work"></i>Working</span>
+          <span class="state"><i class="si wait"></i>Waiting</span>
+          <span class="state"><i class="si check"></i>Ready to check</span>
+          <span class="state"><i class="si fin"></i>Finishing</span>
+          <span class="state"><i class="si quiet"></i>Quiet</span>
+          <span class="state"><i class="si done"></i>Done</span>
+        </div>
+        <p class="cap">Unread is a separate dot. Every engine's own states, and Linear's statuses, map onto these seven.</p>
+      </div>
+      <div class="fig">
+        <h3>A conversation becomes project work</h3>
+        <div class="flow">
+          <div class="node"><b>Ask</b>"How do others rank sessions?"</div><div class="arr">→</div>
+          <div class="node"><b>Suggest</b>"Looks like Warpcore. Continue there?"</div><div class="arr">→</div>
+          <div class="node hl"><b>Hand over</b>Project chat gets it all</div><div class="arr">→</div>
+          <div class="node"><b>Archive</b>Original links to it</div>
+        </div>
+        <p class="cap">It suggests and never moves anything on its own. Undo works for 10 seconds, and you can restore later. No product does the whole loop today.</p>
+      </div>
+    </div>
+
+    <div class="fig">
+      <h3>Warpcore today vs. what it needs, by area</h3>
+      <div class="bars" id="ov-bars"></div>
+      <div class="key"><span><i style="background:var(--full)"></i>Built</span><span><i style="background:var(--partial)"></i>Code exists, not wired in</span><span><i style="background:var(--flag)"></i>Planned</span><span><i style="background:var(--must)"></i>Must-have, missing</span><span><i style="background:var(--sunk);border:1px solid var(--line)"></i>Nice to have, missing</span></div>
+    </div>
+
+    <div class="grid2" style="margin-top:0">
+      <div class="fig">
+        <h3>Roadmap</h3>
+        <div class="road">
+          <div><h4>Now</h4><ul><li>Projects become the root</li><li>States plus a recap line</li><li>Conversations with sources</li><li>Workers view and import</li><li>Linear mirror v1</li></ul></div>
+          <div><h4>Next</h4><ul><li>Desktop app and hotkey</li><li>Coordinator on each computer, with locks</li><li>Project chat</li><li>"Continue in project"</li><li>Phone push and decisions</li><li>Linked projects</li></ul></div>
+          <div><h4>Later</h4><ul><li>Plugin host</li><li>Split runs (swarms)</li><li>Raycast and calendar</li><li>Reminders mirror</li><li>Retire Synapse's coordination screens</li></ul></div>
+        </div>
+      </div>
+      <div class="fig">
+        <h3>Where Warpcore can lead</h3>
+        <p class="cap" style="margin:0 0 8px">No product does these well. Click one to see the evidence.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:6px" id="ov-diff"></div>
+      </div>
+    </div>
+
+    <div class="fig">
+      <h3>Who to learn from</h3>
+      <div class="tiles">
+        <div class="tile"><span class="tn">Anthropic</span><b>Claude Code Projects</b>One coordinator per project, the "Landing" state, recap cards</div>
+        <div class="tile"><span class="tn">Cursor 3.30</span><b>Projects (flagged)</b>Suggests projects for your chats; a task board agents can update</div>
+        <div class="tile"><span class="tn">Cognition</span><b>Devin Desktop</b>A Kanban of every session, and "Needs you" triage</div>
+        <div class="tile"><span class="tn">OpenAI</span><b>Codex</b>A Priority view, <code>/goal</code>, and a summary panel</div>
+        <div class="tile"><span class="tn">MIT licence</span><b>Nimbalyst</b>A session tree, names that never auto-change, a typed tracker</div>
+        <div class="tile"><span class="tn">Raycast</span><b>Quick AI</b>Hotkey → answer → paste back, or continue in a chat</div>
+      </div>
+    </div>
+
+    <div class="warn">
+      <b>Fixed along the way:</b> Obsidian Copilot's chats and memory would have been pushed to your public workspace repo. The two folders are now in <code>.gitignore</code>, and nothing had leaked.
+    </div>
+  </div>
+
+  <details class="full">
+    <summary>The recommendation in words <span class="note">· 7 points, plus how the evidence was gathered</span></summary>
+    <div class="answer">
+      <ol>
+        <li><b>People see a few concrete things.</b> Project, Conversation, Task, Worker, Waiting on you, Ready to check, Done. Coordinators, swarms, threads, locks, engines and servers work behind the scenes. This is now a standing rule for every interface you build.</li>
+        <li><b>The project is the hub.</b> Most work starts and ends on a project's page, and its context stays its own. Projects can be <b>linked</b>: one asks another for work, the other's workers do it under their own rules, and the result comes back.</li>
+        <li><b>Conversations and projects.</b> Ask anything, from anywhere, without starting a project. The result is a <b>conversation</b>: named for you, kept, and independent of projects. It may read the workspace and shows its sources. When it turns out to be project work, Warpcore suggests <i>"Continue in Warpcore?"</i> once. On yes, the project's chat gets the whole conversation, and the original is archived with a link to where it went (Design → B.3, journey J12).</li>
+        <li><b>Warpcore coordinates and Synapse is the brain.</b> Warpcore is a desktop app (a Tauri shell around today's web app), with a background coordinator on each computer, a phone and iPad web app, and optional servers with a GPU or CPU only. Synapse runs without a window. <i>Synapse knows and writes the workspace; Warpcore runs, locks and shows the work; the only way into the workspace is a Synapse proposal.</i> The biggest gap is the interface between the two: Warpcore's server can reach just one Synapse route today.</li>
+        <li><b>"Where did I leave off" is answered by views, not names.</b> A "since you left" card, Waiting on you ranked first, and a one-line recap per worker. Names come from the task, PR or issue, and your own name always wins. Existing Claude Code, Codex and Cursor sessions get imported, with suggested projects.</li>
+        <li><b>Project tracking is local first, mirrored to Linear.</b> Warpcore keeps a small task model of its own. Linear gets a copy through its agent-session API, and team SEA's "Agent …" statuses already match. Don't build a Linear clone.</li>
+        <li><b>Modular, with plugins as their own layer.</b> There are six layers, and a plugin is a package that sits above them. An agent connection is an engine adapter in Warpcore plus a surface profile in Synapse. Plugins aren't part of it.</li>
+      </ol>
+    </div>
+    <p class="lede">REA read the shipped app bundles: UI strings, routes, feature flags, settings and built-in tool lists. No app was launched, signed into, or had its user data read. Open-source tools were read from their code, and web-only features from their official docs. Every feature-map cell cites its report. Apps downloaded only for inspection came from official sources, with checksums verified where one was published.</p>
+  </details>
+</section>
+
+<!-- FEATURE MAP -->
+<section class="view" id="v-features" hidden>
+  <div class="eyebrow">260 features × 39 surfaces</div>
+  <h1>Feature map</h1>
+  <p class="lede">Each row is one capability, in plain words. Each dot shows how a surface supports it. The two blue columns are Warpcore today and Warpcore's target. Click a row to see every surface's note and source.</p>
+  <div class="tldr">
+    <div class="grid2" style="margin-top:0">
+      <div class="fig"><h3>Warpcore today vs. what it needs</h3><div class="bars" id="fm-bars"></div>
+        <div class="key"><span><i style="background:var(--full)"></i>Built</span><span><i style="background:var(--partial)"></i>Not wired in</span><span><i style="background:var(--flag)"></i>Planned</span><span><i style="background:var(--must)"></i>Must-have, missing</span></div></div>
+      <ul class="tl-points" style="align-content:start">
+        <li><b>Projects</b>Claude Code Projects leads, with Cursor's flagged Projects close behind.</li>
+        <li><b>Agent sessions</b>Copilot, Cursor and Devin Desktop show the most sessions best.</li>
+        <li><b>Project tracking</b>Linear, by a distance.</li>
+        <li><b>Memory</b>Notion AI and Raycast. Nobody versions memory with undo.</li>
+        <li><b>Tip</b>Tick "Warpcore gaps" or "Where Warpcore can lead" to cut 264 rows down to what matters.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="filters">
+    <label>Search<input type="search" id="fm-q" placeholder="e.g. recap, claims, Linear"></label>
+    <label>Category<select id="fm-cat"><option value="">All categories</option></select></label>
+    <label>Surfaces<select id="fm-kind"><option value="">All kinds</option></select></label>
+    <label>Target priority<select id="fm-pri"><option value="">Any</option><option>must</option><option>should</option><option>could</option><option>wont</option></select></label>
+    <label>Owner<select id="fm-own"><option value="">Any</option><option>warpcore</option><option>synapse</option><option>server</option><option>plugin</option><option>engine</option></select></label>
+    <label>Mode<select id="fm-mode"><option value="">Any</option><option value="ask">Ask</option><option value="projects">Projects</option><option value="both">Both</option></select></label>
+    <label class="toggle"><input type="checkbox" id="fm-gap"> Warpcore gaps</label>
+    <label class="toggle"><input type="checkbox" id="fm-diff"> Where Warpcore can lead</label>
+  </div>
+  <div class="legend">
+    <span><i class="dot full"></i> Full</span><span><i class="dot partial"></i> Partial</span><span><i class="dot flag"></i> Behind a flag / beta</span><span><i class="dot absent"></i> Absent</span><span><i class="dot unknown"></i> Not covered</span>
+    <span id="fm-count" class="note"></span>
+  </div>
+  <div class="matrix-wrap"><table class="matrix" id="fm-table"><thead></thead><tbody></tbody></table></div>
+  <div class="loading" id="fm-load">Loading the map…</div>
+  <h2>Who leads each category</h2>
+  <div class="grid2" id="fm-high"></div>
+</section>
+
+<!-- JOURNEYS -->
+<section class="view" id="v-journeys" hidden>
+  <div class="eyebrow">11 journeys × 3 personas</div>
+  <h1>User journeys</h1><p class="note" style="margin:6px 0 0">New: J12, "A conversation turns into project work".</p>
+  <p class="lede">P1 is a newcomer (the most common). P2 is a practitioner, which is Sean today. P3 is an expert (the least common). First views are built for P1 and P2, and expert detail sits behind Details. Pain runs from 1 (none) to 5 (severe): red is today, green is the target.</p>
+  <div class="tldr">
+    <div class="fig"><h3>Monday morning, before and after</h3>
+      <div class="ba">
+        <div><div class="mess"><span>claude-xq3</span><span>Untitled</span><span>fix the thing</span><span>warpcore-a1</span><span>New chat (4)</span><span>codex: "hi"</span><span>sy-hub-tmp</span><span>Untitled</span><span>cursor agent 12</span><span>review?</span><span>scratch</span><span>warpcore-b7</span><span>New chat (5)</span><span>test</span><span>…on 3 computers</span></div><p class="cap">Today: 15 sessions with erratic names, spread over 3 computers.</p></div>
+        <div class="arr">→</div>
+        <div class="homecard">
+          <div class="row"><i class="si you"></i>Approve the plan for "Server profile route"<em>Warpcore · PC</em></div>
+          <div class="row"><i class="si you"></i>Answer: "Keep the old badge?"<em>Unicron · Mac</em></div>
+          <div class="row"><i class="si check"></i>PR ready: "Attention ranking"<em>Warpcore</em></div>
+          <div class="row"><i class="si work"></i>3 workers working<em>2 projects</em></div>
+          <div class="row"><i class="si quiet"></i>9 quiet, tidied into projects<em>Done in 1 tap</em></div>
+        </div>
+      </div>
+      <p class="cap">Target: one "since you left" card. What needs you comes first, every line names its project, and the rest is grouped.</p>
+    </div>
+    <div class="fig"><h3>Biggest improvements (average pain across the three personas)</h3><div class="bars" id="j-wins"></div>
+      <div class="key"><span><i style="background:var(--must)"></i>Pain today</span><span><i style="background:var(--full)"></i>Pain after</span></div></div>
+  </div>
+  <h2 style="margin-top:26px">Every journey</h2><div class="tbl-wrap" style="display:inline-block;max-width:100%"><table class="heat" id="j-heat"></table></div>
+  <div class="seg" role="group" aria-label="Persona" id="j-persona">
+    <button data-p="P1" aria-pressed="false">P1 Newcomer</button>
+    <button data-p="P2" aria-pressed="true">P2 Practitioner</button>
+    <button data-p="P3" aria-pressed="false">P3 Expert</button>
+  </div>
+  <div class="jgrid" id="j-list"></div>
+  <div id="j-detail" style="margin-top:22px"></div>
+</section>
+
+<!-- MARKDOWN VIEWS -->
+<!-- DESIGN -->
+<section class="view" id="v-design" hidden><div class="eyebrow">Two modes · objects · states · memory · roadmap</div><h1>Product design</h1>
+  <div class="tldr">
+    <ul class="tl-points">
+      <li><b>Work like people think</b>A few plain words on screen. The machinery stays behind Details.</li>
+      <li><b>The project is the root</b>A task always belongs to a project. Deleting a chat never deletes a task. This replaces the rule that a chat is the root of everything.</li>
+      <li><b>Answer "where was I" with views</b>A "since you left" card, Waiting on you first, and a one-line recap per worker.</li>
+      <li><b>Memory you can undo</b>Project notes are versioned. Every change is a proposal with a diff.</li>
+    </ul>
+    <div class="fig">
+      <h3>The six places</h3>
+      <div class="tiles">
+        <div class="tile"><b>Home</b>What needs me, and what happened since I left</div>
+        <div class="tile"><b>Conversations</b>Ask anything. No project needed.</div>
+        <div class="tile" style="border-color:var(--accent)"><b>Projects</b>The hub: chat, tasks, workers, notes, files, links</div>
+        <div class="tile"><b>Board</b>Every task, grouped by what needs you</div>
+        <div class="tile"><b>Computers</b>Where work runs, and whether each computer is awake</div>
+        <div class="tile"><b>Settings</b>Connections, models, spend</div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:0">
+      <div class="fig">
+        <h3>Linked projects</h3>
+        <div class="flow">
+          <div class="node hl"><b>Warpcore</b>"We need a new Board card"</div>
+          <div class="arr">⇄</div>
+          <div class="node hl"><b>Unicron</b>Its own workers and rules build it</div>
+        </div>
+        <p class="cap">Only the brief goes over, and only the delivery comes back. Link types: uses, feeds, shares a repo, related.</p>
+      </div>
+      <div class="fig">
+        <h3>Words on screen ↔ what happens</h3>
+        <div class="maprows">
+          <div><span>Worker</span><i>→</i><span>An engine session in a sandbox or folder</span></div>
+          <div><span>In use by…</span><i>→</i><span>A lock on files or a branch</span></div>
+          <div><span>Split the work</span><i>→</i><span>A coordinated swarm</span></div>
+          <div><span>Continue elsewhere</span><i>→</i><span>A handoff through the baton</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <details class="full" data-doc="design"><summary>Full write-up <span class="note">· principles, objects, states, naming, memory, phone, roadmap</span></summary><div class="doc-layout"><nav class="toc" aria-label="On this page"></nav><article class="md"></article></div></details>
+</section>
+
+<!-- SYNAPSE -->
+<section class="view" id="v-synapse" hidden><div class="eyebrow">Brain ↔ coordinator</div><h1>Synapse integration</h1>
+  <div class="tldr">
+    <div class="fig">
+      <h3>The boundary</h3>
+      <div class="split">
+        <div class="side s"><h4>Synapse knows and writes</h4><ul><li>Memory and project notes</li><li>Context with cited sources</li><li>Project homes and links</li><li>Rules, skills, MCP tools</li><li>Tokens for Linear, GitHub and Jira</li></ul></div>
+        <div class="door"><span class="arrows">⇄</span><b>One door in</b>Every write into the workspace is a Synapse proposal</div>
+        <div class="side w"><h4>Warpcore runs, locks and shows</h4><ul><li>Starts and hosts agents</li><li>Locks before collisions</li><li>Board, Inbox, phone decisions</li><li>Tasks and the Linear copy</li><li>Plugins and model routing</li></ul></div>
+      </div>
+    </div>
+    <ul class="tl-points">
+      <li><span class="big">1 route</span>Warpcore's server can reach just one Synapse route today. The interface between the two is the real gap.</li>
+      <li><span class="big">7 musts</span>Changes Synapse needs. Two can start today: splitting the hub code, and fixing the sy-access registration.</li>
+      <li><b>Synapse stops coordinating</b>No more launching agents, live locks, session board, phone approvals or pairing.</li>
+      <li><b>Warpcore stays out of the vault</b>No direct file writes, no tokens, and no memory store of its own.</li>
+    </ul>
+    <div class="fig">
+      <h3>Must-have Synapse changes</h3>
+      <div class="tiles">
+        <div class="tile must"><span class="tn">M1</span><b>Split the hub</b>Coordination code apart from brain code</div>
+        <div class="tile must"><span class="tn">M2</span><b>Brain API v2</b>Versioned, local and remote, device-key sign-in</div>
+        <div class="tile must"><span class="tn">M3</span><b>Scoped context</b>Per project, with line citations</div>
+        <div class="tile must"><span class="tn">M4</span><b>Stable project homes</b>An ID Warpcore projects can root on</div>
+        <div class="tile must"><span class="tn">M5</span><b>Proposals over the API</b>Diff, apply, undo</div>
+        <div class="tile must"><span class="tn">M6</span><b>Events with a cursor</b>Notes changed, proposal applied, notice raised</div>
+        <div class="tile must"><span class="tn">M7</span><b>Headless mode</b>Runs with no window; Warpcore can ask it to unlock</div>
+      </div>
+    </div>
+  </div>
+  <details class="full" data-doc="synapse"><summary>Full write-up <span class="note">· every touchpoint, should and could changes, the API contract, order of work</span></summary><div class="doc-layout"><nav class="toc" aria-label="On this page"></nav><article class="md"></article></div></details>
+</section>
+
+<!-- ARCHITECTURE -->
+<section class="view" id="v-architecture" hidden><div class="eyebrow">Desktop, phone, servers</div><h1>Architecture options</h1>
+  <div class="tldr">
+    <div class="fig">
+      <h3>The pick: option F</h3>
+      <div class="pic">
+        <div class="zone wc"><div class="zt">On each desktop</div>
+          <div class="box hub"><b>Warpcore app</b>A Tauri shell around today's web app</div>
+          <div class="box"><b>Coordinator</b>Runs in the background, even with the app closed. Sees local Claude Code, Codex and Cursor sessions.</div>
+          <div class="box" style="border-color:var(--flag)"><b>Synapse</b>No window. Serves the brain.</div>
+        </div>
+        <div class="zone wc"><div class="zt">On the phone and iPad</div>
+          <div class="box"><b>Web app (PWA)</b>Start, watch, decide, steer, check</div>
+          <div class="box"><b>Push, two kinds</b>"Needs you" and "worth telling you"</div>
+        </div>
+        <div class="zone"><div class="zt">Servers (optional)</div>
+          <div class="box"><b>GPU or CPU-only</b>Sandboxes, gateway, models</div>
+          <div class="box"><b>Pair with a code</b>Each reports what it can run</div>
+        </div>
+      </div>
+    </div>
+    <div class="fig">
+      <h3>How the options compare</h3>
+      <div class="tbl-wrap" style="margin-top:0"><table>
+        <tr><th>Option</th><th>In short</th><th>Verdict</th></tr>
+        <tr><td>A</td><td>Web app only, as today</td><td>Can't see local sessions</td></tr>
+        <tr><td>B</td><td>Desktop app only</td><td>Loses the phone and iPad</td></tr>
+        <tr><td>C</td><td>A new, separate desktop app</td><td>Two interfaces to keep in step</td></tr>
+        <tr><td>D</td><td>One interface in two shells; Synapse coordinates</td><td>Becomes step 1 of F</td></tr>
+        <tr><td>E</td><td>Merge into Synapse.app</td><td>Ties the brain to one window</td></tr>
+        <tr><td><b>F</b></td><td><b>Warpcore coordinates; Synapse is a headless brain</b></td><td><span class="chip acc">Recommended</span></td></tr>
+      </table></div>
+      <p class="cap">Cheap because both apps already share React, Vite, Tailwind and Unicron. The coordination code moves as a Rust package, so there's no rewrite.</p>
+    </div>
+  </div>
+  <details class="full" data-doc="architecture"><summary>Full write-up <span class="note">· 17 criteria, diagrams, server profiles, migration order, 12 questions</span></summary><div class="doc-layout"><nav class="toc" aria-label="On this page"></nav><article class="md"></article></div></details>
+</section>
+
+<!-- PLUGINS -->
+<section class="view" id="v-extensibility" hidden><div class="eyebrow">Modularity · plugins · agent connections</div><h1>Plugins and extensibility</h1>
+  <div class="tldr">
+    <div class="grid2" style="margin-top:0">
+      <div class="fig">
+        <h3>Six layers, with plugins wrapped around them</h3>
+        <div class="stack">
+          <div class="layers">
+            <div class="layer"><span class="ln">1</span>Interface: panels, views, cards, commands</div>
+            <div class="layer"><span class="ln">2</span>Agent connections: engine adapter + surface profile</div>
+            <div class="layer syn"><span class="ln">3</span>Capabilities: MCP tools, connectors, skills, rules</div>
+            <div class="layer"><span class="ln">4</span>Model providers</div>
+            <div class="layer"><span class="ln">5</span>Automations and triggers</div>
+            <div class="layer syn"><span class="ln">6</span>Brain modules (Synapse)</div>
+          </div>
+          <div class="wrap">Plugin = a package</div>
+        </div>
+        <p class="cap">Violet layers live in Synapse. A plugin can carry parts of any layer, and most never touch an agent engine.</p>
+      </div>
+      <div class="fig">
+        <h3>Your question, answered</h3>
+        <div class="flow">
+          <div class="node hl"><b>Engine adapter</b>In Warpcore: start, stream, approve, resume one engine</div>
+          <div class="arr">+</div>
+          <div class="node syn"><b>Surface profile</b>In Synapse: writes one tool set into that engine's config</div>
+        </div>
+        <p class="cap" style="font-size:13.5px;color:var(--ink-2)">That pair is the <b>agent-specific connection</b>. Plugins are <b>not</b> part of it. They're a separate packaging layer that may carry an adapter.</p>
+      </div>
+    </div>
+    <ul class="tl-points">
+      <li><b>Agent tools are MCP</b>If an agent calls it, it's an MCP server. Plugins cover only what MCP can't.</li>
+      <li><b>ACP for engines</b>One protocol to drive every engine. Small translators handle the rest.</li>
+      <li><b>Out of process, no secrets</b>Plugins run in a separate origin or worker. They ask for tokens by name and never hold them.</li>
+      <li><b>First four plugins</b>Obsidian links → Codex support → Linear mirror → a general ACP adapter</li>
+    </ul>
+  </div>
+  <details class="full" data-doc="extensibility"><summary>Full write-up <span class="note">· terms compared, 19-tool matrix, manifest, sandbox, risks</span></summary><div class="doc-layout"><nav class="toc" aria-label="On this page"></nav><article class="md"></article></div></details>
+</section>
+
+<!-- PROJECT TRACKING -->
+<section class="view" id="v-pm" hidden><div class="eyebrow">Linear or built-in</div><h1>Project tracking</h1>
+  <div class="tldr">
+    <div class="fig">
+      <h3>Local first, mirrored to Linear</h3>
+      <div class="flow">
+        <div class="node hl"><b>Warpcore task</b>The source of truth. Works offline and across projects.</div>
+        <div class="arr">→</div>
+        <div class="node"><b>Linear agent session</b>Posts progress, questions with answer buttons, and the plan</div>
+        <div class="arr">→</div>
+        <div class="node"><b>Linear issue</b>Status follows within a minute</div>
+      </div>
+      <p class="cap">File and branch locks, handoffs and device routing stay local. Linear sees only a short summary.</p>
+    </div>
+    <div class="grid2" style="margin-top:0">
+      <div class="fig">
+        <h3>The models already line up</h3>
+        <div class="maprows">
+          <div><span>Task</span><i>=</i><span>Issue</span></div>
+          <div><span>Worker session</span><i>=</i><span>Agent session</span></div>
+          <div><span>Step</span><i>=</i><span>Agent activity</span></div>
+          <div><span>Waiting on you</span><i>=</i><span>Agent Needs Input</span></div>
+          <div><span>Ready to check</span><i>=</i><span>Agent Review</span></div>
+          <div><span>Blocked</span><i>≈</i><span>"Blocked by" link</span></div>
+        </div>
+      </div>
+      <div class="fig">
+        <h3>Why not Linear alone</h3>
+        <ul style="margin:0;padding-left:18px;font-size:14px">
+          <li>It needs the internet and a public webhook address.</li>
+          <li>Every session has to hang off an issue, so conversations have no home.</li>
+          <li>An agent that's silent for 5–10 seconds is marked stale, and busy local models would trip that.</li>
+          <li>Linear stores everything an agent posts.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <details class="full"><summary>Full write-up <span class="note">· Linear's agent API, GitHub, Jira, Devin, the Linear app</span></summary>
+    <div class="seg" role="group" aria-label="Document" id="pm-seg"><button data-doc="pm-surfaces.md" aria-pressed="true">Linear vs built-in</button><button data-doc="linear-app.md" aria-pressed="false">Linear app and task mapping</button></div>
+    <div class="doc-layout"><nav class="toc" aria-label="On this page"></nav><article class="md"></article></div>
+  </details>
+</section>
+
+<!-- DECISIONS -->
+<section class="view" id="v-decisions" hidden><div class="eyebrow">For Sean</div><h1>Open decisions</h1>
+  <div class="tldr">
+    <div class="fig">
+      <h3>Decide these four first</h3>
+      <div class="tiles">
+        <div class="tile must"><span class="tn">K1</span><b>Confirm the split</b>Warpcore coordinates, Synapse is the brain. <i>Pick: yes.</i></div>
+        <div class="tile must"><span class="tn">K2</span><b>Warpcore is the product</b>Synapse-only users stay supported. <i>Pick: yes, and yes.</i></div>
+        <div class="tile must"><span class="tn">K3</span><b>Context locks</b>Synapse names the item, Warpcore holds the lock. <i>Pick: yes.</i></div>
+        <div class="tile must"><span class="tn">K4</span><b>Synapse.app's screens</b>Fold into Warpcore. <i>Pick: fold, keep until parity.</i></div>
+      </div>
+      <p class="cap">The other 28 are in the table below, each with a pick. The newest is K32: suggesting a project for a conversation.</p>
+    </div>
+  </div>
+  <article class="md" style="margin-top:18px"></article>
+</section>
+
+<!-- SURFACES -->
+<section class="view" id="v-surfaces" hidden>
+  <div class="eyebrow">Per-product teardowns</div>
+  <h1>Surfaces</h1>
+  <p class="lede">One report per product, or per group of products. The bar shows how many of the 260 features each report gave evidence for: green is full, amber is partial, violet is behind a flag. A short bar means less evidence, not fewer features.</p>
+  <div class="tldr"><div class="grid2" style="margin-top:0">
+    <div class="fig"><h3>What was covered</h3><div class="tiles" id="s-kinds"></div></div>
+    <div class="fig"><h3>Most evidence found</h3><div class="bars" id="s-top"></div><p class="cap">Counts features a report showed, whether full, partial or flagged.</p></div>
+  </div></div>
+  <div class="surfaces" id="s-list"></div>
+  <h2>Background reports</h2>
+  <div class="surfaces" id="s-extra"></div>
+  <div id="s-doc" style="margin-top:26px"></div>
+</section>
+</main>
+
+<dialog id="fdlg" aria-labelledby="fdlg-t">
+  <div class="dlg-h"><div><div class="eyebrow" id="fdlg-c"></div><h3 id="fdlg-t"></h3><p class="note" id="fdlg-d" style="margin:4px 0 0"></p></div><button class="btn" id="fdlg-x">Close</button></div>
+  <div class="dlg-b" id="fdlg-b"></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>
+(function(){
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches};
+try{mermaid.initialize({startOnLoad:false,theme:isDark()?"dark":"neutral",securityLevel:"strict",fontFamily:"Inter, sans-serif"})}catch(e){}
+
+/* ---------- routing ---------- */
+const VIEWS=["overview","features","journeys","design","synapse","architecture","extensibility","pm","surfaces","decisions"];
+const loaded={};
+function route(){
+  let v=(location.hash||"#overview").slice(1); if(!VIEWS.includes(v)) v="overview";
+  VIEWS.forEach(x=>{$("#v-"+x).hidden=x!==v});
+  $$("nav.places a").forEach(a=>{if(a.getAttribute("href")!=="#"+v)a.removeAttribute("aria-current");else a.setAttribute("aria-current","page")});
+  const act=$('nav.places a[aria-current="page"]'); if(act) act.scrollIntoView({block:"nearest",inline:"nearest"});
+  if(!loaded[v]){loaded[v]=true; (INIT[v]||(()=>{}))();}
+  window.scrollTo(0,0);
+}
+addEventListener("hashchange",route);
+
+/* ---------- data ---------- */
+let FM=null, JR=null;
+const fmP=fetch("data/feature-map.json").then(r=>r.json()).then(d=>FM=d);
+const jrP=fetch("data/journeys.json").then(r=>r.json()).then(d=>JR=d);
+const docCache={};
+function getDoc(name){ if(!docCache[name]) docCache[name]=fetch("docs/"+name).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}); return docCache[name]; }
+
+/* ---------- markdown ---------- */
+function slug(t){return t.toLowerCase().replace(/<[^>]+>/g,"").replace(/[^\w\s-]/g,"").trim().replace(/\s+/g,"-").slice(0,80)}
+async function renderMd(md,article,toc){
+  const html=DOMPurify.sanitize(marked.parse(md,{gfm:true}),{ADD_ATTR:["target"]});
+  article.innerHTML=html;
+  // mermaid blocks
+  $$("pre code.language-mermaid",article).forEach(code=>{const d=document.createElement("div");d.className="mermaid";d.textContent=code.textContent;code.parentElement.replaceWith(d)});
+  // headings + toc
+  const used={}; if(toc) toc.innerHTML="";
+  $$("h2,h3",article).forEach(h=>{let id=slug(h.textContent)||"s";if(used[id])id+="-"+(++used[id]);else used[id]=1;h.id="d-"+id;
+    if(toc){const a=document.createElement("a");a.href="javascript:void 0";a.className=h.tagName==="H3"?"l3":"l2";a.textContent=h.textContent;a.addEventListener("click",()=>h.scrollIntoView({behavior:"smooth",block:"start"}));toc.appendChild(a)}});
+  // links: report .md links open in Surfaces viewer; external open normally
+  $$("a[href]",article).forEach(a=>{const h=a.getAttribute("href");
+    const m=h.match(/([\w.-]+\.md)(#.*)?$/);
+    if(m && !/^https?:/.test(h)){a.href="#surfaces";a.addEventListener("click",e=>{e.preventDefault();openReport(m[1])})}
+    else if(/^https?:/.test(h)){a.target="_blank";a.rel="noopener"}
+    else if(h.startsWith("#")){a.addEventListener("click",e=>{e.preventDefault();const t=article.querySelector('[id="d-'+slug(decodeURIComponent(h.slice(1)))+'"]');if(t)t.scrollIntoView({behavior:"smooth"})})}
+  });
+  try{await mermaid.run({nodes:$$(".mermaid",article)})}catch(e){$$(".mermaid",article).forEach(n=>{if(!n.querySelector("svg")){n.style.textAlign="left";n.innerHTML="<pre>"+esc(n.textContent)+"</pre>"}})}
+}
+async function mdView(view,file,transform){
+  const sec=$("#v-"+view), art=$("article.md",sec), toc=$("nav.toc",sec);
+  art.innerHTML='<p class="loading">Loading…</p>';
+  try{let md=await getDoc(file); if(transform) md=transform(md); await renderMd(md,art,toc)}
+  catch(e){art.innerHTML='<p class="empty">This document isn\'t available yet. It may still be being written.</p>'}
+}
+function sliceBetween(md,startRe,endRe){const s=md.search(startRe);if(s<0)return md;const rest=md.slice(s);const e=endRe?rest.slice(3).search(endRe):-1;return e<0?rest:rest.slice(0,e+3)}
+
+/* ---------- overview ---------- */
+function renderBars(box){
+  const rows=FM.categories.map(c=>{const fs=FM.features.filter(f=>f.category===c.id);const n=fs.length;
+    const k=v=>fs.filter(f=>f.warpcore_today.v===v).length;
+    const built=k("built"),unw=k("built-unwired"),plan=k("planned");
+    const mustMiss=fs.filter(f=>f.warpcore_today.v==="absent"&&f.warpcore_target.priority==="must").length;
+    return {c,n,built,unw,plan,mustMiss}});
+  const max=Math.max(...rows.map(r=>r.n));
+  box.innerHTML=rows.map(r=>{const w=x=>(x/max*100).toFixed(2)+"%";
+    return `<div class="bar-row"><span class="lbl" title="${esc(r.c.name)}">${esc(r.c.name)}</span><span class="bar" style="width:${w(r.n)}" role="img" aria-label="${esc(r.c.name)}: ${r.built} built, ${r.unw} not wired, ${r.plan} planned, ${r.mustMiss} must-haves missing, of ${r.n}"><i style="width:${(r.built/r.n*100)}%;background:var(--full)"></i><i style="width:${(r.unw/r.n*100)}%;background:var(--partial)"></i><i style="width:${(r.plan/r.n*100)}%;background:var(--flag)"></i><i style="width:${(r.mustMiss/r.n*100)}%;background:var(--must)"></i></span><span class="val">${r.built}/${r.n}</span></div>`}).join("");
+}
+function initOverview(){
+  fmP.then(()=>{
+    renderBars($("#ov-bars"));
+    $("#ov-diff").innerHTML=FM.features.filter(f=>f.differentiator).map(f=>`<button class="chip diff" data-fid="${esc(f.id)}" style="cursor:pointer">${esc(f.name)}</button>`).join("");
+    $$("#ov-diff button").forEach(a=>a.addEventListener("click",()=>{location.hash="#features";setTimeout(()=>openFeature(a.dataset.fid),80)}));
+  }).catch(()=>{});
+}
+
+/* ---------- feature map ---------- */
+const VAL={full:"Full",partial:"Partial",flag:"Behind a flag / beta",absent:"Absent",unknown:"Not covered"};
+let SURF=[];
+function initFeatures(){
+  fmP.then(()=>{
+    $("#fm-load").remove(); renderBars($("#fm-bars"));
+    SURF=FM.surfaces.filter(s=>!s.id.startsWith("warpcore"));
+    const cs=$("#fm-cat"); FM.categories.forEach(c=>cs.insertAdjacentHTML("beforeend",`<option value="${c.id}">${c.id}. ${esc(c.name)}</option>`));
+    const ks=[...new Set(SURF.map(s=>s.kind))]; ks.forEach(k=>$("#fm-kind").insertAdjacentHTML("beforeend",`<option>${esc(k)}</option>`));
+    $$("#v-features input, #v-features select").forEach(el=>el.addEventListener("input",drawMatrix));
+    drawMatrix();
+    $("#fm-high").innerHTML=FM.categories.map(c=>`<div class="card"><h3>${c.id}. ${esc(c.name)}</h3><p style="margin:0;font-size:14px;color:var(--ink-2)">${esc(c.highlight||FM.highlights?.[c.id]||"")}</p></div>`).join("");
+  }).catch(()=>{$("#fm-load").textContent="The feature map couldn't load."});
+}
+function cellDot(v){return `<i class="dot ${v||"unknown"}"></i>`}
+function drawMatrix(){
+  const q=$("#fm-q").value.trim().toLowerCase(), cat=$("#fm-cat").value, kind=$("#fm-kind").value, pri=$("#fm-pri").value, own=$("#fm-own").value, mode=$("#fm-mode").value, gap=$("#fm-gap").checked, dif=$("#fm-diff").checked;
+  const cols=SURF.filter(s=>!kind||s.kind===kind);
+  const rows=FM.features.filter(f=>{
+    if(cat&&String(f.category)!==cat)return false;
+    if(pri&&f.warpcore_target.priority!==pri)return false;
+    if(own&&f.warpcore_target.owner!==own)return false;
+    if(mode&&f.warpcore_target.mode!==mode)return false;
+    if(dif&&!f.differentiator)return false;
+    if(gap&&!(["must","should"].includes(f.warpcore_target.priority)&&f.warpcore_today.v!=="built"))return false;
+    if(q){const hay=(f.name+" "+f.description+" "+Object.values(f.cells).map(c=>c.note||"").join(" ")).toLowerCase();if(!hay.includes(q))return false}
+    return true});
+  $("#fm-count").textContent=`${rows.length} features · ${cols.length} surfaces`;
+  const th=$("#fm-table thead"); th.innerHTML=`<tr><th class="fname">Feature</th><th class="sv wc">Warpcore today</th><th class="sv wc">Warpcore target</th>${cols.map(s=>`<th class="sv" title="${esc(s.name)} · ${esc(s.kind)}">${esc(s.name)}</th>`).join("")}</tr>`;
+  const tb=$("#fm-table tbody"); let html="", lastCat=null;
+  rows.forEach(f=>{
+    if(f.category!==lastCat){lastCat=f.category;html+=`<tr class="cat"><td class="fname" colspan="${3+cols.length}">${f.category}. ${esc(f.category_name)}</td></tr>`}
+    const t=f.warpcore_target, w=f.warpcore_today;
+    html+=`<tr class="f" data-fid="${esc(f.id)}" tabindex="0"><td class="fname">${f.differentiator?'<span class="chip diff" title="No surveyed product does this well">lead</span> ':""}${esc(f.name)}</td>
+      <td class="c"><span class="wcv ${esc(w.v)}" title="${esc(w.note||"")}">${esc(w.v==="built-unwired"?"unwired":w.v)}</span></td>
+      <td class="c"><span class="pri ${esc(t.priority)}" title="${esc(t.priority+" · "+t.phase+" · owner "+t.owner+" · "+(t.rationale||""))}">${esc(t.priority)}·${esc(t.phase)}</span></td>
+      ${cols.map(s=>{const c=f.cells[s.id]||{v:"unknown"};return `<td class="c" title="${esc(s.name)}: ${esc(VAL[c.v]||c.v)}${c.note?" — "+esc(c.note):""}">${cellDot(c.v)}</td>`}).join("")}</tr>`;
+  });
+  tb.innerHTML=html||`<tr><td class="empty" colspan="${3+cols.length}">No features match these filters.</td></tr>`;
+  $$("tr.f",tb).forEach(tr=>{tr.addEventListener("click",()=>openFeature(tr.dataset.fid));tr.addEventListener("keydown",e=>{if(e.key==="Enter")openFeature(tr.dataset.fid)})});
+}
+function openFeature(id){
+  if(!FM)return; const f=FM.features.find(x=>x.id===id); if(!f)return;
+  $("#fdlg-c").textContent=`${f.category}. ${f.category_name}`; $("#fdlg-t").textContent=f.name; $("#fdlg-d").textContent=f.description;
+  const t=f.warpcore_target,w=f.warpcore_today;
+  const order=["full","partial","flag","absent","unknown"];
+  const cells=SURF.map(s=>({s,c:f.cells[s.id]||{v:"unknown"}})).sort((a,b)=>order.indexOf(a.c.v)-order.indexOf(b.c.v));
+  $("#fdlg-b").innerHTML=`
+   <div style="display:flex;flex-wrap:wrap;gap:6px">
+     <span class="chip ${esc(t.priority)}">${esc(t.priority)} · ${esc(t.phase)}</span>
+     <span class="chip acc">owner: ${esc(t.owner)}</span><span class="chip">mode: ${esc(t.mode)}</span>
+     <span class="chip">${esc((t.personas||[]).join(" "))}</span>${f.differentiator?'<span class="chip diff">Warpcore can lead</span>':""}
+   </div>
+   <p style="margin:10px 0 0"><b>Warpcore today:</b> <span class="wcv ${esc(w.v)}">${esc(w.v)}</span> ${esc(w.note||"")}</p>
+   <p style="margin:4px 0 0"><b>Why this target:</b> ${esc(t.rationale||"")}</p>
+   <div class="cells">${cells.filter(x=>x.c.v!=="unknown").map(({s,c})=>`<div class="cell">${cellDot(c.v)}<div style="min-width:0"><b>${esc(s.name)}</b> <span>${esc(c.note||VAL[c.v])}</span>${c.src?`<div class="note"><a href="#surfaces" data-rep="${esc(String(c.src).split("#")[0])}">${esc(c.src)}</a></div>`:""}</div></div>`).join("")}</div>
+   <p class="note" style="margin-top:10px">Not covered by any report: ${cells.filter(x=>x.c.v==="unknown").map(x=>esc(x.s.name)).join(", ")||"none"}.</p>`;
+  $$("#fdlg-b a[data-rep]").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();$("#fdlg").close();openReport(a.dataset.rep)}));
+  const d=$("#fdlg"); if(!d.open) d.showModal();
+}
+$("#fdlg-x").addEventListener("click",()=>$("#fdlg").close());
+$("#fdlg").addEventListener("click",e=>{if(e.target.id==="fdlg")$("#fdlg").close()});
+
+/* ---------- journeys ---------- */
+let jPersona="P2", jSel="J3";
+function pbar(n,cls){let s=`<span class="pbar ${cls}">`;for(let i=1;i<=5;i++)s+=`<i class="${i<=n?"on":""}"></i>`;return s+"</span>"}
+function initJourneys(){
+  jrP.then(()=>{
+    const js=[...new Set(JR.map(j=>j.journey))].sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));
+    const heat=$("#j-heat"); let h=`<tr><th></th>${js.map(j=>`<th>${j}</th>`).join("")}</tr>`;
+    ["P1","P2","P3"].forEach(p=>{h+=`<tr><th>${p}</th>${js.map(j=>{const r=JR.find(x=>x.journey===j&&x.persona===p);if(!r)return"<td></td>";
+      const bg=`color-mix(in srgb, var(--must) ${r.pain_today*16}%, var(--panel))`;
+      return `<td class="h" style="background:${bg}" data-j="${j}" data-p="${p}" title="${esc(r.title)}: pain ${r.pain_today} → ${r.pain_target}">${r.pain_today}→${r.pain_target}</td>`}).join("")}</tr>`});
+    heat.innerHTML=h;
+    const wins=js.map(j=>{const rs=JR.filter(x=>x.journey===j);const avg=k=>rs.reduce((a,r)=>a+r[k],0)/rs.length;return {j,t:(rs.find(r=>r.persona==="P2")||rs[0]).title,a:avg("pain_today"),b:avg("pain_target")}}).sort((x,y)=>(y.a-y.b)-(x.a-x.b));
+    $("#j-wins").innerHTML=wins.map(w=>`<div class="bar-row" style="cursor:pointer" data-j="${w.j}"><span class="lbl" title="${esc(w.t)}">${w.j} · ${esc(w.t)}</span><span class="bar" style="background:transparent;gap:3px;height:auto;flex-direction:column"><i style="width:${w.a/5*100}%;height:7px;border-radius:2px;background:var(--must)"></i><i style="width:${w.b/5*100}%;height:7px;border-radius:2px;background:var(--full)"></i></span><span class="val">${w.a.toFixed(1)}→${w.b.toFixed(1)}</span></div>`).join("");
+    $$("#j-wins .bar-row").forEach(r=>r.addEventListener("click",()=>{jSel=r.dataset.j;drawJ();$("#j-detail").scrollIntoView({behavior:"smooth"})}));
+    $$("td.h",heat).forEach(td=>td.addEventListener("click",()=>{jPersona=td.dataset.p;jSel=td.dataset.j;drawJ()}));
+    $$("#j-persona button").forEach(b=>b.addEventListener("click",()=>{jPersona=b.dataset.p;drawJ()}));
+    drawJ();
+  }).catch(()=>{$("#j-list").innerHTML='<p class="empty">Journeys couldn\'t load.</p>'});
+}
+function drawJ(){
+  $$("#j-persona button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.p===jPersona));
+  const list=JR.filter(j=>j.persona===jPersona).sort((a,b)=>parseInt(a.journey.slice(1))-parseInt(b.journey.slice(1)));
+  $("#j-list").innerHTML=list.map(j=>`<button class="jcard" data-j="${esc(j.journey)}" aria-pressed="${j.journey===jSel}"><div class="jid">${esc(j.journey)} · ${esc(j.persona)}</div><div class="jt">${esc(j.title)}</div><div class="pain">today ${pbar(j.pain_today,"today")} target ${pbar(j.pain_target,"target")}</div></button>`).join("");
+  $$("#j-list .jcard").forEach(b=>b.addEventListener("click",()=>{jSel=b.dataset.j;drawJ();$("#j-detail").scrollIntoView({behavior:"smooth",block:"start"})}));
+  const j=list.find(x=>x.journey===jSel)||list[0]; if(!j)return;
+  const L=a=>Array.isArray(a)?a:(a?[a]:[]);
+  $("#j-detail").innerHTML=`
+    <div class="card">
+      <div class="eyebrow">${esc(j.id)}</div><h2 style="margin-top:4px">${esc(j.title)}</h2>
+      <div class="grid2" style="margin-top:12px">
+        <div><b>When</b><p style="margin:2px 0 0">${esc(j.trigger)}</p></div>
+        <div><b>Goal</b><p style="margin:2px 0 0">${esc(j.goal)}</p></div>
+      </div>
+      <p style="margin-top:12px"><b>Success looks like:</b> ${esc(j.metric)}</p>
+      <div class="pain" style="margin-top:6px">Pain today ${pbar(j.pain_today,"today")} ${j.pain_today} → target ${pbar(j.pain_target,"target")} ${j.pain_target}</div>
+    </div>
+    <ol class="steps">${L(j.steps).map(s=>`<li><div class="n">${esc(s.n)}</div><div style="min-width:0"><div class="scr">${esc(s.screen)}</div><div class="act">${esc(s.action)}</div><div class="res">${esc(s.response)}</div>${s.state?`<span class="st">${esc(s.state)}</span>`:""}</div></li>`).join("")}</ol>
+    <div class="grid2">
+      <div class="card"><h3>Kept behind Details</h3><ul>${L(j.hidden).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="card"><h3>When things go wrong</h3><ul>${L(j.edges).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="card"><h3>What others do</h3><ul>${L(j.refs).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="card"><h3>Features it needs</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${L(j.features).map(x=>`<span class="chip">${esc(x)}</span>`).join("")}</div></div>
+    </div>`;
+}
+
+/* ---------- surfaces ---------- */
+const EXTRA=[["warpcore-today.md","Warpcore and Synapse today","What's built, unwired, planned and missing, plus the data model"],["open-source.md","Open-source survey","Chat apps and session managers, with patterns worth stealing"],["agent-managers.md","Agent managers","Warp, Kiro, Amp, Jules, Gemini CLI, Factory, Claude Code in VS Code"],["pm-surfaces.md","Project-tracking agents","Linear's agent API, GitHub, Jira, Devin web"],["feature-map-notes.md","Feature map method","How cells were scored, gaps, and contradictions resolved"],["design-and-journeys.md","Design and journeys (full)","The complete design write-up, including every journey"]];
+function initSurfaces(){
+  fmP.then(()=>{
+    const per=FM.coverage.per_surface||{};
+    const ss=FM.surfaces.filter(s=>!s.id.startsWith("warpcore"));
+    const kinds={};ss.forEach(s=>{(kinds[s.kind]=kinds[s.kind]||[]).push(s.name)});
+    $("#s-kinds").innerHTML=Object.entries(kinds).map(([k,v])=>`<div class="tile"><span class="tn">${v.length}</span><b>${esc(k)}</b>${esc(v.join(", "))}</div>`).join("");
+    const top=ss.map(s=>({s,n:(per[s.id]||{}).covered||0})).sort((a,b)=>b.n-a.n).slice(0,8);const mx=top[0]?top[0].n:1;
+    $("#s-top").innerHTML=top.map(t=>`<div class="bar-row"><span class="lbl">${esc(t.s.name)}</span><span class="bar"><i style="width:${t.n/mx*100}%;background:var(--accent)"></i></span><span class="val">${t.n}</span></div>`).join("");
+    $("#s-list").innerHTML=FM.surfaces.filter(s=>!s.id.startsWith("warpcore")).map(s=>{const c=per[s.id]||{};const tot=260;
+      return `<button class="scard" data-rep="${esc(s.report_file)}"><span class="sn">${esc(s.name)}</span><span class="sm">${esc(s.vendor||"")} · ${esc(s.version_checked||"")}</span><span class="note">${esc(s.kind)} · ${esc(s.evidence_method||"")}</span>
+      <span class="covbar" aria-label="${c.full||0} full, ${c.partial||0} partial, ${c.flag||0} flagged"><i style="width:${(c.full||0)/tot*100}%;background:var(--full)"></i><i style="width:${(c.partial||0)/tot*100}%;background:var(--partial)"></i><i style="width:${(c.flag||0)/tot*100}%;background:var(--flag)"></i></span></button>`}).join("");
+    $("#s-extra").innerHTML=EXTRA.map(([f,t,d])=>`<button class="scard" data-rep="${f}"><span class="sn">${esc(t)}</span><span class="note">${esc(d)}</span></button>`).join("");
+    $$("#v-surfaces .scard").forEach(b=>b.addEventListener("click",()=>openReport(b.dataset.rep)));
+  });
+}
+async function openReport(file){
+  if(location.hash!=="#surfaces"){location.hash="#surfaces";await new Promise(r=>setTimeout(r,30))}
+  const box=$("#s-doc"); box.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="eyebrow">${esc(file)}</span><button class="btn" id="s-close">Close report</button></div><div class="doc-layout"><nav class="toc"></nav><article class="md"><p class="loading">Loading…</p></article></div></div>`;
+  $("#s-close").addEventListener("click",()=>{box.innerHTML=""});
+  box.scrollIntoView({behavior:"smooth",block:"start"});
+  try{await renderMd(await getDoc(file),$("article.md",box),$("nav.toc",box))}catch(e){$("article.md",box).innerHTML='<p class="empty">This report isn\'t available.</p>'}
+}
+
+/* render a full write-up the first time its disclosure opens (diagrams need to be visible to lay out) */
+function onOpen(view,fn){const d=$("#v-"+view+" details.full");if(!d){fn();return}let done=false;const go=()=>{if(d.open&&!done){done=true;fn()}};d.addEventListener("toggle",go);go()}
+/* ---------- init table ---------- */
+const INIT={
+  overview:initOverview, features:initFeatures, journeys:initJourneys, surfaces:initSurfaces,
+  design:()=>onOpen("design",()=>mdView("design","design-and-journeys.md",md=>{const i=md.search(/^## I\. /m),j=md.search(/^## J\. /m),k=md.search(/^## K\. /m);
+     if(i<0||j<0)return md; let out=md.slice(0,i)+"## I. User journeys\n\nThe 36 journeys are on the **Journeys** tab, as interactive steps.\n\n"+md.slice(j,k>0?k:undefined); if(k>0) out+="\n\n## K. Open decisions\n\nAll 32 decisions are on the **Decisions** tab.\n"; return out})),
+  synapse:()=>onOpen("synapse",()=>mdView("synapse","synapse-integration.md")),
+  architecture:()=>onOpen("architecture",()=>mdView("architecture","interface-options.md")),
+  extensibility:()=>onOpen("extensibility",()=>mdView("extensibility","extensibility.md")),
+  pm:()=>{onOpen("pm",()=>mdView("pm","pm-surfaces.md"));$$("#pm-seg button").forEach(b=>b.addEventListener("click",()=>{$$("#pm-seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));mdView("pm",b.dataset.doc)}))},
+  decisions:()=>{const art=$("#v-decisions article.md");getDoc("design-and-journeys.md").then(md=>{const k=md.search(/^## K\. /m);renderMd(k>=0?md.slice(k).replace(/^## K\. Open decisions for Sean\s*/,""):md,art,null)}).catch(()=>{art.innerHTML='<p class="empty">Decisions couldn\'t load.</p>'})}
+};
+route();
+})();
+</script>
