@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<!--
+  Warpcore Server: Warpcore's service app. It runs Warpcore's updates and helper tooling (the
+  nightly database backup, the sandbox self-test), and on a server with no Warpcore yet it brings up
+  the rest (the database, the API, the sandbox manager, the web app).
+
+  Install warpcore-docker-proxy.xml first (and its one-time network command). Then this.
+
+  Updates, in Warpcore's own Settings → Updates: each signed release downloads ahead of time; it goes
+  in when you press Restart to update, or by itself overnight or when nothing would be lost, as you
+  choose. A backup is taken before each one, and Roll back is always there.
+
+  Its secrets are made on first start and kept in its data folder (server/, mode 600): the token
+  Warpcore's API shares with it, and the database password. The one you type is the registry token.
+-->
+<Container version="2">
+  <Name>warpcore-server</Name>
+  <Repository>ghcr.io/snds/warpcore-server:main</Repository>
+  <Registry>https://github.com/snds/warpcore/pkgs/container/warpcore-server</Registry>
+  <Network>warpcore-docker</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/snds/warpcore/issues</Support>
+  <Project>https://github.com/snds/warpcore</Project>
+  <Overview>Warpcore's service app: its updates (downloaded ahead of time, installed when you choose, with a backup first and Roll back), its nightly backup, and a first install of the rest of Warpcore. Install Warpcore Docker Proxy first.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI/>
+  <TemplateURL>https://raw.githubusercontent.com/snds/warpcore/main/deploy/unraid/warpcore-server.xml</TemplateURL>
+  <Icon/>
+  <ExtraParams>--label=org.snds.update.app=warpcore --label=org.snds.update.service=server --cap-drop=ALL --read-only --tmpfs=/tmp:size=64m --security-opt=no-new-privileges:true --restart=always</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>Warpcore Docker Proxy (warpcore-docker-proxy), installed first.</Requires>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/warpcore/server" Mode="rw" Description="The service app's own folder: your update choice, past updates, and the secrets it made (mode 600)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/warpcore/server</Config>
+  <Config Name="Backups" Target="/backups" Default="/mnt/user/appdata/warpcore/backups" Mode="rw" Description="Where the nightly backup and the one before each update go." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/warpcore/backups</Config>
+  <Config Name="Registry user" Target="SERVICE_APP_REGISTRY_USER" Default="" Mode="" Description="Your GitHub user name, for Warpcore's private images on ghcr.io." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Registry token" Target="SERVICE_APP_REGISTRY_TOKEN" Default="" Mode="" Description="A GitHub classic token with read:packages only. Sent only when pulling from ghcr.io, never anywhere else." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Time zone" Target="TZ" Default="UTC" Mode="" Description="For the nightly backup and an overnight update window, such as America/Los_Angeles." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
+  <Config Name="Backup time" Target="BACKUP_AT" Default="03:30" Mode="" Description="When the nightly backup runs, in the time zone above." Type="Variable" Display="advanced" Required="false" Mask="false">03:30</Config>
+  <Config Name="Warpcore data folder" Target="WARPCORE_DATA" Default="/mnt/user/appdata/warpcore" Mode="" Description="First install only: where the database and backups live on this server." Type="Variable" Display="advanced" Required="false" Mask="false">/mnt/user/appdata/warpcore</Config>
+  <Config Name="Cloudflare Access team" Target="CF_ACCESS_TEAM" Default="" Mode="" Description="First install only: your Cloudflare Access team name." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Cloudflare Access audience" Target="CF_ACCESS_AUD" Default="" Mode="" Description="First install only: the application's audience tag." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Owners" Target="WARPCORE_OWNERS" Default="" Mode="" Description="First install only: the sign-in emails that see Settings → Updates, comma-separated." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="KVM group" Target="KVM_GID" Default="100" Mode="" Description="First install only: the group that owns /dev/kvm (stat -c %g /dev/kvm). On Unraid, 100." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="Artifact origin" Target="WARPCORE_ARTIFACT_ORIGIN" Default="" Mode="" Description="First install only, optional: the artifact host's own https:// address, once it exists." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+</Container>

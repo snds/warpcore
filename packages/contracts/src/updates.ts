@@ -4,7 +4,19 @@ import { z } from "zod";
  * D12: where the server's own update stands, for Settings → Updates (owner only). Plain data and plain
  * words, as snds/app-updates' `UpdateStatus`; nothing here is secret.
  */
-export const UpdateState = z.enum(["idle", "checking", "up_to_date", "available", "failed", "updating", "reloading"]);
+export const UpdateState = z.enum([
+  "idle",
+  "checking",
+  "up_to_date",
+  "available",
+  "failed",
+  "updating",
+  "reloading",
+  // With the service app (warpcore-server): accepted and waiting for tasks, rolling back, and back on the kept version.
+  "waiting",
+  "rolling_back",
+  "rolled_back",
+]);
 export type UpdateState = z.infer<typeof UpdateState>;
 
 /**
@@ -20,6 +32,8 @@ export type UpdateCommandReason = z.infer<typeof UpdateCommandReason>;
  */
 export const UpdateInstall = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("helper") }),
+  // Warpcore's service app (warpcore-server) installs it: downloaded ahead of time, then Restart to update.
+  z.object({ kind: z.literal("service-app") }),
   // `reason` came with the 2026-11 redesign. Optional, so a new web app reads an older server (which never sent
   // it) and the order of the two deploys doesn't matter: the web falls back to the status's own `byHand`.
   z.object({ kind: z.literal("command"), command: z.string().min(1), reason: UpdateCommandReason.optional() }),
@@ -45,8 +59,34 @@ export const UpdateRecord = z.object({
   backup: z.string().nullable(),
   /** The sandbox self-test after it; null when it didn't run. */
   selfTest: z.object({ ok: z.boolean(), output: z.string() }).nullable(),
+  /** With the service app: an update, or a Roll back asked for; and whether it went in by itself. */
+  kind: z.enum(["update", "rollback"]).optional(),
+  automatic: z.boolean().optional(),
 });
 export type UpdateRecord = z.infer<typeof UpdateRecord>;
+
+/**
+ * When the service app installs a downloaded update: by hand (Restart to update), automatically in a window
+ * (`from`–`to`, server time, `HH:MM`), or automatically whenever nothing would be lost.
+ */
+export const UpdateMode = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("manual") }),
+  z.object({ mode: z.literal("window"), from: z.string().regex(/^\d{2}:\d{2}$/), to: z.string().regex(/^\d{2}:\d{2}$/) }),
+  z.object({ mode: z.literal("nothing_lost") }),
+]);
+export type UpdateMode = z.infer<typeof UpdateMode>;
+
+/** What only the service app knows; null on a server without it. */
+export const ServiceAppUpdates = z.object({
+  /** Every image of `offered` is already on the server. */
+  downloaded: z.boolean(),
+  /** The version kept for Roll back, if any. */
+  previous: z.string().nullable(),
+  mode: UpdateMode,
+  /** A newer build of the service app itself, which updates apart. */
+  serviceAppOffered: z.string().nullable(),
+});
+export type ServiceAppUpdates = z.infer<typeof ServiceAppUpdates>;
 
 export const UpdateStatus = z.object({
   /** The running version (`x.y.z-main.<UTC time>`); null for a build made without one. */
@@ -76,9 +116,14 @@ export const UpdateStatus = z.object({
   blockers: z.array(UpdateBlocker),
   /** Recent updates through the helper, newest first. */
   history: z.array(UpdateRecord),
+  /** With the service app: downloaded ahead of time, the version kept, and when it installs. Optional for older servers. */
+  serviceApp: ServiceAppUpdates.nullable().optional(),
 });
 export type UpdateStatus = z.infer<typeof UpdateStatus>;
 
 /** PUT /api/updates/auto */
 export const UpdateAutoRequest = z.object({ on: z.boolean() });
 export type UpdateAutoRequest = z.infer<typeof UpdateAutoRequest>;
+
+/** PUT /api/updates/mode */
+export const UpdateModeRequest = UpdateMode;

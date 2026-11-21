@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import { UpdateRecord, type UpdateBlocker, type UpdateStatus } from "@warpcore/contracts";
+import { UpdateRecord, type UpdateBlocker, type UpdateMode, type UpdateStatus } from "@warpcore/contracts";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client";
@@ -93,7 +93,7 @@ const quote = (s: string) => (/^[\w./-]+$/.test(s) ? s : `'${s.replaceAll("'", `
  * builds from the checkout, as deploys always have; the host's own Docker has no registry sign-in.
  */
 export function updateCommand(srcDir: string): string {
-  return `cd ${quote(srcDir)} && git pull && WARPCORE_VERSION=$(sh deploy/version.sh) docker compose -f deploy/compose.yaml up -d --build`;
+  return `cd ${quote(srcDir)} && git pull && WARPCORE_VERSION=$(sh deploy/version.sh) docker compose -f deploy/warpcore.yaml up -d --build`;
 }
 
 /** An update or reload that can't start now, and why, in a sentence to show as is. */
@@ -108,6 +108,10 @@ export type Updates = {
   update(): Promise<UpdateStatus>;
   /** Restarts web, api and sandbox through the helper. */
   reload(): Promise<UpdateStatus>;
+  /** Service app only: back to the version it kept. */
+  rollback(): Promise<UpdateStatus>;
+  /** Service app only: by hand, or automatically in a window or when nothing would be lost. */
+  setMode(mode: UpdateMode): Promise<UpdateStatus>;
   /** Reads what survived the last restart, checks once if the switch is on, then every 6 hours. Returns the stop. */
   start(): Promise<() => void>;
 };
@@ -317,6 +321,12 @@ export function createUpdates(opts: {
       );
       follow();
       return status;
+    },
+    async rollback() {
+      throw new UpdateRefused("Roll back needs Warpcore's service app.");
+    },
+    async setMode() {
+      throw new UpdateRefused("Updating automatically needs Warpcore's service app.");
     },
     async reload() {
       if (!helper) throw new UpdateRefused("The restart helper isn't set up.");

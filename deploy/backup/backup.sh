@@ -1,5 +1,5 @@
 #!/bin/sh
-# Nightly backup of Warpcore's database, run by the `backup` service in deploy/compose.yaml.
+# Nightly backup of Warpcore's database, run by Warpcore's service app (warpcore-server, deploy/server/app.toml).
 # Reads only: every session it opens is read-only, so a mistake here can't change the live database.
 #
 #   backup.sh          loop: back up once a day at BACKUP_AT, and at start when the newest is over 26 h old

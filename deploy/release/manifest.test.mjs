@@ -20,8 +20,8 @@ test("versions order as semver, with numeric pre-release fields", () => {
 });
 
 test("only files no image carries need hands", () => {
-  for (const p of ["deploy/compose.yaml", "deploy/backup/backup.sh", "deploy/gateway/aliases.json", "apps/provider-admin/src/x.ts", "apps/ollama-repair/x", "apps/artifacts/server.mjs"]) assert.ok(needsHands(p), p);
-  for (const p of ["deploy/Dockerfile", "deploy/nginx.conf", "deploy/updates.md", "deploy/release/manifest.mjs", "apps/api/src/app.ts", "apps/web/index.html"]) assert.ok(!needsHands(p), p);
+  for (const p of ["deploy/compose.yaml", "deploy/warpcore.yaml", "deploy/unraid/warpcore-server.xml", "deploy/gateway/aliases.json", "apps/provider-admin/src/x.ts", "apps/ollama-repair/x"]) assert.ok(needsHands(p), p);
+  for (const p of ["deploy/Dockerfile", "deploy/nginx.conf", "deploy/updates.md", "deploy/release/manifest.mjs", "apps/api/src/app.ts", "apps/web/index.html", "deploy/backup/backup.sh", "deploy/server/app.toml", "deploy/archive/host-helper/allow-list.toml", "apps/artifacts/server.mjs"]) assert.ok(!needsHands(p), p);
 });
 
 test("names every image by digest, and carries the last by-hand build forward", () => {

@@ -5,8 +5,12 @@
 # the statement below, byte for byte. The key is a `tauri signer generate` key; only its public half
 # is on any server, built into Synapse's relay.
 #
-#   TAURI_SIGNING_PRIVATE_KEY=… [TAURI_SIGNING_PRIVATE_KEY_PASSWORD=…] \
-#     sh deploy/release/server-channel.sh VERSION PUB_DATE OUT web=IMAGE api=IMAGE sandbox=IMAGE
+#   TAURI_SIGNING_PRIVATE_KEY=… [TAURI_SIGNING_PRIVATE_KEY_PASSWORD=…] [BY_HAND=0|1] [BY_HAND_AT=version] \
+#     sh deploy/release/server-channel.sh VERSION PUB_DATE OUT web=IMAGE api=IMAGE sandbox=IMAGE …
+#
+# The release's own signature covers whether it needs a step by hand (`sy-server-release-meta/1`), so
+# the service app can't be tricked into installing a by-hand release by itself. BY_HAND defaults to 1:
+# a release made by hand is accepted by hand unless it says otherwise.
 #
 # CI runs it from publish.sh. It can also be run by hand, to make the test releases X15e needs (a
 # newer one, or one whose health check fails). Nothing here uploads; publish.sh does that.
@@ -35,5 +39,14 @@ for pair in "$@"; do
     --rawfile sig "$work/$service.txt.sig" '. + {($k): {url: $url, signature: ($sig | rtrimstr("\n"))}}')
 done
 
-jq -n --arg v "$version" --arg d "$pub_date" --argjson p "$platforms" \
-  '{version: $v, notes: "", pub_date: $d, platforms: $p}' > "$out"
+by_hand=${BY_HAND:-1} by_hand_at=${BY_HAND_AT:-}
+case $by_hand in 0 | 1) ;; *) echo "BY_HAND is 0 or 1" >&2; exit 2 ;; esac
+# The statement, exactly as `service-app meta-statement warpcore …` prints it.
+printf 'sy-server-release-meta/1\napp=warpcore\nversion=%s\nby_hand=%s\nby_hand_at=%s\n' \
+  "$version" "$by_hand" "$by_hand_at" > "$work/meta.txt"
+# shellcheck disable=SC2086
+$tauri signer sign -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" "$work/meta.txt" > /dev/null
+
+jq -n --arg v "$version" --arg d "$pub_date" --argjson p "$platforms" --argjson bh "$([ "$by_hand" = 1 ] && echo true || echo false)" \
+  --arg at "$by_hand_at" --rawfile sig "$work/meta.txt.sig" \
+  '{version: $v, notes: "", pub_date: $d, platforms: $p, byHand: $bh, byHandAt: $at, signature: ($sig | rtrimstr("\n"))}' > "$out"

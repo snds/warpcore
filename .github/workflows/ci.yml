@@ -6,7 +6,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     services:
-      # Throwaway; the same major version as deploy/compose.yaml.
+      # Throwaway; the same major version as deploy/warpcore.yaml.
       postgres:
         image: postgres:17-alpine
         env: { POSTGRES_PASSWORD: ci-only }
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: perf, path: apps/web/test-results/perf.json, if-no-files-found: ignore, retention-days: 30 }
-  # Backup, restore and the drill, end to end, as deploy/compose.yaml runs them.
+  # Backup, restore and the drill, end to end, as deploy/warpcore.yaml runs them.
   backup:
     runs-on: ubuntu-latest
     steps:
@@ -120,8 +120,9 @@ jobs:
             type=gha,scope=sandbox
             type=gha,scope=api
           cache-to: ${{ env.PUBLISH == 'true' && 'type=gha,mode=max,scope=sandbox' || '' }}
-      # Not published: the server builds it from its checkout. One small file, so always built.
+      # Published too now, so the service app updates it by digest like the others.
       - name: Build artifacts
+        if: steps.plan.outputs.build-artifacts == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -130,11 +131,41 @@ jobs:
           load: true
           provenance: false
           sbom: false
-          tags: warpcore-artifacts
-      # Locked down as deploy/compose.yaml runs it: the policy is there and no cookie is set.
-      - name: Artifact host check
+          tags: ${{ env.REGISTRY }}/warpcore-artifacts:inputs-${{ steps.plan.outputs.hash-artifacts }}
+      # Warpcore's service app: snds/app-updates' engine at a pinned commit, the config and key built in.
+      - name: Build server
+        if: steps.plan.outputs.build-server == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: server
+          load: true
+          provenance: false
+          sbom: false
+          tags: ${{ env.REGISTRY }}/warpcore-server:inputs-${{ steps.plan.outputs.hash-server }}
+          cache-from: type=gha,scope=server
+          cache-to: ${{ env.PUBLISH == 'true' && 'type=gha,mode=max,scope=server' || '' }}
+      # Its config and key read, it starts and answers, refuses every change without its token, and the
+      # bytes CI signs come out exactly as the engine checks them.
+      - name: Service app check
+        if: steps.plan.outputs.build-server == 'true'
         run: |
-          docker run -d --name artifacts --cap-drop ALL --security-opt no-new-privileges --read-only -p 127.0.0.1:8091:8080             -e ARTIFACT_APP_ORIGINS=https://warpcore.example.com warpcore-artifacts
+          image=${{ env.REGISTRY }}/warpcore-server:inputs-${{ steps.plan.outputs.hash-server }}
+          docker run --rm "$image" check-config --config /etc/service-app/app.toml
+          docker run -d --name server -p 127.0.0.1:7490:7490 -e SERVICE_APP_TOKEN="$(head -c 24 /dev/urandom | base64)" "$image"
+          for i in $(seq 30); do curl -fs http://127.0.0.1:7490/healthz && break; sleep 1; done
+          curl -fs http://127.0.0.1:7490/v1/status | jq -e '.app == "warpcore" and (.policy.mode == "manual")'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:7490/v1/update)" = 401
+          docker rm -f server
+          printf 'sy-server-release-meta/1\napp=warpcore\nversion=1.0.0\nby_hand=0\nby_hand_at=\n' > want.txt
+          docker run --rm "$image" meta-statement warpcore 1.0.0 0 "" > got.txt
+          cmp want.txt got.txt
+      # Locked down as deploy/warpcore.yaml runs it: the policy is there and no cookie is set.
+      - name: Artifact host check
+        if: steps.plan.outputs.build-artifacts == 'true'
+        run: |
+          docker run -d --name artifacts --cap-drop ALL --security-opt no-new-privileges --read-only -p 127.0.0.1:8091:8080             -e ARTIFACT_APP_ORIGINS=https://warpcore.example.com ${{ env.REGISTRY }}/warpcore-artifacts:inputs-${{ steps.plan.outputs.hash-artifacts }}
           for i in $(seq 30); do curl -fs http://127.0.0.1:8091/health && break; sleep 1; done
           headers=$(curl -fsSI http://127.0.0.1:8091/frame)
           echo "$headers"
@@ -156,7 +187,7 @@ jobs:
           curl -fsSI http://127.0.0.1:8092/build.json | grep -i '^cache-control: no-cache'
           curl -fsSI http://127.0.0.1:8092/sw.js | grep -i '^cache-control: no-cache'
           docker rm -f web
-      # Boots real VMs and tries to get out of them, in the locked-down way deploy/compose.yaml runs it.
+      # Boots real VMs and tries to get out of them, in the locked-down way deploy/warpcore.yaml runs it.
       - name: Sandbox self-test
         if: steps.plan.outputs.build-sandbox == 'true'
         run: |
@@ -170,9 +201,13 @@ jobs:
           HASH_WEB: ${{ steps.plan.outputs.hash-web }}
           HASH_API: ${{ steps.plan.outputs.hash-api }}
           HASH_SANDBOX: ${{ steps.plan.outputs.hash-sandbox }}
+          HASH_ARTIFACTS: ${{ steps.plan.outputs.hash-artifacts }}
+          HASH_SERVER: ${{ steps.plan.outputs.hash-server }}
           BUILD_WEB: ${{ steps.plan.outputs.build-web }}
           BUILD_API: ${{ steps.plan.outputs.build-api }}
           BUILD_SANDBOX: ${{ steps.plan.outputs.build-sandbox }}
+          BUILD_ARTIFACTS: ${{ steps.plan.outputs.build-artifacts }}
+          BUILD_SERVER: ${{ steps.plan.outputs.build-server }}
           RELEASES_REPO: snds/releases
           FEED: https://github.com/snds/releases/releases/download/warpcore-main/latest.json
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
@@ -196,3 +231,13 @@ jobs:
         continue-on-error: true
         uses: actions/delete-package-versions@v5
         with: { package-name: warpcore-sandbox, package-type: container, min-versions-to-keep: 6 }
+      - name: Prune artifacts
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        uses: actions/delete-package-versions@v5
+        with: { package-name: warpcore-artifacts, package-type: container, min-versions-to-keep: 10 }
+      - name: Prune server
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        uses: actions/delete-package-versions@v5
+        with: { package-name: warpcore-server, package-type: container, min-versions-to-keep: 10 }

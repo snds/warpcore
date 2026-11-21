@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<!--
+  Warpcore's Docker socket proxy, for its service app (warpcore-server.xml) and nothing else.
+  Install it first. Nothing to fill in.
+
+  Once, in the Unraid terminal, before either template:  docker network create warpcore-docker
+  (an Unraid template can't make a network). Only these two containers ever join it.
+
+  It is the only container with the Docker socket. Anything that can create containers is as
+  powerful as root on this server, so it allows only container, image and network calls (volumes,
+  info, build, secrets and starting an exec are refused), its port is never published, and its one
+  network holds just it and the service app.
+-->
+<Container version="2">
+  <Name>warpcore-docker-proxy</Name>
+  <Repository>tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459</Repository>
+  <Registry>https://hub.docker.com/r/tecnativa/docker-socket-proxy</Registry>
+  <Network>warpcore-docker</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/snds/warpcore/issues</Support>
+  <Project>https://github.com/snds/warpcore</Project>
+  <Overview>The Docker socket proxy only Warpcore's service app can reach. Install this first, then Warpcore Server. Before either: run docker network create warpcore-docker once in the Unraid terminal.</Overview>
+  <Category>Tools:</Category>
+  <WebUI/>
+  <TemplateURL>https://raw.githubusercontent.com/snds/warpcore/main/deploy/unraid/warpcore-docker-proxy.xml</TemplateURL>
+  <Icon/>
+  <ExtraParams>--hostname=docker-proxy --network-alias=docker-proxy --read-only --tmpfs=/run --tmpfs=/tmp --tmpfs=/var/lib/haproxy --security-opt=no-new-privileges:true --restart=always</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>Run once in the Unraid terminal: docker network create warpcore-docker</Requires>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Read-only. Only this container holds it." Type="Path" Display="advanced" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Containers" Target="CONTAINERS" Default="1" Mode="" Description="Allowed: list, create, start, stop, rename and remove containers." Type="Variable" Display="advanced" Required="true" Mask="false">1</Config>
+  <Config Name="Images" Target="IMAGES" Default="1" Mode="" Description="Allowed: pull and look at images, by digest." Type="Variable" Display="advanced" Required="true" Mask="false">1</Config>
+  <Config Name="Networks" Target="NETWORKS" Default="1" Mode="" Description="Allowed: join a container to its networks." Type="Variable" Display="advanced" Required="true" Mask="false">1</Config>
+  <Config Name="Writes" Target="POST" Default="1" Mode="" Description="Writes on the three above only. Everything else stays off." Type="Variable" Display="advanced" Required="true" Mask="false">1</Config>
+</Container>

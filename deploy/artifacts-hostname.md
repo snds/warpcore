@@ -53,7 +53,7 @@ app's origin and can only be framed by it (`frame-ancestors`).
    ```
 
    Check 8091 is free first (`ss -ltn | grep 8091`), or pick another port and use it in step 2 too.
-   Then `docker compose -f deploy/compose.yaml up -d --build web artifacts`. `web` is rebuilt
+   Then `docker compose -f deploy/warpcore.yaml up -d --build web artifacts`. `web` is rebuilt
    because the artifact origin is baked into its bundle; until then, replies show HTML as code only.
 4. **Check it.**
 

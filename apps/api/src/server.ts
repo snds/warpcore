@@ -33,6 +33,7 @@ import { createWeekly } from "./monitor/weekly";
 import { ownersFrom } from "./updates/routes";
 import { createHelperClient } from "./updates/helper";
 import { backupsIn, createUpdates, dbMemory } from "./updates/service";
+import { createServiceAppClient, createServiceAppUpdates, internalUpdateRoutes } from "./updates/service-app";
 
 const config = loadConfig();
 // Beside dist/ in the image, and beside src/ in development.
@@ -100,15 +101,26 @@ const stopMonitor = monitor.startSweeping();
 const stopPausing = pauser.startTicking();
 // D12: checks for a newer published build at start and every 6 hours (a switch), and when asked.
 // Step 4: with the restart helper, Update and Reload in one click. They wait for tasks holding a VM, and hold new ones.
-const updates = createUpdates({
-  version: config.updates.version,
-  srcDir: config.updates.srcDir,
-  memory: dbMemory(db),
-  helper: config.updates.helper && createHelperClient(config.updates.helper),
-  tasks: { holdingVms: () => taskStore.holdingVms(), hold: (on) => runner.hold(on) },
-  backups: backupsIn(config.updates.backupsDir),
-});
+// With Warpcore's service app (warpcore-server), Settings → Updates goes through it instead: downloaded ahead of
+// time, by hand or automatic, Roll back. It asks back, on a port of its own, which tasks hold a VM and to hold new ones.
+const updateTasks = { holdingVms: () => taskStore.holdingVms(), hold: (on: boolean) => runner.hold(on) };
+const serviceApp = config.updates.serviceApp;
+const updates = serviceApp
+  ? createServiceAppUpdates({ client: createServiceAppClient(serviceApp), srcDir: config.updates.srcDir, tasks: updateTasks })
+  : createUpdates({
+      version: config.updates.version,
+      srcDir: config.updates.srcDir,
+      memory: dbMemory(db),
+      helper: config.updates.helper && createHelperClient(config.updates.helper),
+      tasks: updateTasks,
+      backups: backupsIn(config.updates.backupsDir),
+    });
 const stopUpdates = await updates.start();
+const internal = serviceApp
+  ? serve({ fetch: internalUpdateRoutes({ token: serviceApp.token, tasks: updateTasks }).fetch, port: serviceApp.internalPort, hostname: config.host }, (info) =>
+      console.log(`warpcore-api: the service app's calls on ${info.address}:${info.port}`),
+    )
+  : null;
 const app = createApp(
   auth,
   createSessionStore(db),
@@ -140,5 +152,6 @@ process.on("SIGTERM", () => {
   stopMonitor();
   stopPausing();
   stopUpdates();
+  internal?.close();
   setTimeout(() => process.exit(0), 500);
 });

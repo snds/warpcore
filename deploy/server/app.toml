@@ -1,0 +1,43 @@
+# Warpcore's service app (warpcore-server): its updates and helper tooling. Built into its image at
+# /etc/service-app/app.toml with the release key beside it. snds/app-updates server-engine reads it;
+# docs/self-hosting-service-apps.md there has the design.
+#
+# Nothing here comes from a request or the server's settings: the commands and addresses are fixed.
+
+[app]
+id = "warpcore"
+name = "Warpcore"
+endpoint = "https://github.com/snds/releases/releases/download/warpcore-server/latest.json"
+key_file = "/etc/service-app/release.pub"
+# The artifact host runs only once its hostname exists.
+optional = ["artifacts"]
+# The service app's own image is on the channel too, as `server`. It installs from its template.
+supervisor = "server"
+
+[listen]
+addr = "0.0.0.0:7490"
+
+[docker]
+# Its own socket proxy, on a network only the two of them share.
+address = "tcp://docker-proxy:2375"
+registry = "ghcr.io"
+
+[hooks]
+# The API answers these on its internal port, which nginx never forwards.
+blockers_url = "http://api:8788/internal/updates/blockers"
+hold_url = "http://api:8788/internal/updates/hold"
+# A backup before anything changes. If it fails, nothing changes.
+before_command = ["sh", "/backup/backup.sh", "once"]
+backups_dir = "/backups"
+# The sandbox self-test, in a one-off copy of the new sandbox. A failure rolls everything back.
+after_service = "sandbox"
+after_command = ["node", "dist/selftest.js"]
+
+# The nightly database backup, which used to be the `backup` container.
+[[tools]]
+name = "nightly backup"
+command = ["sh", "/backup/backup.sh"]
+
+# A first install on a server with no Warpcore yet.
+[setup]
+command = ["sh", "/etc/service-app/setup.sh"]

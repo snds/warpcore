@@ -1,4 +1,4 @@
-import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus } from "@warpcore/contracts";
+import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -145,6 +145,9 @@ export const api = {
   updateServer: () => request(z.object({ status: UpdateStatus }), "/updates/update", {}).then((r) => r.status),
   reloadServer: () => request(z.object({ status: UpdateStatus }), "/updates/reload", {}).then((r) => r.status),
   setUpdateAutoCheck: (on: boolean) => request(z.object({ status: UpdateStatus }), "/updates/auto", { on }, "PUT").then((r) => r.status),
+  /** With Warpcore's service app: back to the version it kept, and when it installs a downloaded update. */
+  rollBackServer: () => request(z.object({ status: UpdateStatus }), "/updates/rollback", {}).then((r) => r.status),
+  setUpdateMode: (mode: UpdateMode) => request(z.object({ status: UpdateStatus }), "/updates/mode", mode, "PUT").then((r) => r.status),
   sources: () => request(SourcesResponse, "/sources"),
   /** A key goes in the body only, and never comes back. */
   createSource: (source: CreateSourceRequest) => request(z.object({ source: DownloadSourceView }), "/sources", source).then((r) => r.source),

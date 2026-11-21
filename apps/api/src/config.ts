@@ -88,6 +88,14 @@ const Env = z
     HOST_HELPER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
     HOST_HELPER_STACK: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[a-z0-9][a-z0-9._-]{0,62}$/).optional()),
     HOST_HELPER_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /**
+     * Warpcore's service app (warpcore-server): its address on the private network, and the token it and
+     * this API share (32 characters or more, a secret). With both, Settings → Updates goes through it, and
+     * it calls back on INTERNAL_PORT, which nginx never forwards.
+     */
+    SERVICE_APP_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+    SERVICE_APP_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32).optional()),
+    INTERNAL_PORT: z.coerce.number().int().min(1).max(65535).default(8788),
   })
   .superRefine((env, ctx) => {
     const loopback = env.HOST === "127.0.0.1" || env.HOST === "localhost" || env.HOST === "::1";
@@ -118,7 +126,14 @@ export type Config = {
   /** inf-10. Null without Home Assistant: tasks carry on through games. */
   gaming: { haUrl: string; haToken: string; sensor: string; migrateAliases: string[] } | null;
   /** D12. Owners empty: nobody sees Settings → Updates (in development, the local viewer does). */
-  updates: { version: string | null; owners: string[]; srcDir: string; backupsDir: string; helper: { url: string; stack: string; key: string } | null };
+  updates: {
+    version: string | null;
+    owners: string[];
+    srcDir: string;
+    backupsDir: string;
+    helper: { url: string; stack: string; key: string } | null;
+    serviceApp: { url: string; token: string; internalPort: number } | null;
+  };
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -185,6 +200,7 @@ export function loadConfig(
         env.HOST_HELPER_URL && env.HOST_HELPER_STACK && env.HOST_HELPER_KEY && /^[0-9a-fA-F]{64}$/.test(env.HOST_HELPER_KEY.trim())
           ? { url: env.HOST_HELPER_URL, stack: env.HOST_HELPER_STACK, key: env.HOST_HELPER_KEY.trim() }
           : null,
+      serviceApp: env.SERVICE_APP_URL && env.SERVICE_APP_TOKEN ? { url: env.SERVICE_APP_URL, token: env.SERVICE_APP_TOKEN, internalPort: env.INTERNAL_PORT } : null,
     },
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
