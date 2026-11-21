@@ -11,8 +11,6 @@ import {
   LogRow,
   NativeSelect,
   NativeSelectOption,
-  RadioGroup,
-  RadioRow,
   SectionHeader,
   ToggleRow,
   useAppFrame,
@@ -133,22 +131,36 @@ const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")
  * default. A window is in the server's own time; either automatic choice still waits for tasks holding a VM.
  */
 function WhenToInstall({ mode, disabled, onChange }: { mode: UpdateMode; disabled: boolean; onChange: (mode: UpdateMode) => void }) {
+  const modeId = useId();
   const fromId = useId();
   const toId = useId();
   const span = mode.mode === "window" ? mode : { mode: "window" as const, from: "03:00", to: "05:00" };
   return (
     <div className="pt-6">
       <SectionHeader title="Install updates" level={4} />
-      <RadioGroup
-        aria-label="Install updates"
-        value={mode.mode}
-        disabled={disabled}
-        onValueChange={(next) => onChange(next === "window" ? span : next === "nothing_lost" ? { mode: "nothing_lost" } : { mode: "manual" })}
-      >
-        <RadioRow value="manual" label="When I choose" description="Each update downloads ahead of time; it goes in when you press Restart to update." />
-        <RadioRow value="window" label="Automatically, overnight" description="Between the times below, server time, when no task holds a VM." />
-        <RadioRow value="nothing_lost" label="Automatically, when nothing would be lost" description="As soon as it's downloaded and no task holds a VM." />
-      </RadioGroup>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={modeId} className="type-ui">
+          Install updates
+        </label>
+        {/* A native select: the page's one choice of three, and nothing new in the bundle for it. */}
+        <NativeSelect
+          id={modeId}
+          value={mode.mode}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value === "window" ? span : e.target.value === "nothing_lost" ? { mode: "nothing_lost" } : { mode: "manual" })}
+        >
+          <NativeSelectOption value="manual">When I choose</NativeSelectOption>
+          <NativeSelectOption value="window">Automatically, overnight</NativeSelectOption>
+          <NativeSelectOption value="nothing_lost">Automatically, when nothing would be lost</NativeSelectOption>
+        </NativeSelect>
+        <p className="type-caption text-text-secondary">
+          {mode.mode === "manual"
+            ? "Each update downloads ahead of time; it goes in when you press Restart to update."
+            : mode.mode === "window"
+              ? "Between the times below, server time, when no task holds a VM."
+              : "As soon as it's downloaded and no task holds a VM."}
+        </p>
+      </div>
       {mode.mode === "window" && (
         <div className="flex flex-wrap items-center gap-2 pt-2">
           <label htmlFor={fromId} className="type-caption text-text-secondary">

@@ -246,14 +246,13 @@ describe("server updates through the service app", () => {
     vi.spyOn(api, "updates").mockResolvedValue(READY);
     const setMode = vi.spyOn(api, "setUpdateMode").mockImplementation(async (mode) => ({ ...READY, serviceApp: { ...READY.serviceApp!, mode } }));
     render(<ServerUpdates />);
-    const group = await screen.findByRole("radiogroup", { name: "Install updates" });
-    expect(group).toBeTruthy();
-    expect(screen.getByRole("radio", { name: /When I choose/ }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(screen.getByRole("radio", { name: /Automatically, overnight/ }));
+    const choice = (await screen.findByRole("combobox", { name: "Install updates" })) as HTMLSelectElement;
+    expect(choice.value).toBe("manual");
+    fireEvent.change(choice, { target: { value: "window" } });
     await waitFor(() => expect(setMode).toHaveBeenCalledWith({ mode: "window", from: "03:00", to: "05:00" }));
     fireEvent.change(await screen.findByLabelText("to"), { target: { value: "06:00" } });
     await waitFor(() => expect(setMode).toHaveBeenLastCalledWith({ mode: "window", from: "03:00", to: "06:00" }));
-    fireEvent.click(screen.getByRole("radio", { name: /when nothing would be lost/ }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Install updates" }), { target: { value: "nothing_lost" } });
     await waitFor(() => expect(setMode).toHaveBeenLastCalledWith({ mode: "nothing_lost" }));
   });
 
