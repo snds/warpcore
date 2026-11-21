@@ -11,8 +11,8 @@
   },
   "dependencies": {
     "@warpcore/contracts": "workspace:*",
-    "node-forge": "1.3.1",
-    "zod": "^3.25.76"
+    "node-forge": "1.4.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.18.12",
