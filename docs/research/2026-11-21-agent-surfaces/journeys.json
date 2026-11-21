@@ -1,0 +1,2086 @@
+[
+ {
+  "id": "J1-P2",
+  "persona": "P2",
+  "journey": "J1",
+  "title": "Ask about a past decision without leaving what I'm doing",
+  "trigger": "Mid-task in another app, Sean wonders what was decided about the Linear team key.",
+  "goal": "A correct answer, with where it came from, in under 15 seconds, without opening a project.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Any app",
+    "action": "Presses the Ask hotkey",
+    "response": "A small Ask box floats over the current app",
+    "state": "Chip under the box: 'Uses your workspace' (on by default)"
+   },
+   {
+    "n": 2,
+    "screen": "Ask box",
+    "action": "Types the question, presses Enter",
+    "response": "The answer streams in; Warpcore asked the brain for the few notes that matter",
+    "state": "Source chips under the answer: project icon + note name"
+   },
+   {
+    "n": 3,
+    "screen": "Ask box",
+    "action": "Hovers a source chip",
+    "response": "A preview opens at the quoted line",
+    "state": "Chip reads 'Warpcore notes · line 41'"
+   },
+   {
+    "n": 4,
+    "screen": "Ask box",
+    "action": "Presses Enter again",
+    "response": "The answer is pasted into the app he came from; the Ask is kept in Asks",
+    "state": "Toast: 'Saved to Asks'"
+   },
+   {
+    "n": 5,
+    "screen": "Ask box",
+    "action": "Realises this is Warpcore work; picks 'Move to Warpcore'",
+    "response": "The Ask moves into the Warpcore project chat with its answer and sources",
+    "state": "Project badge on the Ask; it now lives in the project"
+   }
+  ],
+  "hidden": [
+   "Which router picked the notes and why",
+   "Files refused because they are work files",
+   "Model, alias, tokens and cost",
+   "The context budget"
+  ],
+  "edges": [
+   "Brain is locked or the Mac is off: the answer comes without memory and says so in one line",
+   "Work files are never sent, even if they match; the answer says 'some sources are private to Work'",
+   "Two notes disagree: both chips show, the newer one first, marked 'newer'",
+   "On the phone there is no hotkey: Ask is the first tab"
+  ],
+  "refs": [
+   "Raycast Quick AI: hotkey, Tab, Enter pastes back, Cmd+J continues in chat. Warpcore copies the flow and adds workspace sources.",
+   "Perplexity shows the memories it used as sources. Warpcore does the same for workspace notes, because a cited line is checkable.",
+   "Gemini applies global memory to quick chats with no project picked. Warpcore does that too, but limited to what the brain allows.",
+   "Claude Code Projects answers quick questions inside the coordinator. Warpcore lets the project chat do that, and lets a stray Ask move in later."
+  ],
+  "features": [
+   "ask-hotkey",
+   "ask-box",
+   "cited-sources",
+   "memory-scope",
+   "move-ask-to-project"
+  ],
+  "pain_today": 4,
+  "pain_target": 1,
+  "metric": "Median hotkey-to-answer under 10 s; at least one cited source on 90% of workspace questions"
+ },
+ {
+  "id": "J1-P1",
+  "persona": "P1",
+  "journey": "J1",
+  "title": "Ask a question that uses my own notes",
+  "trigger": "A new user wants to know what they wrote down about a trip.",
+  "goal": "An answer from their own notes, with no setup words.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Home",
+    "action": "Types in the Ask box",
+    "response": "A one-time card: 'Let Ask read your notes when it helps? Only what's needed, and it shows you which.' Allow / Not now",
+    "state": "Card waits for a choice"
+   },
+   {
+    "n": 2,
+    "screen": "Home",
+    "action": "Taps Allow",
+    "response": "The answer arrives with 'From your notes' chips",
+    "state": "Chips with note names"
+   },
+   {
+    "n": 3,
+    "screen": "Ask",
+    "action": "Taps a chip",
+    "response": "The note opens beside the answer, at the line",
+    "state": "Line highlighted"
+   },
+   {
+    "n": 4,
+    "screen": "Ask",
+    "action": "Taps 'Keep in a project'",
+    "response": "Offers 'Trip' (suggested) or 'New project'",
+    "state": "Ask now inside the Trip project"
+   }
+  ],
+  "hidden": [
+   "Everything about how notes are picked",
+   "Models and costs"
+  ],
+  "edges": [
+   "No notes connected: answer as normal, plus a quiet 'Connect your notes' card, shown once",
+   "Not now: never asked again for this Ask; asked again only from Settings"
+  ],
+  "refs": [
+   "Gemini and Raycast apply memory to quick questions by default. Warpcore asks once first, because P1 needs to know what is read.",
+   "ChatGPT warns when a project's memory scope is picked. Warpcore uses the same plain warning."
+  ],
+  "features": [
+   "ask-box",
+   "cited-sources",
+   "memory-scope",
+   "move-ask-to-project",
+   "glossary-hover"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "First answer with a cited note within the first session for 70% of new users"
+ },
+ {
+  "id": "J1-P3",
+  "persona": "P3",
+  "journey": "J1",
+  "title": "Ask with a scoped set of sources and see why they were picked",
+  "trigger": "An expert wants an answer from two projects' decisions only.",
+  "goal": "A scoped answer, with the selection reasons one step away.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Ask box",
+    "action": "Types '@warpcore @synapse what did we decide on D13?'",
+    "response": "Answer uses only those two projects' notes",
+    "state": "Scope chips: Warpcore, Synapse"
+   },
+   {
+    "n": 2,
+    "screen": "Ask box",
+    "action": "Opens Details",
+    "response": "Sheet shows the load set, scores, sizes and which files were skipped",
+    "state": "Details sheet"
+   },
+   {
+    "n": 3,
+    "screen": "Details sheet",
+    "action": "Pins one note, excludes another, asks again",
+    "response": "New answer with the changed set",
+    "state": "Pinned / excluded marks on chips"
+   },
+   {
+    "n": 4,
+    "screen": "Raycast",
+    "action": "Uses 'Ask Warpcore' from Raycast instead",
+    "response": "Same answer through Warpcore's Raycast channel",
+    "state": "Raycast shows the same chips"
+   }
+  ],
+  "hidden": [
+   "Nothing hidden from P3, but the raw view stays behind Details"
+  ],
+  "edges": [
+   "Mentioned project not found: suggests the closest match",
+   "Budget exceeded: says which sources were cut, in Details"
+  ],
+  "refs": [
+   "Raycast @-mentions target tools and MCP servers. Warpcore @-mentions target projects, which is the concept people hold.",
+   "Synapse's router already returns load sets with reasons (sy-route). Warpcore only shows them."
+  ],
+  "features": [
+   "ask-box",
+   "cited-sources",
+   "mention-ids",
+   "details-sheet",
+   "raycast-channel"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "Scoped Asks answered with zero out-of-scope sources"
+ },
+ {
+  "id": "J2-P2",
+  "persona": "P2",
+  "journey": "J2",
+  "title": "Start a project from a goal, or from a Linear issue",
+  "trigger": "Sean wants phone approvals built; or he delegates Linear issue SEA-61 to Warpcore.",
+  "goal": "A project with the right home, repo and tracker, and work started, in a few clicks.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Projects",
+    "action": "Clicks New project, types the goal",
+    "response": "Name, home folder, repo and Linear project are filled in from the workspace",
+    "state": "Everything pre-filled; each field editable"
+   },
+   {
+    "n": 2,
+    "screen": "New project",
+    "action": "Clicks Create",
+    "response": "The project opens. Its chat posts a Setup card: 3 tasks to start, 1 weekly check, Linear on",
+    "state": "Setup card with switches"
+   },
+   {
+    "n": 3,
+    "screen": "Setup card",
+    "action": "Switches off the weekly check, clicks Start all",
+    "response": "Three tasks start; Warpcore picks where each runs and keeps them from touching the same files",
+    "state": "Three rows: Working"
+   },
+   {
+    "n": 4,
+    "screen": "Linear",
+    "action": "Delegates SEA-61 to Warpcore instead",
+    "response": "A task appears in the Warpcore project, named 'SEA-61 Phone approvals', with a plan",
+    "state": "Row: Waiting on you (plan)"
+   },
+   {
+    "n": 5,
+    "screen": "Plan card",
+    "action": "Clicks Approve",
+    "response": "Work starts; Linear shows 'Agent Working' and a link back to Warpcore",
+    "state": "Row: Working; Linear chip in step"
+   }
+  ],
+  "hidden": [
+   "Engine and sandbox choice",
+   "Claims on files",
+   "Context the brain sent",
+   "Webhook timing"
+  ],
+  "edges": [
+   "The goal matches an existing project: 'This looks like Warpcore. Add it there?'",
+   "No GitHub write access: the task waits on you with 'Connect GitHub to save changes'",
+   "Warpcore is offline when Linear delegates: the home server answers Linear in time and queues the task"
+  ],
+  "refs": [
+   "Claude Code Projects: name plus one-line goal, then Setup recommendations and Start all. Warpcore copies it and fills the home from the workspace.",
+   "Devin and Copilot start from a Linear assign. Warpcore does too, and keeps the task even when Linear is down.",
+   "Cursor Projects nudge 'start in a project'. Warpcore makes the project the default place work starts."
+  ],
+  "features": [
+   "project-hub",
+   "project-chat",
+   "setup-card",
+   "linear-intake",
+   "linear-mirror",
+   "claims",
+   "task-model",
+   "routing-card"
+  ],
+  "pain_today": 4,
+  "pain_target": 2,
+  "metric": "Goal to first task Working in under 2 minutes; every Linear delegation answered within 10 s"
+ },
+ {
+  "id": "J2-P1",
+  "persona": "P1",
+  "journey": "J2",
+  "title": "Start a project from a plain goal",
+  "trigger": "A new user types 'Plan my kitchen renovation'.",
+  "goal": "A place that keeps everything about the renovation together.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Home",
+    "action": "Types the goal, picks 'Make it a project'",
+    "response": "A project opens with a short welcome: what it is for, what it will keep",
+    "state": "Project page"
+   },
+   {
+    "n": 2,
+    "screen": "Project",
+    "action": "Reads the suggestion card: 'Start with: a budget doc, a supplier list'",
+    "response": "Two suggested tasks with Start buttons",
+    "state": "Two Draft rows"
+   },
+   {
+    "n": 3,
+    "screen": "Project",
+    "action": "Taps Start on the budget doc",
+    "response": "A worker writes the doc; it appears in the project",
+    "state": "Row: Working, then Ready to check"
+   },
+   {
+    "n": 4,
+    "screen": "Project",
+    "action": "Opens the doc, taps Looks good",
+    "response": "The task is done; the project remembers the budget",
+    "state": "Row: Done; 'Project knows: budget'"
+   }
+  ],
+  "hidden": [
+   "Repos, trackers, engines, all mechanisms"
+  ],
+  "edges": [
+   "No goal typed: a blank project with three example starts"
+  ],
+  "refs": [
+   "Gemini notebooks start from templates. Warpcore suggests first tasks instead, because a task is a thing P1 can see finish."
+  ],
+  "features": [
+   "project-hub",
+   "project-chat",
+   "setup-card",
+   "task-model",
+   "project-memory"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "70% of new projects get a first task Done in the first session"
+ },
+ {
+  "id": "J2-P3",
+  "persona": "P3",
+  "journey": "J2",
+  "title": "Start from a Linear issue with explicit rules",
+  "trigger": "An expert delegates an issue and wants hard limits.",
+  "goal": "A project with enforced limits and a chosen engine.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Linear",
+    "action": "Delegates the issue to Warpcore",
+    "response": "Task created in the linked project",
+    "state": "Row: Waiting on you (plan)"
+   },
+   {
+    "n": 2,
+    "screen": "Project settings",
+    "action": "Sets 'at most 3 workers', 'plan before start', spend cap $5",
+    "response": "Rules saved as enforced project rules",
+    "state": "Rule chips on the project header"
+   },
+   {
+    "n": 3,
+    "screen": "Plan card",
+    "action": "Opens Details, picks Codex on the home server",
+    "response": "The worker runs there",
+    "state": "Row: Working · Codex chip in Details"
+   },
+   {
+    "n": 4,
+    "screen": "Details",
+    "action": "Opens the Linear session payload",
+    "response": "Sees what Warpcore posted to Linear and what was kept back",
+    "state": "Redaction list"
+   }
+  ],
+  "hidden": [
+   "Nothing; the raw payload is one step away"
+  ],
+  "edges": [
+   "Rule would stop a running worker: asks 'apply now or from the next task?'"
+  ],
+  "refs": [
+   "Claude Code Projects saves 'at most two at a time' as a memory note, not a rule. Warpcore enforces it, because a limit you can't trust isn't a limit."
+  ],
+  "features": [
+   "linear-intake",
+   "enforced-limits",
+   "engine-choice",
+   "details-sheet",
+   "linear-mirror"
+  ],
+  "pain_today": 3,
+  "pain_target": 2,
+  "metric": "Zero rule breaches on enforced limits"
+ },
+ {
+  "id": "J3-P2",
+  "persona": "P2",
+  "journey": "J3",
+  "title": "Monday: 15 sessions on 3 machines, find my place in a minute",
+  "trigger": "Monday 9:00. Sessions are spread over the Personal MBP, the Windows PC and the home server.",
+  "goal": "Know what needs him, what is ready, and what can go, without opening each one.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Home",
+    "action": "Opens Warpcore",
+    "response": "A 'Since Friday' card: 2 waiting on you, 3 ready to check, 1 failed, 9 quiet, by project",
+    "state": "Counts with state icons"
+   },
+   {
+    "n": 2,
+    "screen": "Home",
+    "action": "Clicks 'Waiting on you'",
+    "response": "Two rows, oldest first; each shows one line of what happened and one line of what it needs",
+    "state": "Rows with project chip and computer icon"
+   },
+   {
+    "n": 3,
+    "screen": "Row",
+    "action": "Clicks Pick up",
+    "response": "Opens the worker at its last step, with the project notes' changes since Friday",
+    "state": "Worker open; reply box focused"
+   },
+   {
+    "n": 4,
+    "screen": "Worker",
+    "action": "Answers the question",
+    "response": "Work continues",
+    "state": "Row moves to Working"
+   },
+   {
+    "n": 5,
+    "screen": "Home",
+    "action": "Clicks 'Tidy 5 finished'",
+    "response": "Shows 5 rows with merged PRs or a week of quiet; Done keeps them findable",
+    "state": "Preview list"
+   },
+   {
+    "n": 6,
+    "screen": "Preview",
+    "action": "Clicks Mark done",
+    "response": "They leave the main view",
+    "state": "Quiet count 9 -> 4"
+   },
+   {
+    "n": 7,
+    "screen": "Row on the PC",
+    "action": "Sees 'PC asleep since Sat'",
+    "response": "Offers 'Keep going on the home server' from the saved point",
+    "state": "Row: Waiting (computer asleep)"
+   }
+  ],
+  "hidden": [
+   "Transcripts",
+   "Engine names",
+   "Branches and commits",
+   "Registry and ledger"
+  ],
+  "edges": [
+   "A computer is off: rows show the last known state with an 'as of' time",
+   "A session never got a name: it shows its task, PR, branch or folder, never a random title",
+   "Work MBP sessions: shown only as '2 on Work Mac', no content"
+  ],
+  "refs": [
+   "Codex Priority view and 'next needing attention' shortcut. Warpcore copies both.",
+   "Claude Code Projects Overview groups and recap cards. Warpcore uses the same groups across all machines, not only cloud threads.",
+   "Copilot's Inbox ranks by attention and drops old history unless unread. Warpcore uses the same rule for the Since card.",
+   "Nimbalyst's Radar is a since-you-left digest. Warpcore's Since card is that, per project."
+  ],
+  "features": [
+   "since-card",
+   "board",
+   "recap-card",
+   "state-set",
+   "unread-flag",
+   "pick-up",
+   "computers-view",
+   "tidy",
+   "continue-elsewhere",
+   "project-hub"
+  ],
+  "pain_today": 5,
+  "pain_target": 1,
+  "metric": "Time from open to first useful action under 60 s; sessions opened only to learn what they are: 0"
+ },
+ {
+  "id": "J3-P1",
+  "persona": "P1",
+  "journey": "J3",
+  "title": "Come back after a weekend",
+  "trigger": "A new user returns after three days.",
+  "goal": "Know if anything needs them.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Home",
+    "action": "Opens the app",
+    "response": "'1 thing needs you. 2 finished.'",
+    "state": "Two plain lines"
+   },
+   {
+    "n": 2,
+    "screen": "Home",
+    "action": "Taps the thing that needs them",
+    "response": "A card asks one question with two buttons",
+    "state": "Card"
+   },
+   {
+    "n": 3,
+    "screen": "Card",
+    "action": "Taps an answer",
+    "response": "The project goes on",
+    "state": "'Nothing needs you'"
+   }
+  ],
+  "hidden": [
+   "Everything else"
+  ],
+  "edges": [
+   "Nothing needs them: says so, and what is still running"
+  ],
+  "refs": [
+   "Codex's 'Nothing needs attention' empty state. Warpcore uses the same reassurance."
+  ],
+  "features": [
+   "since-card",
+   "board",
+   "recap-card",
+   "state-set"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "Return-visit answer time under 20 s"
+ },
+ {
+  "id": "J3-P3",
+  "persona": "P3",
+  "journey": "J3",
+  "title": "Keyboard triage across machines",
+  "trigger": "An expert wants to clear the board fast.",
+  "goal": "Clear every 'waiting on you' item with the keyboard.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Board",
+    "action": "Presses g b, then n",
+    "response": "Jumps to the next item waiting on them",
+    "state": "Focus ring on the row"
+   },
+   {
+    "n": 2,
+    "screen": "Board",
+    "action": "Filters by computer and engine",
+    "response": "List narrows",
+    "state": "Filter chips"
+   },
+   {
+    "n": 3,
+    "screen": "Row",
+    "action": "Opens Details",
+    "response": "Family tree, claims, last events, presence",
+    "state": "Details sheet"
+   },
+   {
+    "n": 4,
+    "screen": "Row",
+    "action": "Presses e to mark done, z to snooze",
+    "response": "Row leaves or snoozes",
+    "state": "Counts update"
+   }
+  ],
+  "hidden": [
+   "Nothing; detail one key away"
+  ],
+  "edges": [
+   "Stale presence: Details shows last heartbeat per computer"
+  ],
+  "refs": [
+   "Windsurf 'Switch to Highest Priority Session'. Warpcore's n key does that across machines."
+  ],
+  "features": [
+   "board",
+   "keyboard-triage",
+   "details-sheet",
+   "computers-view"
+  ],
+  "pain_today": 4,
+  "pain_target": 1,
+  "metric": "Board cleared in under 2 minutes for 10 items"
+ },
+ {
+  "id": "J4-P2",
+  "persona": "P2",
+  "journey": "J4",
+  "title": "Decide from the phone while out",
+  "trigger": "A push: 'Waiting on you: allow a download from npm? (Phone approvals)'.",
+  "goal": "Unblock work safely in seconds, and see the rest.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Lock screen",
+    "action": "Taps the push",
+    "response": "The phone app opens at that decision; Face ID if the last check was over 18 hours ago",
+    "state": "Decision card"
+   },
+   {
+    "n": 2,
+    "screen": "Decision card",
+    "action": "Reads what, why and risk; taps Allow once",
+    "response": "The worker carries on",
+    "state": "Row: Working"
+   },
+   {
+    "n": 3,
+    "screen": "Inbox",
+    "action": "Sees two plan approvals",
+    "response": "Offers 'Approve both plans'; downloads, pushes and merges are never offered in bulk",
+    "state": "Batch bar"
+   },
+   {
+    "n": 4,
+    "screen": "Batch bar",
+    "action": "Taps Approve both",
+    "response": "Both start",
+    "state": "Two rows: Working"
+   },
+   {
+    "n": 5,
+    "screen": "Ready to check",
+    "action": "Opens PR #41 summary, comments 'rename this'",
+    "response": "The worker wakes and fixes it",
+    "state": "Row: Working"
+   },
+   {
+    "n": 6,
+    "screen": "Home screen",
+    "action": "Glances at the icon",
+    "response": "Badge shows 0",
+    "state": "Badge cleared"
+   }
+  ],
+  "hidden": [
+   "Full diff",
+   "Logs",
+   "Which computer ran it"
+  ],
+  "edges": [
+   "Phone offline: decisions are not queued; the card says 'Not sent, you're offline'",
+   "Decision timed out: 'Timed out at 14:02 and was denied. Ask again?'",
+   "At the desk: no phone push for the same item"
+  ],
+  "refs": [
+   "Claude's two push kinds ('needs you', 'worth telling you') and no push while at the terminal. Warpcore copies both.",
+   "Claude Trusted Devices: Face ID before steering after 18 hours. Warpcore uses the same bar.",
+   "Nimbalyst's Live Activity ranks waiting items. A web app can't do that, so Warpcore uses the icon badge and an ordered Inbox."
+  ],
+  "features": [
+   "phone-app",
+   "push-two-kinds",
+   "decision-card",
+   "batch-decide",
+   "badge",
+   "trusted-devices",
+   "review-diff"
+  ],
+  "pain_today": 4,
+  "pain_target": 2,
+  "metric": "Push to decision under 30 s; zero approvals granted by a relayed 'yes'"
+ },
+ {
+  "id": "J4-P1",
+  "persona": "P1",
+  "journey": "J4",
+  "title": "Answer one question from the phone",
+  "trigger": "A push: 'Your project needs a yes or no.'",
+  "goal": "Answer without fear.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Push",
+    "action": "Taps it",
+    "response": "A card in plain words: 'The helper wants to install a free code package. Allow?'",
+    "state": "Card"
+   },
+   {
+    "n": 2,
+    "screen": "Card",
+    "action": "Taps 'What does this mean?'",
+    "response": "A two-line explanation",
+    "state": "Hover text"
+   },
+   {
+    "n": 3,
+    "screen": "Card",
+    "action": "Taps Allow",
+    "response": "Work goes on",
+    "state": "'Nothing needs you'"
+   }
+  ],
+  "hidden": [
+   "Package names, hosts"
+  ],
+  "edges": [
+   "Card risky: Allow needs a second tap that says what will happen"
+  ],
+  "refs": [
+   "Claude mobile asks the same questions but in tool words. Warpcore rewrites them for P1."
+  ],
+  "features": [
+   "phone-app",
+   "decision-card",
+   "glossary-hover",
+   "push-two-kinds"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "P1 decision with no 'What does this mean?' needed after the third time"
+ },
+ {
+  "id": "J4-P3",
+  "persona": "P3",
+  "journey": "J4",
+  "title": "Steer from the iPad",
+  "trigger": "An expert reviews a running job on the iPad.",
+  "goal": "Read the raw request, set a batch rule, steer.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Inbox (split view)",
+    "action": "Opens a decision's Details",
+    "response": "Raw request and history",
+    "state": "Details sheet"
+   },
+   {
+    "n": 2,
+    "screen": "Settings > Decisions",
+    "action": "Adds 'always allow npm for this project'",
+    "response": "Rule saved as a project rule",
+    "state": "Rule chip"
+   },
+   {
+    "n": 3,
+    "screen": "Worker",
+    "action": "Types a steering note",
+    "response": "Delivered to the worker",
+    "state": "Working"
+   }
+  ],
+  "hidden": [
+   "Nothing"
+  ],
+  "edges": [
+   "Rule wider than the project: refused; rules are per project"
+  ],
+  "refs": [
+   "opencode's ordered allow/ask/deny rules. Warpcore keeps rules per project and shows them."
+  ],
+  "features": [
+   "phone-app",
+   "decision-card",
+   "decision-rules",
+   "details-sheet"
+  ],
+  "pain_today": 3,
+  "pain_target": 2,
+  "metric": "Repeat decisions per project drop by half after rules"
+ },
+ {
+  "id": "J5-P2",
+  "persona": "P2",
+  "journey": "J5",
+  "title": "Split one feature across three workers, no clashes",
+  "trigger": "In the Warpcore project chat: 'Build phone approvals: API, phone screens and tests at the same time.'",
+  "goal": "Parallel work that never overwrites itself, and one place to see it.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Project chat",
+    "action": "Sends the request",
+    "response": "A plan card: three workers, what each will change, where each runs",
+    "state": "Waiting on you (plan)"
+   },
+   {
+    "n": 2,
+    "screen": "Plan card",
+    "action": "Clicks Start",
+    "response": "Three workers start; each is given its own part of the code",
+    "state": "Three rows: Working, each with an 'owns' line"
+   },
+   {
+    "n": 3,
+    "screen": "Project chat",
+    "action": "(nothing)",
+    "response": "The phone-screens worker needs a shared file the API worker owns; Warpcore stops it before it writes",
+    "state": "Phone row: Waiting (on the API worker)"
+   },
+   {
+    "n": 4,
+    "screen": "Clash card",
+    "action": "Reads 'Phone screens need a change in a shared file the API worker is changing'; picks 'Let the API worker make it'",
+    "response": "The request goes to the API worker; the phone worker waits",
+    "state": "Clash card closed"
+   },
+   {
+    "n": 5,
+    "screen": "Project chat",
+    "action": "(nothing)",
+    "response": "API worker finishes that part; the phone worker carries on",
+    "state": "Phone row: Working"
+   },
+   {
+    "n": 6,
+    "screen": "Project chat",
+    "action": "Reads the checklist",
+    "response": "All three done; one PR to check",
+    "state": "Ready to check"
+   }
+  ],
+  "hidden": [
+   "Claims and lease times",
+   "Contention scores",
+   "Engines and computers",
+   "Hook verdicts"
+  ],
+  "edges": [
+   "A session started outside Warpcore can't be stopped: the card says 'may clash' instead of 'stopped'",
+   "A worker's computer goes quiet: its part is released after a timeout, and the card says so",
+   "A fourth worker would break the limit: it waits in line"
+  ],
+  "refs": [
+   "Claude Code Projects has no file locks; clashes show up as merge conflicts. Warpcore stops them first.",
+   "Antigravity /swarm uses a shared message board. Warpcore shows the same as one checklist in the project chat.",
+   "AgentBoard makes task claims atomic. Synapse leases already do this; Warpcore enforces them where it launches the work."
+  ],
+  "features": [
+   "split-work",
+   "claims",
+   "clash-card",
+   "enforced-limits",
+   "project-chat",
+   "routing-card",
+   "progress-checklist"
+  ],
+  "pain_today": 4,
+  "pain_target": 2,
+  "metric": "Clashes caught before a write: 95% or more; merge conflicts from parallel work: near 0"
+ },
+ {
+  "id": "J5-P1",
+  "persona": "P1",
+  "journey": "J5",
+  "title": "Make it go faster",
+  "trigger": "A new user taps 'Do this faster' on a big task.",
+  "goal": "Faster result, nothing broken.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Task",
+    "action": "Taps 'Do this faster'",
+    "response": "'Using 2 helpers'",
+    "state": "Row: Working (2 helpers)"
+   },
+   {
+    "n": 2,
+    "screen": "Task",
+    "action": "(nothing)",
+    "response": "One helper waits for the other: 'Waiting for the other helper to finish this part'",
+    "state": "Small wait note"
+   },
+   {
+    "n": 3,
+    "screen": "Task",
+    "action": "Opens the result",
+    "response": "One result to check",
+    "state": "Ready to check"
+   }
+  ],
+  "hidden": [
+   "Everything about splitting and clashes"
+  ],
+  "edges": [
+   "Splitting not worth it: stays one helper and says why in one line"
+  ],
+  "refs": [
+   "Cursor's 'Build in parallel'. Warpcore offers it as one plain switch."
+  ],
+  "features": [
+   "split-work",
+   "claims",
+   "state-set"
+  ],
+  "pain_today": 2,
+  "pain_target": 1,
+  "metric": "No P1 task fails because of parallel clashes"
+ },
+ {
+  "id": "J5-P3",
+  "persona": "P3",
+  "journey": "J5",
+  "title": "Run a coordinated swarm with roles",
+  "trigger": "An expert wants a builder, a reviewer and a tester with shared notes.",
+  "goal": "Control roles and see contention.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Project chat",
+    "action": "Types '/split builder reviewer tester'",
+    "response": "A plan card with roles, owned paths and a shared-notes item",
+    "state": "Waiting on you"
+   },
+   {
+    "n": 2,
+    "screen": "Plan card Details",
+    "action": "Edits owned paths, marks the notes item 'shared'",
+    "response": "Saved",
+    "state": "Details"
+   },
+   {
+    "n": 3,
+    "screen": "Board",
+    "action": "Opens the family tree",
+    "response": "Parent and children, with who reports to whom",
+    "state": "Tree view"
+   },
+   {
+    "n": 4,
+    "screen": "Clash card Details",
+    "action": "Reads the score that decided who continues",
+    "response": "One-line reason",
+    "state": "Details"
+   }
+  ],
+  "hidden": [
+   "Nothing"
+  ],
+  "edges": [
+   "Two roles claim the same path exclusively: refused at plan time"
+  ],
+  "refs": [
+   "Nimbalyst separates where a session sits from who gets its reports. Warpcore keeps both in the family tree."
+  ],
+  "features": [
+   "split-work",
+   "claims",
+   "family-tree",
+   "details-sheet"
+  ],
+  "pain_today": 4,
+  "pain_target": 2,
+  "metric": "Swarm runs finish without manual unblocking in 80% of cases"
+ },
+ {
+  "id": "J6-P2",
+  "persona": "P2",
+  "journey": "J6",
+  "title": "From a Linear issue to a merged PR, with Linear kept in step",
+  "trigger": "SEA-62 is in Linear. Sean clicks 'Open in coding tool'.",
+  "goal": "Work, review and merge with no manual status updates anywhere.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Linear",
+    "action": "Clicks 'Open in coding tool > Warpcore'",
+    "response": "Warpcore opens a new task in the Warpcore project, named from the issue",
+    "state": "Row: Draft"
+   },
+   {
+    "n": 2,
+    "screen": "New task",
+    "action": "Clicks Start",
+    "response": "A plan appears; Linear shows 'Agent Needs Input'",
+    "state": "Waiting on you (plan)"
+   },
+   {
+    "n": 3,
+    "screen": "Plan card",
+    "action": "Clicks Approve",
+    "response": "Work runs on a branch; a PR opens; Linear gets the PR link",
+    "state": "Ready to check; Linear 'Agent Review'"
+   },
+   {
+    "n": 4,
+    "screen": "Review",
+    "action": "Leaves a line comment",
+    "response": "The worker wakes and fixes it; checks pass",
+    "state": "Ready to check"
+   },
+   {
+    "n": 5,
+    "screen": "Review",
+    "action": "Clicks Merge and confirms",
+    "response": "Merged",
+    "state": "Finishing, then Done; Linear 'Agent Done'"
+   },
+   {
+    "n": 6,
+    "screen": "Project notes card",
+    "action": "Sees 'Proposed update: next step'",
+    "response": "Clicks Accept",
+    "state": "Project notes updated"
+   }
+  ],
+  "hidden": [
+   "What was sent to Linear and what was kept back",
+   "CI logs",
+   "Engine"
+  ],
+  "edges": [
+   "Checks fail: the worker tries to fix it up to 3 times, then waits on you",
+   "Linear is down: Warpcore keeps going; Linear catches up when it's back",
+   "Someone stops it in Linear: the worker pauses and says who stopped it"
+  ],
+  "refs": [
+   "Claude Code Projects watches the PR, auto-fixes CI and has a Landing state. Warpcore copies it, with a hard retry limit.",
+   "Devin posts its plan, activity and PR link into Linear's agent session. Warpcore does the same, redacted.",
+   "Kanban tools move the card on PR state. Warpcore's task state follows the PR too.",
+   "Notion anchors each agent run on its task card, with a live transcript and progress comments, and a 'Ready for Agent' status starts the agent. Warpcore does the same: moving a task to Ready starts a worker, and the task page holds its recap and steps."
+  ],
+  "features": [
+   "linear-intake",
+   "linear-mirror",
+   "task-model",
+   "pr-watch",
+   "review-diff",
+   "project-memory",
+   "state-set"
+  ],
+  "pain_today": 4,
+  "pain_target": 1,
+  "metric": "Linear status matches Warpcore within 1 minute 99% of the time; manual Linear status edits: 0"
+ },
+ {
+  "id": "J6-P1",
+  "persona": "P1",
+  "journey": "J6",
+  "title": "Fix a reported problem",
+  "trigger": "A new user's tracker (GitHub) has a bug report.",
+  "goal": "A fix they can check in plain terms.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Project",
+    "action": "Taps 'Fix this' on the linked issue",
+    "response": "A plan in three sentences",
+    "state": "Waiting on you"
+   },
+   {
+    "n": 2,
+    "screen": "Plan",
+    "action": "Taps Go",
+    "response": "Work runs",
+    "state": "Working"
+   },
+   {
+    "n": 3,
+    "screen": "Result",
+    "action": "Reads 'What changed' in plain words, taps Looks good",
+    "response": "Saved",
+    "state": "Done; issue closed"
+   }
+  ],
+  "hidden": [
+   "Diff details (one tap away)"
+  ],
+  "edges": [
+   "They don't understand the change: 'Explain this change' button"
+  ],
+  "refs": [
+   "GitHub Copilot opens a PR from an issue but shows a raw diff. Warpcore leads with a plain summary."
+  ],
+  "features": [
+   "linear-intake",
+   "review-diff",
+   "pr-watch",
+   "state-set"
+  ],
+  "pain_today": 3,
+  "pain_target": 2,
+  "metric": "P1 reviews end in a decision, not abandonment, 80% of the time"
+ },
+ {
+  "id": "J6-P3",
+  "persona": "P3",
+  "journey": "J6",
+  "title": "Compare two engines on one issue",
+  "trigger": "An expert wants two attempts and the better one.",
+  "goal": "Pick the best of two with evidence.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "New task Details",
+    "action": "Picks 'Try 2 ways: Claude Code, Codex'",
+    "response": "Two workers on two branches",
+    "state": "Two rows Working"
+   },
+   {
+    "n": 2,
+    "screen": "Compare view",
+    "action": "Reads both diffs and checks",
+    "response": "Side by side",
+    "state": "Ready to check"
+   },
+   {
+    "n": 3,
+    "screen": "Compare view",
+    "action": "Keeps one",
+    "response": "The other is closed and its branch removed",
+    "state": "Done"
+   }
+  ],
+  "hidden": [
+   "Nothing"
+  ],
+  "edges": [
+   "Both fail checks: both wait on you with the failing step"
+  ],
+  "refs": [
+   "Copilot's best-of-N with a judge. Warpcore offers best-of-2 per task, with checks as the judge."
+  ],
+  "features": [
+   "engine-choice",
+   "compare-runs",
+   "review-diff",
+   "details-sheet"
+  ],
+  "pain_today": 3,
+  "pain_target": 2,
+  "metric": "Best-of-2 used on hard issues with a clear winner 70% of the time"
+ },
+ {
+  "id": "J7-P2",
+  "persona": "P2",
+  "journey": "J7",
+  "title": "Add the home server, then a CPU-only box, and route models",
+  "trigger": "Sean adds an old CPU-only box next to the Unraid server.",
+  "goal": "Each computer does what it is good at, without picking models by hand.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Settings > Computers",
+    "action": "Clicks Add, pastes the home server address, signs in once",
+    "response": "A card: 'Runs workers: yes. Models: big and fast (via the desktop GPU).'",
+    "state": "Computer card: ready"
+   },
+   {
+    "n": 2,
+    "screen": "Second box setup page",
+    "action": "Scans its pairing code",
+    "response": "Paired; it measures itself",
+    "state": "Card: 'Runs workers: 2 at once. Models: small and slow. Used for titles and summaries.'"
+   },
+   {
+    "n": 3,
+    "screen": "Settings > Models",
+    "action": "Reviews the 'what goes where' table",
+    "response": "Defaults already set from the measurements",
+    "state": "Table with green and grey cells"
+   },
+   {
+    "n": 4,
+    "screen": "New task",
+    "action": "Starts a task",
+    "response": "It runs where there is room",
+    "state": "Row shows the computer icon"
+   }
+  ],
+  "hidden": [
+   "Quantisation, tokens per second, KVM, gateway config"
+  ],
+  "edges": [
+   "No virtualisation support: 'Can run models, not workers'",
+   "A model is too slow there: it is not offered for chat; the table says why",
+   "The box goes offline: its queued work moves or waits, and the row says which"
+  ],
+  "refs": [
+   "Perplexity's RemoteBox and Cursor's private workers run agents on your own machines. Warpcore adds a measured profile so P1 never picks a model.",
+   "Codex pairs remote hosts with a code. Warpcore uses pairing codes by default and sign-in only for experts."
+  ],
+  "features": [
+   "computers",
+   "computer-profile",
+   "model-routing",
+   "spend-caps"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "Adding a computer takes under 3 minutes; zero chat replies routed below the speed floor"
+ },
+ {
+  "id": "J7-P1",
+  "persona": "P1",
+  "journey": "J7",
+  "title": "Add a spare computer so work keeps going overnight",
+  "trigger": "A card: 'Add a computer to keep working while yours sleeps.'",
+  "goal": "Work that continues overnight, with honest speed.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Home card",
+    "action": "Taps Add a computer",
+    "response": "Instructions: install one package, then scan the code it shows",
+    "state": "Step list"
+   },
+   {
+    "n": 2,
+    "screen": "Phone camera",
+    "action": "Scans the code",
+    "response": "Paired; it checks itself",
+    "state": "'Runs workers: yes. Answers: slow. Bigger questions go to Claude.'"
+   },
+   {
+    "n": 3,
+    "screen": "Task",
+    "action": "Starts a task at night",
+    "response": "Runs on the spare computer",
+    "state": "Computer icon on the row"
+   }
+  ],
+  "hidden": [
+   "Everything technical"
+  ],
+  "edges": [
+   "The computer can't run workers: says so and still offers it for small jobs"
+  ],
+  "refs": [
+   "Self-hosting today needs Cloudflare and Docker knowledge. Warpcore's pairing code removes that for P1."
+  ],
+  "features": [
+   "computers",
+   "computer-profile",
+   "model-routing"
+  ],
+  "pain_today": 5,
+  "pain_target": 2,
+  "metric": "P1 pairing success on first try 90%"
+ },
+ {
+  "id": "J7-P3",
+  "persona": "P3",
+  "journey": "J7",
+  "title": "Tune lanes and speed floors",
+  "trigger": "An expert wants their own lanes.",
+  "goal": "Precise routing, measured.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Computer card Details",
+    "action": "Runs 'Measure again'",
+    "response": "New numbers per model",
+    "state": "Details"
+   },
+   {
+    "n": 2,
+    "screen": "Models Details",
+    "action": "Sets floors: first token under 3 s, 15 tokens/s",
+    "response": "Lanes below the floor hide",
+    "state": "Table updates"
+   },
+   {
+    "n": 3,
+    "screen": "Models Details",
+    "action": "Opens the gateway config view",
+    "response": "Read-only config",
+    "state": "Config sheet"
+   }
+  ],
+  "hidden": [
+   "Nothing"
+  ],
+  "edges": [
+   "Two computers offer the same model: names get a computer prefix"
+  ],
+  "refs": [
+   "LM Studio exposes TTL and slots. Warpcore shows them only in Details."
+  ],
+  "features": [
+   "computer-profile",
+   "model-routing",
+   "details-sheet"
+  ],
+  "pain_today": 3,
+  "pain_target": 2,
+  "metric": "Routing changes need no config file edits"
+ },
+ {
+  "id": "J8-P2",
+  "persona": "P2",
+  "journey": "J8",
+  "title": "Install the Obsidian links plugin and handle an update",
+  "trigger": "Sean wants 'Open in Obsidian' on project notes.",
+  "goal": "Install safely; never be surprised by a later change.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Settings > Plugins",
+    "action": "Opens Browse, picks Obsidian links",
+    "response": "Card: what it adds, where it works, what it may do",
+    "state": "Plugin card"
+   },
+   {
+    "n": 2,
+    "screen": "Plugin card",
+    "action": "Clicks Install",
+    "response": "A sheet lists what it may do in sentences",
+    "state": "Permission sheet"
+   },
+   {
+    "n": 3,
+    "screen": "Permission sheet",
+    "action": "Clicks Allow",
+    "response": "Installed; project notes show 'Open in Obsidian'",
+    "state": "Installed badge"
+   },
+   {
+    "n": 4,
+    "screen": "Plugins (weeks later)",
+    "action": "Sees 'Update: asks to read your tasks'",
+    "response": "Shows the change; old version keeps running",
+    "state": "Update badge"
+   },
+   {
+    "n": 5,
+    "screen": "Update sheet",
+    "action": "Clicks Keep old version",
+    "response": "Nothing changes",
+    "state": "Badge: update skipped"
+   }
+  ],
+  "hidden": [
+   "Commit pins, hashes, manifest"
+  ],
+  "edges": [
+   "Plugin built for another version: switched off with a badge, not half-loaded",
+   "Something breaks: 'Start without plugins' in the app menu"
+  ],
+  "refs": [
+   "Codex makes changed hooks be trusted again. Warpcore holds any update that asks for more.",
+   "Claude Code and Codex install from git marketplaces. Warpcore does too, pinned."
+  ],
+  "features": [
+   "plugins",
+   "plugin-permissions",
+   "safe-start",
+   "deep-links"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "Plugin updates that widen access applied without an OK: 0"
+ },
+ {
+  "id": "J8-P1",
+  "persona": "P1",
+  "journey": "J8",
+  "title": "Connect a tool during setup",
+  "trigger": "Onboarding offers 'Connect Linear' and 'Open notes in Obsidian'.",
+  "goal": "Useful add-ons with no risk words.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Onboarding",
+    "action": "Taps Connect Linear",
+    "response": "One sentence on what it does; Allow",
+    "state": "Card"
+   },
+   {
+    "n": 2,
+    "screen": "Linear sign-in",
+    "action": "Signs in",
+    "response": "Connected; tasks can link to issues",
+    "state": "Connected badge"
+   }
+  ],
+  "hidden": [
+   "Scopes, tokens"
+  ],
+  "edges": [
+   "Sign-in fails: 'Try again' and 'Skip for now'"
+  ],
+  "refs": [
+   "Claude.ai's connector directory. Warpcore keeps the token in the brain, never in the plugin."
+  ],
+  "features": [
+   "plugins",
+   "plugin-permissions",
+   "linear-mirror"
+  ],
+  "pain_today": 4,
+  "pain_target": 2,
+  "metric": "Onboarding connect success 85%"
+ },
+ {
+  "id": "J8-P3",
+  "persona": "P3",
+  "journey": "J8",
+  "title": "Install from a git URL and roll back",
+  "trigger": "An expert tries a community plugin.",
+  "goal": "Full control and a fast way back.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Plugins Details",
+    "action": "Adds a git URL",
+    "response": "Shows the manifest, pin and requested permissions",
+    "state": "Review sheet"
+   },
+   {
+    "n": 2,
+    "screen": "Review sheet",
+    "action": "Allows two of three permissions",
+    "response": "Installed with a narrower grant",
+    "state": "Grant list"
+   },
+   {
+    "n": 3,
+    "screen": "Plugins Details",
+    "action": "Clicks Roll back",
+    "response": "Previous pin restored",
+    "state": "Badge: rolled back"
+   }
+  ],
+  "hidden": [
+   "Nothing"
+  ],
+  "edges": [
+   "Plugin needs the refused permission: its feature shows as off with the reason"
+  ],
+  "refs": [
+   "Obsidian community plugins run with full access. Warpcore sandboxes and narrows."
+  ],
+  "features": [
+   "plugins",
+   "plugin-permissions",
+   "details-sheet"
+  ],
+  "pain_today": 3,
+  "pain_target": 2,
+  "metric": "Rollback in one action, under 10 s"
+ },
+ {
+  "id": "J9-P2",
+  "persona": "P2",
+  "journey": "J9",
+  "title": "Capture from phone, Mac, Linear and Raycast",
+  "trigger": "Ideas arrive everywhere.",
+  "goal": "Every capture lands in the right project, or in Inbox for later.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "iPhone share sheet",
+    "action": "Shares a page to 'Capture to Warpcore'",
+    "response": "Sent with the last project as a suggestion",
+    "state": "Toast: 'Captured to Inbox'"
+   },
+   {
+    "n": 2,
+    "screen": "Mac Ask box",
+    "action": "Types an idea, presses Cmd+Enter",
+    "response": "Made into a task in the current project",
+    "state": "Row: Draft"
+   },
+   {
+    "n": 3,
+    "screen": "Linear",
+    "action": "'Open in coding tool'",
+    "response": "New task prefilled",
+    "state": "Draft"
+   },
+   {
+    "n": 4,
+    "screen": "Raycast",
+    "action": "'Ask Warpcore', then Cmd+J",
+    "response": "Continues in Warpcore as an Ask",
+    "state": "Ask in Asks"
+   },
+   {
+    "n": 5,
+    "screen": "Inbox",
+    "action": "Reviews 4 captures",
+    "response": "Each has a suggested project; Accept all",
+    "state": "Inbox empty"
+   }
+  ],
+  "hidden": [
+   "Tokens, endpoints"
+  ],
+  "edges": [
+   "Phone offline: the phone app keeps the capture and sends it later",
+   "Same link captured twice: merged into one item"
+  ],
+  "refs": [
+   "Raycast's Services menu and hotkeys. Warpcore copies the hotkey and adds a Raycast channel.",
+   "Apple Shortcuts can post to an endpoint today; App Intents need a native Swift part on the Mac."
+  ],
+  "features": [
+   "capture",
+   "ask-hotkey",
+   "raycast-channel",
+   "deep-links",
+   "linear-intake",
+   "suggest-project"
+  ],
+  "pain_today": 4,
+  "pain_target": 1,
+  "metric": "Capture takes at most 2 taps or 1 hotkey; 90% of Inbox items placed within 48 h"
+ },
+ {
+  "id": "J9-P1",
+  "persona": "P1",
+  "journey": "J9",
+  "title": "Save something for later",
+  "trigger": "A new user finds a useful article.",
+  "goal": "Keep it with the right project.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Share sheet",
+    "action": "Taps 'Save to Warpcore'",
+    "response": "Saved to Inbox",
+    "state": "Toast"
+   },
+   {
+    "n": 2,
+    "screen": "Inbox",
+    "action": "Taps 'Put in Trip'",
+    "response": "Moved",
+    "state": "Inbox empty"
+   }
+  ],
+  "hidden": [
+   "Everything else"
+  ],
+  "edges": [
+   "No projects yet: offers to make one"
+  ],
+  "refs": [
+   "Claude mobile's share sheet makes a chat. Warpcore makes an item in a project, so it isn't lost."
+  ],
+  "features": [
+   "capture",
+   "suggest-project"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "Inbox items older than a week: under 10%"
+ },
+ {
+  "id": "J9-P3",
+  "persona": "P3",
+  "journey": "J9",
+  "title": "Capture by command line and webhook",
+  "trigger": "An expert scripts captures.",
+  "goal": "Programmatic, scoped capture.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Terminal",
+    "action": "Runs 'wc capture --project warpcore \"...\"'",
+    "response": "Task Draft created",
+    "state": "Prints the task id"
+   },
+   {
+    "n": 2,
+    "screen": "Settings Details",
+    "action": "Creates a capture-only key for a webhook",
+    "response": "Key shown once",
+    "state": "Key list"
+   }
+  ],
+  "hidden": [
+   "Nothing"
+  ],
+  "edges": [
+   "Key used for something else: refused and logged"
+  ],
+  "refs": [
+   "Perplexity automations use signed webhooks. Warpcore's capture key can only create Inbox items."
+  ],
+  "features": [
+   "capture",
+   "mention-ids",
+   "details-sheet"
+  ],
+  "pain_today": 2,
+  "pain_target": 1,
+  "metric": "Zero capture keys with more than capture rights"
+ },
+ {
+  "id": "J10-P2",
+  "persona": "P2",
+  "journey": "J10",
+  "title": "Bring 214 old sessions in, grouped and named",
+  "trigger": "First run of the desktop app on the Personal MBP.",
+  "goal": "Every old session findable under a project; the noise put away.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "First run",
+    "action": "Sees 'Found 214 sessions on this Mac'",
+    "response": "Reads them in place; nothing is moved or changed",
+    "state": "Count by app icon"
+   },
+   {
+    "n": 2,
+    "screen": "Suggested projects",
+    "action": "Reviews 'Warpcore 62, Synapse 48, Legion 20, Unsorted 84'",
+    "response": "Each group shows why (folder, repo, branch, notes)",
+    "state": "Group cards with Accept / Dismiss"
+   },
+   {
+    "n": 3,
+    "screen": "Suggested projects",
+    "action": "Accepts three, leaves Unsorted",
+    "response": "Sessions join the projects; names come from their PR, issue or branch where he never named them",
+    "state": "Projects show counts"
+   },
+   {
+    "n": 4,
+    "screen": "Tidy",
+    "action": "'Put away 120 quiet for 2+ weeks'",
+    "response": "Preview: none open, waiting, unread or with unsaved changes",
+    "state": "Preview list"
+   },
+   {
+    "n": 5,
+    "screen": "Tidy",
+    "action": "Clicks Put away",
+    "response": "Put away, undoable",
+    "state": "Counts drop"
+   },
+   {
+    "n": 6,
+    "screen": "Other computers",
+    "action": "(nothing)",
+    "response": "The Windows PC does the same and its suggestions join the list",
+    "state": "Suggested projects badge"
+   }
+  ],
+  "hidden": [
+   "File paths, parsing, the ledger"
+  ],
+  "edges": [
+   "Work Mac sessions never join personal projects",
+   "A session with unsaved changes is never put away",
+   "12 sessions can't be read: listed in the log, not on screen",
+   "Running import again changes nothing"
+  ],
+  "refs": [
+   "Cursor's staged projects group old chats for you to promote or dismiss. Warpcore copies it across apps and computers.",
+   "Codex imports Claude Code and Cursor sessions. Zed imports threads over ACP. Warpcore reads them in place.",
+   "Claude Code resolves after 7 quiet days; Windsurf marks merged sessions done. Warpcore suggests, you confirm."
+  ],
+  "features": [
+   "import-sessions",
+   "suggest-project",
+   "naming-rules",
+   "tidy",
+   "computers-view",
+   "project-hub"
+  ],
+  "pain_today": 5,
+  "pain_target": 1,
+  "metric": "80% of imported sessions in a project; open sessions down by 70%"
+ },
+ {
+  "id": "J10-P1",
+  "persona": "P1",
+  "journey": "J10",
+  "title": "Sort my old chats",
+  "trigger": "A new user who used Claude Desktop before.",
+  "goal": "Old chats tidied into a few projects.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "First run",
+    "action": "'We found 12 chats. Put them in 2 projects?'",
+    "response": "Shows the two groups",
+    "state": "Cards"
+   },
+   {
+    "n": 2,
+    "screen": "Cards",
+    "action": "Taps Yes",
+    "response": "Done",
+    "state": "Two projects"
+   }
+  ],
+  "hidden": [
+   "Everything else"
+  ],
+  "edges": [
+   "Says no: chats stay in Asks"
+  ],
+  "refs": [
+   "Cursor nudges into projects. Warpcore asks once, with a preview."
+  ],
+  "features": [
+   "import-sessions",
+   "suggest-project"
+  ],
+  "pain_today": 2,
+  "pain_target": 1,
+  "metric": "First-run grouping accepted 60%"
+ },
+ {
+  "id": "J10-P3",
+  "persona": "P3",
+  "journey": "J10",
+  "title": "Write my own grouping rules",
+  "trigger": "An expert wants rules by repo and branch prefix.",
+  "goal": "Deterministic grouping.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Import Details",
+    "action": "Adds rule 'repo snds/unicron -> Unicron'",
+    "response": "Preview updates",
+    "state": "Rule list"
+   },
+   {
+    "n": 2,
+    "screen": "Import Details",
+    "action": "Applies",
+    "response": "Grouped",
+    "state": "Counts"
+   }
+  ],
+  "hidden": [
+   "Nothing"
+  ],
+  "edges": [
+   "Two rules match: the first one wins, shown in the preview"
+  ],
+  "refs": [
+   "Copilot's placement precedence: each session in exactly one place. Warpcore uses the same rule."
+  ],
+  "features": [
+   "import-sessions",
+   "suggest-project",
+   "details-sheet"
+  ],
+  "pain_today": 4,
+  "pain_target": 2,
+  "metric": "Zero sessions in two projects by accident"
+ },
+ {
+  "id": "J11-P2",
+  "persona": "P2",
+  "journey": "J11",
+  "title": "Warpcore needs a change in Unicron",
+  "trigger": "A Warpcore task needs a new Unicron component, and Unicron is its own project with its own repo and rules.",
+  "goal": "Ask Unicron for the change from inside Warpcore, get it back, and keep each project's context its own.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Warpcore project chat",
+    "action": "'We need a BatchBar component'",
+    "response": "Warpcore sees Unicron is a linked project ('Warpcore uses Unicron') and drafts a request: what, why, done-when",
+    "state": "Request card: 'Ask Unicron for this?'"
+   },
+   {
+    "n": 2,
+    "screen": "Request card",
+    "action": "Clicks Send to Unicron",
+    "response": "The request lands in Unicron's project as a task, with only the brief and the reason",
+    "state": "Warpcore row: Waiting (on Unicron)"
+   },
+   {
+    "n": 3,
+    "screen": "Unicron project (same app)",
+    "action": "Sees the request at the top; clicks Accept",
+    "response": "Unicron's workers start under Unicron's own rules and notes",
+    "state": "Unicron row: Working"
+   },
+   {
+    "n": 4,
+    "screen": "Warpcore project",
+    "action": "(nothing)",
+    "response": "Unicron delivers a release; Warpcore gets a delivery card: what changed, version, how to use it",
+    "state": "Delivery card"
+   },
+   {
+    "n": 5,
+    "screen": "Delivery card",
+    "action": "Clicks Use it",
+    "response": "The waiting Warpcore task resumes with the new version",
+    "state": "Warpcore row: Working"
+   }
+  ],
+  "hidden": [
+   "What crossed the link and what didn't",
+   "Unicron's memory and decisions",
+   "Workers, engines, claims"
+  ],
+  "edges": [
+   "Unicron declines or asks a question: the question shows on the Warpcore request card",
+   "Both projects share a repo: one project's work holds the files for both, and the other waits",
+   "Projects aren't linked yet: Warpcore offers 'Link Warpcore to Unicron: uses'"
+  ],
+  "refs": [
+   "Claude Code Projects can't move threads or let projects talk. Warpcore links projects and keeps each one's context.",
+   "Windsurf Boards and Devin dispatch tickets with board context. Warpcore sends a request with only the brief, so context stays true to each project.",
+   "Linear has blocked-by relations across projects. Warpcore mirrors the request as a blocked-by link."
+  ],
+  "features": [
+   "project-links",
+   "cross-project-request",
+   "delivery-card",
+   "project-hub",
+   "claims",
+   "linear-mirror"
+  ],
+  "pain_today": 4,
+  "pain_target": 1,
+  "metric": "Cross-project requests answered without opening the other project's chat: 80%; context bleed incidents: 0"
+ },
+ {
+  "id": "J11-P1",
+  "persona": "P1",
+  "journey": "J11",
+  "title": "One project needs something from another",
+  "trigger": "A new user's 'Kitchen' project needs the 'Budget' project's numbers.",
+  "goal": "Get the numbers without mixing the two.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Kitchen project",
+    "action": "Asks 'What's my budget for the kitchen?'",
+    "response": "'Budget is another project. Ask it?'",
+    "state": "Suggestion card"
+   },
+   {
+    "n": 2,
+    "screen": "Card",
+    "action": "Taps Ask Budget",
+    "response": "Budget answers with one number and its source",
+    "state": "Answer with a 'From Budget' chip"
+   },
+   {
+    "n": 3,
+    "screen": "Card",
+    "action": "Taps 'Always let Kitchen ask Budget'",
+    "response": "Link saved",
+    "state": "Linked badge on both projects"
+   }
+  ],
+  "hidden": [
+   "Link types, what crosses"
+  ],
+  "edges": [
+   "Says no: nothing from Budget appears in Kitchen"
+  ],
+  "refs": [
+   "No product reviewed links personal projects. Warpcore asks first, then remembers."
+  ],
+  "features": [
+   "project-links",
+   "cross-project-request",
+   "cited-sources"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "Linked answers always show their source project"
+ },
+ {
+  "id": "J11-P3",
+  "persona": "P3",
+  "journey": "J11",
+  "title": "Set what crosses a link",
+  "trigger": "An expert links Warpcore and Synapse ('Warpcore uses Synapse').",
+  "goal": "Exact control of what crosses.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Project settings > Links Details",
+    "action": "Picks link type 'uses' and allows 'decisions' and 'public API notes' to cross",
+    "response": "Saved",
+    "state": "Link card"
+   },
+   {
+    "n": 2,
+    "screen": "Link card",
+    "action": "Opens the crossing log",
+    "response": "Every request, delivery and answer that crossed",
+    "state": "Log"
+   },
+   {
+    "n": 3,
+    "screen": "Synapse project",
+    "action": "Sets 'requests from Warpcore need my OK'",
+    "response": "Saved",
+    "state": "Rule chip"
+   }
+  ],
+  "hidden": [
+   "Nothing"
+  ],
+  "edges": [
+   "A crossing would include a work file: refused, logged"
+  ],
+  "refs": [
+   "Synapse already names project homes; Warpcore records links between them."
+  ],
+  "features": [
+   "project-links",
+   "cross-project-request",
+   "details-sheet"
+  ],
+  "pain_today": 3,
+  "pain_target": 2,
+  "metric": "All crossings appear in the log"
+ },
+ {
+  "id": "J12-P2",
+  "persona": "P2",
+  "journey": "J12",
+  "title": "A side question turns into Warpcore work",
+  "trigger": "Sean opens a conversation from the hotkey to ask how other apps rank sessions that need attention.",
+  "goal": "Keep asking freely; when it becomes Warpcore work, carry the whole thread into Warpcore without retyping, and leave no stray chat behind.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Ask box (hotkey)",
+    "action": "Asks how Copilot and Codex rank sessions that need attention",
+    "response": "Answer streams in with source chips from the teardown notes",
+    "state": "New conversation, named 'Ranking sessions that need you'"
+   },
+   {
+    "n": 2,
+    "screen": "Conversation",
+    "action": "Asks two follow-ups, then: 'let's spec this for our Board'",
+    "response": "Answer, plus a quiet chip: 'Looks like Warpcore. Continue there?'",
+    "state": "Chip: Continue in Warpcore · Keep here"
+   },
+   {
+    "n": 3,
+    "screen": "Conversation",
+    "action": "Taps Continue in Warpcore",
+    "response": "Opens Warpcore's project page at a 'Brought in from a conversation' message; the project chat replies with what it understood and a proposed task",
+    "state": "Toast: 'Moved. Undo' (10 s)"
+   },
+   {
+    "n": 4,
+    "screen": "Project chat",
+    "action": "Approves the proposed task",
+    "response": "Task WC-131 'Attention ranking for Board' created, mirrored to Linear",
+    "state": "Task in Quiet, ready to start"
+   },
+   {
+    "n": 5,
+    "screen": "Conversations list",
+    "action": "Later, looks for the old chat",
+    "response": "It's in Archived with a banner 'Continued in Warpcore → link'",
+    "state": "Read-only, restorable"
+   }
+  ],
+  "hidden": [
+   "Correlation score and which signals fired",
+   "Handoff packet contents",
+   "Which model wrote the summary"
+  ],
+  "edges": [
+   "Taps Keep here: Warpcore isn't suggested again for this conversation unless a task ID or repo shows up",
+   "Two projects match (Warpcore and Synapse): both are offered",
+   "It's a work-profile conversation: personal projects are never suggested",
+   "Undo within 10 s: conversation restored, handoff withdrawn from the project chat"
+  ],
+  "refs": [
+   "Cursor: SuggestProjectForChat (behind a flag) suggests a project for a chat and moves it in with full history; it does not archive the original with a link back.",
+   "ChatGPT and Claude: you can move a chat into a project by hand; nothing suggests it.",
+   "Perplexity: quick threads show which memories they used; Warpcore uses the same cited sources as one correlation signal."
+  ],
+  "features": [
+   "conversations-outside-projects",
+   "project-correlation-suggest",
+   "handoff-to-coordinator",
+   "auto-archive-after-move",
+   "cited-sources"
+  ],
+  "pain_today": 4,
+  "pain_target": 1,
+  "metric": "Suggestion accepted ≥ 60% of the time it's shown; under 5% of moves undone; zero stray duplicates of moved conversations"
+ },
+ {
+  "id": "J12-P1",
+  "persona": "P1",
+  "journey": "J12",
+  "title": "A question about my notes becomes a project",
+  "trigger": "A newcomer asks a plain question about their trip plans, then starts making a packing list and a budget.",
+  "goal": "Get help without setting anything up, and end up with the work in the right place.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Home",
+    "action": "Types a question in the Ask box",
+    "response": "Answer with a chip showing the note it used",
+    "state": "Conversation named 'Lisbon trip questions'"
+   },
+   {
+    "n": 2,
+    "screen": "Conversation",
+    "action": "Asks for a packing list and a budget",
+    "response": "Answer, plus: 'This looks like your Lisbon trip project. Continue there?'",
+    "state": "Continue · Keep here"
+   },
+   {
+    "n": 3,
+    "screen": "Conversation",
+    "action": "Taps Continue",
+    "response": "Lands in the Lisbon trip project, where the chat says what it picked up and offers two tasks",
+    "state": "Toast: 'Moved. Undo'"
+   },
+   {
+    "n": 4,
+    "screen": "Project page",
+    "action": "Accepts the tasks",
+    "response": "Packing list and Budget appear under Tasks",
+    "state": "Old conversation archived with a link"
+   }
+  ],
+  "hidden": [
+   "Why it matched",
+   "That a coordinator exists",
+   "Archive mechanics"
+  ],
+  "edges": [
+   "No matching project: offers 'Start a project from this'",
+   "Keeps saying Keep here: the chip stops appearing for that project"
+  ],
+  "refs": [
+   "Cursor: SuggestProjectForChat (behind a flag) suggests a project for a chat and moves it in with full history; it does not archive the original with a link back.",
+   "ChatGPT and Claude: you can move a chat into a project by hand; nothing suggests it.",
+   "Perplexity: quick threads show which memories they used; Warpcore uses the same cited sources as one correlation signal."
+  ],
+  "features": [
+   "conversations-outside-projects",
+   "project-correlation-suggest",
+   "handoff-to-coordinator",
+   "auto-archive-after-move"
+  ],
+  "pain_today": 4,
+  "pain_target": 1,
+  "metric": "P1 completes the move in one tap with no setup; no support question about 'where did my chat go'"
+ },
+ {
+  "id": "J12-P3",
+  "persona": "P3",
+  "journey": "J12",
+  "title": "Control when and how conversations move",
+  "trigger": "An expert wants suggestions but not for quick lookups, and wants to see why a project was suggested.",
+  "goal": "Tune the suggestion and inspect the handoff.",
+  "steps": [
+   {
+    "n": 1,
+    "screen": "Conversation",
+    "action": "Opens Details on a 'Continue in Synapse?' chip",
+    "response": "Shows signals: 3 sources from Synapse's notes, 'sy-hub' named, shift to doing",
+    "state": "Score 0.82 · threshold 0.7"
+   },
+   {
+    "n": 2,
+    "screen": "Settings › Conversations",
+    "action": "Raises the threshold and turns off 'suggest after one turn'",
+    "response": "Saved for this computer and synced",
+    "state": "Suggestions only after 3 turns"
+   },
+   {
+    "n": 3,
+    "screen": "Conversation",
+    "action": "Moves it with 'Continue in Synapse'",
+    "response": "Project chat gets the packet; Details shows its contents",
+    "state": "Original archived, linked"
+   },
+   {
+    "n": 4,
+    "screen": "Archived conversation",
+    "action": "Restores it a day later",
+    "response": "Reopens as a conversation; the project's task stays",
+    "state": "Both exist, linked both ways"
+   }
+  ],
+  "hidden": [],
+  "edges": [
+   "Moves to the wrong project: 'Move again' re-sends the packet and re-links"
+  ],
+  "refs": [
+   "Cursor: SuggestProjectForChat (behind a flag) suggests a project for a chat and moves it in with full history; it does not archive the original with a link back.",
+   "ChatGPT and Claude: you can move a chat into a project by hand; nothing suggests it.",
+   "Perplexity: quick threads show which memories they used; Warpcore uses the same cited sources as one correlation signal."
+  ],
+  "features": [
+   "project-correlation-suggest",
+   "handoff-to-coordinator",
+   "auto-archive-after-move"
+  ],
+  "pain_today": 3,
+  "pain_target": 1,
+  "metric": "Expert can see every signal and the packet; threshold changes take effect immediately"
+ }
+]
