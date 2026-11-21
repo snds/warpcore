@@ -63,11 +63,15 @@ export function createApp(
   // Everything registered after this line requires a verified viewer.
   app.use("*", "verify" in auth ? requireAccess(auth.verify) : devIdentity());
 
+  /** T0.8 (TS2): who may change server-wide things (providers, spend caps) or push a task's changes
+   * with the server's GitHub token. The server's owners; local development's fake viewer is one. */
+  const isOwner = providerAccess?.isOwner ?? updates?.isOwner ?? ("devNoAuth" in auth ? () => true : () => false);
+
   app.get("/me", (c) => c.json<MeResponse>({ identity: c.get("identity") }));
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
-  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null));
+  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null, isOwner));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (sources) app.route("/sources", sourceRoutes(sources));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
@@ -85,7 +89,7 @@ export function createApp(
   };
   const notSetUp = (c: Context) => c.json<ApiError>({ error: { code: "gateway_unavailable", message: PROVIDER_FAILURE.unavailable.message } }, 503);
 
-  const canEditProviders = (c: Context<{ Variables: AccessVariables }>) => (providerAccess?.isOwner ?? updates?.isOwner ?? (() => false))(c.get("identity"));
+  const canEditProviders = (c: Context<{ Variables: AccessVariables }>) => isOwner(c.get("identity"));
   const respond = async (c: Context<{ Variables: AccessVariables }>, work: () => Promise<ProviderList>) => {
     try {
       return c.json<ProvidersResponse>({ ...(await work()), canEdit: canEditProviders(c) });
@@ -158,6 +162,7 @@ export function createApp(
   });
 
   app.put("/spend/caps", async (c) => {
+    if (!isOwner(c.get("identity"))) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can change spend caps." } }, 403);
     if (!caps) return capsUnavailable(c);
     const body = SpendCaps.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "Daily $0–$50, per task $0–$10, in cents." } }, 400);

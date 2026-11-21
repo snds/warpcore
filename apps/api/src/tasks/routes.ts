@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, type ApiError, CreateTaskRequest, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, type ApiError, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { WorkspaceContext } from "../workspace/context";
@@ -19,7 +19,14 @@ const STORED = { planned: "planned", queued: "queued", thinking: "running", work
  * `taskCap` is the per-task cap from Settings: a task's default, and its most. `workspace` picks each task's
  * context from Synapse when it's made, and again when its instructions change, so it's shown before Start.
  */
-export function taskRoutes(store: TaskStore, runner: TaskRunner, taskCap?: () => Promise<number | null>, workspace: WorkspaceContext | null = null) {
+export function taskRoutes(
+  store: TaskStore,
+  runner: TaskRunner,
+  taskCap?: () => Promise<number | null>,
+  workspace: WorkspaceContext | null = null,
+  /** T0.8 (TS2): Accept pushes with the server's GitHub token, so only an owner may. */
+  canAccept: (identity: Identity) => boolean = () => false,
+) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.apply);
 
@@ -97,7 +104,11 @@ export function taskRoutes(store: TaskStore, runner: TaskRunner, taskCap?: () =>
 
   app.post("/tasks/:id/start", (c) => act(c, runner.start));
   app.post("/tasks/:id/stop", (c) => act(c, runner.stop));
-  app.post("/tasks/:id/approve", (c) => act(c, runner.approve));
+  app.post("/tasks/:id/approve", (c) =>
+    canAccept(c.get("identity"))
+      ? act(c, runner.approve)
+      : c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can accept changes." } }, 403),
+  );
   app.post("/tasks/:id/reject", (c) => act(c, runner.reject));
   app.post("/tasks/:id/answer", async (c) => {
     const body = AnswerTaskRequest.safeParse(await readBody(c));
