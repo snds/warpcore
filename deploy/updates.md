@@ -142,3 +142,14 @@ Then on Unraid, as root. The helper's own install is in [snds/app-updates](https
    ```
 
 Settings → Updates now shows **Restart server**, and **Update** for the next build. To turn it off: delete `deploy/compose.override.yaml` and `docker compose up -d api`.
+
+## The warpcore-server channel (Synapse's update helper)
+
+Synapse's home-server container can update Warpcore too (Synapse `docs/model/server-updates.md`). It reads a second channel, `warpcore-server` on snds/releases, in Tauri's `latest.json` form: one `server-<web|api|sandbox>` entry per image, pinned by digest and signed with Warpcore's server release key. The relay has only the public half, built in.
+
+- **CI:** `publish.sh` writes it last, with `deploy/release/server-channel.sh`, from the same digests as `warpcore-main`, so it only moves forward. Without the `WARPCORE_SERVER_KEY` secret, the run's summary says it wasn't published.
+- **The key:** `tauri signer generate -w ~/.tauri/warpcore-server.key`. The private half goes in the password manager and in the `WARPCORE_SERVER_KEY` secret (and `WARPCORE_SERVER_KEY_PASSWORD`, if it has one). The `.pub` file goes into Synapse's `relay/keys/warpcore-server.pub`.
+- **Labels:** `compose.yaml` labels web, api and sandbox `org.snds.update.app=warpcore` and `org.snds.update.service=<name>`. The helper touches only those. `artifacts` isn't published, so it isn't labelled. `org.snds.update.version` comes from `WARPCORE_VERSION` in the up command; without it the helper reads the version as 0.0.0 and offers any release.
+- **By hand:** a test release (a newer one, or one meant to fail) is the same script with other images or versions; upload its file as `latest.json` to `warpcore-server` with `gh release upload --clobber`. Put the CI one back after.
+- **Private images:** the relay pulls them with its own registry sign-in (a classic token with `read:packages` only, in the relay's "Registry user" and "Registry token" settings; Synapse #233). Without it, its pulls fail and nothing changes.
+- **One updater at a time.** The restart helper above and Synapse's helper both swap these containers. Use one of them on a server.

@@ -2,7 +2,8 @@
 # Publishes one build of main (D12), after CI passed on it:
 #   1. pushes what this run built, and tags every image with the version (api gets the version stamped in);
 #   2. writes latest.json from the registry's own digests, refusing to go back (manifest.mjs);
-#   3. moves `:main` to those digests, and only then replaces latest.json on the warpcore-main pre-release.
+#   3. moves `:main` to those digests, and only then replaces latest.json on the warpcore-main pre-release;
+#   4. with the server release key, the same digests, signed, on the warpcore-server channel (server-channel.sh).
 # Without RELEASES_TOKEN the images still go up; the run's summary says latest.json didn't.
 set -eu
 : "${REGISTRY:?}" "${VERSION:?}" "${PUB_DATE:?}" "${FEED:?}" "${RELEASES_REPO:?}"
@@ -15,6 +16,7 @@ digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' |
 retag() { docker buildx imagetools create --prefer-index=false -t "$2" "$1"; }
 
 set --
+server_images=
 for name in web api sandbox; do
   upper=$(echo "$name" | tr a-z A-Z)
   eval "hash=\$HASH_$upper built=\$BUILD_$upper"
@@ -27,7 +29,9 @@ for name in web api sandbox; do
   else
     retag "$repo:inputs-$hash" "$repo:$VERSION"
   fi
-  set -- "$@" --image "$name=$repo@$(digest "$repo:$VERSION")"
+  ref="$repo@$(digest "$repo:$VERSION")"
+  set -- "$@" --image "$name=$ref"
+  server_images="$server_images $name=$ref"
 done
 
 # What's published now decides the order, and what changed since it decides `byHand`.
@@ -69,4 +73,24 @@ else
   gh release create "$tag" --repo "$RELEASES_REPO" --prerelease --latest=false --title "$title" --notes "$notes"
 fi
 gh release upload "$tag" --repo "$RELEASES_REPO" --clobber "$work/latest.json"
+echo "Published $VERSION to [\`$tag\`](https://github.com/$RELEASES_REPO/releases/tag/$tag)." >> "$summary"
+
+# The warpcore-server channel, for Synapse's home-server update helper: the same digests, each signed
+# with the server release key. Only a build that went on warpcore-main gets here, so it never goes back.
+if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  echo "**warpcore-server not published:** set WARPCORE_SERVER_KEY (and WARPCORE_SERVER_KEY_PASSWORD, if it has one)." >> "$summary"
+  exit 0
+fi
+mkdir -p "$work/server"
+# shellcheck disable=SC2086
+sh deploy/release/server-channel.sh "$VERSION" "$PUB_DATE" "$work/server/latest.json" $server_images
+tag=warpcore-server
+title="warpcore server ($VERSION)"
+notes="Warpcore's server images ($VERSION), signed for Synapse's home-server update helper. Not a release."
+if gh release view "$tag" --repo "$RELEASES_REPO" > /dev/null 2>&1; then
+  gh release edit "$tag" --repo "$RELEASES_REPO" --prerelease --latest=false --title "$title" --notes "$notes"
+else
+  gh release create "$tag" --repo "$RELEASES_REPO" --prerelease --latest=false --title "$title" --notes "$notes"
+fi
+gh release upload "$tag" --repo "$RELEASES_REPO" --clobber "$work/server/latest.json"
 echo "Published $VERSION to [\`$tag\`](https://github.com/$RELEASES_REPO/releases/tag/$tag)." >> "$summary"

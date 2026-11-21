@@ -8,6 +8,12 @@ name: warpcore
 services:
   web:
     image: ghcr.io/snds/warpcore-web:main
+    # Synapse's home-server update helper swaps only containers labelled for it (deploy/updates.md).
+    labels:
+      org.snds.update.app: warpcore
+      org.snds.update.service: web
+      # The version it runs, for the helper: the same WARPCORE_VERSION as the up command (deploy/version.sh).
+      org.snds.update.version: ${WARPCORE_VERSION:-}
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -26,6 +32,12 @@ services:
 
   api:
     image: ghcr.io/snds/warpcore-api:main
+    # Synapse's home-server update helper swaps only containers labelled for it (deploy/updates.md).
+    labels:
+      org.snds.update.app: warpcore
+      org.snds.update.service: api
+      # The version it runs, for the helper: the same WARPCORE_VERSION as the up command (deploy/version.sh).
+      org.snds.update.version: ${WARPCORE_VERSION:-}
     # WARPCORE_VERSION=$(sh deploy/version.sh) before `up -d --build` lets Settings compare versions.
     build: { context: .., dockerfile: deploy/Dockerfile, target: api, args: { WARPCORE_VERSION: "${WARPCORE_VERSION:-}" } }
     environment:
@@ -68,6 +80,12 @@ services:
   # the API. Nothing is published. /dev/kvm is the one thing it takes from the host.
   sandbox:
     image: ghcr.io/snds/warpcore-sandbox:main
+    # Synapse's home-server update helper swaps only containers labelled for it (deploy/updates.md).
+    labels:
+      org.snds.update.app: warpcore
+      org.snds.update.service: sandbox
+      # The version it runs, for the helper: the same WARPCORE_VERSION as the up command (deploy/version.sh).
+      org.snds.update.version: ${WARPCORE_VERSION:-}
     build: { context: .., dockerfile: deploy/Dockerfile, target: sandbox }
     environment:
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:?set SANDBOX_TOKEN in deploy/.env}
