@@ -9,6 +9,8 @@ roles:
   plan: IMPLEMENTATION_PLAN.md
   testing: TESTING.md
   readiness: PRODUCTION_READINESS.md
+  asks: ASKS.md
+  decisions: DECISIONS.md
 ---
 
 # Doc pack
