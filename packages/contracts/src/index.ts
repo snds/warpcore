@@ -324,3 +324,4 @@ export * from "./spend";
 export * from "./monitor";
 
 export * from "./updates";
+export * from "./glossary";

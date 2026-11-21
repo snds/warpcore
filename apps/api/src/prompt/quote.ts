@@ -108,5 +108,21 @@ export function quote(source: string, content: string): Quoted {
   return { text: `<${TAG} source="${attribute(source)}"${note}>\n${body}\n</${TAG}>`, shapes };
 }
 
+/**
+ * Where quoted text comes from, for the inputs stage T adds (T0.6, threat TS19). Code that puts one of these in a
+ * prompt quotes it with this source, so logs and the model see the same name, and the fixtures cover each one.
+ * - `handoff`: a "Continue in project" packet (T1.6): the summary, decisions and open asks of a conversation.
+ * - `linear`: an issue's or comment's text from Linear (T3), which anyone on the team can write.
+ * - `linkedRequest`: a request or delivery from a linked project (T7), written by that project's workers.
+ * - `brainNote`: a note, rule or memory from the brain provider (T2): lite, Synapse or the person's own.
+ */
+export const QUOTED_SOURCES = {
+  handoff: "handoff packet",
+  linear: "Linear text",
+  linkedRequest: "linked project request",
+  brainNote: "brain note",
+} as const;
+export type QuotedSource = keyof typeof QUOTED_SOURCES;
+
 /** `quote`, for when only the text is wanted. */
 export const quoteData = (source: string, content: string): string => quote(source, content).text;

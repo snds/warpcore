@@ -138,7 +138,8 @@ function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: numbe
     applier: options.applier ?? createApplier({ github: null, personalOwners: [] }),
   });
   const caps = options.taskCapUsd === undefined ? null : { get: async () => ({ dailyUsd: 10, taskUsd: options.taskCapUsd! }), set: async (c: SpendCaps) => c };
-  const app = createApp({ verify }, createSessionStore(db), null, null, null, undefined, null, { store, runner, workspace: options.workspace ?? null }, null, caps);
+  // T0.8: alice is the server's owner, so she may accept changes; other viewers may not.
+  const app = createApp({ verify }, createSessionStore(db), null, null, null, undefined, null, { store, runner, workspace: options.workspace ?? null }, null, caps, null, { isOwner: (who) => who.sub === "alice", appUrl: "" });
   const call = async (viewer: string, method: string, path: string, body?: unknown) => {
     const response = await app.request(`/api${path}`, { method, headers: { [ACCESS_HEADER]: viewer, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: (await response.json().catch(() => null)) as Record<string, unknown> & { task: TaskView } };
