@@ -310,8 +310,8 @@ Deliverable: projects hold tasks and docs, conversations live outside them, one 
 
 | # | Item | Depends on | Days |
 |---|---|---|---|
-| T1.1 | Phase start: assumptions and files for the chat-root rule change (C.2), listed before code | T0.1, T0.5, T0.6 | 0.5 |
-| T1.2 | Migration `0017_projects`: `projects`, `project_links`, `sessions.kind`, a nullable `sessions.project_id`, `tasks.project_id` required, `tasks.engine`; back-fill from `project_tag`; contracts in `packages/contracts` | T1.1; Synapse L8.4 for stable home ids (a one-time read of today's homes works before it) | 3 |
+| T1.1 | Phase start: assumptions and files for the chat-root rule change (C.2, decided as [D17](DECISIONS.md#d17)), listed before code | T0.1, T0.5, T0.6 | 0.5 |
+| T1.2 | Migration `0017_projects`: `projects` (each with its folder under the user's Projects folder, [D17](DECISIONS.md#d17)), `project_links`, `sessions.kind`, a nullable `sessions.project_id`, `tasks.project_id` required, `tasks.engine`; back-fill from `project_tag`; contracts in `packages/contracts` | T1.1; Synapse L8.4 for stable home ids (a one-time read of today's homes works before it) | 3 |
 | T1.3 | Conversations outside projects, auto-named (E.1); amends w2-07, w2-08, w2-09 and w4-08 | T1.2 | 2 |
 | T1.4 | One state set (D.1) derived in the API, unread kept apart, attention groups, and a recap line after each task turn (E.2) | T1.2 | 3 |
 | T1.5 | The Board place, grouped by attention: each row has an icon, a headline and a needs-you line | T1.4, T0.3 | 2 |
@@ -327,9 +327,9 @@ Deliverable: one brain interface with three providers (built-in lite, Synapse, y
 
 | # | Item | Depends on | Days |
 |---|---|---|---|
-| T2.1 | Phase start: settle the TRD open question (how the lite workspace names items, how your own system plugs in) by 2026-12-05 | T0.2, T0.6 | 0.5 |
+| T2.1 | Phase start: the lite workspace is Synapse's blank workspace ([D18](DECISIONS.md#d18)); settle how your own system plugs in (TRD open question) by 2026-12-05 | T0.2, T0.6 | 0.5 |
 | T2.2 | One brain interface in `packages/contracts` (context, notes, memory, item names, proposals), with one contract suite every provider passes | T2.1 | 2 |
-| T2.3 | The built-in lite provider on the basic workspace layout: project notes, memory, naming items | T2.2, T1.2 | 4 |
+| T2.3 | The built-in lite provider on Synapse's blank workspace ([D18](DECISIONS.md#d18)): project notes, memory, naming items the same way Synapse does | T2.2, T1.2 | 4 |
 | T2.4 | The Synapse provider through Synapse's brain API v2: scoped context with line citations, home ids, proposals | T2.2; Synapse L8.2, L8.3, L8.4, L8.5 | 3 |
 | T2.5 | "Your own" provider: a documented adapter shape and an example | T2.2 | 2 |
 | T2.6 | Cited sources in conversations: chips open the cited lines; w3-03 quoting kept | T2.3, T1.3, T2.9 | 2 |

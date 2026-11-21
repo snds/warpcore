@@ -162,7 +162,7 @@ warpcore/
 | Sandboxes | A disposable microVM per task (QEMU, in one non-root container with only /dev/kvm) | A kernel of its own; one repo per VM; boots in about a second. Tested on Unraid | Rootless containers (they share the host's kernel, and don't carry over to Mac or Windows) |
 
 <a id="chg-5"></a>
-> **Changed by D15 and D16 (2026-11-21):** in the "Workspace context" row, ~~"Synapse stays the source of truth"~~ becomes: the brain provider in use (built-in lightweight workspace, Synapse, or the user's own) is the source of truth for context, and `sy-service` is the Synapse provider's route. Under D16 the brain names each context item (a skill, a baton, a decision) with a stable id, and Warpcore holds every lock: files, branches and context items, in one lock table with one rule for who waits. How the lightweight workspace names items is an [open question](#open-questions). See [D15](../../DECISIONS.md#d15), [D16](../../DECISIONS.md#d16).
+> **Changed by D15 and D16 (2026-11-21):** in the "Workspace context" row, ~~"Synapse stays the source of truth"~~ becomes: the brain provider in use (built-in lightweight workspace, Synapse, or the user's own) is the source of truth for context, and `sy-service` is the Synapse provider's route. Under D16 the brain names each context item (a skill, a baton, a decision) with a stable id, and Warpcore holds every lock: files, branches and context items, in one lock table with one rule for who waits. The lightweight workspace is Synapse's blank workspace and names items the same way ([D18](../../DECISIONS.md#d18)). See [D15](../../DECISIONS.md#d15), [D16](../../DECISIONS.md#d16).
 
 **The API is the only part that knows about engines, models, or Synapse.** The web app talks to the API (HTTP and SSE) and to the sync server (WebSocket). Swapping an engine or model never touches the UI.
 
@@ -185,7 +185,7 @@ Everything a device needs to resume lives server-side, so any device picks up ex
 | `artifacts` | Rendered outputs | session id, kind, content hash, origin URL |
 
 <a id="chg-7"></a>
-> **Under review, not yet decided (K7):** the `sessions` row is where "a conversation is the root of everything" lives in the code (docs and tasks cascade-delete with their chat). That rule is the **chat-root rule**; [where it came from](#where-the-chat-root-rule-came-from) is recorded below. No decision in [DECISIONS.md](../../DECISIONS.md) changes it yet. The teardown proposes projects as the root (K7, design-and-journeys C.2), and this stage's T1 builds it (migration `0017_projects`). It is listed under [Open questions](#open-questions).
+> **Changed by D17 (2026-11-21):** the `sessions` row is where "a conversation is the root of everything" lives in the code (docs and tasks cascade-delete with their chat). That rule is the **chat-root rule**; [where it came from](#where-the-chat-root-rule-came-from) is recorded below. [D17](../../DECISIONS.md#d17) replaces it: a project is the root, and each project is a folder in the user's Projects folder with its repos cloned inside (K7, design-and-journeys C.2). This stage's T1 builds it (migration `0017_projects`).
 
 **Streaming.** The API proxies the gateway's OpenAI-compatible stream and re-emits it as server-sent events with a stable event shape: `token`, `tool_call`, `tool_result`, `routing`, `cost`, `done`, `error`. A reconnecting device asks for events after the last ID it saw, so a dropped phone connection doesn't lose a reply.
 
@@ -302,8 +302,9 @@ The plan's rules are in [Security implementation](#security-implementation) (eac
 
 ## Open questions
 
-- [ ] Without Synapse, how does the built-in lightweight workspace name context items for D16 claims (stable ids for skills, batons, decisions)? And how does a user's own workspace system plug in as a brain provider? (Follow-on from [D15](../../DECISIONS.md#d15) and [D16](../../DECISIONS.md#d16).) -- decide by: 2026-12-05 -- owner: Sean
-- [ ] Projects as the root (K7): confirm that a project, not a chat, is the root, so deleting a chat never deletes a task. T1 builds on it, and the checklist items [w2-07](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-07), [w2-08](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-08), [w2-09](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-09) and [w4-08](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w4-08) cite the old rule. -- decide by: 2026-12-05 -- owner: Sean
+- [x] Projects as the root (K7): a project, not a chat, is the root, so deleting a chat never deletes a task. Each project is a folder in the user's Projects folder, with its repos cloned inside. -- decided: [D17](../../DECISIONS.md#d17), 2026-11-21. The checklist items [w2-07](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-07), [w2-08](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-08), [w2-09](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-09) and [w4-08](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w4-08) cite the old rule; T1 replaces it.
+- [x] Without Synapse, how does the built-in lightweight workspace name context items for D16 claims? -- decided: [D18](../../DECISIONS.md#d18), 2026-11-21. It is Synapse's blank workspace, so items are named the same way in both.
+- [ ] How does a user's own workspace system plug in as a brain provider? (Follow-on from [D15](../../DECISIONS.md#d15); plan item T2.5.) -- decide by: 2026-12-05 -- owner: Sean
 
 **Settled since the plan (not open).** The plan has no TBDs. Its choices that were still to be made are settled by decisions or the code ([warpcore-today](../research/2026-11-21-agent-surfaces/reports/warpcore-today.md)):
 
@@ -331,7 +332,7 @@ The rule "a conversation is the root of everything" is not in [DECISIONS.md](../
 | [chg-4](#chg-4) | Design, phone specifics | Phone approvals for all coordinated work move to Warpcore | [D14](../../DECISIONS.md#d14) |
 | [chg-5](#chg-5) | Engineering, "Workspace context" row | Brain provider is the source of truth; brain names items, Warpcore holds every lock | [D15](../../DECISIONS.md#d15), [D16](../../DECISIONS.md#d16) |
 | [chg-6](#chg-6) | Engineering, "The API is the only part…" | "Synapse" read as "the brain provider" | [D15](../../DECISIONS.md#d15) |
-| [chg-7](#chg-7) | Data model, `sessions` row | Chat-root rule flagged; projects as root pending K7 | Not decided (K7) |
+| [chg-7](#chg-7) | Data model, `sessions` row | Chat-root rule replaced: a project, with its own folder, is the root | [D17](../../DECISIONS.md#d17) |
 | [chg-8](#chg-8) | Sequencing and tracking, Linear row | Warpcore owns the Linear mirror | [D14](../../DECISIONS.md#d14) |
 
 Also added on export: the header, the task-lifecycle drawing transcribed as a state diagram, and the sections from [Technical goals](#technical-goals) to [Where the chat-root rule came from](#where-the-chat-root-rule-came-from).
