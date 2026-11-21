@@ -2,11 +2,9 @@
  "adopted": "2026-11-21",
  "reached": "none",
  "fails": [
-  "app_flow: missing (APP_FLOW.md)",
-  "plan: missing (IMPLEMENTATION_PLAN.md)",
   "testing: missing (TESTING.md)",
   "no project intent (PROJECT.md or README '## Project intent')",
-  "trd: missing sections ['overview', 'goals', 'stack', 'functional', 'constraints', 'done', 'open_questions']",
-  "readiness: 41 item(s) still open"
- ]
+  "readiness: 4 item(s) still open"
+ ],
+ "updated": "2026-11-21"
 }

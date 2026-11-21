@@ -4,13 +4,15 @@ kind: app
 flags: [accounts, ai, data-store, deployed, desktop, mobile, ui]
 adopted: 2026-11-21
 roles:
-  trd: README.md
+  trd: docs/plan/TRD.md
   app_flow: APP_FLOW.md
   plan: IMPLEMENTATION_PLAN.md
   testing: TESTING.md
   readiness: PRODUCTION_READINESS.md
   asks: ASKS.md
   decisions: DECISIONS.md
+  threats: THREATS.md
+phase_pattern: "^(W\d+|INF|MON|T\d+)\s*·\s*(.*)$"
 ---
 
 # Doc pack

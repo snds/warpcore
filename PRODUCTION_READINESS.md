@@ -2,76 +2,81 @@
 
 <!-- Generated from 02-shared-references/production-readiness.json for kind=app flags=accounts,ai,data-store,deployed,desktop,mobile,ui. Mark each line [x] + '-- evidence:', [~] + '-- n/a: reason', or leave [ ] + '-- deferred: reason -- revisit: YYYY-MM-DD'. Blockers cannot be deferred. Regenerate after changing flags: init --readiness-only. -->
 
+Marked 2026-11-21 by Claude Opus 5.5 (Claude Code, Personal MBP), for Sean to check.
+Evidence was read from the repo, the vault baton (SESSION-STATE.md and history/) and GitHub Actions on 2026-11-21. It was not re-run, with three exceptions I ran myself that day: the workspace secret scan over the repo's tracked files and a key-shape search of the git history (SEC-03, SEC-04), `pnpm audit` (SEC-02), and `gh run list` / `gh run view` (CI results).
+Warpcore is live at https://warpcore.snds-server.com, behind Cloudflare Access. Nothing on the server was checked for this list.
+Totals: 21 done, 3 n/a, 12 deferred, 5 open. All 5 open items are blockers.
+
 ## Delivery
 
-- [ ] PR-DEL-01 Add CI/CD
-- [ ] PR-DEL-02 Add unit tests
-- [ ] PR-DEL-03 Add smoke tests
-- [ ] PR-DEL-04 Add regression tests
-- [ ] PR-DEL-05 Create a staging environment
-- [ ] PR-DEL-06 Have a rollback plan for bad deploys (blocker)
+- [x] PR-DEL-01 Add CI/CD -- evidence: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs `check`, `backup` and `images` on every push and pull request. The `check` and `backup` jobs passed on main in [run 44857620395](https://github.com/snds/warpcore/actions/runs/44857620395) (2026-11-21). In that run and the one before it, the `images` job's Publish step failed on main, so the newest builds may not be published yet.
+- [x] PR-DEL-02 Add unit tests -- evidence: `pnpm test` (vitest in each app and package, plus [deploy/release/manifest.test.mjs](deploy/release/manifest.test.mjs)). The repo has 90 test files outside node_modules. CI runs them on every push.
+- [x] PR-DEL-03 Add smoke tests -- evidence: the `images` job in [ci.yml](.github/workflows/ci.yml) starts each built image and checks it: the artifact host's headers and its 404 for `/api`, the web image's origin meta and uncached `build.json`, and the sandbox self-test (`node dist/selftest.js`, which boots real VMs and tries to get out). The same self-test runs on the server: `docker compose -f deploy/compose.yaml run --rm --no-deps -T sandbox node dist/selftest.js` (baton, Environment).
+- [x] PR-DEL-04 Add regression tests -- evidence: 32 Playwright files in [apps/web/e2e/](apps/web/e2e/), run by `pnpm a11y` in CI. Fixed bugs get a test, for example [c2da896](https://github.com/snds/warpcore/commit/c2da896) (Back no longer reopens an archived chat) and [1635e46](https://github.com/snds/warpcore/commit/1635e46) (the service worker never answers `build.json` or the API).
+- [ ] PR-DEL-05 Create a staging environment -- deferred: one server and one main user; CI runs every image in its locked-down form before it is published, but nothing runs a full stack before the live one -- revisit: 2026-12-19
+- [ ] PR-DEL-06 Have a rollback plan for bad deploys (blocker) -- open. There is one sentence on going back in [deploy/updates.md](deploy/updates.md): restore the backup taken before the update with `restore.sh`, then update to the older version. Missing: written step-by-step rollback, including how to pin the older image digests (the update rules refuse any version that isn't newer, [apps/api/src/updates/rules.ts](apps/api/src/updates/rules.ts)), and one rollback actually tried.
 
 ## Security
 
-- [ ] PR-SEC-01 Check auth on every endpoint (blocker)
-- [ ] PR-SEC-02 Run a dependency audit
-- [ ] PR-SEC-03 Keep secrets out of the repo (blocker)
-- [ ] PR-SEC-04 Rotate any keys that leaked (blocker)
-- [ ] PR-SEC-05 Add rate limiting
-- [ ] PR-SEC-06 Validate input on the server (blocker)
-- [ ] PR-SEC-07 User A cannot read or change User B's data (blocker)
-- [ ] PR-SEC-09 A threat review is written and current for this release (blocker)
+- [x] PR-SEC-01 Check auth on every endpoint (blocker) -- evidence: in [apps/api/src/app.ts](apps/api/src/app.ts), every route registered after `/api/health` goes through `requireAccess` ([apps/api/src/access.ts](apps/api/src/access.ts)). That check verifies the Cloudflare Access token's signature, issuer, audience and expiry. The doc sync socket checks the same token ([apps/api/src/docs/sync.ts](apps/api/src/docs/sync.ts)). No-auth mode is refused unless the API listens on loopback only ([apps/api/src/config.ts](apps/api/src/config.ts)). Tests: [access.test.ts](apps/api/src/access.test.ts) and the 401 cases in the sessions and docs tests. The web and artifact ports listen on 127.0.0.1 only ([deploy/compose.yaml](deploy/compose.yaml)). Not done: a written list of routes, and an authenticated `/api/sessions` request on the live server (baton, Known gaps).
+- [ ] PR-SEC-02 Run a dependency audit -- deferred: `pnpm audit` on 2026-11-21 found 35 issues (16 high, 12 moderate, 7 low), including node-forge 1.3.1 in apps/sandbox (fixed in 1.4.1). Nobody has sorted them yet into ones that matter and ones that don't -- revisit: 2026-12-05
+- [x] PR-SEC-03 Keep secrets out of the repo (blocker) -- evidence: on 2026-11-21 I ran `09-tools/check-secrets.py` (`scan_root`) over the repo's 564 tracked files. It made one hit, a fake key in a scrubber test ([apps/monitor/src/classify.test.ts](apps/monitor/src/classify.test.ts)). `.env` files are ignored ([.gitignore](.gitignore)); only `*.env.example` files are tracked. Secrets live in `deploy/.env` on the server and in the model gateway.
+- [x] PR-SEC-04 Rotate any keys that leaked (blocker) -- evidence: no key leaked. I searched every commit's added lines on 2026-11-21 for common key shapes (provider `sk-`, GitHub, AWS, Slack, Google, private keys). Every hit was a test placeholder (`sk-the-real-provider-key` and similar in [providers.test.ts](apps/api/src/providers.test.ts) and [provider-admin/server.test.mjs](apps/provider-admin/server.test.mjs)) or the scrubber fixture. No `.env` file was ever committed.
+- [ ] PR-SEC-05 Add rate limiting -- deferred: nothing in the API limits request rates. Cloudflare Access lets in only signed-in people, and model spend has caps (PR-CST-01). A per-viewer limit is needed before people other than Sean sign in (D15) -- revisit: 2026-12-19
+- [x] PR-SEC-06 Validate input on the server (blocker) -- evidence: request bodies are parsed with the shared zod schemas ([packages/contracts/src/](packages/contracts/src/)) in the sessions, docs, tasks, sources, monitor and updates routes ([apps/api/src/sessions/routes.ts](apps/api/src/sessions/routes.ts), [tasks/routes.ts](apps/api/src/tasks/routes.ts) and others). Tests that send bad input expect a 400, for example "refuses a partition that doesn't exist" in [sessions.test.ts](apps/api/src/sessions/sessions.test.ts), and others in the sources, tasks and docs tests.
+- [x] PR-SEC-07 User A cannot read or change User B's data (blocker) -- evidence: every user table filters on `owner_sub` ([apps/api/src/db/schema.ts](apps/api/src/db/schema.ts)). Two-viewer tests: "won't change or delete another viewer's conversation" and "answers another viewer's session exactly like one that doesn't exist" in [sessions.test.ts](apps/api/src/sessions/sessions.test.ts). The docs, tasks (`bob` gets 404s), sources and monitor tests do the same. This is proved in tests only, not with two real accounts on the server.
+- [x] PR-SEC-09 A threat review is written and current for this release (blocker) -- evidence: [THREATS.md](THREATS.md) (TS1–TS30, written 2026-11-21 before any T-phase code, as item T0.1); covers the prompt-injection wall, the VM boundary, the download gate and the artifact origin, with the test that proves each control
 
 ## Operations
 
-- [ ] PR-OPS-01 Add alerting
-- [ ] PR-OPS-02 Include performance monitoring
-- [ ] PR-OPS-03 Add error tracking
-- [ ] PR-OPS-04 Add logging
-- [ ] PR-OPS-05 Set up uptime monitoring
-- [ ] PR-OPS-06 Create analytics
+- [ ] PR-OPS-01 Add alerting -- deferred: only the monitor's findings about agent sessions reach Sean's phone, through a Home Assistant webhook ([apps/api/src/monitor/alerts.ts](apps/api/src/monitor/alerts.ts)). Nothing alerts when a container or a backup is unhealthy -- revisit: 2026-12-19
+- [ ] PR-OPS-02 Include performance monitoring -- deferred: CI holds bundle and phone-speed budgets ([apps/web/perf-budgets.json](apps/web/perf-budgets.json), [e2e/perf.e2e.ts](apps/web/e2e/perf.e2e.ts)). Nothing measures the live server -- revisit: 2026-12-19
+- [ ] PR-OPS-03 Add error tracking -- deferred: errors go only to container logs; there is no error tracker -- revisit: 2026-12-19
+- [ ] PR-OPS-04 Add logging -- deferred: the services write to stdout, which is `docker logs`. The backup service writes one JSON line per event ([deploy/backup/README.md](deploy/backup/README.md)). Nothing sets log levels or how long logs are kept -- revisit: 2026-12-19
+- [ ] PR-OPS-05 Set up uptime monitoring -- deferred: containers have health checks and `restart: always` ([deploy/compose.yaml](deploy/compose.yaml)), but nothing outside the server checks the site -- revisit: 2026-12-19
+- [~] PR-OPS-06 Create analytics -- n/a: a self-hosted tool for one person, with no product analytics wanted. Use per message (model, tokens, cost) is already recorded and shown on the Spend page. Revisit if Warpcore ships to other people (D15).
 
 ## Data
 
-- [ ] PR-DAT-01 Back up your database (blocker)
-- [ ] PR-DAT-02 Actually test a restore (blocker)
-- [ ] PR-DAT-03 Set up caching
+- [x] PR-DAT-01 Back up your database (blocker) -- evidence: the `backup` service in [deploy/compose.yaml](deploy/compose.yaml) runs [deploy/backup/backup.sh](deploy/backup/backup.sh) every night at 03:30. It keeps 14 days plus 6 monthly copies in `/mnt/user/appdata/warpcore/backups`, and the container turns unhealthy when the newest backup is over 26 hours old ([deploy/backup/README.md](deploy/backup/README.md)). Added in [fc7feff](https://github.com/snds/warpcore/commit/fc7feff) (w7-01). Gaps: backups stay on the same server, with no copy anywhere else. I didn't look at the server to confirm backups are there.
+- [x] PR-DAT-02 Actually test a restore (blocker) -- evidence: [deploy/backup/ci-drill.sh](deploy/backup/ci-drill.sh) runs on every push. It seeds a database, backs it up the way the service does, restores it into a throwaway Postgres ([drill.sh](deploy/backup/drill.sh), [restore.sh](deploy/backup/restore.sh)), and checks the counts and sample rows. The latest pass on main was 2026-11-21 ([run 44857620395](https://github.com/snds/warpcore/actions/runs/44857620395), `backup` job). The baton records no drill on the server against a real backup.
+- [x] PR-DAT-03 Set up caching -- evidence: the service worker ([apps/web/public/sw.js](apps/web/public/sw.js)) and the offline store keep the last 20 chats ([apps/web/src/chat/offline-store.ts](apps/web/src/chat/offline-store.ts)). The cache is cleared when the build changes: `build.json` and `sw.js` are served `no-cache` (checked in CI's images job), and a test proves the worker never answers the API ([apps/web/e2e/offline.e2e.ts](apps/web/e2e/offline.e2e.ts)).
 
 ## Cost
 
-- [ ] PR-CST-01 Set spend caps and billing alerts
+- [x] PR-CST-01 Set spend caps and billing alerts -- evidence: a daily cap, per-model caps and per-task caps ([apps/api/src/spend-caps.ts](apps/api/src/spend-caps.ts), [deploy/gateway/caps.json](deploy/gateway/caps.json)), with a Spend page. The baton (2026-11-07) records the caps holding on the live gateway. I didn't see billing alerts set at the providers.
 
 ## Web
 
-- [ ] PR-WEB-04 Optimize images
-- [ ] PR-WEB-05 Test on slow networks
+- [~] PR-WEB-04 Optimize images -- n/a: the app's only images are small PNG icons (the largest, apple-touch-icon.png, is 10 KB). The JavaScript size budget is covered by `pnpm perf:bundle`.
+- [x] PR-WEB-05 Test on slow networks -- evidence: [apps/web/e2e/perf.e2e.ts](apps/web/e2e/perf.e2e.ts) runs the phone on a slow 4G link (150 ms delay, 1.6 Mbit/s) with a slowed CPU, against fixed budgets, in CI. [offline.e2e.ts](apps/web/e2e/offline.e2e.ts) covers losing the connection and getting it back.
 
 ## Accounts
 
-- [ ] PR-ACC-01 Make sure password reset works (blocker)
-- [ ] PR-ACC-03 Let users delete their account and data (blocker)
-- [ ] PR-ACC-04 Add a privacy policy and terms
+- [~] PR-ACC-01 Make sure password reset works (blocker) -- n/a: Warpcore has no passwords. Cloudflare Access handles sign-in, and the API only checks Access's token ([apps/api/src/access.ts](apps/api/src/access.ts)).
+- [ ] PR-ACC-03 Let users delete their account and data (blocker) -- open. A person can delete one chat, and its docs, tasks and messages go with it (cascade in [schema.ts](apps/api/src/db/schema.ts)). Missing: one way to delete everything a person owns (chats, tasks, download sources and their keys, allowances, monitor records), and a test of it.
+- [ ] PR-ACC-04 Add a privacy policy and terms -- deferred: only Sean and the owners he lists can sign in. A policy is needed before Warpcore is offered to anyone else (D15) -- revisit: 2026-12-19
 
 ## Ai
 
-- [ ] PR-AI-01 Write evals
-- [ ] PR-AI-02 Test for prompt injection (blocker)
-- [ ] PR-AI-03 Add a fallback for when the model API goes down
-- [ ] PR-AI-04 Handle token limits and context overflow
+- [x] PR-AI-01 Write evals -- evidence: [apps/api/src/engines/task-check.ts](apps/api/src/engines/task-check.ts) with [task-check-cases.ts](apps/api/src/engines/task-check-cases.ts): 15 real tasks, each with a check that runs in the VM. `CHECK_PROVE=1` proves each check without a model. The last recorded score is 27 of 30 on the local model (baton history, 2026-11-07). Also [question-check.ts](apps/api/src/engines/question-check.ts). None of these run in CI.
+- [x] PR-AI-02 Test for prompt injection (blocker) -- evidence: [apps/api/src/prompt/quote.ts](apps/api/src/prompt/quote.ts) wraps outside text as quoted data, and [quote.test.ts](apps/api/src/prompt/quote.test.ts) runs the [injection-fixtures.ts](apps/api/src/prompt/injection-fixtures.ts) cases against it in CI (w3-03). The tests check that the text stays inside one envelope, is flagged, and leaves no control token behind. They don't measure whether a model obeys injected text; for tasks, the VM and the download gate are the boundary (sandbox self-test).
+- [x] PR-AI-03 Add a fallback for when the model API goes down -- evidence: the gateway falls back from the local model to hosted providers ([deploy/gateway/litellm.yaml](deploy/gateway/litellm.yaml) `fallbacks`). The baton (2026-11-07) records it working live while the desktop was unreachable. With no gateway, the API answers 503 and the rest keeps working (test in [replies.test.ts](apps/api/src/sessions/replies.test.ts)).
+- [x] PR-AI-04 Handle token limits and context overflow -- evidence: `contextFor()` in [apps/api/src/sessions/replies.ts](apps/api/src/sessions/replies.ts) keeps the newest turns that fit in 100,000 characters. Tests: "drops the oldest turns past the budget, keeping order" and "keeps the newest turn however long it is" in [replies.test.ts](apps/api/src/sessions/replies.test.ts). Tasks set the model's window and reply limit (baton history, 2026-11-07). Gap: older turns are dropped without saying so, until the D13 compactor is built.
 
 ## Experience
 
-- [ ] PR-UX-01 Build real 404, 500, empty, and loading states
-- [ ] PR-UX-02 Make it accessible
-- [ ] PR-UX-03 Test on multiple devices
+- [ ] PR-UX-01 Build real 404, 500, empty, and loading states -- deferred: empty, loading, failed and missing states exist for chats, docs and tasks (for example [fa6e675](https://github.com/snds/warpcore/commit/fa6e675), [6123e82](https://github.com/snds/warpcore/commit/6123e82)). There is no not-found page for an unknown address, no error boundary for the whole app, and no list of states per screen from APP_FLOW.md -- revisit: 2026-12-19
+- [x] PR-UX-02 Make it accessible -- evidence: `pnpm a11y` runs axe in CI on every layout, in both themes, signed in and out ([apps/web/e2e/a11y.e2e.ts](apps/web/e2e/a11y.e2e.ts), [form-factors.e2e.ts](apps/web/e2e/form-factors.e2e.ts)). `pnpm contrast` checks the theme with Unicron's WCAG contrast tool ([apps/web/package.json](apps/web/package.json)). Gaps (baton): no APCA contrast gate, no ESLint, and no test with a real screen reader.
+- [ ] PR-UX-03 Test on multiple devices -- deferred: CI emulates the phone, tablet, desktop and wide layouts ([form-factors.e2e.ts](apps/web/e2e/form-factors.e2e.ts)), and Sean uses Warpcore on a Mac, Windows, iPhone and iPad. A written check on real devices is still to do, including a ResizablePanes drag on the real iPad (only emulated touch so far, baton) -- revisit: 2026-12-05
 
 ## Desktop
 
-- [ ] PR-DSK-01 Sign and notarize installers (blocker)
-- [ ] PR-DSK-02 Updates verify signatures before installing (blocker)
-- [ ] PR-DSK-03 Install, upgrade, and uninstall leave a clean machine
+- [ ] PR-DSK-01 Sign and notarize installers (blocker) -- open. There is no desktop app yet: the Tauri shell is T4 in IMPLEMENTATION_PLAN.md. Missing: a signing identity, notarization, and a checked installer.
+- [ ] PR-DSK-02 Updates verify signatures before installing (blocker) -- open. There is no desktop app to update yet (T4). Server images are published on a signed `warpcore-server` channel ([9874930](https://github.com/snds/warpcore/commit/9874930), [deploy/release/server-channel.sh](deploy/release/server-channel.sh)), but Synapse's helper does the checking, and I didn't check it here. Missing: a desktop update path that checks signatures, with a test.
+- [ ] PR-DSK-03 Install, upgrade, and uninstall leave a clean machine -- deferred: no desktop app until T4 -- revisit: 2027-01-15
 
 ## Docs
 
-- [ ] PR-DOC-01 Write a README so future you knows how it works
-- [ ] PR-DOC-02 A fresh clone runs with the documented commands
+- [x] PR-DOC-01 Write a README so future you knows how it works -- evidence: [README.md](README.md) covers the layout, running locally, `pnpm check`, deploying on Unraid, backups, the model gateway and the design system. Its status line ("W0 — skeleton") is out of date.
+- [x] PR-DOC-02 A fresh clone runs with the documented commands -- evidence: every CI run starts from a fresh checkout. It runs `pnpm install --frozen-lockfile` and the same steps as `pnpm check` ([ci.yml](.github/workflows/ci.yml); green `check` job in [run 44857620395](https://github.com/snds/warpcore/actions/runs/44857620395)). Nobody has tried running it locally from a fresh clone by following the README.
