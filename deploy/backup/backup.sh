@@ -31,7 +31,7 @@ messages:content"
 log() { printf '{"backup":"%s","at":"%s"%s}\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${2:-}"; }
 
 counts() {
-  for table in sessions docs tasks messages task_events; do
+  for table in projects sessions docs tasks messages task_events; do
     printf '%s=%s\n' "$table" "$(psql -XAtq -c "select count(*) from $table")"
   done
 }

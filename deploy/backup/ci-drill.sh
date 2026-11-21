@@ -26,8 +26,10 @@ insert into messages (session_id, seq, role, content)
   from sessions s, generate_series(1, 6) m;
 insert into docs (session_id, title, state, text) select id, 'doc for ' || title, sha256(title::bytea) || '\x00ff'::bytea, title from sessions;
 insert into docs (session_id, title) select id, 'empty doc' from sessions limit 3;
-insert into tasks (owner_sub, session_id, title, instructions, plan, alias, spend_cap_usd, repo_remote, repo_base_ref)
-  select 'ci', id, 'task', 'Do the thing for ' || title, '["one","two"]', 'code-fast', 1, 'https://github.com/example/repo', 'main' from sessions limit 25;
+-- Every task belongs to a project (D17, migration 0017).
+insert into projects (owner_sub, name, folder) values ('ci', 'CI', 'ci');
+insert into tasks (owner_sub, project_id, session_id, title, instructions, plan, alias, spend_cap_usd, repo_remote, repo_base_ref)
+  select 'ci', (select id from projects where owner_sub = 'ci'), id, 'task', 'Do the thing for ' || title, '["one","two"]', 'code-fast', 1, 'https://github.com/example/repo', 'main' from sessions limit 25;
 insert into task_events (task_id, seq, event) select id, 1, '{"type":"started"}' from tasks;
 SQL
 
