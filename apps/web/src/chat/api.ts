@@ -175,6 +175,8 @@ export const api = {
     request(z.object({ task: TaskView }), `/sessions/${sessionId}/tasks`, task).then((r) => r.task),
   updateTaskPlan: (id: string, plan: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}`, { plan }, "PATCH").then((r) => r.task),
   taskAction: (id: string, action: "start" | "stop" | "approve" | "reject") => request(z.object({ task: TaskView }), `/tasks/${id}/${action}`, {}).then((r) => r.task),
+  /** T1.4: its owner opened it, so it's no longer unread. */
+  taskSeen: (id: string) => request(z.unknown(), `/tasks/${id}/seen`, {}).then(() => undefined),
   answerTask: (id: string, answer: AnswerTaskRequest) => request(z.object({ task: TaskView }), `/tasks/${id}/answer`, answer).then((r) => r.task),
   eventsUrl: (reply: Reply) => `/api/sessions/${reply.sessionId}/replies/${reply.id}/events`,
 };

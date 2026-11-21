@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import { type Checkpoint, type CreateTaskRequest, draftPlan, type EngineEvent, isPermissionQuestion, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
+import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
 import { projects, sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
@@ -21,6 +21,13 @@ export function runStateOf(row: Pick<TaskRow, "state" | "openStep">): TaskRunSta
 }
 
 export function toTaskView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now = Date.now(), apply: ApplyInfo | null = null): TaskView {
+  const view = baseView(row, session, now, apply);
+  // T1.4: the one state set, derived here so every surface shows the same thing.
+  const state = workStateOf(view);
+  return { ...view, work: { state, group: STATE_LOOK[state].group, recap: recapOf(view), unread: row.seenAt === null || row.updatedAt.getTime() > row.seenAt.getTime() } };
+}
+
+function baseView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now: number, apply: ApplyInfo | null): Omit<TaskView, "work"> {
   const state = runStateOf(row);
   const waiting = row.waiting;
   const running = row.runStartedAt ? Math.max(0, now - row.runStartedAt.getTime()) : 0;
@@ -146,6 +153,12 @@ export function createTaskStore(db: Db) {
     async trace(id: string): Promise<TaskTraceEntry[]> {
       const rows = await db.select().from(taskEvents).where(eq(taskEvents.taskId, id)).orderBy(asc(taskEvents.seq)).limit(TRACE_PAGE);
       return rows.map((row) => ({ seq: row.seq, at: row.createdAt.toISOString(), event: forTrace(row.event as TaskEvent) }));
+    },
+
+    /** Its owner opened it (T1.4): it reads as unread again only when it next changes. */
+    async markSeen(ownerSub: string, id: string): Promise<boolean> {
+      const rows = await db.update(tasks).set({ seenAt: sql`greatest(now(), ${tasks.updatedAt})` }).where(owned(ownerSub, id)).returning({ id: tasks.id });
+      return rows.length > 0;
     },
 
     async diff(ownerSub: string, id: string): Promise<string | null> {
