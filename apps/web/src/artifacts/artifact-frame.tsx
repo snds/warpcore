@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { Banner, Button } from "@unicron/ui";
 import { artifactOrigin } from "./origin";
 import { appFonts, themeSnapshot } from "./theme-snapshot";
 import "./artifacts.css";
 
 /** Taller than any real page; past it, a reported height is noise. */
 const MAX_REPORTED_HEIGHT = 100_000;
+/** T4.9: how long a frame on screen may stay silent before the artifact host counts as down. */
+export const ARTIFACT_WAIT_MS = 10_000;
 
 type Props = {
   /** The artifact, as one HTML file. It runs on the artifact host, never in the app. */
@@ -31,6 +34,9 @@ type Props = {
 export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = false, onReady }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
+  // T4.9: the host never answered, so the frame shows why there's nothing and a way to ask again.
+  const [down, setDown] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const ready = useRef(onReady);
   ready.current = onReady;
 
@@ -51,6 +57,7 @@ export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = f
       if (!data || typeof data !== "object" || !("type" in data)) return;
       if (data.type === "warpcore:artifact-ready" && !loaded) {
         loaded = true;
+        if (wait) clearTimeout(wait);
         post({ type: "warpcore:artifact-load", html, ...themeSnapshot() });
         void sendFonts();
       } else if (data.type === "warpcore:artifact-height" && "height" in data) {
@@ -63,6 +70,16 @@ export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = f
     };
     addEventListener("message", onMessage);
 
+    // The frame loads lazily, so the clock starts once it's on screen. A host that never says it's ready is down.
+    let wait: ReturnType<typeof setTimeout> | null = null;
+    const startClock = () => {
+      if (wait || loaded) return;
+      wait = setTimeout(() => current && !loaded && setDown(true), ARTIFACT_WAIT_MS);
+    };
+    const seen = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && startClock());
+    if (seen) seen.observe(target);
+    else startClock();
+
     // useTheme toggles `dark` on <html>; follow it.
     const themeWatch = new MutationObserver(() => {
       if (loaded) post({ type: "warpcore:artifact-theme", ...themeSnapshot() });
@@ -71,17 +88,41 @@ export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = f
 
     return () => {
       current = false;
+      if (wait) clearTimeout(wait);
+      seen?.disconnect();
       removeEventListener("message", onMessage);
       themeWatch.disconnect();
     };
-  }, [html, origin]);
+  }, [html, origin, attempt]);
 
   if (!origin) return null;
+  if (down)
+    return (
+      <div data-artifact-down="">
+        <Banner
+          tone="critical"
+          size="compact"
+          title="Artifact unavailable"
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setDown(false);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </Button>
+          }
+        />
+      </div>
+    );
   return (
     <iframe
       ref={frame}
-      // A new frame for new HTML: the one before has already had its one load.
-      key={html}
+      // A new frame for new HTML, or for Try again: the one before has already had its one load.
+      key={`${html}:${attempt}`}
       src={`${origin}/frame`}
       title={title}
       sandbox="allow-scripts"
