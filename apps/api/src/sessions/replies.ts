@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { isLocalModel, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
+import { isLocalModel, type Citation, type Identity, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
+import type { Brains } from "../brain/service";
 import { GatewayError, type ChatMessage, type Gateway, type Usage } from "../gateway";
-import { DATA_RULE, quoteData } from "../prompt/quote";
+import { DATA_RULE, QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { fullness, promptFor, SUMMARISE_AFTER, SUMMARISE_BEFORE, stretchToSummarise, writeSummary, type Summary } from "./compactor";
 import { nameFor } from "./naming";
 import type { SessionStore } from "./store";
@@ -22,6 +23,12 @@ const FAILURE_TEXT = {
 
 type Running = Reply & {
   ownerSub: string;
+  /** Who asked, so their own notes can be read (T2.6). Null when the caller didn't say. */
+  identity: Identity | null;
+  /** The conversation's project: its notes are the ones read. Null reads the person's own workspace. */
+  projectId: string | null;
+  /** The notes this reply is given, kept on its message. */
+  sources: Citation[] | null;
   /** Work conversations never reach a hosted provider (dec-08). */
   localOnly: boolean;
   events: ReplyEvent[];
@@ -60,7 +67,16 @@ export function contextFor(messages: Message[]): ChatMessage[] {
  * collecting and it picks them up when it's back. They're held in memory, so restarting the API loses
  * a reply in progress, though never a finished message; the person's turn stays and they can retry.
  */
-export function createReplies(store: SessionStore, gateway: Gateway | null) {
+/** How many notes a reply is given at most, and how much of the question looks for them. */
+const SOURCES = 3;
+const QUESTION_CHARS = 2_000;
+
+/** The notes as one quoted block: each numbered, with where it is, so the model can say which it used. */
+export function sourcesBlock(sources: Citation[]): string {
+  return sources.map((s, i) => `[${i + 1}] ${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
+}
+
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Stopped before a word came, which leaves nothing stored to say it wasn't a failure. A restart forgets these. */
@@ -109,6 +125,26 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
    * status block goes in when this conversation's tasks changed since the last answer. Nothing here deletes a
    * message, and a failure falls back to the plain cut.
    */
+  /**
+   * T2.6: the notes that answer the person's newest message. A conversation in a project reads that project's notes
+   * only; one in no project reads the person's own workspace only, never a project's. Never fails a reply.
+   */
+  async function notesFor(reply: Running, messages: Message[]): Promise<Citation[] | null> {
+    if (!brains || !reply.identity) return null;
+    const question = [...messages].reverse().find((m) => m.role === "user" && m.status === "complete")?.content.slice(0, QUESTION_CHARS);
+    if (!question) return null;
+    try {
+      const brain = brains.for(reply.identity);
+      const items = reply.projectId === null ? (await brain.notes(null)).map((n) => n.itemId) : undefined;
+      if (items?.length === 0) return null;
+      const { sources } = await brain.context({ question, projectId: reply.projectId, items, limit: SOURCES });
+      return sources.length > 0 ? sources : null;
+    } catch (err) {
+      console.error(`reading notes for a reply failed: ${err instanceof Error ? err.name : "unknown"}`);
+      return null;
+    }
+  }
+
   async function prepare(reply: Running, messages: Message[]): Promise<ChatMessage[]> {
     let summary: Summary | null = null;
     let status: string | null = null;
@@ -133,6 +169,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     const prompt = promptFor(messages, summary);
     // The status block sits just before the person's newest message, as quoted data.
     if (status) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this conversation's tasks", status) });
+    // T2.6: so do the notes that answer it. Quoted, so a note's text is never an instruction.
+    reply.sources = await notesFor(reply, messages);
+    if (reply.sources) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData(QUOTED_SOURCES.brainNote, sourcesBlock(reply.sources)) });
     return [RULES, ...prompt];
   }
 
@@ -153,6 +192,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
         outputTokens: usage?.outputTokens ?? null,
         // Local models report no cost because they have none.
         costUsd: usage ? (usage.costUsd ?? 0).toFixed(6) : null,
+        sources: reply.sources,
       });
 
     try {
@@ -208,7 +248,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
   return {
     available: () => gateway !== null,
 
-    async start(ownerSub: string, sessionId: string, alias: string): Promise<StartResult> {
+    async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null): Promise<StartResult> {
       const known = gateway?.aliases().find((a) => a.alias === alias);
       if (!known) return { refused: "unknown_alias" };
       const session = await store.get(ownerSub, sessionId);
@@ -231,6 +271,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
         alias,
         state: "running",
         ownerSub,
+        identity: identity?.sub === ownerSub ? identity : null,
+        projectId: session.projectId,
+        sources: null,
         localOnly: session.partition === "work",
         events: [],
         waiting: new Set(),

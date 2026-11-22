@@ -48,6 +48,7 @@ const message = (over: Partial<Message>): Message => {
     inputTokens: null,
     outputTokens: null,
     costUsd: null,
+    sources: null,
     createdAt: NOW,
     ...over,
   };

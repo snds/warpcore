@@ -33,6 +33,10 @@ const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 const SKIP = new Set(["node_modules", "target", "dist", "build"]);
 const MAX_DEPTH = 6;
 const MAX_FILE_BYTES = 512 * 1024;
+/** Words too common to say what a question is about: matching on them would cite every note. */
+const COMMON = new Set(
+  "the and for are but not you all any can had her was one our out has him his how its may new now old see two who did get let say she too use way what when where which while with this that than then them they there their these those from have into just like make more most much must only over some such very will would your about after again also been before being both could does doing down each even ever every here hers just made many might mine more once other ought same should since still them then through under until upon want well were whom why yes yet".split(" "),
+);
 
 /** Synapse's permanent id for a path (sy-plan create.rs `node_id`): `n-` and 8 letters from BLAKE3(seed \0 path). */
 export function nodeId(seed: string, path: string): string {
@@ -208,7 +212,7 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
     /^[0-9a-f-]{36}$/.test(id) ? readFile(proposalFile(id), "utf8").then(parseProposal, () => null) : Promise.resolve(null);
   const shown = ({ createdFile: _c, ...proposal }: Stored): BrainProposal => proposal;
 
-  const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9$]+/).filter((w) => w.length > 2));
+  const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9$]+/).filter((w) => w.length > 2 && !COMMON.has(w)));
 
   /** The best-matching paragraph of a note, with its lines, so a citation points at the part that answers. */
   function bestBlock(text: string, asked: Set<string>): { from: number; to: number; text: string; shared: number } | null {

@@ -1,6 +1,6 @@
 {
   "bundle": {
-    "initialJsGzipKb": 362.5,
+    "initialJsGzipKb": 363.5,
     "initialCssGzipKb": 37.5,
     "largestLazyChunkGzipKb": 451.5,
     "totalJsGzipKb": 2345

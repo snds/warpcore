@@ -476,6 +476,7 @@ describe("contextFor", () => {
     inputTokens: null,
     outputTokens: null,
     costUsd: null,
+    sources: null,
     createdAt: new Date(0).toISOString(),
   });
 

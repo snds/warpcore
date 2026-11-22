@@ -5,6 +5,7 @@ import { isLocalModel, type Message } from "@warpcore/contracts";
 import { meta } from "../shell/format";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
+import { SourceChips } from "./source-chips";
 import { StreamingText } from "./streaming-text";
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -151,6 +152,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onEdit, erro
       <ReplyBlocks.Provider value={{ seq: message.seq, writing: false }}>
         <StreamingText text={message.content} />
       </ReplyBlocks.Provider>
+      <SourceChips messageId={message.id} sources={message.sources} />
     </ChatMessage>
   );
 });

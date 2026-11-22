@@ -111,7 +111,7 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     }
     const body = StartReplyRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c, "A reply needs an alias.");
-    const result = await replies.start(c.get("identity").sub, id.data, body.data.alias);
+    const result = await replies.start(c.get("identity").sub, id.data, body.data.alias, c.get("identity"));
     if ("reply" in result) return c.json({ reply: result.reply }, 202);
     switch (result.refused) {
       case "not_found":
