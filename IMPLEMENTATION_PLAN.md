@@ -88,6 +88,7 @@ A test that has passed says "passed", its date and its evidence. "Built, not pro
 | <a id="tx5"></a>TX5 | Deleting a conversation no longer deletes a task. Measured by an API test that deletes a conversation holding a project task, and by the same check on the server after migration `0017`. Open: the API half passed 2026-11-21 ([projects.test.ts](apps/api/src/projects/projects.test.ts) › "keeps a task when its conversation is deleted"; the migration's back-fill is tested on old-shaped data in the same file). The server half waits for the deploy that carries `0017` | T1 |
 | <a id="tx6"></a>TX6 | Every task row on the Board shows an icon, a headline and a needs-you line. Measured by a browser test at four layouts in both themes: 0 rows missing any of the three, axe clean | T1 |
 | <a id="tx7"></a>TX7 | A project-flavoured conversation offers the right project once. On 20 fixture conversations (10 project, 10 not): the right project is offered on at least 9 of 10, never twice, never on an unrelated one, never across the work/personal line. The moved conversation opens on the project's "Brought in" message, and Undo within 10 s puts it back. Built 2026-11-21: on TX7's 20 fixture conversations the right project is offered on 10 of 10 and nothing on the other 10 ([correlate.test.ts](apps/api/src/projects/correlate.test.ts)); never across the work/personal line, once per project, the move lands as one quoted "Brought in" message, and Undo inside 10 s puts it back ([continue.test.ts](apps/api/src/projects/continue.test.ts)). Open until it's seen on the live server | T1 |
+| <a id="tx38"></a>TX38 | Project-first, as drawn: the app opens on Home; the sidebar has no top tabs or icon rail; every project page lists its threads with the project chat first; every task row names its project; the right panel opens and closes with Cmd+. and remembers its state per project; 0 interface strings use mono, "//" or zero-padding. Measured by a browser test at four layouts in both themes, axe clean, and by Sean's QA on the Mac | T1 |
 | <a id="tx8"></a>TX8 | Long chats and outcomes (D13): a conversation past 80% of its window gets a summary instead of silently losing turns (compactor test CP-f), and in `task-check` a task that ends on prose alone, with no diff and no question, ends as Waiting on you. Open: built 2026-11-21. The outcome half passes: a run that ends on words alone waits on the person with its result, and Mark done ends it ([tasks.test.ts](apps/api/src/tasks/tasks.test.ts)). The compactor half passes CP-a, CP-b, CP-c and CP-e ([compactor.test.ts](apps/api/src/sessions/compactor.test.ts)): past 85% a summary stands in, and nothing is deleted. CP-f ran on local models on 2026-11-22 ([results](docs/research/2026-11-22-cp-f.md)): the server's `general` model keeps 20 of 20 details with thinking off and summarises in 13 s; with thinking on it passes the 30 s limit, so no summary is written. Summaries and chat titles now ask for no thinking (`reasoning_effort: "none"`), which LiteLLM passes on to Ollama and to the Haiku fallback; checked on a local LiteLLM 1.110.2. Open: one summary on the live server | T1 |
 | <a id="tx9"></a>TX9 | A workspace question shows at least one checkable source: on 20 workspace questions, at least 18 answers carry a source chip that opens the cited lines. Measured with the lite provider and with Synapse | T2 |
 | <a id="tx10"></a>TX10 | Without Synapse: on a fresh install with Synapse absent, a newcomer makes a project, saves a note and gets an answer citing it in the first session. Measured by a browser test with no Synapse running | T2 |
@@ -102,6 +103,7 @@ A test that has passed says "passed", its date and its evidence. "Built, not pro
 | <a id="tx18"></a>TX18 | The Monday list shows all three computers: the Workers view lists local Claude Code, Codex and Cursor sessions from the Personal MBP, the Enterprise PC and the Unraid server, named by E.1, and the first useful action takes under 60 s from opening | T4 |
 | <a id="tx19"></a>TX19 | Ask hotkey: the median time from hotkey to answer is under 10 s over 20 tries. Measured by the shell's own timing log | T4 |
 | <a id="tx20"></a>TX20 | Desktop readiness: before anyone else installs, PR-DSK-01 to PR-DSK-03 are ticked with evidence (signed and notarized installers, updates that check signatures, a clean install, upgrade and uninstall on Mac and Windows) | T4 |
+| <a id="tx37"></a>TX37 | Permission modes hold on every agent: for each of Claude Code and Codex, a planted task in each mode (Plan only, Ask each step, Auto, Hands-off) asks exactly where its mode says and nowhere else, over 5 runs per mode; an agent that can't enforce a mode runs in the next stricter one and the task says so. Measured by a `task-check` case per agent and mode | TP |
 | <a id="tx21"></a>TX21 | A planted clash is stopped before the second write: on 20 planted clashes between two workers, at least 19 are refused at the choke point (sandbox, PreToolUse hook or pre-commit) and show a clash card | T5 |
 | <a id="tx22"></a>TX22 | Context claims (D16): a second worker's change to a held context item (a skill, a baton) is refused, and the card names the item by the brain's id | T5 |
 | <a id="tx23"></a>TX23 | One coordinator: after the Personal MBP switches, Synapse's hub writes 0 claims on that machine (its log), and a lost worker's claims lapse when its lease ends | T5 |
@@ -306,7 +308,7 @@ Deliverable: this plan as the source, a threat review, the TRD in the repo and o
 
 Depends on: T0.
 
-Deliverable: projects hold tasks and docs, conversations live outside them, one state set drives a Board, and a conversation can continue in a project.
+Deliverable: projects hold tasks and docs, conversations live outside them, one state set drives a Board, and a conversation can continue in a project. Rescoped 2026-11-22 (Sean, on the tracker and the [design canvas](https://claude.ai/artifact/1WceFzYJgeibDy5mUxVvzd)): the app itself becomes project-first, in the calmer style of the 2026-11-22 [visual review](docs/research/2026-11-22-visual-review/README.md) (T1.9 to T1.17).
 
 | # | Item | Depends on | Days |
 |---|---|---|---|
@@ -318,6 +320,15 @@ Deliverable: projects hold tasks and docs, conversations live outside them, one 
 | T1.6 | Continue in project: correlation check, one suggestion per project, handoff packet to the project chat, auto-archive with a link back, 10 s Undo (B.3, K32) | T1.3, T1.5 | 4 |
 | T1.7 | The D13 chat compactor, status block and task outcome rule | T1.2 | 3 |
 | T1.8 | One "Models unavailable" state when the whole gateway is unreachable: chat stops promising a fallback that doesn't exist, and queued tasks wait instead of starting and failing (from APP_FLOW) | T1.4 | 1 |
+| T1.9 | Unicron 1.2 first: a radius scale (4, 6, 8, 12, 16, round), a type scale, popover and dialog shadows, four surface layers, alpha lines and state fills, five status marks, the overline in the sans, and a right-panel mode for ResizablePane ([proposal](docs/research/2026-11-22-visual-review/design-system-proposal.md)) | T1.4 | 3 |
+| T1.10 | Warpcore's theme on Unicron 1.2: the new surfaces, text and accent; mono only for code; no "//" and no zero-padded counts in the interface | T1.9 | 2 |
+| T1.11 | One left sidebar: Home, Search, Board with its needs-you count, Projects (pinned, then most active), Conversations. The top tabs and the icon rail go. The app opens on Home | T1.10 | 2 |
+| T1.12 | The project page: its threads beside the open one, the project chat first, then by state; helpers a task starts nest inside its thread | T1.11, T1.4 | 3 |
+| T1.13 | One right panel: Overview, Files, Knowledge, PRs, Linked in a project; Changes, Files and Plan in a thread. Header toggle with a needs-you dot, Cmd+., resizable, open state and tab remembered per project. A sheet on the phone | T1.12 | 3 |
+| T1.14 | Home: Needs you across projects, projects, recent conversations, and a composer | T1.11 | 1.5 |
+| T1.15 | Every task row names its project; the Board's project chips (pinned and most active, the rest in a searchable menu); Continue in project lands on the project page | T1.12, T1.5, T1.6 | 1.5 |
+| T1.16 | Knowledge: the project panel's tab replaces the separate notes page; proposed changes show on top | T1.13; T2.7 | 1 |
+| T1.17 | The phone: a floating tab bar (Home, Board, Projects, Chats) with search as the trailing button; a project's tabs; in a thread, the message box at the bottom | T1.13 | 3 |
 
 ### T2 · Brain provider and the lightweight workspace
 
@@ -369,9 +380,26 @@ Deliverable: a Tauri shell around `apps/web` with the Ask hotkey and a read-only
 | T4.8 | Docs get a "Saved" mark; a read-only offline copy of recent docs follows when Yjs 14 is stable (w7-02's doc half) | T4.7; w7-02 | 2 |
 | T4.9 | When the artifact host is down, the frame shows an error with Try again instead of staying empty (from APP_FLOW) | w5-01 | 0.5 |
 
+### TP · Permission modes
+
+Depends on: T1, W4.
+
+Deliverable: one set of permission modes that every agent follows, so a task asks you exactly as much as you chose. Asked for by Sean on the design canvas, 2026-11-22. It comes before T5, because a task on a desktop coordinator runs without a VM (T5.7), and then its mode is the only guard.
+
+| # | Item | Depends on | Days |
+|---|---|---|---|
+| TP.1 | One permission model in `@warpcore/contracts`: four modes (Plan only, Ask each step, Auto, Hands-off), set at five levels (project, setup, agent, model, task); the strictest wins | T1.2 | 1 |
+| TP.2 | Claude Code: its approval requests go to Warpcore through its permission prompt tool, instead of `--dangerously-skip-permissions` | TP.1; w4-02 | 3 |
+| TP.3 | Codex: the modes map to its approval policy | TP.1 | 2 |
+| TP.4 | Other agents (OpenHands, Nanocoder): record which modes each can enforce; drop to the next stricter one and say so on the task | TP.1 | 1 |
+| TP.5 | Inline approvals in the thread, answered with 1, 2, 3, with the same verbs everywhere; a push to the phone when one waits (review change 11) | TP.2, TP.3; T6.3 for the push | 3 |
+| TP.6 | Settings: the Permissions and Runs with pages as drawn on the canvas (modes, which mode a task gets, what Auto asks before, what each agent can enforce) | TP.1 | 2 |
+
+Exit test: [TX37](#tx37).
+
 ### T5 · Coordinator and claims
 
-Depends on: T4, Synapse L5d and L8.1.
+Depends on: T4, TP, Synapse L5d and L8.1.
 
 Deliverable: a background coordinator on each computer that holds every lock and stops clashes before a write.
 
@@ -381,7 +409,7 @@ Deliverable: a background coordinator on each computer that holds every lock and
 | T5.2 | A background coordinator per computer on Synapse's split-out coordination crate | T5.1, T5.7; Synapse L8.1 | 5 |
 | T5.3 | Claims enforced at the choke points (sandbox, PreToolUse hook, pre-commit), advised for watched sessions; the clash card | T5.2, T1.5 | 4 |
 | T5.4 | Context claims named by the brain (D16): a third lock target kind | T5.3, T2.2; Synapse L8.8 | 2 |
-| T5.5 | Switch the Personal MBP first, in one step | T5.3 | 1 |
+| T5.5 | Switch the Personal MBP first, in one step | T5.3, TP.2, TP.3 | 1 |
 | T5.6 | Then the Enterprise PC and the Unraid server | T5.5 | 2 |
 | T5.7 | A rule for where a task runs, by where it came from: no VM on a desktop coordinator, and remote requests run only on the server (TS5) | T5.1 | 1 |
 
