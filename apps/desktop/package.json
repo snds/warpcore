@@ -1,0 +1,10 @@
+{
+  "name": "@warpcore/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "T4.1: the Mac and Windows shell, Tauri 2 around Warpcore's web app. Not part of pnpm check: it needs Rust and a desktop.",
+  "scripts": {
+    "shell:dev": "cargo tauri dev --config src-tauri/tauri.conf.json",
+    "shell:build": "cargo tauri build --config src-tauri/tauri.conf.json"
+  }
+}

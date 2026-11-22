@@ -84,6 +84,8 @@ importers:
 
   apps/artifacts: {}
 
+  apps/desktop: {}
+
   apps/gamewatch: {}
 
   apps/monitor:
