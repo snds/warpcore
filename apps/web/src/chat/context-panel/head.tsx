@@ -1,12 +1,14 @@
 import { useMemo } from "react";
 import { FloatButton, PageHead } from "@unicron/ui";
 import { refocusSoon } from "../../shell/focus";
+import { navigate } from "../../shell/navigation";
 import { meta } from "../../shell/format";
 import { useNeedsYou } from "../../tasks/tasks-state";
 import { aliasLabel } from "../auto-alias";
 import { useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
 import { useContextControls, useConversationPanel, useListPanel } from "../panel-state";
+import { notesPath } from "../route";
 import { UNTITLED_CHAT } from "../title";
 import { FOCUS } from "./workspace";
 
@@ -43,8 +45,10 @@ export function ChatHead() {
         overline={meta("Chat", session?.partition === "work" && "Work", session?.projectTag, answeredBy && aliasLabel(answeredBy))}
         title={session ? (session.title ?? UNTITLED_CHAT) : "New chat"}
         actions={
-          listAway || contextAway ? (
+          listAway || contextAway || session?.projectId ? (
             <>
+              {/* T2.7: what the chat's project knows. */}
+              {session?.projectId && <FloatButton icon="notebook" label="Project notes" onClick={() => navigate(notesPath(session.projectId!))} />}
               {listAway && <FloatButton icon="chat" label="Show chats" aria-expanded={false} onClick={list.show} />}
               {contextAway && (
                 <FloatButton

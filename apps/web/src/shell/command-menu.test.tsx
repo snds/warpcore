@@ -55,6 +55,7 @@ describe("the command menu", () => {
       "Tasks",
       "Search/",
       "Spend",
+      "Your notes",
       "SettingsCtrl ,",
       "Models",
       "Tasks settings",
@@ -112,6 +113,7 @@ describe("the command menu", () => {
   it.each([
     ["Docs", "/docs"],
     ["Spend", "/spend"],
+    ["Your notes", "/notes"],
     ["Models", "/settings/models"],
     ["Tasks settings", "/settings/tasks"],
     ["About", "/settings/about"],

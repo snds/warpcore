@@ -52,6 +52,9 @@ const tell = (trouble: ApiTrouble) => troubleListeners.forEach((listener) => lis
 let sending = 0;
 holdReload(() => (sending > 0 ? "something is being sent" : null));
 
+/** For calls that live beside the page that makes them, so they load with it (T2.7's notes). */
+export const apiRequest = <T,>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown) => request(schema, path, body);
+
 async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
   // Reading changes nothing on the server, so only the rest counts.
   if (body === undefined && verb === undefined) return exchange(schema, path, body, verb);

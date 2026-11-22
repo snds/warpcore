@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, Icon, type IconName } from "@unicron/ui";
 import { searchWords, type Session } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
-import { DOCS_PATH, pathFor, sessionPath, settingsPath, SETTINGS_PATH_ROOT, SPEND_PATH, TASKS_PATH } from "../chat/route";
+import { DOCS_PATH, NOTES_PATH, pathFor, sessionPath, settingsPath, SETTINGS_PATH_ROOT, SPEND_PATH, TASKS_PATH } from "../chat/route";
 import { UNTITLED } from "../chat/title";
 import { holdsWords } from "../search/words";
 import type { Theme } from "../theme";
@@ -19,6 +19,7 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "Tasks", icon: "task", path: TASKS_PATH },
   { label: "Search", icon: "search", path: pathFor({ kind: "search", q: "", in: null }), also: "find", keys: "/" },
   { label: "Spend", icon: "currency", path: SPEND_PATH, also: "cost caps money" },
+  { label: "Your notes", icon: "notebook", path: NOTES_PATH, also: "workspace memory brain knows" },
   { label: "Settings", icon: "settings", path: SETTINGS_PATH_ROOT, keys: "mod ," },
   { label: "Models", icon: "machine-learning-model", path: settingsPath("models"), also: "settings providers" },
   { label: "Tasks settings", icon: "settings--adjust", path: settingsPath("tasks"), also: "download sources" },
