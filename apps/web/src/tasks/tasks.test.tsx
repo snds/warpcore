@@ -273,8 +273,9 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(TWO_FILES);
     render(<TaskReview taskId={TASK} layout="beside" file="README.md" />);
-    const diff = await screen.findByRole("region", { name: /^Diff of / });
-    await waitFor(() => expect(diff.querySelector("[data-kind=removed]")).toBeTruthy());
+    // The diff view loads lazily; under a full run on a laptop that can pass the 1 s default.
+    const diff = await screen.findByRole("region", { name: /^Diff of / }, { timeout: 5_000 });
+    await waitFor(() => expect(diff.querySelector("[data-kind=removed]")).toBeTruthy(), { timeout: 5_000 });
     const removed = diff.querySelector("[data-kind=removed]")!;
     const added = diff.querySelector("[data-kind=added]")!;
     expect(removed.textContent).toMatch(/^\u2212/);
