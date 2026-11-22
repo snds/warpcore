@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banner, Button } from "@unicron/ui";
 import type { ProjectSuggestion } from "@warpcore/contracts";
 import { useUndoToast } from "../shell/toasts";
@@ -22,11 +22,25 @@ export function ContinueChip() {
   const looseConversation = Boolean(session && !session.projectId && !session.archivedAt && !session.movedToId && session.kind === "conversation");
   const answered = messages.at(-1)?.role === "assistant" && messages.at(-1)?.status === "complete";
   const turns = messages.length;
-
-  // Asked again after each finished answer; a failure only means no chip.
+  // Asked only when an answer finishes here, not each time an old conversation opens (B.3: "after each turn").
+  const wasLive = useRef(false);
+  const [justAnswered, setJustAnswered] = useState(0);
   useEffect(() => {
-    if (!sessionId || !looseConversation || !answered || live) {
-      setSuggestions([]);
+    if (live) wasLive.current = true;
+    else if (wasLive.current) {
+      wasLive.current = false;
+      setJustAnswered((n) => n + 1);
+    }
+  }, [live]);
+  useEffect(() => {
+    wasLive.current = false;
+    setSuggestions([]);
+  }, [sessionId]);
+
+  // A failure only means no chip.
+  useEffect(() => {
+    if (!sessionId || !looseConversation || !answered || live || justAnswered === 0) {
+      setSuggestions((s) => (s.length ? [] : s));
       return;
     }
     let current = true;
@@ -37,7 +51,7 @@ export function ContinueChip() {
     return () => {
       current = false;
     };
-  }, [sessionId, looseConversation, answered, live, turns]);
+  }, [sessionId, looseConversation, answered, live, turns, justAnswered]);
 
   if (session?.movedToId) {
     return (
