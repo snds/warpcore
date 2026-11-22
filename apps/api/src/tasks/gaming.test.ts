@@ -178,7 +178,8 @@ describe("the runner while the desktop games", () => {
     await runner.settled();
 
     const done = await task(id);
-    expect(done).toMatchObject({ state: "done", alias: "coding", gaming: null, stepsDone: 2 });
+    // D13 (T1.7): a run that ends with no changes waits on the person with its result.
+    expect(done).toMatchObject({ state: "needs_you", waiting: { kind: "result" }, alias: "coding", gaming: null, stepsDone: 2 });
     expect(engine.calls).toEqual([
       { alias: "coding", from: 0 },
       { alias: "coding", from: 1 },
@@ -203,7 +204,7 @@ describe("the runner while the desktop games", () => {
     signal.set(false);
     engine.finishStep(id);
     await runner.settled();
-    expect(await task(id)).toMatchObject({ state: "done", alias: "coding-fallback", gaming: { how: "migrated", fromAlias: "coding" } });
+    expect(await task(id)).toMatchObject({ state: "needs_you", waiting: { kind: "result" }, alias: "coding-fallback", gaming: { how: "migrated", fromAlias: "coding" } });
     expect(engine.calls).toHaveLength(2);
     expect(await gamingTrace(id)).toEqual([{ type: "gaming", how: "migrated", alias: "coding-fallback" }]);
   });
@@ -227,7 +228,7 @@ describe("the runner while the desktop games", () => {
     await until(() => engine.inStep(waits));
     engine.finishStep(waits);
     await runner.settled();
-    expect((await task(waits)).state).toBe("done");
+    expect((await task(waits)).state).toBe("needs_you");
   });
 
   it("leaves tasks the game doesn't touch alone", async () => {
@@ -239,7 +240,7 @@ describe("the runner while the desktop games", () => {
     await until(() => engine.inStep(id));
     engine.finishStep(id);
     await runner.settled();
-    expect(await task(id)).toMatchObject({ state: "done", gaming: null });
+    expect(await task(id)).toMatchObject({ state: "needs_you", waiting: { kind: "result" }, gaming: null });
     expect(engine.calls).toHaveLength(1);
   });
 
@@ -253,7 +254,7 @@ describe("the runner while the desktop games", () => {
     signal.set(true);
     engine.finishStep(id);
     await runner.settled();
-    expect((await task(id)).state).toBe("done");
+    expect((await task(id)).state).toBe("needs_you");
   });
 
   it("stops a held task, and a restart after the game lets what it held go on", async () => {
@@ -277,7 +278,7 @@ describe("the runner while the desktop games", () => {
     expect(engine.calls.at(-1)).toEqual({ alias: "coding", from: 1 });
     engine.finishStep(held);
     await second.runner.settled();
-    expect((await second.task(held)).state).toBe("done");
+    expect((await second.task(held)).state).toBe("needs_you");
     expect((await second.task(stopped)).state).toBe("stopped");
   });
 });

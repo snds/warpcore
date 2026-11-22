@@ -102,6 +102,13 @@ export function taskRoutes(
     return c.json({ task: view((await store.get(sub, id.data))!) });
   });
 
+  /** T1.4: its owner opened it, so it's no longer unread. Someone else's is "not found". */
+  app.post("/tasks/:id/seen", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    if (!(await store.markSeen(c.get("identity").sub, id.data))) return notFound(c);
+    return c.body(null, 204);
+  });
   app.post("/tasks/:id/start", (c) => act(c, runner.start));
   app.post("/tasks/:id/stop", (c) => act(c, runner.stop));
   app.post("/tasks/:id/approve", (c) =>
@@ -110,6 +117,8 @@ export function taskRoutes(
       : c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can accept changes." } }, 403),
   );
   app.post("/tasks/:id/reject", (c) => act(c, runner.reject));
+  /** D13 (T1.7): a result with no changes is what they wanted. Their own task; it pushes nothing. */
+  app.post("/tasks/:id/done", (c) => act(c, runner.markDone));
   app.post("/tasks/:id/answer", async (c) => {
     const body = AnswerTaskRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c, "An answer is once, always, deny, or a reply with text.");

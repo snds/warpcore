@@ -13,6 +13,7 @@ import { createCollector } from "./collect";
 import { createLedger } from "./ledger";
 import { monitorDigests } from "./schema";
 import { createMonitor, digestWindow } from "./service";
+import { createProjectStore } from "../projects/store";
 
 const client = new PGlite();
 const db = drizzle(client) as unknown as Db;
@@ -39,7 +40,7 @@ async function session(ownerSub: string, partition: "personal" | "work") {
 async function taskIn(sessionId: string, ownerSub: string, events: Record<string, unknown>[]) {
   const [row] = await db
     .insert(tasks)
-    .values({ ownerSub, sessionId, title: "t", instructions: "do it", plan: ["a", "b"], alias: "coding", spendCapUsd: "2", repoRemote: "https://github.com/snds/warpcore.git", repoBaseRef: "main", state: "failed", stepsDone: 1, updatedAt: IN_WINDOW })
+    .values({ projectId: (await createProjectStore(db).unsorted(ownerSub)).id, ownerSub, sessionId, title: "t", instructions: "do it", plan: ["a", "b"], alias: "coding", spendCapUsd: "2", repoRemote: "https://github.com/snds/warpcore.git", repoBaseRef: "main", state: "failed", stepsDone: 1, updatedAt: IN_WINDOW })
     .returning();
   await db.insert(taskEvents).values(events.map((event, i) => ({ taskId: row!.id, seq: i + 1, event, createdAt: new Date(IN_WINDOW.getTime() + i * 1000) })));
   return row!.id;

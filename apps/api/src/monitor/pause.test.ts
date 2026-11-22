@@ -17,6 +17,7 @@ import { createCollector } from "./collect";
 import { createLedger } from "./ledger";
 import { createPauser } from "./pause";
 import { createMonitor } from "./service";
+import { createProjectStore } from "../projects/store";
 
 const client = new PGlite();
 const db = drizzle(client) as unknown as Db;
@@ -37,7 +38,7 @@ async function taskWith(change: Partial<typeof tasks.$inferInsert>, events: Reco
   const [s] = await db.insert(sessions).values({ ownerSub: "sean", title: "Repo work", updatedAt: AT }).returning();
   const [t] = await db
     .insert(tasks)
-    .values({ ownerSub: "sean", sessionId: s!.id, title: "t", instructions: "do it", plan: ["a", "b"], alias: "coding", spendCapUsd: "2", repoRemote: "https://github.com/snds/warpcore.git", repoBaseRef: "main", updatedAt: AT, lastSeq: events.length, ...change })
+    .values({ projectId: (await createProjectStore(db).unsorted("sean")).id, ownerSub: "sean", sessionId: s!.id, title: "t", instructions: "do it", plan: ["a", "b"], alias: "coding", spendCapUsd: "2", repoRemote: "https://github.com/snds/warpcore.git", repoBaseRef: "main", updatedAt: AT, lastSeq: events.length, ...change })
     .returning();
   await db.insert(taskEvents).values(events.map((event, i) => ({ taskId: t!.id, seq: i + 1, event, createdAt: AT })));
   return { sessionId: s!.id, taskId: t!.id };

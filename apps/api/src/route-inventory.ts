@@ -36,13 +36,19 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/tasks/:id": viewer,
   "GET /api/tasks/:id/diff": viewer,
   "PATCH /api/tasks/:id": viewer,
+  "POST /api/tasks/:id/seen": viewer,
   "POST /api/tasks/:id/start": viewer,
   "POST /api/tasks/:id/stop": viewer,
   // Accept pushes or opens a pull request with the server's GitHub token.
   "POST /api/tasks/:id/approve": owner,
   "POST /api/tasks/:id/reject": viewer,
+  "POST /api/tasks/:id/done": viewer,
   "POST /api/tasks/:id/answer": viewer,
 
+  "GET /api/sessions/:id/suggestions": viewer,
+  "POST /api/sessions/:id/suggestions/:projectId/keep": viewer,
+  "POST /api/sessions/:id/continue": viewer,
+  "POST /api/sessions/:id/continue/undo": viewer,
   "GET /api/sessions": viewer,
   "GET /api/sessions/search": viewer,
   "POST /api/sessions": viewer,
@@ -56,6 +62,11 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/sessions/:id/replies/active": viewer,
   "POST /api/sessions/:id/replies/:replyId/cancel": viewer,
   "GET /api/sessions/:id/replies/:replyId/events": viewer,
+
+  "GET /api/projects": viewer,
+  "POST /api/projects": viewer,
+  "GET /api/projects/:id": viewer,
+  "PATCH /api/projects/:id": viewer,
 
   "GET /api/sources": viewer,
   "POST /api/sources": viewer,

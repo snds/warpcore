@@ -35,6 +35,8 @@ export type RunnerOptions = {
   now?: () => number;
   /** inf-10: the desktop's gaming state, and which aliases a game takes away. Without it, games change nothing. */
   gaming?: { signal: GamingSignal; lanes: Lanes } | null;
+  /** T1.8: whether any model can answer. While none can, a queued task waits rather than starting and failing. */
+  modelsUp?: (() => Promise<boolean>) | null;
 };
 
 /** A run under way. `hold` is set when a game asked it to pause or move, with the checkpoint the engine gives up. */
@@ -106,6 +108,9 @@ export function createTaskRunner(options: RunnerOptions) {
   /** Accepts under way, so a second press can't apply the same changes twice. */
   const applying = new Set<string>();
 
+  /** Tasks already told that models are unavailable, so the note is written once per outage. */
+  const modelsDownNoted = new Set<string>();
+
   /** Asked to run again while its last run is still winding down, as when it answers its own question. */
   const again = new Set<string>();
 
@@ -166,6 +171,22 @@ export function createTaskRunner(options: RunnerOptions) {
       await end(id, ["queued"], "stopped", "Stopped before it started.");
       return;
     }
+    // T1.8: with the model gateway unreachable it would only start and fail. It stays queued and looks again.
+    if (options.modelsUp && !(await options.modelsUp().catch(() => true))) {
+      if (!modelsDownNoted.has(id)) {
+        modelsDownNoted.add(id);
+        await store.append(id, { type: "note", message: "Models are unavailable. It starts when they're back." });
+      }
+      retries.set(
+        id,
+        setTimeout(() => {
+          retries.delete(id);
+          enqueue(id);
+        }, busyRetryMs),
+      );
+      return;
+    }
+    modelsDownNoted.delete(id);
     // A game is on: it waits, or starts somewhere the game doesn't need.
     const move = moveFor(row);
     if (move === "pause") {
@@ -272,7 +293,17 @@ export function createTaskRunner(options: RunnerOptions) {
       return;
     }
     if (outcome === "finished") {
-      await end(id, ["running"], "done", summary || "Finished, with no changes.", after);
+      // D13's outcome rule (T1.7): words alone aren't an ending. With no changes and no question, it waits on the
+      // person, who looks at what it said and marks it done, so "finished" and "gave up" never look the same.
+      await store.transition(id, ["running"], {
+        state: "needs_you",
+        openStep: null,
+        runStartedAt: null,
+        checkpoint: null,
+        ...after,
+        outcome: null,
+        waiting: { kind: "result", summary: summary || "It stopped without saying what it did." },
+      });
       return;
     }
     if (outcome === "awaiting_approval" && proposal) {
@@ -424,6 +455,13 @@ export function createTaskRunner(options: RunnerOptions) {
       if (row.state !== "needs_you" || row.waiting?.kind !== "proposal") throw new TaskConflict("There are no changes waiting.");
       if (!(await end(id, ["needs_you"], "done", "Changes rejected.", { resolution: "rejected", diff: row.diff }))) throw new TaskConflict("There are no changes waiting.");
       await store.append(id, { type: "rejected" });
+    },
+
+    /** D13 (T1.7): the person looked at a result with no changes, and it's what they wanted. */
+    async markDone(id: string) {
+      const row = await loadOrConflict(id);
+      if (row.state !== "needs_you" || row.waiting?.kind !== "result") throw new TaskConflict("There's no result waiting.");
+      if (!(await end(id, ["needs_you"], "done", row.waiting.summary))) throw new TaskConflict("There's no result waiting.");
     },
 
     async approve(id: string) {

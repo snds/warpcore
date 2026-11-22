@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import { type Checkpoint, type CreateTaskRequest, draftPlan, type EngineEvent, isPermissionQuestion, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
+import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
-import { sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
+import { projects, sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
+import { createProjectStore } from "../projects/store";
 
 export type TaskRow = typeof tasks.$inferSelect;
 export type TaskEvent = EngineEvent | TaskLifecycleEvent;
@@ -20,12 +21,21 @@ export function runStateOf(row: Pick<TaskRow, "state" | "openStep">): TaskRunSta
 }
 
 export function toTaskView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now = Date.now(), apply: ApplyInfo | null = null): TaskView {
+  const view = baseView(row, session, now, apply);
+  // T1.4: the one state set, derived here so every surface shows the same thing.
+  const state = workStateOf(view);
+  return { ...view, work: { state, group: STATE_LOOK[state].group, recap: recapOf(view), unread: row.seenAt === null || row.updatedAt.getTime() > row.seenAt.getTime() } };
+}
+
+function baseView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now: number, apply: ApplyInfo | null): Omit<TaskView, "work"> {
   const state = runStateOf(row);
   const waiting = row.waiting;
   const running = row.runStartedAt ? Math.max(0, now - row.runStartedAt.getTime()) : 0;
   return {
     id: row.id,
     sessionId: row.sessionId,
+    projectId: row.projectId,
+    engine: row.engine,
     sessionTitle: session.sessionTitle,
     title: row.title,
     instructions: row.instructions,
@@ -47,6 +57,8 @@ export function toTaskView(row: TaskRow, session: { sessionTitle: string | null;
         ? null
         : waiting.kind === "question"
           ? { kind: "question", question: waiting.question, permission: isPermissionQuestion(waiting.question), expiresInMs: Math.max(0, new Date(waiting.expiresAt).getTime() - now) }
+          : waiting.kind === "result"
+            ? { kind: "result", summary: waiting.summary }
           : waiting.kind === "monitor"
             ? { kind: "monitor", issueId: waiting.issueId, code: waiting.code, title: waiting.title, triage: waiting.triage, resumable: waiting.held !== null }
             : {
@@ -76,24 +88,32 @@ const forTrace = (event: TaskEvent): TaskEvent => (event.type === "proposal" ? {
 export function createTaskStore(db: Db) {
   const owned = (ownerSub: string, id: string) => and(eq(tasks.id, id), eq(tasks.ownerSub, ownerSub));
 
+  const projectStore = createProjectStore(db);
+  /** The task's project name is its tag, as before; Unsorted reads as no tag, as a chat in no project did. */
+  const tagOf = sql<string | null>`case when ${projects.unsorted} then null else ${projects.name} end`;
+
   const withSession = () =>
     db
-      .select({ task: tasks, sessionTitle: sessions.title, projectTag: sessions.projectTag })
+      .select({ task: tasks, sessionTitle: sessions.title, projectTag: tagOf })
       .from(tasks)
-      .innerJoin(sessions, eq(sessions.id, tasks.sessionId));
+      .innerJoin(projects, eq(projects.id, tasks.projectId))
+      .leftJoin(sessions, eq(sessions.id, tasks.sessionId));
 
   return {
     /** Null if the conversation isn't the viewer's. */
     async create(ownerSub: string, sessionId: string, request: CreateTaskRequest, context: StoredContext | null = null): Promise<TaskRow | null> {
       const [session] = await db
-        .select({ id: sessions.id })
+        .select({ id: sessions.id, projectId: sessions.projectId })
         .from(sessions)
         .where(and(eq(sessions.id, sessionId), eq(sessions.ownerSub, ownerSub)));
       if (!session) return null;
+      // Every task has a project (D17): its chat's, or the person's Unsorted one.
+      const projectId = session.projectId ?? (await projectStore.unsorted(ownerSub)).id;
       const [row] = await db
         .insert(tasks)
         .values({
           ownerSub,
+          projectId,
           sessionId,
           title: taskTitle(request.instructions),
           instructions: request.instructions,
@@ -118,9 +138,9 @@ export function createTaskStore(db: Db) {
     /** The runner's view: no owner check, since it only ever has ids it was given by an owner's request. */
     async load(id: string): Promise<(TaskRow & { projectTag: string | null }) | null> {
       const [row] = await db
-        .select({ task: tasks, projectTag: sessions.projectTag })
+        .select({ task: tasks, projectTag: tagOf })
         .from(tasks)
-        .innerJoin(sessions, eq(sessions.id, tasks.sessionId))
+        .innerJoin(projects, eq(projects.id, tasks.projectId))
         .where(eq(tasks.id, id));
       return row ? { ...row.task, projectTag: row.projectTag } : null;
     },
@@ -135,6 +155,12 @@ export function createTaskStore(db: Db) {
     async trace(id: string): Promise<TaskTraceEntry[]> {
       const rows = await db.select().from(taskEvents).where(eq(taskEvents.taskId, id)).orderBy(asc(taskEvents.seq)).limit(TRACE_PAGE);
       return rows.map((row) => ({ seq: row.seq, at: row.createdAt.toISOString(), event: forTrace(row.event as TaskEvent) }));
+    },
+
+    /** Its owner opened it (T1.4): it reads as unread again only when it next changes. */
+    async markSeen(ownerSub: string, id: string): Promise<boolean> {
+      const rows = await db.update(tasks).set({ seenAt: sql`greatest(now(), ${tasks.updatedAt})` }).where(owned(ownerSub, id)).returning({ id: tasks.id });
+      return rows.length > 0;
     },
 
     async diff(ownerSub: string, id: string): Promise<string | null> {

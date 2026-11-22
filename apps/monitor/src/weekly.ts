@@ -22,7 +22,7 @@ export function weeksEnding(iso: string, count: number): string[] {
   return Array.from({ length: count }, (_, i) => new Date(last - (count - 1 - i) * 7 * 86_400_000).toISOString().slice(0, 10));
 }
 
-export type TaskRecord = { sessionId: string; state: string; createdAt: string; endedAt: string | null };
+export type TaskRecord = { sessionId: string | null; state: string; createdAt: string; endedAt: string | null };
 export type WeekStats = { week: string; tasksDone: number; tasksFailed: number; sessions: number; medianTaskMinutes: number | null; reworkSessions: number };
 
 const median = (values: number[]) => {
