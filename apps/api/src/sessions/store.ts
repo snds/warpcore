@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } 
 import { searchWords, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { messages, searchVector, sessions, tasks } from "../db/schema";
+import { createProjectStore } from "../projects/store";
 
 /** What the server records for a turn. Only the server fills in model, routing, tokens and cost. */
 export type NewMessage = {
@@ -22,6 +23,8 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   id: row.id,
   title: row.title,
   projectTag: row.projectTag,
+  projectId: row.projectId,
+  kind: row.kind,
   partition: row.partition,
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
@@ -72,6 +75,7 @@ export function snippetFor(content: string, words: string[]): string {
  */
 export function createSessionStore(db: Db) {
   const owned = (ownerSub: string, id: string) => and(eq(sessions.id, id), eq(sessions.ownerSub, ownerSub));
+  const projectStore = createProjectStore(db);
 
   return {
     /**
@@ -118,11 +122,13 @@ export function createSessionStore(db: Db) {
 
     /** Leaves `updatedAt` alone: this isn't anything new being said. */
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
+      // A chat's project follows its tag (T1.1, A4): naming one finds or makes it, clearing it leaves the chat in none.
+      const project = change.projectTag ? await projectStore.ensure(ownerSub, change.projectTag) : null;
       const [row] = await db
         .update(sessions)
         .set({
           ...(change.title !== undefined && { title: change.title }),
-          ...(change.projectTag !== undefined && { projectTag: change.projectTag }),
+          ...(change.projectTag !== undefined && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
         })
@@ -138,9 +144,10 @@ export function createSessionStore(db: Db) {
     },
 
     async create(ownerSub: string, input: CreateSessionRequest): Promise<Session> {
+      const project = input.projectTag ? await projectStore.ensure(ownerSub, input.projectTag) : null;
       const [row] = await db
         .insert(sessions)
-        .values({ ownerSub, title: input.title ?? null, projectTag: input.projectTag ?? null, partition: input.partition })
+        .values({ ownerSub, title: input.title ?? null, projectTag: project?.name ?? null, projectId: project?.id ?? null, partition: input.partition })
         .returning();
       return toSession(row!);
     },

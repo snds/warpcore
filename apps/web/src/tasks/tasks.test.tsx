@@ -40,6 +40,8 @@ const DIFF = "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev
 const task = (over: Partial<TaskView> = {}): TaskView => ({
   id: TASK,
   sessionId: SESSION,
+  projectId: "33333333-3333-4333-8333-333333333333",
+  engine: "claude-code",
   sessionTitle: "Repo work",
   title: "Say hello",
   instructions: "Say hello",
@@ -667,7 +669,7 @@ describe("New task (Warpcore U-11)", () => {
     { alias: "coding", description: "Code", model: "a", fallback: "b" },
     { alias: "strongest", description: "Strong", model: "a", fallback: "b" },
   ];
-  const CHAT = { id: SESSION, title: "Repo work", projectTag: null, partition: "personal" as const, lastSeq: 0, createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), pinnedAt: null, archivedAt: null, replyState: null, needsYou: false };
+  const CHAT = { id: SESSION, title: "Repo work", projectTag: null, projectId: null, kind: "conversation" as const, partition: "personal" as const, lastSeq: 0, createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), pinnedAt: null, archivedAt: null, replyState: null, needsYou: false };
 
   async function openForm(props: { sessionId?: string; from?: Parameters<Real["NewTaskLayer"]>[0]["from"] } = {}, cap = "3.00") {
     const { NewTaskLayer, resetNewTaskDraft } = await real();

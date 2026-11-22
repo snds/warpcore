@@ -20,6 +20,7 @@ import { createPauser } from "./pause";
 import { monitorIssues, monitorWeekly, monitorWorkIssues, monitorWorkReviews } from "./schema";
 import { createMonitor } from "./service";
 import { createWeekly } from "./weekly";
+import { createProjectStore } from "../projects/store";
 
 const client = new PGlite();
 const db = drizzle(client) as unknown as Db;
@@ -42,7 +43,7 @@ async function sessionWith(input: { partition: "personal" | "work"; projectTag?:
   const [s] = await db.insert(sessions).values({ ownerSub: "sean", partition: input.partition, projectTag: input.projectTag ?? null, title: input.partition === "work" ? `Export for ${CUSTOMER}` : "Home project", updatedAt: AT, createdAt: AT, lastSeq: input.turns.length }).returning();
   const [t] = await db
     .insert(tasks)
-    .values({ ownerSub: "sean", sessionId: s!.id, title: "t", instructions: "do it", plan: ["a", "b"], alias: "coding", spendCapUsd: "2", repoRemote: input.repo ?? "https://github.com/snds/warpcore.git", repoBaseRef: "main", state: input.state ?? "done", stepsDone: 2, updatedAt: AT, createdAt: new Date(AT.getTime() - 20 * 60_000), endedAt: input.state === "running" ? null : AT, openStep: input.state === "running" ? 0 : null, lastSeq: input.log ? 1 : 0 })
+    .values({ projectId: (await createProjectStore(db).unsorted("sean")).id, ownerSub: "sean", sessionId: s!.id, title: "t", instructions: "do it", plan: ["a", "b"], alias: "coding", spendCapUsd: "2", repoRemote: input.repo ?? "https://github.com/snds/warpcore.git", repoBaseRef: "main", state: input.state ?? "done", stepsDone: 2, updatedAt: AT, createdAt: new Date(AT.getTime() - 20 * 60_000), endedAt: input.state === "running" ? null : AT, openStep: input.state === "running" ? 0 : null, lastSeq: input.log ? 1 : 0 })
     .returning();
   if (input.log) await db.insert(taskEvents).values({ taskId: t!.id, seq: 1, event: { type: "command_output", step: 0, stream: "stdout", text: input.log }, createdAt: AT });
   if (input.turns.length) await db.insert(messages).values(input.turns.map(([role, content], i) => ({ sessionId: s!.id, seq: i + 1, role, content, createdAt: new Date(AT.getTime() + i * 1000) })));

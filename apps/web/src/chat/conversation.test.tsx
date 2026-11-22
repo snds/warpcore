@@ -15,6 +15,8 @@ const session = (over: Partial<Session> = {}): Session => ({
   id: SESSION_ID,
   title: "Earlier",
   projectTag: null,
+  projectId: null,
+  kind: "conversation",
   partition: "personal",
   pinnedAt: null,
   archivedAt: null,

@@ -54,7 +54,7 @@ fi
 
 q() { docker exec "$name" psql -U warpcore -XAtq -c "$1"; }
 
-for table in sessions docs tasks messages task_events; do
+for table in projects sessions docs tasks messages task_events; do
   got=$(q "select count(*) from $table")
   lo=$(get "before.$table")
   hi=$(get "after.$table")

@@ -7,6 +7,8 @@ const session = (n: number): Session => ({
   id: `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`,
   title: `Conversation ${n}`,
   projectTag: null,
+  projectId: null,
+  kind: "conversation",
   partition: "personal",
   pinnedAt: null,
   archivedAt: null,

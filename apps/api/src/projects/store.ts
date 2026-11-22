@@ -1,0 +1,92 @@
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import type { Project } from "@warpcore/contracts";
+import type { Db } from "../db/client";
+import { projects } from "../db/schema";
+
+export type ProjectRow = typeof projects.$inferSelect;
+
+/** The folder a project gets in the person's Projects folder (D17; T1.1, A1): lower case, dashes, never empty. */
+export function folderFor(name: string): string {
+  const slug = name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "");
+  return slug || "project";
+}
+
+export const UNSORTED = { name: "Unsorted", folder: "unsorted" } as const;
+
+export function toProject(row: ProjectRow): Project {
+  return {
+    id: row.id,
+    name: row.name,
+    folder: row.folder,
+    unsorted: row.unsorted,
+    partition: row.partition,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    archived: row.archivedAt !== null,
+  };
+}
+
+/** Projects, always through their owner: someone else's project looks exactly like one that doesn't exist. */
+export function createProjectStore(db: Db) {
+  type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+  const q = (tx?: Tx) => tx ?? db;
+
+  return {
+    async list(ownerSub: string, opts: { archived?: boolean } = {}): Promise<ProjectRow[]> {
+      return db
+        .select()
+        .from(projects)
+        .where(and(eq(projects.ownerSub, ownerSub), opts.archived ? undefined : isNull(projects.archivedAt)))
+        .orderBy(asc(projects.name));
+    },
+
+    async get(ownerSub: string, id: string): Promise<ProjectRow | null> {
+      const [row] = await db.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
+      return row ?? null;
+    },
+
+    /**
+     * The person's project with this name, made if it isn't there yet. Its folder is the name slugged; a folder
+     * already taken gets "-2", "-3" and so on. Safe when two requests race: the unique keys decide.
+     */
+    async ensure(ownerSub: string, name: string, tx?: Tx): Promise<ProjectRow> {
+      const clean = name.trim().slice(0, 120);
+      const base = folderFor(clean);
+      for (let n = 1; n <= 50; n++) {
+        const [found] = await q(tx).select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.name, clean)));
+        if (found) return found;
+        const folder = n === 1 ? base : `${base}-${n}`;
+        const [made] = await q(tx).insert(projects).values({ ownerSub, name: clean, folder }).onConflictDoNothing().returning();
+        if (made) return made;
+      }
+      throw new Error("couldn't find a free folder name for the project");
+    },
+
+    /** The person's Unsorted project, for tasks from chats in no project (T1.1, A3). */
+    async unsorted(ownerSub: string, tx?: Tx): Promise<ProjectRow> {
+      const pick = async () => {
+        const [row] = await q(tx)
+          .select()
+          .from(projects)
+          .where(and(eq(projects.ownerSub, ownerSub), or(eq(projects.unsorted, true), eq(projects.name, UNSORTED.name), eq(projects.folder, UNSORTED.folder))))
+          .orderBy(sql`${projects.unsorted} desc`)
+          .limit(1);
+        return row ?? null;
+      };
+      const found = await pick();
+      if (found) return found;
+      await q(tx).insert(projects).values({ ownerSub, name: UNSORTED.name, folder: UNSORTED.folder, unsorted: true }).onConflictDoNothing();
+      const made = await pick();
+      if (!made) throw new Error("couldn't make the Unsorted project");
+      return made;
+    },
+  };
+}
+
+export type ProjectStore = ReturnType<typeof createProjectStore>;
