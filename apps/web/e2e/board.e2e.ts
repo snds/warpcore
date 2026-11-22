@@ -100,7 +100,8 @@ for (const viewport of VIEWPORTS) {
       test("every row shows an icon, a headline and its line, and the page is axe clean", async ({ page }) => {
         await open(page, theme);
         const rows = page.locator("[data-board-group] [data-task]");
-        await expect(rows).toHaveCount(5);
+        // Six on screen: Done (the applied one) is shut; a task done with no changes reads as Quiet.
+        await expect(rows).toHaveCount(6);
         const missing = await rows.evaluateAll((els) =>
           els
             .map((el) => ({
