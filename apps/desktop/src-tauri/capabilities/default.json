@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "None: the remote app gets no native commands in the spike (TS2: a second way in must not be stronger).",
+  "windows": [],
+  "permissions": []
+}

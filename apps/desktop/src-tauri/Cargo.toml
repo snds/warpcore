@@ -1,0 +1,16 @@
+[package]
+name = "warpcore-desktop"
+version = "0.0.0"
+edition = "2021"
+description = "Warpcore's desktop shell (T4.1 spike)"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+url = "2"
+
+[profile.release]
+strip = true
