@@ -142,7 +142,7 @@ const app = createApp(
   { isOwner: ownersFrom(config.updates.owners), appUrl: config.monitor.appUrl },
   projectStore,
   createContinue(db),
-  config.brainDir ? createBrains(config.brainDir, projectStore) : null,
+  config.brainDir || config.ownBrain ? createBrains(config.brainDir, projectStore, config.ownBrain) : null,
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

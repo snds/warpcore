@@ -87,6 +87,9 @@ const Env = z
      */
     /** T2.3 (D19): the server's copy of each person's notes, one folder each. Unset: the notes routes are off. */
     WARPCORE_BRAIN_DIR: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
+    /** T2.5 (D20): "your own" brain, a web service answering the brain calls (docs/brain/your-own.md). Both or neither. */
+    WARPCORE_OWN_BRAIN_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+    WARPCORE_OWN_BRAIN_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32).optional()),
     HOST_HELPER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
     HOST_HELPER_STACK: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[a-z0-9][a-z0-9._-]{0,62}$/).optional()),
     HOST_HELPER_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
@@ -138,6 +141,8 @@ export type Config = {
   };
   /** T2.3. Null: no notes on this server. */
   brainDir: string | null;
+  /** T2.5. Set: everyone's brain is this service instead of the lite one. */
+  ownBrain: { url: string; token: string } | null;
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -207,6 +212,7 @@ export function loadConfig(
       serviceApp: env.SERVICE_APP_URL && env.SERVICE_APP_TOKEN ? { url: env.SERVICE_APP_URL, token: env.SERVICE_APP_TOKEN, internalPort: env.INTERNAL_PORT } : null,
     },
     brainDir: env.WARPCORE_BRAIN_DIR ?? null,
+    ownBrain: env.WARPCORE_OWN_BRAIN_URL && env.WARPCORE_OWN_BRAIN_TOKEN ? { url: env.WARPCORE_OWN_BRAIN_URL, token: env.WARPCORE_OWN_BRAIN_TOKEN } : null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

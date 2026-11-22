@@ -19,6 +19,7 @@ export const SECRET_SETTINGS = [
   "GAMING_HA_TOKEN",
   "HOST_HELPER_KEY",
   "SERVICE_APP_TOKEN", // shared with warpcore-server; its internal calls check it
+  "WARPCORE_OWN_BRAIN_TOKEN", // "your own" brain's token (T2.5)
 ] as const;
 
 /** A setting name that looks like it holds a secret. */

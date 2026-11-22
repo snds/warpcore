@@ -17,11 +17,13 @@ import type { Brains } from "./service";
 
 type C = Context<{ Variables: AccessVariables }>;
 
-const REFUSED: Record<BrainError["code"], { status: 400 | 404 | 409; code: ApiError["error"]["code"]; message: string }> = {
+const REFUSED: Record<BrainError["code"], { status: 400 | 404 | 409 | 503; code: ApiError["error"]["code"]; message: string }> = {
   not_found: { status: 404, code: "not_found", message: "No such note." },
   bad_path: { status: 400, code: "invalid_request", message: "A note's name ends in .md, with plain folder names." },
   not_waiting: { status: 409, code: "conflict", message: "That change isn't waiting any more." },
   changed: { status: 409, code: "conflict", message: "The note changed since. Look at it again first." },
+  read_only: { status: 409, code: "conflict", message: "Your notes system doesn't take changes from Warpcore." },
+  unavailable: { status: 503, code: "provider_unreachable", message: "Your notes system didn't answer. Try again shortly." },
 };
 
 const projectOf = (scope: BrainScope) => (scope === "me" ? null : scope);

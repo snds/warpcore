@@ -342,5 +342,6 @@ export * from "./monitor";
 export * from "./updates";
 export * from "./glossary";
 export * from "./brain";
+export * from "./brain-wire";
 export * from "./projects";
 export * from "./states";
