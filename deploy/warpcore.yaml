@@ -81,6 +81,9 @@ services:
       SERVICE_APP_TOKEN: ${SERVICE_APP_TOKEN:-}
       # T2.3 (D19): each person's notes, as files, in the brain volume.
       WARPCORE_BRAIN_DIR: /var/lib/warpcore-brain
+      # T2.5 (D20): "your own" brain, a web service (docs/brain/your-own.md). Both set: it replaces the lite brain.
+      WARPCORE_OWN_BRAIN_URL: ${WARPCORE_OWN_BRAIN_URL:-}
+      WARPCORE_OWN_BRAIN_TOKEN: ${WARPCORE_OWN_BRAIN_TOKEN:-}
     # The backups, read-only, so Settings can name the one taken before each update.
     volumes: ["${WARPCORE_GATEWAY_ALIASES:-./gateway/aliases.json}:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro", "brain:/var/lib/warpcore-brain"]
     depends_on:

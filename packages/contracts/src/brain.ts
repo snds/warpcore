@@ -56,7 +56,10 @@ export class BrainError extends Error {
   override name = "BrainError";
   constructor(
     /** `changed`: the note isn't what the proposal was made against any more, so applying it would lose an edit. */
-    readonly code: "not_found" | "bad_path" | "not_waiting" | "changed",
+    readonly code: "not_found" | "bad_path" | "not_waiting" | "changed"
+      /** `read_only`: a "your own" brain that takes no changes (T2.5). `unavailable`: it didn't answer, or answered oddly. */
+      | "read_only"
+      | "unavailable",
   ) {
     super(`brain: ${code}`);
   }

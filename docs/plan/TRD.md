@@ -304,7 +304,7 @@ The plan's rules are in [Security implementation](#security-implementation) (eac
 
 - [x] Projects as the root (K7): a project, not a chat, is the root, so deleting a chat never deletes a task. Each project is a folder in the user's Projects folder, with its repos cloned inside. -- decided: [D17](../../DECISIONS.md#d17), 2026-11-21. The checklist items [w2-07](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-07), [w2-08](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-08), [w2-09](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w2-09) and [w4-08](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w4-08) cite the old rule; T1 replaces it.
 - [x] Without Synapse, how does the built-in lightweight workspace name context items for D16 claims? -- decided: [D18](../../DECISIONS.md#d18), 2026-11-21. It is Synapse's blank workspace, so items are named the same way in both.
-- [ ] How does a user's own workspace system plug in as a brain provider? (Follow-on from [D15](../../DECISIONS.md#d15); plan item T2.5.) -- decide by: 2026-12-05 -- owner: Sean
+- [x] How does a user's own workspace system plug in as a brain provider? (Follow-on from [D15](../../DECISIONS.md#d15); plan item T2.5.) -- decided: [D20](../../DECISIONS.md#d20), 2026-11-22. A small web service that answers the eight brain calls ([docs/brain/your-own.md](../brain/your-own.md)).
 
 **Settled since the plan (not open).** The plan has no TBDs. Its choices that were still to be made are settled by decisions or the code ([warpcore-today](../research/2026-11-21-agent-surfaces/reports/warpcore-today.md)):
 
