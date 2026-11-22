@@ -38,6 +38,15 @@ All three answered in session; the decision rows are [D14](DECISIONS.md#d14), [D
   - **Warpcore names and locks:** Warpcore would have to parse the workspace itself, which breaks the rule that only Synapse reads and writes it.
   - Depends on K1.
 
+## Open
+
+- [ ] **K5 · Where does Warpcore's lightweight workspace keep its files?** Found at T2's phase start ([T2-start.md](docs/plan/T2-start.md)). D18 makes it Synapse's blank workspace, which is files; D17 puts each project in a folder on each computer; but today only the server runs Warpcore, and it can't read a Mac's folders until the desktop shell and coordinator exist (T4, T5). T2.3 waits on this. -- decide by: 2026-12-05 <a name="k5"></a>
+  <!-- ask id=k5 kind=decide who=sean since=2026-11-21 options="in each project folder, synced through a copy on the server | in each project folder only, read by the computer's coordinator | in the server's database, shown as files when exported" rec="in each project folder, synced through a copy on the server" decide_by=2026-12-05 -->
+  - **Recommendation: in each project folder (`~/Projects/<project>/`), synced through a copy on the server.** It's how your workspace works today: files on every computer, a copy on GitHub. Each computer reads its own folder, so it works offline; the phone and the web read the server's copy, so they work while the Mac sleeps. Adding Synapse later finds the same files and ids (D18).
+  - **Cost:** a sync step (git, or the coordinator's own), and its conflicts, which T5's claims already have to handle for repos.
+  - **Each folder only, read by the coordinator:** simplest and private, but the phone and the web see nothing while that computer sleeps, and nothing works until T4 and T5 ship.
+  - **The server's database:** works everywhere at once and needs no sync, but the notes aren't files on your computers, so Obsidian, editors and agents can't read them, and moving to Synapse means an export.
+
 ## Owned elsewhere
 
 - **K4 · Synapse.app's screens: fold the brain screens into Warpcore, keep Synapse.app until they match, and retire its Coordination and Devices places.** Synapse owns this ask: [asks.md#a-k4-synapse-app-screens](https://github.com/snds/workspace/blob/main/07-projects/26-synapse/asks.md#a-k4-synapse-app-screens). Decide by 2026-11-28. It depends on K1.

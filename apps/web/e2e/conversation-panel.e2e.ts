@@ -321,7 +321,7 @@ test.describe("on a laptop", () => {
 
   test("says why a task read nothing from the workspace", async ({ page }) => {
     await open(page, { kept: { state: "open", tab: "files" }, has: { tasks: [taskOf(1, { context: { state: "locked", skills: [], files: [], tokens: 0, left: [] } })] } });
-    await expect(body(page)).toContainText("Synapse is locked. Unlock it, then edit the task to pick again.");
+    await expect(body(page)).toContainText("Workspace locked. Unlock it, then edit the task to pick again.");
   });
 
   test("the Tasks tab is live while one of this chat's tasks runs, in the rail too", async ({ page }) => {

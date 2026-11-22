@@ -2,11 +2,14 @@ import { Chip, ChipAction, Icon, Popover, PopoverContent, PopoverTrigger } from 
 import type { WorkspaceContextView } from "@warpcore/contracts";
 
 export const ICON = { attached: "document", none: "search", locked: "locked", unreachable: "cloud--offline" } as const;
-/** Why there's none, in a line, for when the chip is opened. */
+/**
+ * T2.8: a state and what to do, never a reason or the provider's name (the brain may be Warpcore's own workspace,
+ * Synapse, or the person's own system). Shown when the chip is opened.
+ */
 export const WHY = {
-  none: "Nothing in your workspace matched this task.",
-  locked: "Synapse is locked. Unlock it, then edit the task to pick again.",
-  unreachable: "Synapse didn't answer, so this task runs without workspace context.",
+  none: "No match. Edit the task to pick again.",
+  locked: "Workspace locked. Unlock it, then edit the task to pick again.",
+  unreachable: "Workspace unavailable. Edit the task to pick again once it's back.",
 } as const;
 
 /** About how many tokens, in a few characters: 840, 12k. */
