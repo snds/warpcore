@@ -34,6 +34,7 @@ import { ownersFrom } from "./updates/routes";
 import { createHelperClient } from "./updates/helper";
 import { backupsIn, createUpdates, dbMemory } from "./updates/service";
 import { createProjectStore } from "./projects/store";
+import { createBrains } from "./brain/service";
 import { createContinue } from "./projects/continue";
 
 const config = loadConfig();
@@ -113,6 +114,7 @@ const updates = createUpdates({
   backups: backupsIn(config.updates.backupsDir),
 });
 const stopUpdates = await updates.start();
+const projectStore = createProjectStore(db);
 const app = createApp(
   auth,
   createSessionStore(db),
@@ -126,8 +128,9 @@ const app = createApp(
   config.providerAdmin && createSpendCaps(config.providerAdmin),
   { service: updates, isOwner: ownersFrom(config.updates.owners) },
   { isOwner: ownersFrom(config.updates.owners), appUrl: config.monitor.appUrl },
-  createProjectStore(db),
+  projectStore,
   createContinue(db),
+  config.brainDir ? createBrains(config.brainDir, projectStore) : null,
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

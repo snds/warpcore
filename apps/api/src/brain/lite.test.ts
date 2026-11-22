@@ -78,7 +78,7 @@ describe("the lite brain stays in its folders", () => {
   it("refuses paths that leave the folder or reach a hidden one", async () => {
     const { brain } = await make();
     for (const path of ["../p2/x.md", "/etc/x.md", "a/../../x.md", ".warpcore/brain/x.md", "notes\\x.md", "notes/x.txt", "notes//x.md"]) {
-      await expect(brain.propose({ projectId: "p1", path, after: "x" }), path).rejects.toThrow(/not a note path/);
+      await expect(brain.propose({ projectId: "p1", path, after: "x" }), path).rejects.toThrow(/bad_path/);
     }
   });
 
@@ -87,13 +87,13 @@ describe("the lite brain stays in its folders", () => {
     await mkdir(join(root, "p1"), { recursive: true });
     await mkdir(join(root, "elsewhere"), { recursive: true });
     await symlink(join(root, "elsewhere"), join(root, "p1/out"));
-    await expect(brain.propose({ projectId: "p1", path: "out/x.md", after: "x" })).rejects.toThrow(/not a note path/);
+    await expect(brain.propose({ projectId: "p1", path: "out/x.md", after: "x" })).rejects.toThrow(/bad_path/);
   });
 
   it("refuses a project it doesn't know, and never treats the workspace as a project", async () => {
     const { brain } = await make([{ id: "w", folder: "workspace" }]);
-    await expect(brain.notes("nope")).rejects.toThrow(/no such project/);
-    await expect(brain.notes("w")).rejects.toThrow(/no such project/);
+    await expect(brain.notes("nope")).rejects.toThrow(/not_found/);
+    await expect(brain.notes("w")).rejects.toThrow(/not_found/);
   });
 
   it("skips cloned repos, tools' folders and hidden folders when listing notes", async () => {

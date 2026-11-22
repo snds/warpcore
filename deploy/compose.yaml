@@ -68,8 +68,10 @@ services:
       # D12: Settings → Updates, for these sign-ins only (comma-separated emails), and the checkout its command updates.
       WARPCORE_OWNERS: ${WARPCORE_OWNERS:-}
       WARPCORE_SRC_DIR: ${WARPCORE_SRC_DIR:-/mnt/user/appdata/warpcore/src}
+      # T2.3 (D19): each person's notes, as files, in the brain volume.
+      WARPCORE_BRAIN_DIR: /var/lib/warpcore-brain
     # The backups, read-only, so Settings can name the one taken before each update.
-    volumes: ["./gateway/aliases.json:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro"]
+    volumes: ["./gateway/aliases.json:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro", "brain:/var/lib/warpcore-brain"]
     depends_on:
       db: { condition: service_healthy }
     networks: [default, sandboxes]
@@ -161,6 +163,8 @@ services:
     volumes:
       - ./backup:/backup:ro
       - ${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups
+      # Read-only: the notes go into each backup as brain.tar.gz.
+      - brain:/brain:ro
     depends_on:
       db: { condition: service_healthy }
     cap_drop: [ALL]
@@ -177,6 +181,8 @@ services:
 volumes:
   sandbox-disks:
   sandbox-advisories:
+  # Each person's notes (T2.3). A named volume so it starts owned by the API's user.
+  brain:
 
 networks:
   # Its own, so a process that escaped a VM still can't reach the database. The gateway joins it from
