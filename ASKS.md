@@ -38,10 +38,10 @@ All three answered in session; the decision rows are [D14](DECISIONS.md#d14), [D
   - **Warpcore names and locks:** Warpcore would have to parse the workspace itself, which breaks the rule that only Synapse reads and writes it.
   - Depends on K1.
 
-## Open
+## Answered 2026-11-22
 
-- [ ] **K5 · Where does Warpcore's lightweight workspace keep its files?** Found at T2's phase start ([T2-start.md](docs/plan/T2-start.md)). D18 makes it Synapse's blank workspace, which is files; D17 puts each project in a folder on each computer; but today only the server runs Warpcore, and it can't read a Mac's folders until the desktop shell and coordinator exist (T4, T5). T2.3 waits on this. -- decide by: 2026-12-05 <a name="k5"></a>
-  <!-- ask id=k5 kind=decide who=sean since=2026-11-21 options="in each project folder, synced through a copy on the server | in each project folder only, read by the computer's coordinator | in the server's database, shown as files when exported" rec="in each project folder, synced through a copy on the server" decide_by=2026-12-05 -->
+- [x] **K5 · Where does Warpcore's lightweight workspace keep its files?** Answered 2026-11-22 as [D19](DECISIONS.md#d19). Found at T2's phase start ([T2-start.md](docs/plan/T2-start.md)). D18 makes it Synapse's blank workspace, which is files; D17 puts each project in a folder on each computer; but today only the server runs Warpcore, and it can't read a Mac's folders until the desktop shell and coordinator exist (T4, T5). T2.3 waits on this. -- decide by: 2026-12-05 <a name="k5"></a>
+  <!-- ask id=k5 kind=decide who=sean since=2026-11-21 answered=2026-11-22 answer="each project folder, synced through a server copy, plus a workspace project beside the projects for the baseline workspace (D19)" by=sean via=session options="in each project folder, synced through a copy on the server | in each project folder only, read by the computer's coordinator | in the server's database, shown as files when exported" rec="in each project folder, synced through a copy on the server" decide_by=2026-12-05 -->
   - **Recommendation: in each project folder (`~/Projects/<project>/`), synced through a copy on the server.** It's how your workspace works today: files on every computer, a copy on GitHub. Each computer reads its own folder, so it works offline; the phone and the web read the server's copy, so they work while the Mac sleeps. Adding Synapse later finds the same files and ids (D18).
   - **Cost:** a sync step (git, or the coordinator's own), and its conflicts, which T5's claims already have to handle for repos.
   - **Each folder only, read by the coordinator:** simplest and private, but the phone and the web see nothing while that computer sleeps, and nothing works until T4 and T5 ship.
