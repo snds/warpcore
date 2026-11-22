@@ -57,6 +57,8 @@ function baseView(row: TaskRow, session: { sessionTitle: string | null; projectT
         ? null
         : waiting.kind === "question"
           ? { kind: "question", question: waiting.question, permission: isPermissionQuestion(waiting.question), expiresInMs: Math.max(0, new Date(waiting.expiresAt).getTime() - now) }
+          : waiting.kind === "result"
+            ? { kind: "result", summary: waiting.summary }
           : waiting.kind === "monitor"
             ? { kind: "monitor", issueId: waiting.issueId, code: waiting.code, title: waiting.title, triage: waiting.triage, resumable: waiting.held !== null }
             : {

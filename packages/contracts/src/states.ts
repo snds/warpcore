@@ -125,6 +125,7 @@ export function recapOf(task: TaskFacts): Recap {
         };
       }
       if (waiting?.kind === "monitor") return { state, headline: title, happened: clip(`Held: ${waiting.title}`, 100), needsYou: waiting.resumable ? "Look, then Go on" : "Look at what it found" };
+      if (waiting?.kind === "result") return { state, headline: title, happened: clip(waiting.summary || "It stopped without saying what it did", 100), needsYou: "Check the result, then mark it done" };
       return { state, headline: title, happened: null, needsYou: "Take a look" };
     case "failed":
       return { state, headline: title, happened: task.outcome ? clip(task.outcome, 100) : "It stopped on an error", needsYou: "Look at what failed" };

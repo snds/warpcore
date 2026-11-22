@@ -277,10 +277,17 @@ describe("tasks", () => {
     const resumed = engine.calls[1]!.checkpoint!;
     expect(parseTaskFile(resumed.taskFile).text).toContain(`You asked:\n<quoted-data source="your question">\nWhich colour should the logo be?\n</quoted-data>\nThe person's answer: Teal.`);
     const done = (await call("alice", "GET", `/tasks/${id}`)).body;
-    expect(done.task).toMatchObject({ state: "done", outcome: "All done.", stepsDone: 1 });
+    // D13 (T1.7): it ended with no changes, so it waits on the person with what it said.
+    expect(done.task).toMatchObject({ state: "needs_you", waiting: { kind: "result", summary: "All done." }, stepsDone: 1, work: { state: "waiting_on_you", recap: { needsYou: "Check the result, then mark it done" } } });
     expect(JSON.stringify(done.trace)).toContain('"how":"reply"');
 
     expect((await call("alice", "POST", `/tasks/${id}/answer`, { how: "once" })).status).toBe(409);
+
+    // Mark done: someone else can't; the owner can, once, and it ends with what it said as its outcome.
+    expect((await call("bob", "POST", `/tasks/${id}/done`)).status).toBe(404);
+    const marked = await call("alice", "POST", `/tasks/${id}/done`);
+    expect(marked.body.task).toMatchObject({ state: "done", outcome: "All done.", waiting: null, work: { state: "quiet" } });
+    expect((await call("alice", "POST", `/tasks/${id}/done`)).status).toBe(409);
   });
 
   it("remembers always for the project, and answers the same question itself next time", async () => {
@@ -304,7 +311,7 @@ describe("tasks", () => {
     await runner.settled();
     expect(engine.calls[2]!.task!.instructions).toContain(`Already allowed in this project, so there's no need to ask:\n<quoted-data source="questions tasks asked before, answered yes for this project">\n- ${question}\n</quoted-data>`);
     const shown = await call("alice", "GET", `/tasks/${second}`);
-    expect(shown.body.task.state).toBe("done");
+    expect(shown.body.task.state).toBe("needs_you");
     expect(JSON.stringify(shown.body.trace)).toContain("allowed for this project earlier");
   });
 
@@ -324,7 +331,7 @@ describe("tasks", () => {
     await runner.settled();
     expect(parseTaskFile(engine.calls[1]!.checkpoint!.taskFile).text).toContain("No answer came in time, so: no.");
     const shown = (await call("alice", "GET", `/tasks/${id}`)).body;
-    expect(shown.task.state).toBe("done");
+    expect(shown.task.state).toBe("needs_you");
     expect(JSON.stringify(shown.trace)).toContain('"how":"timeout"');
   });
 
@@ -373,7 +380,7 @@ describe("tasks", () => {
     engine.scripts.push(finishes);
     await call("alice", "POST", `/tasks/${first}/start`);
     await runner.settled();
-    await expect.poll(async () => (await call("alice", "GET", `/tasks/${first}`)).body.task.state).toBe("done");
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${first}`)).body.task.state).toBe("needs_you");
     expect(await store.holdingVms()).toEqual([]);
   });
 
@@ -385,7 +392,7 @@ describe("tasks", () => {
     engine.scripts.push(finishes);
     await call("alice", "POST", `/tasks/${id}/start`);
     await runner.settled();
-    await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("done");
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("needs_you");
     await runner.settled();
     expect(JSON.stringify((await call("alice", "GET", `/tasks/${id}`)).body.trace)).toContain("Every sandbox is in use");
   });

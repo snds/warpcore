@@ -117,6 +117,8 @@ export function taskRoutes(
       : c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can accept changes." } }, 403),
   );
   app.post("/tasks/:id/reject", (c) => act(c, runner.reject));
+  /** D13 (T1.7): a result with no changes is what they wanted. Their own task; it pushes nothing. */
+  app.post("/tasks/:id/done", (c) => act(c, runner.markDone));
   app.post("/tasks/:id/answer", async (c) => {
     const body = AnswerTaskRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c, "An answer is once, always, deny, or a reply with text.");

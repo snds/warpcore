@@ -118,6 +118,25 @@ export const sessionSuggestions = pgTable(
   (t) => [primaryKey({ columns: [t.sessionId, t.projectId] })],
 );
 
+/**
+ * D13 (T1.7): a summary standing in for a stretch of a conversation in the prompt. Messages are never deleted or
+ * changed; this is a new row saying which ones it covers (up to and including `throughSeq`).
+ */
+export const messageSummaries = pgTable(
+  "message_summaries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    throughSeq: integer("through_seq").notNull(),
+    content: text("content").notNull(),
+    alias: text("alias").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("message_summaries_session").on(t.sessionId, t.throughSeq.desc())],
+);
+
 export const docKind = pgEnum("doc_kind", ["canvas", "note"]);
 
 const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
@@ -271,6 +290,8 @@ export type StoredGaming = { how: "paused" | "migrated"; fromAlias: string; sinc
 export type StoredWaiting =
   | { kind: "question"; question: string; expiresAt: string }
   | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[] }
+  /** D13's outcome rule (T1.7): it stopped on words alone, with no changes and no question. The person looks, then marks it done. */
+  | { kind: "result"; summary: string }
   | StoredMonitorHold;
 
 /** The session monitor's hold. `held` is what it was waiting on before, which Go on puts back. */
