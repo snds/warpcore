@@ -5,10 +5,20 @@ export type Usage = { inputTokens: number | null; outputTokens: number | null; c
 export type GatewayChunk = { text: string } | { usage: Usage };
 export type GatewayStream = { model: string; routing: "primary" | "fallback"; chunks: AsyncIterable<GatewayChunk> };
 
+export type StreamOptions = {
+  /** Turns off every fallback, for a conversation that mustn't reach a cloud account. */
+  localOnly?: boolean;
+  /**
+   * False asks the model not to think first, for short background calls with a time limit (summaries, titles). Sent as
+   * `reasoning_effort: "none"`: LiteLLM turns it into Ollama's `think: false` and Anthropic's disabled thinking, and drops
+   * it for a model that has no such setting (CP-f, 2026-11-22).
+   */
+  thinking?: false;
+};
+
 export type Gateway = {
   aliases: () => AliasInfo[];
-  /** `localOnly` turns off every fallback, for a conversation that mustn't reach a cloud account. */
-  stream: (alias: string, messages: ChatMessage[], signal: AbortSignal, options?: { localOnly?: boolean }) => Promise<GatewayStream>;
+  stream: (alias: string, messages: ChatMessage[], signal: AbortSignal, options?: StreamOptions) => Promise<GatewayStream>;
   spend: () => Promise<Spend | null>;
   /** T1.8: whether the gateway answers at all. False means no model, fallbacks included, can reply. */
   reachable?: () => Promise<boolean>;
@@ -99,6 +109,7 @@ export function createGateway(
             stream_options: { include_usage: true },
             max_tokens: MAX_REPLY_TOKENS,
             ...(options?.localOnly && { disable_fallbacks: true }),
+            ...(options?.thinking === false && { reasoning_effort: "none" }),
           }),
         });
       } catch (err) {

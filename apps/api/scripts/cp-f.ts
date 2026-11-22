@@ -10,7 +10,8 @@
  *   pnpm --filter @warpcore/api exec tsx scripts/cp-f.ts <model> [--ctx 65536] [--no-think] [--out file.json]
  *
  * `--ctx` sets Ollama's window (num_ctx). Leave it out to see what a gateway alias with no num_ctx gets.
- * `--no-think` turns a thinking model's thinking off, which is most of the time a summary takes.
+ * The summary asks for no thinking itself, as the app's does, and that's sent on as Ollama's `think: false`.
+ * `--no-think` turns thinking off for the 20 questions too.
  */
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -37,11 +38,11 @@ const reads: number[] = [];
 const gateway: Gateway = {
   aliases: () => [],
   spend: async () => null,
-  async stream(alias, messages, signal) {
+  async stream(alias, messages, signal, options) {
     const response = await fetch(`${OLLAMA}/api/chat`, {
       method: "POST",
       signal,
-      body: JSON.stringify({ model: alias, messages, stream: true, ...(noThink && { think: false }), ...(ctx && { options: { num_ctx: ctx } }) }),
+      body: JSON.stringify({ model: alias, messages, stream: true, ...((noThink || options?.thinking === false) && { think: false }), ...(ctx && { options: { num_ctx: ctx } }) }),
     });
     if (!response.ok || !response.body) throw new Error(`ollama ${response.status}`);
     const body = response.body;
@@ -199,7 +200,7 @@ const inSummary = FACTS.filter((f) => f.expect.test(summary!.content)).length;
 const report = {
   model,
   numCtx: ctx ?? "ollama default",
-  thinking: !noThink,
+  thinkingOnQuestions: !noThink,
   budgetChars: BUDGET_CHARS,
   fullnessBefore: Number(before.toFixed(2)),
   stretchMessages: stretch.length,

@@ -49,12 +49,14 @@ describe("the compactor's counts (D13, T1.7)", () => {
 function gatewayFor(summary: string | Error) {
   const replies: ChatMessage[][] = [];
   const summaries: ChatMessage[][] = [];
+  const thinking: Record<"reply" | "summary" | "name", (false | undefined)[]> = { reply: [], summary: [], name: [] };
   const gateway: Gateway = {
     aliases: () => [{ alias: "general", description: "general", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" }],
     spend: async () => null,
-    stream: async (_alias, messages) => {
+    stream: async (_alias, messages, _signal, options) => {
       const isSummary = messages[0]?.role === "system" && messages[0].content.startsWith("Summarise this stretch");
       const isName = messages[0]?.role === "system" && messages[0].content.startsWith("Name this conversation");
+      thinking[isSummary ? "summary" : isName ? "name" : "reply"].push(options?.thinking);
       if (isSummary) {
         summaries.push(messages);
         if (summary instanceof Error) throw summary;
@@ -63,7 +65,7 @@ function gatewayFor(summary: string | Error) {
       return { model: "fake", routing: "primary", chunks: (async function* () { yield { text }; })() };
     },
   };
-  return { gateway, replies, summaries };
+  return { gateway, replies, summaries, thinking };
 }
 
 async function setup(summary: string | Error) {
@@ -96,6 +98,16 @@ describe("the compactor in a conversation (D13, T1.7)", { timeout: 30_000 }, () 
     // CP-c: nothing deleted or changed; the summary is a row of its own.
     expect((await store.messages("sean", chat.id))!.filter((m) => m.role !== "assistant" || m.content !== "ok")).toHaveLength(10);
     expect((await store.latestSummary(chat.id))?.content).toBe("They're planning the board.");
+  });
+
+  it("CP-f: a summary asks for no thinking, which alone runs it past its time limit; the reply doesn't", async () => {
+    const { say, reply, fake } = await setup("They're planning the board.");
+    for (let i = 0; i < 9; i++) await say(i % 2 ? "assistant" : "user", `turn ${i} ${"x".repeat(10_000)}`);
+    await say("user", "what next?");
+    await reply();
+    expect(fake.thinking.summary).toEqual([false]);
+    expect(fake.thinking.reply.length).toBeGreaterThan(0);
+    expect(fake.thinking.reply.every((t) => t === undefined)).toBe(true);
   });
 
   it("CP-b: with the summary model down, past 95% it still sends, and the request fits", async () => {

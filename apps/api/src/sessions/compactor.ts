@@ -84,7 +84,8 @@ export function stretchToSummarise(messages: readonly Message[], summary: Summar
 }
 
 /**
- * A summary of the oldest stretch, written on the conversation's own alias (so a work chat stays on its model). Null
+ * A summary of the oldest stretch, written on the conversation's own alias (so a work chat stays on its model), with
+ * thinking off: thinking alone runs a summary past its time limit (CP-f). Null
  * when there's nothing to summarise or the model can't: the fixed cut still keeps the prompt in budget.
  */
 export async function writeSummary(gateway: Gateway, stretch: readonly Message[], summary: Summary | null, alias: string, localOnly: boolean): Promise<Summary | null> {
@@ -97,7 +98,7 @@ export async function writeSummary(gateway: Gateway, stretch: readonly Message[]
       { role: "system", content: SUMMARY_RULE },
       { role: "user", content: [summary ? quoteData("the summary so far", summary.content) : "", quoteData("the next stretch", body)].filter(Boolean).join("\n") },
     ];
-    const stream = await gateway.stream(alias, prompt, abort.signal, { localOnly });
+    const stream = await gateway.stream(alias, prompt, abort.signal, { localOnly, thinking: false });
     let text = "";
     for await (const chunk of stream.chunks) if ("text" in chunk) text += chunk.text;
     const content = text.trim().slice(0, 6000);

@@ -61,7 +61,7 @@ export async function modelTitle(gateway: Gateway, alias: string, firstAsk: stri
       { role: "system", content: NAMING_RULE },
       { role: "user", content: `${quoteData("first message", firstAsk.slice(0, 2000))}\n${quoteData("the first answer", firstAnswer.slice(0, 2000))}` },
     ];
-    const stream = await gateway.stream(alias, messages, abort.signal, { localOnly });
+    const stream = await gateway.stream(alias, messages, abort.signal, { localOnly, thinking: false });
     let text = "";
     for await (const chunk of stream.chunks) if ("text" in chunk) text += chunk.text;
     return cleanModelTitle(text);
