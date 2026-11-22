@@ -141,6 +141,13 @@
       "when": 1795305150211,
       "tag": "0019_task_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795305872123,
+      "tag": "0020_continue_in_project",
+      "breakpoints": true
     }
   ]
 }

@@ -42,7 +42,7 @@ export const ProjectsResponse = z.object({ projects: z.array(Project) });
 export type ProjectsResponse = z.infer<typeof ProjectsResponse>;
 
 /** POST /api/projects: makes one, or returns the one with that name. */
-export const CreateProjectRequest = z.object({ name: projectName }).strict();
+export const CreateProjectRequest = z.object({ name: projectName, partition: z.enum(["personal", "work"]).optional() }).strict();
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 /** PATCH /api/projects/:id. Its folder keeps its first name, so files on each computer don't move. */
@@ -55,3 +55,19 @@ export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;
 /** GET /api/projects/:id, POST and PATCH answers. */
 export const ProjectResponse = z.object({ project: Project });
 export type ProjectResponse = z.infer<typeof ProjectResponse>;
+
+/** T1.6 (B.3): a project a conversation looks like, offered once, never across the work/personal line. */
+export const ProjectSuggestion = z.object({ project: Project, score: z.number(), why: z.array(z.string()) });
+export type ProjectSuggestion = z.infer<typeof ProjectSuggestion>;
+
+/** GET /api/sessions/:id/suggestions: none, one, or the top two when they're close. */
+export const SuggestionsResponse = z.object({ suggestions: z.array(ProjectSuggestion) });
+export type SuggestionsResponse = z.infer<typeof SuggestionsResponse>;
+
+/** POST /api/sessions/:id/continue */
+export const ContinueRequest = z.object({ projectId: z.string().uuid() }).strict();
+export type ContinueRequest = z.infer<typeof ContinueRequest>;
+
+/** Where it went: the project's chat and its "Brought in" message, and until when Undo works. */
+export const ContinueResponse = z.object({ chatId: z.string().uuid(), messageId: z.string().uuid(), projectId: z.string().uuid(), undoUntil: z.string().datetime() });
+export type ContinueResponse = z.infer<typeof ContinueResponse>;

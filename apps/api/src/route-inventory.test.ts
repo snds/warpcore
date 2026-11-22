@@ -38,6 +38,7 @@ function fullApp() {
     { service: stub("updates"), isOwner },
     { isOwner, appUrl: "https://warpcore.example" },
     stub("projects"),
+    stub("continuing"),
   );
 }
 

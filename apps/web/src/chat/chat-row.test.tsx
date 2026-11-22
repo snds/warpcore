@@ -23,6 +23,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   projectId: null,
   kind: "conversation",
   namedBy: null,
+  movedToId: null,
   partition: "work",
   lastSeq: 4,
   createdAt: new Date(Date.now() - 86_400_000).toISOString(),

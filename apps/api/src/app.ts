@@ -11,6 +11,8 @@ import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { sessionRoutes } from "./sessions/routes";
 import { projectRoutes } from "./projects/routes";
 import type { ProjectStore } from "./projects/store";
+import type { Continue } from "./projects/continue";
+import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
 import type { SourceStore } from "./sources/store";
 import type { SessionStore } from "./sessions/store";
@@ -57,6 +59,8 @@ export function createApp(
   providerAccess: { isOwner: (identity: Identity) => boolean; appUrl: string } | null = null,
   /** T1.3 (D17): a person's projects. */
   projects: ProjectStore | null = null,
+  /** T1.6 (B.3): Continue in project. */
+  continuing: Continue | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -76,6 +80,8 @@ export function createApp(
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
   if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null, isOwner));
+  // Before the sessions routes, for `/sessions/:id/suggestions` and `/sessions/:id/continue`.
+  if (continuing) app.route("/", continueRoutes(continuing));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (projects) app.route("/projects", projectRoutes(projects));
   if (sources) app.route("/sources", sourceRoutes(sources));

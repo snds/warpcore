@@ -1,6 +1,6 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { TaskPolicy, ToolCall } from "@warpcore/contracts";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
@@ -85,8 +85,37 @@ export const sessions = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /** T1.6: where it continued, once moved into a project's chat; archived with a link back. */
+    movedToId: uuid("moved_to_id").references((): AnyPgColumn => sessions.id, { onDelete: "set null" }),
+    /** The "Brought in" message the move left in the project's chat, which Undo takes back. */
+    movedMessageId: uuid("moved_message_id"),
+    movedAt: timestamp("moved_at", { withTimezone: true }),
   },
   (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("sessions_project").on(t.projectId)],
+);
+
+export const suggestionOutcome = pgEnum("suggestion_outcome", ["offered", "kept", "moved"]);
+
+/**
+ * T1.6 (B.3): which projects a conversation was offered, and what the person did. Once per project: a project
+ * they kept it out of comes back only on a much stronger signal.
+ */
+export const sessionSuggestions = pgTable(
+  "session_suggestions",
+  {
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ownerSub: text("owner_sub").notNull(),
+    outcome: suggestionOutcome("outcome").notNull().default("offered"),
+    score: numeric("score", { precision: 6, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.projectId] })],
 );
 
 export const docKind = pgEnum("doc_kind", ["canvas", "note"]);

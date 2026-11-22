@@ -21,7 +21,7 @@ export function projectRoutes(store: ProjectStore) {
   app.post("/", async (c) => {
     const body = CreateProjectRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json(invalid("A project needs a name of up to 120 characters."), 400);
-    const row = await store.ensure(c.get("identity").sub, body.data.name);
+    const row = await store.ensure(c.get("identity").sub, body.data.name, undefined, body.data.partition);
     return c.json<ProjectResponse>({ project: toProject(row) }, 201);
   });
 

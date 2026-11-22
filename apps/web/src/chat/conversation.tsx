@@ -42,6 +42,7 @@ import { contextStrip, tasksAmongMessages } from "./context-panel/state";
 import { useContextReach } from "./context-panel/workspace";
 import { openTaskBeside } from "./context-panel/open-task";
 import { TaskRow } from "../tasks/task-row";
+import { ContinueChip } from "./continue-chip";
 import { taskPath } from "./route";
 
 function ConversationHeader({ fresh }: { fresh: boolean }) {
@@ -680,7 +681,8 @@ export function Conversation() {
         )}
         <div className="flex flex-col">
           {/* The composer and its room below: where the chat's foot stands on a phone's bottom row. */}
-          <div data-chat-composer="" className="flex w-full flex-col px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
+          <div data-chat-composer="" className="flex w-full flex-col gap-2 px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
+            {!fresh && <ContinueChip />}
             <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} />
           </div>
         </div>
