@@ -132,3 +132,16 @@ describe("spend", () => {
     expect(await down.spend()).toBeNull();
   });
 });
+
+describe("an unreachable gateway (T1.8)", () => {
+  it("says so apart from a model's own failure, and its liveness check says so too", async () => {
+    const down: typeof fetch = async () => {
+      throw new TypeError("fetch failed");
+    };
+    const gateway = createGateway({ url: "http://gateway.test", keys: { general: "k" } }, down);
+    await expect(gateway.stream("general", [], new AbortController().signal)).rejects.toMatchObject({ code: "unreachable" });
+    expect(await gateway.reachable!()).toBe(false);
+    const up = createGateway({ url: "http://gateway.test", keys: { general: "k" } }, async () => new Response("ok"));
+    expect(await up.reachable!()).toBe(true);
+  });
+});

@@ -320,7 +320,8 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   /** `partial` is what was stored of the text so far. */
   z.object({
     type: z.literal("error"),
-    code: z.enum(["budget_exceeded", "gateway_error", "internal"]),
+    /** `models_unavailable` (T1.8): the model gateway can't be reached at all, so no fallback can answer either. */
+    code: z.enum(["budget_exceeded", "gateway_error", "models_unavailable", "internal"]),
     message: z.string(),
     partial: Message.nullable(),
   }),

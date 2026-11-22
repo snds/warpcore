@@ -35,6 +35,8 @@ export type RunnerOptions = {
   now?: () => number;
   /** inf-10: the desktop's gaming state, and which aliases a game takes away. Without it, games change nothing. */
   gaming?: { signal: GamingSignal; lanes: Lanes } | null;
+  /** T1.8: whether any model can answer. While none can, a queued task waits rather than starting and failing. */
+  modelsUp?: (() => Promise<boolean>) | null;
 };
 
 /** A run under way. `hold` is set when a game asked it to pause or move, with the checkpoint the engine gives up. */
@@ -106,6 +108,9 @@ export function createTaskRunner(options: RunnerOptions) {
   /** Accepts under way, so a second press can't apply the same changes twice. */
   const applying = new Set<string>();
 
+  /** Tasks already told that models are unavailable, so the note is written once per outage. */
+  const modelsDownNoted = new Set<string>();
+
   /** Asked to run again while its last run is still winding down, as when it answers its own question. */
   const again = new Set<string>();
 
@@ -166,6 +171,22 @@ export function createTaskRunner(options: RunnerOptions) {
       await end(id, ["queued"], "stopped", "Stopped before it started.");
       return;
     }
+    // T1.8: with the model gateway unreachable it would only start and fail. It stays queued and looks again.
+    if (options.modelsUp && !(await options.modelsUp().catch(() => true))) {
+      if (!modelsDownNoted.has(id)) {
+        modelsDownNoted.add(id);
+        await store.append(id, { type: "note", message: "Models are unavailable. It starts when they're back." });
+      }
+      retries.set(
+        id,
+        setTimeout(() => {
+          retries.delete(id);
+          enqueue(id);
+        }, busyRetryMs),
+      );
+      return;
+    }
+    modelsDownNoted.delete(id);
     // A game is on: it waits, or starts somewhere the game doesn't need.
     const move = moveFor(row);
     if (move === "pause") {
