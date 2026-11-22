@@ -120,6 +120,11 @@ export const TaskWaiting = z.discriminatedUnion("kind", [
   }),
   /** The session monitor paused it for something urgent. Nothing runs until Sean has looked. */
   z.object({
+    /** D13 (T1.7): it ended on words alone, with no changes and no question. Mark done once it's what you wanted. */
+    kind: z.literal("result"),
+    summary: z.string(),
+  }),
+  z.object({
     kind: z.literal("monitor"),
     /** The ledger ID, such as `MON-0007`. */
     issueId: z.string(),

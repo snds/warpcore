@@ -42,6 +42,7 @@ export const ROUTES: Record<string, RouteRule> = {
   // Accept pushes or opens a pull request with the server's GitHub token.
   "POST /api/tasks/:id/approve": owner,
   "POST /api/tasks/:id/reject": viewer,
+  "POST /api/tasks/:id/done": viewer,
   "POST /api/tasks/:id/answer": viewer,
 
   "GET /api/sessions/:id/suggestions": viewer,

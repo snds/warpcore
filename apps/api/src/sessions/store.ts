@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { docs, messages, searchVector, sessions, tasks } from "../db/schema";
+import { docs, messages, messageSummaries, searchVector, sessions, tasks } from "../db/schema";
+import type { Summary } from "./compactor";
 import { createProjectStore } from "../projects/store";
 
 /** What the server records for a turn. Only the server fills in model, routing, tokens and cost. */
@@ -173,6 +174,49 @@ export function createSessionStore(db: Db) {
         .where(and(owned(ownerSub, id), or(isNull(sessions.namedBy), eq(sessions.namedBy, "auto"))))
         .returning({ id: sessions.id });
       return rows.length > 0;
+    },
+
+    /** D13 (T1.7): the newest summary standing in for the start of a conversation, if any. */
+    async latestSummary(sessionId: string): Promise<Summary | null> {
+      const [row] = await db
+        .select({ throughSeq: messageSummaries.throughSeq, content: messageSummaries.content })
+        .from(messageSummaries)
+        .where(eq(messageSummaries.sessionId, sessionId))
+        .orderBy(desc(messageSummaries.throughSeq))
+        .limit(1);
+      return row ?? null;
+    },
+
+    /** Keeps a summary, unless one already covers as much: two replies racing to write it agree. */
+    async saveSummary(sessionId: string, summary: Summary, alias: string): Promise<Summary> {
+      const already = await this.latestSummary(sessionId);
+      if (already && already.throughSeq >= summary.throughSeq) return already;
+      await db.insert(messageSummaries).values({ sessionId, throughSeq: summary.throughSeq, content: summary.content, alias });
+      return summary;
+    },
+
+    /**
+     * D13's status block (T1.7): this conversation's tasks, if any changed since `since`. Built here with no model,
+     * the same facts the Board shows. Null when nothing changed, to save tokens (Q4).
+     */
+    async taskStatus(ownerSub: string, sessionId: string, since: Date | null): Promise<string | null> {
+      const rows = await db
+        .select({ title: tasks.title, state: tasks.state, outcome: tasks.outcome, stepsDone: tasks.stepsDone, plan: tasks.plan, updatedAt: tasks.updatedAt })
+        .from(tasks)
+        .where(and(eq(tasks.sessionId, sessionId), eq(tasks.ownerSub, ownerSub)));
+      if (rows.length === 0 || (since && !rows.some((r) => r.updatedAt > since))) return null;
+      const running = rows.filter((r) => r.state === "running" || r.state === "queued");
+      const waiting = rows.filter((r) => r.state === "needs_you");
+      const planned = rows.filter((r) => r.state === "planned");
+      const finished = rows.filter((r) => ["done", "failed", "stopped"].includes(r.state) && (!since || r.updatedAt > since));
+      const line = (r: (typeof rows)[number]) => `- ${r.title}${r.outcome ? `: ${r.outcome.replace(/\s+/g, " ").slice(0, 160)}` : ""}`;
+      const parts = [
+        running.length ? `Running:\n${running.map((r) => `- ${r.title} (step ${Math.min(r.stepsDone + 1, r.plan.length)} of ${r.plan.length})`).join("\n")}` : "",
+        finished.length ? `Finished since the last turn:\n${finished.map(line).join("\n")}` : "",
+        waiting.length ? `Waiting on the person:\n${waiting.map((r) => `- ${r.title}`).join("\n")}` : "",
+        planned.length ? `Planned, waiting for Start:\n${planned.map((r) => `- ${r.title}`).join("\n")}` : "",
+      ].filter(Boolean);
+      return parts.length ? parts.join("\n\n") : null;
     },
 
     /** Gone for good, with its messages. Its tasks and docs stay, in their project (D17). */

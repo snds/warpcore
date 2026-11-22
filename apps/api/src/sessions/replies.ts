@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { isLocalModel, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import { GatewayError, type ChatMessage, type Gateway, type Usage } from "../gateway";
-import { DATA_RULE } from "../prompt/quote";
+import { DATA_RULE, quoteData } from "../prompt/quote";
+import { fullness, promptFor, SUMMARISE_AFTER, SUMMARISE_BEFORE, stretchToSummarise, writeSummary, type Summary } from "./compactor";
 import { nameFor } from "./naming";
 import type { SessionStore } from "./store";
 
@@ -98,6 +99,39 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     } catch (err) {
       console.error(`naming a conversation failed: ${err instanceof Error ? err.name : "unknown"}`);
     }
+  }
+
+  /**
+   * D13 (T1.7): the prompt for this reply. Past 85% of the budget the oldest stretch is summarised first; past 80%
+   * it's summarised after, so this reply isn't held up; either way the fixed cut keeps the prompt inside it. The
+   * status block goes in when this conversation's tasks changed since the last answer. Nothing here deletes a
+   * message, and a failure falls back to the plain cut.
+   */
+  async function prepare(reply: Running, messages: Message[]): Promise<ChatMessage[]> {
+    let summary: Summary | null = null;
+    let status: string | null = null;
+    try {
+      summary = await store.latestSummary(reply.sessionId);
+      const fill = fullness(messages, summary);
+      if (gateway && fill >= SUMMARISE_BEFORE) {
+        const written = await writeSummary(gateway, stretchToSummarise(messages, summary), summary, reply.alias, reply.localOnly);
+        if (written) summary = await store.saveSummary(reply.sessionId, written, reply.alias);
+      } else if (gateway && fill >= SUMMARISE_AFTER) {
+        const before = summary;
+        void reply.settled.then(async () => {
+          const written = await writeSummary(gateway, stretchToSummarise(messages, before), before, reply.alias, reply.localOnly);
+          if (written) await store.saveSummary(reply.sessionId, written, reply.alias);
+        });
+      }
+      const lastAnswer = [...messages].reverse().find((m) => m.role === "assistant" && m.status === "complete");
+      status = await store.taskStatus(reply.ownerSub, reply.sessionId, lastAnswer ? new Date(lastAnswer.createdAt) : null);
+    } catch (err) {
+      console.error(`preparing a reply's prompt failed: ${err instanceof Error ? err.name : "unknown"}`);
+    }
+    const prompt = promptFor(messages, summary);
+    // The status block sits just before the person's newest message, as quoted data.
+    if (status) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this conversation's tasks", status) });
+    return [RULES, ...prompt];
   }
 
   async function run(reply: Running, history: ChatMessage[]) {
@@ -203,7 +237,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
       replies.set(reply.id, reply);
       activeBySession.set(sessionId, reply);
       stoppedEarly.delete(sessionId);
-      void run(reply, [RULES, ...contextFor(messages!)]);
+      void prepare(reply, messages!).then((history) => run(reply, history));
       return { reply: publicReply(reply) };
     },
 

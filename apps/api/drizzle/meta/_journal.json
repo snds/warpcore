@@ -148,6 +148,13 @@
       "when": 1795305872123,
       "tag": "0020_continue_in_project",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795306471610,
+      "tag": "0021_message_summaries",
+      "breakpoints": true
     }
   ]
 }

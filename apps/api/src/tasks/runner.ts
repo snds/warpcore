@@ -272,7 +272,17 @@ export function createTaskRunner(options: RunnerOptions) {
       return;
     }
     if (outcome === "finished") {
-      await end(id, ["running"], "done", summary || "Finished, with no changes.", after);
+      // D13's outcome rule (T1.7): words alone aren't an ending. With no changes and no question, it waits on the
+      // person, who looks at what it said and marks it done, so "finished" and "gave up" never look the same.
+      await store.transition(id, ["running"], {
+        state: "needs_you",
+        openStep: null,
+        runStartedAt: null,
+        checkpoint: null,
+        ...after,
+        outcome: null,
+        waiting: { kind: "result", summary: summary || "It stopped without saying what it did." },
+      });
       return;
     }
     if (outcome === "awaiting_approval" && proposal) {
@@ -424,6 +434,13 @@ export function createTaskRunner(options: RunnerOptions) {
       if (row.state !== "needs_you" || row.waiting?.kind !== "proposal") throw new TaskConflict("There are no changes waiting.");
       if (!(await end(id, ["needs_you"], "done", "Changes rejected.", { resolution: "rejected", diff: row.diff }))) throw new TaskConflict("There are no changes waiting.");
       await store.append(id, { type: "rejected" });
+    },
+
+    /** D13 (T1.7): the person looked at a result with no changes, and it's what they wanted. */
+    async markDone(id: string) {
+      const row = await loadOrConflict(id);
+      if (row.state !== "needs_you" || row.waiting?.kind !== "result") throw new TaskConflict("There's no result waiting.");
+      if (!(await end(id, ["needs_you"], "done", row.waiting.summary))) throw new TaskConflict("There's no result waiting.");
     },
 
     async approve(id: string) {
