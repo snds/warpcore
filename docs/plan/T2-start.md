@@ -11,7 +11,7 @@ Synapse, with Synapse, or with the person's own system ([D15](../../DECISIONS.md
 |---|---|---|
 | T2.2 the interface and its contract suite | Built | `packages/contracts/src/brain.ts`: context with citations and an "as of" time, notes, stable item ids, proposals with diff, apply and undo. `BRAIN_CONTRACT` is the suite every provider passes; `apps/api/src/brain/memory.ts` is the reference provider it runs against |
 | T2.8 the context chip | Built | It shows a state and what to do, never a reason or Synapse's name |
-| T2.3 the lightweight provider | Ready to build | [D19](../../DECISIONS.md#d19): a workspace project beside the projects, each project's notes in its folder, a server copy |
+| T2.3 the lightweight provider | Built, not yet wired in | `apps/api/src/brain/lite.ts` passes `BRAIN_CONTRACT`. Files laid out as Synapse's blank workspace ([D18](../../DECISIONS.md#d18)): the person's own in `workspace/`, each project's notes in its own folder ([D19](../../DECISIONS.md#d19)). Ids are Synapse's: `n-` and 8 letters in each file's frontmatter, minted with BLAKE3 from the seed and the path Synapse would use (`07-projects/<folder>/…`). Still to do: the server copy that syncs the folders, and the routes that use it (T2.6, T2.7) |
 | T2.4 the Synapse provider | Waits on Synapse L8.2–L8.5 | Synapse's brain API v2 isn't built yet |
 | T2.5 "your own" provider | Waits on the TRD open question (decide by 2026-12-05) | How someone's own system plugs in |
 | T2.6, T2.7, T2.9 | Wait on T2.3 or T2.4 | They show what a provider answers |
