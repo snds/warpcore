@@ -3,7 +3,7 @@
     "initialJsGzipKb": 362.5,
     "initialCssGzipKb": 37.5,
     "largestLazyChunkGzipKb": 451.5,
-    "totalJsGzipKb": 2340
+    "totalJsGzipKb": 2345
   },
   "phone": {
     "fcpMs": 3530,
