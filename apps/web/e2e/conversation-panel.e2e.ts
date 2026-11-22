@@ -58,6 +58,8 @@ const taskOf = (n: number, over: Record<string, unknown> = {}) => ({
   progress: null,
   stepsDone: 0,
   alias: "coding",
+  projectId: "33333333-3333-4333-8333-333333333333",
+  engine: "claude-code",
   spendCapUsd: 2,
   spentUsd: null,
   repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" },
@@ -321,7 +323,7 @@ test.describe("on a laptop", () => {
 
   test("says why a task read nothing from the workspace", async ({ page }) => {
     await open(page, { kept: { state: "open", tab: "files" }, has: { tasks: [taskOf(1, { context: { state: "locked", skills: [], files: [], tokens: 0, left: [] } })] } });
-    await expect(body(page)).toContainText("Synapse is locked. Unlock it, then edit the task to pick again.");
+    await expect(body(page)).toContainText("Workspace locked. Unlock it, then edit the task to pick again.");
   });
 
   test("the Tasks tab is live while one of this chat's tasks runs, in the rail too", async ({ page }) => {

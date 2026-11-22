@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, CreateSessionRequest, HealthResponse, MeResponse, MessagesQuery, SendMessageRequest } from "./index";
+import { ApiError, CreateSessionRequest, HealthResponse, lineDiff, MeResponse, MessagesQuery, SendMessageRequest } from "./index";
 
 describe("contracts", () => {
   it("accepts a health response", () => {
@@ -41,5 +41,14 @@ describe("download source addresses", () => {
     expect(sourceRisk({ url: "https://codeload.github.com/snds/", keyHeader: null })).toBe(1);
     expect(sourceRisk({ url: "https://npm.example.com/scope/", keyHeader: "Authorization" })).toBe(2);
     expect(sourceRisk({ url: "https://git.example.com/", keyHeader: "Authorization" })).toBe(3);
+  });
+});
+
+describe("lineDiff (T2.7)", () => {
+  it("keeps the common lines and marks what changed, removals first", () => {
+    expect(lineDiff("a\nb\nc", "a\nB\nc\nd")).toBe(" a\n-b\n+B\n c\n+d");
+  });
+  it("shows a new note as all added", () => {
+    expect(lineDiff(null, "one\ntwo")).toBe("+one\n+two");
   });
 });

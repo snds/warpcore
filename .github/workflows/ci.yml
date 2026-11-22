@@ -25,12 +25,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint:tokens
+      # T0.3: on-screen text uses the glossary's words, never system words (packages/contracts/src/glossary.ts).
+      - run: pnpm lint:words
       # Warpcore's own theme (src/warpcore-theme.css) on both grounds, with Unicron 1.1's contrast tool.
       - run: pnpm contrast
       - run: pnpm test
       - run: pnpm build
       # Bundle sizes against apps/web/perf-budgets.json, and budgets only tighten. Needs the last commit too.
       - run: pnpm perf:bundle
+      # T0.7 (TS8): no secret setting name or key shape in the built bundle.
+      - run: pnpm canary:bundle
       # Fails when correct-use violations grow beyond .dsa/baseline.json.
       - run: pnpm ds:ratchet
       # axe on every layout, and the phone's performance budgets (e2e/perf.e2e.ts), in the runner's own Chrome.

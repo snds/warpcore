@@ -66,6 +66,8 @@ services:
     volumes:
       - ${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/server:/data
       - ${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups
+      # Read-only: each person's notes (T2.3) go into each backup as brain.tar.gz.
+      - brain:/brain:ro
     # `default` for the release channel and the registry; `docker` for its proxy. It joins Warpcore's own
     # network (warpcore_default: the API and the database) once Warpcore is up (setup.sh, or the move).
     networks: [default, docker]
@@ -75,6 +77,10 @@ services:
     read_only: true
     tmpfs: ["/tmp:size=64m"]
     restart: always
+
+volumes:
+  # Warpcore's notes volume (deploy/warpcore.yaml's `brain`), by its full name.
+  brain: { name: warpcore_brain }
 
 networks:
   # The proxy's: no route out, and only these two on it.

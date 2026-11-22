@@ -79,8 +79,10 @@ services:
       # here and in the service app's template (32 characters or more). It calls back on INTERNAL_PORT.
       SERVICE_APP_URL: ${SERVICE_APP_URL:-http://warpcore-server:7490}
       SERVICE_APP_TOKEN: ${SERVICE_APP_TOKEN:-}
+      # T2.3 (D19): each person's notes, as files, in the brain volume.
+      WARPCORE_BRAIN_DIR: /var/lib/warpcore-brain
     # The backups, read-only, so Settings can name the one taken before each update.
-    volumes: ["${WARPCORE_GATEWAY_ALIASES:-./gateway/aliases.json}:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro"]
+    volumes: ["${WARPCORE_GATEWAY_ALIASES:-./gateway/aliases.json}:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro", "brain:/var/lib/warpcore-brain"]
     depends_on:
       db: { condition: service_healthy }
     networks: [default, sandboxes]
@@ -167,6 +169,9 @@ services:
 volumes:
   sandbox-disks:
   sandbox-advisories:
+  # Each person's notes (T2.3), as warpcore_brain. A named volume so it starts owned by the API's user.
+  # The service app reads it, read-only, into each backup as brain.tar.gz.
+  brain:
 
 networks:
   # Its own, so a process that escaped a VM still can't reach the database. The gateway joins it from

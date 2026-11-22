@@ -40,6 +40,8 @@ const DIFF = "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev
 const task = (over: Partial<TaskView> = {}): TaskView => ({
   id: TASK,
   sessionId: SESSION,
+  projectId: "33333333-3333-4333-8333-333333333333",
+  engine: "claude-code",
   sessionTitle: "Repo work",
   title: "Say hello",
   instructions: "Say hello",
@@ -271,8 +273,9 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(TWO_FILES);
     render(<TaskReview taskId={TASK} layout="beside" file="README.md" />);
-    const diff = await screen.findByRole("region", { name: /^Diff of / });
-    await waitFor(() => expect(diff.querySelector("[data-kind=removed]")).toBeTruthy());
+    // The diff view loads lazily; under a full run on a laptop that can pass the 1 s default.
+    const diff = await screen.findByRole("region", { name: /^Diff of / }, { timeout: 5_000 });
+    await waitFor(() => expect(diff.querySelector("[data-kind=removed]")).toBeTruthy(), { timeout: 5_000 });
     const removed = diff.querySelector("[data-kind=removed]")!;
     const added = diff.querySelector("[data-kind=added]")!;
     expect(removed.textContent).toMatch(/^\u2212/);
@@ -667,7 +670,7 @@ describe("New task (Warpcore U-11)", () => {
     { alias: "coding", description: "Code", model: "a", fallback: "b" },
     { alias: "strongest", description: "Strong", model: "a", fallback: "b" },
   ];
-  const CHAT = { id: SESSION, title: "Repo work", projectTag: null, partition: "personal" as const, lastSeq: 0, createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), pinnedAt: null, archivedAt: null, replyState: null, needsYou: false };
+  const CHAT = { id: SESSION, title: "Repo work", projectTag: null, projectId: null, kind: "conversation" as const, namedBy: null, movedToId: null, partition: "personal" as const, lastSeq: 0, createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), pinnedAt: null, archivedAt: null, replyState: null, needsYou: false };
 
   async function openForm(props: { sessionId?: string; from?: Parameters<Real["NewTaskLayer"]>[0]["from"] } = {}, cap = "3.00") {
     const { NewTaskLayer, resetNewTaskDraft } = await real();

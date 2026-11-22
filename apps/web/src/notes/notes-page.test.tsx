@@ -1,0 +1,138 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BrainNote, BrainNotesResponse, BrainProposal } from "@warpcore/contracts";
+import { ApiFailure } from "../chat/api";
+import { notesApi as api } from "./notes-api";
+import { citedLines, NotesPage } from "./notes-page";
+
+const undoToast = vi.hoisted(() => vi.fn());
+vi.mock("../shell/toasts", () => ({ useUndoToast: () => undoToast }));
+
+const PROJECT = "11111111-1111-4111-8111-111111111111";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  undoToast.mockClear();
+});
+
+const note = (path: string, text: string, extra: Partial<BrainNote> = {}): BrainNote => ({
+  itemId: `n-${path.length.toString().padStart(8, "0")}`,
+  projectId: PROJECT,
+  kind: "note",
+  path,
+  text,
+  version: 1,
+  hash: `sha256:${path}`,
+  ...extra,
+});
+
+const proposal = (id: string, path: string, state: BrainProposal["state"], before: string | null, after: string): BrainProposal => ({
+  id,
+  itemId: null,
+  projectId: PROJECT,
+  path,
+  before,
+  after,
+  diff: `${before === null ? "" : `-${before}\n`}+${after}`,
+  state,
+  createdAt: "2026-11-22T10:00:00.000Z",
+});
+
+const reads = (...answers: BrainNotesResponse[]) => {
+  const spy = vi.spyOn(api, "notes");
+  for (const answer of answers) spy.mockResolvedValueOnce(answer);
+  spy.mockResolvedValue(answers.at(-1)!);
+  vi.spyOn(api, "project").mockResolvedValue({ id: PROJECT, name: "Board", folder: "board" } as never);
+  return spy;
+};
+
+const at = (lines: { from: number; to: number } | null = null, item: string | null = null) => ({ kind: "notes" as const, project: PROJECT, item, lines });
+
+describe("What the project knows (T2.7)", () => {
+  it("names the project and lists its notes, each with its kind", async () => {
+    reads({ notes: [note("notes/plan.md", "Ship the board."), note("SESSION-STATE.md", "Next: T2.6", { kind: "baton" })], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });
+    render(<NotesPage route={at()} />);
+    expect(await screen.findByRole("heading", { name: "Board" })).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Notes" });
+    expect(within(list).getByText("notes/plan.md")).toBeInTheDocument();
+    expect(within(list).getByText(/Where it stands/)).toBeInTheDocument();
+  });
+
+  it("holds an agent's change at the top: See diff shows it, Accept makes it, with Undo", async () => {
+    const waiting = proposal("p1", "notes/plan.md", "waiting", "Ship the board.", "Ship the board on Friday.");
+    reads(
+      { notes: [note("notes/plan.md", "Ship the board.")], proposals: [waiting], asOf: "2026-11-22T10:00:00.000Z" },
+      { notes: [note("notes/plan.md", "Ship the board on Friday.", { version: 2 })], proposals: [{ ...waiting, state: "applied" }], asOf: "2026-11-22T10:01:00.000Z" },
+    );
+    const apply = vi.spyOn(api, "apply").mockResolvedValue(note("notes/plan.md", "Ship the board on Friday.", { version: 2 }));
+    const undo = vi.spyOn(api, "undo").mockResolvedValue(note("notes/plan.md", "Ship the board.", { version: 3 }));
+    render(<NotesPage route={at()} />);
+    const section = await screen.findByRole("region", { name: "Waiting on you" });
+    fireEvent.click(within(section).getByRole("button", { name: "See diff" }));
+    expect(within(section).getByRole("button", { name: "Hide diff" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(within(section).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith("p1"));
+    expect(undoToast).toHaveBeenCalledWith(expect.objectContaining({ what: "Changed notes/plan.md" }));
+    // Accepted, it leaves the waiting list and can be undone from Changed lately.
+    expect(await screen.findByRole("region", { name: "Changed lately" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Waiting on you" })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("list", { name: "Changed lately" })).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(undo).toHaveBeenCalledWith("p1"));
+  });
+
+  it("says plainly when a change can't be made because the note moved on", async () => {
+    const waiting = proposal("p1", "notes/plan.md", "waiting", "Old.", "New.");
+    reads({ notes: [note("notes/plan.md", "Edited since.")], proposals: [waiting], asOf: "2026-11-22T10:00:00.000Z" });
+    vi.spyOn(api, "apply").mockRejectedValue(new ApiFailure(409, "The note changed since. Look at it again first."));
+    render(<NotesPage route={at()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    expect(await screen.findByText("The note changed since. Look at it again first.")).toBeInTheDocument();
+  });
+
+  it("saves a new note at once, with Undo", async () => {
+    reads({ notes: [], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });
+    const made = note("notes/deploy.md", "Through the helper.");
+    const propose = vi.spyOn(api, "propose").mockResolvedValue({ proposal: { ...proposal("p2", "notes/deploy.md", "applied", null, "Through the helper."), itemId: made.itemId }, note: made });
+    render(<NotesPage route={at()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New note" }));
+    const form = screen.getByRole("region", { name: "New note" });
+    fireEvent.change(within(form).getByLabelText(/Name/), { target: { value: "notes/deploy.md" } });
+    fireEvent.change(within(form).getByLabelText("Text"), { target: { value: "Through the helper." } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(propose).toHaveBeenCalledWith({ project: PROJECT, path: "notes/deploy.md", text: "Through the helper.", apply: true }));
+    expect(undoToast).toHaveBeenCalledWith(expect.objectContaining({ what: "Added notes/deploy.md" }));
+  });
+
+  it("won't save a note whose name isn't a .md path", async () => {
+    reads({ notes: [], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });
+    render(<NotesPage route={at()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New note" }));
+    const form = screen.getByRole("region", { name: "New note" });
+    fireEvent.change(within(form).getByLabelText(/Name/), { target: { value: "../escape" } });
+    expect(within(form).getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("opens a citation at its lines", async () => {
+    const cited = note("notes/deploy.md", "# Deploys\n\nThrough the helper on Unraid.\nNever by hand.");
+    reads({ notes: [cited], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });
+    render(<NotesPage route={at({ from: 3, to: 3 }, cited.itemId)} />);
+    const open = await screen.findByRole("region", { name: "notes/deploy.md" });
+    expect(within(open).getByText("Cited // lines 3–3")).toBeInTheDocument();
+    expect(within(open).getAllByText("Through the helper on Unraid.").length).toBeGreaterThan(0);
+  });
+
+  it("offers Try again when nothing could be read", async () => {
+    vi.spyOn(api, "notes").mockRejectedValue(new Error("down"));
+    vi.spyOn(api, "project").mockResolvedValue({ id: PROJECT, name: "Board", folder: "board" } as never);
+    render(<NotesPage route={at()} />);
+    expect(await screen.findByText("Notes couldn't be loaded.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("cuts out a citation's lines, or says they're gone", () => {
+    expect(citedLines("a\nb\nc\nd", { from: 2, to: 3 })).toBe("b\nc");
+    expect(citedLines("a\nb", { from: 2, to: 9 })).toBe("b");
+    expect(citedLines("a", { from: 4, to: 5 })).toBeNull();
+  });
+});

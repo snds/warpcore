@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { Citation } from "./citation";
+import { SessionKind } from "./projects";
 import { Spend } from "./spend";
 
 /** GET /api/health — liveness only; says nothing about the caller. */
@@ -49,6 +51,13 @@ export const Session = z.object({
   id: z.string().uuid(),
   title: z.string().nullable(),
   projectTag: z.string().nullable(),
+  /** The project it's in, or null for a conversation in no project (D17). */
+  projectId: z.string().uuid().nullable().default(null),
+  kind: SessionKind.default("conversation"),
+  /** T1.6: the project chat it continued in, once moved; it's archived, with this link back. */
+  movedToId: z.string().uuid().nullable().default(null),
+  /** Who named it: a person (never renamed after), Warpcore, or nobody yet. */
+  namedBy: z.enum(["person", "auto"]).nullable().default(null),
   partition: Partition,
   lastSeq: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
@@ -75,6 +84,8 @@ export const UpdateSessionRequest = z
   .object({
     title: storableText(200).optional(),
     projectTag: storableText(100).nullable().optional(),
+    /** Moves the conversation into a project, or out of every project with null (D17). Its tasks and docs follow. */
+    projectId: z.string().uuid().nullable().optional(),
     pinned: z.boolean().optional(),
     archived: z.boolean().optional(),
   })
@@ -112,7 +123,9 @@ export type DocKind = z.infer<typeof DocKind>;
 /** A canvas or a note, without its content, which moves over the sync connection. It always belongs to a conversation. */
 export const Doc = z.object({
   id: z.string().uuid(),
-  sessionId: z.string().uuid(),
+  /** The conversation it was made in, or null once that's deleted: the doc stays, in its project (D17). */
+  sessionId: z.string().uuid().nullable(),
+  projectId: z.string().uuid().nullable().default(null),
   kind: DocKind.default("canvas"),
   title: z.string(),
   createdAt: z.string().datetime(),
@@ -172,6 +185,8 @@ export const Message = z.object({
     .string()
     .regex(/^\d+(\.\d+)?$/)
     .nullable(),
+  /** T2.6: the notes this reply was given, each a citation of the lines it used. Null when none. */
+  sources: z.array(Citation).nullable().default(null),
   createdAt: z.string().datetime(),
 });
 export type Message = z.infer<typeof Message>;
@@ -308,7 +323,8 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   /** `partial` is what was stored of the text so far. */
   z.object({
     type: z.literal("error"),
-    code: z.enum(["budget_exceeded", "gateway_error", "internal"]),
+    /** `models_unavailable` (T1.8): the model gateway can't be reached at all, so no fallback can answer either. */
+    code: z.enum(["budget_exceeded", "gateway_error", "models_unavailable", "internal"]),
     message: z.string(),
     partial: Message.nullable(),
   }),
@@ -324,3 +340,7 @@ export * from "./spend";
 export * from "./monitor";
 
 export * from "./updates";
+export * from "./glossary";
+export * from "./brain";
+export * from "./projects";
+export * from "./states";

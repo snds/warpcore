@@ -49,10 +49,16 @@ const MAIN = '[data-slot="list-row-main"]';
 function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: string) => void }) {
   const { aliases, spend } = useConversation();
   const list = useRef<HTMLUListElement>(null);
+  const moved = useRef(false);
   // After the layer has put focus on its first control: the chosen row is where the person is.
   useEffect(() => {
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`${MAIN}[aria-current]`)?.focus());
+      frame = requestAnimationFrame(() => {
+        // Once the person has moved in the list, their place wins: on a slow machine this frame came after their
+        // first arrow key and pulled them back to the chosen row.
+        if (moved.current) return;
+        list.current?.querySelector<HTMLElement>(`${MAIN}[aria-current]`)?.focus();
+      });
     });
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -77,6 +83,7 @@ function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: strin
     }
     if (next < 0) return;
     event.preventDefault();
+    moved.current = true;
     rows[next]?.focus();
   };
 

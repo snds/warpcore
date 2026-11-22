@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGateway, GatewayError, type GatewayChunk } from "./gateway";
+import { createGateway, GatewayError, type GatewayChunk, type StreamOptions } from "./gateway";
 
 const KEYS = { draft: "key-draft", frontier: "key-frontier" };
 const signal = new AbortController().signal;
@@ -68,23 +68,35 @@ describe("stream", () => {
   });
 });
 
-describe("a work conversation", () => {
-  const requestBody = async (options?: { localOnly?: boolean }) => {
-    let sent: Record<string, unknown> = {};
-    const fetchFn = (async (_url: string, init: RequestInit) => {
-      sent = JSON.parse(init.body as string) as Record<string, unknown>;
-      return new Response(sse("data: [DONE]\n"));
-    }) as unknown as typeof fetch;
-    await createGateway({ url: "http://gateway", keys: KEYS }, fetchFn).stream("draft", [{ role: "user", content: "hi" }], signal, options);
-    return sent;
-  };
+const requestBody = async (options?: StreamOptions) => {
+  let sent: Record<string, unknown> = {};
+  const fetchFn = (async (_url: string, init: RequestInit) => {
+    sent = JSON.parse(init.body as string) as Record<string, unknown>;
+    return new Response(sse("data: [DONE]\n"));
+  }) as unknown as typeof fetch;
+  await createGateway({ url: "http://gateway", keys: KEYS }, fetchFn).stream("draft", [{ role: "user", content: "hi" }], signal, options);
+  return sent;
+};
 
+describe("a work conversation", () => {
   it("turns fallbacks off, so it can't reach a hosted provider", async () => {
     expect((await requestBody({ localOnly: true })).disable_fallbacks).toBe(true);
   });
 
   it("leaves them on otherwise", async () => {
     expect((await requestBody()).disable_fallbacks).toBeUndefined();
+  });
+});
+
+describe("a background call", () => {
+  it("asks for no thinking in the form LiteLLM maps for every provider", async () => {
+    const sent = await requestBody({ thinking: false });
+    expect(sent.reasoning_effort).toBe("none");
+    expect(sent).not.toHaveProperty("think");
+  });
+
+  it("leaves thinking to the model otherwise", async () => {
+    expect(await requestBody()).not.toHaveProperty("reasoning_effort");
   });
 });
 
@@ -130,5 +142,18 @@ describe("spend", () => {
       throw new TypeError("fetch failed");
     });
     expect(await down.spend()).toBeNull();
+  });
+});
+
+describe("an unreachable gateway (T1.8)", () => {
+  it("says so apart from a model's own failure, and its liveness check says so too", async () => {
+    const down: typeof fetch = async () => {
+      throw new TypeError("fetch failed");
+    };
+    const gateway = createGateway({ url: "http://gateway.test", keys: { general: "k" } }, down);
+    await expect(gateway.stream("general", [], new AbortController().signal)).rejects.toMatchObject({ code: "unreachable" });
+    expect(await gateway.reachable!()).toBe(false);
+    const up = createGateway({ url: "http://gateway.test", keys: { general: "k" } }, async () => new Response("ok"));
+    expect(await up.reachable!()).toBe(true);
   });
 });

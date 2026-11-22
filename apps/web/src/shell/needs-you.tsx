@@ -176,6 +176,7 @@ export function needsYouBody(task: TaskView, left: number | null, diffSize: stri
   if (waiting?.kind === "question") return `Denies in ${countdown(left ?? waiting.expiresInMs)}`;
   if (waiting?.kind === "proposal") return meta(`${count(waiting.files.length)} ${waiting.files.length === 1 ? "file" : "files"} changed`, diffSize);
   if (waiting?.kind === "monitor") return meta("Held by the monitor", waiting.code);
+  if (waiting?.kind === "result") return "Check the result";
   return "Waiting on you";
 }
 

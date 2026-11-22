@@ -185,7 +185,7 @@ Warpcore's service app reads one channel, `warpcore-server` on snds/releases. It
 
 It is signed with Warpcore's server release key. The server has only the public half, built into the image (`deploy/server/release.pub`).
 
-- **CI:** `publish.sh` writes it last, with `deploy/release/server-channel.sh`, from the same digests as `warpcore-main`, so it only moves forward. Without the `WARPCORE_SERVER_KEY` secret, the run's summary says it wasn't published. `warpcore-main` is retired after this release: the API stops reading it, and CI stops writing it once every server has moved.
+- **CI:** `publish.sh` writes it last, with `deploy/release/server-channel.sh`, from the same digests as `warpcore-main`, so it only moves forward. Without the `WARPCORE_SERVER_KEY` secret, the run's summary says it wasn't published. A wrong `WARPCORE_SERVER_KEY_PASSWORD` fails the run before any image is pushed. `warpcore-main` is retired after this release: the API stops reading it, and CI stops writing it once every server has moved.
 - **The key:** `tauri signer generate -w ~/.tauri/warpcore-server.key`. The private half is in the password manager and in the `WARPCORE_SERVER_KEY` secret (plus `WARPCORE_SERVER_KEY_PASSWORD`, if it has one). Only the `.pub` text goes in repos.
 - **By hand (X15e):** a test release, newer or meant to fail, comes from the same script with other images or versions:
 

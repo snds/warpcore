@@ -120,6 +120,48 @@
       "when": 1794191114934,
       "tag": "0016_app_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795303878067,
+      "tag": "0017_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795304407881,
+      "tag": "0018_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795305150211,
+      "tag": "0019_task_seen",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795305872123,
+      "tag": "0020_continue_in_project",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795306471610,
+      "tag": "0021_message_summaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795362480825,
+      "tag": "0022_message_sources",
+      "breakpoints": true
     }
   ]
 }

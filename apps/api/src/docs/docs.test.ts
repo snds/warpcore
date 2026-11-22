@@ -88,11 +88,14 @@ describe("a canvas's details", () => {
     expect((await call(ALICE, `/docs/${doc.id}`, { method: "PATCH", body: { title: "x".repeat(201) } })).status).toBe(400);
   });
 
-  it("can't exist without its conversation: one going takes its canvases with it", async () => {
+  it("outlives its conversation, in its project (D17): the doc stays, still its owner's, with no chat", async () => {
     const { session, doc } = await newDoc();
     await sessions.remove(ALICE, session.id);
-    expect(await docs.owns(ALICE, doc.id)).toBe(false);
-    expect(await docs.loadState(doc.id)).toBeNull();
+    expect(await docs.owns(ALICE, doc.id)).toBe(true);
+    expect(await docs.owns(BOB, doc.id)).toBe(false);
+    const kept = await docs.get(ALICE, doc.id);
+    expect(kept).toMatchObject({ id: doc.id, sessionId: null, sessionTitle: null });
+    expect(kept!.projectId).not.toBeNull();
   });
 
   it("deletes one on its own", async () => {

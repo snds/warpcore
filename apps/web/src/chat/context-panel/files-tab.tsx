@@ -4,6 +4,7 @@ import type { FileChange, TaskView } from "@warpcore/contracts";
 import { openBeside } from "../../shell/navigation";
 import { taskReviewPath } from "../route";
 import { changedByTask, readByTask } from "./state";
+import { WHY } from "../../tasks/context-chip";
 
 /** `~2k` for 2,400 tokens; under a thousand, the number itself. */
 export function tokensWord(tokens: number): string {
@@ -13,12 +14,8 @@ export function tokensWord(tokens: number): string {
 
 const CHANGE_WORD: Record<FileChange["change"], string> = { added: "Added", modified: "Modified", deleted: "Deleted", renamed: "Renamed" };
 
-/** Why a task carries no workspace context, in one line (U-09). */
-const NO_CONTEXT: Record<string, string> = {
-  none: "Nothing in your workspace matched this task.",
-  locked: "Synapse is locked. Unlock it, then edit the task to pick again.",
-  unreachable: "Synapse didn't answer, so this task runs without workspace context.",
-};
+/** Why a task carries no workspace context, in one line (U-09): the chip's own words (T2.8). */
+const NO_CONTEXT: Record<string, string> = WHY;
 
 /** A file as the Review screen draws one: its path, cut in the middle when long, and a status word. */
 function FileRow({ path, status, onOpen, href }: { path: string; status: string; onOpen?: () => void; href?: string }) {

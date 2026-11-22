@@ -1,7 +1,7 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import type { TaskPolicy, ToolCall } from "@warpcore/contracts";
+import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { Citation, TaskPolicy, ToolCall } from "@warpcore/contracts";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
 export const messageRole = pgEnum("message_role", ["system", "user", "assistant", "tool"]);
@@ -14,6 +14,55 @@ export const messageStatus = pgEnum("message_status", ["complete", "interrupted"
 export const searchVector = (column: AnyPgColumn): SQL =>
   sql`to_tsvector('simple', regexp_replace(left(${column}, 100000), '[[:punct:][:space:]]+', ' ', 'g'))`;
 
+/**
+ * A project: the root of a person's work (D17). Tasks belong to one; conversations may. `folder` is a name, not
+ * a path: each computer resolves it to `<home>/Projects/<folder>` (T1.1, A1). One project per person is
+ * `unsorted`, for tasks started in a chat that's in no project (A3).
+ */
+export const projects = pgTable(
+  "projects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    name: text("name").notNull(),
+    folder: text("folder").notNull(),
+    /** Synapse's stable project-home id, once it has them (Synapse L8.4). */
+    homeId: text("home_id"),
+    partition: partition("partition").notNull().default("personal"),
+    unsorted: boolean("unsorted").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("projects_owner_name").on(t.ownerSub, t.name),
+    unique("projects_owner_folder").on(t.ownerSub, t.folder),
+    uniqueIndex("projects_owner_unsorted").on(t.ownerSub).where(sql`${t.unsorted}`),
+  ],
+);
+
+export const projectLinkKind = pgEnum("project_link_kind", ["uses", "feeds", "shares_repo", "related"]);
+
+/** Another project this one works with (T7 fills it). Both ends belong to the same person. */
+export const projectLinks = pgTable(
+  "project_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    fromProjectId: uuid("from_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    toProjectId: uuid("to_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    kind: projectLinkKind("kind").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("project_links_pair").on(t.fromProjectId, t.toProjectId, t.kind)],
+);
+
+/** What a conversation is: one on its own or in a project, or a project's own chat (T1.1, A5). */
+export const sessionKind = pgEnum("session_kind", ["conversation", "project_chat"]);
+
+/** Who gave a conversation its title (E.1): a person's name always wins, so Warpcore only names one it named. */
+export const sessionNamedBy = pgEnum("session_named_by", ["person", "auto"]);
+
 /** A conversation. Its canvas joins it in W2. */
 export const sessions = pgTable(
   "sessions",
@@ -22,7 +71,12 @@ export const sessions = pgTable(
     /** Access's subject id for the viewer who owns it. Every query filters on this. */
     ownerSub: text("owner_sub").notNull(),
     title: text("title"),
+    /** The project's name, kept in step with `projectId` until the web app reads projects (T1.1, A4). */
     projectTag: text("project_tag"),
+    kind: sessionKind("kind").notNull().default("conversation"),
+    /** Null until it has a title. `person` once someone named it: Warpcore never renames it after that. */
+    namedBy: sessionNamedBy("named_by"),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
     partition: partition("partition").notNull().default("personal"),
     /** The newest message's `seq`. Incrementing it is what orders a session's messages. */
     lastSeq: integer("last_seq").notNull().default(0),
@@ -31,22 +85,75 @@ export const sessions = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /** T1.6: where it continued, once moved into a project's chat; archived with a link back. */
+    movedToId: uuid("moved_to_id").references((): AnyPgColumn => sessions.id, { onDelete: "set null" }),
+    /** The "Brought in" message the move left in the project's chat, which Undo takes back. */
+    movedMessageId: uuid("moved_message_id"),
+    movedAt: timestamp("moved_at", { withTimezone: true }),
   },
-  (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc())],
+  (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("sessions_project").on(t.projectId)],
+);
+
+export const suggestionOutcome = pgEnum("suggestion_outcome", ["offered", "kept", "moved"]);
+
+/**
+ * T1.6 (B.3): which projects a conversation was offered, and what the person did. Once per project: a project
+ * they kept it out of comes back only on a much stronger signal.
+ */
+export const sessionSuggestions = pgTable(
+  "session_suggestions",
+  {
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ownerSub: text("owner_sub").notNull(),
+    outcome: suggestionOutcome("outcome").notNull().default("offered"),
+    score: numeric("score", { precision: 6, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.projectId] })],
+);
+
+/**
+ * D13 (T1.7): a summary standing in for a stretch of a conversation in the prompt. Messages are never deleted or
+ * changed; this is a new row saying which ones it covers (up to and including `throughSeq`).
+ */
+export const messageSummaries = pgTable(
+  "message_summaries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    throughSeq: integer("through_seq").notNull(),
+    content: text("content").notNull(),
+    alias: text("alias").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("message_summaries_session").on(t.sessionId, t.throughSeq.desc())],
 );
 
 export const docKind = pgEnum("doc_kind", ["canvas", "note"]);
 
 const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 
-/** A canvas. The conversation is required: nothing here exists without one (D7). */
+/** A canvas or a note. It belongs to a project (D17); the conversation it was made in is a link, kept while that exists. */
 export const docs = pgTable(
   "docs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    sessionId: uuid("session_id")
+    /** Access's subject id for its owner. Every query filters on this (T1.3: no longer through the chat). */
+    ownerSub: text("owner_sub").notNull(),
+    /** The project it belongs to (D17): its chat's when made, or the person's Unsorted one. */
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => sessions.id, { onDelete: "cascade" }),
+      .references(() => projects.id, { onDelete: "restrict" }),
+    /** The conversation it was made in, while that exists. Deleting the conversation keeps the doc (D17). */
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
     kind: docKind("kind").notNull().default("canvas"),
     title: text("title").notNull(),
     /** The Yjs document, all of it. Null until someone's written something. */
@@ -56,7 +163,7 @@ export const docs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("docs_session").on(t.sessionId, t.createdAt), index("docs_search").using("gin", searchVector(t.text))],
+  (t) => [index("docs_session").on(t.sessionId, t.createdAt), index("docs_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("docs_project").on(t.projectId), index("docs_search").using("gin", searchVector(t.text))],
 );
 
 /**
@@ -108,6 +215,8 @@ export const messages = pgTable(
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
     costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
+    /** T2.6: the notes the reply was given, as citations, so its chips open the lines it used. */
+    sources: jsonb("sources").$type<Citation[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],
@@ -125,9 +234,14 @@ export const tasks = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     ownerSub: text("owner_sub").notNull(),
-    sessionId: uuid("session_id")
+    /** The project it belongs to (D17). Required: a task outlives the chat it started in. */
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => sessions.id, { onDelete: "cascade" }),
+      .references(() => projects.id, { onDelete: "restrict" }),
+    /** The conversation it started from, while that exists. Deleting the conversation keeps the task (T1.1, A6). */
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** Which engine runs it (D7: Claude Code first). */
+    engine: text("engine").notNull().default("claude-code"),
     title: text("title").notNull(),
     /** The person's own words, and the only instructions in a task. */
     instructions: text("instructions").notNull(),
@@ -159,6 +273,8 @@ export const tasks = pgTable(
     /** w6-01: the workspace context picked for it, with the files' text for the run. Null without Synapse. */
     context: jsonb("context").$type<StoredContext>(),
     lastSeq: integer("last_seq").notNull().default(0),
+    /** When its owner last opened it (T1.4). Changed since then reads as unread, kept apart from its state. */
+    seenAt: timestamp("seen_at", { withTimezone: true }).defaultNow(),
     stopAskedAt: timestamp("stop_asked_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
@@ -168,7 +284,7 @@ export const tasks = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("tasks_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("tasks_session").on(t.sessionId, t.createdAt), index("tasks_state").on(t.state)],
+  (t) => [index("tasks_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("tasks_session").on(t.sessionId, t.createdAt), index("tasks_project").on(t.projectId, t.createdAt), index("tasks_state").on(t.state)],
 );
 
 export type StoredGaming = { how: "paused" | "migrated"; fromAlias: string; since: string };
@@ -176,6 +292,8 @@ export type StoredGaming = { how: "paused" | "migrated"; fromAlias: string; sinc
 export type StoredWaiting =
   | { kind: "question"; question: string; expiresAt: string }
   | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[] }
+  /** D13's outcome rule (T1.7): it stopped on words alone, with no changes and no question. The person looks, then marks it done. */
+  | { kind: "result"; summary: string }
   | StoredMonitorHold;
 
 /** The session monitor's hold. `held` is what it was waiting on before, which Go on puts back. */

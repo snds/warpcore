@@ -16,3 +16,7 @@ apps/web/shots-sean/
 
 # The restart helper override, copied from deploy/host-helper/ on the server only.
 deploy/compose.override.yaml
+
+# T4.1: the desktop shell's Rust build, and what Tauri generates
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/

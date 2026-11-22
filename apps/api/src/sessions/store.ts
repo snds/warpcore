@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { searchWords, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { searchWords, type Citation, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { messages, searchVector, sessions, tasks } from "../db/schema";
+import { docs, messages, messageSummaries, searchVector, sessions, tasks } from "../db/schema";
+import type { Summary } from "./compactor";
+import { createProjectStore } from "../projects/store";
 
 /** What the server records for a turn. Only the server fills in model, routing, tokens and cost. */
 export type NewMessage = {
@@ -16,12 +18,17 @@ export type NewMessage = {
   inputTokens?: number | null;
   outputTokens?: number | null;
   costUsd?: string | null;
+  sources?: Citation[] | null;
 };
 
 const toSession = (row: typeof sessions.$inferSelect): Session => ({
   id: row.id,
   title: row.title,
   projectTag: row.projectTag,
+  projectId: row.projectId,
+  kind: row.kind,
+  namedBy: row.namedBy,
+  movedToId: row.movedToId,
   partition: row.partition,
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
@@ -47,6 +54,7 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
   inputTokens: row.inputTokens,
   outputTokens: row.outputTokens,
   costUsd: row.costUsd,
+  sources: row.sources ?? null,
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -72,6 +80,7 @@ export function snippetFor(content: string, words: string[]): string {
  */
 export function createSessionStore(db: Db) {
   const owned = (ownerSub: string, id: string) => and(eq(sessions.id, id), eq(sessions.ownerSub, ownerSub));
+  const projectStore = createProjectStore(db);
 
   return {
     /**
@@ -118,11 +127,34 @@ export function createSessionStore(db: Db) {
 
     /** Leaves `updatedAt` alone: this isn't anything new being said. */
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
+      const [before] = await db.select({ projectId: sessions.projectId }).from(sessions).where(owned(ownerSub, id));
+      if (!before) return null;
+      // Where it moves (D17): by id, or by name through its tag (T1.1, A4). Null takes it out of every project.
+      let moving = false;
+      let project: Awaited<ReturnType<typeof projectStore.ensure>> | null = null;
+      if (change.projectId !== undefined) {
+        moving = true;
+        project = change.projectId ? await projectStore.get(ownerSub, change.projectId) : null;
+        if (change.projectId && !project) return null;
+      } else if (change.projectTag !== undefined) {
+        moving = true;
+        const [side] = await db.select({ partition: sessions.partition }).from(sessions).where(owned(ownerSub, id));
+        project = change.projectTag ? await projectStore.ensure(ownerSub, change.projectTag, undefined, side?.partition) : null;
+      }
+      if (moving && (project?.id ?? null) !== before.projectId) {
+        // Its tasks and docs follow it, from where they were filed: its old project, or Unsorted if it had none.
+        const unsorted = before.projectId === null || project === null ? (await projectStore.unsorted(ownerSub)).id : null;
+        const from = before.projectId ?? unsorted!;
+        const to = project?.id ?? unsorted!;
+        await db.update(tasks).set({ projectId: to }).where(and(eq(tasks.sessionId, id), eq(tasks.ownerSub, ownerSub), eq(tasks.projectId, from)));
+        await db.update(docs).set({ projectId: to }).where(and(eq(docs.sessionId, id), eq(docs.ownerSub, ownerSub), eq(docs.projectId, from)));
+      }
       const [row] = await db
         .update(sessions)
         .set({
-          ...(change.title !== undefined && { title: change.title }),
-          ...(change.projectTag !== undefined && { projectTag: change.projectTag }),
+          // A person's name always wins (E.1, rule 1): once they name it, Warpcore never renames it.
+          ...(change.title !== undefined && { title: change.title, namedBy: "person" as const }),
+          ...(moving && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
         })
@@ -131,16 +163,76 @@ export function createSessionStore(db: Db) {
       return row ? toSession(row) : null;
     },
 
-    /** Gone for good, with its messages. */
+    /**
+     * Warpcore's own name for a conversation (E.1, rules 2, 3 and 6). Only one nobody has named, or one Warpcore
+     * named itself: a person's name is never replaced. True if it was set.
+     */
+    async autoName(ownerSub: string, id: string, title: string): Promise<boolean> {
+      const clean = title.trim().slice(0, 200);
+      if (!clean) return false;
+      const rows = await db
+        .update(sessions)
+        .set({ title: clean, namedBy: "auto" })
+        .where(and(owned(ownerSub, id), or(isNull(sessions.namedBy), eq(sessions.namedBy, "auto"))))
+        .returning({ id: sessions.id });
+      return rows.length > 0;
+    },
+
+    /** D13 (T1.7): the newest summary standing in for the start of a conversation, if any. */
+    async latestSummary(sessionId: string): Promise<Summary | null> {
+      const [row] = await db
+        .select({ throughSeq: messageSummaries.throughSeq, content: messageSummaries.content })
+        .from(messageSummaries)
+        .where(eq(messageSummaries.sessionId, sessionId))
+        .orderBy(desc(messageSummaries.throughSeq))
+        .limit(1);
+      return row ?? null;
+    },
+
+    /** Keeps a summary, unless one already covers as much: two replies racing to write it agree. */
+    async saveSummary(sessionId: string, summary: Summary, alias: string): Promise<Summary> {
+      const already = await this.latestSummary(sessionId);
+      if (already && already.throughSeq >= summary.throughSeq) return already;
+      await db.insert(messageSummaries).values({ sessionId, throughSeq: summary.throughSeq, content: summary.content, alias });
+      return summary;
+    },
+
+    /**
+     * D13's status block (T1.7): this conversation's tasks, if any changed since `since`. Built here with no model,
+     * the same facts the Board shows. Null when nothing changed, to save tokens (Q4).
+     */
+    async taskStatus(ownerSub: string, sessionId: string, since: Date | null): Promise<string | null> {
+      const rows = await db
+        .select({ title: tasks.title, state: tasks.state, outcome: tasks.outcome, stepsDone: tasks.stepsDone, plan: tasks.plan, updatedAt: tasks.updatedAt })
+        .from(tasks)
+        .where(and(eq(tasks.sessionId, sessionId), eq(tasks.ownerSub, ownerSub)));
+      if (rows.length === 0 || (since && !rows.some((r) => r.updatedAt > since))) return null;
+      const running = rows.filter((r) => r.state === "running" || r.state === "queued");
+      const waiting = rows.filter((r) => r.state === "needs_you");
+      const planned = rows.filter((r) => r.state === "planned");
+      const finished = rows.filter((r) => ["done", "failed", "stopped"].includes(r.state) && (!since || r.updatedAt > since));
+      const line = (r: (typeof rows)[number]) => `- ${r.title}${r.outcome ? `: ${r.outcome.replace(/\s+/g, " ").slice(0, 160)}` : ""}`;
+      const parts = [
+        running.length ? `Running:\n${running.map((r) => `- ${r.title} (step ${Math.min(r.stepsDone + 1, r.plan.length)} of ${r.plan.length})`).join("\n")}` : "",
+        finished.length ? `Finished since the last turn:\n${finished.map(line).join("\n")}` : "",
+        waiting.length ? `Waiting on the person:\n${waiting.map((r) => `- ${r.title}`).join("\n")}` : "",
+        planned.length ? `Planned, waiting for Start:\n${planned.map((r) => `- ${r.title}`).join("\n")}` : "",
+      ].filter(Boolean);
+      return parts.length ? parts.join("\n\n") : null;
+    },
+
+    /** Gone for good, with its messages. Its tasks and docs stay, in their project (D17). */
     async remove(ownerSub: string, id: string): Promise<boolean> {
       const rows = await db.delete(sessions).where(owned(ownerSub, id)).returning({ id: sessions.id });
       return rows.length > 0;
     },
 
     async create(ownerSub: string, input: CreateSessionRequest): Promise<Session> {
+      // A new project takes the chat's side of the privacy line (B.3).
+      const project = input.projectTag ? await projectStore.ensure(ownerSub, input.projectTag, undefined, input.partition) : null;
       const [row] = await db
         .insert(sessions)
-        .values({ ownerSub, title: input.title ?? null, projectTag: input.projectTag ?? null, partition: input.partition })
+        .values({ ownerSub, title: input.title ?? null, namedBy: input.title ? "person" : null, projectTag: project?.name ?? null, projectId: project?.id ?? null, partition: input.partition })
         .returning();
       return toSession(row!);
     },

@@ -25,6 +25,8 @@ COPY --from=build /src/apps/api/dist ./dist
 COPY --from=build /src/apps/api/drizzle ./drizzle
 # Contracts are bundled in, so drop the workspace link before installing.
 RUN sed -i '/@warpcore\//d' package.json && npm install --omit=dev --no-package-lock
+# T2.3: the notes volume's mount point, so a new volume starts owned by node.
+RUN install -d -o node -g node /var/lib/warpcore-brain
 USER node
 EXPOSE 8787
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:8787/api/health || exit 1
@@ -89,6 +91,9 @@ FROM postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6
 RUN apk add --no-cache docker-cli ca-certificates
 COPY --from=service-app /service-app /usr/local/bin/service-app
 COPY deploy/backup /backup
+# The notes volume's mount point (T2.3), owned like the API's (node, uid 1000): if this app mounts a new
+# warpcore_brain first, the volume still starts owned by the API's user.
+RUN install -d -o 1000 -g 1000 /brain
 COPY deploy/server/app.toml deploy/server/setup.sh deploy/server/release.pub /etc/service-app/
 RUN service-app check-config --config /etc/service-app/app.toml
 # The backups read Warpcore's database as `warpcore`, with the password from libpq's own file (mode 600),

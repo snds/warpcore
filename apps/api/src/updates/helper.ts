@@ -84,7 +84,7 @@ export function createHelperClient(config: HelperConfig, opts: { fetchFn?: typeo
   const key = Buffer.from(config.key, "hex");
   const base = config.url.replace(/\/+$/, "");
 
-  async function call<T>(path: string, payload: unknown, schema: z.ZodType<T, z.ZodTypeDef, unknown>, timeoutMs: number): Promise<T> {
+  async function call<T>(path: string, payload: unknown, schema: z.ZodType<T, unknown>, timeoutMs: number): Promise<T> {
     const body = JSON.stringify(payload);
     const time = Math.floor(now() / 1000);
     const nonce = randomBytes(16).toString("hex");

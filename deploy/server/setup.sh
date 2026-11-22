@@ -90,7 +90,7 @@ if ! started warpcore-api-1; then
     -e DATABASE_URL="postgres://warpcore:$PGPASSWORD@db:5432/warpcore" \
     -e GATEWAY_URL=http://gateway:4000 -e SANDBOX_URL=http://sandbox:4200 -e SANDBOX_TOKEN="$SANDBOX_TOKEN" -e SOURCES_KEY="$SOURCES_KEY" \
     -e WARPCORE_OWNERS="${WARPCORE_OWNERS:-}" -e SERVICE_APP_URL=http://warpcore-server:7490 -e SERVICE_APP_TOKEN="$token" \
-    -v "$data/backups:/backups:ro" \
+    -e WARPCORE_BRAIN_DIR=/var/lib/warpcore-brain -v "$data/backups:/backups:ro" -v warpcore_brain:/var/lib/warpcore-brain \
     "$SETUP_IMAGE_API" > /dev/null
   docker network connect warpcore_sandboxes warpcore-api-1
   docker start warpcore-api-1 > /dev/null

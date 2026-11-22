@@ -11,6 +11,7 @@ Nothing copies them anywhere else, so a lost array loses them too.
 |---|---|
 | `warpcore.dump` | `pg_dump -Fc` of the whole database: sessions, messages, docs with their Yjs state, tasks, sources |
 | `docs.csv.gz` | each doc's Yjs state as base64, to get one doc back without a full restore |
+| `brain.tar.gz` | each person's notes (T2.3): the `brain` volume's files. To get them back, stop the API and untar into the volume |
 | `manifest.txt` | row counts before and after the dump, five sample rows per table with hashes, checksums |
 
 Folders are named by UTC time, such as `2026-11-08T032636Z`. A folder is only named once the

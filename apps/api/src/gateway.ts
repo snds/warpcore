@@ -5,17 +5,29 @@ export type Usage = { inputTokens: number | null; outputTokens: number | null; c
 export type GatewayChunk = { text: string } | { usage: Usage };
 export type GatewayStream = { model: string; routing: "primary" | "fallback"; chunks: AsyncIterable<GatewayChunk> };
 
+export type StreamOptions = {
+  /** Turns off every fallback, for a conversation that mustn't reach a cloud account. */
+  localOnly?: boolean;
+  /**
+   * False asks the model not to think first, for short background calls with a time limit (summaries, titles). Sent as
+   * `reasoning_effort: "none"`: LiteLLM turns it into Ollama's `think: false` and Anthropic's disabled thinking, and drops
+   * it for a model that has no such setting (CP-f, 2026-11-22).
+   */
+  thinking?: false;
+};
+
 export type Gateway = {
   aliases: () => AliasInfo[];
-  /** `localOnly` turns off every fallback, for a conversation that mustn't reach a cloud account. */
-  stream: (alias: string, messages: ChatMessage[], signal: AbortSignal, options?: { localOnly?: boolean }) => Promise<GatewayStream>;
+  stream: (alias: string, messages: ChatMessage[], signal: AbortSignal, options?: StreamOptions) => Promise<GatewayStream>;
   spend: () => Promise<Spend | null>;
+  /** T1.8: whether the gateway answers at all. False means no model, fallbacks included, can reply. */
+  reachable?: () => Promise<boolean>;
 };
 
 /** Failures carry a code and never the gateway's own text, which can quote a person's messages. */
 export class GatewayError extends Error {
   override name = "GatewayError";
-  constructor(readonly code: "budget_exceeded" | "gateway_error") {
+  constructor(readonly code: "budget_exceeded" | "gateway_error" | "unreachable") {
     super(code);
   }
 }
@@ -23,6 +35,8 @@ export class GatewayError extends Error {
 /** Covers even a long reply, and bounds what one can cost. Reasoning counts towards it. */
 const MAX_REPLY_TOKENS = 16_000;
 const SPEND_TIMEOUT_MS = 3_000;
+const PROBE_TIMEOUT_MS = 2_000;
+const PROBE_CACHE_MS = 10_000;
 
 type RawChunk = {
   error?: { type?: string };
@@ -74,6 +88,7 @@ export function createGateway(
   fetchFn: typeof fetch = fetch,
 ): Gateway {
   const authorized = (key: string) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" });
+  let lastProbe: { at: number; up: boolean } | null = null;
 
   return {
     aliases: () => config.aliases ?? [],
@@ -81,25 +96,45 @@ export function createGateway(
     async stream(alias, messages, signal, options) {
       const key = config.keys[alias];
       if (!key) throw new GatewayError("gateway_error");
-      const response = await fetchFn(`${config.url}/v1/chat/completions`, {
-        method: "POST",
-        headers: authorized(key),
-        signal,
-        body: JSON.stringify({
-          model: alias,
-          messages,
-          stream: true,
-          stream_options: { include_usage: true },
-          max_tokens: MAX_REPLY_TOKENS,
-          ...(options?.localOnly && { disable_fallbacks: true }),
-        }),
-      });
+      let response: Response;
+      try {
+        response = await fetchFn(`${config.url}/v1/chat/completions`, {
+          method: "POST",
+          headers: authorized(key),
+          signal,
+          body: JSON.stringify({
+            model: alias,
+            messages,
+            stream: true,
+            stream_options: { include_usage: true },
+            max_tokens: MAX_REPLY_TOKENS,
+            ...(options?.localOnly && { disable_fallbacks: true }),
+            ...(options?.thinking === false && { reasoning_effort: "none" }),
+          }),
+        });
+      } catch (err) {
+        // A stop is a stop. Anything else before an answer means the gateway itself can't be reached (T1.8).
+        if (signal.aborted) throw err;
+        throw new GatewayError("unreachable");
+      }
       if (!response.ok || !response.body) throw await toError(response);
       return {
         model: response.headers.get("x-litellm-model-name") ?? alias,
         routing: Number(response.headers.get("x-litellm-attempted-fallbacks") ?? 0) > 0 ? "fallback" : "primary",
         chunks: parse(response.body),
       };
+    },
+
+    /** T1.8: LiteLLM's own liveness check, asked at most every 10 s. */
+    async reachable() {
+      const now = Date.now();
+      if (lastProbe && now - lastProbe.at < PROBE_CACHE_MS) return lastProbe.up;
+      const up = await fetchFn(`${config.url}/health/liveliness`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }).then(
+        (r) => r.ok,
+        () => false,
+      );
+      lastProbe = { at: now, up };
+      return up;
     },
 
     /**

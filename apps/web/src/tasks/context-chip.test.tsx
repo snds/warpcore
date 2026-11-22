@@ -37,9 +37,9 @@ describe("context chip (w6-01)", () => {
   });
 
   it.each([
-    ["none", "Nothing in your workspace matched this task."],
-    ["locked", "Synapse is locked. Unlock it, then edit the task to pick again."],
-    ["unreachable", "Synapse didn't answer, so this task runs without workspace context."],
+    ["none", "No match. Edit the task to pick again."],
+    ["locked", "Workspace locked. Unlock it, then edit the task to pick again."],
+    ["unreachable", "Workspace unavailable. Edit the task to pick again once it's back."],
   ] as const)("says why there's none: %s", (state, why) => {
     render(<ContextChip context={{ state, skills: [], files: [], tokens: 0, left: [] }} />);
     fireEvent.click(screen.getByRole("button", { name: `No workspace context. ${why}` }));
@@ -83,7 +83,7 @@ describe("Runs with (Warpcore U-15)", () => {
     expect(screen.getByText("Coding // $2.00 cap")).toBeTruthy();
     cleanup();
     render(<RunsWith task={{ ...runs, context: { state: "locked", skills: [], files: [], tokens: 0, left: [] } }} defaultOpen />);
-    expect(screen.getByRole("group", { name: "Context" }).textContent).toContain("Synapse is locked.");
+    expect(screen.getByRole("group", { name: "Context" }).textContent).toContain("Workspace locked.");
   });
 
   it("shows the instructions too, for a running task", () => {

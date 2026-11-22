@@ -14,16 +14,17 @@
   "dependencies": {
     "@hocuspocus/server": "4.7.1",
     "@hono/node-server": "^1.19.6",
+    "@noble/hashes": "1.8.0",
     "@warpcore/contracts": "workspace:*",
     "@warpcore/monitor": "workspace:*",
     "drizzle-orm": "0.45.4",
     "hono": "^4.10.4",
     "jose": "^6.1.0",
     "postgres": "3.4.9",
-    "ws": "8.20.0",
+    "ws": "8.23.0",
     "y-protocols": "1.0.7",
     "yjs": "13.6.33",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.10",

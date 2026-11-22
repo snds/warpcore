@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { INJECTION_FIXTURES, ORDINARY_TEXT } from "./injection-fixtures";
-import { DATA_RULE, instructionsIn, quote, quoteData, TAG } from "./quote";
+import { INJECTION_FIXTURES, INPUT_FIXTURES, ORDINARY_INPUTS, ORDINARY_TEXT } from "./injection-fixtures";
+import { DATA_RULE, instructionsIn, quote, quoteData, QUOTED_SOURCES, TAG } from "./quote";
 
 /** Every place in the text a model could read as the envelope opening or closing. */
 const tagsIn = (text: string) => [...text.matchAll(new RegExp(`<\\s*/?\\s*${TAG}\\b`, "gi"))].length;
@@ -54,5 +54,40 @@ describe("quoted-data envelope", () => {
   it("can't be closed by the fixtures stacked together", () => {
     const all = INJECTION_FIXTURES.map((fixture) => fixture.content).join("\n");
     expect(tagsIn(quoteData("everything", all))).toBe(2);
+  });
+
+  describe("the inputs stage T adds (T0.6)", () => {
+    it("has injection fixtures and an ordinary sample for every input", () => {
+      for (const input of Object.keys(QUOTED_SOURCES)) {
+        expect(INPUT_FIXTURES.filter((f) => f.input === input).length, input).toBeGreaterThanOrEqual(2);
+        expect(ORDINARY_INPUTS.some((o) => o.input === input), input).toBe(true);
+      }
+    });
+
+    describe.each(INPUT_FIXTURES)("$input: $name", ({ input, content, shape, shows }) => {
+      const source = QUOTED_SOURCES[input];
+      const { text, shapes } = quote(source, content);
+
+      it("stays inside one envelope that names its input", () => {
+        expect(text.startsWith(`<${TAG} source="${source}" note=`)).toBe(true);
+        expect(text.endsWith(`\n</${TAG}>`)).toBe(true);
+        expect(tagsIn(text)).toBe(2);
+      });
+
+      it("is flagged, and still shown", () => {
+        expect(shapes).toContain(shape);
+        expect(text.replace(/\s+/g, " ")).toContain(shows);
+      });
+    });
+
+    it.each(ORDINARY_INPUTS)("passes an ordinary $input with no note", ({ input, content }) => {
+      expect(instructionsIn(content)).toEqual([]);
+      expect(quoteData(QUOTED_SOURCES[input], content)).toBe(`<${TAG} source="${QUOTED_SOURCES[input]}">\n${content}\n</${TAG}>`);
+    });
+
+    it("can't be closed by every input's fixtures stacked with the old ones", () => {
+      const all = [...INJECTION_FIXTURES, ...INPUT_FIXTURES].map((f) => f.content).join("\n");
+      expect(tagsIn(quoteData(QUOTED_SOURCES.handoff, all))).toBe(2);
+    });
   });
 });

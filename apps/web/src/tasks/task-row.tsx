@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { ListRow } from "@unicron/ui";
-import { isTaskActive, type TaskView } from "@warpcore/contracts";
+import { Icon, ListRow, type IconName } from "@unicron/ui";
+import { isTaskActive, STATE_LOOK, type TaskView } from "@warpcore/contracts";
 import { aliasLabel } from "../chat/auto-alias";
 import { UNTITLED } from "../chat/title";
 import { runClock } from "../shell/format";
@@ -26,6 +26,10 @@ export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elap
 export function TaskRow({ task, selected = false, href, menu }: { task: TaskView; selected?: boolean; href: string; menu?: ReactNode }) {
   const running = isTaskActive(task.state) && task.state !== "queued" && !task.stopping;
   const steps = running ? task.progress : null;
+  // T1.5: with the server's state set, the row leads with the state's icon (its own shape, so colour is never the
+  // only signal), carries the one thing it needs on its own line, and an unread dot kept apart from the state.
+  const work = task.work;
+  const look = work ? STATE_LOOK[work.state] : null;
   return (
     <ListRow
       role="listitem"
@@ -39,6 +43,11 @@ export function TaskRow({ task, selected = false, href, menu }: { task: TaskView
       meta={metaLine(task.sessionTitle ?? UNTITLED, aliasLabel(task.alias), <When at={task.updatedAt} />)}
       status={taskStatusWord(task)}
       tone={running ? "live" : "neutral"}
+      data-work={work?.state}
+      leading={look ? <Icon name={look.icon as IconName} label={look.label} tone={look.tone === "danger" ? "destructive" : look.tone === "neutral" || look.tone === "muted" ? "muted" : undefined} /> : undefined}
+      detail={work ? (work.recap.needsYou ?? work.recap.happened ?? undefined) : undefined}
+      // Unicron's unread square belongs to message rows; an inline row says it with a badge, apart from the state.
+      badge={work?.unread ? "New" : undefined}
       marks={task.gaming ? <GamingMark task={task} /> : undefined}
       menu={menu}
       // A cell per step of the plan, as many filled as are done.

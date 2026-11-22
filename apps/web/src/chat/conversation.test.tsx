@@ -15,6 +15,10 @@ const session = (over: Partial<Session> = {}): Session => ({
   id: SESSION_ID,
   title: "Earlier",
   projectTag: null,
+  projectId: null,
+  kind: "conversation",
+  namedBy: null,
+  movedToId: null,
   partition: "personal",
   pinnedAt: null,
   archivedAt: null,
@@ -44,6 +48,7 @@ const message = (over: Partial<Message>): Message => {
     inputTokens: null,
     outputTokens: null,
     costUsd: null,
+    sources: null,
     createdAt: NOW,
     ...over,
   };

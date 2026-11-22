@@ -30,6 +30,10 @@ function fakeGateway(route: { model: string; routing: "primary" | "fallback" } =
     aliases: () => [info("draft"), info("frontier")],
     spend: async () => SPEND,
     stream: async (_alias, messages, signal) => {
+      // Warpcore's own small asks (a conversation's name, T1.3; a summary, T1.7) answer at once and leave the queue,
+      // which feeds the replies under test, alone.
+      const own = messages[0]?.role === "system" && /^(Name this conversation|Summarise this stretch)/.test(messages[0].content);
+      if (own) return { ...route, chunks: (async function* () { yield { text: "A name" }; })() };
       received.push(messages);
       return {
         ...route,
@@ -472,6 +476,7 @@ describe("contextFor", () => {
     inputTokens: null,
     outputTokens: null,
     costUsd: null,
+    sources: null,
     createdAt: new Date(0).toISOString(),
   });
 
