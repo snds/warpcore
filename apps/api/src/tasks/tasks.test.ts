@@ -120,7 +120,7 @@ const sandboxes: SandboxClient = {
 const keys: TaskKeys = { issue: async () => "sk-task", revoke: async () => 0.01 };
 const SOURCE: TaskSource = { id: "src", scheme: "https", host: "gitlab.example.com", pathPrefix: "/team/" };
 
-function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: number; workspace?: WorkspaceContext } = {}) {
+function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: number; workspace?: WorkspaceContext; modelsUp?: () => Promise<boolean> } = {}) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
@@ -136,6 +136,7 @@ function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: numbe
     now: () => clock,
     // As the server runs without a GitHub token.
     applier: options.applier ?? createApplier({ github: null, personalOwners: [] }),
+    modelsUp: options.modelsUp ?? null,
   });
   const caps = options.taskCapUsd === undefined ? null : { get: async () => ({ dailyUsd: 10, taskUsd: options.taskCapUsd! }), set: async (c: SpendCaps) => c };
   // T0.8: alice is the server's owner, so she may accept changes; other viewers may not.
@@ -277,10 +278,17 @@ describe("tasks", () => {
     const resumed = engine.calls[1]!.checkpoint!;
     expect(parseTaskFile(resumed.taskFile).text).toContain(`You asked:\n<quoted-data source="your question">\nWhich colour should the logo be?\n</quoted-data>\nThe person's answer: Teal.`);
     const done = (await call("alice", "GET", `/tasks/${id}`)).body;
-    expect(done.task).toMatchObject({ state: "done", outcome: "All done.", stepsDone: 1 });
+    // D13 (T1.7): it ended with no changes, so it waits on the person with what it said.
+    expect(done.task).toMatchObject({ state: "needs_you", waiting: { kind: "result", summary: "All done." }, stepsDone: 1, work: { state: "waiting_on_you", recap: { needsYou: "Check the result, then mark it done" } } });
     expect(JSON.stringify(done.trace)).toContain('"how":"reply"');
 
     expect((await call("alice", "POST", `/tasks/${id}/answer`, { how: "once" })).status).toBe(409);
+
+    // Mark done: someone else can't; the owner can, once, and it ends with what it said as its outcome.
+    expect((await call("bob", "POST", `/tasks/${id}/done`)).status).toBe(404);
+    const marked = await call("alice", "POST", `/tasks/${id}/done`);
+    expect(marked.body.task).toMatchObject({ state: "done", outcome: "All done.", waiting: null, work: { state: "quiet" } });
+    expect((await call("alice", "POST", `/tasks/${id}/done`)).status).toBe(409);
   });
 
   it("remembers always for the project, and answers the same question itself next time", async () => {
@@ -304,7 +312,7 @@ describe("tasks", () => {
     await runner.settled();
     expect(engine.calls[2]!.task!.instructions).toContain(`Already allowed in this project, so there's no need to ask:\n<quoted-data source="questions tasks asked before, answered yes for this project">\n- ${question}\n</quoted-data>`);
     const shown = await call("alice", "GET", `/tasks/${second}`);
-    expect(shown.body.task.state).toBe("done");
+    expect(shown.body.task.state).toBe("needs_you");
     expect(JSON.stringify(shown.body.trace)).toContain("allowed for this project earlier");
   });
 
@@ -324,7 +332,7 @@ describe("tasks", () => {
     await runner.settled();
     expect(parseTaskFile(engine.calls[1]!.checkpoint!.taskFile).text).toContain("No answer came in time, so: no.");
     const shown = (await call("alice", "GET", `/tasks/${id}`)).body;
-    expect(shown.task.state).toBe("done");
+    expect(shown.task.state).toBe("needs_you");
     expect(JSON.stringify(shown.trace)).toContain('"how":"timeout"');
   });
 
@@ -373,7 +381,7 @@ describe("tasks", () => {
     engine.scripts.push(finishes);
     await call("alice", "POST", `/tasks/${first}/start`);
     await runner.settled();
-    await expect.poll(async () => (await call("alice", "GET", `/tasks/${first}`)).body.task.state).toBe("done");
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${first}`)).body.task.state).toBe("needs_you");
     expect(await store.holdingVms()).toEqual([]);
   });
 
@@ -385,9 +393,25 @@ describe("tasks", () => {
     engine.scripts.push(finishes);
     await call("alice", "POST", `/tasks/${id}/start`);
     await runner.settled();
-    await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("done");
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("needs_you");
     await runner.settled();
     expect(JSON.stringify((await call("alice", "GET", `/tasks/${id}`)).body.trace)).toContain("Every sandbox is in use");
+  });
+
+  it("waits while models are unavailable, instead of starting and failing (T1.8)", async () => {
+    let up = false;
+    const { call, runner } = setup({ modelsUp: async () => up });
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO })).body.task.id;
+    engine.scripts.push(finishes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    const waiting = (await call("alice", "GET", `/tasks/${id}`)).body;
+    expect(waiting.task.state).toBe("queued");
+    expect(JSON.stringify(waiting.trace)).toContain("Models are unavailable. It starts when they're back.");
+    expect(engine.calls).toHaveLength(0);
+    up = true;
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("needs_you");
   });
 
   it("fails plainly when the engine does, and on a restart mid-run", async () => {

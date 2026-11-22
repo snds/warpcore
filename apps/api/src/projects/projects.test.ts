@@ -1,0 +1,180 @@
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { describe, expect, it } from "vitest";
+import { projectPath } from "@warpcore/contracts";
+import type { Db } from "../db/client";
+import { projects, sessions, tasks } from "../db/schema";
+import { createSessionStore } from "../sessions/store";
+import { createTaskStore } from "../tasks/store";
+import { createProjectStore, folderFor } from "./store";
+
+const MIGRATIONS = resolve(import.meta.dirname, "../../drizzle");
+
+/** A copy of the migrations folder that stops before `tag`, so a test can load old data and then migrate on. */
+function migrationsBefore(tag: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "wc-migrations-"));
+  cpSync(MIGRATIONS, dir, { recursive: true });
+  const journalPath = join(dir, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
+  const at = journal.entries.findIndex((e) => e.tag === tag);
+  expect(at).toBeGreaterThan(0);
+  writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, at) }));
+  return dir;
+}
+
+async function freshDb() {
+  const client = new PGlite();
+  const db = drizzle(client) as unknown as Db;
+  await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
+  return db;
+}
+
+const task = { title: "t", instructions: "do it", plan: ["a"], alias: "coding", spendCapUsd: "2", repoRemote: "https://github.com/snds/warpcore.git", repoBaseRef: "main" };
+
+describe("migration 0017_projects (T1.2)", { timeout: 30_000 }, () => {
+  it("turns each tag into a project and gives every task one, losing nothing", async () => {
+    const client = new PGlite();
+    const old = drizzle(client);
+    await migrate(old, { migrationsFolder: migrationsBefore("0017_projects") });
+    // Data as it is before 0017: tags on chats, tasks hanging off chats.
+    const rows = await old.execute(sql`
+      insert into sessions (owner_sub, title, project_tag) values
+        ('sean', 'a', 'Warpcore'), ('sean', 'b', 'Warpcore'), ('sean', 'c', 'warpcore!'), ('sean', 'd', null), ('ana', 'e', 'Warpcore')
+      returning id, title`);
+    const id = Object.fromEntries((rows.rows as { id: string; title: string }[]).map((r) => [r.title, r.id]));
+    for (const [owner, chat] of [["sean", "a"], ["sean", "c"], ["sean", "d"], ["ana", "e"]] as const) {
+      await old.execute(sql`insert into tasks (owner_sub, session_id, title, instructions, plan, alias, spend_cap_usd, repo_remote, repo_base_ref)
+        values (${owner}, ${id[chat]}, 't', 'do it', '["a"]', 'coding', 2, 'https://github.com/snds/warpcore.git', 'main')`);
+    }
+
+    await migrate(old, { migrationsFolder: MIGRATIONS });
+    const db = old as unknown as Db;
+
+    const made = await db.select({ owner: projects.ownerSub, name: projects.name, folder: projects.folder, unsorted: projects.unsorted }).from(projects).orderBy(projects.ownerSub, projects.name);
+    expect(made).toEqual([
+      { owner: "ana", name: "Warpcore", folder: "warpcore", unsorted: false },
+      { owner: "sean", name: "Unsorted", folder: "unsorted", unsorted: true },
+      { owner: "sean", name: "Warpcore", folder: "warpcore", unsorted: false },
+      // Same slug as "Warpcore", so its folder gets a number.
+      { owner: "sean", name: "warpcore!", folder: "warpcore-2", unsorted: false },
+    ]);
+    const byTask = await old.execute(sql`select s.title as chat, p.name as project, p.owner_sub as owner from tasks t join projects p on p.id = t.project_id join sessions s on s.id = t.session_id order by s.title`);
+    expect(byTask.rows).toEqual([
+      { chat: "a", project: "Warpcore", owner: "sean" },
+      { chat: "c", project: "warpcore!", owner: "sean" },
+      { chat: "d", project: "Unsorted", owner: "sean" },
+      { chat: "e", project: "Warpcore", owner: "ana" },
+    ]);
+    const chats = await old.execute(sql`select s.title, p.name from sessions s left join projects p on p.id = s.project_id order by s.title`);
+    expect(chats.rows.map((r: Record<string, unknown>) => [r.title, r.name])).toEqual([["a", "Warpcore"], ["b", "Warpcore"], ["c", "warpcore!"], ["d", null], ["e", "Warpcore"]]);
+    await expect(old.execute(sql`select count(*)::int as n from tasks`)).resolves.toMatchObject({ rows: [{ n: 4 }] });
+  });
+});
+
+describe("migration 0018_conversations (T1.3)", { timeout: 30_000 }, () => {
+  it("gives every doc its owner and project, and marks existing titles as the person's", async () => {
+    const client = new PGlite();
+    const old = drizzle(client);
+    await migrate(old, { migrationsFolder: migrationsBefore("0018_conversations") });
+    const made = await old.execute(sql`
+      insert into sessions (owner_sub, title, project_tag) values ('sean', 'Named', 'Warpcore'), ('sean', null, null)
+      returning id, title`);
+    const [named, loose] = made.rows as { id: string; title: string | null }[];
+    await old.execute(sql`update sessions s set project_id = p.id from projects p where p.name = s.project_tag`);
+    await old.execute(sql`insert into projects (owner_sub, name, folder) values ('sean', 'Warpcore', 'warpcore') on conflict do nothing`);
+    await old.execute(sql`update sessions s set project_id = p.id from projects p where p.owner_sub = s.owner_sub and p.name = s.project_tag`);
+    await old.execute(sql`insert into docs (session_id, title) values (${named!.id}, 'In a project'), (${loose!.id}, 'In no project')`);
+
+    await migrate(old, { migrationsFolder: MIGRATIONS });
+
+    const chats = await old.execute(sql`select title, named_by from sessions order by title nulls last`);
+    expect(chats.rows).toEqual([{ title: "Named", named_by: "person" }, { title: null, named_by: null }]);
+    const docRows = await old.execute(sql`select d.title, d.owner_sub, p.name from docs d join projects p on p.id = d.project_id order by d.title`);
+    expect(docRows.rows).toEqual([
+      { title: "In a project", owner_sub: "sean", name: "Warpcore" },
+      { title: "In no project", owner_sub: "sean", name: "Unsorted" },
+    ]);
+  });
+});
+
+describe("projects (T1.2)", { timeout: 30_000 }, () => {
+  it("slugs a name into a folder that's never empty", () => {
+    expect(folderFor("My App")).toBe("my-app");
+    expect(folderFor("  Café / Synapse  ")).toBe("cafe-synapse");
+    expect(folderFor("!!!")).toBe("project");
+  });
+
+  it("finds a project by name, or makes one with a free folder", async () => {
+    const store = createProjectStore(await freshDb());
+    const first = await store.ensure("sean", "My App");
+    expect(await store.ensure("sean", "My App")).toMatchObject({ id: first.id, folder: "my-app" });
+    expect(await store.ensure("sean", "my app")).toMatchObject({ folder: "my-app-2" });
+    expect(await store.ensure("ana", "My App")).toMatchObject({ folder: "my-app" });
+  });
+
+  it("keeps one Unsorted project per person", async () => {
+    const store = createProjectStore(await freshDb());
+    const [a, b] = await Promise.all([store.unsorted("sean"), store.unsorted("sean")]);
+    expect(a.id).toBe(b.id);
+    expect(a).toMatchObject({ name: "Unsorted", unsorted: true });
+  });
+
+  it("puts a project's folder in the computer's Projects folder (D17)", () => {
+    expect(projectPath("/Users/sean", "warpcore")).toBe("/Users/sean/Projects/warpcore");
+    expect(projectPath("C:\\Users\\sean\\", "warpcore", "\\")).toBe("C:\\Users\\sean\\Projects\\warpcore");
+  });
+});
+
+describe("a project is the root (D17)", { timeout: 30_000 }, () => {
+  it("files a chat's tasks in its project, and Unsorted when it has none", async () => {
+    const db = await freshDb();
+    const chats = createSessionStore(db);
+    const taskStore = createTaskStore(db);
+    const tagged = await chats.create("sean", { title: "x", projectTag: "Warpcore", partition: "personal" });
+    const loose = await chats.create("sean", { title: "y", partition: "personal" });
+    expect(tagged).toMatchObject({ projectTag: "Warpcore", kind: "conversation" });
+    expect(tagged.projectId).not.toBeNull();
+    expect(loose.projectId).toBeNull();
+
+    const request = { instructions: "Fix the build", alias: "coding", spendCapUsd: 2, policy: "auto", urgent: false, repo: { remote: task.repoRemote, baseRef: "main" } } as const;
+    const inProject = (await taskStore.create("sean", tagged.id, request))!;
+    const unsorted = (await taskStore.create("sean", loose.id, request))!;
+    expect(inProject.projectId).toBe(tagged.projectId);
+    expect(inProject.engine).toBe("claude-code");
+    // Unsorted reads as "no tag", as a chat in no project did, so sources and allowances behave as before.
+    expect((await taskStore.load(unsorted.id))!.projectTag).toBeNull();
+    expect((await taskStore.load(inProject.id))!.projectTag).toBe("Warpcore");
+  });
+
+  it("moves a chat between projects by its tag, and out of them", async () => {
+    const db = await freshDb();
+    const chats = createSessionStore(db);
+    const chat = await chats.create("sean", { title: "x", partition: "personal" });
+    const moved = (await chats.update("sean", chat.id, { projectTag: "Synapse" }))!;
+    expect(moved.projectTag).toBe("Synapse");
+    const project = (await createProjectStore(db).list("sean")).find((p) => p.name === "Synapse")!;
+    expect(moved.projectId).toBe(project.id);
+    expect(await chats.update("sean", chat.id, { projectTag: null })).toMatchObject({ projectTag: null, projectId: null });
+  });
+
+  it("keeps a task when its conversation is deleted", async () => {
+    const db = await freshDb();
+    const chats = createSessionStore(db);
+    const taskStore = createTaskStore(db);
+    const chat = await chats.create("sean", { title: "x", projectTag: "Warpcore", partition: "personal" });
+    const made = (await taskStore.create("sean", chat.id, { instructions: "Fix the build", alias: "coding", spendCapUsd: 2, policy: "auto", urgent: false, repo: { remote: task.repoRemote, baseRef: "main" } }))!;
+    expect(await chats.remove("sean", chat.id)).toBe(true);
+    const kept = await taskStore.get("sean", made.id);
+    expect(kept).not.toBeNull();
+    expect(kept!.task).toMatchObject({ sessionId: null, projectId: chat.projectId });
+    expect(kept!.sessionTitle).toBeNull();
+    expect(kept!.projectTag).toBe("Warpcore");
+    expect((await db.select().from(sessions)).length).toBe(0);
+    expect((await db.select().from(tasks)).length).toBe(1);
+  });
+});

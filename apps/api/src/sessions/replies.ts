@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { isLocalModel, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import { GatewayError, type ChatMessage, type Gateway, type Usage } from "../gateway";
-import { DATA_RULE } from "../prompt/quote";
+import { DATA_RULE, quoteData } from "../prompt/quote";
+import { fullness, promptFor, SUMMARISE_AFTER, SUMMARISE_BEFORE, stretchToSummarise, writeSummary, type Summary } from "./compactor";
+import { nameFor } from "./naming";
 import type { SessionStore } from "./store";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
@@ -13,6 +15,8 @@ const CONTEXT_TURNS = 200;
 const FAILURE_TEXT = {
   budget_exceeded: "Paused: today's spend cap is reached. It resets at midnight UTC.",
   gateway_error: "The model stopped responding. Try again, and it will use its fallback if it's still down.",
+  // T1.8: nothing can answer, fallbacks included, so it promises none.
+  models_unavailable: "Models are unavailable: the model gateway can't be reached. Your message is kept, so try again once it's back.",
   internal: "Something went wrong on the server.",
 } as const;
 
@@ -80,6 +84,58 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     return spend !== null && (spend.state === "paused" || spend.aliases.some((a) => a.alias === alias && a.state === "paused"));
   };
 
+  /**
+   * T1.3 (E.1): once a conversation nobody has named has its first answer, it gets a name. After the reply, so
+   * the answer never waits on it; a failure only means it keeps no name until the next answer.
+   */
+  async function nameIfUnnamed(reply: Running) {
+    try {
+      const session = await store.get(reply.ownerSub, reply.sessionId);
+      if (!session || session.namedBy !== null) return;
+      const turns = ((await store.messages(reply.ownerSub, reply.sessionId)) ?? []).filter((m) => m.status === "complete");
+      const firstAsk = turns.find((m) => m.role === "user");
+      const firstAnswer = turns.find((m) => m.role === "assistant");
+      if (!firstAsk || !firstAnswer) return;
+      const title = await nameFor(gateway, { taskTitle: null, firstAsk: firstAsk.content, firstAnswer: firstAnswer.content, alias: reply.alias, localOnly: reply.localOnly });
+      if (title) await store.autoName(reply.ownerSub, reply.sessionId, title);
+    } catch (err) {
+      console.error(`naming a conversation failed: ${err instanceof Error ? err.name : "unknown"}`);
+    }
+  }
+
+  /**
+   * D13 (T1.7): the prompt for this reply. Past 85% of the budget the oldest stretch is summarised first; past 80%
+   * it's summarised after, so this reply isn't held up; either way the fixed cut keeps the prompt inside it. The
+   * status block goes in when this conversation's tasks changed since the last answer. Nothing here deletes a
+   * message, and a failure falls back to the plain cut.
+   */
+  async function prepare(reply: Running, messages: Message[]): Promise<ChatMessage[]> {
+    let summary: Summary | null = null;
+    let status: string | null = null;
+    try {
+      summary = await store.latestSummary(reply.sessionId);
+      const fill = fullness(messages, summary);
+      if (gateway && fill >= SUMMARISE_BEFORE) {
+        const written = await writeSummary(gateway, stretchToSummarise(messages, summary), summary, reply.alias, reply.localOnly);
+        if (written) summary = await store.saveSummary(reply.sessionId, written, reply.alias);
+      } else if (gateway && fill >= SUMMARISE_AFTER) {
+        const before = summary;
+        void reply.settled.then(async () => {
+          const written = await writeSummary(gateway, stretchToSummarise(messages, before), before, reply.alias, reply.localOnly);
+          if (written) await store.saveSummary(reply.sessionId, written, reply.alias);
+        });
+      }
+      const lastAnswer = [...messages].reverse().find((m) => m.role === "assistant" && m.status === "complete");
+      status = await store.taskStatus(reply.ownerSub, reply.sessionId, lastAnswer ? new Date(lastAnswer.createdAt) : null);
+    } catch (err) {
+      console.error(`preparing a reply's prompt failed: ${err instanceof Error ? err.name : "unknown"}`);
+    }
+    const prompt = promptFor(messages, summary);
+    // The status block sits just before the person's newest message, as quoted data.
+    if (status) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this conversation's tasks", status) });
+    return [RULES, ...prompt];
+  }
+
   async function run(reply: Running, history: ChatMessage[]) {
     let content = "";
     let usage: Usage | null = null;
@@ -121,6 +177,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
         spend,
       });
       finish(reply, "done", { type: "done", message });
+      void nameIfUnnamed(reply);
     } catch (err) {
       try {
         if (reply.abort.signal.aborted) {
@@ -130,7 +187,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
         }
         // A reply cut off mid-stream can't be resumed. The text so far is kept for the reader.
         const partial = content ? await save("interrupted") : null;
-        let code = err instanceof GatewayError ? err.code : "gateway_error";
+        let code: keyof typeof FAILURE_TEXT = err instanceof GatewayError ? (err.code === "unreachable" ? "models_unavailable" : err.code) : "gateway_error";
         // Over its cap, an alias whose own model is free only loses its paid fallbacks, and that
         // failure doesn't say why. A paused cap does.
         if (code === "gateway_error" && (await pausedFor(reply.alias))) code = "budget_exceeded";
@@ -182,7 +239,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
       replies.set(reply.id, reply);
       activeBySession.set(sessionId, reply);
       stoppedEarly.delete(sessionId);
-      void run(reply, [RULES, ...contextFor(messages!)]);
+      void prepare(reply, messages!).then((history) => run(reply, history));
       return { reply: publicReply(reply) };
     },
 

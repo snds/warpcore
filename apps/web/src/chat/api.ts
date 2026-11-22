@@ -1,4 +1,4 @@
-import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus } from "@warpcore/contracts";
+import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, SuggestionsResponse, ContinueResponse } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -174,7 +174,14 @@ export const api = {
   createTask: (sessionId: string, task: Omit<CreateTaskRequest, "alias" | "spendCapUsd"> & Partial<Pick<CreateTaskRequest, "alias" | "spendCapUsd">>) =>
     request(z.object({ task: TaskView }), `/sessions/${sessionId}/tasks`, task).then((r) => r.task),
   updateTaskPlan: (id: string, plan: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}`, { plan }, "PATCH").then((r) => r.task),
-  taskAction: (id: string, action: "start" | "stop" | "approve" | "reject") => request(z.object({ task: TaskView }), `/tasks/${id}/${action}`, {}).then((r) => r.task),
+  taskAction: (id: string, action: "start" | "stop" | "approve" | "reject" | "done") => request(z.object({ task: TaskView }), `/tasks/${id}/${action}`, {}).then((r) => r.task),
+  /** T1.6: projects this conversation looks like, if any. */
+  suggestions: (sessionId: string) => request(SuggestionsResponse, `/sessions/${sessionId}/suggestions`).then((r) => r.suggestions),
+  keepHere: (sessionId: string, projectId: string) => request(z.unknown(), `/sessions/${sessionId}/suggestions/${projectId}/keep`, {}).then(() => undefined),
+  continueIn: (sessionId: string, projectId: string) => request(ContinueResponse, `/sessions/${sessionId}/continue`, { projectId }),
+  undoContinue: (sessionId: string) => request(z.unknown(), `/sessions/${sessionId}/continue/undo`, {}).then(() => undefined),
+  /** T1.4: its owner opened it, so it's no longer unread. */
+  taskSeen: (id: string) => request(z.unknown(), `/tasks/${id}/seen`, {}).then(() => undefined),
   answerTask: (id: string, answer: AnswerTaskRequest) => request(z.object({ task: TaskView }), `/tasks/${id}/answer`, answer).then((r) => r.task),
   eventsUrl: (reply: Reply) => `/api/sessions/${reply.sessionId}/replies/${reply.id}/events`,
 };

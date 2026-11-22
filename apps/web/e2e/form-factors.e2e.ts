@@ -126,6 +126,8 @@ const RUNNING = {
   progress: { step: 1, of: 2 },
   stepsDone: 0,
   alias: "coding",
+  projectId: "33333333-3333-4333-8333-333333333333",
+  engine: "claude-code",
   spendCapUsd: 2,
   spentUsd: 0.4,
   repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" },

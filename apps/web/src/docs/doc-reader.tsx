@@ -61,7 +61,7 @@ async function findDoc(docId: string, chat: string | null): Promise<Found> {
 }
 
 /** A Library row as the doc it describes. */
-const asDoc = (item: LibraryItem): Doc => ({ id: item.id, sessionId: item.sessionId, kind: item.kind, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt });
+const asDoc = (item: LibraryItem): Doc => ({ id: item.id, sessionId: item.sessionId, projectId: item.projectId, kind: item.kind, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt });
 
 /** When it was last edited, as the reader's overline says it: the clock today (`13:40`), else the day (`Nov 9`). */
 export function editedAt(at: string, now = new Date()): string {
@@ -187,12 +187,15 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
       return;
     }
     setProblem(null);
-    if (session?.id === doc.sessionId && !page) {
+    // A doc outlives its chat (D17); with the chat gone there's no message box of its own to add to.
+    const home = doc.sessionId;
+    if (!home) return;
+    if (session?.id === home && !page) {
       setDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
     } else {
-      const waiting = session?.id === doc.sessionId ? draft : readDraft(doc.sessionId);
+      const waiting = session?.id === home ? draft : readDraft(home);
       // `open` shows the chat at once, so the box set next is that chat's.
-      void open(doc.sessionId);
+      void open(home);
       setDraft(waiting.trim() ? `${waiting.trimEnd()}\n\n${text}` : text);
     }
     toast("Added to your message, not sent");
@@ -210,14 +213,16 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
       <AdaptiveMenuItem icon="edit" onSelect={() => setRenaming(true)}>
         Rename
       </AdaptiveMenuItem>
-      {doc.kind === "note" && (
+      {doc.kind === "note" && doc.sessionId && (
         <AdaptiveMenuItem icon="document--add" onSelect={() => void addToMessage()}>
           Add to message
         </AdaptiveMenuItem>
       )}
-      <AdaptiveMenuItem icon="chat" onSelect={() => navigate(sessionPath(doc.sessionId))}>
-        Open chat
-      </AdaptiveMenuItem>
+      {doc.sessionId && (
+        <AdaptiveMenuItem icon="chat" onSelect={() => navigate(sessionPath(doc.sessionId!))}>
+          Open chat
+        </AdaptiveMenuItem>
+      )}
       <AdaptiveMenuItem icon="trash-can" variant="destructive" onSelect={() => setAsking(true)}>
         Delete
       </AdaptiveMenuItem>

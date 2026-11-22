@@ -36,7 +36,7 @@ export function createPauser(options: PauserOptions) {
   const { db, tasks } = options;
   const now = options.now ?? Date.now;
 
-  const holdFor = (issue: LedgerIssue, sessionId: string, taskId: string, paused: string): Omit<StoredMonitorHold, "held"> => ({
+  const holdFor = (issue: LedgerIssue, sessionId: string | null, taskId: string, paused: string): Omit<StoredMonitorHold, "held"> => ({
     kind: "monitor",
     issueId: issue.id,
     code: issue.code,

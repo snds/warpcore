@@ -264,6 +264,13 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   const live = task ? isTaskActive(task.state) || task.stopping : true;
   usePolling(load, live ? 2_500 : 15_000);
 
+  // T1.4: opening it reads it. Only an unread one is marked, and a failure only leaves the dot until next time.
+  const unread = task?.work?.unread === true;
+  const openedId = task?.id;
+  useEffect(() => {
+    if (unread && openedId) api.taskSeen(openedId).catch(() => undefined);
+  }, [unread, openedId]);
+
   // Whether this server can run tasks at all, which only the list of tasks says. A plan's Start waits on it.
   const planned = task?.state === "planned";
   const sessionId = task?.sessionId;
@@ -297,7 +304,9 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
       .then(changed, (err: unknown) => setProblem(wordsFor(err)))
       .finally(() => setStopping(false));
   };
-  const openChat = () => task && navigate(sessionPath(task.sessionId));
+  // A task outlives its chat (D17): once the chat is deleted there's nothing to open.
+  const chatId = task?.sessionId ?? null;
+  const openChat = () => chatId && navigate(sessionPath(chatId));
   // Stopped and Failed start again from a new task, filled from this one, its plan included (U-15, U-11).
   const [renewing, setRenewing] = useState(false);
   const [renewOpened, setRenewOpened] = useState(false);

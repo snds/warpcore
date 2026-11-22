@@ -16,7 +16,7 @@ import {
   useAppFrame,
   type SwipeRowAction,
 } from "@unicron/ui";
-import { isTaskEnded, type TaskRunState, type TaskView } from "@warpcore/contracts";
+import { ATTENTION_ORDER, GROUP_LABEL, isTaskEnded, type AttentionGroup, type TaskRunState, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { sessionPath, taskPath, taskReviewPath } from "../chat/route";
 import { useMonitorEntry } from "../monitor/monitor-banner";
@@ -198,10 +198,12 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
           Open
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem onClick={() => navigate(sessionPath(task.sessionId))}>
-        <Icon name="chat" />
-        Open chat
-      </DropdownMenuItem>
+      {task.sessionId && (
+        <DropdownMenuItem onClick={() => navigate(sessionPath(task.sessionId!))}>
+          <Icon name="chat" />
+          Open chat
+        </DropdownMenuItem>
+      )}
       {/* On a phone these are the row's swipes, which SwipeRow lists in this same menu. */}
       {!phone && stoppable(task) && (
         <DropdownMenuItem disabled={task.stopping} onClick={() => stop(task)}>
@@ -297,6 +299,27 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
             ))}
           </div>
         </AppFrameInset>
+      ) : rows.length > 0 && show === "all" && rows.every((t) => t.work) ? (
+        // T1.5: the Board. All, grouped by attention, what needs the person first; Done shut until opened (D.1).
+        <div className="flex flex-col gap-2">
+          {boardGroups(rows).map(({ group, tasks }) => {
+            const list = (
+              <div role="list" aria-label={GROUP_LABEL[group]}>
+                {tasks.map(rowFor)}
+              </div>
+            );
+            return group === "done" ? (
+              <SectionHeader key={group} data-board-group={group} inset={phone} title={GROUP_LABEL[group]} count={tasks.length} collapsible defaultOpen={false} summary={`${count(tasks.length)} finished`}>
+                {list}
+              </SectionHeader>
+            ) : (
+              <div key={group} data-board-group={group}>
+                <SectionHeader inset={phone} title={GROUP_LABEL[group]} count={tasks.length} />
+                {list}
+              </div>
+            );
+          })}
+        </div>
       ) : rows.length > 0 ? (
         <div role="list" aria-label="Tasks">
           {rows.map(rowFor)}
@@ -319,6 +342,14 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
       />
     </section>
   );
+}
+
+/**
+ * The Board's groups (T1.5): the six attention groups in order, only those with tasks, each keeping the list's
+ * own order (what has waited longest first, then the newest change).
+ */
+export function boardGroups(tasks: TaskView[]): { group: AttentionGroup; tasks: TaskView[] }[] {
+  return ATTENTION_ORDER.map((group) => ({ group, tasks: tasks.filter((t) => t.work?.group === group) })).filter((g) => g.tasks.length > 0);
 }
 
 /** Desktop 06: beside an empty Waiting chip, what runs now, so the right column is never blank. */

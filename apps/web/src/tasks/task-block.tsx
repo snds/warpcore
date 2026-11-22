@@ -102,6 +102,21 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
         />
       )}
 
+      {waiting.kind === "result" && (
+        // D13 (T1.7): it stopped on words alone, with no changes and no question. Mark done once it's what you wanted.
+        <NeedsYou
+          data-result
+          title="Check the result"
+          more={more || undefined}
+          body={waiting.summary}
+          action={
+            <Button variant="needs-you" loading={busy === "done"} onClick={() => act("done", () => api.taskAction(task.id, "done"))}>
+              Mark done
+            </Button>
+          }
+        />
+      )}
+
       {problem && (
         <p role="alert" className="type-caption text-critical-text">
           {problem}
