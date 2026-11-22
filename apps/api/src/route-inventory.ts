@@ -68,6 +68,15 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/projects/:id": viewer,
   "PATCH /api/projects/:id": viewer,
 
+  // T2.3: the viewer's own notes, in their own folder.
+  "GET /api/brain/notes": viewer,
+  "GET /api/brain/items/:id": viewer,
+  "POST /api/brain/proposals": viewer,
+  "POST /api/brain/proposals/:id/apply": viewer,
+  "POST /api/brain/proposals/:id/undo": viewer,
+  "POST /api/brain/context": viewer,
+  "POST /api/brain/stale": viewer,
+
   "GET /api/sources": viewer,
   "POST /api/sources": viewer,
   "PATCH /api/sources/:id": viewer,

@@ -85,6 +85,8 @@ const Env = z
      * name in its allow-list, and the stack's key (64 hex, a secret, written into deploy/.env by its keygen).
      * Without all three, Settings shows the command instead.
      */
+    /** T2.3 (D19): the server's copy of each person's notes, one folder each. Unset: the notes routes are off. */
+    WARPCORE_BRAIN_DIR: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
     HOST_HELPER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
     HOST_HELPER_STACK: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[a-z0-9][a-z0-9._-]{0,62}$/).optional()),
     HOST_HELPER_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
@@ -119,6 +121,8 @@ export type Config = {
   gaming: { haUrl: string; haToken: string; sensor: string; migrateAliases: string[] } | null;
   /** D12. Owners empty: nobody sees Settings → Updates (in development, the local viewer does). */
   updates: { version: string | null; owners: string[]; srcDir: string; backupsDir: string; helper: { url: string; stack: string; key: string } | null };
+  /** T2.3. Null: no notes on this server. */
+  brainDir: string | null;
 };
 
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
@@ -186,6 +190,7 @@ export function loadConfig(
           ? { url: env.HOST_HELPER_URL, stack: env.HOST_HELPER_STACK, key: env.HOST_HELPER_KEY.trim() }
           : null,
     },
+    brainDir: env.WARPCORE_BRAIN_DIR ?? null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }

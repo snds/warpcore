@@ -9,6 +9,7 @@
 #   warpcore.dump   pg_dump custom format: every table, doc state included
 #   docs.csv.gz     each doc's Yjs state as base64, for getting one doc back without a full restore
 #   manifest.txt    row counts before and after the dump, sample rows with hashes, and checksums
+#   brain.tar.gz    each person's notes (T2.3), when BRAIN_DIR is mounted: plain files, not in the database
 # A folder only gets its name once all three are written and the dump reads back, so a half-written
 # backup is never mistaken for a good one.
 set -eu
@@ -19,6 +20,7 @@ BACKUP_DIR="${BACKUP_DIR:-/backups}"
 BACKUP_AT="${BACKUP_AT:-03:30}"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 KEEP_MONTHS="${BACKUP_KEEP_MONTHS:-6}"
+BRAIN_DIR="${BRAIN_DIR:-/brain}"
 # Every psql and pg_dump session is read-only.
 export PGOPTIONS="${PGOPTIONS:-} -c default_transaction_read_only=on"
 
@@ -60,7 +62,11 @@ backup_once() {
 
   # A dump that can't be listed can't be restored.
   pg_restore --list "$work/warpcore.dump" >/dev/null
-  (cd "$work" && sha256sum warpcore.dump docs.csv.gz | sed 's/^\([0-9a-f]*\)  \(.*\)$/sha256.\2=\1/') >>"$work/manifest.txt"
+  if [ -d "$BRAIN_DIR" ]; then
+    tar -czf "$work/brain.tar.gz" -C "$BRAIN_DIR" .
+    tar -tzf "$work/brain.tar.gz" >/dev/null
+  fi
+  (cd "$work" && sha256sum warpcore.dump docs.csv.gz $(test -f brain.tar.gz && echo brain.tar.gz) | sed 's/^\([0-9a-f]*\)  \(.*\)$/sha256.\2=\1/') >>"$work/manifest.txt"
 
   mv "$work" "$BACKUP_DIR/$stamp"
   size=$(du -sk "$BACKUP_DIR/$stamp" | cut -f1)

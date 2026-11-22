@@ -34,10 +34,76 @@ export type ContextAnswer = z.infer<typeof ContextAnswer>;
 /** What to look in: one project, a set of items, or the person's whole workspace (null). */
 export type ContextRequest = { question: string; projectId: string | null; items?: BrainItemId[]; limit?: number };
 
-export type BrainNote = { itemId: BrainItemId; projectId: string | null; kind: BrainItemKind; path: string; text: string; version: number; hash: string };
+export const BrainNote = z.object({
+  itemId: BrainItemId,
+  projectId: z.string().nullable(),
+  kind: BrainItemKind,
+  path: z.string(),
+  text: z.string(),
+  version: z.number().int().positive(),
+  hash: z.string(),
+});
+export type BrainNote = z.infer<typeof BrainNote>;
+
+/** Waiting for a person; applied; or applied and then undone. Only a waiting one can be applied. */
+export const BrainProposalState = z.enum(["waiting", "applied", "undone"]);
+export type BrainProposalState = z.infer<typeof BrainProposalState>;
 
 /** A proposed change to an item, or a new one. Nothing changes until it's applied, and an applied one can be undone. */
-export type BrainProposal = { id: string; itemId: BrainItemId | null; projectId: string | null; path: string; before: string | null; after: string; diff: string };
+export const BrainProposal = z.object({
+  id: z.string(),
+  itemId: BrainItemId.nullable(),
+  projectId: z.string().nullable(),
+  path: z.string(),
+  before: z.string().nullable(),
+  after: z.string(),
+  /** `lineDiff(before, after)`: one line each, marked " ", "-" or "+". */
+  diff: z.string(),
+  state: BrainProposalState,
+  createdAt: z.string().datetime(),
+});
+export type BrainProposal = z.infer<typeof BrainProposal>;
+
+/** What a provider refuses with. Routes turn the code into a status; the message is never shown as is. */
+export class BrainError extends Error {
+  override name = "BrainError";
+  constructor(
+    /** `changed`: the note isn't what the proposal was made against any more, so applying it would lose an edit. */
+    readonly code: "not_found" | "bad_path" | "not_waiting" | "changed",
+  ) {
+    super(`brain: ${code}`);
+  }
+}
+
+/** Past this many line pairs a diff shows the whole note replaced, so a huge note can't stall the server. */
+const DIFF_LIMIT = 4_000_000;
+
+/**
+ * A line diff from `before` to `after`, one line each: " " kept, "-" removed, "+" added (the longest common run of
+ * lines kept). Null `before` is a new note: every line added.
+ */
+export function lineDiff(before: string | null, after: string): string {
+  const a = before === null ? [] : before.split("\n");
+  const b = after.split("\n");
+  if (a.length * b.length > DIFF_LIMIT) return [...a.map((l) => `-${l}`), ...b.map((l) => `+${l}`)].join("\n");
+  // The longest common run of lines from each pair of positions, filled from the end.
+  const width = b.length + 1;
+  const runs = new Uint32Array((a.length + 1) * width);
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      runs[i * width + j] = a[i] === b[j] ? runs[(i + 1) * width + j + 1]! + 1 : Math.max(runs[(i + 1) * width + j]!, runs[i * width + j + 1]!);
+  const out: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      out.push(` ${a[i++]}`);
+      j++;
+    } else if (i < a.length && (j === b.length || runs[(i + 1) * width + j]! >= runs[i * width + j + 1]!)) out.push(`-${a[i++]}`);
+    else out.push(`+${b[j++]}`);
+  }
+  return out.join("\n");
+}
 
 export interface BrainProvider {
   readonly kind: "lite" | "synapse" | "own";
@@ -50,6 +116,9 @@ export interface BrainProvider {
   /** Where an id points now, or null once the item is gone (a claim on it is then freed, LS27). */
   resolve(itemId: BrainItemId): Promise<BrainNote | null>;
   propose(change: { projectId: string | null; path: string; after: string }): Promise<BrainProposal>;
+  /** A project's proposals, or the person's own with null, newest first. */
+  proposals(projectId: string | null): Promise<BrainProposal[]>;
+  /** Applies a waiting proposal. Refuses with `changed` when the note was edited since it was proposed. */
   apply(proposalId: string): Promise<BrainNote>;
   /** Puts the item back to the exact text it had before the proposal was applied. */
   undo(proposalId: string): Promise<BrainNote | null>;
@@ -139,4 +208,65 @@ export const BRAIN_CONTRACT: BrainCheck[] = [
       if (!mine.some((n) => n.path === "memory/me.md")) fail("the person's own note went missing");
     },
   },
+  {
+    name: "lists proposals with their state, and applies one only while it waits",
+    async run(make) {
+      const brain = await make();
+      const first = await brain.propose({ projectId: "p1", path: "notes/list.md", after: "One" });
+      if ((await brain.proposals("p1")).find((p) => p.id === first.id)?.state !== "waiting") fail("a new proposal wasn't waiting");
+      if ((await brain.proposals("p2")).some((p) => p.id === first.id)) fail("another project listed a proposal");
+      await brain.apply(first.id);
+      if ((await brain.proposals("p1")).find((p) => p.id === first.id)?.state !== "applied") fail("an applied proposal wasn't marked applied");
+      const again = await brain.apply(first.id).then(() => "applied", (err: unknown) => err);
+      if (!(again instanceof BrainError)) fail("a second apply didn't refuse plainly");
+      await brain.undo(first.id);
+      if ((await brain.proposals("p1")).find((p) => p.id === first.id)?.state !== "undone") fail("an undone proposal wasn't marked undone");
+    },
+  },
+  {
+    name: "refuses a proposal whose note changed after it was made",
+    async run(make) {
+      const brain = await make();
+      await brain.apply((await brain.propose({ projectId: "p1", path: "notes/race.md", after: "Start" })).id);
+      const late = await brain.propose({ projectId: "p1", path: "notes/race.md", after: "Start, then the agent's line" });
+      await brain.apply((await brain.propose({ projectId: "p1", path: "notes/race.md", after: "Start, then the person's line" })).id);
+      const outcome = await brain.apply(late.id).then(() => "applied", (err: unknown) => err);
+      if (!(outcome instanceof BrainError && outcome.code === "changed")) fail("a proposal applied over a newer edit");
+      if ((await brain.notes("p1")).find((n) => n.path === "notes/race.md")?.text !== "Start, then the person's line") fail("the newer edit was lost");
+    },
+  },
 ];
+
+/** Whose notes a request means: the person's own (`me`) or one of their projects. */
+export const BrainScope = z.union([z.literal("me"), z.string().uuid()]);
+export type BrainScope = z.infer<typeof BrainScope>;
+/** Notes are plain files of at most this many bytes (the lite brain skips bigger ones). */
+export const NOTE_MAX_CHARS = 512 * 1024;
+
+/** GET /api/brain/notes?project=me|<id>: "What the project knows", and the changes waiting on it. */
+export const BrainNotesResponse = z.object({ notes: z.array(BrainNote), proposals: z.array(BrainProposal), asOf: z.string().datetime() });
+export type BrainNotesResponse = z.infer<typeof BrainNotesResponse>;
+
+/** GET /api/brain/items/:id, and what apply and undo return (null when undo took a new note away again). */
+export const BrainNoteResponse = z.object({ note: BrainNote.nullable() });
+export type BrainNoteResponse = z.infer<typeof BrainNoteResponse>;
+
+/** POST /api/brain/proposals. `apply` makes it in one step, for a person's own edit; an agent's waits. */
+export const ProposeRequest = z.object({
+  project: BrainScope,
+  path: z.string().min(1).max(300),
+  text: z.string().max(NOTE_MAX_CHARS),
+  apply: z.boolean().optional(),
+});
+export type ProposeRequest = z.infer<typeof ProposeRequest>;
+export const ProposeResponse = z.object({ proposal: BrainProposal, note: BrainNote.nullable() });
+export type ProposeResponse = z.infer<typeof ProposeResponse>;
+
+/** POST /api/brain/context: scoped context with citations (ContextAnswer back). */
+export const BrainContextRequest = z.object({ project: BrainScope, question: z.string().min(1).max(4000) });
+export type BrainContextRequest = z.infer<typeof BrainContextRequest>;
+
+/** POST /api/brain/stale: which of these citations no longer match their item (TS24), in the same order. */
+export const StaleRequest = z.object({ citations: z.array(Citation).max(50) });
+export const StaleResponse = z.object({ stale: z.array(z.boolean()) });
+export type StaleResponse = z.infer<typeof StaleResponse>;

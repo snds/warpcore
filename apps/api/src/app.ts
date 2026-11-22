@@ -2,6 +2,8 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
+import { brainRoutes } from "./brain/routes";
+import type { Brains } from "./brain/service";
 import { docRoutes } from "./docs/routes";
 import type { DocStore } from "./docs/store";
 import type { Gateway } from "./gateway";
@@ -61,6 +63,8 @@ export function createApp(
   projects: ProjectStore | null = null,
   /** T1.6 (B.3): Continue in project. */
   continuing: Continue | null = null,
+  /** T2.3 (D19): each person's notes. */
+  brains: Brains | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -84,6 +88,7 @@ export function createApp(
   if (continuing) app.route("/", continueRoutes(continuing));
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
   if (projects) app.route("/projects", projectRoutes(projects));
+  if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));

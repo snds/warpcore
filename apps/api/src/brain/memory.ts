@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { BrainItemId, BrainItemKind, BrainNote, BrainProposal, BrainProvider, Citation, ContextRequest } from "@warpcore/contracts";
+import { BrainError, lineDiff, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
 
 /**
  * A brain held in memory (T2.2): the reference provider the contract suite runs against, and a stand-in for tests.
@@ -10,7 +10,7 @@ import type { BrainItemId, BrainItemKind, BrainNote, BrainProposal, BrainProvide
 export function createMemoryBrain(clock: () => number = Date.now): BrainProvider {
   type Item = { itemId: BrainItemId; projectId: string | null; path: string; kind: BrainItemKind; versions: string[] };
   const items = new Map<string, Item>();
-  const proposals = new Map<string, BrainProposal & { applied: boolean; previous: string | null }>();
+  const proposals = new Map<string, BrainProposal>();
   const key = (projectId: string | null, path: string) => `${projectId ?? "-"}:${path}`;
   const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
   /** The same project and path always give the same id, as Synapse's index does. */
@@ -58,38 +58,43 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
     async propose({ projectId, path, after }) {
       const current = items.get(key(projectId, path));
       const before = current ? current.versions.at(-1)! : null;
-      const diff = [...(before ?? "").split("\n").map((l) => `-${l}`), ...after.split("\n").map((l) => `+${l}`)].join("\n");
-      const proposal = { id: randomUUID(), itemId: current?.itemId ?? null, projectId, path, before, after, diff, applied: false, previous: before };
+      const proposal: BrainProposal = {
+        id: randomUUID(), itemId: current?.itemId ?? null, projectId, path, before, after, diff: lineDiff(before, after), state: "waiting", createdAt: new Date(clock()).toISOString(),
+      };
       proposals.set(proposal.id, proposal);
-      const { applied: _a, previous: _p, ...shown } = proposal;
-      return shown;
+      return { ...proposal };
+    },
+
+    async proposals(projectId) {
+      return [...proposals.values()].filter((p) => p.projectId === projectId).reverse().map((p) => ({ ...p }));
     },
 
     async apply(proposalId) {
       const proposal = proposals.get(proposalId);
-      if (!proposal || proposal.applied) throw new Error("no such proposal waiting");
+      if (!proposal) throw new BrainError("not_found");
+      if (proposal.state !== "waiting") throw new BrainError("not_waiting");
       const k = key(proposal.projectId, proposal.path);
+      if ((items.get(k)?.versions.at(-1) ?? null) !== proposal.before) throw new BrainError("changed");
       const item = items.get(k) ?? { itemId: idFor(proposal.projectId, proposal.path), projectId: proposal.projectId, path: proposal.path, kind: kindOf(proposal.path), versions: [] };
       item.versions.push(proposal.after);
       items.set(k, item);
-      proposal.applied = true;
+      proposal.state = "applied";
       return toNote(item);
     },
 
     async undo(proposalId) {
       const proposal = proposals.get(proposalId);
-      if (!proposal?.applied) return null;
+      if (proposal?.state !== "applied") return null;
       const k = key(proposal.projectId, proposal.path);
       const item = items.get(k);
       if (!item) return null;
-      if (proposal.previous === null) {
+      proposal.state = "undone";
+      if (proposal.before === null) {
         items.delete(k);
-        proposal.applied = false;
         return null;
       }
       // A new version with the old text: the history keeps every step, and the text is exactly as it was.
-      item.versions.push(proposal.previous);
-      proposal.applied = false;
+      item.versions.push(proposal.before);
       return toNote(item);
     },
   };
