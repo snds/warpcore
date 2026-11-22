@@ -222,7 +222,7 @@ Deliverable: coding tasks started from the app, run in a disposable VM, reviewed
 | <a id="w4-04"></a>w4-04 | Rootless sandbox per task: one repo, egress allowlist (`d082138`, `f2203a3`, `apps/sandbox`, SEA-46) — built | — | — |
 | <a id="w4-05"></a>w4-05 | Task pane: DiffView, TerminalView, TaskCard, review before any diff lands (`0a8c5a8`, `04f3412`, SEA-46) — built | w4-02 | — |
 | <a id="w4-06"></a>w4-06 | Repo profile resolution: branch and PR for others, push for personal-solo (`faf85cc`, `apps/api/src/tasks/apply.ts`, SEA-46) — built; live needs the GitHub write token | w4-05 | — |
-| <a id="w4-08"></a>w4-08 | Tasks place across conversations (D7, `apps/web/src/tasks/tasks-place.tsx`, SEA-46) — built; T1.5's Board replaces it | w4-05 | — |
+| <a id="w4-08"></a>w4-08 | Tasks place across conversations (D7, `apps/web/src/tasks/tasks-place.tsx`, SEA-46) — built; since T1.5 its All view is the Board, grouped by attention | w4-05 | — |
 | <a id="w4-07"></a>w4-07 | Exit check: the v1 bar, "Warpcore is where you start the day" (SEA-46) — planned | w4-06; then T1's Board and outcome rule | 5 |
 
 Note: the checklist leaves w4-02 to w4-06 and w4-08 open; the code has them. D13 puts the task outcome rule (T1.7) before the v1 bar. Commit `b50a971` names a "w4-12"; w4-09 to w4-12 exist only in the tracker, not in the checklist, so they are not listed here.

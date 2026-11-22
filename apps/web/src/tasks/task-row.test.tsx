@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { TaskView } from "@warpcore/contracts";
+import { recapOf, STATE_LOOK, workStateOf, type AttentionGroup, type TaskView } from "@warpcore/contracts";
 import { TaskRow, taskStatusWord } from "./task-row";
+import { boardGroups } from "./tasks-place";
 import { rowTime } from "../shell/format";
 
 afterEach(cleanup);
@@ -114,5 +115,45 @@ describe("a task row", () => {
   it("falls back to a plain name when its chat has no title", () => {
     render(<TaskRow task={task({ sessionTitle: null })} href="/tasks/x" />);
     expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Untitled chat // Coding // ${rowTime(task().updatedAt)}`);
+  });
+});
+
+describe("a row on the Board (T1.5)", () => {
+  const withWork = (over: Partial<TaskView> = {}, unread = false): TaskView => {
+    const base = task(over);
+    const state = workStateOf(base);
+    return { ...base, work: { state, group: STATE_LOOK[state].group, recap: recapOf(base), unread } };
+  };
+
+  it("leads with the state's icon, named, and carries the one thing it needs", () => {
+    render(<TaskRow task={withWork({ state: "needs_you", waiting: { kind: "question", question: "Which branch?", permission: false, expiresInMs: 60_000 } })} href="/tasks/x" />);
+    expect(row().querySelector('[data-slot="list-row-leading"] [aria-label="Waiting on you"]')).not.toBeNull();
+    expect(row().querySelector('[data-slot="list-row-detail"]')?.textContent).toBe("Answer: Which branch?");
+    expect(row().getAttribute("data-work")).toBe("waiting_on_you");
+  });
+
+  it("says what happened when it needs nothing, and shows unread apart from the state", () => {
+    render(<TaskRow task={withWork({ state: "done", outcome: "Pushed to main." }, true)} href="/tasks/x" />);
+    expect(row().querySelector('[data-slot="list-row-leading"] [aria-label="Quiet"]')).not.toBeNull();
+    expect(row().querySelector('[data-slot="list-row-detail"]')?.textContent).toBe("Pushed to main.");
+    expect(row().querySelector('[data-slot="list-row-badge"]')?.textContent).toBe("New");
+  });
+
+  it("looks as it always did for a task from before T1.4", () => {
+    render(<TaskRow task={task()} href="/tasks/x" />);
+    expect(row().querySelector('[data-slot="list-row-leading"]')).toBeNull();
+    expect(row().querySelector('[data-slot="list-row-detail"]')).toBeNull();
+  });
+});
+
+describe("the Board's groups (T1.5)", () => {
+  it("puts what needs you first, keeps only groups with tasks, in the list's own order", () => {
+    const mk = (id: string, group: AttentionGroup) => ({ ...task({ id }), work: { state: "quiet", group, recap: { state: "quiet", headline: "x", happened: null, needsYou: null }, unread: false } }) as TaskView;
+    const groups = boardGroups([mk("a", "quiet"), mk("b", "waiting_on_you"), mk("c", "done"), mk("d", "waiting_on_you")]);
+    expect(groups.map((g) => [g.group, g.tasks.map((t) => t.id)])).toEqual([
+      ["waiting_on_you", ["b", "d"]],
+      ["quiet", ["a"]],
+      ["done", ["c"]],
+    ]);
   });
 });
