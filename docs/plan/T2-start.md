@@ -11,10 +11,12 @@ Synapse, with Synapse, or with the person's own system ([D15](../../DECISIONS.md
 |---|---|---|
 | T2.2 the interface and its contract suite | Built | `packages/contracts/src/brain.ts`: context with citations and an "as of" time, notes, stable item ids, proposals with diff, apply and undo. `BRAIN_CONTRACT` is the suite every provider passes; `apps/api/src/brain/memory.ts` is the reference provider it runs against |
 | T2.8 the context chip | Built | It shows a state and what to do, never a reason or Synapse's name |
-| T2.3 the lightweight provider | Built, not yet wired in | `apps/api/src/brain/lite.ts` passes `BRAIN_CONTRACT`. Files laid out as Synapse's blank workspace ([D18](../../DECISIONS.md#d18)): the person's own in `workspace/`, each project's notes in its own folder ([D19](../../DECISIONS.md#d19)). Ids are Synapse's: `n-` and 8 letters in each file's frontmatter, minted with BLAKE3 from the seed and the path Synapse would use (`07-projects/<folder>/…`). Still to do: the server copy that syncs the folders, and the routes that use it (T2.6, T2.7) |
+| T2.3 the lightweight provider | Built | `apps/api/src/brain/lite.ts` passes `BRAIN_CONTRACT`. Files laid out as Synapse's blank workspace ([D18](../../DECISIONS.md#d18)): the person's own in `workspace/`, each project's notes in its own folder ([D19](../../DECISIONS.md#d19)). Ids are Synapse's: `n-` and 8 letters in each file's frontmatter, minted with BLAKE3 from the seed and the path Synapse would use (`07-projects/<folder>/…`). The server keeps a copy per person (`WARPCORE_BRAIN_DIR`, the `brain` volume, in nightly backups) behind `/api/brain` (`apps/api/src/brain/routes.ts`). Still to do: syncing that copy with each computer, which needs the desktop shell (T4) |
 | T2.4 the Synapse provider | Waits on Synapse L8.2–L8.5 | Synapse's brain API v2 isn't built yet |
 | T2.5 "your own" provider | Waits on the TRD open question (decide by 2026-12-05) | How someone's own system plugs in |
-| T2.6, T2.7, T2.9 | Wait on T2.3 or T2.4 | They show what a provider answers |
+| T2.6 cited sources | Built | A reply gets the notes that answer the newest message, quoted as `brain note` data, and keeps them on its message (`sources`). A project chat reads that project's notes only; a chat in no project, the person's own workspace only. Chips under the reply open each note at its lines and say "changed since" once it has (`apps/web/src/chat/source-chips.tsx`) |
+| T2.7 the notes view | Built, on the lite brain | `/notes?project=<id>` and `/notes`: changes waiting with See diff and Accept, notes to read and edit, Undo on every change (`apps/web/src/notes/notes-page.tsx`). The Synapse half waits on T2.4 |
+| T2.9 "as of" | Built for the lite brain | Every context answer carries `asOf`, and a citation is stale once its note's hash changes (`POST /api/brain/stale`). The Synapse half waits on Synapse L8.3 |
 
 ## The question this phase found (K5)
 

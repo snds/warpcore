@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Citation } from "./citation";
 import { SessionKind } from "./projects";
 import { Spend } from "./spend";
 
@@ -184,6 +185,8 @@ export const Message = z.object({
     .string()
     .regex(/^\d+(\.\d+)?$/)
     .nullable(),
+  /** T2.6: the notes this reply was given, each a citation of the lines it used. Null when none. */
+  sources: z.array(Citation).nullable().default(null),
   createdAt: z.string().datetime(),
 });
 export type Message = z.infer<typeof Message>;

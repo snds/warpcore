@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BrainItemId, Citation } from "./citation";
 
 /**
  * One brain interface (T2.2; D15, D16, D18). Warpcore asks the brain for context, project notes and memory, and
@@ -7,25 +8,11 @@ import { z } from "zod";
  * know which one is answering.
  */
 
-/** A stable id the brain gives an item (a note, a rule, a decision): the same item always has the same id (D16). */
-export const BrainItemId = z.string().min(1).max(200);
-export type BrainItemId = z.infer<typeof BrainItemId>;
+/** Re-exported: the id and the citation live in ./citation so a message can carry citations on their own. */
+export { BrainItemId, Citation };
 
 export const BrainItemKind = z.enum(["note", "memory", "decision", "rule", "skill", "baton"]);
 export type BrainItemKind = z.infer<typeof BrainItemKind>;
-
-/** One cited stretch of an item: where it is, its text, and a hash of the item as it was read. */
-export const Citation = z.object({
-  itemId: BrainItemId,
-  /** The project it belongs to, or null for the person's own memory outside any project. */
-  projectId: z.string().nullable(),
-  path: z.string(),
-  lines: z.object({ from: z.number().int().positive(), to: z.number().int().positive() }),
-  text: z.string(),
-  /** The item's content hash when it was read, so a later change can be seen (TS24). */
-  hash: z.string(),
-});
-export type Citation = z.infer<typeof Citation>;
 
 /** A context answer: sources with their lines, and when they were read (TS24: every answer says "as of"). */
 export const ContextAnswer = z.object({ sources: z.array(Citation), asOf: z.string().datetime() });

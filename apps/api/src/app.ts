@@ -86,7 +86,7 @@ export function createApp(
   if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null, isOwner));
   // Before the sessions routes, for `/sessions/:id/suggestions` and `/sessions/:id/continue`.
   if (continuing) app.route("/", continueRoutes(continuing));
-  app.route("/sessions", sessionRoutes(store, createReplies(store, gateway)));
+  app.route("/sessions", sessionRoutes(store, createReplies(store, gateway, brains)));
   if (projects) app.route("/projects", projectRoutes(projects));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
