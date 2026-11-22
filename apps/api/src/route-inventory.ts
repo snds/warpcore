@@ -36,6 +36,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/tasks/:id": viewer,
   "GET /api/tasks/:id/diff": viewer,
   "PATCH /api/tasks/:id": viewer,
+  "POST /api/tasks/:id/seen": viewer,
   "POST /api/tasks/:id/start": viewer,
   "POST /api/tasks/:id/stop": viewer,
   // Accept pushes or opens a pull request with the server's GitHub token.

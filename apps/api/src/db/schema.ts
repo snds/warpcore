@@ -223,6 +223,8 @@ export const tasks = pgTable(
     /** w6-01: the workspace context picked for it, with the files' text for the run. Null without Synapse. */
     context: jsonb("context").$type<StoredContext>(),
     lastSeq: integer("last_seq").notNull().default(0),
+    /** When its owner last opened it (T1.4). Changed since then reads as unread, kept apart from its state. */
+    seenAt: timestamp("seen_at", { withTimezone: true }).defaultNow(),
     stopAskedAt: timestamp("stop_asked_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),

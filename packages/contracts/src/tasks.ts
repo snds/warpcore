@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AttentionGroup, Recap, WorkState } from "./states";
 import { isInternalHost } from "./sources";
 import { EngineEvent, TaskPolicy } from "./engine";
 
@@ -151,12 +152,24 @@ export const WorkspaceContextView = z.object({
 });
 export type WorkspaceContextView = z.infer<typeof WorkspaceContextView>;
 
+/** A task in the one state set (T1.4): its state, attention group and recap, with unread kept apart. */
+export const TaskWork = z.object({
+  state: WorkState,
+  group: AttentionGroup,
+  recap: Recap,
+  /** It changed since its owner last opened it. Never replaces the state. */
+  unread: z.boolean(),
+});
+export type TaskWork = z.infer<typeof TaskWork>;
+
 export const TaskView = z.object({
   id: z.string().uuid(),
   /** The conversation it started from, or null once that's deleted: the task stays, in its project (D17). */
   sessionId: z.string().uuid().nullable(),
   projectId: z.string().uuid(),
   engine: z.string(),
+  /** Every surface shows this, not `state` (T1.4). Optional only for answers from before T1.4. */
+  work: TaskWork.optional(),
   sessionTitle: z.string().nullable(),
   title: z.string(),
   instructions: z.string(),

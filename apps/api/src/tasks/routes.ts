@@ -102,6 +102,13 @@ export function taskRoutes(
     return c.json({ task: view((await store.get(sub, id.data))!) });
   });
 
+  /** T1.4: its owner opened it, so it's no longer unread. Someone else's is "not found". */
+  app.post("/tasks/:id/seen", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    if (!(await store.markSeen(c.get("identity").sub, id.data))) return notFound(c);
+    return c.body(null, 204);
+  });
   app.post("/tasks/:id/start", (c) => act(c, runner.start));
   app.post("/tasks/:id/stop", (c) => act(c, runner.stop));
   app.post("/tasks/:id/approve", (c) =>
