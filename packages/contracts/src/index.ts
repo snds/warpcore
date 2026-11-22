@@ -53,6 +53,8 @@ export const Session = z.object({
   /** The project it's in, or null for a conversation in no project (D17). */
   projectId: z.string().uuid().nullable().default(null),
   kind: SessionKind.default("conversation"),
+  /** T1.6: the project chat it continued in, once moved; it's archived, with this link back. */
+  movedToId: z.string().uuid().nullable().default(null),
   /** Who named it: a person (never renamed after), Warpcore, or nobody yet. */
   namedBy: z.enum(["person", "auto"]).nullable().default(null),
   partition: Partition,

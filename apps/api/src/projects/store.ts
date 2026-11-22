@@ -55,14 +55,14 @@ export function createProjectStore(db: Db) {
      * The person's project with this name, made if it isn't there yet. Its folder is the name slugged; a folder
      * already taken gets "-2", "-3" and so on. Safe when two requests race: the unique keys decide.
      */
-    async ensure(ownerSub: string, name: string, tx?: Tx): Promise<ProjectRow> {
+    async ensure(ownerSub: string, name: string, tx?: Tx, partition: "personal" | "work" = "personal"): Promise<ProjectRow> {
       const clean = name.trim().slice(0, 120);
       const base = folderFor(clean);
       for (let n = 1; n <= 50; n++) {
         const [found] = await q(tx).select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.name, clean)));
         if (found) return found;
         const folder = n === 1 ? base : `${base}-${n}`;
-        const [made] = await q(tx).insert(projects).values({ ownerSub, name: clean, folder }).onConflictDoNothing().returning();
+        const [made] = await q(tx).insert(projects).values({ ownerSub, name: clean, folder, partition }).onConflictDoNothing().returning();
         if (made) return made;
       }
       throw new Error("couldn't find a free folder name for the project");

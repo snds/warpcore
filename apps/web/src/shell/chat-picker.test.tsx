@@ -20,6 +20,7 @@ const chat = (n: number, title: string | null, hoursAgo: number): Session => ({
   projectId: null,
   kind: "conversation",
   namedBy: null,
+  movedToId: null,
   partition: "personal",
   lastSeq: 0,
   createdAt: new Date(Date.now() - 100 * HOUR).toISOString(),

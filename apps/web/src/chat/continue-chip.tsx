@@ -1,0 +1,100 @@
+import { useEffect, useState } from "react";
+import { Banner, Button } from "@unicron/ui";
+import type { ProjectSuggestion } from "@warpcore/contracts";
+import { useUndoToast } from "../shell/toasts";
+import { navigate } from "../shell/navigation";
+import { api } from "./api";
+import { useConversation } from "./conversation-state";
+import { sessionPath } from "./route";
+
+/**
+ * "Looks like Warpcore. Continue there?" (T1.6; teardown B.3, K32). One quiet line under the answer of a
+ * conversation in no project, when the server finds a strong enough match. It never moves anything on its own:
+ * Continue moves it, with Undo; Keep here means that project isn't offered again. A conversation that was moved
+ * says where it went instead.
+ */
+export function ContinueChip() {
+  const { session, messages, live } = useConversation();
+  const [suggestions, setSuggestions] = useState<ProjectSuggestion[]>([]);
+  const [busy, setBusy] = useState(false);
+  const undoToast = useUndoToast();
+  const sessionId = session?.id ?? null;
+  const looseConversation = Boolean(session && !session.projectId && !session.archivedAt && !session.movedToId && session.kind === "conversation");
+  const answered = messages.at(-1)?.role === "assistant" && messages.at(-1)?.status === "complete";
+  const turns = messages.length;
+
+  // Asked again after each finished answer; a failure only means no chip.
+  useEffect(() => {
+    if (!sessionId || !looseConversation || !answered || live) {
+      setSuggestions([]);
+      return;
+    }
+    let current = true;
+    api.suggestions(sessionId).then(
+      (found) => current && setSuggestions(found),
+      () => current && setSuggestions([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [sessionId, looseConversation, answered, live, turns]);
+
+  if (session?.movedToId) {
+    return (
+      <Banner
+        tone="info"
+        size="compact"
+        title="Continued in its project"
+        action={
+          <Button variant="secondary" size="sm" onClick={() => navigate(sessionPath(session.movedToId!))}>
+            Open it
+          </Button>
+        }
+      />
+    );
+  }
+  if (!sessionId || suggestions.length === 0) return null;
+
+  const go = async (projectId: string, name: string) => {
+    setBusy(true);
+    try {
+      const moved = await api.continueIn(sessionId, projectId);
+      navigate(sessionPath(moved.chatId));
+      undoToast({
+        what: `Continued in ${name}`,
+        undo: () => {
+          void api.undoContinue(sessionId).then(() => navigate(sessionPath(sessionId)), () => undefined);
+        },
+      });
+    } catch {
+      setBusy(false);
+    }
+  };
+  const keep = async () => {
+    setSuggestions([]);
+    await Promise.all(suggestions.map((s) => api.keepHere(sessionId, s.project.id).catch(() => undefined)));
+  };
+
+  const names = suggestions.map((s) => s.project.name);
+  return (
+    <div data-continue-chip="">
+      <Banner
+        tone="info"
+        size="compact"
+        title={`Looks like ${names.join(" or ")}. Continue there?`}
+        action={
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map((s) => (
+              <Button key={s.project.id} variant="secondary" size="sm" disabled={busy} onClick={() => void go(s.project.id, s.project.name)}>
+                {`Continue in ${s.project.name}`}
+              </Button>
+            ))}
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void keep()}>
+              Keep here
+            </Button>
+          </div>
+        }
+      />
+    </div>
+  );
+}

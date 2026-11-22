@@ -26,6 +26,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   projectId: row.projectId,
   kind: row.kind,
   namedBy: row.namedBy,
+  movedToId: row.movedToId,
   partition: row.partition,
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
@@ -134,7 +135,8 @@ export function createSessionStore(db: Db) {
         if (change.projectId && !project) return null;
       } else if (change.projectTag !== undefined) {
         moving = true;
-        project = change.projectTag ? await projectStore.ensure(ownerSub, change.projectTag) : null;
+        const [side] = await db.select({ partition: sessions.partition }).from(sessions).where(owned(ownerSub, id));
+        project = change.projectTag ? await projectStore.ensure(ownerSub, change.projectTag, undefined, side?.partition) : null;
       }
       if (moving && (project?.id ?? null) !== before.projectId) {
         // Its tasks and docs follow it, from where they were filed: its old project, or Unsorted if it had none.
@@ -180,7 +182,8 @@ export function createSessionStore(db: Db) {
     },
 
     async create(ownerSub: string, input: CreateSessionRequest): Promise<Session> {
-      const project = input.projectTag ? await projectStore.ensure(ownerSub, input.projectTag) : null;
+      // A new project takes the chat's side of the privacy line (B.3).
+      const project = input.projectTag ? await projectStore.ensure(ownerSub, input.projectTag, undefined, input.partition) : null;
       const [row] = await db
         .insert(sessions)
         .values({ ownerSub, title: input.title ?? null, namedBy: input.title ? "person" : null, projectTag: project?.name ?? null, projectId: project?.id ?? null, partition: input.partition })
