@@ -203,3 +203,71 @@ describe("server updates", () => {
     expect(statusLine({ ...STATUS, enabled: false, off: "Off here." })).toBe("Off here.");
   });
 });
+
+describe("server updates through the service app", () => {
+  const READY: UpdateStatus = {
+    ...STATUS,
+    state: "available",
+    offered: NEWER,
+    install: { kind: "service-app" },
+    serviceApp: { downloaded: true, previous: null, mode: { mode: "manual" }, serviceAppOffered: null },
+  };
+
+  it("says a release is downloaded ahead of time, and offers Restart to update", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue(READY);
+    const update = vi.spyOn(api, "updateServer").mockResolvedValue({ ...READY, state: "updating", step: "Taking a backup" });
+    render(<ServerUpdates />);
+    expect(await screen.findByText(`${NEWER} downloaded, ready to install`)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reload server" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Restart to update" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(await screen.findByText("Updating // Taking a backup")).toBeTruthy();
+  });
+
+  it("says it's still downloading", () => {
+    expect(statusLine({ ...READY, serviceApp: { ...READY.serviceApp!, downloaded: false } })).toBe(`${NEWER} downloading`);
+  });
+
+  it("names the tasks an accepted update waits for", () => {
+    expect(statusLine({ ...READY, state: "waiting", blockers: [{ id: "0", title: "Fix the login page" }] })).toBe("Waiting for Fix the login page");
+  });
+
+  it("offers Roll back to the kept version", async () => {
+    const kept: UpdateStatus = { ...STATUS, serviceApp: { ...READY.serviceApp!, previous: "0.1.0-main.20261107010203" } };
+    vi.spyOn(api, "updates").mockResolvedValue(kept);
+    const back = vi.spyOn(api, "rollBackServer").mockResolvedValue({ ...kept, state: "rolling_back" });
+    render(<ServerUpdates />);
+    fireEvent.click(await screen.findByRole("button", { name: "Roll back to 0.1.0-main.20261107010203" }));
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    expect(await screen.findByText("Rolling back")).toBeTruthy();
+  });
+
+  it("lets the owner choose when updates go in, with a window in server time", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue(READY);
+    const setMode = vi.spyOn(api, "setUpdateMode").mockImplementation(async (mode) => ({ ...READY, serviceApp: { ...READY.serviceApp!, mode } }));
+    render(<ServerUpdates />);
+    const choice = (await screen.findByRole("combobox", { name: "Install updates" })) as HTMLSelectElement;
+    expect(choice.value).toBe("manual");
+    fireEvent.change(choice, { target: { value: "window" } });
+    await waitFor(() => expect(setMode).toHaveBeenCalledWith({ mode: "window", from: "03:00", to: "05:00" }));
+    fireEvent.change(await screen.findByLabelText("to"), { target: { value: "06:00" } });
+    await waitFor(() => expect(setMode).toHaveBeenLastCalledWith({ mode: "window", from: "03:00", to: "06:00" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Install updates" }), { target: { value: "nothing_lost" } });
+    await waitFor(() => expect(setMode).toHaveBeenLastCalledWith({ mode: "nothing_lost" }));
+  });
+
+  it("lists rollbacks and automatic updates with their backups", async () => {
+    vi.spyOn(api, "updates").mockResolvedValue({
+      ...READY,
+      history: [
+        { version: NEWER, from: STATUS.version, at: "2026-11-20T04:00:00.000Z", ok: true, failedStep: null, error: null, backup: "2026-11-20T040000Z", selfTest: null, kind: "update", automatic: true },
+        { version: STATUS.version!, from: NEWER, at: "2026-11-20T05:00:00.000Z", ok: true, failedStep: null, error: null, backup: null, selfTest: null, kind: "rollback", automatic: false },
+      ],
+    });
+    render(<ServerUpdates />);
+    const list = await screen.findByRole("list", { name: "Recent updates" });
+    expect(list.textContent).toContain("automatically");
+    expect(list.textContent).toContain("backup 2026-11-20T040000Z");
+    expect(list.textContent).toContain(`rolled back to ${STATUS.version}`);
+  });
+});

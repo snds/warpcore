@@ -1,6 +1,21 @@
 import { useEffect, useId, useState } from "react";
-import { Button, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger, FieldRow, FieldRowAction, Icon, LogRow, SectionHeader, ToggleRow, useAppFrame } from "@unicron/ui";
-import type { UpdateCommandReason, UpdateRecord, UpdateStatus } from "@warpcore/contracts";
+import {
+  Button,
+  CodeBlock,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  FieldRow,
+  FieldRowAction,
+  Icon,
+  LogRow,
+  NativeSelect,
+  NativeSelectOption,
+  SectionHeader,
+  ToggleRow,
+  useAppFrame,
+} from "@unicron/ui";
+import type { UpdateCommandReason, UpdateMode, UpdateRecord, UpdateStatus } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { meta } from "../shell/format";
 import { useClaimPrimary } from "../shell/primary";
@@ -24,10 +39,16 @@ const HELP = "https://github.com/snds/warpcore/blob/main/deploy/updates.md";
 const SETUP_HELP = `${HELP}#turn-it-on-sean`;
 const BY_HAND_HELP = `${HELP}#when-an-update-needs-a-step-on-the-server`;
 
+/** States that last through a restart: the page keeps looking until they end. */
+const BUSY = new Set<UpdateStatus["state"]>(["updating", "reloading", "waiting", "rolling_back"]);
+
 /** Where the server stands, in one line by state (Warpcore U-25). */
 export function statusLine(status: UpdateStatus): string {
-  if (status.state === "updating") return meta("Updating", STEPS[status.step ?? ""] ?? "Restarting");
+  if (status.state === "updating") return meta("Updating", STEPS[status.step ?? ""] ?? status.step ?? "Restarting");
   if (status.state === "reloading") return "Restarting";
+  if (status.state === "waiting") return `Waiting for ${status.blockers.map((b) => b.title).join(", ") || "running tasks"}`;
+  if (status.state === "rolling_back") return "Rolling back";
+  if (status.state === "rolled_back") return status.error ?? "Rolled back";
   if (!status.enabled) return status.off ?? "Updates are off.";
   switch (status.state) {
     case "checking":
@@ -35,6 +56,7 @@ export function statusLine(status: UpdateStatus): string {
     case "up_to_date":
       return "Up to date";
     case "available":
+      if (status.serviceApp) return status.serviceApp.downloaded ? `${status.offered} downloaded, ready to install` : `${status.offered} downloading`;
       return `${status.offered} available`;
     case "failed":
       return status.error ?? "Couldn't check.";
@@ -88,14 +110,81 @@ function History({ records }: { records: UpdateRecord[] }) {
         {records.slice(0, 3).map((r) => (
           <LogRow key={`${r.version}-${r.at}`} render={<li />} time={when(r.at)} dateTime={r.at}>
             {meta(
-              r.version,
-              !r.ok && `stopped at ${STEPS[r.failedStep ?? ""]?.toLowerCase() ?? "start"}: ${r.error}`,
+              r.kind === "rollback" ? `rolled back to ${r.version}` : r.version,
+              r.automatic && "automatically",
+              !r.ok && (r.kind ? r.error : `stopped at ${STEPS[r.failedStep ?? ""]?.toLowerCase() ?? "start"}: ${r.error}`),
               r.ok && r.selfTest?.ok === false && "self-test failed",
               r.backup && `backup ${r.backup}`,
             )}
           </LogRow>
         ))}
       </ol>
+    </div>
+  );
+}
+
+/** The hours a window can start or end on, server time. */
+const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
+
+/**
+ * When the service app installs a downloaded update: the person's choice, in plain words. By hand is the
+ * default. A window is in the server's own time; either automatic choice still waits for tasks holding a VM.
+ */
+function WhenToInstall({ mode, disabled, onChange }: { mode: UpdateMode; disabled: boolean; onChange: (mode: UpdateMode) => void }) {
+  const modeId = useId();
+  const fromId = useId();
+  const toId = useId();
+  const span = mode.mode === "window" ? mode : { mode: "window" as const, from: "03:00", to: "05:00" };
+  return (
+    <div className="pt-6">
+      <SectionHeader title="Install updates" level={4} />
+      <div className="flex flex-col gap-1">
+        <label htmlFor={modeId} className="type-ui">
+          Install updates
+        </label>
+        {/* A native select: the page's one choice of three, and nothing new in the bundle for it. */}
+        <NativeSelect
+          id={modeId}
+          value={mode.mode}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value === "window" ? span : e.target.value === "nothing_lost" ? { mode: "nothing_lost" } : { mode: "manual" })}
+        >
+          <NativeSelectOption value="manual">When I choose</NativeSelectOption>
+          <NativeSelectOption value="window">Automatically, overnight</NativeSelectOption>
+          <NativeSelectOption value="nothing_lost">Automatically, when nothing would be lost</NativeSelectOption>
+        </NativeSelect>
+        <p className="type-caption text-text-secondary">
+          {mode.mode === "manual"
+            ? "Each update downloads ahead of time; it goes in when you press Restart to update."
+            : mode.mode === "window"
+              ? "Between the times below, server time, when no task holds a VM."
+              : "As soon as it's downloaded and no task holds a VM."}
+        </p>
+      </div>
+      {mode.mode === "window" && (
+        <div className="flex flex-wrap items-center gap-2 pt-2">
+          <label htmlFor={fromId} className="type-caption text-text-secondary">
+            From
+          </label>
+          <NativeSelect id={fromId} size="sm" value={span.from} disabled={disabled} onChange={(e) => onChange({ ...span, from: e.target.value })}>
+            {HOURS.map((h) => (
+              <NativeSelectOption key={h} value={h}>
+                {h}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <label htmlFor={toId} className="type-caption text-text-secondary">
+            to
+          </label>
+          <NativeSelect id={toId} size="sm" value={span.to} disabled={disabled} onChange={(e) => onChange({ ...span, to: e.target.value })}>
+            {HOURS.map((h) => (
+              <NativeSelectOption key={h} value={h}>
+                {h}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
     </div>
   );
 }
@@ -111,7 +200,7 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Set from the click until the server is back. */
-  const [waiting, setWaiting] = useState<"update" | "reload" | null>(null);
+  const [waiting, setWaiting] = useState<"update" | "reload" | "rollback" | null>(null);
   const lineId = useId();
   const reasonId = useId();
   const { phone } = useAppFrame();
@@ -124,7 +213,7 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
     api.updates().then((next) => {
       show(next);
       // Opened mid-update: follow it too.
-      if (next.state === "updating" || next.state === "reloading") setWaiting(next.state === "updating" ? "update" : "reload");
+      if (BUSY.has(next.state)) setWaiting(next.state === "reloading" ? "reload" : next.state === "rolling_back" ? "rollback" : "update");
     }, () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -135,10 +224,10 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
     const timer = setInterval(() => {
       api.updates().then((next) => {
         show(next);
-        if (next.state === "updating" || next.state === "reloading") return;
+        if (BUSY.has(next.state)) return;
         setWaiting(null);
         const ended = next.history[0];
-        // Back on the new build: load its page too, unless there's something to read first.
+        // Back on the new build (or the kept one): load its page too, unless there's something to read first.
         if (waiting === "reload" ? !next.error : ended?.ok && ended.selfTest?.ok !== false) window.location.reload();
       }, () => {});
     }, WAIT_MS);
@@ -147,11 +236,11 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
   }, [waiting]);
 
   // Update to … is About's one solid action while the server offers one.
-  useClaimPrimary(status?.install?.kind === "helper" && !!status.offered);
+  useClaimPrimary((status?.install?.kind === "helper" || status?.install?.kind === "service-app") && !!status.offered);
 
   if (!status) return null;
 
-  const act = async (run: () => Promise<UpdateStatus>, then?: "update" | "reload") => {
+  const act = async (run: () => Promise<UpdateStatus>, then?: "update" | "reload" | "rollback") => {
     setError(null);
     try {
       show(await run());
@@ -161,12 +250,14 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
     }
   };
 
-  const busy = waiting !== null || status.state === "updating" || status.state === "reloading";
+  const busy = waiting !== null || BUSY.has(status.state);
+  const serviceApp = status.serviceApp ?? null;
   const blocked = status.blockers.length > 0;
   const checking = status.state === "checking";
   const install = status.install;
   // The one primary action: Update once the helper can take the offer.
-  const canUpdate = install?.kind === "helper" && !!status.offered;
+  const canUpdate = (install?.kind === "helper" || install?.kind === "service-app") && !!status.offered;
+  const canRollBack = !!serviceApp?.previous;
   const check = () => void act(() => (setStatus({ ...status, state: "checking" }), api.checkUpdates()));
   const failed = status.state === "failed" && status.enabled;
   const reason = blocked && !busy ? `Waits for ${status.blockers.map((b) => b.title).join(", ")}` : null;
@@ -190,12 +281,24 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
       >
         {status.version ?? "Development build"}
       </FieldRow>
-      {(canUpdate || status.state === "updating" || status.canReload) && (
+      {(canUpdate || status.state === "updating" || status.canReload || canRollBack) && (
         <div className="flex flex-col gap-2 pt-4">
           <div className="flex flex-wrap gap-2">
             {(canUpdate || status.state === "updating") && (
-              <Button loading={status.state === "updating"} disabled={busy || blocked} focusableWhenDisabled aria-describedby={reason ? reasonId : undefined} onClick={() => void act(() => api.updateServer(), "update")}>
-                {status.offered ? `Update to ${status.offered}` : "Update"}
+              <Button
+                loading={status.state === "updating" || status.state === "waiting"}
+                // The service app waits for tasks holding a VM by itself, and names them.
+                disabled={busy || (blocked && !serviceApp)}
+                focusableWhenDisabled
+                aria-describedby={reason ? reasonId : undefined}
+                onClick={() => void act(() => api.updateServer(), "update")}
+              >
+                {serviceApp ? "Restart to update" : status.offered ? `Update to ${status.offered}` : "Update"}
+              </Button>
+            )}
+            {canRollBack && (
+              <Button variant="secondary" loading={status.state === "rolling_back"} disabled={busy} focusableWhenDisabled onClick={() => void act(() => api.rollBackServer(), "rollback")}>
+                {`Roll back to ${serviceApp?.previous}`}
               </Button>
             )}
             {status.canReload && (
@@ -226,6 +329,7 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
           onCheckedChange={(on: boolean) => void act(() => api.setUpdateAutoCheck(on))}
         />
       </div>
+      {serviceApp && <WhenToInstall mode={serviceApp.mode} disabled={!status.enabled || busy} onChange={(mode) => void act(() => api.setUpdateMode(mode))} />}
       {status.history.length > 0 && <History records={status.history} />}
     </div>
   );

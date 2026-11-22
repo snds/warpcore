@@ -11,11 +11,14 @@ echo "pub-date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:
 
 # Everything the shared build stage reads, then each image's own.
 common="deploy/Dockerfile .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .nvmrc packages vendor"
-for name in web api sandbox; do
+for name in web api sandbox artifacts server; do
   case $name in
     web) own="apps/web deploy/nginx.conf" ;;
     api) own="apps/api apps/monitor" ;;
     sandbox) own="apps/sandbox" ;;
+    artifacts) own="apps/artifacts" ;;
+    # The service app: its config, setup, key and the backup scripts it runs.
+    server) own="deploy/server deploy/backup" ;;
   esac
   # shellcheck disable=SC2086
   hash=$({ echo "$name"; git ls-tree HEAD -- $common $own; } | sha256sum | cut -c1-20)

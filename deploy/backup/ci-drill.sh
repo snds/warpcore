@@ -1,6 +1,6 @@
 #!/bin/sh
 # CI's proof of the backup path: a Postgres with Warpcore's schema and some rows, a backup by
-# backup.sh exactly as the compose service runs it, then drill.sh on that backup. Needs Docker.
+# backup.sh as the service app runs it, then drill.sh on that backup. Needs Docker.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -35,7 +35,7 @@ insert into tasks (owner_sub, project_id, session_id, title, instructions, plan,
 insert into task_events (task_id, seq, event) select id, 1, '{"type":"started"}' from tasks;
 SQL
 
-# The backup, exactly as deploy/compose.yaml runs it.
+# The backup, as the service app runs it (deploy/compose.yaml: read-only, every capability dropped).
 docker run --rm --network "$net" --read-only --cap-drop ALL --tmpfs /tmp \
   -e PGHOST=db -e PGUSER=warpcore -e PGDATABASE=warpcore -e PGPASSWORD=ci-only \
   -v "$here:/backup:ro" -v "$data:/backups" \

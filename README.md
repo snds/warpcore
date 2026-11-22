@@ -82,7 +82,7 @@ Apps tab to get it.
    If GitHub's port 22 is blocked, clone from `ssh://git@ssh.github.com:443/snds/warpcore.git`.
 3. Copy `deploy/.env.example` to `deploy/.env`, fill it in, and `chmod 600` it.
    `CF_ACCESS_TEAM` is only the part before `.cloudflareaccess.com`.
-4. `docker compose -f deploy/compose.yaml up -d --build`
+4. `docker compose -f deploy/warpcore.yaml up -d --build`
 5. Point the Cloudflare Tunnel's public hostname at `http://172.17.0.1:8090`, Docker's bridge
    gateway. This needs `cloudflared` on Docker's default network. The app isn't published on the
    LAN, so a LAN address won't work here.
@@ -94,7 +94,7 @@ Artifacts run on a hostname of their own, outside Access. The steps are in
 container stays off and replies show HTML as code only.
 
 To update, run `git pull` in the clone and repeat step 4. To restart the stack, run
-`docker compose -f deploy/compose.yaml restart`; the Docker tab restarts one container at a time.
+`docker compose -f deploy/warpcore.yaml restart`; the Docker tab restarts one container at a time.
 
 ## Model gateway
 

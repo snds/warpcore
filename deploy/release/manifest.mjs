@@ -13,14 +13,17 @@ import { pathToFileURL } from "node:url";
 export const IMAGES = ["web", "api", "sandbox"];
 
 /**
- * What a server must take from its checkout by hand, because no image carries it: compose.yaml, the
- * backup scripts, the gateway stack, and the apps run from `src/` (D12). Docs and CI-only files don't count.
+ * What a server must take from its checkout by hand, because no image carries it: the compose files and
+ * templates (the containers' own settings), the gateway stack, and the apps the gateway runs from `src/`
+ * (D12). The backup scripts and the service app's config are in its image (warpcore-server), and the
+ * artifact host is published, so those don't count; nor do docs and CI-only files.
  */
 export function needsHands(path) {
-  if (/^apps\/(provider-admin|ollama-repair|artifacts)\//.test(path)) return true;
+  if (/^apps\/(provider-admin|ollama-repair)\//.test(path)) return true;
   if (!path.startsWith("deploy/")) return false;
   if (path === "deploy/Dockerfile" || path === "deploy/nginx.conf") return false;
-  if (path.startsWith("deploy/release/") || path.endsWith(".md")) return false;
+  if (path.startsWith("deploy/release/") || path.startsWith("deploy/archive/") || path.endsWith(".md")) return false;
+  if (path.startsWith("deploy/server/") || path.startsWith("deploy/backup/")) return false;
   return true;
 }
 

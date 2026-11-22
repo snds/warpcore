@@ -27,7 +27,7 @@ retag() { docker buildx imagetools create --prefer-index=false -t "$2" "$1"; }
 
 set --
 server_images=
-for name in web api sandbox; do
+for name in web api sandbox artifacts server; do
   upper=$(echo "$name" | tr a-z A-Z)
   eval "hash=\$HASH_$upper built=\$BUILD_$upper"
   repo="$REGISTRY/warpcore-$name"
@@ -36,11 +36,16 @@ for name in web api sandbox; do
     # The API reports its version from here, so it gets a one-line image of its own.
     printf 'FROM %s\nENV WARPCORE_VERSION=%s\n' "$repo:inputs-$hash" "$VERSION" |
       docker buildx build --provenance=false --sbom=false --push -t "$repo:$VERSION" -
+  elif [ "$name" = server ]; then
+    # The service app reads its own version from its label.
+    printf 'FROM %s\nLABEL org.opencontainers.image.version=%s\n' "$repo:inputs-$hash" "$VERSION" |
+      docker buildx build --provenance=false --sbom=false --push -t "$repo:$VERSION" -
   else
     retag "$repo:inputs-$hash" "$repo:$VERSION"
   fi
   ref="$repo@$(digest "$repo:$VERSION")"
-  set -- "$@" --image "$name=$ref"
+  # warpcore-main (the old D12 channel, retired after this release) names the three it always has.
+  case $name in web | api | sandbox) set -- "$@" --image "$name=$ref" ;; esac
   server_images="$server_images $name=$ref"
 done
 
@@ -67,7 +72,7 @@ case $status in
   *) exit "$status" ;;
 esac
 
-for name in web api sandbox; do retag "$REGISTRY/warpcore-$name:$VERSION" "$REGISTRY/warpcore-$name:main"; done
+for name in web api sandbox artifacts server; do retag "$REGISTRY/warpcore-$name:$VERSION" "$REGISTRY/warpcore-$name:main"; done
 
 if [ -z "${GH_TOKEN:-}" ]; then
   { echo "Images pushed as \`$VERSION\` and \`:main\`. **latest.json not published:** set RELEASES_TOKEN (Contents: write on $RELEASES_REPO)."
@@ -85,18 +90,20 @@ fi
 gh release upload "$tag" --repo "$RELEASES_REPO" --clobber "$work/latest.json"
 echo "Published $VERSION to [\`$tag\`](https://github.com/$RELEASES_REPO/releases/tag/$tag)." >> "$summary"
 
-# The warpcore-server channel, for Synapse's home-server update helper: the same digests, each signed
-# with the server release key. Only a build that went on warpcore-main gets here, so it never goes back.
+# The warpcore-server channel, for Warpcore's service app: the same digests, each signed with the server
+# release key, and the by-hand flags signed too. Only a build that went on warpcore-main gets here, so it
+# never goes back.
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
   echo "**warpcore-server not published:** set WARPCORE_SERVER_KEY (and WARPCORE_SERVER_KEY_PASSWORD, if it has one)." >> "$summary"
   exit 0
 fi
 mkdir -p "$work/server"
 # shellcheck disable=SC2086
-sh deploy/release/server-channel.sh "$VERSION" "$PUB_DATE" "$work/server/latest.json" $server_images
+BY_HAND=$(jq -r 'if .byHand then 1 else 0 end' "$work/latest.json") BY_HAND_AT=$(jq -r '.byHandAt // ""' "$work/latest.json") \
+  sh deploy/release/server-channel.sh "$VERSION" "$PUB_DATE" "$work/server/latest.json" $server_images
 tag=warpcore-server
 title="warpcore server ($VERSION)"
-notes="Warpcore's server images ($VERSION), signed for Synapse's home-server update helper. Not a release."
+notes="Warpcore's server images ($VERSION), signed for its service app (warpcore-server). Not a release."
 if gh release view "$tag" --repo "$RELEASES_REPO" > /dev/null 2>&1; then
   gh release edit "$tag" --repo "$RELEASES_REPO" --prerelease --latest=false --title "$title" --notes "$notes"
 else

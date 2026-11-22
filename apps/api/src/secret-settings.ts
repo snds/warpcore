@@ -18,6 +18,7 @@ export const SECRET_SETTINGS = [
   "MONITOR_WORK_KEY",
   "GAMING_HA_TOKEN",
   "HOST_HELPER_KEY",
+  "SERVICE_APP_TOKEN", // shared with warpcore-server; its internal calls check it
 ] as const;
 
 /** A setting name that looks like it holds a secret. */

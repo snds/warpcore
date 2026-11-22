@@ -1,6 +1,6 @@
 # Backups
 
-The `backup` service in `deploy/compose.yaml` backs up Warpcore's database once a night, at
+Warpcore's service app (`warpcore-server`, `deploy/compose.yaml`) backs up Warpcore's database once a night, at
 `BACKUP_AT` in `TZ` (03:30 by default), and as soon as it starts when the newest backup is over
 26 hours old. It only reads: every session it opens is read-only.
 
@@ -26,7 +26,7 @@ dump has been written and read back; a half-written one is `.partial-…` and is
 ## Back up now
 
 ```sh
-docker compose -f deploy/compose.yaml exec backup sh /backup/backup.sh once
+docker exec warpcore-server sh /backup/backup.sh once
 ```
 
 ## Drill
@@ -49,14 +49,14 @@ This replaces the live database. Ask first, and take a fresh backup before it.
 
 ```sh
 cd /mnt/user/appdata/warpcore/src
-docker compose -f deploy/compose.yaml exec backup sh /backup/backup.sh once
-docker compose -f deploy/compose.yaml stop api web
+docker exec warpcore-server sh /backup/backup.sh once
+docker compose -f deploy/warpcore.yaml stop api web
 B=/mnt/user/appdata/warpcore/backups/<folder>
 docker run --rm --network warpcore_default -v "$B:/restore:ro" -v "$PWD/deploy/backup:/backup:ro" \
   -e PGHOST=db -e PGUSER=warpcore -e PGDATABASE=warpcore \
   -e PGPASSWORD="$(sed -n 's/^POSTGRES_PASSWORD=//p' deploy/.env)" \
   postgres:17-alpine sh /backup/restore.sh /restore --replace
-docker compose -f deploy/compose.yaml start api web
+docker compose -f deploy/warpcore.yaml start api web
 ```
 
 `restore.sh` checks the manifest's checksums first, restores in one transaction (so a failure

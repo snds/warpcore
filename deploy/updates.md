@@ -11,15 +11,18 @@ flowchart LR
 
 ## What CI publishes
 
-- **Images**, only after `check` and `backup` pass on `main`: `ghcr.io/snds/warpcore-<web|api|sandbox>:<version>`, then `:main` on the same digests. Private, like the repo.
+- **Images**, only after `check` and `backup` pass on `main`: `ghcr.io/snds/warpcore-<web|api|sandbox|artifacts|server>:<version>`, then `:main` on the same digests. Private, like the repo. `server` is the service app ([below](#the-service-app-warpcore-server)).
 - **Version:** `deploy/version.sh`: `package.json`'s x.y.z, then `-main.<commit time, UTC>`.
 - **latest.json**, last, on the rolling `warpcore-main` pre-release in snds/releases: version, commit, each image's digest, `byHand`, and `byHandAt` (the newest build with a by-hand change). A build older than the published one isn't published.
-- **By hand** means files no image carries changed: `deploy/` (but not the Dockerfile, `nginx.conf`, docs or `release/`), `apps/provider-admin`, `apps/ollama-repair`, `apps/artifacts`.
-- **Minutes:** layers come from the Actions cache, and an image whose inputs were built before (`:inputs-<hash>`) is only retagged. Old versions are pruned (web 10, api 20, sandbox 6).
+- **By hand** means files no image carries changed: `deploy/` (but not the Dockerfile, `nginx.conf`, docs, `release/`, `server/`, `backup/` or `archive/`), `apps/provider-admin`, `apps/ollama-repair`. The compose files and templates count: they're the containers' own settings, which an update never changes.
+- **Minutes:** layers come from the Actions cache, and an image whose inputs were built before (`:inputs-<hash>`) is only retagged. Old versions are pruned (web 10, api 20, sandbox 6, artifacts 10, server 10).
+- **The warpcore-server channel**, signed, for the service app ([below](#the-warpcore-server-channel)).
 
 ## What the server does
 
-- `compose.yaml` names the published images and keeps `build:`. `up -d --build` builds this checkout under those names, as before.
+With the service app, see [The service app](#the-service-app-warpcore-server). Without it (a server not moved over yet), as before:
+
+- `warpcore.yaml` (formerly `compose.yaml`) names the published images and keeps `build:`. `up -d --build` builds this checkout under those names.
 - The API checks the feed at start and every 6 hours (Settings switch, on by default), and on **Check for updates**. It sends nothing about the server.
 - Settings → Updates shows to `WARPCORE_OWNERS` only.
 
@@ -84,72 +87,115 @@ flowchart LR
 - **A lazy file that's gone** (the old build's files leave with the deploy): the page reloads as soon as nothing would be lost, without waiting for the quiet moment. It has nothing left to disturb.
 - **The server never caches the answer:** `build.json`, `index.html` and `sw.js` are `no-cache` (`deploy/nginx.conf`); hashed files are kept for a year. The service worker never answers `build.json` or `/api/` (`apps/web/e2e/offline.e2e.ts`).
 
-## The restart helper's protocol
+## The service app (warpcore-server)
 
-`apps/api/src/updates/helper.ts` is Warpcore's own client for the helper, in TypeScript. It follows protocol `/1` of [snds/app-updates](https://github.com/snds/app-updates) `host-helper/src/protocol.rs`. Last checked against commit `2a2a63f`, the first with several images per stack (`expect_digests`), which Warpcore needs. Check it again whenever the helper on the server moves to a newer build.
+Warpcore ships one service app of its own, `warpcore-server`. It runs Warpcore's updates and helper tooling, and nothing of any other product's. Its engine is [snds/app-updates](https://github.com/snds/app-updates) `server-engine` ([the design](https://github.com/snds/app-updates/blob/main/docs/self-hosting-service-apps.md)). It is built into the `server` stage of `deploy/Dockerfile`, with `deploy/server/` (its config, setup and the release key's public half) and `deploy/backup/`.
 
-## Turn it on (Sean)
+```mermaid
+flowchart LR
+  ch["warpcore-server channel<br/>signed latest.json"] -. every 6 h .-> sa[service app]
+  sa -- pull by digest, ahead of time --> imgs[images on the server]
+  ui[Settings → Updates] -- Restart to update / automatic --> sa
+  sa --> wait{task holding a VM?} -- no --> bk[backup] --> swap[swap web · api · sandbox · artifacts] --> st[sandbox self-test]
+  st -- fails --> rb[every service back]
+```
 
-Once, in GitHub and `deploy/.env`:
+- **Ahead of time:** a newer signed release's images are pulled by digest as soon as a check sees it. Nothing that runs is touched. Settings says **{version} downloaded, ready to install**.
+- **When it goes in, the owner's choice** (Settings → Updates → Install updates):
+  - **When I choose:** the default. The update goes in when you press **Restart to update**.
+  - **Automatically, overnight:** inside a time window, server time.
+  - **Automatically, when nothing would be lost.**
 
-1. **snds/warpcore → Settings → Secrets → Actions:** `RELEASES_TOKEN`, a fine-grained token with Contents: write on snds/releases only. Without it, images publish and latest.json doesn't.
-2. **deploy/.env:** `WARPCORE_OWNERS=<your sign-in email>`.
+  Either automatic choice waits until no task holds a VM. A release that needs a step by hand never goes in by itself, and neither does one whose by-hand flag isn't signed.
+- **Each update:**
+  1. It waits for tasks holding a VM, and names them.
+  2. It holds new tasks.
+  3. It takes a backup (`backup.sh once`). If the backup fails, nothing changes.
+  4. It swaps each container. The old one is kept, stopped, as `<name>-previous`.
+  5. It waits for each new container to be healthy.
+  6. It runs the sandbox self-test in a one-off copy of the new sandbox.
 
-Then on Unraid, as root. The helper's own install is in [snds/app-updates](https://github.com/snds/app-updates/blob/main/host-helper/README.md) (steps 1 and 3); these are Warpcore's parts.
+  Any failure puts every service back by itself. **Roll back** goes back to the kept version on request. The list of recent updates names the backup taken before each one.
+- **The nightly backup** runs in the service app now (the same `backup.sh`, same folder, read-only on the database). The `backup` container is gone.
+- **The API** shows its status to `WARPCORE_OWNERS`, through `SERVICE_APP_URL` and the shared `SERVICE_APP_TOKEN`. The service app calls back on the API's internal port (8788), which nginx never forwards: which tasks hold a VM, and hold new ones.
+- **Docker** is reached only through its own socket proxy, and only Warpcore's labelled containers are touched. On the proxy:
+  - Allowed: container, image and network calls.
+  - Refused: volumes, info, build, secrets and starting an exec.
+  - Its port is never published.
+  - Only the service app shares its network.
 
-3. **Pull this checkout and run the command above once,** so the server runs the published image names and mounts its backups for Settings.
-4. **The registry sign-in, for the helper only.** A classic token with `read:packages` only. It goes into the helper's own Docker config, never into git, `deploy/.env` or the browser:
+## Install
 
-   ```sh
-   mkdir -p /mnt/user/appdata/host-helper/docker && chmod 700 /mnt/user/appdata/host-helper/docker
-   docker run --rm -i -e DOCKER_CONFIG=/docker -v /mnt/user/appdata/host-helper/docker:/docker --entrypoint docker ghcr.io/snds/app-updates-host-helper:main login ghcr.io -u <github user> --password-stdin
-   ```
+- **Unraid** (`deploy/unraid/`):
+  1. Once, in the terminal: `docker network create warpcore-docker`.
+  2. Install `warpcore-docker-proxy.xml`.
+  3. Install `warpcore-server.xml`. Its registry token field is masked. That is the only secret you type: the service app makes its token and the database password itself, in its data folder, mode 600.
+- **Compose:** `deploy/compose.yaml` holds the same two containers. On a server with no Warpcore yet, the service app brings up the rest by itself (`deploy/server/setup.sh`), on the newest signed release, by digest.
 
-   Paste the token, then Enter and Ctrl-D.
-5. **The helper's `compose.yaml`** (`/mnt/user/appdata/host-helper`), under `host-helper:`, add:
+## Moving a server over
 
-   ```yaml
-       environment:
-         DOCKER_CONFIG: /docker          # the sign-in from step 4
-       volumes:
-         - /mnt/user/appdata/host-helper/docker:/docker
-         - /mnt/user/appdata/warpcore/src:/mnt/user/appdata/warpcore/src:ro
-       networks:
-         - warpcore
-   ```
+For a server that ran the old `deploy/compose.yaml` (now `deploy/warpcore.yaml`). Run it as root, in order. Each step says what to check.
 
-   and under the file's `networks:`:
-
-   ```yaml
-     warpcore:
-       name: host-helper-warpcore
-       internal: true
-   ```
-
-6. **Warpcore's allow-list block and key.** Add [`host-helper/allow-list.toml`](host-helper/allow-list.toml) to the helper's list. The helper's example list already has a `[stack.warpcore]` block: replace it with ours, which adds `project = "warpcore"` (the folder is `deploy`, the project isn't). The first command appends ours only when there's none. keygen writes the helper's copy of the key and adds `HOST_HELPER_STACK` and `HOST_HELPER_KEY` to `deploy/.env`. Then check the list and start the helper:
-
-   ```sh
-   grep -q '^\[stack\.warpcore\]' /mnt/user/appdata/host-helper/config/allow-list.toml && echo 'Replace the [stack.warpcore] block by hand' || cat /mnt/user/appdata/warpcore/src/deploy/host-helper/allow-list.toml >> /mnt/user/appdata/host-helper/config/allow-list.toml
-   docker run --rm -v /mnt/user/appdata/host-helper/config:/config -v /mnt/user/appdata/warpcore/src/deploy:/stack ghcr.io/snds/app-updates-host-helper:main keygen --stack warpcore --keys /config/keys --env-file /stack/.env
-   docker run --rm -v /mnt/user/appdata/host-helper/config:/config:ro ghcr.io/snds/app-updates-host-helper:main check --config /config/allow-list.toml
-   cd /mnt/user/appdata/host-helper && docker compose up -d
-   ```
-
-7. **The API on the helper's network:**
+1. **Back up, and note the name:**
 
    ```sh
-   cd /mnt/user/appdata/warpcore/src/deploy && cp host-helper/compose.override.yaml compose.override.yaml && docker compose up -d api
+   cd /mnt/user/appdata/warpcore/src/deploy && docker compose -f warpcore.yaml exec backup sh /backup/backup.sh once && ls -1 ../../backups | tail -1
    ```
 
-Settings → Updates now shows **Restart server**, and **Update** for the next build. To turn it off: delete `deploy/compose.override.yaml` and `docker compose up -d api`.
+2. **Only one updater:**
+   - There is no restart-helper container (`docker ps -a --filter name=host-helper`).
+   - Synapse's relay has `SY_RELAY_UPDATES=0`.
+3. **The service app's secrets, from this server's own `.env`.** They're written file to file, never printed:
+   - its token;
+   - the database password, in libpq's password file;
+   - the same token in `.env`, for the API.
 
-## The warpcore-server channel (Synapse's update helper)
+   ```sh
+   cd /mnt/user/appdata/warpcore && mkdir -p server && chmod 700 server && (umask 077; . src/deploy/.env; printf 'db:5432:warpcore:warpcore:%s\n' "$POSTGRES_PASSWORD" > server/pgpass; [ -s server/token ] || head -c 48 /dev/urandom | od -An -tx1 | tr -d ' \n' > server/token) && grep -q '^SERVICE_APP_TOKEN=' src/deploy/.env || (umask 077; printf 'SERVICE_APP_TOKEN=%s\n' "$(cat server/token)" >> src/deploy/.env)
+   ```
 
-Synapse's home-server container can update Warpcore too (Synapse `docs/model/server-updates.md`). It reads a second channel, `warpcore-server` on snds/releases, in Tauri's `latest.json` form: one `server-<web|api|sandbox>` entry per image, pinned by digest and signed with Warpcore's server release key. The relay has only the public half, built in.
+4. **Label Warpcore's containers,** on the images they already run. This recreates web, api and sandbox once and removes the old `backup` container:
 
-- **CI:** `publish.sh` writes it last, with `deploy/release/server-channel.sh`, from the same digests as `warpcore-main`, so it only moves forward. Without the `WARPCORE_SERVER_KEY` secret, the run's summary says it wasn't published. A wrong `WARPCORE_SERVER_KEY_PASSWORD` fails the run before any image is pushed.
-- **The key:** `tauri signer generate -w ~/.tauri/warpcore-server.key`. The private half goes in the password manager and in the `WARPCORE_SERVER_KEY` secret (and `WARPCORE_SERVER_KEY_PASSWORD`, if it has one). The `.pub` file goes into Synapse's `relay/keys/warpcore-server.pub`.
-- **Labels:** `compose.yaml` labels web, api and sandbox `org.snds.update.app=warpcore` and `org.snds.update.service=<name>`. The helper touches only those. `artifacts` isn't published, so it isn't labelled. `org.snds.update.version` comes from `WARPCORE_VERSION` in the up command; without it the helper reads the version as 0.0.0 and offers any release.
-- **By hand:** a test release (a newer one, or one meant to fail) is the same script with other images or versions; upload its file as `latest.json` to `warpcore-server` with `gh release upload --clobber`. Put the CI one back after.
-- **Private images:** the relay pulls them with its own registry sign-in (a classic token with `read:packages` only, in the relay's "Registry user" and "Registry token" settings; Synapse #233). Without it, its pulls fail and nothing changes.
-- **One updater at a time.** The restart helper above and Synapse's helper both swap these containers. Use one of them on a server.
+   ```sh
+   cd /mnt/user/appdata/warpcore/src && git pull && docker compose -f deploy/warpcore.yaml up -d --no-build --remove-orphans
+   ```
+
+5. **Install the two templates** (see [Install](#install)). Then join the service app to Warpcore's network:
+
+   ```sh
+   docker network connect warpcore_default warpcore-server
+   ```
+
+6. **Check:**
+   - The site works through the tunnel.
+   - `docker logs warpcore-server` shows no errors.
+   - Settings → Updates shows the service app.
+   - The sandbox self-test passes: `docker compose -f deploy/warpcore.yaml run --rm --no-deps -T sandbox node dist/selftest.js`.
+
+To undo it: stop and remove the two templates' containers, then `docker compose -f deploy/warpcore.yaml up -d`. The containers and data are the same ones.
+
+After the move, don't `up -d` `warpcore.yaml` to update: the service app swaps those containers by digest, and two updaters at once is never safe. Use it only for a step a release says needs hands.
+
+## The warpcore-server channel
+
+Warpcore's service app reads one channel, `warpcore-server` on snds/releases. It is a Tauri-style `latest.json`:
+
+- One `server-<service>` entry per image (`web`, `api`, `sandbox`, `artifacts`, `server`), pinned by digest, each signed over its `sy-server-release/1` statement.
+- `byHand` and `byHandAt`, signed over `sy-server-release-meta/1`.
+
+It is signed with Warpcore's server release key. The server has only the public half, built into the image (`deploy/server/release.pub`).
+
+- **CI:** `publish.sh` writes it last, with `deploy/release/server-channel.sh`, from the same digests as `warpcore-main`, so it only moves forward. Without the `WARPCORE_SERVER_KEY` secret, the run's summary says it wasn't published. A wrong `WARPCORE_SERVER_KEY_PASSWORD` fails the run before any image is pushed. `warpcore-main` is retired after this release: the API stops reading it, and CI stops writing it once every server has moved.
+- **The key:** `tauri signer generate -w ~/.tauri/warpcore-server.key`. The private half is in the password manager and in the `WARPCORE_SERVER_KEY` secret (plus `WARPCORE_SERVER_KEY_PASSWORD`, if it has one). Only the `.pub` text goes in repos.
+- **By hand (X15e):** a test release, newer or meant to fail, comes from the same script with other images or versions:
+
+  ```sh
+  TAURI="npx --yes @tauri-apps/cli@2.12.3" BY_HAND=0 sh deploy/release/server-channel.sh VERSION PUB_DATE out.json web=… api=… sandbox=… server=…
+  ```
+
+  The key comes from the password manager into `TAURI_SIGNING_PRIVATE_KEY`, never echoed. Save the published `latest.json` first, upload yours with `gh release upload warpcore-server out.json#latest.json --clobber`, and put the saved one back after.
+- **Private images:** the service app pulls with the template's registry sign-in. It sends it only with pulls from ghcr.io.
+
+## Archived: the restart helper
+
+Warpcore's install of the D12 restart helper (snds/app-updates `host-helper`) is in `deploy/archive/host-helper/`, kept for reference. The service app does its job now. Its client (`apps/api/src/updates/helper.ts`) still serves a server that hasn't moved yet.

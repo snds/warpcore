@@ -1,4 +1,5 @@
-# One build stage, four runtime images: `api`, `web`, `sandbox` and `artifacts`.
+# One build stage, five runtime images: `api`, `web`, `sandbox`, `artifacts` and `server` (the
+# service app, warpcore-server).
 # Build from the repo root:  docker build -f deploy/Dockerfile --target api .
 FROM node:22-alpine AS build
 WORKDIR /src
@@ -71,3 +72,36 @@ USER node
 EXPOSE 8080
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:8080/health || exit 1
 CMD ["node", "server.mjs"]
+
+# Warpcore's service app (warpcore-server): runs its updates and helper tooling. The engine is
+# snds/app-updates' server-engine, built here at a pinned commit; the release key and config are
+# built in (deploy/server/), so nothing on the server can change which releases it trusts. Based on
+# the database's own image, so the nightly backup's pg_dump matches its server.
+FROM rust:1.90-alpine@sha256:b4b54b176a74db7e5c68fdfe6029be39a02ccbcfe72b6e5a3e18e2c61b57ae26 AS service-app
+RUN apk add --no-cache musl-dev git
+ARG APP_UPDATES_REV=7138190a5763491b5c4bf0cebbd31e4d4dcb3d17
+RUN git clone --filter=blob:none https://github.com/snds/app-updates /src \
+    && cd /src && git checkout --detach "$APP_UPDATES_REV" \
+    && rm -f rust-toolchain.toml \
+    && cargo build --release --locked -p snds-server-engine \
+    && cp target/release/service-app /service-app
+
+FROM postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b AS server
+# docker's CLI, for the first install only (setup.sh), through the service app's socket proxy.
+RUN apk add --no-cache docker-cli ca-certificates
+COPY --from=service-app /service-app /usr/local/bin/service-app
+COPY deploy/backup /backup
+# The notes volume's mount point (T2.3), owned like the API's (node, uid 1000): if this app mounts a new
+# warpcore_brain first, the volume still starts owned by the API's user.
+RUN install -d -o 1000 -g 1000 /brain
+COPY deploy/server/app.toml deploy/server/setup.sh deploy/server/release.pub /etc/service-app/
+RUN service-app check-config --config /etc/service-app/app.toml
+# The backups read Warpcore's database as `warpcore`, with the password from libpq's own file (mode 600),
+# written by setup.sh or by the move over, never a template field.
+ENV SERVICE_APP_DATA=/data BACKUP_DIR=/backups PGHOST=db PGUSER=warpcore PGDATABASE=warpcore PGPASSFILE=/data/pgpass
+EXPOSE 7490
+HEALTHCHECK CMD service-app healthcheck || exit 1
+ENTRYPOINT ["service-app"]
+CMD ["serve", "--config", "/etc/service-app/app.toml"]
+ARG WARPCORE_VERSION=""
+LABEL org.opencontainers.image.version=${WARPCORE_VERSION}

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prints this checkout's version: package.json's x.y.z, then `-main.` and the commit's time in UTC.
 # CI publishes images under it, and the API compares it with the newest published build:
-#   WARPCORE_VERSION=$(sh deploy/version.sh) docker compose -f deploy/compose.yaml up -d --build
+#   WARPCORE_VERSION=$(sh deploy/version.sh) docker compose -f deploy/warpcore.yaml up -d --build
 set -eu
 cd "$(dirname "$0")/.."
 base=$(sed -n 's/^  "version": "\([0-9]*\.[0-9]*\.[0-9]*\)",$/\1/p' package.json | head -n 1)

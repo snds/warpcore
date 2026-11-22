@@ -87,6 +87,9 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/updates/update": hidden,
   "POST /api/updates/reload": hidden,
   "PUT /api/updates/auto": hidden,
+  // Warpcore's service app: Roll back, and when updates install.
+  "POST /api/updates/rollback": hidden,
+  "PUT /api/updates/mode": hidden,
 
   "GET /api/monitor/digest": viewer,
   "GET /api/monitor/sessions/:id/findings": viewer,
