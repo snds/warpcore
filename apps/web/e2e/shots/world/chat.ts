@@ -54,7 +54,7 @@ export const SESSIONS = [
 ];
 
 /** A conversation's title, as the server puts it beside a task or a doc. */
-export const titleOf = (sessions: Session[], sessionId: string) => sessions.find((s) => s.id === sessionId)?.title ?? null;
+export const titleOf = (sessions: Session[], sessionId: string | null) => sessions.find((s) => s.id === sessionId)?.title ?? null;
 
 /** A minute apart, the last one landing when its conversation was last updated. */
 const sentAt = (sessionId: string, seq: number) => {

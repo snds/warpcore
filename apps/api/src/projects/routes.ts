@@ -1,0 +1,46 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import { type ApiError, CreateProjectRequest, type ProjectResponse, type ProjectsResponse, UpdateProjectRequest } from "@warpcore/contracts";
+import type { AccessVariables } from "../access";
+import { type ProjectStore, toProject } from "./store";
+
+const Id = z.string().uuid();
+
+/** A person's projects (T1.3, D17). Every route is the viewer's own: someone else's project is "not found". */
+export function projectRoutes(store: ProjectStore) {
+  const app = new Hono<{ Variables: AccessVariables }>();
+  const notFound = () => ({ error: { code: "not_found", message: "No such project." } }) satisfies ApiError;
+  const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
+
+  app.get("/", async (c) => {
+    const archived = c.req.query("archived") === "true";
+    const rows = await store.list(c.get("identity").sub, { archived });
+    return c.json<ProjectsResponse>({ projects: rows.map(toProject) });
+  });
+
+  app.post("/", async (c) => {
+    const body = CreateProjectRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json(invalid("A project needs a name of up to 120 characters."), 400);
+    const row = await store.ensure(c.get("identity").sub, body.data.name);
+    return c.json<ProjectResponse>({ project: toProject(row) }, 201);
+  });
+
+  app.get("/:id", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const row = id.success ? await store.get(c.get("identity").sub, id.data) : null;
+    return row ? c.json<ProjectResponse>({ project: toProject(row) }) : c.json(notFound(), 404);
+  });
+
+  app.patch("/:id", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return c.json(notFound(), 404);
+    const body = UpdateProjectRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json(invalid("Check the project's name."), 400);
+    const result = await store.update(c.get("identity").sub, id.data, body.data);
+    if (result === "taken") return c.json<ApiError>({ error: { code: "conflict", message: "You already have a project with that name." } }, 409);
+    if (result === "unsorted") return c.json<ApiError>({ error: { code: "conflict", message: "Unsorted keeps its name and can't be archived." } }, 409);
+    return result ? c.json<ProjectResponse>({ project: toProject(result) }) : c.json(notFound(), 404);
+  });
+
+  return app;
+}

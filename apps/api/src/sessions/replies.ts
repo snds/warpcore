@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isLocalModel, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import { GatewayError, type ChatMessage, type Gateway, type Usage } from "../gateway";
 import { DATA_RULE } from "../prompt/quote";
+import { nameFor } from "./naming";
 import type { SessionStore } from "./store";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
@@ -80,6 +81,25 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
     return spend !== null && (spend.state === "paused" || spend.aliases.some((a) => a.alias === alias && a.state === "paused"));
   };
 
+  /**
+   * T1.3 (E.1): once a conversation nobody has named has its first answer, it gets a name. After the reply, so
+   * the answer never waits on it; a failure only means it keeps no name until the next answer.
+   */
+  async function nameIfUnnamed(reply: Running) {
+    try {
+      const session = await store.get(reply.ownerSub, reply.sessionId);
+      if (!session || session.namedBy !== null) return;
+      const turns = ((await store.messages(reply.ownerSub, reply.sessionId)) ?? []).filter((m) => m.status === "complete");
+      const firstAsk = turns.find((m) => m.role === "user");
+      const firstAnswer = turns.find((m) => m.role === "assistant");
+      if (!firstAsk || !firstAnswer) return;
+      const title = await nameFor(gateway, { taskTitle: null, firstAsk: firstAsk.content, firstAnswer: firstAnswer.content, alias: reply.alias, localOnly: reply.localOnly });
+      if (title) await store.autoName(reply.ownerSub, reply.sessionId, title);
+    } catch (err) {
+      console.error(`naming a conversation failed: ${err instanceof Error ? err.name : "unknown"}`);
+    }
+  }
+
   async function run(reply: Running, history: ChatMessage[]) {
     let content = "";
     let usage: Usage | null = null;
@@ -121,6 +141,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
         spend,
       });
       finish(reply, "done", { type: "done", message });
+      void nameIfUnnamed(reply);
     } catch (err) {
       try {
         if (reply.abort.signal.aborted) {

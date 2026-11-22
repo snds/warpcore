@@ -33,6 +33,7 @@ import { createWeekly } from "./monitor/weekly";
 import { ownersFrom } from "./updates/routes";
 import { createHelperClient } from "./updates/helper";
 import { backupsIn, createUpdates, dbMemory } from "./updates/service";
+import { createProjectStore } from "./projects/store";
 
 const config = loadConfig();
 // Beside dist/ in the image, and beside src/ in development.
@@ -122,6 +123,7 @@ const app = createApp(
   config.providerAdmin && createSpendCaps(config.providerAdmin),
   { service: updates, isOwner: ownersFrom(config.updates.owners) },
   { isOwner: ownersFrom(config.updates.owners), appUrl: config.monitor.appUrl },
+  createProjectStore(db),
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

@@ -17,6 +17,7 @@ const chat = (n: number, title: string | null, over: Partial<Session> = {}): Ses
   projectTag: null,
   projectId: null,
   kind: "conversation",
+  namedBy: null,
   partition: "personal",
   lastSeq: 0,
   createdAt: new Date(Date.now() - 100 * HOUR).toISOString(),

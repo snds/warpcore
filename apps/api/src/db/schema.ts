@@ -60,6 +60,9 @@ export const projectLinks = pgTable(
 /** What a conversation is: one on its own or in a project, or a project's own chat (T1.1, A5). */
 export const sessionKind = pgEnum("session_kind", ["conversation", "project_chat"]);
 
+/** Who gave a conversation its title (E.1): a person's name always wins, so Warpcore only names one it named. */
+export const sessionNamedBy = pgEnum("session_named_by", ["person", "auto"]);
+
 /** A conversation. Its canvas joins it in W2. */
 export const sessions = pgTable(
   "sessions",
@@ -71,6 +74,8 @@ export const sessions = pgTable(
     /** The project's name, kept in step with `projectId` until the web app reads projects (T1.1, A4). */
     projectTag: text("project_tag"),
     kind: sessionKind("kind").notNull().default("conversation"),
+    /** Null until it has a title. `person` once someone named it: Warpcore never renames it after that. */
+    namedBy: sessionNamedBy("named_by"),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
     partition: partition("partition").notNull().default("personal"),
     /** The newest message's `seq`. Incrementing it is what orders a session's messages. */
@@ -88,14 +93,19 @@ export const docKind = pgEnum("doc_kind", ["canvas", "note"]);
 
 const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 
-/** A canvas. The conversation is required: nothing here exists without one (D7). */
+/** A canvas or a note. It belongs to a project (D17); the conversation it was made in is a link, kept while that exists. */
 export const docs = pgTable(
   "docs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    sessionId: uuid("session_id")
+    /** Access's subject id for its owner. Every query filters on this (T1.3: no longer through the chat). */
+    ownerSub: text("owner_sub").notNull(),
+    /** The project it belongs to (D17): its chat's when made, or the person's Unsorted one. */
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => sessions.id, { onDelete: "cascade" }),
+      .references(() => projects.id, { onDelete: "restrict" }),
+    /** The conversation it was made in, while that exists. Deleting the conversation keeps the doc (D17). */
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
     kind: docKind("kind").notNull().default("canvas"),
     title: text("title").notNull(),
     /** The Yjs document, all of it. Null until someone's written something. */
@@ -105,7 +115,7 @@ export const docs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("docs_session").on(t.sessionId, t.createdAt), index("docs_search").using("gin", searchVector(t.text))],
+  (t) => [index("docs_session").on(t.sessionId, t.createdAt), index("docs_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("docs_project").on(t.projectId), index("docs_search").using("gin", searchVector(t.text))],
 );
 
 /**

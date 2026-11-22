@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { messages, searchVector, sessions, tasks } from "../db/schema";
+import { docs, messages, searchVector, sessions, tasks } from "../db/schema";
 import { createProjectStore } from "../projects/store";
 
 /** What the server records for a turn. Only the server fills in model, routing, tokens and cost. */
@@ -25,6 +25,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   projectTag: row.projectTag,
   projectId: row.projectId,
   kind: row.kind,
+  namedBy: row.namedBy,
   partition: row.partition,
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
@@ -122,13 +123,33 @@ export function createSessionStore(db: Db) {
 
     /** Leaves `updatedAt` alone: this isn't anything new being said. */
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
-      // A chat's project follows its tag (T1.1, A4): naming one finds or makes it, clearing it leaves the chat in none.
-      const project = change.projectTag ? await projectStore.ensure(ownerSub, change.projectTag) : null;
+      const [before] = await db.select({ projectId: sessions.projectId }).from(sessions).where(owned(ownerSub, id));
+      if (!before) return null;
+      // Where it moves (D17): by id, or by name through its tag (T1.1, A4). Null takes it out of every project.
+      let moving = false;
+      let project: Awaited<ReturnType<typeof projectStore.ensure>> | null = null;
+      if (change.projectId !== undefined) {
+        moving = true;
+        project = change.projectId ? await projectStore.get(ownerSub, change.projectId) : null;
+        if (change.projectId && !project) return null;
+      } else if (change.projectTag !== undefined) {
+        moving = true;
+        project = change.projectTag ? await projectStore.ensure(ownerSub, change.projectTag) : null;
+      }
+      if (moving && (project?.id ?? null) !== before.projectId) {
+        // Its tasks and docs follow it, from where they were filed: its old project, or Unsorted if it had none.
+        const unsorted = before.projectId === null || project === null ? (await projectStore.unsorted(ownerSub)).id : null;
+        const from = before.projectId ?? unsorted!;
+        const to = project?.id ?? unsorted!;
+        await db.update(tasks).set({ projectId: to }).where(and(eq(tasks.sessionId, id), eq(tasks.ownerSub, ownerSub), eq(tasks.projectId, from)));
+        await db.update(docs).set({ projectId: to }).where(and(eq(docs.sessionId, id), eq(docs.ownerSub, ownerSub), eq(docs.projectId, from)));
+      }
       const [row] = await db
         .update(sessions)
         .set({
-          ...(change.title !== undefined && { title: change.title }),
-          ...(change.projectTag !== undefined && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
+          // A person's name always wins (E.1, rule 1): once they name it, Warpcore never renames it.
+          ...(change.title !== undefined && { title: change.title, namedBy: "person" as const }),
+          ...(moving && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
         })
@@ -137,7 +158,22 @@ export function createSessionStore(db: Db) {
       return row ? toSession(row) : null;
     },
 
-    /** Gone for good, with its messages. */
+    /**
+     * Warpcore's own name for a conversation (E.1, rules 2, 3 and 6). Only one nobody has named, or one Warpcore
+     * named itself: a person's name is never replaced. True if it was set.
+     */
+    async autoName(ownerSub: string, id: string, title: string): Promise<boolean> {
+      const clean = title.trim().slice(0, 200);
+      if (!clean) return false;
+      const rows = await db
+        .update(sessions)
+        .set({ title: clean, namedBy: "auto" })
+        .where(and(owned(ownerSub, id), or(isNull(sessions.namedBy), eq(sessions.namedBy, "auto"))))
+        .returning({ id: sessions.id });
+      return rows.length > 0;
+    },
+
+    /** Gone for good, with its messages. Its tasks and docs stay, in their project (D17). */
     async remove(ownerSub: string, id: string): Promise<boolean> {
       const rows = await db.delete(sessions).where(owned(ownerSub, id)).returning({ id: sessions.id });
       return rows.length > 0;
@@ -147,7 +183,7 @@ export function createSessionStore(db: Db) {
       const project = input.projectTag ? await projectStore.ensure(ownerSub, input.projectTag) : null;
       const [row] = await db
         .insert(sessions)
-        .values({ ownerSub, title: input.title ?? null, projectTag: project?.name ?? null, projectId: project?.id ?? null, partition: input.partition })
+        .values({ ownerSub, title: input.title ?? null, namedBy: input.title ? "person" : null, projectTag: project?.name ?? null, projectId: project?.id ?? null, partition: input.partition })
         .returning();
       return toSession(row!);
     },
