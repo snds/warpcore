@@ -70,7 +70,9 @@ const workspace = workspaceSource ? createWorkspaceContext(workspaceSource) : nu
 const gamingSignal = config.gaming ? homeAssistantSignal({ url: config.gaming.haUrl, token: () => config.gaming?.haToken, sensor: config.gaming.sensor }) : null;
 await gamingSignal?.poll();
 const gaming = gamingSignal && config.gateway ? { signal: gamingSignal, lanes: lanesFrom(config.gateway.aliases, config.gaming!.migrateAliases) } : null;
-const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming });
+const chatGateway = config.gateway ? createGateway(config.gateway) : null;
+// T1.8: queued tasks wait while the model gateway can't be reached.
+const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: chatGateway?.reachable ?? null });
 await runner.recover();
 const stopFollowingGaming = runner.followGaming();
 const stopGamingPoll = gamingSignal?.start() ?? (() => undefined);
@@ -114,7 +116,7 @@ const stopUpdates = await updates.start();
 const app = createApp(
   auth,
   createSessionStore(db),
-  config.gateway && createGateway(config.gateway),
+  chatGateway,
   config.providerAdmin && createProviders(config.providerAdmin),
   docs,
   sync.close,

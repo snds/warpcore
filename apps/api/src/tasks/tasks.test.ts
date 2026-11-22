@@ -120,7 +120,7 @@ const sandboxes: SandboxClient = {
 const keys: TaskKeys = { issue: async () => "sk-task", revoke: async () => 0.01 };
 const SOURCE: TaskSource = { id: "src", scheme: "https", host: "gitlab.example.com", pathPrefix: "/team/" };
 
-function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: number; workspace?: WorkspaceContext } = {}) {
+function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: number; workspace?: WorkspaceContext; modelsUp?: () => Promise<boolean> } = {}) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
@@ -136,6 +136,7 @@ function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: numbe
     now: () => clock,
     // As the server runs without a GitHub token.
     applier: options.applier ?? createApplier({ github: null, personalOwners: [] }),
+    modelsUp: options.modelsUp ?? null,
   });
   const caps = options.taskCapUsd === undefined ? null : { get: async () => ({ dailyUsd: 10, taskUsd: options.taskCapUsd! }), set: async (c: SpendCaps) => c };
   // T0.8: alice is the server's owner, so she may accept changes; other viewers may not.
@@ -395,6 +396,22 @@ describe("tasks", () => {
     await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("needs_you");
     await runner.settled();
     expect(JSON.stringify((await call("alice", "GET", `/tasks/${id}`)).body.trace)).toContain("Every sandbox is in use");
+  });
+
+  it("waits while models are unavailable, instead of starting and failing (T1.8)", async () => {
+    let up = false;
+    const { call, runner } = setup({ modelsUp: async () => up });
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO })).body.task.id;
+    engine.scripts.push(finishes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    const waiting = (await call("alice", "GET", `/tasks/${id}`)).body;
+    expect(waiting.task.state).toBe("queued");
+    expect(JSON.stringify(waiting.trace)).toContain("Models are unavailable. It starts when they're back.");
+    expect(engine.calls).toHaveLength(0);
+    up = true;
+    await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("needs_you");
   });
 
   it("fails plainly when the engine does, and on a restart mid-run", async () => {

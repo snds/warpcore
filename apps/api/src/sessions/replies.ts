@@ -15,6 +15,8 @@ const CONTEXT_TURNS = 200;
 const FAILURE_TEXT = {
   budget_exceeded: "Paused: today's spend cap is reached. It resets at midnight UTC.",
   gateway_error: "The model stopped responding. Try again, and it will use its fallback if it's still down.",
+  // T1.8: nothing can answer, fallbacks included, so it promises none.
+  models_unavailable: "Models are unavailable: the model gateway can't be reached. Your message is kept, so try again once it's back.",
   internal: "Something went wrong on the server.",
 } as const;
 
@@ -185,7 +187,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null) {
         }
         // A reply cut off mid-stream can't be resumed. The text so far is kept for the reader.
         const partial = content ? await save("interrupted") : null;
-        let code = err instanceof GatewayError ? err.code : "gateway_error";
+        let code: keyof typeof FAILURE_TEXT = err instanceof GatewayError ? (err.code === "unreachable" ? "models_unavailable" : err.code) : "gateway_error";
         // Over its cap, an alias whose own model is free only loses its paid fallbacks, and that
         // failure doesn't say why. A paused cap does.
         if (code === "gateway_error" && (await pausedFor(reply.alias))) code = "budget_exceeded";
