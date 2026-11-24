@@ -1,0 +1,11 @@
+{"runId":"unicron-2-calm","file":"nmLJwY8cugquuZqs8xyZr9 (Unicron — Theme Studies v0.2)","session":"91b719c7-8f13-482c-bfc5-bc52cb2ee49b",
+"completed":[
+ "radius/control 2->6; radius/xs 4, md 8, lg 12, xl 16 added (Space collection)",
+ "warpcore graphite and stone primitives set to the proposal's neutrals and accent",
+ "new primitives neutral/{graphite,stone}/{sunken,popover,hover,selected}, status/{graphite,stone}/done",
+ "new theme roles surface/sunken, surface/popover, surface/hover, status/done (all 8 modes); surface/selected for warpcore = text at 8%",
+ "13 type styles moved to app sizes and the sans (overline, folio, meta, number/count no longer mono)",
+ "effect styles Unicron Elevation/popover and /dialog; Menu and Dialog use them on surface/popover",
+ "75 component corners rebound to the radius scale; control labels and meta off the caps overline; '//' -> ' · '; zero-padding removed; selected rows use surface/selected; secondary button border uses line/field"],
+"notChanged":["vale, lockdown and synapse neutral and accent primitives (left for each app's redesign thread)","app pages (Vale, Warpcore, Lockdown, Synapse, Archive)"],
+"next":["Sean publishes the library","code: Unicron 2.0 tokens and figma snapshot after the app redesigns are reviewed"]}

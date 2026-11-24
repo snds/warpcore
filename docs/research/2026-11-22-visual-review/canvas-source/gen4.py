@@ -11,7 +11,7 @@ DARK, LIGHT, FONT, MONO = G1['DARK'], G1['LIGHT'], G1['FONT'], G1['MONO']
 ic, I, mark, micro, page, side_row, iconbtn, btn, task_row = (G1[k] for k in ['ic','I','mark','micro','page','side_row','iconbtn','btn','task_row'])
 header, chip, tabs, panel, shell, h1, card, toggle, badge = (G2[k] for k in ['header','chip','tabs','panel','shell','h1','card','toggle','badge'])
 pill, thread_row, mini_chat, mini_composer = (G3[k] for k in ['pill','thread_row','mini_chat','mini_composer'])
-I.update(lock='<rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>',
+I.update(lpanel='<rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13M12 8l-2 2 2 2"/>', sync='<path d="M4 10a6 6 0 0 1 10-4.5M16 10a6 6 0 0 1-10 4.5"/>', lock='<rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>',
          hand='<path d="M7 10V4.5a1.2 1.2 0 0 1 2.4 0V9M9.4 9V3.5a1.2 1.2 0 0 1 2.4 0V9M11.8 9V4.5a1.2 1.2 0 0 1 2.4 0V11c0 3.5-2 6-5 6s-4.5-1.5-5.5-4l-1-2.5a1.2 1.2 0 0 1 2.2-1L7 11"/>',
          eye='<path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/>',
          bolt='<path d="M11 2.5 4.5 11H10l-1 6.5L15.5 9H10z"/>')
@@ -23,8 +23,8 @@ def flat_sidebar(t, *args, **kw):
     proj = None
     if a0 in ('project', 'project-light'): proj = 'Warpcore'
     if len(args) > 1 and args[1]: proj = args[1]
-    rows = [side_row(t, 'home', 'Home', current == 'home', href='Home.dc.html'),
-            side_row(t, 'search', 'Search', current == 'search', trail=f'<span style="font-size:12px;color:{t["muted"]}">⌘K</span>', href='Search.dc.html'),
+    rows = [side_row(t, 'search', 'Search', current == 'search', trail=f'<span style="font-size:12px;color:{t["muted"]}">⌘K</span>', href='Search.dc.html'),
+            side_row(t, 'home', 'Home', current == 'home', href='Home.dc.html'),
             side_row(t, 'board', 'Board', current == 'board', trail=badge(t, 2), href='Board.dc.html'),
             micro(t, 'Projects', ';padding:16px 10px 6px')]
     for n, s in [('Warpcore', 'needs'), ('Synapse', 'work'), ('Unicron', None), ('Legion', None), ('Workspace', None)]:
@@ -33,13 +33,18 @@ def flat_sidebar(t, *args, **kw):
     rows += [micro(t, 'Conversations', ';padding:16px 10px 6px'),
              side_row(t, None, 'Tile grout colors', current == 'conv', href='Conversation.dc.html'), side_row(t, None, 'GPU for local models'), side_row(t, None, 'Weekend plan')]
     return f'''<nav aria-label="Main" style="flex:0 0 240px;box-sizing:border-box;background:{t['under']};padding:12px 10px;display:flex;flex-direction:column;gap:2px;min-height:100%">
+  <div style="display:flex;align-items:center;height:48px;margin:-12px 0 0;padding:0 2px 0 8px">
+    <span aria-hidden="true" style="display:flex;gap:8px"><span style="width:12px;height:12px;border-radius:999px;background:#FF5F57"></span><span style="width:12px;height:12px;border-radius:999px;background:#FEBC2E"></span><span style="width:12px;height:12px;border-radius:999px;background:#28C840"></span></span>
+    <span style="flex:1"></span>
+    <button type="button" aria-label="Hide sidebar" style="width:28px;height:28px;border-radius:6px;border:0;background:transparent;color:{t['sec']};display:flex;align-items:center;justify-content:center">{ic(I['lpanel'])}</button>
+  </div>
   <div style="display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 6px 0 10px;margin-bottom:6px">
     <span style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:{t['text']}"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:{t['fill']};color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center">W</span>Warpcore</span>
     <button type="button" aria-label="New chat" style="width:28px;height:28px;border-radius:6px;border:0;background:transparent;color:{t['sec']};display:flex;align-items:center;justify-content:center">{ic(I['new'])}</button>
   </div>
-  {''.join(rows)}
-  <div style="flex:1 1 auto"></div>
-  <a href="Settings.dc.html" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid {t['line']};text-decoration:none;{'background:'+t['sel']+';border-radius:6px;' if current=='settings' else ''}">
+  <div class="side-scroll" style="display:flex;flex-direction:column;gap:2px">{''.join(rows)}</div>
+  <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:12px;color:{t['muted']}">{ic(I['sync'],14)}Synced just now</div>
+  <a href="Settings.dc.html" style="display:flex;align-items:center;gap:10px;margin:0 -10px -12px;padding:10px 12px 12px 20px;border-top:1px solid {t['line']};text-decoration:none;{'background:'+t['sel']+';' if current=='settings' else ''}">
     <span aria-hidden="true" style="width:24px;height:24px;border-radius:999px;background:{t['sel']};color:{t['text']};font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center">S</span>
     <span style="flex:1 1 auto;font-size:13px;color:{t['sec']}">Sean</span>
     <span style="font-size:12px;color:{t['muted']}">$1.20 today</span>
@@ -171,7 +176,35 @@ def navd(cur, fn, t):
     try: return fn(t)
     finally: NAV['cur'] = None
 
+def foundations_rules():
+    t = DARK
+    rules = [('Selection','A neutral 8% fill, the text colour, weight 500. Never the accent. Filter chips work the same way.'),
+             ('Accent','Only for the main action, links, switches, the unread dot, today, and a 2 px edge on a selected item.'),
+             ('Sidebar','240 px wide. A 28 px ghost icon button in its header. Search is the first row. A sync line sits above the footer.'),
+             ('Menus','Frosted glass in every app: the popover colour at 72% with a background blur, plus the popover shadow. Edge shadows stay for other raised surfaces.'),
+             ('Desktop title row','48 px tall.'),
+             ('Phone','A 28 px large title on the left, New and the avatar on the right. Tab bar labels at 10 px, inactive ones in secondary text. The search button is 62 px.'),
+             ('Type','Geist for every interface, in every app. Mono only for code. Fontface may show other fonts inside font specimens only.'),
+             ('Segmented controls','The selected segment is the 8% fill. No track and no white pill on a track.'),
+             ('Icons','Material Symbols Rounded, outlined, in every app: weight 400, optical size 20, fill off. Brand marks like Linear and GitHub keep their own logos.'),
+             ('Mac window buttons','The sidebar’s first row is 48 px: window buttons on the left, Hide sidebar (left_panel_close, 28 px) on the right. Then a 36 px row with the app mark, name and New. The main header starts with the breadcrumb and never has window buttons.'),
+             ('App shell','Fixed to the window height, nothing below it. The sidebar’s top rows and foot stay put while its nav list scrolls between them. The main column and the right panel each scroll on their own. On a phone width the page scrolls as one.'),
+             ('Scrollbars','Follow the theme: each window sets its colour scheme to light or dark, so a dark screen never shows a white bar. Thin, 8 px, on a clear track. The thumb is a round pill in line-strong (text at 14%), and text at 32% on hover.'),
+             ('Counts and notification dots','A count takes the colour of its worst item, in four levels. Minor: outlined, 1 px line-strong, secondary text. Important: notify blue with white text, #2870BD dark (Radix Blue 8) and #0D74CE light (Radix Blue 11). Concerning: amber #FFC53D with #4F3422 text. Urgent: red with white text, #DC3E42 dark and #CE2C31 light. Unread dots use notify blue. Status marks keep their own colours, and the working spinner keeps the lighter blue.'),
+             ('Sidebar trailing slot','Every sidebar row ends in a fixed 18 px slot. A count badge or an 8 px dot sits centred in it, so badges and dots line up in one column. An empty slot still keeps its 18 px. Shortcut hints like ⌘K are text, not slot content.'),
+             ('Count levels in Warpcore','Minor: new files or knowledge since you last looked. Important: threads that need you (Board, a project’s threads). Concerning: a project past 80% of its spend cap, or a run retrying. Urgent: a failed run, a project at its spend cap, or a server that is offline.'),
+             ('Settings location label','In the title row: “Settings | Page” at 15 px. “Settings” in secondary text at 500, then a 1 px vertical rule, 16 px tall, in the lines colour, with 12 px each side, then the page name in text colour at 600. Not a link and no hover: there is no settings overview page.')]
+    items = ''.join(f'<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid {t["line"]}"><span style="font-size:13px;font-weight:600">{a}</span><span style="font-size:13px;line-height:20px;color:{t["sec"]}">{b}</span></div>' for a,b in rules)
+    return f'<section aria-label="Shared rules" style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:12px;padding:24px"><h2 style="margin:0 0 4px;font-size:15px;font-weight:600">Shared rules for every app</h2><p style="margin:0 0 8px;font-size:13px;color:{t["muted"]}">The same visuals and interactions in Warpcore, Vale, Lockdown, Synapse and Fontface.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));column-gap:24px">{items}</div></section>'
+
+def foundations2():
+    html = G1['foundations']()
+    marker = '</div>\n</div>'
+    i = html.rfind(marker)
+    return html[:i] + '  ' + foundations_rules() + '\n' + html[i:]
+
 files = {
+    'Foundations.dc.html': ('Foundations', DARK, foundations2(), 1440, 1900, DARK['under']),
     'Project.dc.html': ('Project page, dark', DARK, project_a(DARK, True, 'Project chat'), 1440, 900, DARK['under']),
     'ProjectLight.dc.html': ('Project page, light', LIGHT, project_a(LIGHT, False, 'Project page by attention'), 1440, 900, LIGHT['under']),
     'Home.dc.html': ('Home', DARK, G1['home'](DARK), 1440, 900, DARK['under']),
@@ -192,3 +225,51 @@ files = {
 for n, (title, t, body, w, h, bg) in files.items():
     open(os.path.join(P, n), 'w').write(page(title, t, body, w, h, bg))
 print('ok4', len(files))
+
+# Frosted-glass menus (Sean, 2026-11-23): every role="menu" gets the translucent popover and a blur.
+import re
+GLASS = {'#232428': 'rgba(35,36,40,0.72)', '#FFFFFF': 'rgba(255,255,255,0.72)'}
+def glassify(html):
+    def fix(m):
+        tag = m.group(0)
+        for solid, rgba in GLASS.items():
+            if 'background:' + solid in tag:
+                tag = tag.replace('background:' + solid, 'background:' + rgba + ';backdrop-filter:blur(24px) saturate(1.5);-webkit-backdrop-filter:blur(24px) saturate(1.5)', 1)
+                break
+        return tag
+    return re.sub(r'<div role="menu"[^>]*>', fix, html)
+changed = []
+for f in os.listdir(P):
+    if not f.endswith('.dc.html'): continue
+    path = os.path.join(P, f); html = open(path).read(); new = glassify(html)
+    if new != html: open(path, 'w').write(new); changed.append(f)
+print('glass', changed)
+
+# Material Symbols Rounded, outlined (Sean, 2026-11-23): every line icon becomes a symbol. Brand marks (Linear, GitHub) stay as drawn.
+SYMBOL = {'home':'home','search':'search','board':'view_kanban','folder':'folder','chat':'chat_bubble','task':'task_alt','chev':'chevron_right','chevd':'expand_more',
+ 'panel':'right_panel_open','plus':'add','at':'alternate_email','up':'arrow_upward','gear':'settings','server':'dns','file':'description','pr':'merge','link':'link',
+ 'x':'close','more':'more_horiz','new':'edit_square','gamepad':'sports_esports','bell':'notifications','wifi':'cloud_off','shield':'shield','coin':'paid','cpu':'memory',
+ 'sun':'light_mode','refresh':'refresh','info':'info','note':'sticky_note_2','comment':'comment','filter':'filter_list','branch':'account_tree','check':'check',
+ 'pin':'keep','sparkle':'auto_awesome','brain':'menu_book','sync':'sync','lpanel':'left_panel_close','back':'arrow_back','grid':'apps','lock':'lock','hand':'back_hand','eye':'visibility','bolt':'bolt'}
+BY_PATH = {v: SYMBOL[k] for k, v in I.items() if k in SYMBOL}
+BY_PATH['<path d="M3.5 6h13M3.5 10h13M3.5 14h13"/>'] = 'menu'
+FONT_LINK = '<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..500,0,0&amp;display=block" rel="stylesheet">'
+FONT_CSS = ".ms{font-family:'Material Symbols Rounded';font-weight:normal;font-style:normal;line-height:1;letter-spacing:normal;text-transform:none;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 20;-webkit-font-smoothing:antialiased;flex:0 0 auto}"
+icon_re = re.compile(r'<svg width="(\d+)" height="\1" viewBox="0 0 20 20" fill="none" stroke="currentColor"[^>]*>(.*?)</svg>', re.S)
+def symbolize(html):
+    def rep(m):
+        size, inner = int(m.group(1)), m.group(2)
+        name = BY_PATH.get(inner)
+        if not name: return m.group(0)
+        px = round(size * 1.2)
+        return f'<span class="ms" aria-hidden="true" style="font-size:{px}px;width:{px}px;height:{px}px">{name}</span>'
+    out = icon_re.sub(rep, html)
+    if 'class="ms"' in out and FONT_LINK not in out:
+        out = out.replace('<style>\n', FONT_LINK + '\n<style>\n' + FONT_CSS + '\n', 1)
+    return out
+sym = []
+for f in os.listdir(P):
+    if not f.endswith('.dc.html'): continue
+    path = os.path.join(P, f); html = open(path).read(); new = symbolize(html)
+    if new != html: open(path, 'w').write(new); sym.append(f)
+print('symbols', len(sym))

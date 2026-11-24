@@ -52,7 +52,7 @@ def sidebar(t, current='', open_project=None, current_sub=None):
   </div>
   {''.join(rows)}
   <div style="flex:1 1 auto"></div>
-  <a href="Settings.dc.html" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid {t['line']};text-decoration:none;{'background:'+t['sel']+';border-radius:6px;' if current=='settings' else ''}">
+  <a href="Settings.dc.html" style="display:flex;align-items:center;gap:10px;margin:0 -10px -12px;padding:10px 12px 12px 20px;border-top:1px solid {t['line']};text-decoration:none;{'background:'+t['sel']+';' if current=='settings' else ''}">
     <span aria-hidden="true" style="width:24px;height:24px;border-radius:999px;background:{t['sel']};color:{t['text']};font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center">S</span>
     <span style="flex:1 1 auto;font-size:13px;color:{t['sec']}">Sean</span>
     <span style="font-size:12px;color:{t['muted']}">$1.20 of $10 today</span>
@@ -172,7 +172,7 @@ def task(t):
         bg = add_bg if kind == '+' else 'transparent'
         sign = f'<span style="color:{t["done"]}">+</span>' if kind=='+' else ' '
         return f'<div style="display:flex;background:{bg}"><span style="width:36px;flex:0 0 auto;text-align:right;padding-right:8px;color:{t["muted"]}">{n}</span><span style="width:14px;flex:0 0 auto">{sign}</span><span style="white-space:pre;overflow:hidden">{code.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")}</span></div>'
-    diff = ''.join([dl(18,'export function ProjectPanel({ project }) {'), dl(19,'  const groups = groupTasks(project.tasks);','+'), dl(20,'  const waiting = groups.waiting.slice(0, 4);','+'), dl(21,'  return (','+'), dl(22,'    <Panel tabs={PROJECT_TABS}>','+'), dl(23,'      <TaskGroup label="Waiting on you"','+')])
+    diff = ''.join([dl(18,'export function ProjectPanel({ project }) {'), dl(19,'  const groups = groupTasks(project.tasks);','+'), dl(20,'  const waiting = groups.waiting.slice(0, 4);','+'), dl(21,'  return (','+'), dl(22,'    <Panel tabs={PROJECT_TABS}>','+'), dl(23,'      <TaskGroup label="Needs you"','+')])
     comment = f'''<div style="margin:6px 8px 6px 58px;border:1px solid {t['lines']};border-radius:8px;background:{t['pop']};padding:10px;display:flex;flex-direction:column;gap:8px;font-family:{FONT}">
   <span style="font-size:12px;color:{t['muted']}">Comment on line 20</span>
   <span style="font-size:13px;line-height:20px;color:{t['text']}">Make 4 a setting on the project, not a constant.</span>
@@ -347,7 +347,7 @@ def panel_tabs():
         return f'<div style="flex:0 0 380px;height:820px;display:flex;border:1px solid {t["line"]};border-radius:12px;overflow:hidden">{panel(t,["Overview","Tasks","Files","Pull requests","Linked"],cur,body,width="380px",maxw="380px",label="Project panel")}</div>'
     tasks_b = f'''<div style="padding:10px;display:flex;flex-direction:column;gap:4px">
   <div style="display:flex;gap:6px;padding:0 4px 8px">{''.join(f'<button type="button" aria-pressed="{"true" if i==0 else "false"}" style="height:26px;padding:0 9px;border-radius:999px;border:1px solid {t["line"] if i else "transparent"};background:{t["sel"] if i==0 else "transparent"};color:{t["text"] if i==0 else t["sec"]};font:inherit;font-size:12px">{l}</button>' for i,l in enumerate(['Open','Done','All']))}</div>
-  {micro(t, mark(t,'needs',6)+'Waiting on you 1', ';padding:0 10px')}
+  {micro(t, mark(t,'needs',6)+'Needs you 1', ';padding:0 10px')}
   {task_row(t,'needs','Project page by attention','Ready to check: 6 files, tests pass.','Claude Code · home server · 12 min',True)}
   {micro(t,'Working 2',';padding:10px 10px 0')}
   {task_row(t,'work','Back up before each deploy','Step 2 of 4: adding the backup call.','Claude Code · home server · now')}
@@ -398,6 +398,22 @@ def notices():
     {banner('','Monitor held a task','“Back up before each deploy” tried to delete a volume. Triage opens Claude Desktop, with the prompt filled in.', btn(t,'Triage',True,True)+btn(t,'Go on',small=True), kind='needs')}
     {banner('refresh','A new version is ready','Reload to get it. What you typed here is kept.', btn(t,'Reload',small=True))}
     {banner('wifi','Offline','Showing what’s saved on this device. Sends go when you’re back.', '')}
+  </section>
+  <section style="display:flex;flex-direction:column;gap:10px">{micro(t,'When agents can’t settle a collision: one ask in Needs you')}
+    <p style="margin:0;font-size:13px;line-height:20px;color:{t['sec']};max-width:760px">Agents settle most collisions themselves with claims and leases: one waits or picks up other work, and the session log records it. There is no collision page. You’re asked only for a long block, edits that need a merge decision, a priority call, or a missing approval. Each arrives as one ask, with clear choices.</p>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+      <div role="group" aria-labelledby="ask1" style="flex:1 1 520px;max-width:640px;box-sizing:border-box;border:1px solid {t['line']};border-radius:12px;background:{t['raised']};padding:16px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:{t['muted']}">{mark(t,'needs')}<span>Needs you · Warpcore · merge decision</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><span id="ask1" style="font-size:15px;font-weight:600">Two threads changed the same part of task-row.tsx</span><span style="font-size:13px;line-height:20px;color:{t['sec']}">“Project page by attention” groups rows by state. “Name task rows by project” adds the project name to each row. Both edited the row’s title line, and the edits don’t combine on their own.</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">{btn(t,'Keep both, merge them',True)}{btn(t,'Keep grouping only')}{btn(t,'Keep project names only')}{btn(t,'Compare')}</div>
+        <span style="font-size:12px;color:{t['muted']}">Both threads are paused on this file until you choose. Their other work goes on.</span>
+      </div>
+      <div style="width:360px;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:16px;background:{t['pop']};box-shadow:{t['shadow']}">
+        <div style="display:flex;gap:10px"><span aria-hidden="true" style="width:28px;height:28px;border-radius:7px;background:{t['fill']};color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:0 0 auto">W</span><span style="flex:1;display:flex;flex-direction:column;gap:2px;font-size:13px"><span style="font-weight:600">Warpcore needs approval</span><span style="color:{t['sec']}">“Back up before each deploy” wants to push to main. Warpcore won’t push to main without your OK.</span></span></div>
+        <div style="display:flex;gap:8px;padding-left:38px">{btn(t,'Approve',True)}{btn(t,'Not now')}</div>
+        <span style="font-size:12px;color:{t['muted']};padding-left:38px">Phone approval, for a missing approval</span>
+      </div>
+    </div>
   </section>
   <section style="display:flex;flex-direction:column;gap:10px">{micro(t,'Toasts, bottom right, gone after 5 s')}
     <div style="display:flex;gap:12px;flex-wrap:wrap">{toast('done','Changes applied to snds/warpcore.','Open')}{toast('fail','That didn’t go through. Check your connection and try again.','Try again')}{toast('idle','Draft discarded.','Undo')}</div>

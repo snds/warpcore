@@ -141,14 +141,22 @@ def threads_b(t):
 
 def threads_c(t):
     # Project as a pivot: switcher at top; sidebar shows one project
-    sw = f'''<div style="position:relative">
-  <button type="button" aria-haspopup="menu" aria-expanded="true" style="width:100%;height:40px;padding:0 10px;border-radius:8px;border:1px solid {t['line']};background:{t['raised']};color:{t['text']};font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="width:22px;height:22px;border-radius:6px;background:{t['asoft']};color:{t['atext']};font-size:11px;display:flex;align-items:center;justify-content:center">Wc</span><span style="flex:1;text-align:left">Warpcore</span><span style="font-size:12px;font-weight:400;color:{t['muted']}">⌘P</span>{ic(I['chevd'],14)}</button>
-  <div role="menu" style="position:absolute;top:46px;left:0;right:-40px;z-index:2;background:{t['pop']};border:1px solid {t['line']};border-radius:8px;box-shadow:{t['shadow']};padding:6px">
-    {''.join(f'<div role="menuitem" style="display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:6px;background:{t["hover"] if n=="Warpcore" else "transparent"};font-size:13px;color:{t["text"]}"><span aria-hidden="true" style="width:18px;height:18px;border-radius:5px;background:{t["sel"]};font-size:10px;display:flex;align-items:center;justify-content:center">{n[:2]}</span><span style="flex:1">{n}</span>{mark(t,s) if s else ""}</div>' for n,s in [('Warpcore','needs'),('Synapse','work'),('Unicron',None),('Legion',None)])}
+    # Shared rule: the switcher matches its menu rows. 44 px rows: swatch avatar, name, support line; the trigger ends in unfold_more.
+    UNF = '<span class="ms" aria-hidden="true" style="font-size:18px;width:18px;height:18px;color:' + t['muted'] + '">unfold_more</span>'
+    def sw_row(n, sub, tag, extra, trail):
+        return (f'<{tag} {extra} style="width:100%;box-sizing:border-box;height:44px;padding:0 10px 0 8px;border-radius:8px;display:flex;align-items:center;gap:10px;font:inherit;color:{t["text"]};text-align:left;'
+                + ('border:1px solid ' + t['line'] + ';background:' + t['raised'] + ';' if tag == 'button' else ('background:' + (t['hover'] if n == 'Warpcore' else 'transparent') + ';'))
+                + f'"><span aria-hidden="true" style="flex:0 0 28px;width:28px;height:28px;border-radius:7px;background:{t["asoft"] if n == "Warpcore" else t["sel"]};color:{t["atext"] if n == "Warpcore" else t["sec"]};font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center">{n[:2]}</span>'
+                f'<span style="flex:1 1 auto;min-width:0;display:flex;flex-direction:column"><span style="font-size:13px;font-weight:{600 if tag == "button" else 500};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{n}</span><span style="font-size:12px;color:{t["muted"]};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{sub}</span></span>{trail}</{tag}>')
+    projs = [('Warpcore','4 threads · 1 needs you','needs'),('Synapse','1 working','work'),('Unicron','Quiet',None),('Legion','Quiet',None)]
+    sw = f"""<div style="position:relative">
+  {sw_row('Warpcore','4 threads · 1 needs you','button','type="button" aria-haspopup="menu" aria-expanded="true" aria-label="Switch project (⌘P)"',UNF)}
+  <div role="menu" style="position:absolute;top:50px;left:0;right:0;z-index:2;background:{t['pop']};border:1px solid {t['line']};border-radius:12px;box-shadow:{t['shadow']};padding:6px">
+    {''.join(sw_row(n, sub, 'div', 'role="menuitem"', '<span style="flex:0 0 18px;width:18px;display:flex;justify-content:center">' + (mark(t,s) if s else '') + '</span>') for n, sub, s in projs)}
     <div style="border-top:1px solid {t['line']};margin-top:4px;padding-top:4px"><div role="menuitem" style="display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;font-size:13px;color:{t['sec']}">{ic(I['grid'],14)}All projects</div><div role="menuitem" style="display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;font-size:13px;color:{t['sec']}">{ic(I['plus'],14)}New project</div></div>
   </div>
-</div>'''
-    rows = [sw, '<div style="height:150px"></div>', side_row(t,'home','Home'), side_row(t,'board','Board',trail=badge(t,2)),
+</div>"""
+    rows = [sw, '<div style="height:272px"></div>', side_row(t,'home','Home'), side_row(t,'board','Board',trail=badge(t,2)),
             micro(t,'Warpcore',';padding:16px 10px 6px'),
             side_row(t,'chat','Project chat'), side_row(t,'file','Files'), side_row(t,'brain','Knowledge',trail=pill(t,'2 to review')), side_row(t,'pr','Pull requests'),
             micro(t,'Threads',';padding:16px 10px 6px'),
@@ -239,14 +247,14 @@ def connections(t):
 
 # =============== Phone: floating tab bar variations ===============
 def floating_bar(t, items, current, trailing_icon='search', trailing_label='Search', accessory=''):
-    btns = ''.join(f'<button type="button" aria-label="{l}"{CUR if l==current else ""} style="flex:1 1 0;min-width:0;height:52px;border-radius:999px;border:0;background:{t["sel"] if l==current else "transparent"};color:{t["text"] if l==current else t["sec"]};font:inherit;font-size:10px;font-weight:{600 if l==current else 500};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative">{ic(I[icn],20)}{l}{TABBADGE(t,b) if b else ""}</button>' for icn,l,b in items)
+    btns = ''.join(f'<button type="button" aria-label="{l}"{CUR if l==current else ""} style="flex:1 1 0;min-width:0;height:48px;box-sizing:border-box;border-radius:999px;border:0;background:{t["sel"] if l==current else "transparent"};color:{t["text"] if l==current else t["sec"]};font:inherit;font-size:10px;font-weight:{600 if l==current else 500};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative">{ic(I[icn],20)}{l}{TABBADGE(t,b) if b else ""}</button>' for icn,l,b in items)
     glass = 'rgba(35,36,40,0.82)' if t is DARK else 'rgba(255,255,255,0.86)'
     acc = f'<div style="margin:0 0 8px;height:48px;border-radius:999px;background:{glass};border:1px solid {t["line"]};box-shadow:{t["shadow"]};display:flex;align-items:center;gap:10px;padding:0 8px 0 16px;font-size:13px">{accessory}</div>' if accessory else ''
     return f'''<div style="position:absolute;left:12px;right:12px;bottom:24px;display:flex;flex-direction:column">
   {acc}
   <div style="display:flex;gap:8px;align-items:center">
-    <nav aria-label="Tabs" style="flex:1 1 auto;height:62px;box-sizing:border-box;padding:5px;border-radius:999px;background:{glass};border:1px solid {t['line']};box-shadow:{t['shadow']};display:flex;gap:2px;backdrop-filter:blur(16px)">{btns}</nav>
-    <button type="button" aria-label="{trailing_label}" style="width:62px;height:62px;flex:0 0 auto;border-radius:999px;border:1px solid {t['line']};background:{glass};box-shadow:{t['shadow']};color:{t['text']};display:flex;align-items:center;justify-content:center">{ic(I[trailing_icon],22)}</button>
+    <nav aria-label="Tabs" style="flex:1 1 auto;height:62px;box-sizing:border-box;padding:6px;border-radius:999px;background:{glass};border:1px solid {t['line']};box-shadow:{t['shadow']};display:flex;align-items:center;gap:2px;backdrop-filter:blur(16px)">{btns}</nav>
+    <button type="button" aria-label="{trailing_label}" style="width:62px;height:62px;box-sizing:border-box;flex:0 0 auto;border-radius:999px;border:1px solid {t['line']};background:{glass};box-shadow:{t['shadow']};color:{t['text']};display:flex;align-items:center;justify-content:center">{ic(I[trailing_icon],22)}</button>
   </div>
 </div>'''
 
@@ -293,7 +301,7 @@ def phone_c(t):
   <div style="border:1px solid {t['lines']};border-radius:12px;background:{t['raised']};padding:12px;display:flex;flex-direction:column;gap:10px"><span style="display:flex;align-items:center;gap:8px;font-size:14px">{mark(t,'needs')}<span style="flex:1">6 files changed</span><span style="font-family:{MONO};font-size:12px"><span style="color:{t['done']}">+184</span> <span style="color:{t['fail']}">−37</span></span></span><div style="display:flex;gap:8px"><button type="button" style="flex:1;height:44px;border-radius:10px;border:0;background:{t['fill']};color:#fff;font:inherit;font-size:15px;font-weight:500">Approve</button><button type="button" style="flex:1;height:44px;border-radius:10px;border:1px solid {t['lines']};background:transparent;color:{t['text']};font:inherit;font-size:15px">See changes</button></div></div>
 </div>'''
     bottom = f'''<div style="position:absolute;left:12px;right:12px;bottom:24px;display:flex;gap:8px;align-items:flex-end">
-  <button type="button" aria-label="Tabs: Home, Board, Projects, Chats" style="width:52px;height:52px;flex:0 0 auto;border-radius:999px;border:1px solid {t['line']};background:{glass};box-shadow:{t['shadow']};color:{t['text']};display:flex;align-items:center;justify-content:center;position:relative">{ic(I['grid'],20)}<span aria-hidden="true" style="position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:999px;background:{t['needs']}"></span></button>
+  <button type="button" aria-label="Tabs: Home, Board, Projects, Chats" style="width:52px;height:52px;box-sizing:border-box;flex:0 0 auto;border-radius:999px;border:1px solid {t['line']};background:{glass};box-shadow:{t['shadow']};color:{t['text']};display:flex;align-items:center;justify-content:center;position:relative">{ic(I['grid'],20)}<span aria-hidden="true" style="position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:999px;background:{t['needs']}"></span></button>
   <div style="flex:1;min-height:52px;box-sizing:border-box;border-radius:26px;border:1px solid {t['line']};background:{glass};box-shadow:{t['shadow']};display:flex;align-items:center;gap:6px;padding:6px 6px 6px 16px"><span style="flex:1;font-size:16px;color:{t['muted']}">Reply, or ask for a change</span><span style="width:40px;height:40px;border-radius:999px;background:{t['fill']};color:#fff;display:flex;align-items:center;justify-content:center">{ic(I['up'],18)}</span></div>
 </div>'''
     return phone_frame(t, body + bottom)

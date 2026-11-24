@@ -93,6 +93,9 @@ def side_row(t, icon, label, current=False, trail='', indent=0, href='#'):
     wt = '500' if current else '400'
     cur = ' aria-current="page"' if current else ''
     ico = ic(I[icon]) if icon else ''
+    # Shared rule: a fixed 18 px trailing slot; a count or a dot sits centred in it, so they form one column. Shortcut hints stay as text.
+    if '⌘' not in trail:
+        trail = f'<span style="flex:0 0 18px;width:18px;display:flex;align-items:center;justify-content:center">{trail}</span>'
     return f'<a href="{href}"{cur} style="display:flex;align-items:center;gap:10px;height:32px;padding:0 10px 0 {10+indent}px;border-radius:6px;background:{bg};color:{col};text-decoration:none;font-size:13px;font-weight:{wt}">{ico}<span style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{label}</span>{trail}</a>'
 
 def sidebar(t, where):
@@ -138,7 +141,7 @@ def sidebar(t, where):
   {''.join(projects)}
   {''.join(convs)}
   <div style="flex:1 1 auto"></div>
-  <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid {t['line']}">
+  <div style="display:flex;align-items:center;gap:10px;margin:0 -10px -12px;padding:10px 12px 12px 20px;border-top:1px solid {t['line']}">
     <span aria-hidden="true" style="width:24px;height:24px;border-radius:999px;background:{t['sel']};color:{t['text']};font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center">S</span>
     <span style="flex:1 1 auto;font-size:13px;color:{t['sec']}">Sean</span>
     <span style="font-size:12px;color:{t['muted']}">$1.20 of $10 today</span>
@@ -226,7 +229,7 @@ def right_panel(t):
     {iconbtn(t,'x','Close panel (⌘.)')}
   </div>
   <div style="padding:14px 10px;display:flex;flex-direction:column;gap:6px">
-    {micro(t, f'{mark(t,"needs",6)}Waiting on you 1', ';padding:0 10px')}
+    {micro(t, f'{mark(t,"needs",6)}Needs you 1', ';padding:0 10px')}
     {task_row(t,'needs','Project page by attention','Ready to check: 6 files, tests pass.','Claude Code · home server · 12 min', True)}
     {micro(t, 'Working', ';padding:10px 10px 0')}
     {task_row(t,'work','Back up before each deploy','Step 2 of 4: adding the backup call.','Claude Code · home server · now')}
@@ -329,7 +332,7 @@ def phone(t):
       {''.join(f'<button type="button" role="tab" aria-selected="{"true" if c else "false"}" style="height:36px;padding:0 12px;border-radius:999px;border:0;background:{t["sel"] if c else "transparent"};color:{t["text"] if c else t["sec"]};font:inherit;font-size:14px;font-weight:{500 if c else 400};white-space:nowrap">{l}</button>' for l,c in [('Overview',True),('Tasks',False),('Files',False),('Pull requests',False)])}
     </div>
     <div style="padding:14px 8px;display:flex;flex-direction:column;gap:4px;overflow:hidden">
-      {micro(t, f'{mark(t,"needs",6)}Waiting on you 1', ';padding:0 10px')}
+      {micro(t, f'{mark(t,"needs",6)}Needs you 1', ';padding:0 10px')}
       {task_row(t,'needs','Project page by attention','Ready to check: 6 files, tests pass.','Claude Code · home server · 12 min', True)}
       {micro(t,'Working',';padding:10px 10px 0')}
       {task_row(t,'work','Back up before each deploy','Step 2 of 4: adding the backup call.','Claude Code · home server · now')}
@@ -399,14 +402,14 @@ def foundations():
       <a href="#" aria-current="page" style="display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:6px;background:{t['sel']};color:{t['text']};text-decoration:none;font-size:13px;font-weight:500">{ic(I['folder'])}Row, selected (8%)</a>
     </div>
   </div>
-  <div style="display:flex;flex-direction:column;gap:10px">{micro(t,'Menu (the only place with a shadow)')}
+  <div style="display:flex;flex-direction:column;gap:10px">{micro(t,'Menu: frosted glass with the popover shadow')}
     <div role="menu" style="width:220px;background:{t['pop']};border:1px solid {t['line']};border-radius:8px;box-shadow:{t['shadow']};padding:4px">
       {''.join(f'<div role="menuitem" style="height:30px;padding:0 10px;border-radius:6px;display:flex;align-items:center;font-size:13px;color:{t["text"]};background:{t["hover"] if i==0 else "transparent"}">{l}</div>' for i,l in enumerate(['Rename','Move to project','Archive']))}
     </div>
   </div>
 </section>'''
     t = DARK
-    type_rows = [('Home greeting','24 / 32 · 600','font-size:24px;line-height:32px;font-weight:600','Good evening, Sean'),('Page title','20 / 28 · 600','font-size:20px;line-height:28px;font-weight:600','Warpcore'),('Section title','15 / 20 · 600','font-size:15px;line-height:20px;font-weight:600','What the project knows'),('Chat prose','15 / 24 · 400','font-size:15px;line-height:24px','Deploys should back up first.'),('Controls','14 / 20 · 400','font-size:14px;line-height:20px','Project name'),('Interface','13 / 20 · 400','font-size:13px;line-height:20px','Back up before each deploy'),('Meta','12 / 16 · 400','font-size:12px;line-height:16px;color:'+t['muted'],'Claude Code · home server · now'),('Micro-heading','11 / 16 · 600 caps','font-size:11px;line-height:16px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:'+t['muted'],'Waiting on you 1'),('Code','Geist Mono 13 / 20','font-family:'+MONO+';font-size:13px;line-height:20px','pnpm db:migrate')]
+    type_rows = [('Home greeting','24 / 32 · 600','font-size:24px;line-height:32px;font-weight:600','Good evening, Sean'),('Page title','20 / 28 · 600','font-size:20px;line-height:28px;font-weight:600','Warpcore'),('Section title','15 / 20 · 600','font-size:15px;line-height:20px;font-weight:600','What the project knows'),('Chat prose','15 / 24 · 400','font-size:15px;line-height:24px','Deploys should back up first.'),('Controls','14 / 20 · 400','font-size:14px;line-height:20px','Project name'),('Interface','13 / 20 · 400','font-size:13px;line-height:20px','Back up before each deploy'),('Meta','12 / 16 · 400','font-size:12px;line-height:16px;color:'+t['muted'],'Claude Code · home server · now'),('Micro-heading','11 / 16 · 600 caps','font-size:11px;line-height:16px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:'+t['muted'],'Needs you 1'),('Code','Geist Mono 13 / 20','font-family:'+MONO+';font-size:13px;line-height:20px','pnpm db:migrate')]
     trs = ''.join(f'<div style="display:flex;align-items:baseline;gap:20px;padding:10px 0;border-top:1px solid {t["line"]};flex-wrap:wrap"><span style="flex:0 0 150px;font-size:12px;color:{t["muted"]}">{a}<br>{b}</span><span style="flex:1 1 300px;{s}">{x}</span></div>' for a,b,s,x in type_rows)
     radii = ''.join(f'<div style="display:flex;flex-direction:column;align-items:center;gap:8px"><span style="width:64px;height:48px;border-radius:{r};border:1px solid {t["lines"]};background:{t["raised"]}"></span><span style="font-size:12px;color:{t["muted"]};text-align:center">{l}</span></div>' for r,l in [('4px','4 · checkbox'),('6px','6 · button, row'),('8px','8 · menu'),('12px','12 · card, panel'),('16px','16 · composer'),('999px','round · chip')])
     return f'''<div style="min-height:1500px;background:{t['under']};color:{t['text']};font-family:{FONT};-webkit-font-smoothing:antialiased">
