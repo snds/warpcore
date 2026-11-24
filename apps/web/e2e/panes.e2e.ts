@@ -61,12 +61,7 @@ test.describe("laptop", () => {
       await page.mouse.up();
     };
 
-    // Beside the list there isn't room for 560 and the conversation's 480: the conversation keeps its 480.
-    await dragTo(0);
-    await expect.poll(conversation).toBeGreaterThanOrEqual(479.5);
-    expect(await width()).toBeLessThan(560);
-    // With the list put away, there is.
-    await page.getByRole("button", { name: "Hide chats" }).click();
+    // Beside the sidebar there is room for 560 and the conversation's 480.
     await dragTo(0);
     await expect.poll(width).toBeCloseTo(560, 0);
     expect(await conversation()).toBeGreaterThanOrEqual(479.5);
@@ -109,10 +104,11 @@ test.describe("tablet in landscape, touch", () => {
       const touch = (type: string, atX?: number) =>
         cdp.send("Input.dispatchTouchEvent", { type, touchPoints: atX === undefined ? [] : [{ x: atX, y }] } as never);
       await touch("touchStart", start);
-      for (const step of [40, 80, 120]) await touch("touchMove", start - step);
+      for (const step of [20, 40, 60]) await touch("touchMove", start - step);
       await touch("touchEnd");
 
-      await expect.poll(async () => (await lineX(handle)).x).toBeLessThan(x - 80);
+      // Beside the full sidebar the conversation keeps its 480, so the panel has a little room to grow.
+      await expect.poll(async () => (await lineX(handle)).x).toBeLessThan(x - 40);
     });
   }
 });

@@ -155,17 +155,14 @@ for (const [theme, hex] of [["dark", "#0f1012"], ["light", "#f6f6f7"]] as const)
 test("the edges of the screen show the frame's own edge", async ({ page }) => {
   await signedIn(page);
   await page.goto("/");
-  // Unicron 2.0's bars have no fill of their own: they sit on the frame's edge (the sunken ground around the
-  // inset panel), which the edges of the screen must match.
-  await expect(page.locator('[data-slot="app-frame-top-bar"]')).toBeVisible();
+  // The edges of the screen match the frame's ground; the title row is the content's own surface.
+  await expect(page.locator('[data-slot="title-row"]')).toBeVisible();
   const colors = await page.evaluate(() => ({
     body: getComputedStyle(document.body).backgroundColor,
     edge: getComputedStyle(document.querySelector('[data-slot="app-frame"]')!).backgroundColor,
-    bar: getComputedStyle(document.querySelector('[data-slot="app-frame-top-bar"]')!).backgroundColor,
   }));
   expect(colors.body).not.toBe("rgba(0, 0, 0, 0)");
   expect(colors.body).toBe(colors.edge);
-  expect(colors.bar).toBe("rgba(0, 0, 0, 0)");
 });
 
 test("offers a way back when nothing can load, since an installed app has no reload button", async ({ page }) => {
@@ -177,7 +174,7 @@ test("offers a way back when nothing can load, since an installed app has no rel
   const frame = page.getByRole("main", { name: "Can't reach Warpcore" });
   await expect(frame.getByText("Can't reach Warpcore.")).toBeVisible();
   await expect(frame.locator('[data-slot="app-lockup"]')).toBeVisible();
-  await expect(page.locator('[data-slot="app-frame-top-bar"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="title-row"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
   const reload = frame.getByRole("button", { name: "Try again" });
   await expect(reload).toBeVisible();
   await page.unroute("**/api/sessions");
@@ -197,5 +194,5 @@ test("offers sign-in when the API says so", async ({ page }) => {
   const frame = page.getByRole("main", { name: "Sign in" });
   await expect(frame.getByText("Sign in to Warpcore.")).toBeVisible();
   await expect(frame.getByRole("button", { name: "Sign in" })).toBeVisible();
-  await expect(page.locator('[data-slot="app-frame-top-bar"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="title-row"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
 });

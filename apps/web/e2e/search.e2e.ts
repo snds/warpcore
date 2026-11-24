@@ -15,6 +15,7 @@ const titles = (page: Page, name: string) => rows(page, name).locator('[data-slo
 const chip = (page: Page, name: string | RegExp) => page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name });
 const said = (page: Page) => search(page).getByRole("status");
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
 const OCEAN = WORLD.chats[0]!;
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -234,7 +235,7 @@ test("Escape clears, then leaves", async ({ page }) => {
   await serve(page);
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await places(page).getByRole("link", { name: "Search", exact: true }).click();
   await expect(page).toHaveURL("/search");
   await field(page).fill("tides");
   await expect.poll(() => titles(page, "Chats")).toHaveLength(2);
@@ -260,25 +261,24 @@ test("Escape clears, then leaves", async ({ page }) => {
   await expect(page).toHaveURL(`/c/${OCEAN.id}`);
 });
 
-test("the top bar's Search button is the way in, and is the one marked there: no tab is", async ({ page }) => {
+test("the sidebar's Search is the way in, and is the one marked there", async ({ page }) => {
   await serve(page);
   await page.goto("/docs");
-  const button = page.getByRole("button", { name: "Search", exact: true });
+  const button = places(page).getByRole("link", { name: "Search", exact: true });
   await expect(button).not.toHaveAttribute("aria-current", "page");
   await button.click();
   await expect(page).toHaveURL("/search");
   await expect(field(page)).toBeFocused();
   await expect(button).toHaveAttribute("aria-current", "page");
-  await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(0);
-  // Between the create button and Settings.
-  const bar = page.locator('[data-slot="app-frame-top-bar"]');
-  const order = await bar.getByRole("button").evaluateAll((all) => all.filter((b) => (b as HTMLElement).offsetParent !== null).map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim()));
-  expect(order.slice(-3)).toEqual(["New chat", "Search", "Settings"]);
+  await expect(places(page).locator('[aria-current="page"]')).toHaveCount(1);
+  // First of the places, under the create button.
+  const order = await places(page).locator("a[href], button").evaluateAll((all) => all.filter((b) => (b as HTMLElement).offsetParent !== null).map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim()));
+  expect(order.slice(0, 2)).toEqual(["New chat", "Search"]);
 });
 
 test("the chat list and Docs have no search field of their own any more", async ({ page }) => {
   await serve(page);
-  await page.goto(`/c/${OCEAN.id}`);
+  await page.goto("/chats");
   await expect(page.getByRole("navigation", { name: "Chats" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   await page.goto("/docs");

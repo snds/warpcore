@@ -12,11 +12,11 @@ const at = (width: number, height: number, fold: ViewportFold = null) => {
 
 describe("listModeFor", () => {
   it.each([
-    ["ultrawide", 5120, 2160, "pinned"],
-    ["laptop", 1440, 900, "pinned"],
-    ["small laptop", 1280, 800, "pinned"],
-    ["iPad, landscape", 1180, 820, "pinned"],
-    ["the narrowest expanded window", 1024, 768, "pinned"],
+    ["ultrawide", 5120, 2160, "pushed"],
+    ["laptop", 1440, 900, "pushed"],
+    ["small laptop", 1280, 800, "pushed"],
+    ["iPad, landscape", 1180, 820, "pushed"],
+    ["the narrowest expanded window", 1024, 768, "pushed"],
     ["one under it", 1023, 768, "pushed"],
     ["iPad, portrait", 820, 1180, "pushed"],
     ["Duo, open", 669, 867, "pushed"],

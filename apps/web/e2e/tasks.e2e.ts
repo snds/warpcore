@@ -146,8 +146,9 @@ function propose(fake: Fake) {
 }
 
 const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, trace: [], sent: [] });
-const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
-/** The Tasks section's way in: a link in the top bar, a button in a phone's bottom row. */
+const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" }).or(places(page));
+/** The Tasks section's way in: a link in the sidebar, a button in a phone's bottom row. */
 const tasksNav = (page: Page) => sections(page).getByRole("link", { name: /^Tasks/ }).or(sections(page).getByRole("button", { name: /^Tasks/ }));
 /** Unicron's mark on a section that waits on the person: a square in the needs-you yellow, with the count in the name. */
 const attention = (page: Page) => tasksNav(page).locator("[data-slot=nav-mark][data-tone=needs-you]:visible");
@@ -166,8 +167,8 @@ test.describe("on a laptop", () => {
     const fake = newFake();
     await open(page, "/tasks", fake);
 
-    // The top bar's New task opens the form over the list. It asks which chat first.
-    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+    // The sidebar's New task opens the form over the list. It asks which chat first.
+    await places(page).getByRole("button", { name: "New task", exact: true }).click();
     const form = page.getByRole("dialog", { name: "New task" });
     await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
     await form.getByRole("button", { name: "Chat New chat" }).click();
@@ -358,7 +359,7 @@ for (const [name, width, height] of [
 
       await row(page).first().getByRole("link", { name: "Say hello" }).click();
       await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
-      // A pushed screen on a phone has no row of sections, as the design draws it. The top bar keeps Tasks marked.
+      // A pushed screen on a phone has no row of sections, as the design draws it. The sidebar keeps Tasks marked.
       if (width >= 600) await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
       await expect(page.locator("[data-prompt]").filter({ hasText: "Can I install vitest?" }).first()).toBeVisible();
       await page.screenshot({ path: `test-results/shots/task-question-${name.replace(/\s+/g, "-")}.png` });
@@ -634,7 +635,7 @@ test.describe("New task, on a laptop", () => {
     const fake = newFake();
     await open(page, "/tasks", fake);
     await makingChats(page, fake, true);
-    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+    await places(page).getByRole("button", { name: "New task", exact: true }).click();
     const form = page.getByRole("dialog", { name: "New task" });
     await expect(form.getByRole("button", { name: "Chat New chat" })).toBeVisible();
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt");
@@ -696,11 +697,11 @@ test.describe("New task, on a laptop", () => {
     await form.getByRole("textbox", { name: "Task" }).fill("Half a thought");
     await page.keyboard.press("Escape");
     await expect(form).toHaveCount(0);
-    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+    await places(page).getByRole("button", { name: "New task", exact: true }).click();
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Half a thought");
     await form.getByRole("button", { name: "Cancel" }).click();
     await expect(form).toHaveCount(0);
-    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+    await places(page).getByRole("button", { name: "New task", exact: true }).click();
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
     await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
     expect(fake.sent).toEqual([]);
@@ -755,7 +756,7 @@ test.describe("New task, on a laptop", () => {
   });
 });
 
-/** apps-contract §5: one solid action per screen. The top bar's create stands down while the page has its own. */
+/** apps-contract §5: one solid action per screen. The sidebar's create is never a solid button. */
 const primaries = (page: Page) => page.locator('button[data-variant="default"]:visible, [data-slot="float-button"][data-kind="primary"]:visible');
 /** Every solid action on screen: the primaries, and a needs-you block's solid button. */
 const solids = (page: Page) => page.locator('button[data-variant="default"]:visible, button[data-variant="needs-you"]:visible, [data-slot="float-button"][data-kind="primary"]:visible');
@@ -789,9 +790,9 @@ test.describe("one primary per screen, on a laptop", () => {
     await open(page, `/tasks/${TASK}/review`, fake);
     await expect(page.getByRole("button", { name: "Open pull request" })).toBeVisible();
     await expect(primaries(page)).toHaveCount(1);
-    const create = page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task" });
+    const create = places(page).getByRole("button", { name: "New task" });
     await expect(create).toBeVisible();
-    await expect(create).toHaveAttribute("data-kind", "neutral");
+    await expect(create).not.toHaveAttribute("data-variant", "default");
 
     fake.task = baseTask({ state: "failed", outcome: "The task reached its spend cap." });
     await page.goto(`/tasks/${TASK}`);
@@ -814,10 +815,10 @@ test.describe("one solid action with another task waiting, on a laptop", () => {
     await anotherWaits(page, fake);
     await page.reload();
     const block = page.locator('[data-slot="needs-you"]').filter({ hasText: "Tidy the docs" });
-    const create = page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task" });
+    const create = places(page).getByRole("button", { name: "New task" });
     // A running task: the block's Review is solid, and New task stands down.
     await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you");
-    await expect(create).toHaveAttribute("data-kind", "neutral");
+    await expect(create).not.toHaveAttribute("data-variant", "default");
     await expect(solids(page)).toHaveCount(1);
 
     // Search, with nothing of its own to press.
@@ -954,7 +955,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await expectNoBlockingViolations(page);
-      await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New task", exact: true }).click();
+      await places(page).getByRole("button", { name: "New task", exact: true }).click();
       await expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused();
       await expectNoBlockingViolations(page);
     });

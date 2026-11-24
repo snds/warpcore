@@ -3,9 +3,10 @@ import { expectNoBlockingViolations } from "./support/axe";
 import { DESKTOP, MEDIUM } from "./support/sizes";
 
 /**
- * Every place has an address. Each one loads by itself, the tab that's marked is the section it's
- * really in, old addresses still open, and Back and Forward walk the pushed screens. At the two sizes
- * the top bar serves: a laptop, and an iPad in portrait, where a list and its detail are pushed screens.
+ * Every place has an address. Each one loads by itself, the sidebar marks the place it's really in,
+ * old addresses still open, and Back and Forward walk the pushed screens. At the two sizes the sidebar
+ * serves: a laptop, and an iPad in portrait, where the sidebar is its rail and a list and its detail
+ * are pushed screens.
  */
 const NEWEST = "11111111-1111-4111-8111-111111111111";
 const OLDER = "22222222-2222-4222-8222-222222222222";
@@ -114,28 +115,43 @@ async function serve(page: Page, world: World = {}) {
   });
 }
 
-const bar = (page: Page) => page.locator('[data-slot="app-frame-top-bar"]');
-const sections = (page: Page) => page.getByRole("navigation", { name: "Sections", exact: true });
-const tab = (page: Page, name: string) => sections(page).getByRole("link", { name: new RegExp(`^${name}`) });
-const settingsButton = (page: Page) => bar(page).getByRole("button", { name: /^Settings/ });
-const searchButton = (page: Page) => bar(page).getByRole("button", { name: "Search", exact: true });
-const spendStatus = (page: Page) => bar(page).locator('[data-slot="status-item"]');
+const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
+/** A place the sidebar lists by name: Search, Tasks, Docs. */
+const tab = (page: Page, name: string) => places(page).getByRole("link", { name: new RegExp(`^${name}`) });
+const settingsButton = (page: Page) => places(page).getByRole("button", { name: /^Settings/ });
+const searchButton = (page: Page) => tab(page, "Search");
+/** The foot's account row, the way into Spend. The rail at medium width has the tile alone, which opens Settings. */
+const spendLink = (page: Page) => page.locator('[data-slot="sidebar-foot"] a');
+const create = (page: Page, name: string) => places(page).getByRole("button", { name, exact: true });
+/** The title row's parent: a link up, or on a pushed screen the way back. */
+const crumbs = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
 const chatList = (page: Page) => page.getByRole("navigation", { name: "Chats" });
 const docsList = (page: Page) => page.getByRole("region", { name: "Docs" });
 const tasksList = (page: Page) => page.getByRole("region", { name: "Tasks" });
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
 
 type Section = "Chat" | "Docs" | "Tasks" | null;
-/** Where the frame says the person is. It's true: one tab under a section, none on Search, Spend and Settings, which mark their own way in. */
+/** Where the sidebar says the person is. Docs and Tasks mark their row; Search, Spend and Settings mark their own way in. */
 async function expectPlace(page: Page, section: Section, also: "settings" | "spend" | "search" | null = null) {
-  await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(section ? 1 : 0);
-  if (section) await expect(tab(page, section)).toHaveAttribute("aria-current", "page");
+  for (const name of ["Docs", "Tasks"] as const) {
+    if (section === name) await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
+    else await expect(tab(page, name)).not.toHaveAttribute("aria-current");
+  }
   if (also === "settings") await expect(settingsButton(page)).toHaveAttribute("aria-current", "page");
   else await expect(settingsButton(page)).not.toHaveAttribute("aria-current");
   if (also === "search") await expect(searchButton(page)).toHaveAttribute("aria-current", "page");
   else await expect(searchButton(page)).not.toHaveAttribute("aria-current");
-  if (also === "spend") await expect(spendStatus(page)).toHaveAttribute("aria-current", "page");
-  else await expect(spendStatus(page)).not.toHaveAttribute("aria-current");
+  // Only the full sidebar has the account row.
+  if (await spendLink(page).count()) {
+    if (also === "spend") await expect(spendLink(page)).toHaveAttribute("aria-current", "page");
+    else await expect(spendLink(page)).not.toHaveAttribute("aria-current");
+  }
+}
+
+/** Into Spend from the sidebar's foot: at medium width the rail opens to its full self first. */
+async function openSpend(page: Page) {
+  if (!(await spendLink(page).count())) await places(page).getByRole("button", { name: "Expand sidebar" }).click();
+  await spendLink(page).click();
 }
 
 const focused = (heading: Locator) => expect(heading).toBeFocused();
@@ -153,9 +169,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: `/c/${OLDER}`, lands: `/c/${OLDER}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
       // What stands beside a chat is in its address (U-10): beside it from 1024 px; at medium width the pane has the column.
       { address: `/c/${OLDER}?beside=task:${TASK}`, lands: `/c/${OLDER}?beside=task:${TASK}`, section: "Chat", there: (page) => expect(medium ? page.getByRole("complementary", { name: "Say hello" }) : page.getByText("Inside An older chat")).toBeVisible() },
-      medium
-        ? { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() }
-        : { address: "/chats", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
+      // Every conversation, as a screen of its own at every width; the sidebar lists the newest few.
+      { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
       { address: "/docs", lands: "/docs", section: "Docs", there: (page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1) },
       // A doc's address is its own (Warpcore 13); an old link's ?chat= still opens it.
       { address: `/docs/${DOC}`, lands: `/docs/${DOC}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
@@ -265,7 +280,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible();
       await settingsButton(page).click();
       await expect(page).toHaveURL("/settings");
-      await spendStatus(page).getByRole("link").click();
+      await openSpend(page);
       await expect(page).toHaveURL("/spend");
       await tab(page, "Docs").click();
       await expect(page).toHaveURL("/docs");
@@ -322,9 +337,9 @@ for (const size of [DESKTOP, MEDIUM]) {
         await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
         return;
       }
-      // The way back pops the screen, as the browser's Back does. Pushed at medium width it's the bar's button, and the only one.
-      const back = bar(page).getByRole("button", { name: "Back", exact: true });
-      await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(1);
+      // The way back pops the screen, as the browser's Back does. Pushed at medium width it's the title row's parent.
+      const back = crumbs(page).getByRole("button");
+      await expect(back).toHaveCount(1);
       await back.click();
       await expect(page).toHaveURL("/tasks");
       expect(await page.evaluate(() => window.history.length)).toBe(steps);
@@ -335,7 +350,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       // The review's way back is the task; the task's is the list.
       await page.goto(`/tasks/${TASK}/review`);
       await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeVisible();
-      await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(1);
+      await expect(back).toHaveText("Task");
       await back.click();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       await expect(openTask(page).getByRole("region", { name: "Steps" })).toBeVisible();
@@ -363,11 +378,6 @@ for (const size of [DESKTOP, MEDIUM]) {
         await expect(sheet).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(sheet).toHaveCount(0);
-      } else {
-        await chatList(page).getByRole("listitem").first().getByRole("button", { name: "Conversation actions" }).click();
-        await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
-        await page.keyboard.press("Escape");
-        await expect(page.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
       }
       expect(await steps()).toBe(before);
       await expect(page).toHaveURL(`/c/${OLDER}`);
@@ -377,7 +387,7 @@ for (const size of [DESKTOP, MEDIUM]) {
     test("the create button follows the section, and opens the form that makes each", async ({ page }) => {
       await serve(page);
       await page.goto(`/c/${OLDER}`);
-      const create = (name: string) => bar(page).getByRole("button", { name, exact: true });
+      const create = (name: string) => places(page).getByRole("button", { name, exact: true });
       await expect(create("New chat")).toBeVisible();
       await tab(page, "Docs").click();
       await expect(create("New doc")).toBeVisible();
@@ -414,22 +424,18 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(page.getByText("What's next?")).toBeVisible();
     });
 
-    test("Ctrl + comma opens Settings, and Ctrl + backslash shows and hides the chat list", async ({ page }) => {
+    test("Ctrl + comma opens Settings, and Ctrl + backslash folds the sidebar to its rail and back", async ({ page }) => {
       await serve(page);
       await page.goto(`/c/${OLDER}`);
       await expect(page.getByText("Inside An older chat")).toBeVisible();
-      if (medium) {
+      if (!medium) {
+        const conversations = places(page).getByRole("group", { name: "Conversations" });
+        await expect(conversations).toBeVisible();
         await page.keyboard.press("Control+\\");
-        await expect(page).toHaveURL("/chats");
-        await expect(chatList(page)).toBeVisible();
+        await expect(conversations).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Show sidebar" })).toBeVisible();
         await page.keyboard.press("Control+\\");
-        await expect(page).toHaveURL(`/c/${OLDER}`);
-      } else {
-        await expect(chatList(page)).toBeVisible();
-        await page.keyboard.press("Control+\\");
-        await expect(chatList(page)).toHaveCount(0);
-        await page.keyboard.press("Control+\\");
-        await expect(chatList(page)).toBeVisible();
+        await expect(conversations).toBeVisible();
       }
       // From inside the message box too.
       await page.getByRole("textbox", { name: "Message" }).focus();
@@ -438,23 +444,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expectPlace(page, null, "settings");
     });
 
-    test("the sections can be walked with the arrow keys", async ({ page }) => {
-      await serve(page);
-      await page.goto("/tasks");
-      await tab(page, "Tasks").focus();
-      await page.keyboard.press("ArrowLeft");
-      await expect(tab(page, "Docs")).toBeFocused();
-      await page.keyboard.press("Home");
-      await expect(tab(page, "Chat")).toBeFocused();
-      await page.keyboard.press("End");
-      await expect(tab(page, "Tasks")).toBeFocused();
-      await page.keyboard.press("ArrowLeft");
-      await page.keyboard.press("Enter");
-      await expect(page).toHaveURL("/docs");
-    });
-
     for (const theme of ["light", "dark"] as const) {
-      test(`the bar with everything in it reads, fits and passes axe, ${theme}`, async ({ page }) => {
+      test(`the sidebar with everything in it reads and passes axe, ${theme}`, async ({ page }) => {
         await page.addInitScript((chosen) => localStorage.setItem("warpcore.theme", chosen), theme);
         await serve(page, { spend: { todayUsd: 10, capUsd: 10, warning: true, state: "paused" }, update: true });
         await page.goto("/tasks");
@@ -462,21 +453,14 @@ for (const size of [DESKTOP, MEDIUM]) {
         // How many tasks need you, the spend paused, and an update on offer.
         await expect(tab(page, "Tasks")).toHaveAccessibleName("Tasks, 1 needs you");
         await expect(tab(page, "Tasks").locator('[data-slot="nav-mark"][data-tone="needs-you"]')).toBeVisible();
-        await expect(spendStatus(page)).toHaveAttribute("data-tone", "critical");
-        await expect(spendStatus(page).getByRole("link")).toHaveAccessibleName("Spend · paused · $10.00 of $10.00");
-        await expect(settingsButton(page)).toHaveAccessibleName("Settings, update ready");
-        await expect(bar(page).getByRole("button", { name: "New task", exact: true })).toBeVisible();
-
-        // In order along the bar, none of it cut off, and the spend never hidden.
-        const boxes = [];
-        for (const part of [tab(page, "Chat"), tab(page, "Docs"), tab(page, "Tasks"), spendStatus(page), bar(page).getByRole("button", { name: "New task", exact: true }), settingsButton(page)]) {
-          await expect(part).toBeInViewport({ ratio: 1 });
-          boxes.push((await part.boundingBox())!);
+        await expect(settingsButton(page).locator('[data-slot="indicator"]')).toBeVisible();
+        await expect(create(page, "New task")).toBeVisible();
+        if (!medium) {
+          await expect(page.locator('[data-slot="sidebar-foot-status"]')).toHaveText("Paid models paused");
+          await expect(spendLink(page)).toContainText("$10.00 today");
         }
-        for (let at = 1; at < boxes.length; at++) expect(boxes[at]!.x).toBeGreaterThanOrEqual(boxes[at - 1]!.x + boxes[at - 1]!.width);
-        const edge = (await bar(page).boundingBox())!;
-        expect(edge.x).toBe(medium ? 24 : 48);
-        expect(edge.x + edge.width).toBe(size.width - (medium ? 24 : 48));
+        // Nothing in the sidebar is cut off.
+        for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Tasks"), tab(page, "Docs"), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
         await page.evaluate(() => document.fonts.ready);
         await expectNoBlockingViolations(page);
       });
@@ -484,55 +468,20 @@ for (const size of [DESKTOP, MEDIUM]) {
   });
 }
 
-test.describe("the Chat tab", () => {
+test.describe("the sidebar's conversations", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("goes back to the chat last open after Settings, not to the newest (Warpcore 3)", async ({ page }) => {
+  test("mark the one open, and stay put while Settings is open", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OLDER}`);
     await expect(page.getByText("Inside An older chat")).toBeVisible();
+    const older = places(page).getByRole("link", { name: "An older chat" });
+    await expect(older).toHaveAttribute("aria-current", "page");
     await settingsButton(page).click();
     await expect(page).toHaveURL(/\/settings$/);
-    await expect(tab(page, "Chat")).toHaveAttribute("href", `/c/${OLDER}`);
-    await tab(page, "Chat").click();
+    await expect(older).not.toHaveAttribute("aria-current");
+    await older.click();
     await expect(page).toHaveURL(`/c/${OLDER}`);
     await expect(page.getByText("Inside An older chat")).toBeVisible();
-  });
-});
-
-test.describe("as the bar runs out of room", () => {
-  test("it gives up the status's words, the wordmark, the button's word, then the tabs' words, and never the spend", async ({ page }) => {
-    await page.setViewportSize({ width: 1023, height: 900 });
-    // Nothing waits: the top bar's New task is the screen's primary, with its word to give up.
-    await serve(page, { spend: { todayUsd: 8.2, capUsd: 10, warning: true, state: "warning" }, quiet: true });
-    await page.goto("/tasks");
-    await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
-    const full = spendStatus(page).locator('[data-slot="status-item-text"]');
-    const short = spendStatus(page).locator('[data-slot="status-item-short"]');
-    const wordmark = bar(page).locator('[data-slot="app-lockup-name"]');
-    const word = bar(page).locator('[data-slot="app-frame-top-bar-action"]');
-    const label = tab(page, "Docs").locator('[data-slot="top-tab-label"]');
-    const hidden = (part: Locator) => part.evaluate((el) => !el.checkVisibility() || el.getBoundingClientRect().width <= 1);
-
-    await expect(full).toBeVisible();
-    let given = 0;
-    for (let width = 1023; width >= 600; width -= 20) {
-      await page.setViewportSize({ width, height: 900 });
-      // The bar fits itself after the resize.
-      await expect.poll(() => bar(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      const now = [await hidden(full), await hidden(wordmark), await hidden(word), await hidden(label)];
-      // In that order: nothing later goes before something earlier has.
-      for (let at = 1; at < now.length; at++) if (now[at]) expect(now[at - 1], `at ${width} px`).toBe(true);
-      given = Math.max(given, now.filter(Boolean).length);
-      // The spend is always there, in words or as the amount, and always the way into Spend.
-      await expect(now[0] ? short : full).toBeVisible();
-      await expect(spendStatus(page).getByRole("link")).toHaveAccessibleName("Spend · near cap · $8.20 of $10.00");
-      // Every control keeps its name, whatever it gave up.
-      await expect(bar(page).getByRole("button", { name: "New task", exact: true })).toBeVisible();
-      await expect(tab(page, "Docs")).toHaveAccessibleName("Docs");
-      expect((await bar(page).boundingBox())!.x).toBe(24);
-    }
-    // By 600 px it has given something up.
-    expect(given).toBeGreaterThan(0);
   });
 });

@@ -12,9 +12,10 @@ import { FORM_FACTORS } from "./support/sizes";
  * - `phone`: the floating rows. The lockup and Settings at the top; Search, the tab bar and create at the foot.
  * - `rail`: height is scarce. No top row: a 48 px column 16 from the top, foot and trailing edge, with
  *   Settings at its top and, from its foot up, create, the tab bar turned vertical, then Search.
- * - `top`: the top bar, from 600 wide, over one content column (medium) or the full desktop (expanded).
+ * - `sidebar`: from 600 wide, the left sidebar, its rail at medium width and full from 1100, with the
+ *   title row over the content.
  */
-type Shell = "phone" | "rail" | "top";
+type Shell = "phone" | "rail" | "sidebar";
 const U03: Record<string, { widthClass: string; layout: string; shell: Shell }> = {
   "small iPhone": { widthClass: "compact", layout: "phone", shell: "phone" },
   iPhone: { widthClass: "compact", layout: "phone", shell: "phone" },
@@ -25,12 +26,12 @@ const U03: Record<string, { widthClass: string; layout: string; shell: Shell }> 
   "small iPhone in landscape": { widthClass: "medium", layout: "rail", shell: "rail" },
   "iPhone in landscape": { widthClass: "medium", layout: "rail", shell: "rail" },
   "large iPhone in landscape": { widthClass: "medium", layout: "rail", shell: "rail" },
-  "iPhone Duo open": { widthClass: "medium", layout: "medium", shell: "top" },
-  "iPhone Duo open, in landscape": { widthClass: "medium", layout: "medium", shell: "top" },
-  "Android foldable, open": { widthClass: "medium", layout: "medium", shell: "top" },
-  "iPad mini": { widthClass: "medium", layout: "medium", shell: "top" },
-  "iPad in portrait": { widthClass: "medium", layout: "medium", shell: "top" },
-  "iPad in landscape": { widthClass: "expanded", layout: "expanded", shell: "top" },
+  "iPhone Duo open": { widthClass: "medium", layout: "medium", shell: "sidebar" },
+  "iPhone Duo open, in landscape": { widthClass: "medium", layout: "medium", shell: "sidebar" },
+  "Android foldable, open": { widthClass: "medium", layout: "medium", shell: "sidebar" },
+  "iPad mini": { widthClass: "medium", layout: "medium", shell: "sidebar" },
+  "iPad in portrait": { widthClass: "medium", layout: "medium", shell: "sidebar" },
+  "iPad in landscape": { widthClass: "expanded", layout: "expanded", shell: "sidebar" },
 };
 const SIZES = FORM_FACTORS.map((size) => ({ ...size, ...U03[size.name]! }));
 
@@ -44,6 +45,7 @@ const bottomRow = (page: Page) => page.locator('[data-slot="app-frame-bottom-row
 /** The short screen's trailing column. */
 const rail = (page: Page) => page.locator('[data-slot="app-frame-rail"]');
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
 
 /**
  * Every piece of floating chrome on screen: the rows' bars and buttons, the status strip, the rail's
@@ -193,7 +195,7 @@ for (const size of SIZES) {
     // Every one of these is a touch screen, so a control's touch target is what counts (contract 6.6).
     test.use({ viewport: { width: size.width, height: size.height }, hasTouch: true });
 
-    test(`fits the screen, with U-03's ${size.shell === "top" ? "top bar" : size.shell === "rail" ? "side rail" : "phone rows"}, and everything needed is there`, async ({ page }) => {
+    test(`fits the screen, with U-03's ${size.shell === "sidebar" ? "sidebar" : size.shell === "rail" ? "side rail" : "phone rows"}, and everything needed is there`, async ({ page }) => {
       await open(page);
       await expectFitsTheScreen(page);
       const frame = page.locator('[data-slot="app-frame"]');
@@ -202,16 +204,16 @@ for (const size of SIZES) {
       await expect(page.getByRole("button", { name: "Send" })).toBeInViewport();
       await expect(page.getByRole("button", { name: "Settings" })).toBeInViewport();
 
-      const nav = (await sections(page).boundingBox())!;
-      if (size.shell === "top") {
-        // In the top bar, which runs the width of the page between its gutters, above the content.
-        const bar = (await page.locator('[data-slot="app-frame-top-bar"]').boundingBox())!;
-        expect(bar.y).toBe(0);
-        expect(bar.x + bar.width / 2).toBeCloseTo(size.width / 2, 0);
-        expect(nav.y).toBeGreaterThanOrEqual(bar.y);
-        expect(nav.y + nav.height).toBeLessThanOrEqual(bar.y + bar.height);
+      const nav = size.shell === "sidebar" ? (await places(page).boundingBox())! : (await sections(page).boundingBox())!;
+      if (size.shell === "sidebar") {
+        // The sidebar runs the full height at the left edge, its rail at medium width; the title row sits over the content beside it.
+        expect([nav.x, nav.y]).toEqual([0, 0]);
+        expect(nav.height).toBeCloseTo(size.height, 0);
+        await expect(places(page)).toHaveAttribute("data-state", size.width < 1100 ? "rail" : "expanded");
+        const titleRow = (await page.locator('[data-slot="title-row"]').boundingBox())!;
+        expect(titleRow.x).toBeGreaterThanOrEqual(nav.x + nav.width);
         const content = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
-        expect(content.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+        expect(content.y).toBeGreaterThanOrEqual(titleRow.y + titleRow.height);
         await expect(bottomRow(page)).toHaveCount(0);
         await expect(topRow(page)).toHaveCount(0);
       } else if (size.shell === "phone") {
@@ -250,9 +252,9 @@ for (const size of SIZES) {
         await expect(page.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-orientation", "vertical");
       }
       await expectNothingUnderTheChrome(page, ["Send", "Message"]);
-      for (const name of ["Chat", "Docs", "Tasks"]) {
-        // A link, in the top bar or the tab bar.
-        const item = sections(page).getByRole("link", { name });
+      for (const name of size.shell === "sidebar" ? ["Search", "Tasks", "Docs"] : ["Chat", "Docs", "Tasks"]) {
+        // A link, in the sidebar or the tab bar.
+        const item = (size.shell === "sidebar" ? places(page) : sections(page)).getByRole("link", { name: new RegExp(`^${name}`) });
         await expect(item).toBeInViewport();
         // WCAG 2.5.5, and Apple's minimum: the touch target, which Unicron extends past a smaller box on a touch screen.
         const target = await item.evaluate((el) => {
@@ -271,7 +273,7 @@ for (const size of SIZES) {
       await open(page, { path: "/tasks" });
       await expect(page.getByRole("region", { name: "Tasks" })).toBeVisible();
       await expectFitsTheScreen(page);
-      if (size.shell === "top") await expect(page.locator('[data-slot="accessory"]')).toHaveCount(0);
+      if (size.shell === "sidebar") await expect(page.locator('[data-slot="accessory"]')).toHaveCount(0);
       else await expect(page.locator('[data-slot="accessory"]')).toContainText("Add baseline drift check");
       expect(await barsAtTheBottom(page)).toBeLessThanOrEqual(2);
       // The list's last row can scroll clear of everything floating over it.
@@ -358,10 +360,8 @@ test.describe("turning and folding", () => {
   });
 
   // An iPad turned sideways: the panel's place goes from a sheet to beside the conversation, which rebuilds both.
-  // The list is hidden, as the person left it, so the rebuild is all that changes.
   test("the reader keeps their place when a rotation rebuilds the layout", async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
-    await page.addInitScript(() => localStorage.setItem("warpcore.listCollapsed", "1"));
     await open(page, { withMessages: true });
     const list = page.getByRole("group", { name: "Messages" });
     await list.evaluate((el) => {
@@ -369,7 +369,7 @@ test.describe("turning and folding", () => {
       el.dispatchEvent(new Event("scroll"));
     });
     await page.setViewportSize({ width: 1180, height: 820 });
-    await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
+    await expect(places(page)).toBeVisible();
     await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(400);
   });
 
@@ -392,7 +392,7 @@ test.describe("turning and folding", () => {
     const before = await reading();
     expect(before).not.toBeNull();
     await page.setViewportSize({ width: 951, height: 585 });
-    await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
+    await expect(places(page)).toBeVisible();
     await expect.poll(reading).toBe(before);
   });
 

@@ -209,14 +209,14 @@ export const useShellNotices = () => useContext(NoticesContext);
 export const OFFLINE_SAID = "You're offline. Your draft is kept.";
 
 /**
- * Says out loud coming back online. Going offline is said by what shows it (the top bar's status, the
- * phone's strip), except where neither shows: then it's said here.
+ * Says out loud coming back online. Going offline is said by the phone's strip when it's the one
+ * showing; anywhere else it's said here (the sidebar's foot shows it, but isn't a live region).
  */
 function ConnectionAnnouncer({ kind }: { kind: StripKind | null }) {
   const { online } = useAppStatus();
   const { phone } = useAppFrame();
-  // A desktop's top bar says Offline, and so does a phone's strip when it's the one showing.
-  const shown = !phone || kind === "offline";
+  // A phone's strip says Offline when it's the one showing.
+  const shown = phone && kind === "offline";
   const was = useRef(online);
   const [said, setSaid] = useState("");
   useEffect(() => {
