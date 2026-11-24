@@ -60,7 +60,7 @@ test.describe("on a laptop", () => {
   test("the column's head is Chats with its count, View options and Hide chats, above the rows", async ({ page }) => {
     await open(page, `/c/${ID}`);
     const column = page.getByRole("complementary", { name: "Conversation list" });
-    const head = column.getByRole("heading", { name: /^Chats · \d{3}$/ });
+    const head = column.getByRole("heading", { name: /^Chats · \d+$/ });
     await expect(head).toBeVisible();
     const hide = column.getByRole("button", { name: "Hide chats" });
     expect((await hide.boundingBox())!.y).toBeLessThan((await row(page).boundingBox())!.y);

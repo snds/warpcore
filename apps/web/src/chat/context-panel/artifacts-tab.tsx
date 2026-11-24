@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { ArtifactCard, Button, EmptyState, SectionHeader, Skeleton } from "@unicron/ui";
 import type { Doc, DocKind, TaskView } from "@warpcore/contracts";
-import { count, meta } from "../../shell/format";
+import { count, meta, counted } from "../../shell/format";
 import { openBeside } from "../../shell/navigation";
 import { metaLine, When } from "../../shell/when";
 import { api, ApiFailure } from "../api";
@@ -51,10 +51,10 @@ function diffMeta(task: TaskView, diff: string | null | undefined) {
   if (diff === null) {
     // Unread: what the proposal says, if anything.
     const files = task.waiting?.kind === "proposal" ? task.waiting.files.length : null;
-    return meta("Diff", files !== null && `${count(files)} files`);
+    return meta("Diff", files !== null && `${counted(files, "file")}`);
   }
   const stats = diffStats(diff);
-  return meta("Diff", `${count(stats.files)} files`, `+${stats.added} −${stats.removed}`);
+  return meta("Diff", `${counted(stats.files, "file")}`, `+${stats.added} −${stats.removed}`);
 }
 
 /**
@@ -208,7 +208,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
                 <ArtifactCard
                   icon="code"
                   title={page.title}
-                  meta={metaLine("HTML", `${count(page.lines)} lines`, <When at={page.createdAt} />)}
+                  meta={metaLine("HTML", `${counted(page.lines, "line")}`, <When at={page.createdAt} />)}
                   onClick={() => {
                     onLeave?.();
                     showPage(page, messageIds);

@@ -87,7 +87,7 @@ test.describe("on a laptop", () => {
     // A row says its chat and when it was edited. Its kind is the section it's under, with its count.
     await expect(rows(page).first()).toContainText("Where the plan lives · edited");
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("link", { name: "The plan" })).toBeVisible();
-    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*001/);
+    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*1/);
     await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("link", { name: "A reminder" })).toBeVisible();
   });
 
@@ -101,7 +101,7 @@ test.describe("on a laptop", () => {
     await expect(page.locator(".bn-editor")).toHaveCount(0);
     await expect(docs(page).locator("[data-selected]")).toHaveCount(0);
     // The head counts both kinds.
-    await expect(docs(page)).toContainText("Docs · 002");
+    await expect(docs(page)).toContainText("Docs · 2");
   });
 
   test("goes there from the top bar and back, and the address follows", async ({ page }) => {

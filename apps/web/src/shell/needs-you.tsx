@@ -6,7 +6,7 @@ import { useAppStatus } from "../chat/conversation-state";
 import { useConversationPanel } from "../chat/panel-state";
 import { taskPath, type Route } from "../chat/route";
 import { useNeedsYou } from "../tasks/tasks-state";
-import { count, countdown, meta } from "./format";
+import { count, countdown, meta, counted } from "./format";
 import { navigate, useRoute } from "./navigation";
 import { useClaimPrimary, usePagePrimaryClaimed } from "./primary";
 
@@ -218,7 +218,7 @@ function stripMeta(task: TaskView, kind: WaitingKind, more: number): string {
   const waiting = task.waiting;
   const plus = more > 0 ? ` · +${more}` : "";
   if (kind === "question") return `Question${plus}`;
-  if (kind === "review" && waiting?.kind === "proposal") return `${meta("Review", `${count(waiting.files.length)} files`)}${plus}`;
+  if (kind === "review" && waiting?.kind === "proposal") return `${meta("Review", `${counted(waiting.files.length, "file")}`)}${plus}`;
   if (waiting?.kind === "monitor") return `${meta("Monitor", waiting.code)}${plus}`;
   return `Waiting${plus}`;
 }

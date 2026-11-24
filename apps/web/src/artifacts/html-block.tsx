@@ -1,7 +1,7 @@
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
 import { ArtifactCard } from "@unicron/ui";
 import { sessionPath } from "../chat/route";
-import { count, meta } from "../shell/format";
+import { count, meta, counted } from "../shell/format";
 import { openBeside, useRoute } from "../shell/navigation";
 import { lineCount, pageTitle } from "./html-blocks";
 import { artifactOrigin } from "./origin";
@@ -59,7 +59,7 @@ export function HtmlBlock({ node, children }: { node: HastNode | undefined; chil
       <ArtifactCard
         icon="code"
         title={pageTitle(source)}
-        meta={writing ? meta("HTML", "writing") : meta("HTML", `${count(lineCount(source))} lines`)}
+        meta={writing ? meta("HTML", "writing") : meta("HTML", `${counted(lineCount(source), "line")}`)}
         state={writing ? "writing" : "ready"}
         // Unicron draws `selected` (the open one) with its meta under 4.5:1 on stone's primary-soft (axe);
         // `aria-current` says it until the card's meta ink is fixed (B5 hand-off, Unicron gap).

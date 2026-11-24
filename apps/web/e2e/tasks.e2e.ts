@@ -384,7 +384,7 @@ for (const [name, width, height] of [
       await open(page, `/tasks/${TASK}`, fake);
       await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
       const context = detail(page).getByRole("group", { name: "Context" });
-      await expect(context).toContainText("002 files · 3k tokens");
+      await expect(context).toContainText("2 files · 3k tokens");
       const show = context.getByRole("button", { name: "Show workspace context" });
       const box = await show.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(24);
@@ -461,14 +461,14 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
     { state: "needs_you", spentUsd: 1.9, waiting: { kind: "proposal", summary: "Added hello.txt.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } },
     async (page) => {
       if ((page.viewportSize()?.width ?? 0) < 600) {
-        // A phone (Mobile 07, decisions §1.3): no yellow block; the bottom row's one primary opens the review, and one Stop.
+        // A phone (Mobile 7, decisions §1.3): no yellow block; the bottom row's one primary opens the review, and one Stop.
         await expect(page.getByRole("button", { name: "Review diff" })).toHaveCount(1);
         await expect(page.getByRole("button", { name: "Review diff" })).toHaveAttribute("data-kind", "primary");
         await expect(page.getByRole("button", { name: "Stop task" })).toHaveCount(0);
         await expect(page.locator("[data-slot=needs-you]")).toHaveCount(0);
         return;
       }
-      await expect(detail(page).getByRole("region", { name: "Awaiting your review · 001 file" })).toBeVisible();
+      await expect(detail(page).getByRole("region", { name: "Awaiting your review · 1 file" })).toBeVisible();
     },
   ],
 ];
@@ -602,7 +602,7 @@ test.describe("a task that stopped or failed", () => {
     await expect(page).toHaveURL(/\/tasks\/new$/);
     const form = page.getByRole("form", { name: "New task" });
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
-    await expect(form.getByRole("group", { name: "Plan" })).toContainText("02 steps · from Say hello");
+    await expect(form.getByRole("group", { name: "Plan" })).toContainText("2 steps · from Say hello");
   });
 });
 
@@ -711,7 +711,7 @@ test.describe("New task, on a laptop", () => {
     await open(page, `/tasks/${TASK}`, fake);
     await detail(page).getByRole("button", { name: "New task from this one" }).click();
     const form = page.getByRole("dialog", { name: "New task" });
-    await expect(form.getByRole("group", { name: "Plan" })).toContainText("02 steps · from Say hello");
+    await expect(form.getByRole("group", { name: "Plan" })).toContainText("2 steps · from Say hello");
     await form.getByRole("button", { name: "Plan" }).click();
     await expect(form).toHaveCount(0);
     expect(fake.sent.at(-1)!.body).toMatchObject({ plan: ["add hello.txt", "tidy the README"] });
@@ -1051,7 +1051,7 @@ test.describe("the list, on a laptop", () => {
     for (const name of ["All", "Planned", "Running", "Waiting", "Done"]) counts[name] = Number(/(\d+)/.exec((await chip(page, name).textContent()) ?? "")![1]);
     expect(counts).toEqual({ All: 6, Planned: 1, Running: 2, Waiting: 2, Done: 1 });
     expect(counts.Planned! + counts.Running! + counts.Waiting! + counts.Done!).toBe(counts.All);
-    await expect(place(page).getByText("Tasks · 002 running · 002 waiting on you · 001 planned")).toBeVisible();
+    await expect(place(page).getByText("Tasks · 2 running · 2 waiting on you · 1 planned")).toBeVisible();
     // What waits first, the one waiting longest at the top; then the newest change.
     expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
     await chip(page, "Waiting").click();

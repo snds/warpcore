@@ -84,3 +84,8 @@ const RISK_WORD = { 1: "Low risk", 2: "Medium risk", 3: "Higher risk" } as const
 export function riskWord(risk: 1 | 2 | 3): string {
   return RISK_WORD[risk];
 }
+
+/** A count and its noun, the noun singular at one: `1 file`, `3 files`. Pass `many` when the plural isn't the noun plus s. */
+export function counted(n: number, one: string, many = `${one}s`): string {
+  return `${count(n)} ${Math.floor(n) === 1 ? one : many}`;
+}

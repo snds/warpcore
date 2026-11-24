@@ -31,7 +31,7 @@ import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { writingSeq } from "./beside";
 import { aliasLabel } from "./auto-alias";
 import { usd } from "./provenance";
-import { count, meta } from "../shell/format";
+import { count, meta, counted } from "../shell/format";
 import { useShellNotices } from "../shell/notices";
 import { usePinScrolledFrame } from "../shell/primary";
 import { openBeside, useRoute } from "../shell/navigation";
@@ -135,7 +135,7 @@ function ContextStrip() {
   usePinScrolledFrame(shows);
   if (!shows || !facts) return null;
   const open = () => openOn(facts.live ? "tasks" : tab);
-  const line = facts.live ? meta("Context", `${count(facts.running)} running`) : meta("Context", facts.tasks > 0 && `${count(facts.tasks)} tasks`, facts.artifacts > 0 && `${count(facts.artifacts)} artifacts`);
+  const line = facts.live ? meta("Context", `${count(facts.running)} running`) : meta("Context", facts.tasks > 0 && `${counted(facts.tasks, "task")}`, facts.artifacts > 0 && `${counted(facts.artifacts, "artifact")}`);
   return (
     <AppFrameAccessory role="status" data-context-strip="" tone={facts.live ? "live" : "neutral"} meta={line} title={facts.title} onOpen={open} openLabel="Open this chat's context" announce={`${line.replace(/ · /g, ", ")}.`} />
   );

@@ -242,7 +242,7 @@ test.describe("on a phone", () => {
     await expect(frame).toHaveAttribute("data-minimized", "");
     await expect(page.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-minimized", "");
     await expect(page.locator('[data-slot="app-frame-bottom-row-strip"] [data-slot="accessory"]')).toHaveAttribute("data-compact", "");
-    await expect(strip(page)).toContainText("Tasks · 001 running");
+    await expect(strip(page)).toContainText("Tasks · 1 running");
     await expect(topRow(page)).toHaveAttribute("data-minimized", "");
     expect(await barsAtTheBottom(page)).toBe(1);
   });

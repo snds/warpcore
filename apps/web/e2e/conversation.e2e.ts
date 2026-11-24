@@ -308,7 +308,7 @@ test.describe("laptop", () => {
 
   test("offers Try again after a reply that was cut off", async ({ page }) => {
     await open(page, { messages: EARLIER });
-    await expect(page.locator('[data-slot="chat-message-end"]')).toHaveText("· cut off");
+    await expect(page.locator('[data-slot="chat-message-end"]')).toHaveText("cut off");
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByText("the answer")).toBeVisible();
   });

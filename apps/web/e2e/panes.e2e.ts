@@ -46,12 +46,12 @@ test.describe("laptop", () => {
     await expect.poll(async () => (await lineX(handle)).x).toBeCloseTo(moved, 0);
   });
 
-  // The panel is 400 wide to start, and 320 to 560 (Warpcore U-09).
-  test("the panel starts at 400 and keeps between 320 and 560, however far it's dragged", async ({ page }) => {
+  // The panel is 360 wide to start (the 2.0 Right Panel), and 320 to 560 (Warpcore U-09).
+  test("the panel starts at 360 and keeps between 320 and 560, however far it's dragged", async ({ page }) => {
     await open(page);
     const handle = page.getByRole("separator", { name: "Resize context" });
     const width = async () => (await panel(page).boundingBox())!.width;
-    await expect.poll(width).toBeCloseTo(400, 0);
+    await expect.poll(width).toBeCloseTo(360, 0);
     const conversation = async () => (await page.getByRole("region", { name: "Conversation" }).boundingBox())!.width;
     const dragTo = async (to: number) => {
       const at = await lineX(handle);

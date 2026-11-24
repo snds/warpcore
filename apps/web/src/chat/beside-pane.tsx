@@ -5,7 +5,7 @@ import { ArtifactFrame } from "../artifacts/artifact-frame";
 import { htmlBlocksIn } from "../artifacts/html-blocks";
 import { artifactOrigin } from "../artifacts/origin";
 import { DetailChrome } from "../shell/detail-chrome";
-import { count, meta } from "../shell/format";
+import { count, meta, counted } from "../shell/format";
 import { navigate } from "../shell/navigation";
 import { ORB_COPY } from "../tasks/task-status";
 import { repoPath, resolutionWords } from "../tasks/task-words";
@@ -122,7 +122,7 @@ function usePage(sessionId: string, seq: number, n: number, form: BesideForm): S
           )}
         </div>
       ) : (
-        <CodeBlock code={block.source.replace(/\n$/, "")} language="html" label={form === "screen" ? undefined : `${count(block.lines)} lines`} />
+        <CodeBlock code={block.source.replace(/\n$/, "")} language="html" label={form === "screen" ? undefined : `${counted(block.lines, "line")}`} />
       ),
   };
 }
@@ -196,7 +196,7 @@ function useDiff(id: string): Shown {
   const stats = diff ? diffStats(diff) : null;
   return {
     state: "ready",
-    overline: stats ? meta("Diff", `${count(stats.files)} files`, `+${stats.added} −${stats.removed}`) : meta("Diff", diff === undefined && "…"),
+    overline: stats ? meta("Diff", `${counted(stats.files, "file")}`, `+${stats.added} −${stats.removed}`) : meta("Diff", diff === undefined && "…"),
     title: task.title,
     // Patch is the review's own, on its Files header.
     body: (

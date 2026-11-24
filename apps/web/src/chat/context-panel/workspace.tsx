@@ -74,7 +74,7 @@ export function knob(name: string, fallbackRem: number): number {
 /** The conversation's least width beside the panel (Warpcore U-03: never under 480). */
 const CHAT_MIN_REM = 30;
 
-/** The panel's widths: 400 by default, 320 to 560 (the knobs), each with the 12 after the rule; the chat keeps 480 and its 24 before it. */
+/** The panel's widths: 360 by default (the 2.0 Right Panel), 320 to 560 (the knobs), each with the 12 after the rule; the chat keeps 480 and its 24 before it. */
 function paneSizes() {
   const step = knob("--spacing", 0.25);
   return {
@@ -291,7 +291,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
             // The conversation's 480 wins over the panel's 560 where both don't fit.
             <ResizablePane id="context" defaultSize={`${sizes.panel}px`} minSize={`${sizes.min}px`} maxSize={`${sizes.max}px`}>
               {/* The 12 after the rule; the panel takes the rest of the pane (its width knob follows the drag). */}
-              <div className="h-full min-h-0 ps-3 [--c-app-frame-context-panel:calc(100%-var(--spacing)*3)]">{contextPanel}</div>
+              <div className="h-full min-h-0 ps-3 [--c-app-frame-context-panel:100%]">{contextPanel}</div>
             </ResizablePane>
           )}
         </ResizablePanes>

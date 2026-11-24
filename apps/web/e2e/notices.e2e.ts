@@ -195,7 +195,7 @@ test.describe("needs you on a desktop", () => {
 
   test("a review says how many files and, once read, how many lines", async ({ page }) => {
     await open(page, "/docs", make({ tasks: [REVIEW] }));
-    await expect(block(page)).toContainText("006 files changed · +2 −1");
+    await expect(block(page)).toContainText("6 files changed · +2 −1");
     await expect(block(page)).not.toContainText("+1 ·");
     await block(page).getByRole("button", { name: "Review" }).click();
     await expect(page).toHaveURL(`/tasks/${REVIEW.id}`);
@@ -298,7 +298,7 @@ test.describe("banners", () => {
     await open(page, "/docs", make({ tasks: [], attention: ATTENTION }));
     const banner = page.locator("[data-monitor-banner]");
     await expect(banner).toHaveAttribute("data-tone", "warning");
-    await expect(banner).toContainText("001 paused · 001 flagged");
+    await expect(banner).toContainText("1 paused · 1 flagged");
     await page.getByRole("link", { name: /^Tasks/ }).first().click();
     await expect(banner).toBeVisible();
     await banner.getByRole("button", { name: "Not now" }).click();

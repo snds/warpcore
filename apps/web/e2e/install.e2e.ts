@@ -73,7 +73,8 @@ const hex = (rgb: string) =>
  * On a phone the status bar sits over the top row, whose band is the page's ground. An installed app's status
  * bar takes the theme-color, so the two must be one colour, or a seam shows under the clock.
  */
-for (const [theme, color] of [["dark", "#0f1012"], ["light", "#f6f6f7"]] as const) {
+// On a phone there's no inset panel: the top row, the frame's edge and the status bar are all the ground.
+for (const [theme, color] of [["dark", "#16171a"], ["light", "#ffffff"]] as const) {
   test.describe(`on a phone, ${theme}`, () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
@@ -151,18 +152,19 @@ for (const [theme, hex] of [["dark", "#0f1012"], ["light", "#f6f6f7"]] as const)
   });
 }
 
-test("the edges of the screen show the app's own ground", async ({ page }) => {
+test("the edges of the screen show the frame's own edge", async ({ page }) => {
   await signedIn(page);
   await page.goto("/");
-  // Unicron 1.0's bars have no fill of their own: they sit on the frame's ground, which the edges must match.
+  // Unicron 2.0's bars have no fill of their own: they sit on the frame's edge (the sunken ground around the
+  // inset panel), which the edges of the screen must match.
   await expect(page.locator('[data-slot="app-frame-top-bar"]')).toBeVisible();
   const colors = await page.evaluate(() => ({
     body: getComputedStyle(document.body).backgroundColor,
-    ground: getComputedStyle(document.querySelector('[data-slot="app-frame-body"]')!).backgroundColor,
+    edge: getComputedStyle(document.querySelector('[data-slot="app-frame"]')!).backgroundColor,
     bar: getComputedStyle(document.querySelector('[data-slot="app-frame-top-bar"]')!).backgroundColor,
   }));
   expect(colors.body).not.toBe("rgba(0, 0, 0, 0)");
-  expect(colors.body).toBe(colors.ground);
+  expect(colors.body).toBe(colors.edge);
   expect(colors.bar).toBe("rgba(0, 0, 0, 0)");
 });
 

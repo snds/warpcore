@@ -335,7 +335,7 @@ describe("when things go wrong", () => {
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("The model stopped responding.");
     expect(screen.getByText("half a thou")).toBeVisible();
-    expect(screen.getByText(/(\/\/|·) cut off/)).toBeVisible();
+    expect(screen.getByText("cut off")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(2));
@@ -349,7 +349,7 @@ describe("when things go wrong", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/cancel"))).toBe(true));
     source().emit({ type: "done", message: message({ content: "some", status: "cancelled", alias: "draft" }) });
-    expect(await screen.findByText(/(\/\/|·) stopped/)).toBeVisible();
+    expect(await screen.findByText("stopped")).toBeVisible();
   });
 
   it("tells the shell when signed out, or when nothing can load, and draws nothing itself", async () => {
