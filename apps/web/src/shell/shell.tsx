@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type MouseEvent, type ReactNode } 
 import { AppFrame, AppFrameMain, TitleRow, useAppFrame, useViewport, type NavMarkProp } from "@unicron/ui";
 import { ChatSection } from "../chat/chat-section";
 import { ConversationProvider, useAppStatus, useConversation } from "../chat/conversation-state";
-import { ChatPanelsProvider, useListPanel } from "../chat/panel-state";
+import { ChatPanelsProvider, useConversationPanel, useListPanel } from "../chat/panel-state";
 import { SEARCH_PATH, SETTINGS_PATH_ROOT } from "../chat/route";
 import { MonitorProvider } from "../monitor/monitor-banner";
 import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
@@ -73,6 +73,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const route = useRoute();
   const section = useSection();
   const list = useListPanel();
+  const contextPanel = useConversationPanel();
   const { layout, back } = useAppFrame();
   const { count: waiting, refresh: refreshNeedsYou } = useNeedsYou();
   const { spend, refreshSpend, online, status, session } = useAppStatusAndSession();
@@ -131,6 +132,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     // From 600 px the sidebar takes Cmd or Ctrl + backslash itself; on a phone it brings the chat list.
     chatList: list.toggle,
     commands: () => (layer === "commands" ? setLayer(null) : openLayer("commands")),
+    // Only where a chat is open: elsewhere there's no panel to show.
+    panel: route.kind === "session" ? contextPanel.toggle : undefined,
     search: openSearch,
     keysList: () => openLayer("keys"),
   });

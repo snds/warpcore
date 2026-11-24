@@ -72,7 +72,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
 const entry = (seq: number, event: TaskTraceEntry["event"]): TaskTraceEntry => ({ seq, at: new Date(0).toISOString(), event });
 
 function withPanel(ui: React.ReactNode, over: Partial<ConversationPanelState> = {}) {
-  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, pendingCreate: null, requestCreate: () => {}, clearPendingCreate: () => {}, viewer: null, ...over };
+  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, toggle: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, pendingCreate: null, requestCreate: () => {}, clearPendingCreate: () => {}, viewer: null, ...over };
   return <ConversationPanelProvider value={panel}>{ui}</ConversationPanelProvider>;
 }
 
