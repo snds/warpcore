@@ -83,8 +83,8 @@ export function docsShape(lists: Pick<DocsLists, DocKind>) {
   };
 }
 
-/** `Docs // 41`, with a plus when either read came back at its cap. */
-export const docsOverline = (total: number, capped: boolean) => `Docs // ${count(total)}${capped ? "+" : ""}`;
+/** `Docs · 41`, with a plus when either read came back at its cap. */
+export const docsOverline = (total: number, capped: boolean) => `Docs · ${count(total)}${capped ? "+" : ""}`;
 
 /**
  * Every canvas and note, from every chat, in two sections (Warpcore U-16). A row opens the doc at
@@ -134,7 +134,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
 
   return (
     <section aria-label="Docs" aria-busy={shape.loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead overline={shape.loading ? "Docs // Loading" : docsOverline(shape.total, shape.capped)} title="Docs" actions={checkAgain} />
+      <AppFramePageHead overline={shape.loading ? "Docs · Loading" : docsOverline(shape.total, shape.capped)} title="Docs" actions={checkAgain} />
       {shape.failed && (
         // A kind that couldn't be read now: the other, or the last good answer, stays under it.
         <div className={`pb-4 ${phone ? "px-4" : ""}`}>

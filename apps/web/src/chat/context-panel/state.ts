@@ -240,8 +240,8 @@ export function sourcesForChat<T extends { projects: readonly string[] }>(source
 export type ContextStripFacts = { live: boolean; running: number; tasks: number; artifacts: number; title: string };
 
 /**
- * The phone's chat context strip: `Context // 02 running` while tasks of this chat run, else
- * `Context // 03 tasks // 04 artifacts`. Its title is the newest running task, else the newest open
+ * The phone's chat context strip: `Context · 02 running` while tasks of this chat run, else
+ * `Context · 03 tasks · 04 artifacts`. Its title is the newest running task, else the newest open
  * task or artifact. No strip for a chat with neither: ended tasks don't count.
  */
 export function contextStrip(tasks: readonly TaskView[], artifacts: readonly { title: string; at: string }[]): ContextStripFacts | null {

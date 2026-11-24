@@ -72,7 +72,7 @@ export function orderTasks(tasks: TaskView[]): TaskView[] {
 const shown = (n: number, capped: boolean) => `${count(n)}${capped ? "+" : ""}`;
 
 /**
- * `Tasks // 03 running // 01 waiting on you`, then `// 01 planned` when any. `short` (a phone) leaves the
+ * `Tasks · 03 running · 01 waiting on you`, then `· 01 planned` when any. `short` (a phone) leaves the
  * planned count to its chip, so the line fits one line at 390 px.
  */
 export function tasksOverline(counts: Record<Show, number>, capped = false, short = false): string {
@@ -147,7 +147,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
     return (
       <section aria-label="Tasks">
         <EmptyState
-          overline="Tasks // 000"
+          overline="Tasks · 0"
           title="No tasks yet."
           body="Give an agent coding work. You check the plan, then review the changes."
           action={
@@ -172,7 +172,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
       <>
         {monitor && (
           <Button variant="ghost" size="sm" onClick={monitor.review}>
-            {`Monitor // ${count(monitor.count)}`}
+            {`Monitor · ${count(monitor.count)}`}
           </Button>
         )}
         {/* Beside the title, so the chips stand right under it (Mobile 06). */}
@@ -246,7 +246,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
       const sentence = runningSentence(counts.running);
       return (
         <EmptyState
-          overline="Waiting // 000"
+          overline="Waiting · 0"
           title="Nothing waits on you."
           body={["Agents put tasks here when they need a review or a decision.", sentence].filter(Boolean).join(" ")}
           action={
@@ -261,12 +261,12 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
     }
     const title = show === "planned" ? "Nothing is planned." : show === "running" ? "Nothing is running." : "Nothing has finished.";
     const label = SHOWS.find((s) => s.value === show)!.label;
-    return <EmptyState overline={`${label} // 000`} title={title} />;
+    return <EmptyState overline={`${label} · 0`} title={title} />;
   })();
 
   return (
     <section aria-label="Tasks" aria-busy={loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? "Tasks // Loading" : tasksOverline(counts, capped, phone)} title="Tasks" count={loading ? undefined : tasksCount(counts.all)} actions={actions} below={chips} />
+      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? "Tasks · Loading" : tasksOverline(counts, capped, phone)} title="Tasks" count={loading ? undefined : tasksCount(counts.all)} actions={actions} below={chips} />
       {(read.failed || problem) && (
         <AppFrameInset>
           <div className="flex flex-col gap-4 pb-4">

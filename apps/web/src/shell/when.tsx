@@ -18,12 +18,12 @@ export function When({ at, prefix, now }: { at: string; prefix?: string; now?: n
   );
 }
 
-/** A meta line with parts that aren't only words (a `When`): ` // ` between them, a missing part left out with its separator. */
+/** A meta line with parts that aren't only words (a `When`): ` · ` between them, a missing part left out with its separator. */
 export function metaLine(...facts: (ReactNode | null | undefined | false)[]): ReactNode {
   const kept = facts.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "");
   return kept.map((fact, at) => (
     <Fragment key={at}>
-      {at > 0 && " // "}
+      {at > 0 && " · "}
       {fact}
     </Fragment>
   ));

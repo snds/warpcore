@@ -14,7 +14,7 @@ export const stateWord = (task: Pick<TaskView, "state" | "stopping">) => (task.s
 export const resolutionWords = (task: Pick<TaskView, "state" | "resolution">) => (task.state === "done" && task.resolution ? `changes ${task.resolution}` : null);
 
 /**
- * The head's overline: `Needs you // snds/lockdown // main` (Warpcore U-15; the drawn task number has
- * no data). A done task says what came of its changes: `Done // changes applied // …`.
+ * The head's overline: `Needs you · snds/lockdown · main` (Warpcore U-15; the drawn task number has
+ * no data). A done task says what came of its changes: `Done · changes applied · …`.
  */
 export const headOverline = (task: Pick<TaskView, "state" | "stopping" | "repo" | "resolution">) => meta(stateWord(task), resolutionWords(task), repoPath(task.repo.remote), task.repo.baseRef);

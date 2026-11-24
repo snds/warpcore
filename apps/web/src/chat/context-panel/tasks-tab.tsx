@@ -113,7 +113,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
         )}
         {empty ? (
           <EmptyState
-            overline="Tasks // 000"
+            overline="Tasks · 0"
             title="No tasks in this chat."
             body="Coding work, in a sandbox. You check the plan, then review the changes."
             action={

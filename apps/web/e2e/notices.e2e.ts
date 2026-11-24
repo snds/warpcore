@@ -178,11 +178,11 @@ for (const [size, width, height] of [
 test.describe("needs you on a desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("one block at the top of the content: the task waiting longest, // +1, its time, and Answer, which only opens it", async ({ page }) => {
+  test("one block at the top of the content: the task waiting longest, · +1, its time, and Answer, which only opens it", async ({ page }) => {
     await open(page, "/docs");
     await expect(block(page)).toHaveCount(1);
     await expect(block(page)).toContainText("Add axe to the dev dependencies");
-    await expect(block(page)).toContainText("// +1");
+    await expect(block(page)).toContainText("· +1");
     await expect(block(page)).toContainText(/Denies in 28:\d\d/);
     // One solid action, no dismiss.
     await expect(block(page).getByRole("button")).toHaveText(["Answer"]);
@@ -195,8 +195,8 @@ test.describe("needs you on a desktop", () => {
 
   test("a review says how many files and, once read, how many lines", async ({ page }) => {
     await open(page, "/docs", make({ tasks: [REVIEW] }));
-    await expect(block(page)).toContainText("006 files changed // +2 −1");
-    await expect(block(page)).not.toContainText("+1 //");
+    await expect(block(page)).toContainText("6 files changed · +2 −1");
+    await expect(block(page)).not.toContainText("+1 ·");
     await block(page).getByRole("button", { name: "Review" }).click();
     await expect(page).toHaveURL(`/tasks/${REVIEW.id}`);
   });
@@ -246,12 +246,12 @@ test.describe("needs you on a desktop", () => {
 test.describe("the phone's one strip", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("a waiting task takes the strip: yellow, its question and time, // +1, and it can't be put away", async ({ page }) => {
+  test("a waiting task takes the strip: yellow, its question and time, · +1, and it can't be put away", async ({ page }) => {
     await open(page, "/docs");
     await expect(strip(page)).toHaveCount(1);
     await expect(strip(page)).toHaveAttribute("data-tone", "needs-you");
     // The time left is the strip's own countdown, after the meta (Unicron 33: it warns at five minutes and at one).
-    await expect(strip(page)).toContainText(/Question \/\/ \+1 \/\/ 28:\d\d/);
+    await expect(strip(page)).toContainText(/Question · \+1 · 28:\d\d/);
     await expect(strip(page)).toContainText("Add axe to the dev dependencies");
     await expect(strip(page)).toHaveAttribute("role", "status");
     await expect(strip(page).getByRole("button", { name: /Dismiss|Not now/ })).toHaveCount(0);
@@ -263,7 +263,7 @@ test.describe("the phone's one strip", () => {
   test("near the cap, which can be put away; spend paused, a critical banner with no close; then offline", async ({ page, context }) => {
     const world = make({ tasks: [], spend: { todayUsd: 8.2, capUsd: 10, warning: true, state: "ok", aliases: [] } });
     await open(page, "/docs", world);
-    await expect(strip(page)).toContainText("Spend // $8.20 of $10.00");
+    await expect(strip(page)).toContainText("Spend · $8.20 of $10.00");
     await expect(strip(page)).toContainText("Near today's cap");
     await strip(page).getByRole("button", { name: "Dismiss" }).click();
     await expect(strip(page)).toHaveCount(0);
@@ -298,7 +298,7 @@ test.describe("banners", () => {
     await open(page, "/docs", make({ tasks: [], attention: ATTENTION }));
     const banner = page.locator("[data-monitor-banner]");
     await expect(banner).toHaveAttribute("data-tone", "warning");
-    await expect(banner).toContainText("001 paused // 001 flagged");
+    await expect(banner).toContainText("1 paused · 1 flagged");
     await page.getByRole("link", { name: /^Tasks/ }).first().click();
     await expect(banner).toBeVisible();
     await banner.getByRole("button", { name: "Not now" }).click();
@@ -381,7 +381,7 @@ test.describe("the states that close the whole app", () => {
         await serve(page, world);
         await page.goto("/tasks");
         const signIn = page.getByRole("main", { name: "Sign in" });
-        await expect(signIn.getByText("Sign-in // Cloudflare Access")).toBeVisible();
+        await expect(signIn.getByText("Sign-in · Cloudflare Access")).toBeVisible();
         await expect(signIn.getByText("Sign in to Warpcore.")).toBeVisible();
         await expect(signIn.getByText("Your drafts are kept on this device.")).toBeVisible();
         await expect(signIn.locator('[data-slot="app-lockup"]')).toBeVisible();
@@ -434,7 +434,7 @@ test.describe("the states that close the whole app", () => {
     const asked = await serve(page, world);
     await page.goto("/tasks");
     await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
-    await expect(page.getByText("Tasks // Loading")).toBeVisible();
+    await expect(page.getByText("Tasks · Loading")).toBeVisible();
     await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(5);
     await expect(page.locator('[data-slot="status-orb"]')).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();

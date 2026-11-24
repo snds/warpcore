@@ -46,7 +46,7 @@ describe("Spend (Warpcore U-20)", () => {
 
   it("puts when the cap resets on the day's overline, as its description", async () => {
     open();
-    const day = await screen.findByText(/^Spend \/\/ \w+ \d\d\.\d\d UTC$/);
+    const day = await screen.findByText(/^Spend · \w+ \d\d\.\d\d UTC$/);
     expect(day).toHaveAccessibleDescription(/^Resets at \d\d:\d\d your time$/);
   });
 
@@ -63,8 +63,8 @@ describe("Spend (Warpcore U-20)", () => {
     expect(screen.getByText("of $10.00 today")).toBeInTheDocument();
     const aliases = screen.getByRole("list", { name: "By alias" });
     expect(within(aliases).getAllByRole("listitem")).toHaveLength(3);
-    expect(aliases.querySelector('[data-alias="coding"]')!.textContent).toContain("of $10.00 // near cap");
-    expect(aliases.querySelector('[data-alias="strongest"]')!.textContent).toContain("of $10.00 // paused");
+    expect(aliases.querySelector('[data-alias="coding"]')!.textContent).toContain("of $10.00 · near cap");
+    expect(aliases.querySelector('[data-alias="strongest"]')!.textContent).toContain("of $10.00 · paused");
     expect(aliases.querySelector('[data-alias="general"]')!.textContent).toContain("$1.00");
     const caps = screen.getByRole("region", { name: "Caps" });
     await waitFor(() => expect(within(caps).getByRole("group", { name: "Daily cap" })).toHaveTextContent("$10.00"));

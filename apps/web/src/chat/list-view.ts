@@ -49,7 +49,7 @@ export const isFiltered = (view: ListView) => view.partition !== "all" || view.p
 export const CHATS_CAP = 100;
 
 /**
- * What's narrowing the list, as the filter line says it: `Archived // Work // Lockdown`. Empty when
+ * What's narrowing the list, as the filter line says it: `Archived · Work · Lockdown`. Empty when
  * nothing is. Sort and group only rearrange, so they aren't in it.
  */
 export function filterWords(view: ListView): string[] {

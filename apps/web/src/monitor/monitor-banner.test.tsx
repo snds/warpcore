@@ -62,17 +62,17 @@ describe("MonitorNotice", () => {
     show();
     const banner = await screen.findByRole("status");
     expect(banner.textContent).toContain("Monitor");
-    expect(banner.textContent).toContain("001 paused // 002 flagged");
+    expect(banner.textContent).toContain("1 paused · 2 flagged");
     expect(banner.getAttribute("data-tone")).toBe("warning");
     fireEvent.click(within(banner).getByRole("button", { name: "Review" }));
     const review = await screen.findByRole("dialog", { name: "Monitor" });
-    expect(review.textContent).toContain("Monitor // 001 paused // 002 flagged");
+    expect(review.textContent).toContain("Monitor · 1 paused · 2 flagged");
     const paused = within(review).getByRole("list", { name: "Paused" });
-    expect(within(paused).getByText("BND-001 // MON-0007")).toBeTruthy();
+    expect(within(paused).getByText("BND-001 · MON-0007")).toBeTruthy();
     const flagged = within(review).getByRole("list", { name: "Flagged" });
     expect(within(flagged).getByText("Urgent")).toBeTruthy();
     expect(within(flagged).getByText("Next review")).toBeTruthy();
-    expect(flagged.textContent).toContain(`PATH-002 // 3 sessions // ${rowTime(NOW)}`);
+    expect(flagged.textContent).toContain(`PATH-002 · 3 sessions · ${rowTime(NOW)}`);
     // Triage names its row's code; one whose session was opened says so, with its check.
     expect(within(paused).getByRole("button", { name: "Triage BND-001" })).toBeTruthy();
     expect(within(flagged).getByRole("button", { name: "Triage PATH-002, opened" })).toBeTruthy();
@@ -114,7 +114,7 @@ describe("MonitorNotice", () => {
     answer({ paused: [], flagged: [SEEN.flagged[1]!] });
     show(true);
     const banner = await screen.findByRole("status");
-    expect(banner.textContent).toContain("01 flagged");
+    expect(banner.textContent).toContain("1 flagged");
     expect(banner.textContent).not.toContain("paused");
     expect(banner.getAttribute("data-tone")).toBe("info");
     expect(banner.getAttribute("data-size")).toBe("compact");

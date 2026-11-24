@@ -63,7 +63,7 @@ function useCoarsePointer() {
 }
 
 /**
- * The chats list (Warpcore U-06): find a chat and keep the list tidy. A head `Chats // 14` with View
+ * The chats list (Warpcore U-06): find a chat and keep the list tidy. A head `Chats · 14` with View
  * options (and Hide chats in the column); while a filter is on, the filter line with Clear; Pinned
  * first, then the sections `arrange()` makes; each row a `ChatRow` with its menu (Rename, Project, Pin
  * or Unpin, Archive or Unarchive, Delete) and, on a touch screen, its swipes; the capped foot. Finding
@@ -256,7 +256,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   } else if (view.archived && archived === null) {
     body = <EmptyState size={narrow} tone="critical" overline="Archived" title="Archived chats couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
   } else if (sections.length === 0 && isFiltered(view)) {
-    // The head above already says `Chats // 000`, so the empty state doesn't say it twice.
+    // The head above already says `Chats · 000`, so the empty state doesn't say it twice.
     body = <EmptyState size={narrow} title="Nothing here with these options." actionLabel="Clear" onAction={() => setView(cleared(view))} />;
   } else if (sections.length === 0) {
     // No action: the message box is on screen, or New chat is.

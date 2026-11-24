@@ -157,7 +157,7 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
         <div ref={results} className="flex flex-col gap-2 pt-4">
           {here?.n === 0 ? (
             <div className={phone ? "px-4" : ""}>
-              <EmptyState overline="Search // 000" title="Nothing matches." body="Try fewer or different words." />
+              <EmptyState overline="Search · 0" title="Nothing matches." body="Try fewer or different words." />
             </div>
           ) : (
             <>

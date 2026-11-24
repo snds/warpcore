@@ -72,7 +72,7 @@ export const scenes: Scene[] = [
       await openSettings(page);
       const list = page.getByRole("navigation", { name: "Settings sections" });
       await expect(list.getByRole("button", { name: /^About/ })).toBeVisible();
-      await expect(page.getByText(/^Signed in \/\/ /)).toBeVisible();
+      await expect(page.getByText(/^Signed in · /)).toBeVisible();
       await list.evaluate((element) => element.scrollIntoView({ block: "end" }));
     },
   },
@@ -227,7 +227,7 @@ export const scenes: Scene[] = [
       await form.getByLabel("Projects").fill("warpcore, unicron");
       await form.getByRole("button", { name: "Add a key" }).click();
       await form.getByLabel("Key", { exact: true }).fill("a-key-that-is-never-shown");
-      await expect(form.getByText("Read only // Your key // Whole host // warpcore, unicron")).toBeVisible();
+      await expect(form.getByText("Read only · Your key · Whole host · warpcore, unicron")).toBeVisible();
       await form.getByLabel("Name").focus();
     },
   },

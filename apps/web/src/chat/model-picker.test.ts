@@ -5,7 +5,7 @@ describe("the model chip's words", () => {
   it("names the choice, and what Auto would pick", () => {
     expect(choiceLabel("general", "general")).toBe("General");
     expect(choiceLabel("frontier", "frontier")).toBe("Strongest");
-    expect(choiceLabel("auto", "coding")).toBe("Auto // Coding");
+    expect(choiceLabel("auto", "coding")).toBe("Auto · Coding");
     expect(choiceLabel("auto", null)).toBe("Auto");
   });
 });
@@ -24,7 +24,7 @@ describe("a picker row's detail line", () => {
 
 describe("the repository chip", () => {
   it("is the repository's path and its base branch", () => {
-    expect(repoLabel({ remote: "https://github.com/snds/lockdown.git", baseRef: "main" })).toBe("snds/lockdown // main");
-    expect(repoLabel({ remote: "https://git.example.com/team/app", baseRef: "dev" })).toBe("team/app // dev");
+    expect(repoLabel({ remote: "https://github.com/snds/lockdown.git", baseRef: "main" })).toBe("snds/lockdown · main");
+    expect(repoLabel({ remote: "https://git.example.com/team/app", baseRef: "dev" })).toBe("team/app · dev");
   });
 });

@@ -216,7 +216,7 @@ describe("an html block in a reply", () => {
     const cards = container.querySelectorAll("[data-opens]");
     expect([...cards].map((card) => card.getAttribute("data-opens"))).toEqual(["page:7.1", "page:7.2"]);
     expect(cards[0]!.textContent).toContain("Login flow");
-    expect(cards[0]!.textContent).toContain("HTML // 003 lines");
+    expect(cards[0]!.textContent).toContain("HTML · 3 lines");
     expect(cards[1]!.textContent).toContain("Page");
     // Not the code: the page's words are not in the reply.
     expect(container.textContent).not.toContain("<p>1</p>");
@@ -227,7 +227,7 @@ describe("an html block in a reply", () => {
     const { container } = reply(true, "Here:\n\n```html\n<main>");
     const card = container.querySelector("[data-opens]")!;
     expect(card.getAttribute("data-opens")).toBe("page:7.1");
-    expect(card.textContent).toContain("HTML // writing");
+    expect(card.textContent).toContain("HTML · writing");
     expect(card.querySelector('[data-state="writing"], [data-slot="status-orb"]')).not.toBeNull();
   });
 

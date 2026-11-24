@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, FieldRow, FieldRowAction, ListRow, SectionHeader } from "@unicron/ui";
 import { isLocalModel, sourceRisk, type DownloadSourceView, type Session, type UpdateSessionRequest } from "@warpcore/contracts";
-import { count, meta, riskWord } from "../../shell/format";
+import { count, meta, riskWord, counted } from "../../shell/format";
 import { navigate } from "../../shell/navigation";
 import { api } from "../api";
 import { aliasLabel } from "../auto-alias";
@@ -113,7 +113,7 @@ export function EnvsTab({ session }: { session: Session }) {
 
       {context && (
         <Section title="Workspace">
-          <FieldRow label="Synapse">{context.state === "attached" ? meta("Attached", `${count(context.files.length)} files`) : SYNAPSE[context.state]}</FieldRow>
+          <FieldRow label="Synapse">{context.state === "attached" ? meta("Attached", `${counted(context.files.length, "file")}`) : SYNAPSE[context.state]}</FieldRow>
         </Section>
       )}
 

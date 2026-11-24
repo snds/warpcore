@@ -91,7 +91,7 @@ test("says what connecting means, and lists each provider with the aliases it wo
   await expect(page.getByText("Your messages go to the provider that answers.")).toBeVisible();
   const openrouter = row(page, "openrouter");
   await expect(openrouter.getByText("Not connected")).toBeVisible();
-  await expect(openrouter.getByText("Paid // draft, reason // qwen/qwen3.6-35b-a3b // code-fast // qwen/qwen3-coder-30b-a3b-instruct")).toBeAttached();
+  await expect(openrouter.getByText("Paid · draft, reason · qwen/qwen3.6-35b-a3b · code-fast · qwen/qwen3-coder-30b-a3b-instruct")).toBeAttached();
   await expect(page.getByRole("button", { name: "Connect OpenRouter" })).toBeVisible();
 });
 
@@ -101,7 +101,7 @@ test("connects with a key that's masked, and never shows it again", async ({ pag
   await page.getByRole("button", { name: "Connect OpenRouter" }).click();
   await expect(page).toHaveURL("/settings/models/openrouter");
   const layer = detail(page, "OpenRouter");
-  await expect(layer.getByText("Models // Paid")).toBeVisible();
+  await expect(layer.getByText("Models · Paid")).toBeVisible();
   await expect(layer.getByRole("link", { name: "Get a key from OpenRouter" })).toHaveAttribute("rel", /noopener/);
   const field = layer.getByLabel("OpenRouter API key", { exact: true });
   await expect(field).toHaveAttribute("type", "password");

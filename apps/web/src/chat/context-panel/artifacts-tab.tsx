@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { ArtifactCard, Button, EmptyState, SectionHeader, Skeleton } from "@unicron/ui";
 import type { Doc, DocKind, TaskView } from "@warpcore/contracts";
-import { count, meta } from "../../shell/format";
+import { count, meta, counted } from "../../shell/format";
 import { openBeside } from "../../shell/navigation";
 import { metaLine, When } from "../../shell/when";
 import { api, ApiFailure } from "../api";
@@ -45,16 +45,16 @@ function useDocs(sessionId: string) {
   return { ...read, again };
 }
 
-/** `Diff // 06 files // +212 −48` once its diff is here; `Diff // …` until then. */
+/** `Diff · 06 files · +212 −48` once its diff is here; `Diff · …` until then. */
 function diffMeta(task: TaskView, diff: string | null | undefined) {
   if (diff === undefined) return meta("Diff", "…");
   if (diff === null) {
     // Unread: what the proposal says, if anything.
     const files = task.waiting?.kind === "proposal" ? task.waiting.files.length : null;
-    return meta("Diff", files !== null && `${count(files)} files`);
+    return meta("Diff", files !== null && `${counted(files, "file")}`);
   }
   const stats = diffStats(diff);
-  return meta("Diff", `${count(stats.files)} files`, `+${stats.added} −${stats.removed}`);
+  return meta("Diff", `${counted(stats.files, "file")}`, `+${stats.added} −${stats.removed}`);
 }
 
 /**
@@ -130,7 +130,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
   if (docs.length === 0 && withDiff.length === 0 && pages.length === 0) {
     return (
       <div data-tab="artifacts" className="flex flex-col gap-2">
-        <EmptyState overline="Artifacts // 000" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
+        <EmptyState overline="Artifacts · 0" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
         {problemLine("canvas")}
       </div>
     );
@@ -208,7 +208,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
                 <ArtifactCard
                   icon="code"
                   title={page.title}
-                  meta={metaLine("HTML", `${count(page.lines)} lines`, <When at={page.createdAt} />)}
+                  meta={metaLine("HTML", `${counted(page.lines, "line")}`, <When at={page.createdAt} />)}
                   onClick={() => {
                     onLeave?.();
                     showPage(page, messageIds);

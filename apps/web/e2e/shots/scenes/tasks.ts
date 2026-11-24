@@ -53,7 +53,7 @@ async function pickChat(page: Page, form: Locator, title: string) {
 /** The Monitor's review, from the Tasks page head's way in, which stays after the banner is put away. */
 async function monitorReview(page: Page) {
   await page.goto("/tasks");
-  await tasksPlace(page).getByRole("button", { name: "Monitor // 004" }).click();
+  await tasksPlace(page).getByRole("button", { name: "Monitor · 004" }).click();
   const review = page.getByRole("dialog", { name: "Monitor" });
   await expect(review.getByRole("list", { name: "Flagged" })).toBeVisible();
   return review;
@@ -126,7 +126,7 @@ export const scenes: Scene[] = [
       await page.getByRole("button", { name: "New task from this one" }).click();
       const form = page.getByRole("form", { name: "New task" });
       const plan = form.getByRole("group", { name: "Plan" });
-      await expect(plan).toContainText(/steps \/\/ from Rename the vault fields/i);
+      await expect(plan).toContainText(/steps · from Rename the vault fields/i);
       // What this screen adds is the plan's row, at the foot of the form: in view, with Plan under it. A phone's top
       // row (close and Plan) steps aside once the screen scrolls, so there the picture is of the form as it opens.
       if (at.size.name === "phone") return;
@@ -233,7 +233,7 @@ export const scenes: Scene[] = [
     world: DETAIL_STATES,
     draw: async (page) => {
       await openTask(page, TASK.held);
-      await expect(page.getByRole("region", { name: "Monitor // BND-001 // MON-0007" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Monitor · BND-001 · MON-0007" })).toBeVisible();
     },
   },
   {
@@ -466,7 +466,7 @@ export const scenes: Scene[] = [
       // The list's read never answers; everything else does.
       await page.route(/\/api\/tasks$/, () => undefined);
       await page.goto("/tasks");
-      await expect(tasksPlace(page)).toContainText("Tasks // Loading");
+      await expect(tasksPlace(page)).toContainText("Tasks · Loading");
     },
   },
   {
@@ -556,7 +556,7 @@ export const scenes: Scene[] = [
     world: { tasks: TASKS_NOT_WAITING, attention: MONITOR_REVIEW },
     draw: async (page) => {
       const review = await monitorReview(page);
-      await expect(review.getByText("Monitor // 002 paused // 002 flagged")).toBeVisible();
+      await expect(review.getByText("Monitor · 002 paused · 002 flagged")).toBeVisible();
     },
   },
   {

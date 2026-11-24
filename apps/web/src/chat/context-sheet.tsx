@@ -46,7 +46,7 @@ export function ContextBody({ tabs, body }: { tabs: ContextPanelTab[]; body: Rea
 /**
  * The context sheet (Warpcore U-09; chat workspace M2 and M4): the chat's context where there's no
  * room beside it. On a phone it rises from the bottom to its content's height, on a short screen over the whole screen; at
- * medium width it is a side sheet. Its head says whose context it is (`OPAQUE login // context`) and
+ * medium width it is a side sheet. Its head says whose context it is (`OPAQUE login · context`) and
  * which tab shows; the four chips switch the body. The Envs body stands where M4 draws its sheet,
  * with what the server knows and no machine list.
  */

@@ -67,7 +67,7 @@ export function TaskQuestion({
   expiresInMs: number;
   /** What "always" covers, such as a project's name. */
   scope: string;
-  /** How many other things wait: `// +1` after the overline. */
+  /** How many other things wait: `· +1` after the overline. */
   more?: number;
   busy?: boolean;
   /** Only the first question on screen hears Y, N and 3. */
@@ -117,7 +117,7 @@ export function TaskQuestion({
       options={permission ? permissionOptions(scope) : OPEN}
       overline={
         <>
-          {"Question // "}
+          {"Question · "}
           {timedOut ? (
             <span role="timer" aria-label="Timed out">
               timed out

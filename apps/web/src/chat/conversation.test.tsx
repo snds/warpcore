@@ -194,7 +194,7 @@ describe("sending", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
     expect(screen.getByRole("button", { name: /Answered by General/ })).toBeVisible();
     expect(screen.queryByText(/fallback/)).toBeNull();
-    // A local model: the words never left this machine, so no `// cloud`.
+    // A local model: the words never left this machine, so no `· cloud`.
     expect(screen.queryByText(/cloud/)).toBeNull();
     expect(source().readyState).toBe(2);
   });
@@ -245,8 +245,8 @@ describe("provenance", () => {
     });
     show();
     const trigger = await screen.findByRole("button", { name: /Answered by Coding/ });
-    // `// cloud // fallback` after the time: the words left this machine, by the fallback.
-    expect(screen.getByText(/\/\/ cloud \/\/ fallback$/)).toBeVisible();
+    // `· cloud · fallback` after the time: the words left this machine, by the fallback.
+    expect(screen.getByText(/ · cloud · fallback$/)).toBeVisible();
     fireEvent.click(trigger);
     expect(await screen.findByText("claude-sonnet-5-5")).toBeVisible();
     expect(screen.getByText("3 in, 4 out")).toBeVisible();
@@ -303,7 +303,7 @@ describe("provenance", () => {
   it("offers Auto and each alias as chips in a new chat, and remembers the choice", async () => {
     fakeApi();
     show();
-    expect(await screen.findByRole("radio", { name: "Auto // General" })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: "Auto · General" })).toBeChecked();
     expect(screen.getByRole("radiogroup", { name: "Who answers" })).toBeVisible();
     fireEvent.click(screen.getByRole("radio", { name: "Strongest" }));
     expect(screen.getByRole("radio", { name: "Strongest" })).toBeChecked();
@@ -335,7 +335,7 @@ describe("when things go wrong", () => {
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("The model stopped responding.");
     expect(screen.getByText("half a thou")).toBeVisible();
-    expect(screen.getByText(/\/\/ cut off/)).toBeVisible();
+    expect(screen.getByText("cut off")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(2));
@@ -349,7 +349,7 @@ describe("when things go wrong", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/cancel"))).toBe(true));
     source().emit({ type: "done", message: message({ content: "some", status: "cancelled", alias: "draft" }) });
-    expect(await screen.findByText(/\/\/ stopped/)).toBeVisible();
+    expect(await screen.findByText("stopped")).toBeVisible();
   });
 
   it("tells the shell when signed out, or when nothing can load, and draws nothing itself", async () => {
@@ -603,7 +603,7 @@ describe("editing and copying", () => {
     source().emit({ type: "token", text: "Half an ans" });
     fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
     // Visibly stopping, with no dialog in the way.
-    // Stop keeps its word, busy, and the reply says `// stopping`.
+    // Stop keeps its word, busy, and the reply says `· stopping`.
     await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("aria-busy", "true"));
     expect(screen.getByText("stopping")).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();

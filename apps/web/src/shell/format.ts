@@ -10,14 +10,14 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /**
- * A count shown as data, in an overline, a chip or a badge: three digits (`007`, `012`, `146`), a comma from 1,000.
- * Unicron's own rule since 1.1 (Unicron 13, the cross-app settlement). A count in a sentence is a plain number.
+ * A count shown as data, in an overline, a chip or a badge: plain digits (`7`, `12`, `146`), a comma from 1,000.
+ * Unicron's rule since 2.0, which dropped the zero padding.
  */
 export function count(n: number): string {
   return formatListCount(Math.max(0, Math.floor(n)));
 }
 
-/** A count on a mark at an icon's corner: two digits, as Figma draws a badge, and `99+` past them (Unicron's `cap`). */
+/** A count on a mark at an icon's corner: plain digits, and `99+` past them (Unicron's `cap`). */
 export function markCount(n: number): string {
   return formatNavCount(Math.max(0, Math.floor(n)), { cap: true });
 }
@@ -73,9 +73,9 @@ export function countdown(ms: number): string {
   return `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`;
 }
 
-/** A meta line: facts with ` // ` between them. A missing fact is left out, with its separator. */
+/** A meta line: facts with ` · ` between them. A missing fact is left out, with its separator. */
 export function meta(...facts: (string | number | null | undefined | false)[]): string {
-  return facts.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "").join(" // ");
+  return facts.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "").join(" · ");
 }
 
 const RISK_WORD = { 1: "Low risk", 2: "Medium risk", 3: "Higher risk" } as const;
@@ -83,4 +83,9 @@ const RISK_WORD = { 1: "Low risk", 2: "Medium risk", 3: "Higher risk" } as const
 /** A download source's risk, in words: what `sourceRisk` counts from 1 to 3. */
 export function riskWord(risk: 1 | 2 | 3): string {
   return RISK_WORD[risk];
+}
+
+/** A count and its noun, the noun singular at one: `1 file`, `3 files`. Pass `many` when the plural isn't the noun plus s. */
+export function counted(n: number, one: string, many = `${one}s`): string {
+  return `${count(n)} ${Math.floor(n) === 1 ? one : many}`;
 }

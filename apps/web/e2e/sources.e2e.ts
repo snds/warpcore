@@ -53,7 +53,7 @@ test("starts with npm, says each source's risk as a word, and adds a source whos
   await expect(form.getByText(/with no query and no login/)).toBeVisible();
   await form.getByLabel("Address").fill("https://gitlab.example.com");
   await expect(form.getByText("Medium risk")).toBeVisible();
-  await expect(form.getByText("Read only // Whole host // All projects")).toBeVisible();
+  await expect(form.getByText("Read only · Whole host · All projects")).toBeVisible();
   await form.getByRole("button", { name: "Add a key" }).click();
   await form.getByLabel("Key header").fill("PRIVATE-TOKEN");
   const key = form.getByLabel("Key", { exact: true });

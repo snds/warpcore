@@ -41,7 +41,7 @@ describe("a chat row", () => {
   it("is a link to the chat, with when, its project and Work", () => {
     render(<ChatRow session={session()} href={`/c/${ID}`} />);
     expect(screen.getByRole("link", { name: "Budget for audits" })).toHaveAttribute("href", `/c/${ID}`);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`${rowTime(session().updatedAt)} // Lockdown // Work`);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`${rowTime(session().updatedAt)} · Lockdown · Work`);
     // Clock time in the row, how long ago in its tooltip (Warpcore 32).
     expect(row().querySelector("time")).toHaveAccessibleDescription("3 hours ago");
     expect(status()).toBeNull();
@@ -95,7 +95,7 @@ describe("a chat row", () => {
     const { rerender } = render(<ChatRow session={archived} href="/c/x" />);
     expect(row()).not.toHaveTextContent("archived");
     rerender(<ChatRow session={archived} href="/c/x" sayArchived />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(/\/\/ archived$/);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(/ · archived$/);
     rerender(<ChatRow session={session()} href="/c/x" sayArchived />);
     expect(row()).not.toHaveTextContent("archived");
   });

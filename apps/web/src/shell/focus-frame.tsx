@@ -59,7 +59,7 @@ export function SignedOut() {
   return (
     <Frame label="Sign in">
       <EmptyState
-        overline="Sign-in // Cloudflare Access"
+        overline="Sign-in · Cloudflare Access"
         title="Sign in to Warpcore."
         body={short ? undefined : "Your drafts are kept on this device."}
         action={<Button onClick={reload}>Sign in</Button>}
@@ -174,7 +174,7 @@ export function LoadingRows({ place }: { place: string }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-4 pt-6">
       <AppFrameInset>
-        <PageHead overline={`${title} // Loading`} title={title} />
+        <PageHead overline={`${title} · Loading`} title={title} />
       </AppFrameInset>
       <Rows title={title} />
     </div>
@@ -183,7 +183,7 @@ export function LoadingRows({ place }: { place: string }) {
 
 /**
  * The app loading (States 04, `51:6352`): the shell stands, and the page under it shows its head and
- * skeleton rows until the app has what it needs. The drawn `Syncing // 3 agents` strip is left out:
+ * skeleton rows until the app has what it needs. The drawn `Syncing · 3 agents` strip is left out:
  * nothing like it is known while loading. Chat draws the same in its own column, so the chat is
  * there, mounted, the moment the app has loaded (chat/conversation.tsx).
  */
@@ -191,7 +191,7 @@ export function AppLoading({ place }: { place: string }) {
   const title = PLACE[place] ?? "Warpcore";
   return (
     <AppFrameColumn aria-label={title} aria-busy="true">
-      <AppFramePageHead overline={`${title} // Loading`} title={title} />
+      <AppFramePageHead overline={`${title} · Loading`} title={title} />
       <Rows title={title} />
     </AppFrameColumn>
   );

@@ -12,7 +12,7 @@ export type ThreadComment = { id: string; author: string; at: Date; text: string
 const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-/** When a comment was written, as a meta line says it: its author, the day, the clock (`YOU // NOV 12 // 14:06`). */
+/** When a comment was written, as a meta line says it: its author, the day, the clock (`YOU · NOV 12 · 14:06`). */
 export function commentMeta(comment: Pick<ThreadComment, "author" | "at">): string {
   return meta(comment.author, DAY.format(comment.at), CLOCK.format(comment.at));
 }

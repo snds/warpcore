@@ -17,7 +17,7 @@ export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elap
 }
 
 /**
- * One task, in any list of tasks: its title, then `<chat title> // Coding // 3h`, and its state's
+ * One task, in any list of tasks: its title, then `<chat title> · Coding · 3h`, and its state's
  * word. No number in front: the server gives a task none, and a position would read as one. A
  * running task is in the live ink, with a bar of its plan's steps. The row is a link to the task.
  * `menu` (optional, A3) is the row's overflow menu: `DropdownMenuItem`s, shown as Unicron's overflow

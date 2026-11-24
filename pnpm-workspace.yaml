@@ -2,13 +2,13 @@ packages:
   - apps/*
   - packages/*
 
-# Both packages install from vendored copies of the Unicron 1.1.0 release tarballs in
+# Both packages install from vendored copies of the Unicron 2.0.3 (ui) and 2.0.1 (tokens) release tarballs in
 # vendor/unicron/. @unicron/ui pins @unicron/tokens to an exact version; this override points that
 # dependency at the same file, so one copy of the tokens loads and the install never looks for it
 # on the npm registry. apps/web/package.json names the same two files.
-# Swap to the @unicron/ui and @unicron/tokens release URLs when Unicron 1.1 is released, and delete vendor/unicron/.
+# Swap to the @unicron/ui and @unicron/tokens release URLs when Unicron 2.0 is published to a registry, and delete vendor/unicron/.
 overrides:
-  "@unicron/tokens": file:./vendor/unicron/unicron-tokens-1.1.0.tgz
+  "@unicron/tokens": file:./vendor/unicron/unicron-tokens-2.0.1.tgz
 
 # esbuild (used by Vite and tsup) needs its install script to fetch its native binary.
 onlyBuiltDependencies:

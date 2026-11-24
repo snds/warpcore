@@ -3,23 +3,23 @@ import { sourceRisk } from "@warpcore/contracts";
 import { ageWords, cappedCount, count, countdown, markCount, meta, riskWord, rowTime, runClock } from "./format";
 
 describe("counts", () => {
-  it("have three digits, and a comma from 1,000 (Unicron 13)", () => {
-    expect(count(0)).toBe("000");
-    expect(count(7)).toBe("007");
-    expect(count(41)).toBe("041");
+  it("are plain digits, with a comma from 1,000 (Unicron 2.0)", () => {
+    expect(count(0)).toBe("0");
+    expect(count(7)).toBe("7");
+    expect(count(41)).toBe("41");
     expect(count(100)).toBe("100");
     expect(count(146)).toBe("146");
     expect(count(1204)).toBe("1,204");
   });
 
   it("stop at 99+ on a mark", () => {
-    expect(markCount(3)).toBe("03");
+    expect(markCount(3)).toBe("3");
     expect(markCount(99)).toBe("99");
     expect(markCount(100)).toBe("99+");
   });
 
   it("take a plus when the list came back at its cap", () => {
-    expect(cappedCount(12, 200)).toBe("012");
+    expect(cappedCount(12, 200)).toBe("12");
     expect(cappedCount(199, 200)).toBe("199");
     expect(cappedCount(200, 200)).toBe("200+");
     expect(cappedCount(100, 100)).toBe("100+");
@@ -67,12 +67,12 @@ describe("clocks", () => {
 });
 
 describe("meta lines", () => {
-  it("join facts with //", () => {
-    expect(meta("Repo work", "Coding", "3h")).toBe("Repo work // Coding // 3h");
+  it("join facts with ·", () => {
+    expect(meta("Repo work", "Coding", "3h")).toBe("Repo work · Coding · 3h");
   });
 
   it("leave out a missing fact, with its separator", () => {
-    expect(meta("3h", null, "Work")).toBe("3h // Work");
+    expect(meta("3h", null, "Work")).toBe("3h · Work");
     expect(meta(undefined, "", false, "3h")).toBe("3h");
     expect(meta()).toBe("");
   });

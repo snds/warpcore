@@ -118,7 +118,7 @@ describe("What the project knows (T2.7)", () => {
     reads({ notes: [cited], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });
     render(<NotesPage route={at({ from: 3, to: 3 }, cited.itemId)} />);
     const open = await screen.findByRole("region", { name: "notes/deploy.md" });
-    expect(within(open).getByText("Cited // lines 3–3")).toBeInTheDocument();
+    expect(within(open).getByText("Cited · lines 3–3")).toBeInTheDocument();
     expect(within(open).getAllByText("Through the helper on Unraid.").length).toBeGreaterThan(0);
   });
 

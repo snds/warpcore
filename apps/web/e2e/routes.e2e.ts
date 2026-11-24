@@ -463,7 +463,7 @@ for (const size of [DESKTOP, MEDIUM]) {
         await expect(tab(page, "Tasks")).toHaveAccessibleName("Tasks, 1 needs you");
         await expect(tab(page, "Tasks").locator('[data-slot="nav-mark"][data-tone="needs-you"]')).toBeVisible();
         await expect(spendStatus(page)).toHaveAttribute("data-tone", "critical");
-        await expect(spendStatus(page).getByRole("link")).toHaveAccessibleName("Spend // paused // $10.00 of $10.00");
+        await expect(spendStatus(page).getByRole("link")).toHaveAccessibleName("Spend · paused · $10.00 of $10.00");
         await expect(settingsButton(page)).toHaveAccessibleName("Settings, update ready");
         await expect(bar(page).getByRole("button", { name: "New task", exact: true })).toBeVisible();
 
@@ -526,7 +526,7 @@ test.describe("as the bar runs out of room", () => {
       given = Math.max(given, now.filter(Boolean).length);
       // The spend is always there, in words or as the amount, and always the way into Spend.
       await expect(now[0] ? short : full).toBeVisible();
-      await expect(spendStatus(page).getByRole("link")).toHaveAccessibleName("Spend // near cap // $8.20 of $10.00");
+      await expect(spendStatus(page).getByRole("link")).toHaveAccessibleName("Spend · near cap · $8.20 of $10.00");
       // Every control keeps its name, whatever it gave up.
       await expect(bar(page).getByRole("button", { name: "New task", exact: true })).toBeVisible();
       await expect(tab(page, "Docs")).toHaveAccessibleName("Docs");

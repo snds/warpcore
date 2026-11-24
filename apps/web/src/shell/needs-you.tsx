@@ -6,7 +6,7 @@ import { useAppStatus } from "../chat/conversation-state";
 import { useConversationPanel } from "../chat/panel-state";
 import { taskPath, type Route } from "../chat/route";
 import { useNeedsYou } from "../tasks/tasks-state";
-import { count, countdown, meta } from "./format";
+import { count, countdown, meta, counted } from "./format";
 import { navigate, useRoute } from "./navigation";
 import { useClaimPrimary, usePagePrimaryClaimed } from "./primary";
 
@@ -18,7 +18,7 @@ import { useClaimPrimary, usePagePrimaryClaimed } from "./primary";
  * One yellow shape at a time (rules 2.5 rule 7). A task's own block (its detail, the beside pane,
  * the context panel's Tasks tab) is the screen's one needs-you: while one is on screen it says so
  * with `useOwnNeedsYou(taskId)`, the top block and the strip show nothing, and the own block takes
- * the `// +1`. While the sign-in banner shows, nothing yellow shows: nothing can be answered then.
+ * the `· +1`. While the sign-in banner shows, nothing yellow shows: nothing can be answered then.
  */
 
 type Own = { key: number; taskId: string };
@@ -43,7 +43,7 @@ export function OwnNeedsYouProvider({ children }: { children: ReactNode }) {
 /**
  * A task's own needs-you block is on screen. Call it in the block, with the task's id while the task
  * waits on the person (null otherwise). Returns `more`: how many other tasks wait, for the block's
- * `// +1` (Unicron's `NeedsYou more`). While it's mounted the shell's top block and strip stand down.
+ * `· +1` (Unicron's `NeedsYou more`). While it's mounted the shell's top block and strip stand down.
  */
 export function useOwnNeedsYou(taskId: string | null | undefined): { more: number } {
   const { add } = useContext(OwnContext);
@@ -182,7 +182,7 @@ export function needsYouBody(task: TaskView, left: number | null, diffSize: stri
 
 /**
  * Desktop and medium: the one `NeedsYou` block at the top of the content column, for the task that
- * has waited longest. Its title is the task's, with `// +1` when more wait. It holds one action,
+ * has waited longest. Its title is the task's, with `· +1` when more wait. It holds one action,
  * solid unless the page holds its own primary, and no dismiss: it goes when the task no longer waits.
  */
 export function NeedsYouBlock() {
@@ -210,15 +210,15 @@ export function NeedsYouBlock() {
 }
 
 /**
- * The meta line of a phone's needs-you strip: `Question`, `Review // 06 files`, `Monitor // BND-001`, then `// +1`.
- * A question's time left follows it as the strip's own countdown (`// 28:14`), which says it out loud at five
+ * The meta line of a phone's needs-you strip: `Question`, `Review · 06 files`, `Monitor · BND-001`, then `· +1`.
+ * A question's time left follows it as the strip's own countdown (`· 28:14`), which says it out loud at five
  * minutes and at one (Unicron 33; WCAG 2.2.1).
  */
 function stripMeta(task: TaskView, kind: WaitingKind, more: number): string {
   const waiting = task.waiting;
-  const plus = more > 0 ? ` // +${more}` : "";
+  const plus = more > 0 ? ` · +${more}` : "";
   if (kind === "question") return `Question${plus}`;
-  if (kind === "review" && waiting?.kind === "proposal") return `${meta("Review", `${count(waiting.files.length)} files`)}${plus}`;
+  if (kind === "review" && waiting?.kind === "proposal") return `${meta("Review", `${counted(waiting.files.length, "file")}`)}${plus}`;
   if (waiting?.kind === "monitor") return `${meta("Monitor", waiting.code)}${plus}`;
   return `Waiting${plus}`;
 }

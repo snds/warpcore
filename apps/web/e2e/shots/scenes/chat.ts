@@ -113,7 +113,7 @@ async function pageWriting(page: Page) {
     }),
   );
   await conversation(page, SESSION.page);
-  await expect(page.locator('[data-opens="page:3.1"]')).toContainText("HTML // writing");
+  await expect(page.locator('[data-opens="page:3.1"]')).toContainText("HTML · writing");
 }
 
 /** Chat: a new chat, the model picker, a conversation, the chats list, the chat workspace, and a page in a reply. */
@@ -163,7 +163,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/new");
       await composer(page).fill("Why does vault/login.ts still send a password hash?");
-      await expect(page.getByRole("radio", { name: "Auto // Coding" })).toBeChecked();
+      await expect(page.getByRole("radio", { name: "Auto · Coding" })).toBeChecked();
     },
   },
   {
@@ -193,7 +193,7 @@ export const scenes: Scene[] = [
     world: { ...QUIET, aliases: FIVE_CHOICES },
     draw: async (page) => {
       await page.goto("/new");
-      await expect(page.locator("[data-model-picker]")).toHaveText("Auto // General");
+      await expect(page.locator("[data-model-picker]")).toHaveText("Auto · General");
     },
   },
   {
@@ -592,7 +592,7 @@ export const scenes: Scene[] = [
     world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.page);
-      await expect(page.locator('[data-opens="page:2.1"]')).toContainText("HTML // 012 lines");
+      await expect(page.locator('[data-opens="page:2.1"]')).toContainText("HTML · 012 lines");
     },
   },
   {
@@ -618,7 +618,7 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page) => {
       await page.goto(`/c/${SESSION.opaque}?beside=task:${TASK.rollback}`);
-      await expect(page.getByRole("complementary", { name: "Write the rollback steps" })).toContainText("Task //");
+      await expect(page.getByRole("complementary", { name: "Write the rollback steps" })).toContainText("Task ·");
     },
   },
   {
@@ -634,7 +634,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto(`/c/${SESSION.opaque}?beside=diff:${TASK.opaque}`);
       const pane = page.getByRole("complementary", { name: "Migrate vault login to OPAQUE" });
-      await expect(pane).toContainText(/Diff \/\/ \d+ files/);
+      await expect(pane).toContainText(/Diff · \d+ files/);
       // The files have arrived, not only the pane's head (under load the picture showed an empty box).
       await expect(pane.getByRole("region", { name: "Changes" }).locator("[data-file]").first()).toBeVisible();
       // The diff beside is this task's own block: no top block for the same task (U-04).
@@ -654,7 +654,7 @@ export const scenes: Scene[] = [
     draw: async (page, at) => {
       at.after(await syncServer(page));
       await page.goto(`/c/${SESSION.opaque}?beside=canvas:${DOC.migration}`);
-      await expect(page.getByRole("complementary", { name: "OPAQUE login migration" })).toContainText("Canvas // edited");
+      await expect(page.getByRole("complementary", { name: "OPAQUE login migration" })).toContainText("Canvas · edited");
       await expect(page.locator(".bn-editor")).toBeVisible();
       // A canvas's words live on the sync server: typed in, as the Docs scenes do.
       await page.locator(".bn-editor").click();
@@ -801,7 +801,7 @@ export const scenes: Scene[] = [
     world: QUIET_RUNNING,
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
-      await expect(page.locator("[data-context-strip]")).toContainText("Context // 001 running");
+      await expect(page.locator("[data-context-strip]")).toContainText("Context · 001 running");
     },
   },
   {
@@ -827,7 +827,7 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
-      await expect(page.locator("[data-context-sheet]").getByText("Diff // 006 files")).toBeVisible();
+      await expect(page.locator("[data-context-sheet]").getByText("Diff · 006 files")).toBeVisible();
     },
   },
   {
@@ -880,7 +880,7 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
-      await expect(page.getByText("Diff // 006 files").first()).toBeVisible();
+      await expect(page.getByText("Diff · 006 files").first()).toBeVisible();
     },
   },
   {

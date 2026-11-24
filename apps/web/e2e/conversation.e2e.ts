@@ -174,8 +174,8 @@ for (const viewport of VIEWPORTS) {
         await open(page, { theme, messages: EARLIER, warning: true });
         await expect(page.getByText("half a thou")).toBeVisible();
         // Today's spend, near the cap: the top bar's status, or on a phone the one strip (Warpcore U-04), at the top of a chat.
-        if (viewport.width < 600) await expect(page.locator('[data-slot="accessory"]').getByText(/^Spend \/\/ \$8\.50/)).toBeVisible();
-        else await expect(page.getByRole("link", { name: /^Spend \/\/ near cap \/\/ \$8\.50/ })).toBeVisible();
+        if (viewport.width < 600) await expect(page.locator('[data-slot="accessory"]').getByText(/^Spend · \$8\.50/)).toBeVisible();
+        else await expect(page.getByRole("link", { name: /^Spend · near cap · \$8\.50/ })).toBeVisible();
         await expectNoBlockingViolations(page);
       });
 
@@ -225,7 +225,7 @@ test.describe("laptop", () => {
     await expect(page.getByText("the answer")).toHaveJSProperty("tagName", "STRONG");
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
     // The meta says the words left this machine, by the alias's fallback (U-07).
-    await expect(page.locator('[data-slot="chat-message-meta"]').last()).toContainText("// cloud // fallback");
+    await expect(page.locator('[data-slot="chat-message-meta"]').last()).toContainText("· cloud · fallback");
   });
 
   test("shows the physical model on hover", async ({ page }) => {
@@ -242,12 +242,12 @@ test.describe("laptop", () => {
     );
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     // Auto decided once: the chat's last message went to General.
-    await expect(modelChip(page)).toHaveText("Auto // General");
+    await expect(modelChip(page)).toHaveText("Auto · General");
     await modelChip(page).click();
     const popover = page.locator('[data-slot="popover-content"]');
     await expect(popover.getByText("Who answers", { exact: true })).toBeVisible();
     await expect(popover.getByText("Coding for code, files or errors. General otherwise.")).toBeVisible();
-    await expect(popover.getByText("claude-opus-5-5 // $0.42 today")).toBeVisible();
+    await expect(popover.getByText("claude-opus-5-5 · $0.42 today")).toBeVisible();
     await expect(popover.getByText("Everyday questions and first drafts. Then claude-haiku-5-5.")).toBeVisible();
     // Above the chip, 420 at most, and the one row chosen. Measured once it has finished sliding in.
     await popover.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
@@ -271,7 +271,7 @@ test.describe("laptop", () => {
     };
     await page.route(/\/api\/tasks\?sessionId=/, (r) => r.fulfill({ json: { tasks: [taskView(task)], available: true } }));
     await open(page, { messages: EARLIER });
-    const repo = page.getByRole("button", { name: "snds/lockdown // main" });
+    const repo = page.getByRole("button", { name: "snds/lockdown · main" });
     await expect(repo).toBeVisible();
     await expect(repo).not.toHaveAttribute("aria-pressed", /.*/);
     await repo.click();
@@ -283,7 +283,7 @@ test.describe("laptop", () => {
     await open(page, { messages: [...EARLIER, message(5, { role: "user", content: "One more", alias: "strongest" }), message(6, { content: "From the cloud.", alias: "strongest", model: "anthropic/claude-opus-5-5", routing: "primary", inputTokens: 1204, outputTokens: 380, costUsd: "0.041000" })] });
     const metas = page.locator('[data-slot="chat-message"][data-role="agent"] [data-slot="chat-message-meta"]');
     await expect(metas.nth(0)).not.toContainText("cloud");
-    await expect(metas.nth(2)).toContainText(/\/\/ cloud$/);
+    await expect(metas.nth(2)).toContainText(/ · cloud$/);
     await expect(metas.nth(2)).not.toContainText("fallback");
     // The alias opens the reply's details: model, route, tokens with thousands, cost.
     await page.getByRole("button", { name: "Answered by Strongest. Show details." }).click();
@@ -308,7 +308,7 @@ test.describe("laptop", () => {
 
   test("offers Try again after a reply that was cut off", async ({ page }) => {
     await open(page, { messages: EARLIER });
-    await expect(page.locator('[data-slot="chat-message-end"]')).toHaveText("// cut off");
+    await expect(page.locator('[data-slot="chat-message-end"]')).toHaveText("cut off");
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByText("the answer")).toBeVisible();
   });
@@ -328,7 +328,7 @@ test.describe("laptop", () => {
     // The spend is the top bar's status now, a Unicron part. Near the cap it carries Unicron's warning mark,
     // in Unicron's own ink: nothing here is coloured by hand. It says "near cap" in words too (Warpcore 2).
     const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
-    await expect(status.getByRole("link", { name: "Spend // near cap // $8.50 of $10.00" })).toBeVisible();
+    await expect(status.getByRole("link", { name: "Spend · near cap · $8.50 of $10.00" })).toBeVisible();
     const mark = status.locator('[data-slot="status-item-glyph"]');
     await expect(mark.locator('[data-icon-name="warning--alt"]')).toBeVisible();
     const ink = (el: Element) => getComputedStyle(el).color;
@@ -421,7 +421,7 @@ test.describe("with model providers", () => {
     await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
     await page.reload();
     // In place of the new chat's words, for an owner: Connect a model.
-    await expect(page.getByText("Models // 000 connected")).toBeVisible();
+    await expect(page.getByText("Models · 0 connected")).toBeVisible();
     await expect(page.getByText("Connect a model.")).toBeVisible();
     await expect(page.getByText("Your desktop's, or a provider's. Nothing answers until one is connected.")).toBeVisible();
     const reason = page.locator('[data-slot="composer-reason"]');
@@ -511,7 +511,7 @@ test.describe("in a conversation", () => {
     await open(page, 8.5);
     const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
     await expect(status.locator('[data-icon-name="warning--alt"]')).toBeVisible();
-    await status.getByRole("link", { name: "Spend // near cap // $8.50 of $10.00" }).click();
+    await status.getByRole("link", { name: "Spend · near cap · $8.50 of $10.00" }).click();
     await expect(page).toHaveURL("/spend");
     await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
     await expect(page.locator("#settings-spend")).toBeInViewport();
@@ -521,7 +521,7 @@ test.describe("in a conversation", () => {
   test("paused, it says so in a word, and a refused reply says why", async ({ page }) => {
     await open(page, 10, { replyFails: true });
     const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
-    await expect(status.getByRole("link", { name: "Spend // paused // $10.00 of $10.00" })).toBeVisible();
+    await expect(status.getByRole("link", { name: "Spend · paused · $10.00 of $10.00" })).toBeVisible();
     await expect(status).toHaveAttribute("data-tone", "critical");
     await page.getByRole("textbox", { name: "Message" }).fill("Hi");
     await page.keyboard.press("Enter");

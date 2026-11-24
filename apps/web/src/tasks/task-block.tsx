@@ -22,14 +22,14 @@ const TaskBlockHostContext = createContext<TaskBlockHost>({ onChange: () => {}, 
 export const TaskBlockHostProvider = TaskBlockHostContext.Provider;
 export const useTaskBlockHost = () => useContext(TaskBlockHostContext);
 
-/** The proposal's title: `Awaiting your review // 06 files`. */
+/** The proposal's title: `Awaiting your review · 06 files`. */
 export const reviewTitle = (files: number) => meta("Awaiting your review", `${count(files)} ${files === 1 ? "file" : "files"}`);
 
 /**
  * What a task waits on a person for, as the screen's one needs-you (Warpcore U-13, U-14, U-15): its
  * question, the monitor's hold, or its changes to review. Nothing when it waits on nothing. Used on
  * the task's page, in a chat's panel and in the beside pane. `more` is how many other things wait
- * besides this one: `// +1` after the block's title.
+ * besides this one: `· +1` after the block's title.
  */
 export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?: number }) {
   const { onChange, listen } = useTaskBlockHost();

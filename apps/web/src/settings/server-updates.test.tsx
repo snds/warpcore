@@ -126,7 +126,7 @@ describe("server updates", () => {
     vi.spyOn(api, "updateServer").mockResolvedValue({ ...WITH_HELPER, state: "updating", step: "request" });
     render(<ServerUpdates />);
     fireEvent.click(await screen.findByRole("button", { name: `Update to ${NEWER}` }));
-    expect(await screen.findByText("Updating // Starting")).toBeTruthy();
+    expect(await screen.findByText("Updating · Starting")).toBeTruthy();
     // The same button, busy: it can't be pressed twice.
     expect(off(screen.getByRole("button", { name: `Update to ${NEWER}` }))).toBe(true);
     expect(screen.getByRole("button", { name: `Update to ${NEWER}` }).getAttribute("aria-busy")).toBe("true");
@@ -135,7 +135,7 @@ describe("server updates", () => {
     await vi.advanceTimersByTimeAsync(3_000);
     get.mockResolvedValueOnce({ ...WITH_HELPER, state: "updating", step: "before" });
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(await screen.findByText("Updating // Backing up")).toBeTruthy();
+    expect(await screen.findByText("Updating · Backing up")).toBeTruthy();
     const record = { version: NEWER, from: STATUS.version, at: "2026-11-09T01:00:00.000Z", ok: true, failedStep: null, error: null, backup: "2026-11-09T010030Z", selfTest: { ok: true, output: "" } };
     get.mockResolvedValue({ ...STATUS, version: NEWER, canReload: true, history: [record] });
     await vi.advanceTimersByTimeAsync(3_000);
@@ -193,13 +193,13 @@ describe("server updates", () => {
     render(<ServerUpdates />);
     const list = await screen.findByRole("list", { name: "Recent updates" });
     expect(list.textContent).toContain("stopped at backing up: The backup failed.");
-    expect(list.textContent).toContain(`${NEWER} // self-test failed // backup 2026-11-09T010030Z`);
+    expect(list.textContent).toContain(`${NEWER} · self-test failed · backup 2026-11-09T010030Z`);
   });
 
   it("says each state in one line", () => {
     expect(statusLine({ ...STATUS, state: "idle" })).toBe("Not checked yet");
     expect(statusLine({ ...STATUS, state: "reloading" })).toBe("Restarting");
-    expect(statusLine({ ...STATUS, state: "updating", step: "pull" })).toBe("Updating // Downloading");
+    expect(statusLine({ ...STATUS, state: "updating", step: "pull" })).toBe("Updating · Downloading");
     expect(statusLine({ ...STATUS, enabled: false, off: "Off here." })).toBe("Off here.");
   });
 });
@@ -221,7 +221,7 @@ describe("server updates through the service app", () => {
     expect(screen.queryByRole("button", { name: "Reload server" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Restart to update" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
-    expect(await screen.findByText("Updating // Taking a backup")).toBeTruthy();
+    expect(await screen.findByText("Updating · Taking a backup")).toBeTruthy();
   });
 
   it("says it's still downloading", () => {

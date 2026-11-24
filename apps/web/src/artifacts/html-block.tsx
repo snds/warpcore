@@ -1,7 +1,7 @@
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
 import { ArtifactCard } from "@unicron/ui";
 import { sessionPath } from "../chat/route";
-import { count, meta } from "../shell/format";
+import { count, meta, counted } from "../shell/format";
 import { openBeside, useRoute } from "../shell/navigation";
 import { lineCount, pageTitle } from "./html-blocks";
 import { artifactOrigin } from "./origin";
@@ -36,7 +36,7 @@ export const ReplyBlocks = createContext<{ seq: number | null; writing: boolean 
 /**
  * A fenced ```html block in a reply (Warpcore U-10): an Artifact Card from its first line, so a long
  * page doesn't push the reply's words off the screen. While the reply is written it says
- * `HTML // writing` in the live tone; then `HTML // 124 lines`. It opens the page beside the chat
+ * `HTML · writing` in the live tone; then `HTML · 124 lines`. It opens the page beside the chat
  * (a pushed screen on a phone). With no artifact host the block stays the code it is.
  */
 export function HtmlBlock({ node, children }: { node: HastNode | undefined; children: ReactNode }) {
@@ -59,7 +59,7 @@ export function HtmlBlock({ node, children }: { node: HastNode | undefined; chil
       <ArtifactCard
         icon="code"
         title={pageTitle(source)}
-        meta={writing ? meta("HTML", "writing") : meta("HTML", `${count(lineCount(source))} lines`)}
+        meta={writing ? meta("HTML", "writing") : meta("HTML", `${counted(lineCount(source), "line")}`)}
         state={writing ? "writing" : "ready"}
         // Unicron draws `selected` (the open one) with its meta under 4.5:1 on stone's primary-soft (axe);
         // `aria-current` says it until the card's meta ink is fixed (B5 hand-off, Unicron gap).

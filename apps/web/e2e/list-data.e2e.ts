@@ -356,7 +356,7 @@ test("a new work chat is created as work, with cloud aliases off the choices", a
   // Strongest is a cloud model: it leaves the choices, and Auto takes its place.
   await expect(page.getByRole("radio", { name: "Strongest", exact: true })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: /^Auto/ })).toBeChecked();
-  await expect(page.getByRole("radio", { name: /^Auto/ })).toHaveText("Auto // General");
+  await expect(page.getByRole("radio", { name: /^Auto/ })).toHaveText("Auto · General");
 
   await page.getByRole("textbox", { name: "Message" }).fill("Something for the office");
   await page.getByRole("button", { name: "Send" }).click();
@@ -383,12 +383,12 @@ test("offers the work filter only once there's a work chat", async ({ page }) =>
 test("the head counts the chats, and says so at the server's cap with a foot line", async ({ page }) => {
   await open(page, [make(1, "One"), make(2, "Two")]);
   const column = page.getByRole("complementary", { name: "Conversation list" });
-  await expect(column.getByRole("heading", { name: "Chats // 002" })).toBeVisible();
+  await expect(column.getByRole("heading", { name: "Chats · 2" })).toBeVisible();
   await expect(column).not.toContainText("Showing the newest");
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await open(page, Array.from({ length: 100 }, (_, n) => make(n + 1, `Chat ${n + 1}`)));
-  await expect(column.getByRole("heading", { name: "Chats // 100+" })).toBeVisible();
+  await expect(column.getByRole("heading", { name: "Chats · 100+" })).toBeVisible();
   await expect(column.getByText("Showing the newest 100. Search finds older ones.")).toBeAttached();
 });
 
@@ -401,7 +401,7 @@ test("says what a filter narrows to, marks View options, and Clear takes it off"
   await page.getByRole("menuitemradio", { name: "Lockdown" }).click();
   await page.keyboard.press("Escape");
   await expect(viewMenu(page)).toHaveAccessibleName("View options, filtered");
-  await expect(page.getByText("Work // Lockdown", { exact: true })).toBeVisible();
+  await expect(page.getByText("Work · Lockdown", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(viewMenu(page)).toHaveAccessibleName("View options");
   await expect.poll(() => titles(page)).toEqual(["Mine", "Job"]);
@@ -409,7 +409,7 @@ test("says what a filter narrows to, marks View options, and Clear takes it off"
 
 test("with no chats, says so, with no action of its own", async ({ page }) => {
   await open(page, []);
-  await expect(page.getByRole("heading", { name: "Chats // 000" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chats · 0" })).toBeVisible();
   await expect(list(page)).toContainText("No chats yet.");
   await expect(list(page).getByRole("button")).toHaveCount(0);
 });

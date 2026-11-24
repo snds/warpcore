@@ -430,13 +430,13 @@ test("a comment sits beside the text at 1440 × 900, reaches the other device, t
   await row.click();
   await expect(column.locator("blockquote")).toHaveText("Words to discuss");
   // Each comment as its author ("You" for the reader), day and clock.
-  await expect(column.getByText(/^You \/\/ .+ \/\/ \d\d:\d\d$/)).toHaveCount(1);
+  await expect(column.getByText(/^You · .+ · \d\d:\d\d$/)).toHaveCount(1);
 
   // A reply, sent with Ctrl+Enter.
   await column.getByRole("textbox", { name: "Reply" }).fill("It is");
   await column.getByRole("textbox", { name: "Reply" }).press("Control+Enter");
   await expect(column).toContainText("It is");
-  await expect(column.getByText(/^You \/\/ /)).toHaveCount(2);
+  await expect(column.getByText(/^You · /)).toHaveCount(2);
 
   // All comments goes back to the list.
   await column.getByRole("button", { name: "All comments" }).click();
@@ -454,7 +454,7 @@ test("a comment sits beside the text at 1440 × 900, reaches the other device, t
   await column.getByRole("button", { name: /Is this right\?/ }).click();
   await expect(column.getByRole("textbox", { name: "Reply" })).toHaveCount(0);
   await column.getByRole("button", { name: "Reopen" }).click();
-  await expect(two!.getByRole("button", { name: "Comments, 01 open" })).toBeVisible();
+  await expect(two!.getByRole("button", { name: "Comments, 1 open" })).toBeVisible();
 
   // Deleting asks, with focus on Cancel, and says what goes; the last comment takes its thread.
   await column.getByRole("button", { name: /^Delete comment/ }).first().click();
@@ -492,22 +492,22 @@ test("the head's comments button carries the open count, and shows or hides the 
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await commentOn(page, "Point at this", "A question");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Comments, 01 open" })).toBeVisible();
-  await page.getByRole("button", { name: "Comments, 01 open" }).click();
+  await expect(page.getByRole("button", { name: "Comments, 1 open" })).toBeVisible();
+  await page.getByRole("button", { name: "Comments, 1 open" }).click();
   await expect(commentsOf(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Comments, 01 open" })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Comments, 1 open" })).toHaveAttribute("aria-expanded", "false");
   // Hidden stays hidden on this device, and comes back on a press. (This test's server keeps a document only while someone has it open.)
   const keeper = await page.context().newPage();
   await openFresh(keeper, fresh);
   await expect(body(keeper)).toContainText("Point at this");
   await page.reload();
   await expect(body(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Comments, 01 open" })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Comments, 1 open" })).toHaveAttribute("aria-expanded", "false");
   await expect(commentsOf(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Comments, 01 open" }).click();
+  await page.getByRole("button", { name: "Comments, 1 open" }).click();
   await expect(commentsOf(page)).toContainText("A question");
   // Add comment brings a hidden column out to write in.
-  await page.getByRole("button", { name: "Comments, 01 open" }).click();
+  await page.getByRole("button", { name: "Comments, 1 open" }).click();
   await body(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Enter");
@@ -527,11 +527,11 @@ test.describe("at medium width", () => {
     await expect(dock).toHaveAttribute("data-part", "comments-dock");
     const bar = dock.getByRole("button", { name: /^Comments/ });
     await expect(bar).toHaveAttribute("aria-expanded", "false");
-    expect(Math.round((await bar.boundingBox())!.height)).toBe(48);
+    expect(Math.round((await bar.boundingBox())!.height)).toBe(44);
     await commentOn(page, "Narrower words", "Docked here");
     await page.keyboard.press("Escape");
-    await expect(dock.getByRole("button", { name: /^Comments\s*001 open$/ })).toBeVisible();
-    await dock.getByRole("button", { name: /^Comments\s*001 open$/ }).click();
+    await expect(dock.getByRole("button", { name: /^Comments\s*1 open$/ })).toBeVisible();
+    await dock.getByRole("button", { name: /^Comments\s*1 open$/ }).click();
     await expect(dock.getByRole("button", { name: /Docked here/ })).toBeVisible();
     const text = (await body(page).boundingBox())!;
     expect((await dock.boundingBox())!.y).toBeGreaterThanOrEqual(text.y + text.height - 1);

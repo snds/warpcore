@@ -18,7 +18,7 @@ export const triageName = (code: string, opened: boolean) => `Triage ${code}${op
 const sessionsWords = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
 const severityWord = (flag: MonitorFlag) => (flag.severity === "urgent" ? "Urgent" : "Next review");
 
-/** `Monitor // 02 paused // 01 flagged`: a list left empty is left out. */
+/** `Monitor · 02 paused · 01 flagged`: a list left empty is left out. */
 export const reviewOverline = (seen: MonitorAttention) =>
   meta("Monitor", seen.paused.length > 0 && `${count(seen.paused.length)} paused`, seen.flagged.length > 0 && `${count(seen.flagged.length)} flagged`);
 
@@ -36,7 +36,7 @@ function triageButton(code: string, opened: boolean, onPress: () => void) {
  * The monitor's review (Warpcore U-05): what the session monitor paused and what it flagged, each
  * with its triage session. A review-size dialog; a full-height sheet on a phone, where Triage and
  * Open task are in each row's menu. A paused row opens its task. No primary: Triage leaves the app.
- * The Monitor banner's Review and the Tasks page head's `Monitor // 03` open it.
+ * The Monitor banner's Review and the Tasks page head's `Monitor · 03` open it.
  */
 export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAttention; open: boolean; onOpenChange: (open: boolean) => void }) {
   const sheet = useAdaptiveSheet();
@@ -111,7 +111,7 @@ export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAtten
   return (
     <AdaptiveDialog open={open} onOpenChange={onOpenChange} size="review" height="full" overline={empty ? undefined : reviewOverline(seen)} title="Monitor">
       {empty ? (
-        <EmptyState overline="Monitor // 000" title="Nothing held." />
+        <EmptyState overline="Monitor · 0" title="Nothing held." />
       ) : (
         <div className="flex flex-col gap-6" data-monitor-review="">
           {seen.paused.length > 0 && (
