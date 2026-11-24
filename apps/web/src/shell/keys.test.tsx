@@ -29,7 +29,7 @@ function Keys({ actions }: { actions: ShellKeyActions }) {
   );
 }
 const setup = () => {
-  const actions = { settings: vi.fn(), chatList: vi.fn(), commands: vi.fn(), search: vi.fn(), keysList: vi.fn() };
+  const actions = { settings: vi.fn(), chatList: vi.fn(), commands: vi.fn(), panel: vi.fn(), search: vi.fn(), keysList: vi.fn() };
   render(<Keys actions={actions} />);
   return actions;
 };
@@ -46,6 +46,15 @@ describe("the keys that work from anywhere", () => {
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true, altKey: true });
     fireEvent.keyDown(document.body, { key: "k" });
     expect(actions.commands).toHaveBeenCalledTimes(3);
+  });
+
+  it("Cmd or Ctrl + period shows or hides the chat's context panel, even from a field, and not with Shift", () => {
+    const actions = setup();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Somewhere" }), { key: ".", metaKey: true });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "A field" }), { key: ".", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: ".", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(document.body, { key: "." });
+    expect(actions.panel).toHaveBeenCalledTimes(2);
   });
 
   it("leaves alone a key that something on the page has already used", () => {

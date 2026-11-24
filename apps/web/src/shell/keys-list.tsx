@@ -13,7 +13,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { keys: [["/"]], does: "Search" },
       { keys: [["mod", "K"]], does: "Commands and search" },
       { keys: [["mod", ","]], does: "Settings" },
-      { keys: [["mod", "\\"]], does: "Show or hide chats" },
+      { keys: [["mod", "\\"]], does: "Show or hide the sidebar" },
       { keys: [["?"]], does: "This list" },
       { keys: [["Esc"]], does: "Close the top layer" },
       { keys: [["Menu"], ["Shift", "F10"]], does: "A row's menu" },
@@ -22,6 +22,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: "Chat",
     rows: [
+      { keys: [["mod", "."]], does: "Show or hide context" },
       { keys: [["Enter"]], does: "Send" },
       { keys: [["Shift", "Enter"]], does: "New line" },
     ],

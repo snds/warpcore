@@ -55,6 +55,8 @@ export type ConversationPanelState = {
   open: boolean;
   /** Beside the chat, open or back to the rail; as a sheet, up or down. */
   setOpen: (open: boolean) => void;
+  /** Cmd or Ctrl + period: open it, or put it back (to the rail beside the chat). On a fold it's always open. */
+  toggle: () => void;
   /**
    * A task of this chat that was asked to be shown in the panel (the shell's needs-you block in its
    * own chat): the panel opens on its Tasks tab, where the chat's waiting task has its block.
@@ -78,6 +80,7 @@ const ConversationPanelContext = createContext<ConversationPanelState>({
   placement: "sheet",
   open: false,
   setOpen: nothing,
+  toggle: nothing,
   taskId: null,
   setTaskId: nothing,
   showTask: nothing,
@@ -115,6 +118,10 @@ function read(key: string): string | null {
 }
 const readFlag = (key: string) => read(key) === "1";
 
+/** Where a project's panel state is kept; a chat in no project uses the device's own key. */
+export const contextScope = (projectId: string | null) => (projectId ? `${CONTEXT_KEY}.${projectId}` : CONTEXT_KEY);
+const storedFor = (scope: string) => storedState(read(scope) ?? read(CONTEXT_KEY), read(LEGACY_PANEL_KEY));
+
 /**
  * The chat list's and the chat panel's state, kept above every section: what's remembered on the
  * device (the list hidden, the panel open), and what's open in the panel. It sits above the layout,
@@ -127,7 +134,19 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const [collapsed, setCollapsed] = useState(() => readFlag(LIST_KEY));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [overlay, setOverlay] = useState(false);
-  const [state, setState] = useState<ContextState>(() => storedState(read(CONTEXT_KEY), read(LEGACY_PANEL_KEY)));
+  // The panel's state is kept for each project (Warpcore 3c): a project's chats open with the panel as that project
+  // last left it. A project not seen yet, and a chat in no project, take the device's own choice.
+  const scope = contextScope(session?.projectId ?? null);
+  const [kept, setKept] = useState(() => ({ scope, state: storedFor(scope) }));
+  const state = kept.scope === scope ? kept.state : storedFor(scope);
+  const setState = useCallback(
+    (next: ContextState | ((was: ContextState) => ContextState)) =>
+      setKept((was) => {
+        const from = was.scope === scope ? was.state : storedFor(scope);
+        return { scope, state: typeof next === "function" ? next(from) : next };
+      }),
+    [scope],
+  );
   const [tab, setTab] = useState<ContextTab>(() => storedTab(read(CONTEXT_TAB_KEY)));
   // Not remembered: a sheet covering everything is a poor thing to come back to.
   const [panelSheetOpen, setPanelSheetOpen] = useState(false);
@@ -139,12 +158,20 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   useEffect(() => {
     try {
       localStorage.setItem(LIST_KEY, collapsed ? "1" : "0");
-      localStorage.setItem(CONTEXT_KEY, state);
       localStorage.setItem(CONTEXT_TAB_KEY, tab);
     } catch {
       // Not remembered. It opens as it does the first time.
     }
-  }, [collapsed, state, tab]);
+  }, [collapsed, tab]);
+  // Written only when it's set, under the project it was set in, so moving to another project never copies one's state to the other.
+  useEffect(() => {
+    try {
+      localStorage.setItem(kept.scope, kept.state);
+      if (kept.scope !== CONTEXT_KEY) localStorage.setItem(CONTEXT_KEY, kept.state);
+    } catch {
+      // Not remembered.
+    }
+  }, [kept]);
 
   // A phone's list is the pushed `/chats` screen, as at medium width (Warpcore U-06). A short screen and a
   // book-pose fold keep the sheet that `listModeFor` gives them.
@@ -222,12 +249,16 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const clearPendingTask = nothing;
   const clearPendingCreate = useCallback(() => setPendingCreate(null), []);
   const showTask = useCallback((_sessionId: string, id: string) => navigate(taskPath(id)), []);
-  const ask = useCallback((asked: ContextAsk) => setState((was) => nextState(was, asked)), []);
+  const ask = useCallback((asked: ContextAsk) => setState((was) => nextState(was, asked)), [setState]);
   const setTaskId = useCallback((id: string | null) => {
     setShownTask(id);
     if (id) setTab("tasks");
   }, []);
-  const setBesideOpen = useCallback((open: boolean) => setState(open ? "open" : "rail"), []);
+  const setBesideOpen = useCallback((open: boolean) => setState(open ? "open" : "rail"), [setState]);
+  const toggle = useCallback(() => {
+    if (detailPlacement === "beside") setState((was) => (was === "open" ? "rail" : "open"));
+    else if (detailPlacement === "sheet") setPanelSheetOpen((was) => !was);
+  }, [detailPlacement, setState]);
 
   const besideOpenFlag = state === "open";
   const controls = useMemo<ContextControls>(() => ({ state, ask, tab, setTab }), [ask, state, tab]);
@@ -236,6 +267,7 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
       placement: detailPlacement,
       open: detailPlacement === "beside" ? besideOpenFlag : detailPlacement === "sheet" ? panelSheetOpen : true,
       setOpen: detailPlacement === "beside" ? setBesideOpen : setPanelSheetOpen,
+      toggle,
       taskId,
       setTaskId,
       showTask,
@@ -246,7 +278,7 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
       clearPendingCreate,
       viewer,
     }),
-    [besideOpenFlag, clearPendingCreate, clearPendingTask, detailPlacement, panelSheetOpen, pendingCreate, pendingTask, setBesideOpen, setTaskId, showTask, taskId, viewer],
+    [besideOpenFlag, clearPendingCreate, clearPendingTask, detailPlacement, panelSheetOpen, pendingCreate, pendingTask, setBesideOpen, setTaskId, showTask, taskId, toggle, viewer],
   );
 
   return (

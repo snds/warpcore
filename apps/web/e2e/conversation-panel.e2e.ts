@@ -214,6 +214,32 @@ test.describe("on a laptop", () => {
     await expect(tab(page, "Tasks")).toBeFocused();
   });
 
+  test("Cmd or Ctrl + period opens it and puts it back, and each project keeps its own", async ({ page }) => {
+    const A = "aaaaaaaa-0000-4000-8000-00000000000a";
+    const B = "bbbbbbbb-0000-4000-8000-00000000000b";
+    await open(page);
+    // The two chats in two projects.
+    const inProjects = SESSIONS.map((s) => ({ ...s, projectId: s.id === FIRST ? A : B }));
+    await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: inProjects } }));
+    await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { session: inProjects.find((s) => r.request().url().endsWith(s.id)) } }));
+    await page.reload();
+    await expect(panel(page)).toHaveAttribute("data-state", "rail");
+    await page.getByRole("textbox", { name: "Message" }).focus();
+    await page.keyboard.press("ControlOrMeta+Period");
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
+
+    // A project not seen yet starts as the last one was left; then it keeps its own.
+    await page.goto(`/c/${SECOND}`);
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
+    await page.keyboard.press("ControlOrMeta+Period");
+    await expect(panel(page)).toHaveAttribute("data-state", "rail");
+
+    await page.goto(`/c/${FIRST}`);
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
+    await page.goto(`/c/${SECOND}`);
+    await expect(panel(page)).toHaveAttribute("data-state", "rail");
+  });
+
   test("a rail item opens the panel on its own tab", async ({ page }) => {
     await open(page);
     await panel(page).getByRole("button", { name: /^Files/ }).click();

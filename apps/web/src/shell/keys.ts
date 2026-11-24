@@ -8,6 +8,8 @@ export type ShellKeyActions = {
   chatList: () => void;
   /** Cmd or Ctrl + K. */
   commands?: () => void;
+  /** Cmd or Ctrl + period: the open chat's context panel. */
+  panel?: () => void;
   /** `/`, outside a field. */
   search?: () => void;
   /** `?`, outside a field. */
@@ -38,7 +40,7 @@ function takesTyping(target: EventTarget | null): boolean {
 
 /**
  * The keys that work from anywhere. Whatever has focus: Cmd or Ctrl + K opens the command menu,
- * Cmd or Ctrl + comma opens Settings, and on a phone Cmd or Ctrl + backslash shows or hides the chat list
+ * Cmd or Ctrl + comma opens Settings, Cmd or Ctrl + period opens or puts back the open chat's context panel, and on a phone Cmd or Ctrl + backslash shows or hides the chat list
  * (from 600 wide the sidebar takes that key first, to fold to its rail).
  * Outside a field and with no layer open: `/` goes to Search, and `?` opens the list of keys.
  * A key something on the page has already used is left alone, but for Cmd or Ctrl + K in a doc: the editor
@@ -68,6 +70,7 @@ export function useShellKeys(actions: ShellKeyActions) {
         if (event.key === ",") run = latest.current.settings;
         else if (event.key === "\\") run = latest.current.chatList;
         else if (event.key === "k" || event.key === "K") run = latest.current.commands;
+        else if (event.key === ".") run = latest.current.panel;
       } else if (!held && !takesTyping(event.target)) {
         if (event.key === "/") run = latest.current.search;
         else if (event.key === "?") run = latest.current.keysList;

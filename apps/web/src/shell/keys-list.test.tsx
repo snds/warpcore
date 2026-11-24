@@ -22,12 +22,13 @@ describe("the keys list", () => {
       ["/", "Search"],
       ["Ctrl K", "Commands and search"],
       ["Ctrl ,", "Settings"],
-      ["Ctrl \\", "Show or hide chats"],
+      ["Ctrl \\", "Show or hide the sidebar"],
       ["?", "This list"],
       ["Esc", "Close the top layer"],
       ["Menu Shift F10", "A row's menu"],
     ]);
     expect(rows("Chat")).toEqual([
+      ["Ctrl .", "Show or hide context"],
       ["Enter", "Send"],
       ["Shift Enter", "New line"],
     ]);
