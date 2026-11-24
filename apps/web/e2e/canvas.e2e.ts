@@ -49,6 +49,9 @@ function pipe(route: WebSocketRoute) {
 /** Opens a doc at its own address. `docs` is what its chat holds; the first is the one opened unless `at` says. */
 async function open(page: Page, docs: AnyDoc[] = [doc], at: AnyDoc | null = docs[0] ?? null) {
   const state = { docs: [...docs], deleted: [] as string[], renamed: [] as string[] };
+  // The sidebar folded to its rail, so at 1440 the reader has the 880 px that puts the comments beside the text.
+  // With the full sidebar they dock under it; Phase 4's Docs page decides the room for good.
+  await page.addInitScript(() => localStorage.setItem("warpcore.sidebarCollapsed", "1"));
   await page.routeWebSocket("**/api/docs/sync", pipe);
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
@@ -96,7 +99,7 @@ async function pick(page: Page, item: string, kind = "Canvas") {
   await page.getByRole("button", { name: `${kind} actions` }).click();
   await page.getByRole("menuitem", { name: item }).click();
 }
-const docsTab = (page: Page) => page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Docs" });
+const docsTab = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: "Docs" });
 
 test.use({ viewport: { width: 1440, height: 900 } });
 

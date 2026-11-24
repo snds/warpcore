@@ -23,15 +23,15 @@ export type LayoutState = {
 /**
  * Where the chat list goes.
  *
- * - `pinned`: a column beside the chat, from 1024 px.
- * - `pushed`: a screen of its own at `/chats`, at medium width (600 to 1023 px), where the chat has
- *   the one column.
+ * - `pushed`: a screen of its own at `/chats`, from 600 px. The sidebar lists the newest
+ *   conversations (T1.11), so the list no longer keeps a column of its own beside the chat.
+ * - `pinned`: the column beside the chat it was before the sidebar. No width gives it now; it stays
+ *   in the type until the list's column code goes with Phase 4's project page.
  * - `sheet`: slides over from the side: a phone, a short screen however wide, and a book-pose fold,
  *   which a column would push things across.
  */
 export function listModeFor(s: LayoutState): "pinned" | "pushed" | "sheet" {
   if (s.short || s.detailPlacement === "fold") return "sheet";
-  if ((s.width ?? 0) >= LIST_PINS_FROM) return "pinned";
   return s.widthClass === "compact" ? "sheet" : "pushed";
 }
 

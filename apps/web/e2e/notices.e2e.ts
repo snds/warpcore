@@ -227,19 +227,19 @@ test.describe("needs you on a desktop", () => {
     await expect(block(page)).toHaveCount(0);
   });
 
-  test("offline is the top bar's status: Offline, not a link, and said once", async ({ page, context }) => {
+  test("offline is the sidebar foot's status: Offline, not a link, and said once", async ({ page, context }) => {
     const world = make();
     await open(page, "/docs", world);
     world.down = true;
     await context.setOffline(true);
-    const bar = page.locator('[data-slot="app-frame-top-bar"]');
-    await expect(bar.getByText("Offline", { exact: true })).toBeVisible();
-    await expect(bar.getByRole("link", { name: /Offline/ })).toHaveCount(0);
-    await expect(bar.getByRole("link", { name: /^Spend/ })).toHaveCount(0);
-    await expect(page.locator('[data-slot="app-frame-announcer"]')).toHaveText("You're offline. Your draft is kept.");
+    const status = page.locator('[data-slot="sidebar-foot-status"]');
+    await expect(status).toHaveText("Offline");
+    await expect(status.getByRole("link")).toHaveCount(0);
+    // Said once, by the one live region that says it.
+    await expect(page.getByRole("status").filter({ hasText: "You're offline. Your draft is kept." })).toHaveCount(1);
     world.down = false;
     await context.setOffline(false);
-    await expect(bar.getByRole("link", { name: /^Spend/ })).toBeVisible({ timeout: 15_000 });
+    await expect(status).toHaveCount(0, { timeout: 15_000 });
   });
 });
 
@@ -348,7 +348,7 @@ test.describe("toasts", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("three at most, bottom left of the content, each naming the thing, with Undo", async ({ page }) => {
-    await open(page, `/c/${HERE.id}`, make({ tasks: [] }));
+    await open(page, "/chats", make({ tasks: [] }));
     const list = page.getByRole("navigation", { name: "Chats" });
     for (const title of ["Budget for audits", "Tide tables", "Recipes", "Reading list"]) {
       await list.getByRole("listitem").filter({ hasText: title }).getByRole("button", { name: "Conversation actions" }).click();
@@ -437,7 +437,7 @@ test.describe("the states that close the whole app", () => {
     await expect(page.getByText("Tasks · Loading")).toBeVisible();
     await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(5);
     await expect(page.locator('[data-slot="status-orb"]')).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Sections" }).or(page.getByRole("navigation", { name: "Places", exact: true }))).toBeVisible();
     asked.release();
     await expect(page.locator('[data-slot="skeleton"][data-variant="row"]')).toHaveCount(0);
   });

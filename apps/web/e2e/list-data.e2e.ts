@@ -35,7 +35,8 @@ const ALIASES = [
   { alias: "strongest", description: "Billed", model: "anthropic/c", fallback: "anthropic/c" },
 ];
 
-async function open(page: Page, rows: Row[], path = "/new") {
+/** Opens the app at `path`: every conversation's own screen (/chats) unless a test needs a chat open. */
+async function open(page: Page, rows: Row[], path = "/chats") {
   const state = { rows: [...rows], created: [] as unknown[], searches: [] as string[], failNext: false, canvases: [] as object[] };
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: ALIASES } }));
@@ -93,8 +94,15 @@ async function open(page: Page, rows: Row[], path = "/new") {
   await page.route(/\/replies$/, (r) => r.fulfill({ status: 503, json: { error: { code: "gateway_unavailable", message: "No model gateway is connected." } } }));
   await page.clock.setFixedTime(NOW);
   await page.goto(path);
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  if (path === "/chats") await expect(list(page)).toBeVisible();
+  else await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   return state;
+}
+
+/** To the list from the chat that's open, inside the app, so the chat stays behind it for Back. */
+async function toList(page: Page) {
+  await page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: "All conversations" }).click();
+  await expect(page).toHaveURL(/\/chats$/);
 }
 
 const list = (page: Page) => page.getByRole("navigation", { name: "Chats" });
@@ -143,12 +151,14 @@ test("remembers how it's arranged", async ({ page }) => {
 
 test("renames, in the list and in the header", async ({ page }) => {
   await open(page, [make(1, "Old name")], `/c/${id(1)}`);
+  await toList(page);
   await act(page, "Old name", "Rename");
   const name = page.getByRole("textbox", { name: "Name" });
   await expect(name).toHaveValue("Old name");
   await name.fill("  New name  ");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(row(page, "New name")).toBeVisible();
+  await page.goBack();
   await expect(page.getByRole("heading", { name: "New name" })).toBeVisible();
 });
 
@@ -225,20 +235,12 @@ test("archives out of the list, shows archived ones when asked, and brings them 
   await expect.poll(() => titles(page)).toEqual(["Keep", "Tuck away"]);
 });
 
-test("archiving the open chat goes to a new one, and Undo goes back to it", async ({ page }) => {
-  await open(page, [make(1, "Open")], `/c/${id(1)}`);
-  await act(page, "Open", "Archive");
-  await expect(page).toHaveURL(/\/new$/);
-  await expect(page.getByRole("heading", { name: "What's next?" })).toBeVisible();
-  // No dialog: it's done, and the toast offers it back.
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect(row(page, "Open")).toBeVisible();
-  await expect(page).toHaveURL(`/c/${id(1)}`);
-});
-
-test.describe("the chat list as its own screen", () => {
-  test.use({ viewport: { width: 820, height: 1180 } });
+for (const [size, width, height] of [
+  ["laptop", 1440, 900],
+  ["iPad portrait", 820, 1180],
+] as const)
+test.describe(`the chat list as its own screen, ${size}`, () => {
+  test.use({ viewport: { width, height } });
 
   test("archiving the open chat from /chats stays on the list (Warpcore 17)", async ({ page }) => {
     await open(page, [make(1, "Open"), make(2, "Other")], `/c/${id(1)}`);
@@ -274,6 +276,7 @@ test("Undo pins again what was unpinned", async ({ page }) => {
 
 test("asks before deleting, then it's gone", async ({ page }) => {
   await open(page, [make(1, "Doomed")], `/c/${id(1)}`);
+  await toList(page);
   await act(page, "Doomed", "Delete");
   await expect(page.getByRole("dialog", { name: "Delete this chat?" })).toContainText("Doomed and all its messages will be gone for good.");
   // Focus starts on Cancel, so Enter never deletes by accident.
@@ -284,6 +287,7 @@ test("asks before deleting, then it's gone", async ({ page }) => {
   await act(page, "Doomed", "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(row(page, "Doomed")).toHaveCount(0);
+  // The open chat is gone, so a new one takes its place.
   await expect(page).toHaveURL(/\/new$/);
 });
 
@@ -335,7 +339,7 @@ test("starts with everything read, then marks what's new until it's opened", asy
 
   await row(page, "Talkative").getByRole("link", { name: /Talkative/ }).click();
   await expect(page.getByRole("heading", { name: "Talkative" })).toBeVisible();
-  await page.getByRole("button", { name: "New chat" }).first().click();
+  await toList(page);
   await expect(row(page, "Talkative")).not.toContainText("Unread");
 
   await page.reload();
@@ -346,7 +350,7 @@ test("starts with everything read, then marks what's new until it's opened", asy
 // Finding a chat by its words is Search's job now: those tests are in search.e2e.ts.
 
 test("a new work chat is created as work, with cloud aliases off the choices", async ({ page }) => {
-  const state = await open(page, [make(1, "Earlier")]);
+  const state = await open(page, [make(1, "Earlier")], "/new");
   await page.getByRole("radio", { name: "Strongest", exact: true }).click();
   await expect(page.getByRole("radio", { name: "Strongest", exact: true })).toBeChecked();
 
@@ -382,13 +386,14 @@ test("offers the work filter only once there's a work chat", async ({ page }) =>
 
 test("the head counts the chats, and says so at the server's cap with a foot line", async ({ page }) => {
   await open(page, [make(1, "One"), make(2, "Two")]);
-  const column = page.getByRole("complementary", { name: "Conversation list" });
-  await expect(column.getByRole("heading", { name: "Chats · 2" })).toBeVisible();
+  const column = page.getByRole("region", { name: "Chats" });
+  await expect(column.getByRole("heading", { name: "Chats" })).toBeVisible();
+  await expect(column.locator('[data-slot="page-head-count"]')).toHaveText("2");
   await expect(column).not.toContainText("Showing the newest");
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await open(page, Array.from({ length: 100 }, (_, n) => make(n + 1, `Chat ${n + 1}`)));
-  await expect(column.getByRole("heading", { name: "Chats · 100+" })).toBeVisible();
+  await expect(column.locator('[data-slot="page-head-count"]')).toHaveText("100+");
   await expect(column.getByText("Showing the newest 100. Search finds older ones.")).toBeAttached();
 });
 
@@ -409,7 +414,7 @@ test("says what a filter narrows to, marks View options, and Clear takes it off"
 
 test("with no chats, says so, with no action of its own", async ({ page }) => {
   await open(page, []);
-  await expect(page.getByRole("heading", { name: "Chats · 0" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Chats" }).locator('[data-slot="page-head-count"]')).toHaveText("0");
   await expect(list(page)).toContainText("No chats yet.");
   await expect(list(page).getByRole("button")).toHaveCount(0);
 });
@@ -418,7 +423,7 @@ test("a failed archive says why under the head, in the server's words", async ({
   const state = await open(page, [make(1, "Stays")]);
   state.failNext = true;
   await act(page, "Stays", "Archive");
-  await expect(page.getByRole("complementary", { name: "Conversation list" }).getByRole("alert")).toHaveText("The server couldn't do that.");
+  await expect(page.getByRole("region", { name: "Chats" }).getByRole("alert")).toHaveText("The server couldn't do that.");
   await expect(row(page, "Stays")).toBeVisible();
 });
 
@@ -448,6 +453,7 @@ test("a failed delete keeps the question open and says why", async ({ page }) =>
 
 /** On a phone the list is the pushed `/chats` screen, reached from the chat head's Chat sheet: All chats (Warpcore U-06, U-07). */
 async function showChatsOnPhone(page: Page) {
+  if (new URL(page.url()).pathname === "/chats") return expect(list(page)).toBeVisible();
   await page.getByRole("button", { name: /Chat menu$/ }).click();
   await page.locator("[data-chat-sheet]").getByRole("link", { name: "All chats" }).click();
   await expect(page).toHaveURL("/chats");
@@ -713,15 +719,13 @@ test.describe("a task that needs you", () => {
 
   test("the conversation row says it needs you", async ({ page }) => {
     const fake = newFake();
-    await open(page, `/c/${OTHER}`, fake);
+    await open(page, "/chats", fake);
     fake.task = baseTask();
     askQuestion(fake);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    const row = page.getByRole("listitem").filter({ hasText: "Repo work" });
-    // In the 270 column the status is a mark on a yellow tile, with its word as what a screen reader hears (Warpcore 18).
-    const mark = row.locator("[data-slot=list-row-status-mark]");
-    await expect(mark).toHaveAttribute("data-tone", "needs-you", { timeout: 20_000 });
-    await expect(row.getByRole("link").first()).toHaveAccessibleDescription(/Needs you/);
-    await expect(row.locator("[data-slot=list-row-status]")).toHaveCount(0);
+    const row = list(page).getByRole("listitem").filter({ hasText: "Repo work" });
+    // On the list's own screen there's room for the status in words (Warpcore 18).
+    await expect(row).toContainText("Needs you", { timeout: 20_000 });
+    await expect(row.locator("[data-slot=list-row-status]")).toHaveCount(1);
   });
 });

@@ -360,7 +360,7 @@ test.describe("on a laptop", () => {
     await expect(list).not.toContainText("Vale only");
     await expect(body(page)).not.toContainText(/Machines|This Mac/);
 
-    await page.getByRole("navigation", { name: "Chats" }).getByRole("link", { name: /In the cloud/ }).click();
+    await page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: /In the cloud/ }).click();
     await expect(body(page).getByRole("region", { name: "Model" })).toContainText("Cloud, as a fallback");
     await expect(body(page).getByRole("region", { name: "Model" })).toContainText("$0.03");
     await expect(body(page).getByRole("region", { name: "This chat" })).toContainText("None");
@@ -390,30 +390,13 @@ test.describe("on a laptop", () => {
     await open(page, { path: "/new", kept: { state: "open" } });
     await expect(panel(page)).toHaveCount(0);
     await expect(showContext(page)).toHaveCount(0);
-    await page.getByRole("navigation", { name: "Chats" }).getByRole("link", { name: /On the desktop/ }).click();
+    await page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: /On the desktop/ }).click();
     await expect(panel(page)).toHaveAttribute("data-state", "open");
   });
 
-  test("one section stays marked whatever's beside the messages", async ({ page }) => {
+  test("one place stays marked whatever's beside the messages: the open chat", async ({ page }) => {
     await open(page, { kept: { state: "open" } });
-    await expect(page.getByRole("navigation", { name: "Sections" }).locator('[aria-current="page"]')).toHaveCount(1);
-  });
-});
-
-// Under 1280 px the conversation has room for one companion beside it: the list, or the open panel.
-test.describe("an iPad in landscape", () => {
-  test.use({ viewport: { width: 1180, height: 820 } });
-  const list = (page: Page) => page.getByRole("navigation", { name: "Chats" });
-
-  test("opening the panel hides the list; the head's Show chats brings it back and turns the panel to the rail", async ({ page }) => {
-    await open(page);
-    await expect(list(page)).toBeVisible();
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
-    await page.getByRole("button", { name: "Expand context" }).click();
-    await expect(list(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Show chats" }).click();
-    await expect(list(page)).toBeVisible();
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
+    await expect(page.getByRole("navigation", { name: "Places", exact: true }).locator('[aria-current="page"]')).toHaveCount(1);
   });
 });
 
@@ -448,7 +431,7 @@ test.describe("an iPad in portrait", () => {
 
   test("is a side sheet from the focus head, and doesn't come back open by itself", async ({ page }) => {
     await open(page);
-    await expect(page.getByRole("button", { name: "Show chats" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await showContext(page).click();
     // From the right edge, once it has slid in.
     await expect.poll(async () => Math.round((await sheet(page).boundingBox())!.x + (await sheet(page).boundingBox())!.width)).toBe(820);
@@ -595,23 +578,20 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000001$/);
   });
 
-  test("with a pane beside the chat, Cmd or Ctrl + \\ brings the list over it and the pane stays (Warpcore 12)", async ({ page }) => {
+  test("with a pane beside the chat, Cmd or Ctrl + \\ folds the sidebar and the pane stays (Warpcore 12)", async ({ page }) => {
     await open(page, { kept: { state: "open" }, has: { tasks: [taskOf(1, { state: "done", stepsDone: 1, elapsedMs: 65_000 })] } });
     await body(page).getByRole("link", { name: "Task 1" }).click();
     const pane = besidePane(page, "Task 1");
     await expect(pane).toBeVisible();
+    const places = page.getByRole("navigation", { name: "Places", exact: true });
     await page.keyboard.press("ControlOrMeta+Backslash");
-    const over = page.getByRole("dialog", { name: "Chats" });
-    await expect(over.getByRole("navigation", { name: "Chats" })).toBeVisible();
-    // Asking for the list never loses the open artifact.
+    await expect(places).toHaveAttribute("data-state", "rail");
+    // Folding the sidebar never loses the open artifact.
     await expect(page).toHaveURL(/\?beside=task:/);
-    await page.keyboard.press("Escape");
-    await expect(over).toHaveCount(0);
     await expect(pane).toBeVisible();
-    // A pick closes it and opens that chat.
     await page.keyboard.press("ControlOrMeta+Backslash");
-    await over.getByRole("navigation", { name: "Chats" }).getByRole("link").nth(1).click();
-    await expect(over).toHaveCount(0);
+    await expect(places).not.toHaveAttribute("data-state", "rail");
+    await expect(pane).toBeVisible();
   });
 
   test("says when the server can't run tasks", async ({ page }) => {

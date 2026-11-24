@@ -68,20 +68,27 @@ async function open(page: Page, path = "/docs", items: object[] = ITEMS) {
 }
 
 const docs = (page: Page) => page.getByRole("region", { name: "Docs" });
-const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
-/** A section's way in: a link in the top bar, a button in a phone's bottom row. */
-const section = (page: Page, name: string) => sections(page).getByRole("link", { name }).or(sections(page).getByRole("button", { name }));
+const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" }).or(places(page));
+/** A section's way in: a link in the sidebar, a button in a phone's bottom row. */
+const section = (page: Page, name: string) => sections(page).getByRole("link", { name, exact: true }).or(sections(page).getByRole("button", { name, exact: true }));
+/** Back to a chat: a phone's Chat tab, or a conversation in the sidebar (the rail opens to its full self first). */
+const toChat = async (page: Page) => {
+  if (!(await places(page).count())) return section(page, "Chat").click();
+  const expand = places(page).getByRole("button", { name: "Expand sidebar" });
+  if (await expand.count()) await expand.click();
+  await places(page).getByRole("link", { name: "Newest chat" }).click();
+};
 const rows = (page: Page) => docs(page).getByRole("listitem");
 const message = (page: Page) => page.getByRole("textbox", { name: "Message" });
 
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("is a section of its own: the one marked in the top bar, with no conversation list or composer", async ({ page }) => {
+  test("is a section of its own: the one marked in the sidebar, with no conversation list or composer", async ({ page }) => {
     await open(page);
     await expect(rows(page)).toHaveCount(2);
     await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
-    await expect(section(page, "Chat")).not.toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("navigation", { name: "Chats" })).toHaveCount(0);
     await expect(message(page)).toHaveCount(0);
     // A row says its chat and when it was edited. Its kind is the section it's under, with its count.
@@ -104,7 +111,7 @@ test.describe("on a laptop", () => {
     await expect(docs(page)).toContainText("Docs · 2");
   });
 
-  test("goes there from the top bar and back, and the address follows", async ({ page }) => {
+  test("goes there from the sidebar and back, and the address follows", async ({ page }) => {
     await open(page, `/c/${FIRST}`);
     await expect(message(page)).toBeVisible();
     await section(page, "Docs").click();
@@ -116,9 +123,9 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
 
     await section(page, "Docs").click();
-    await section(page, "Chat").click();
+    await places(page).getByRole("link", { name: "Newest chat" }).click();
     await expect(message(page)).toBeVisible();
-    await expect(page).not.toHaveURL(/\/docs$/);
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
   });
 
   test("comes back to Docs after a reload", async ({ page }) => {
@@ -174,7 +181,7 @@ test.describe("on a laptop", () => {
     await open(page);
     await expect(rows(page)).toHaveCount(2);
     const steps = await page.evaluate(() => window.history.length);
-    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New doc", exact: true }).click();
+    await places(page).getByRole("button", { name: "New doc", exact: true }).click();
     const form = page.getByRole("dialog", { name: "New doc" });
     await expect(form).toBeVisible();
     // A layer adds no step to go back through.
@@ -206,7 +213,7 @@ test.describe("on a laptop", () => {
 
   test("New doc keeps what was typed when it's closed any way but Cancel, and names an untitled one by its kind", async ({ page }) => {
     await open(page);
-    const create = page.locator('[data-slot="app-frame-top-bar"]').getByRole("button", { name: "New doc", exact: true });
+    const create = places(page).getByRole("button", { name: "New doc", exact: true });
     await create.click();
     const form = page.getByRole("dialog", { name: "New doc" });
     await form.getByRole("textbox", { name: "Title" }).fill("Half a title");
@@ -350,7 +357,7 @@ for (const [name, width, height] of [
       });
       await page.reload();
       await expect(rows(page)).toHaveCount(2);
-      // Exactly one way to start a doc is on screen: the top bar's button, or a phone's beside the heading.
+      // Exactly one way to start a doc is on screen: the sidebar's button, or a phone's beside the heading.
       await expect(page.getByRole("button", { name: "New doc", exact: true }).filter({ visible: true })).toHaveCount(1);
     });
 
@@ -368,9 +375,10 @@ for (const [name, width, height] of [
       await expect(rows(page).first()).toBeHidden();
       const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(scrolls).toBe(false);
-      await page.getByRole("button", { name: "Back to Docs" }).click();
+      // The way back: a phone's Back, or on an iPad the title row's parent, which pops the screen.
+      await page.getByRole("button", { name: "Back to Docs" }).or(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Docs" })).click();
       await expect(rows(page)).toHaveCount(2);
-      await section(page, "Chat").click();
+      await toChat(page);
       await expect(message(page)).toBeVisible();
     });
   });
@@ -479,7 +487,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
         await open(page);
         await expect(rows(page)).toHaveCount(2);
-        // The create button: in the top bar, or a phone's own.
+        // The create button: in the sidebar, or a phone's own.
         await page.getByRole("button", { name: "New doc", exact: true }).first().click();
         const form = page.getByRole("dialog", { name: "New doc" });
         await expect(form.getByRole("button", { name: /^Create/ })).toBeVisible();

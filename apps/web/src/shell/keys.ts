@@ -38,7 +38,8 @@ function takesTyping(target: EventTarget | null): boolean {
 
 /**
  * The keys that work from anywhere. Whatever has focus: Cmd or Ctrl + K opens the command menu,
- * Cmd or Ctrl + comma opens Settings, and Cmd or Ctrl + backslash shows or hides the chat list.
+ * Cmd or Ctrl + comma opens Settings, and on a phone Cmd or Ctrl + backslash shows or hides the chat list
+ * (from 600 wide the sidebar takes that key first, to fold to its rail).
  * Outside a field and with no layer open: `/` goes to Search, and `?` opens the list of keys.
  * A key something on the page has already used is left alone, but for Cmd or Ctrl + K in a doc: the editor
  * takes it for a link only while text is selected, and otherwise it still opens the menu (Warpcore 5).
@@ -47,13 +48,19 @@ export function useShellKeys(actions: ShellKeyActions) {
   const latest = useRef(actions);
   latest.current = actions;
   useEffect(() => {
+    // Whether text was selected as the key went down, read before anything handles it: the editor's own
+    // Cmd + K can move focus to its link field and collapse the selection before this hears the key.
+    let selectedAtKey = false;
+    const onKeyFirst = () => {
+      selectedAtKey = textSelected();
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || event.repeat) return;
       const held = event.metaKey || event.ctrlKey;
       const menuKey = held && !event.shiftKey && (event.key === "k" || event.key === "K");
       // A doc's editor claims every Cmd + K it sees, but it makes a link only of selected text: with nothing
       // selected the key is the command menu's after all (Warpcore 5). Anything else that used a key keeps it.
-      const editorsLink = menuKey && inEditor(event.target) && textSelected();
+      const editorsLink = menuKey && inEditor(event.target) && (selectedAtKey || textSelected());
       if (event.defaultPrevented && !(menuKey && inEditor(event.target) && !editorsLink)) return;
       if (editorsLink) return;
       let run: (() => void) | undefined;
@@ -69,8 +76,12 @@ export function useShellKeys(actions: ShellKeyActions) {
       run();
       event.preventDefault();
     };
+    window.addEventListener("keydown", onKeyFirst, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKeyFirst, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 }
 

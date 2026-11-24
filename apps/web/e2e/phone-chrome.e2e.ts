@@ -289,9 +289,11 @@ test.describe("on a narrow phone", () => {
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("there's no phone chrome: the top bar holds create, Search and Settings", async ({ page }) => {
+  test("there's no phone chrome: the sidebar holds create, Search and Settings", async ({ page }) => {
     await open(page, "/tasks");
-    await expect(page.locator('[data-slot="app-frame-top-bar"]')).toBeVisible();
+    const places = page.getByRole("navigation", { name: "Places", exact: true });
+    for (const name of ["New task", /^Settings/]) await expect(places.getByRole("button", { name })).toBeVisible();
+    await expect(places.getByRole("link", { name: "Search" })).toBeVisible();
     await expect(bottomRow(page)).toHaveCount(0);
     await expect(topRow(page)).toHaveCount(0);
     await expect(strip(page)).toHaveCount(0);

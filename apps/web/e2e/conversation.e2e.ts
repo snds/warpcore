@@ -173,9 +173,10 @@ for (const viewport of VIEWPORTS) {
       test("a full conversation has no blocking violations", async ({ page }) => {
         await open(page, { theme, messages: EARLIER, warning: true });
         await expect(page.getByText("half a thou")).toBeVisible();
-        // Today's spend, near the cap: the top bar's status, or on a phone the one strip (Warpcore U-04), at the top of a chat.
+        // Today's spend, near the cap: the full sidebar's foot, or on a phone the one strip (Warpcore U-04), at the top of a chat.
+        // The tablet's sidebar is its rail, with no room for the words.
         if (viewport.width < 600) await expect(page.locator('[data-slot="accessory"]').getByText(/^Spend · \$8\.50/)).toBeVisible();
-        else await expect(page.getByRole("link", { name: /^Spend · near cap · \$8\.50/ })).toBeVisible();
+        else if (viewport.width >= 1100) await expect(page.locator('[data-slot="sidebar-foot-status"]')).toHaveText("Near today's cap of $10.00");
         await expectNoBlockingViolations(page);
       });
 
@@ -319,20 +320,20 @@ test.describe("laptop", () => {
     await page.getByRole("button", { name: "New chat" }).click();
     await expect(page.getByText("half a thou")).toHaveCount(0);
     await expect(page.getByText("What's next?")).toBeVisible();
-    await page.getByRole("navigation", { name: "Chats" }).getByRole("link", { name: /Earlier conversation/ }).click();
+    await page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: /Earlier conversation/ }).click();
     await expect(page.getByText("half a thou")).toBeVisible();
   });
 
   test("uses Unicron's warning mark near the cap", async ({ page }) => {
     await open(page, { messages: EARLIER, warning: true });
-    // The spend is the top bar's status now, a Unicron part. Near the cap it carries Unicron's warning mark,
-    // in Unicron's own ink: nothing here is coloured by hand. It says "near cap" in words too (Warpcore 2).
-    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
-    await expect(status.getByRole("link", { name: "Spend · near cap · $8.50 of $10.00" })).toBeVisible();
-    const mark = status.locator('[data-slot="status-item-glyph"]');
-    await expect(mark.locator('[data-icon-name="warning--alt"]')).toBeVisible();
+    // Near the cap the sidebar foot's status line says so, with Unicron's warning mark in the line's own ink:
+    // nothing here is coloured by hand. It says it in words too (Warpcore 2).
+    const status = page.locator('[data-slot="sidebar-foot-status"]');
+    await expect(status).toHaveText("Near today's cap of $10.00");
+    const mark = status.locator('[data-icon-name="warning--alt"]');
+    await expect(mark).toBeVisible();
     const ink = (el: Element) => getComputedStyle(el).color;
-    expect(await mark.evaluate(ink)).toBe(await status.locator('[data-slot="status-item-text"]').evaluate(ink));
+    expect(await mark.evaluate(ink)).toBe(await status.evaluate(ink));
   });
 });
 
@@ -507,11 +508,12 @@ test.describe("in a conversation", () => {
     await page.evaluate(() => document.fonts.ready);
   }
 
-  test("near the cap, the top bar's status warns, and opens Spend", async ({ page }) => {
+  test("near the cap, the sidebar's foot warns, and its account row opens Spend", async ({ page }) => {
     await open(page, 8.5);
-    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
-    await expect(status.locator('[data-icon-name="warning--alt"]')).toBeVisible();
-    await status.getByRole("link", { name: "Spend · near cap · $8.50 of $10.00" }).click();
+    await expect(page.locator('[data-slot="sidebar-foot-status"] [data-icon-name="warning--alt"]')).toBeVisible();
+    const account = page.locator('[data-slot="sidebar-foot"] a');
+    await expect(account).toContainText("$8.50 today");
+    await account.click();
     await expect(page).toHaveURL("/spend");
     await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
     await expect(page.locator("#settings-spend")).toBeInViewport();
@@ -520,9 +522,7 @@ test.describe("in a conversation", () => {
 
   test("paused, it says so in a word, and a refused reply says why", async ({ page }) => {
     await open(page, 10, { replyFails: true });
-    const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
-    await expect(status.getByRole("link", { name: "Spend · paused · $10.00 of $10.00" })).toBeVisible();
-    await expect(status).toHaveAttribute("data-tone", "critical");
+    await expect(page.locator('[data-slot="sidebar-foot-status"]')).toHaveText("Paid models paused");
     await page.getByRole("textbox", { name: "Message" }).fill("Hi");
     await page.keyboard.press("Enter");
     await expect(page.getByText("Paused: today's spend cap is reached. It resets at midnight UTC.")).toBeVisible();

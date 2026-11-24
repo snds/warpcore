@@ -48,15 +48,8 @@ import { taskPath } from "./route";
 function ConversationHeader({ fresh }: { fresh: boolean }) {
   const list = useListPanel();
   if (!list.phoneHead) {
-    // A new chat's words are its own head (Warpcore U-26): only the way back to the list stays, while it's away.
-    if (fresh) {
-      const listAway = list.mode === "pushed" || (list.mode === "pinned" && !list.open);
-      return listAway ? (
-        <div className="flex shrink-0 justify-end px-3 pt-2">
-          <FloatButton icon="chat" label="Show chats" aria-expanded={false} onClick={list.show} />
-        </div>
-      ) : null;
-    }
+    // A new chat's words are its own head (Warpcore U-26). The sidebar lists the chats (T1.11), so nothing stands over it.
+    if (fresh) return null;
     // Beside the list and the panel, and at medium width, the chat workspace's head (Warpcore U-09).
     return <ChatHead />;
   }

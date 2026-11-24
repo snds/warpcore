@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { Spend, TaskView, UpdateStatus } from "@warpcore/contracts";
+import type { Session, Spend, TaskView, UpdateStatus } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { reportDown, reportUp, resetConnection } from "../chat/connection";
 import { navigate } from "./navigation";
@@ -19,9 +19,9 @@ const UPDATE = { enabled: true, state: "available", offered: "0.2.0" } as Update
 const NOT_AN_OWNER = new ApiFailure(404, "No such route.");
 
 /** The server, as the shell asks it. Each test changes only what it's about. */
-function serve({ spend = spendOf(), waiting = 0, updates = Promise.reject<UpdateStatus>(NOT_AN_OWNER), me = { status: 200, body: { identity: { email: "sean@example.com", sub: "u1" } } } }: { spend?: Spend | Promise<Spend>; waiting?: number; updates?: Promise<UpdateStatus>; me?: { status: number; body: unknown } } = {}) {
+function serve({ sessions = [] as Session[], spend = spendOf(), waiting = 0, updates = Promise.reject<UpdateStatus>(NOT_AN_OWNER), me = { status: 200, body: { identity: { email: "sean@example.com", sub: "u1" } } } }: { sessions?: Session[]; spend?: Spend | Promise<Spend>; waiting?: number; updates?: Promise<UpdateStatus>; me?: { status: number; body: unknown } } = {}) {
   updates.catch(() => {});
-  vi.spyOn(api, "sessions").mockResolvedValue([]);
+  vi.spyOn(api, "sessions").mockResolvedValue(sessions);
   vi.spyOn(api, "aliases").mockResolvedValue([]);
   vi.spyOn(api, "spend").mockImplementation(() => Promise.resolve(spend));
   vi.spyOn(api, "updates").mockImplementation(() => updates);
@@ -34,11 +34,19 @@ function serve({ spend = spendOf(), waiting = 0, updates = Promise.reject<Update
 }
 
 const go = (path: string) => act(() => navigate(path));
-const bar = () => document.querySelector<HTMLElement>('[data-slot="app-frame-top-bar"]')!;
-const sections = () => screen.getByRole("navigation", { name: "Sections" });
-const current = () => within(sections()).queryAllByRole("link", { current: "page" }).map((tab) => tab.getAttribute("aria-label"));
-/** The bar draws its create button twice, a word and an icon, and its own CSS shows one. Without CSS both are here. */
-const createButton = () => within(bar()).getAllByRole("button", { name: /^New (chat|doc|task)$/ })[0]!;
+const places = () => screen.getByRole("navigation", { name: "Places" });
+/** The sidebar's rows that are the place showing, by name. The foot's Spend is a fact, not a place among them. */
+const current = () =>
+  within(places())
+    .queryAllByRole("link", { current: "page" })
+    .filter((link) => !link.closest('[data-slot="sidebar-foot"]'))
+    .map((link) => link.textContent?.replace(/\/$/, "").trim());
+const createButton = () => within(places()).getByRole("button", { name: /^New (chat|doc|task)$/ });
+const settings = () => within(places()).getByRole("button", { name: /^Settings/ });
+const titleRow = () => document.querySelector<HTMLElement>('[data-slot="title-row"]')!;
+const NOW = new Date(0).toISOString();
+const sessionOf = (id: string, title: string) =>
+  ({ id, title, projectTag: null, projectId: null, kind: "conversation", movedToId: null, namedBy: "person", partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW, pinnedAt: null, archivedAt: null, replyState: null, needsYou: false }) as Session;
 
 // jsdom doesn't lay anything out, so it has no scrolling into view. Settings scrolls to the section its address names.
 Element.prototype.scrollIntoView ??= () => {};
@@ -88,142 +96,137 @@ describe("the frame", () => {
   });
 });
 
-describe("the top bar's sections", () => {
-  it("are three links in a nav named Sections, in the design's order, with the one showing marked", async () => {
+describe("the sidebar (T1.11)", () => {
+  it("replaces the top tabs: New, Search, Tasks and Docs, the conversations, and the foot", async () => {
     serve();
     render(<Shell />);
-    expect(sections().closest('[data-slot="app-frame-top-bar"]')).not.toBeNull();
-    const tabs = within(sections()).getAllByRole("link").map((tab) => [tab.getAttribute("aria-label"), tab.getAttribute("href")]);
-    // Chat goes to the chat last open (Warpcore 3): with no chats yet that is the new chat, or the newest.
-    expect(tabs.map(([name]) => name)).toEqual(["Chat", "Docs", "Tasks"]);
-    expect(tabs[0]![1]).toMatch(/^\/(new)?$/);
-    expect(tabs.slice(1)).toEqual([
-      ["Docs", "/docs"],
-      ["Tasks", "/tasks"],
-    ]);
-    expect(current()).toEqual(["Chat"]);
     await screen.findByRole("textbox", { name: "Message" });
+    expect(document.querySelector('[data-slot="app-frame-top-bar"]')).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
+    const nav = places();
+    expect(nav).toHaveAttribute("data-flush");
+    expect(within(nav).getByRole("link", { name: "Tasks" })).toHaveAttribute("href", "/tasks");
+    expect(within(nav).getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs");
+    expect(within(nav).getByRole("link", { name: "All conversations" })).toHaveAttribute("href", "/chats");
   });
 
-  it("follow the address, and show none on Search, Spend and Settings", async () => {
+  it("marks the place showing, and none on Spend and Settings", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
-    for (const [path, tab] of [
+    for (const [path, name] of [
       ["/docs", "Docs"],
       ["/tasks", "Tasks"],
       ["/tasks/11111111-1111-4111-8111-111111111111", "Tasks"],
-      ["/new", "Chat"],
+      ["/search", "Search"],
+      ["/chats", "All conversations"],
     ] as const) {
       go(path);
-      expect(current()).toEqual([tab]);
+      expect(current()).toEqual([name]);
     }
-    for (const path of ["/search", "/search?q=opaque&in=docs", "/spend", "/settings", "/settings/models"]) {
+    for (const path of ["/spend", "/settings", "/settings/models"]) {
       go(path);
       expect(current()).toEqual([]);
     }
   });
 
-  it("go where they say on a plain click, without loading the page again", async () => {
-    serve();
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    fireEvent.click(within(sections()).getByRole("link", { name: "Tasks" }));
-    expect(window.location.pathname).toBe("/tasks");
-    expect(current()).toEqual(["Tasks"]);
-    fireEvent.click(within(sections()).getByRole("link", { name: "Chat" }));
-    await waitFor(() => expect(window.location.pathname).toBe("/new"));
-    // On Chat already: its tab doesn't go anywhere else.
-    fireEvent.click(within(sections()).getByRole("link", { name: "Chat" }));
-    expect(window.location.pathname).toBe("/new");
-  });
-
-  it("move with the arrow keys, Home and End", async () => {
-    serve();
-    render(<Shell />);
-    const [chat, docs, tasks] = within(sections()).getAllByRole("link") as [HTMLElement, HTMLElement, HTMLElement];
-    chat.focus();
-    fireEvent.keyDown(chat, { key: "ArrowRight" });
-    expect(docs).toHaveFocus();
-    fireEvent.keyDown(docs, { key: "End" });
-    expect(tasks).toHaveFocus();
-    fireEvent.keyDown(tasks, { key: "ArrowRight" });
-    expect(chat).toHaveFocus();
-    fireEvent.keyDown(chat, { key: "ArrowLeft" });
-    expect(tasks).toHaveFocus();
-    fireEvent.keyDown(tasks, { key: "Home" });
-    expect(chat).toHaveFocus();
-    await screen.findByRole("textbox", { name: "Message" });
-  });
-
-  it("say how many tasks need you, in the Tasks tab's name and in the needs-you tone", async () => {
+  it("says how many tasks need you on Tasks, in its name and in the needs-you tone", async () => {
     serve({ waiting: 2 });
     render(<Shell />);
-    const tasks = await within(sections()).findByRole("link", { name: "Tasks, 2 need you" });
-    // A square, not the drawn count: a number inside the link is text its name would have to repeat (see shell.tsx).
+    const tasks = await within(places()).findByRole("link", { name: "Tasks, 2 need you" });
     const mark = tasks.querySelector('[data-slot="nav-mark"]')!;
     expect(mark).toHaveAttribute("data-kind", "square");
     expect(mark).toHaveAttribute("data-tone", "needs-you");
-    expect(within(sections()).getByRole("link", { name: "Docs" }).querySelector('[data-slot="nav-mark"]')).toBeNull();
-  });
-
-  it("say it of one task in the singular, and nothing when none do", async () => {
+    cleanup();
     serve({ waiting: 1 });
     render(<Shell />);
-    expect(await within(sections()).findByRole("link", { name: "Tasks, 1 needs you" })).toBeInTheDocument();
-    cleanup();
+    expect(await within(places()).findByRole("link", { name: "Tasks, 1 needs you" })).toBeInTheDocument();
+  });
+
+  it("lists the newest conversations, the open one marked", async () => {
+    serve({ sessions: [sessionOf("11111111-1111-4111-8111-111111111111", "Planning the shell"), sessionOf("22222222-2222-4222-8222-222222222222", "Tile grout colors")] });
+    render(<Shell />);
+    const row = await within(places()).findByRole("link", { name: "Tile grout colors" });
+    expect(row).toHaveAttribute("href", "/c/22222222-2222-4222-8222-222222222222");
+    go("/c/22222222-2222-4222-8222-222222222222");
+    expect(current()).toEqual(["Tile grout colors"]);
+  });
+
+  it("puts the title row over the place, with the place's name", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
-    expect(within(sections()).getByRole("link", { name: "Tasks" }).querySelector('[data-slot="nav-mark"]')).toBeNull();
+    go("/tasks");
+    expect(within(titleRow()).getByText("Tasks")).toHaveAttribute("aria-current", "page");
+    go("/settings/about");
+    expect(titleRow()).toHaveAttribute("data-kind", "settings");
+    expect(within(titleRow()).getByText("About")).toBeInTheDocument();
   });
 });
 
-describe("the spend status", () => {
-  const status = () => bar().querySelector<HTMLElement>('[data-slot="status-item"]');
-
-  it("is empty until the server has answered, then a link to Spend with today against the cap", async () => {
-    let answer!: (spend: Spend) => void;
-    serve({ spend: new Promise<Spend>((resolve) => (answer = resolve)) });
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    expect(status()).toBeNull();
-    await act(async () => answer(spendOf()));
-    const link = within(bar()).getByRole("link", { name: "Spend · $3.40 of $10.00" });
-    expect(link).toHaveAttribute("href", "/spend");
-    expect(status()).toHaveAttribute("data-tone", "neutral");
-    // The form the bar falls back to when it's out of room.
-    expect(status()!.querySelector('[data-slot="status-item-short"]')).toHaveTextContent("$3.40");
-  });
-
-  it("carries the warning mark near the cap, and turns critical when paid models are paused", async () => {
+describe("the sidebar's foot", () => {
+  it("is today's spend, a link to Spend, marked while Spend shows", async () => {
     serve();
     render(<Shell />);
-    await within(bar()).findByRole("link", { name: "Spend · $3.40 of $10.00" });
-    expect(status()!.querySelector('[data-slot="status-item-glyph"]')).toBeNull();
-    cleanup();
+    const spend = await within(places()).findByRole("link", { name: /Sean.*\$3\.40 today/ });
+    expect(spend).toHaveAttribute("href", "/spend");
+    expect(within(places()).getByText("Sean")).toBeInTheDocument();
+    fireEvent.click(spend);
+    expect(window.location.pathname).toBe("/spend");
+    expect(within(places()).getByRole("link", { name: /Sean.*\$3\.40 today/ })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("says when today's spend nears the cap, and when paid models are paused", async () => {
     serve({ spend: spendOf({ todayUsd: 8.2, warning: true, state: "warning" }) });
     render(<Shell />);
-    // Words beside the mark (Warpcore 2): this is money, and a quiet mark alone is easy to miss.
-    expect(await within(bar()).findByRole("link", { name: "Spend · near cap · $8.20 of $10.00" })).toBeInTheDocument();
-    expect(status()!.querySelector('[data-slot="status-item-glyph"] [data-icon-name="warning--alt"]')).not.toBeNull();
-    expect(status()).toHaveAttribute("data-tone", "neutral");
+    expect(await within(places()).findByText("Near today's cap of $10.00")).toBeInTheDocument();
     cleanup();
     serve({ spend: spendOf({ todayUsd: 10, warning: true, state: "paused" }) });
     render(<Shell />);
-    expect(await within(bar()).findByRole("link", { name: "Spend · paused · $10.00 of $10.00" })).toBeInTheDocument();
-    expect(status()).toHaveAttribute("data-tone", "critical");
-    expect(status()!.querySelector('[data-slot="status-item-glyph"] [data-icon-name="warning--alt"]')).not.toBeNull();
+    expect(await within(places()).findByText("Paid models paused")).toBeInTheDocument();
   });
 
-  it("opens Spend, and is marked as the place showing there", async () => {
+  it("opens Settings, which is marked on every settings address", async () => {
     serve();
     render(<Shell />);
-    fireEvent.click(await within(bar()).findByRole("link", { name: /^Spend/ }));
-    expect(window.location.pathname).toBe("/spend");
-    expect(status()).toHaveAttribute("aria-current", "page");
-    go("/tasks");
-    expect(status()).not.toHaveAttribute("aria-current");
+    await screen.findByRole("textbox", { name: "Message" });
+    expect(settings()).not.toHaveAttribute("aria-current");
+    fireEvent.click(settings());
+    expect(window.location.pathname).toBe("/settings");
+    expect(settings()).toHaveAttribute("aria-current", "page");
+    go("/settings/about");
+    expect(settings()).toHaveAttribute("aria-current", "page");
+    go("/spend");
+    expect(settings()).not.toHaveAttribute("aria-current");
+  });
+
+  it("puts a dot on Settings while the server has an update on offer, and none for someone who isn't an owner", async () => {
+    serve({ updates: Promise.resolve(UPDATE) });
+    render(<Shell />);
+    await waitFor(() => expect(settings().querySelector('[data-slot="indicator"]')).not.toBeNull());
+    cleanup();
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(api.updates).toHaveBeenCalled());
+    expect(settings().querySelector('[data-slot="indicator"]')).toBeNull();
+  });
+
+  it("looks for a server update once at the start, and again when the window comes back into view", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      serve();
+      render(<Shell />);
+      await screen.findByRole("textbox", { name: "Message" });
+      expect(api.updates).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 60_000);
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      expect(api.updates).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -276,75 +279,17 @@ describe("the create button", () => {
   });
 });
 
-describe("the Search button", () => {
-  it("sits between the create button and Settings, opens Search, and is the place showing there", async () => {
+describe("Search", () => {
+  it("opens from the sidebar, and puts the caret in its field", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
-    const search = within(bar()).getByRole("button", { name: "Search" });
-    const settings = within(bar()).getByRole("button", { name: "Settings" });
-    expect(createButton().compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(search.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(search).not.toHaveAttribute("aria-current");
-    fireEvent.click(search);
+    fireEvent.click(within(places()).getByRole("link", { name: "Search" }));
     expect(window.location.pathname).toBe("/search");
-    expect(within(bar()).getByRole("button", { name: "Search" })).toHaveAttribute("aria-current", "page");
-    expect(current()).toEqual([]);
+    expect(current()).toEqual(["Search"]);
     expect(await screen.findByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveFocus();
     // On Search the create button makes a chat.
     expect(createButton()).toHaveAccessibleName("New chat");
-  });
-});
-
-describe("the Settings button", () => {
-  const settings = () => within(bar()).getByRole("button", { name: /^Settings/ });
-
-  it("opens Settings, and is the place showing on every settings address, never the primary", async () => {
-    serve();
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    expect(settings()).not.toHaveAttribute("aria-current");
-    fireEvent.click(settings());
-    expect(window.location.pathname).toBe("/settings");
-    expect(settings()).toHaveAttribute("aria-current", "page");
-    expect(settings()).toHaveAttribute("data-kind", "neutral");
-    go("/settings/about");
-    expect(settings()).toHaveAttribute("aria-current", "page");
-    go("/spend");
-    expect(settings()).not.toHaveAttribute("aria-current");
-  });
-
-  it("carries the update mark while the server has an update on offer", async () => {
-    serve({ updates: Promise.resolve(UPDATE) });
-    render(<Shell />);
-    const button = await within(bar()).findByRole("button", { name: "Settings, update ready" });
-    expect(button.querySelector('[data-slot="nav-mark"]')).toHaveAttribute("data-kind", "square");
-  });
-
-  it("carries none for someone who isn't an owner, whom the server answers 404", async () => {
-    serve();
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    await waitFor(() => expect(api.updates).toHaveBeenCalled());
-    expect(settings()).toHaveAccessibleName("Settings");
-    expect(settings().querySelector('[data-slot="nav-mark"]')).toBeNull();
-  });
-
-  it("looks for a server update once at the start, and again when the window comes back into view", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      serve();
-      render(<Shell />);
-      await screen.findByRole("textbox", { name: "Message" });
-      expect(api.updates).toHaveBeenCalledTimes(1);
-      vi.setSystemTime(Date.now() + 60_000);
-      act(() => {
-        window.dispatchEvent(new Event("focus"));
-      });
-      expect(api.updates).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 
@@ -361,28 +306,22 @@ describe("keys", () => {
     expect(window.location.pathname).toBe("/settings");
   });
 
-  it("Ctrl or Cmd + backslash hides the chat list and shows it again", async () => {
+  it("Ctrl or Cmd + backslash hides the sidebar to its rail and brings it back, and that's kept", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
-    expect(screen.getByRole("complementary", { name: "Conversation list" })).toBeInTheDocument();
+    expect(places()).toHaveAttribute("data-state", "expanded");
     fireEvent.keyDown(document.body, { key: "\\", ctrlKey: true });
-    expect(screen.queryByRole("complementary", { name: "Conversation list" })).toBeNull();
+    expect(places()).toHaveAttribute("data-state", "rail");
+    expect(localStorage.getItem("warpcore.sidebarCollapsed")).toBe("1");
+    // The title row brings it back too.
+    fireEvent.click(within(titleRow()).getByRole("button", { name: "Show sidebar" }));
+    expect(places()).toHaveAttribute("data-state", "expanded");
     fireEvent.keyDown(document.body, { key: "\\", metaKey: true });
-    expect(screen.getByRole("complementary", { name: "Conversation list" })).toBeInTheDocument();
-  });
-
-  it("at medium width, where the list is a screen of its own, it opens /chats and goes back", async () => {
-    serve();
-    setViewport(820, 1180);
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    expect(screen.queryByRole("complementary", { name: "Conversation list" })).toBeNull();
-    fireEvent.keyDown(document.body, { key: "\\", ctrlKey: true });
-    expect(window.location.pathname).toBe("/chats");
-    expect(screen.getByRole("region", { name: "Chats" })).toBeInTheDocument();
-    // The pushed screen's way back is in the bar.
-    expect(within(bar()).getByRole("button", { name: "Back" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "\\", metaKey: true });
+    expect(places()).toHaveAttribute("data-state", "expanded");
+    // The chat list is a screen of its own now: it never takes the key.
+    expect(window.location.pathname).not.toBe("/chats");
   });
 });
 
@@ -467,6 +406,8 @@ describe("old addresses", () => {
 });
 
 describe("on a phone", () => {
+  const sections = () => screen.getByRole("navigation", { name: "Sections" });
+
   it("keeps the sections in the bottom row as links, with the one showing marked, and Settings in the top row", async () => {
     serve({ waiting: 2 });
     setViewport(390, 844);
@@ -525,7 +466,7 @@ describe("the states that close the whole app (Warpcore U-26)", () => {
     const frame = await screen.findByRole("main", { name: "Sign in" });
     expect(within(frame).getByText("Sign in to Warpcore.")).toBeInTheDocument();
     expect(within(frame).getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in"]);
-    expect(bar()).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Places" })).toBeNull();
   });
 
   it("nothing could load: the focus frame with Try again", async () => {
@@ -560,14 +501,13 @@ describe("the states that close the whole app (Warpcore U-26)", () => {
 });
 
 describe("offline (Warpcore U-01, U-04)", () => {
-  it("is the top bar's status, not a link, said once, and coming back is said too", async () => {
+  it("is the sidebar foot's status, said once, and coming back is said too", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
     act(() => reportDown());
-    // jsdom has no layout: the bar's status is in the page; its words are the status's own.
-    await waitFor(() => expect(within(bar()).getByText("Offline")).toBeInTheDocument());
-    expect(within(bar()).queryByRole("link", { name: /Offline/ })).toBeNull();
+    await waitFor(() => expect(within(places()).getByText("Offline")).toBeInTheDocument());
+    expect(await screen.findByText("You're offline. Your draft is kept.")).toBeInTheDocument();
     act(() => reportUp());
     expect(await screen.findByText("Back online.")).toBeInTheDocument();
   });

@@ -101,7 +101,8 @@ test("send and stop by keyboard keep focus in the box", async ({ page }) => {
 
 test("Shift+F10 on a chat opens its menu; archiving from it puts focus on Undo, and Undo brings the chat back", async ({ page }) => {
   await serve(page);
-  await page.goto(`/c/${OTHER}`);
+  // Every conversation, with its actions, is on its own screen.
+  await page.goto("/chats");
   const row = page.getByRole("navigation", { name: "Chats" }).getByRole("listitem").filter({ hasText: "First" });
   await row.getByRole("link").focus();
   await page.keyboard.press("Shift+F10");
@@ -117,7 +118,8 @@ test("Shift+F10 on a chat opens its menu; archiving from it puts focus on Undo, 
 
 test("archiving by keyboard puts focus on Undo, in the toast that names it", async ({ page }) => {
   await serve(page);
-  await page.goto(`/c/${OTHER}`);
+  // Every conversation, with its actions, is on its own screen.
+  await page.goto("/chats");
   const row = page.getByRole("navigation", { name: "Chats" }).getByRole("listitem").filter({ hasText: "First" });
   await row.getByRole("button", { name: "Conversation actions" }).focus();
   await page.keyboard.press("Enter");

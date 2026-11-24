@@ -1,0 +1,43 @@
+import type { Session } from "@warpcore/contracts";
+import { DOCS_PATH, SETTINGS_PATH_ROOT, TASKS_PATH, taskPath, type Route, type SettingsSection } from "../chat/route";
+import { UNTITLED_CHAT } from "../chat/title";
+
+export type PlaceTitle = { parent?: { label: string; href?: string }; current: string };
+
+const SETTINGS_LABEL: Record<SettingsSection, string> = { models: "Models", tasks: "Tasks", appearance: "Appearance", about: "About" };
+
+/**
+ * What the title row says for a place (Unicron TitleRow): the place, and the place it sits in when
+ * there is one. The open chat goes by its title. Settings uses the location label, "Settings | Page".
+ */
+export function placeTitle(route: Route, session: Session | null | undefined): PlaceTitle {
+  switch (route.kind) {
+    case "home":
+    case "new":
+      return { current: "New chat" };
+    case "session":
+      return { current: session?.id === route.id ? session.title?.trim() || UNTITLED_CHAT : UNTITLED_CHAT };
+    case "chats":
+      return { current: "Conversations" };
+    case "docs":
+      return { current: "Docs" };
+    case "doc":
+      return { parent: { label: "Docs", href: DOCS_PATH }, current: "Doc" };
+    case "tasks":
+      return { current: "Tasks" };
+    case "task-new":
+      return { parent: { label: "Tasks", href: TASKS_PATH }, current: "New task" };
+    case "task":
+      return { parent: { label: "Tasks", href: TASKS_PATH }, current: "Task" };
+    case "task-review":
+      return { parent: { label: "Task", href: taskPath(route.id) }, current: "Changes" };
+    case "search":
+      return { current: "Search" };
+    case "spend":
+      return { current: "Spend" };
+    case "notes":
+      return { current: "Knowledge" };
+    case "settings":
+      return route.section ? { parent: { label: "Settings", href: SETTINGS_PATH_ROOT }, current: SETTINGS_LABEL[route.section] } : { current: "Settings" };
+  }
+}
