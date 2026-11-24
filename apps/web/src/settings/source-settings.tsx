@@ -33,7 +33,7 @@ export const riskBadge = (risk: 1 | 2 | 3) => (
   </Badge>
 );
 
-/** A source's facts, as one meta line: `read only // your key // whole host // built in // all projects`. */
+/** A source's facts, as one meta line: `read only · your key · whole host · built in · all projects`. */
 export function sourceMeta({ url, keyHeader, projects, builtIn = false }: { url: string; keyHeader: string | null; projects: string[]; builtIn?: boolean }): string {
   const wholeHost = !builtIn && parseSourceUrl(url)?.pathPrefix === "/";
   return meta("Read only", keyHeader && "Your key", wholeHost && "Whole host", builtIn && "Built in", projects.length ? projects.join(", ") : "All projects");

@@ -14,7 +14,7 @@ import { FOCUS } from "./workspace";
 
 /**
  * The chat's head beside the chat list and the context panel (chat workspace 01 and 05; Warpcore
- * U-07, U-09): the overline `Chat // Work // lockdown // General`, the title, and the focus head's
+ * U-07, U-09): the overline `Chat · Work · lockdown · General`, the title, and the focus head's
  * two float buttons, each only while what it brings back is away: `chat` (**Show chats**) while the
  * list is hidden or a screen of its own, and `open-panel--right` (**Show context**) while the panel
  * is hidden beside the chat, or always where it is a sheet (medium width).

@@ -189,7 +189,7 @@ describe("the spend status", () => {
     await screen.findByRole("textbox", { name: "Message" });
     expect(status()).toBeNull();
     await act(async () => answer(spendOf()));
-    const link = within(bar()).getByRole("link", { name: "Spend // $3.40 of $10.00" });
+    const link = within(bar()).getByRole("link", { name: "Spend · $3.40 of $10.00" });
     expect(link).toHaveAttribute("href", "/spend");
     expect(status()).toHaveAttribute("data-tone", "neutral");
     // The form the bar falls back to when it's out of room.
@@ -199,19 +199,19 @@ describe("the spend status", () => {
   it("carries the warning mark near the cap, and turns critical when paid models are paused", async () => {
     serve();
     render(<Shell />);
-    await within(bar()).findByRole("link", { name: "Spend // $3.40 of $10.00" });
+    await within(bar()).findByRole("link", { name: "Spend · $3.40 of $10.00" });
     expect(status()!.querySelector('[data-slot="status-item-glyph"]')).toBeNull();
     cleanup();
     serve({ spend: spendOf({ todayUsd: 8.2, warning: true, state: "warning" }) });
     render(<Shell />);
     // Words beside the mark (Warpcore 2): this is money, and a quiet mark alone is easy to miss.
-    expect(await within(bar()).findByRole("link", { name: "Spend // near cap // $8.20 of $10.00" })).toBeInTheDocument();
+    expect(await within(bar()).findByRole("link", { name: "Spend · near cap · $8.20 of $10.00" })).toBeInTheDocument();
     expect(status()!.querySelector('[data-slot="status-item-glyph"] [data-icon-name="warning--alt"]')).not.toBeNull();
     expect(status()).toHaveAttribute("data-tone", "neutral");
     cleanup();
     serve({ spend: spendOf({ todayUsd: 10, warning: true, state: "paused" }) });
     render(<Shell />);
-    expect(await within(bar()).findByRole("link", { name: "Spend // paused // $10.00 of $10.00" })).toBeInTheDocument();
+    expect(await within(bar()).findByRole("link", { name: "Spend · paused · $10.00 of $10.00" })).toBeInTheDocument();
     expect(status()).toHaveAttribute("data-tone", "critical");
     expect(status()!.querySelector('[data-slot="status-item-glyph"] [data-icon-name="warning--alt"]')).not.toBeNull();
   });

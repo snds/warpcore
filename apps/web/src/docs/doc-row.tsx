@@ -8,7 +8,7 @@ import { metaLine, When } from "../shell/when";
 export type DocRowDoc = Pick<LibraryItem, "id" | "title" | "kind" | "updatedAt"> & { sessionTitle?: string | null };
 
 /**
- * One canvas or note, in any list of docs: its title, then `<chat title> // edited 3h`. No status:
+ * One canvas or note, in any list of docs: its title, then `<chat title> · edited 3h`. No status:
  * a doc has none. A search passes what it matched as `snippet`. The row is a link to the doc.
  */
 export function DocRow({ doc, selected = false, href, snippet }: { doc: DocRowDoc; selected?: boolean; href: string; snippet?: ReactNode }) {

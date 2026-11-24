@@ -207,7 +207,7 @@ function useDiff(id: string): Shown {
   };
 }
 
-/** `Task // Running`: a task's state in one word; thinking and working are both running. */
+/** `Task · Running`: a task's state in one word; thinking and working are both running. */
 const taskWord = (task: TaskView) => (task.stopping ? "Stopping" : task.state === "thinking" || task.state === "working" ? "Running" : ORB_COPY[task.state]);
 
 function useTaskShown(id: string): Shown {

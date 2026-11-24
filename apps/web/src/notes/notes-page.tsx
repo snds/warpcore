@@ -286,7 +286,7 @@ function OpenNote({ note, cited, lines, busy, onEdit }: { note: BrainNote; cited
       />
       <AppFrameInset>
         <div className="flex max-w-(--c-app-frame-reading) flex-col gap-4">
-          {lines && (cited !== null ? <CodeBlock label={`Cited // lines ${lines.from}–${lines.to}`} code={cited} wrap /> : <Banner tone="warning" size="compact" title="Those lines aren't in this note any more." />)}
+          {lines && (cited !== null ? <CodeBlock label={`Cited · lines ${lines.from}–${lines.to}`} code={cited} wrap /> : <Banner tone="warning" size="compact" title="Those lines aren't in this note any more." />)}
           <StreamingText text={note.text} />
         </div>
       </AppFrameInset>

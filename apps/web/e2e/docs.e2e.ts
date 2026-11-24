@@ -85,7 +85,7 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("navigation", { name: "Chats" })).toHaveCount(0);
     await expect(message(page)).toHaveCount(0);
     // A row says its chat and when it was edited. Its kind is the section it's under, with its count.
-    await expect(rows(page).first()).toContainText("Where the plan lives // edited");
+    await expect(rows(page).first()).toContainText("Where the plan lives · edited");
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("link", { name: "The plan" })).toBeVisible();
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*001/);
     await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("link", { name: "A reminder" })).toBeVisible();
@@ -101,7 +101,7 @@ test.describe("on a laptop", () => {
     await expect(page.locator(".bn-editor")).toHaveCount(0);
     await expect(docs(page).locator("[data-selected]")).toHaveCount(0);
     // The head counts both kinds.
-    await expect(docs(page)).toContainText("Docs // 002");
+    await expect(docs(page)).toContainText("Docs · 002");
   });
 
   test("goes there from the top bar and back, and the address follows", async ({ page }) => {
@@ -143,7 +143,7 @@ test.describe("on a laptop", () => {
     // The list stays beside it, with its row picked. The overline says the kind, the chat and when it was edited.
     await expect(rows(page)).toHaveCount(2);
     await expect(rows(page).first().locator("[data-selected]").or(rows(page).first().and(page.locator("[data-selected]")))).toHaveCount(1);
-    await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Canvas \/\/ Where the plan lives \/\/ edited/i);
+    await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Canvas · Where the plan lives · edited/i);
     // It stays in Docs: no chat opens, and no panel.
     await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
     await expect(message(page)).toHaveCount(0);
@@ -167,7 +167,7 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("heading", { name: "A reminder" })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/docs/${REMINDER}$`));
     // A note's overline names its kind and its chat, found in the lists Docs reads.
-    await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Note \/\/ Newest chat \/\/ edited/i);
+    await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Note · Newest chat · edited/i);
   });
 
   test("New doc asks for a chat, a kind and a title, makes it there, and opens it", async ({ page }) => {
@@ -290,7 +290,7 @@ test.describe("on a laptop", () => {
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*100\+/);
     await expect(docs(page).getByRole("region", { name: "Canvases" })).toContainText("Showing the newest 100. Search finds older ones.");
     await expect(docs(page).getByRole("region", { name: "Notes" })).not.toContainText("Showing the newest");
-    await expect(docs(page)).toContainText("Docs // 101+");
+    await expect(docs(page)).toContainText("Docs · 101+");
   });
 
   test("a list that can't be read says so, and Try again reads it", async ({ page }) => {
@@ -310,7 +310,7 @@ test.describe("on a laptop", () => {
     await open(page, "/docs", []);
     // The page keeps its head (Warpcore 27), and nothing open beside it.
     await expect(docs(page).getByRole("heading", { name: "Docs", exact: true })).toBeVisible();
-    await expect(docs(page)).toContainText("Docs // 000");
+    await expect(docs(page)).toContainText("Docs · 0");
     await expect(page.getByText("Nothing open.")).toHaveCount(0);
     await expect(docs(page)).toContainText("No docs yet.");
     await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");

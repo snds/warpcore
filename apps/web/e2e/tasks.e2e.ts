@@ -191,7 +191,7 @@ test.describe("on a laptop", () => {
     expect(fake.sent[0]!.body).toMatchObject({ instructions: "Say hello\n- add hello.txt\n- tidy the README", repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" } });
 
     await detail(page).getByRole("button", { name: "Start" }).click();
-    await expect(detail(page).getByText(/^Working \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+    await expect(detail(page).getByText(/^Working · snds\/hello · main$/)).toBeVisible();
     await expect(detail(page).locator("[data-part=run]")).toContainText("step 1 of 2");
     // The list beside it says the same, in its own words, by its next look at the server.
     await expect(row(page).first()).toContainText("+ Running", { timeout: 20_000 });
@@ -243,7 +243,7 @@ test.describe("on a laptop", () => {
     // Decided, the review has nothing left to show: the task takes its place, now ended.
     await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
     expect(fake.sent.at(-1)?.path).toBe("reject");
-    await expect(detail(page).getByText(/^Done \/\/ changes rejected \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+    await expect(detail(page).getByText(/^Done · changes rejected · snds\/hello · main$/)).toBeVisible();
     await expect(detail(page).getByText("Changes rejected.", { exact: true })).toBeVisible();
     await expect(detail(page).getByRole("region", { name: "Steps" })).toContainText("Add hello.txt");
     await expect(row(page).first()).toContainText("Done", { timeout: 20_000 });
@@ -259,7 +259,7 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     expect(fake.sent.map((s) => s.path)).toEqual(["stop"]);
     await expect(stop).toHaveAttribute("aria-busy", "true");
-    await expect(detail(page).getByText(/^Stopping \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+    await expect(detail(page).getByText(/^Stopping · snds\/hello · main$/)).toBeVisible();
     await page.waitForTimeout(3000);
     // Still stopping, with its word: only the server's word that the run ended changes it.
     await expect(stop).toHaveAttribute("aria-busy", "true");
@@ -269,7 +269,7 @@ test.describe("on a laptop", () => {
     await stop.click({ force: true });
     expect(fake.sent.map((s) => s.path)).toEqual(["stop"]);
     fake.task = { ...fake.task!, state: "stopped", stopping: false, outcome: "Stopped." };
-    await expect(detail(page).getByText(/^Stopped \/\/ snds\/hello \/\/ main$/)).toBeVisible({ timeout: 10_000 });
+    await expect(detail(page).getByText(/^Stopped · snds\/hello · main$/)).toBeVisible({ timeout: 10_000 });
     await expect(detail(page).getByRole("button", { name: /^Stop/ })).toHaveCount(0);
   });
 
@@ -280,7 +280,7 @@ test.describe("on a laptop", () => {
     await row(page).first().getByRole("link", { name: "Say hello" }).click();
     const prompt = detail(page).getByRole("group", { name: "Question from the task" });
     await expect(prompt).toContainText("Can I install vitest?");
-    await expect(prompt).toContainText(/Question \/\/ denies in 2\d:\d\d/);
+    await expect(prompt).toContainText(/Question · denies in 2\d:\d\d/);
     // Deny is first and solid, but the keys don't follow places: Y is Allow once, the second button.
     const buttons = prompt.getByRole("button");
     await expect(buttons.nth(0)).toHaveAccessibleName("Deny");
@@ -349,7 +349,7 @@ for (const [name, width, height] of [
       await expect(row(page)).toHaveCount(1);
       // The row says what the task is, whose it is, and that it waits.
       await expect(row(page).first()).toContainText("Say hello");
-      await expect(row(page).first()).toContainText("Repo work // Coding");
+      await expect(row(page).first()).toContainText("Repo work · Coding");
       await expect(row(page).first()).toContainText("Needs you");
       await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
       await expect(attention(page)).toHaveCount(1);
@@ -384,7 +384,7 @@ for (const [name, width, height] of [
       await open(page, `/tasks/${TASK}`, fake);
       await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
       const context = detail(page).getByRole("group", { name: "Context" });
-      await expect(context).toContainText("002 files // 3k tokens");
+      await expect(context).toContainText("002 files · 3k tokens");
       const show = context.getByRole("button", { name: "Show workspace context" });
       const box = await show.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(24);
@@ -440,7 +440,7 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
     "held by the monitor",
     { state: "needs_you", waiting: { kind: "monitor", issueId: "MON-0007", code: "BND-001", title: "A secret written to a log", triage: "claude://x", resumable: true } },
     async (page) => {
-      const block = detail(page).getByRole("region", { name: "Monitor // BND-001 // MON-0007" });
+      const block = detail(page).getByRole("region", { name: "Monitor · BND-001 · MON-0007" });
       await expect(block.getByRole("button", { name: "Triage" })).toBeVisible();
       await expect(block.getByRole("button", { name: "Go on" })).toBeVisible();
     },
@@ -468,7 +468,7 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
         await expect(page.locator("[data-slot=needs-you]")).toHaveCount(0);
         return;
       }
-      await expect(detail(page).getByRole("region", { name: "Awaiting your review // 001 file" })).toBeVisible();
+      await expect(detail(page).getByRole("region", { name: "Awaiting your review · 001 file" })).toBeVisible();
     },
   ],
 ];
@@ -507,7 +507,7 @@ const ENDED_STATES: [string, Record<string, unknown>, (page: Page, fake: Fake) =
     "done, its changes applied",
     { state: "done", resolution: "applied", outcome: "Opened a pull request.", resultUrl: "https://github.com/snds/hello/pull/7" },
     async (page) => {
-      await expect(detail(page).getByText(/^Done \/\/ changes applied \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+      await expect(detail(page).getByText(/^Done · changes applied · snds\/hello · main$/)).toBeVisible();
       const link = detail(page).getByRole("link", { name: "Pull request" });
       await expect(link).toHaveAttribute("href", "https://github.com/snds/hello/pull/7");
       await expect(link).toHaveAttribute("target", "_blank");
@@ -533,7 +533,7 @@ const ENDED_STATES: [string, Record<string, unknown>, (page: Page, fake: Fake) =
     "stopped",
     { state: "stopped", outcome: "Stopped." },
     async (page) => {
-      await expect(detail(page).getByText(/^Stopped \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+      await expect(detail(page).getByText(/^Stopped · snds\/hello · main$/)).toBeVisible();
       await expect(detail(page).getByRole("region", { name: "Changes" }).getByRole("listitem")).toHaveCount(1);
     },
   ],
@@ -602,7 +602,7 @@ test.describe("a task that stopped or failed", () => {
     await expect(page).toHaveURL(/\/tasks\/new$/);
     const form = page.getByRole("form", { name: "New task" });
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
-    await expect(form.getByRole("group", { name: "Plan" })).toContainText("02 steps // from Say hello");
+    await expect(form.getByRole("group", { name: "Plan" })).toContainText("02 steps · from Say hello");
   });
 });
 
@@ -641,7 +641,7 @@ test.describe("New task, on a laptop", () => {
     // The title mirrors the task's first line; the overline names the repo once it's a good one.
     await expect(form.getByRole("heading")).toContainText("Say hello");
     await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
-    await expect(form).toContainText("New task // snds/hello");
+    await expect(form).toContainText("New task · snds/hello");
     await form.getByRole("button", { name: "Plan" }).click();
     await expect(form.getByRole("alert").filter({ hasText: "Check the task" })).toBeVisible();
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt");
@@ -711,7 +711,7 @@ test.describe("New task, on a laptop", () => {
     await open(page, `/tasks/${TASK}`, fake);
     await detail(page).getByRole("button", { name: "New task from this one" }).click();
     const form = page.getByRole("dialog", { name: "New task" });
-    await expect(form.getByRole("group", { name: "Plan" })).toContainText("02 steps // from Say hello");
+    await expect(form.getByRole("group", { name: "Plan" })).toContainText("02 steps · from Say hello");
     await form.getByRole("button", { name: "Plan" }).click();
     await expect(form).toHaveCount(0);
     expect(fake.sent.at(-1)!.body).toMatchObject({ plan: ["add hello.txt", "tidy the README"] });
@@ -721,7 +721,7 @@ test.describe("New task, on a laptop", () => {
     const fake = newFake(baseTask());
     await open(page, `/tasks/${TASK}`, fake);
     const plan = detail(page).getByRole("list", { name: "Plan" });
-    await expect(detail(page).getByText("Planned // snds/hello // main")).toBeVisible();
+    await expect(detail(page).getByText("Planned · snds/hello · main")).toBeVisible();
     await expect(plan.getByRole("textbox")).toHaveCount(2);
     await plan.getByRole("textbox", { name: "Step 1" }).click();
     await page.keyboard.press("Enter");
@@ -735,7 +735,7 @@ test.describe("New task, on a laptop", () => {
     await expect(plan.getByRole("textbox", { name: "Step 1" })).toHaveValue("tidy the README");
     expect(fake.sent).toEqual([]);
     await page.keyboard.press("ControlOrMeta+Enter");
-    await expect(detail(page).getByText(/^Working \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+    await expect(detail(page).getByText(/^Working · snds\/hello · main$/)).toBeVisible();
     expect(fake.sent.map((s) => s.path)).toEqual(["PATCH", "start"]);
     expect(fake.sent[0]!.body).toEqual({ plan: ["tidy the README", "run the tests"] });
   });
@@ -939,7 +939,7 @@ test.describe("New task and the plan, on a phone", () => {
     await page.evaluate(() => document.fonts.ready);
     await expectNoBlockingViolations(page);
     await bottom.getByRole("button", { name: "Start" }).click();
-    await expect(page.getByText(/^Working \/\/ snds\/hello \/\/ main$/)).toBeVisible();
+    await expect(page.getByText(/^Working · snds\/hello · main$/)).toBeVisible();
     expect(fake.sent.map((s) => s.path)).toEqual(["start"]);
   });
 });
@@ -1051,7 +1051,7 @@ test.describe("the list, on a laptop", () => {
     for (const name of ["All", "Planned", "Running", "Waiting", "Done"]) counts[name] = Number(/(\d+)/.exec((await chip(page, name).textContent()) ?? "")![1]);
     expect(counts).toEqual({ All: 6, Planned: 1, Running: 2, Waiting: 2, Done: 1 });
     expect(counts.Planned! + counts.Running! + counts.Waiting! + counts.Done!).toBe(counts.All);
-    await expect(place(page).getByText("Tasks // 002 running // 002 waiting on you // 001 planned")).toBeVisible();
+    await expect(place(page).getByText("Tasks · 002 running · 002 waiting on you · 001 planned")).toBeVisible();
     // What waits first, the one waiting longest at the top; then the newest change.
     expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
     await chip(page, "Waiting").click();

@@ -26,7 +26,7 @@ function routeWords({ model, routing }: Pick<Provenance, "model" | "routing">) {
   return routing === "fallback" ? `${where}, as a fallback` : where;
 }
 
-/** `// cloud` when the words left this machine, `// fallback` when the alias fell back. Today's "left your desktop", where the eye is. */
+/** `· cloud` when the words left this machine, `· fallback` when the alias fell back. Today's "left your desktop", where the eye is. */
 export function routeMarks({ model, routing }: Pick<Provenance, "model" | "routing">) {
   return [model && !isLocalModel(model) && "cloud", routing === "fallback" && "fallback"];
 }
@@ -56,14 +56,14 @@ export function AnsweredBy({ alias, model, routing, inputTokens, outputTokens, c
   );
 }
 
-/** The meta of an agent's message: `General // 14:03 // cloud`, the alias a button. Facts that aren't known are left out. */
+/** The meta of an agent's message: `General · 14:03 · cloud`, the alias a button. Facts that aren't known are left out. */
 export function agentMeta(provenance: Provenance, at: string | null, ...more: (string | false | null | undefined)[]): ReactNode {
   const rest = meta(at && clock(at), ...more);
   if (!provenance.alias) return rest || undefined;
   return (
     <>
       <AnsweredBy {...provenance} alias={provenance.alias} />
-      {rest && ` // ${rest}`}
+      {rest && ` · ${rest}`}
     </>
   );
 }
@@ -116,8 +116,8 @@ function CopyMessage({ text }: { text: string }) {
 
 /**
  * One message, on Unicron's ChatMessage (U-07): the person's in a bubble on its side, with
- * `You // 14:02`; a model's across the slot in the response role, because replies hold code and
- * tables, with `General // 14:03 // cloud`. Copy on every message with words; Edit on the person's
+ * `You · 14:02`; a model's across the slot in the response role, because replies hold code and
+ * tables, with `General · 14:03 · cloud`. Copy on every message with words; Edit on the person's
  * last. `error` is the line under the newest message when nothing answered it, with `retry` beside it.
  */
 export const MessageBubble = memo(function MessageBubble({ message, onEdit, error, retry }: { message: Message; onEdit?: () => void; error?: ReactNode; retry?: ReactNode }) {

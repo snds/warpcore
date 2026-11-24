@@ -79,7 +79,7 @@ function SpendStatus({ spend, current, online }: { spend: Spend | null; current:
     <StatusItem
       tone={paused ? "critical" : "neutral"}
       mark={paused || spend.warning ? "warning--alt" : undefined}
-      text={paused ? `Spend // paused // ${amount}` : spend.warning ? `Spend // near cap // ${amount}` : `Spend // ${amount}`}
+      text={paused ? `Spend · paused · ${amount}` : spend.warning ? `Spend · near cap · ${amount}` : `Spend · ${amount}`}
       short={usd(spend.todayUsd)}
       href={SPEND_PATH}
       aria-current={current ? "page" : undefined}

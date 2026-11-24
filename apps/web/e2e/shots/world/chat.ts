@@ -97,7 +97,7 @@ The server's half of step 1 is small:
 \`\`\`ts
 export async function loginStart(email: string, request: Uint8Array) {
   const record = await envelopes.find(email);
-  // The same answer for an unknown account, so the reply doesn't say who has one.
+  · The same answer for an unknown account, so the reply doesn't say who has one.
   return opaque.startLogin(serverSetup, record ?? fakeRecord(email), request);
 }
 \`\`\`

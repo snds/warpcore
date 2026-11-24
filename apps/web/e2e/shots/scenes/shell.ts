@@ -94,8 +94,8 @@ export const scenes: Scene[] = [
     draw: async (page, at) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      if (at.size.name === "phone") await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review // 006 files // +1");
-      else await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed // +");
+      if (at.size.name === "phone") await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review · 006 files · +1");
+      else await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed · +");
     },
   },
   {
@@ -109,7 +109,7 @@ export const scenes: Scene[] = [
     sizes: ["desktop"],
     draw: async (page) => {
       await page.goto("/settings/models");
-      await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed // +");
+      await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed · +");
     },
   },
   {
@@ -123,7 +123,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto(`/docs/${DOC.migration}`);
       await expect(page.getByRole("heading", { name: "OPAQUE login migration" }).first()).toBeVisible();
-      await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed // +");
+      await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed · +");
     },
   },
   {
@@ -139,7 +139,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      await expect(page.locator("[data-monitor-banner]")).toContainText("002 paused // 001 flagged");
+      await expect(page.locator("[data-monitor-banner]")).toContainText("002 paused · 001 flagged");
     },
   },
   {
@@ -185,7 +185,7 @@ export const scenes: Scene[] = [
         await expect(page.getByText("Today's spend cap is reached.")).toBeVisible();
         await expect(page.getByRole("button", { name: "Open Spend" })).toBeVisible();
         await expect(page.getByRole("region", { name: "Docs" }).getByRole("listitem").first()).toBeVisible();
-      } else await expect(page.getByRole("link", { name: /^Spend \/\/ paused/ })).toBeVisible();
+      } else await expect(page.getByRole("link", { name: /^Spend · paused/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
       await expect(sections.getByRole("link", { name: "Tasks, 2 need you" })).toBeVisible();
       if (!phone) await expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00");

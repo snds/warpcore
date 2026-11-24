@@ -60,7 +60,7 @@ test.describe("on a laptop", () => {
   test("the column's head is Chats with its count, View options and Hide chats, above the rows", async ({ page }) => {
     await open(page, `/c/${ID}`);
     const column = page.getByRole("complementary", { name: "Conversation list" });
-    const head = column.getByRole("heading", { name: /^Chats \/\/ \d{3}$/ });
+    const head = column.getByRole("heading", { name: /^Chats · \d{3}$/ });
     await expect(head).toBeVisible();
     const hide = column.getByRole("button", { name: "Hide chats" });
     expect((await hide.boundingBox())!.y).toBeLessThan((await row(page).boundingBox())!.y);
@@ -336,7 +336,7 @@ test.describe("a new conversation", () => {
 
   test("with no chats at all, the list says what will go there", async ({ page }) => {
     await open(page, "/new", []);
-    await expect(page.getByRole("heading", { name: "Chats // 000" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Chats · 0" })).toBeVisible();
     await expect(page.getByText("Your chats will be listed here.")).toBeVisible();
     await expect(page.getByText("What's next?")).toBeVisible();
   });

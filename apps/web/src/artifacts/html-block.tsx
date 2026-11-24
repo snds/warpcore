@@ -36,7 +36,7 @@ export const ReplyBlocks = createContext<{ seq: number | null; writing: boolean 
 /**
  * A fenced ```html block in a reply (Warpcore U-10): an Artifact Card from its first line, so a long
  * page doesn't push the reply's words off the screen. While the reply is written it says
- * `HTML // writing` in the live tone; then `HTML // 124 lines`. It opens the page beside the chat
+ * `HTML · writing` in the live tone; then `HTML · 124 lines`. It opens the page beside the chat
  * (a pushed screen on a phone). With no artifact host the block stays the code it is.
  */
 export function HtmlBlock({ node, children }: { node: HastNode | undefined; children: ReactNode }) {

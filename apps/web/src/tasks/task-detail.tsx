@@ -193,7 +193,7 @@ function ActivityPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolea
   );
 }
 
-/** The run as one row (Mobile 10): `Running 04:12`, `$0.42 of $2.00 // step 3 of 4`, its steps' bar. Live colour only while it runs. */
+/** The run as one row (Mobile 10): `Running 04:12`, `$0.42 of $2.00 · step 3 of 4`, its steps' bar. Live colour only while it runs. */
 function RunRow({ task, elapsed }: { task: TaskView; elapsed: number | null }) {
   const running = isTaskActive(task.state) && !task.stopping;
   const title = task.state === "queued" ? "Queued" : `${task.stopping ? "Stopping" : running ? "Running" : stateWord(task)}${elapsed !== null ? ` ${runClock(elapsed)}` : ""}`;

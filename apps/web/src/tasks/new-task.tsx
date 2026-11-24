@@ -285,7 +285,7 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
 
 type Form = ReturnType<typeof useNewTask>;
 
-/** The overline: `New task`, then `// snds/lockdown` once the repo is a good one. */
+/** The overline: `New task`, then `· snds/lockdown` once the repo is a good one. */
 const overlineOf = (d: Draft) => meta("New task", d.remote.trim() && !repoProblem(d.remote) ? repoPath(d.remote) : null);
 
 /** The fields, in order: Task, Chat, Repo and Branch, Alias, Budget cap, Review, and the plan from an earlier task. */

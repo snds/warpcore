@@ -80,11 +80,11 @@ const LOGIN_FLOW = [
   "  participant SDK",
   "  participant Auth as Auth service",
   "  participant DB as Vault DB",
-  "  SDK->>Auth: 01 // loginStart(msg1)",
-  "  Auth->>DB: 02 // read OPAQUE record",
-  "  DB-->>Auth: 03 // record",
-  "  Auth-->>SDK: 04 // msg2 + session hold 60 s",
-  "  SDK->>Auth: 05 // loginFinish(msg3)",
+  "  SDK->>Auth: 01 · loginStart(msg1)",
+  "  Auth->>DB: 02 · read OPAQUE record",
+  "  DB-->>Auth: 03 · record",
+  "  Auth-->>SDK: 04 · msg2 + session hold 60 s",
+  "  SDK->>Auth: 05 · loginFinish(msg3)",
 ].join("\n");
 
 /** A new line under the canvas's words, ready for a block kind. */
@@ -283,7 +283,7 @@ export const scenes: Scene[] = [
       at.after(sync.stop);
       await openCanvas(page, at.size.name === "phone");
       await sync.drop();
-      await expect(page.getByText("Reconnecting // edits sync when it's back")).toBeVisible();
+      await expect(page.getByText("Reconnecting · edits sync when it's back")).toBeVisible();
     },
   },
   {

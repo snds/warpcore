@@ -34,7 +34,7 @@ export function changedFiles(diff: string | null, listed: FileChange[] | null): 
 /** `+212 −48`, with a true minus sign. */
 export const lineCounts = (additions: number, deletions: number) => `+${additions} −${deletions}`;
 
-/** The review's summary: `06 files // +212 −48`, the counts only once the diff has come. */
+/** The review's summary: `06 files · +212 −48`, the counts only once the diff has come. */
 export function changeSummary(files: ChangedFile[]): string {
   const counted = files.every((file) => file.additions !== null);
   const add = files.reduce((sum, file) => sum + (file.additions ?? 0), 0);
@@ -344,7 +344,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   };
   const nothing = task && diff === "" && files.length === 0;
   const body = !task ? null : nothing ? (
-    <EmptyState overline="Review // 000" title="Nothing to review." body="This task has no changes to review." />
+    <EmptyState overline="Review · 0" title="Nothing to review." body="This task has no changes to review." />
   ) : twoColumns ? (
     <div className="flex min-h-0 flex-1 gap-(--c-app-frame-split-gap)">
       <div data-part="review-list" className="flex min-h-0 w-(--c-app-frame-list) shrink-0 flex-col gap-6 overflow-y-auto pb-6">

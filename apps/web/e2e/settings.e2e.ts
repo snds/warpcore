@@ -313,7 +313,7 @@ test.describe("Settings", () => {
     await expect(page).toHaveURL("/settings");
     await expect(sectionHeading(page, "Models")).toBeVisible();
     // The page head names who's signed in, in place of the drawn workspace.
-    await expect(page.getByText("Settings // viewer@example.com")).toBeVisible();
+    await expect(page.getByText("Settings · viewer@example.com")).toBeVisible();
     for (const [name, address] of [
       ["Tasks", "/settings/tasks"],
       ["Appearance", "/settings/appearance"],
@@ -401,7 +401,7 @@ test.describe("Settings", () => {
     await openSettings(page);
     await expect(page.getByRole("button", { name: "Spend", exact: true })).toBeVisible();
     await expect(page.getByRole("group", { name: "Before anything lands" })).toContainText("You review every task's changes.");
-    await expect(page.getByText("Signed in // viewer@example.com")).toBeVisible();
+    await expect(page.getByText("Signed in · viewer@example.com")).toBeVisible();
     // Budget's Change opens the caps, the same layer Spend has.
     await page.getByRole("button", { name: /^Change/ }).click();
     await expect(page.getByRole("dialog", { name: "Caps" })).toBeVisible();

@@ -14,7 +14,7 @@ describe("a doc row", () => {
   it("is a link to the doc, with its chat and when it was edited", () => {
     render(<DocRow doc={doc()} href={`/docs/${DOC}?chat=abc`} />);
     expect(screen.getByRole("link", { name: "The plan" })).toHaveAttribute("href", `/docs/${DOC}?chat=abc`);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Budget for audits // edited ${rowTime(doc().updatedAt)}`);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Budget for audits · edited ${rowTime(doc().updatedAt)}`);
     expect(row()).toHaveAttribute("data-kind", "canvas");
   });
 
@@ -28,7 +28,7 @@ describe("a doc row", () => {
     expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`edited ${rowTime(doc().updatedAt)}`);
     unmount();
     render(<DocRow doc={doc({ sessionTitle: null })} href="/docs/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Untitled chat // edited ${rowTime(doc().updatedAt)}`);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Untitled chat · edited ${rowTime(doc().updatedAt)}`);
   });
 
   it("shows what a search matched, with the words marked", () => {

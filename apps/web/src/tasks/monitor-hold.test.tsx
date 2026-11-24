@@ -12,7 +12,7 @@ const hold = { kind: "monitor" as const, issueId: "MON-0007", code: "BND-001", t
 describe("MonitorHold (Warpcore U-14)", () => {
   it("is a needs-you block titled with the rule and the issue, saying where Triage opens", () => {
     render(<MonitorHold hold={hold} busy={false} onGoOn={() => {}} />);
-    const block = screen.getByRole("region", { name: "Monitor // BND-001 // MON-0007" });
+    const block = screen.getByRole("region", { name: "Monitor · BND-001 · MON-0007" });
     expect(block).toHaveAttribute("data-slot", "needs-you");
     expect(block.textContent).toContain("Secret in a log");
     expect(block.textContent).toContain(TRIAGE_WHERE);

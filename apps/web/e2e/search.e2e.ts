@@ -43,7 +43,7 @@ test("finds chats by title and by message text, marks the match, and opens the r
 test("says when nothing matches", async ({ page }) => {
   await serve(page);
   await page.goto("/search?q=zzz");
-  await expect(search(page).getByText("Search // 000")).toBeVisible();
+  await expect(search(page).getByText("Search · 0")).toBeVisible();
   await expect(search(page).getByText("Nothing matches.")).toBeVisible();
   await expect(search(page).getByText("Try fewer or different words.")).toBeVisible();
   await expect(said(page)).toHaveText("No results");
@@ -67,7 +67,7 @@ test("finds docs by their titles and by what's written in them, and marks what m
   await page.goto("/search?q=tides");
   await expect.poll(() => titles(page, "Canvases")).toEqual(["The plan"]);
   await expect(section(page, "Canvases").locator("mark")).toHaveText("tides");
-  await expect(rows(page, "Canvases")).toContainText("Ocean notes // edited");
+  await expect(rows(page, "Canvases")).toContainText("Ocean notes · edited");
   await expect.poll(() => titles(page, "Notes")).toEqual(["Tides, a reminder"]);
   expect(state.asked).toEqual(expect.arrayContaining(["docs canvas tides", "docs note tides"]));
 
@@ -97,7 +97,7 @@ test("finds tasks by title and instructions, on this device, and says how many o
   const state = await serve(page);
   await page.goto("/search?q=tides");
   await expect.poll(() => titles(page, "Tasks")).toEqual(["Chart the harbour"]);
-  await expect(rows(page, "Tasks")).toContainText("Ocean notes // Coding");
+  await expect(rows(page, "Tasks")).toContainText("Ocean notes · Coding");
   await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/Tasks\s*001/, /Canvases\s*001/, /Notes\s*001/, /Chats\s*002/]);
   await expect(chip(page, /^All/)).toHaveText(/All\s*005/);
   await expect(chip(page, /^Chats/)).toHaveText(/Chats\s*002/);
@@ -120,7 +120,7 @@ test("an archived chat is found too, and says it's archived; a chat's row keeps 
   await serve(page);
   await page.goto("/search?q=tide&in=chats");
   await expect.poll(() => titles(page, "Chats")).toEqual(["Ocean notes", "Tides, last year"]);
-  await expect(rows(page, "Chats").nth(1)).toContainText("// archived");
+  await expect(rows(page, "Chats").nth(1)).toContainText("· archived");
   await expect(rows(page, "Chats").nth(0)).not.toContainText("archived");
 
   await rows(page, "Chats").nth(0).hover();
@@ -136,7 +136,7 @@ test("an archived chat is found too, and says it's archived; a chat's row keeps 
   await rows(page, "Chats").nth(0).hover();
   await rows(page, "Chats").nth(0).getByRole("button", { name: /^Conversation actions/ }).click();
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
-  await expect(rows(page, "Chats").nth(0)).toContainText("// archived");
+  await expect(rows(page, "Chats").nth(0)).toContainText("· archived");
   await page.locator("[data-sonner-toast]").filter({ hasText: "Archived Tide notes" }).getByRole("button", { name: "Undo" }).click();
   await expect(rows(page, "Chats").nth(0)).not.toContainText("archived");
 });

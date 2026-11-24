@@ -99,7 +99,7 @@ function useRunningStrip(running: Running | null, route: Route): Strip | null {
 }
 
 /**
- * A task of the chat on screen ended while this device watched it run: `Finished 14:26 // $0.61`.
+ * A task of the chat on screen ended while this device watched it run: `Finished 14:26 · $0.61`.
  * It goes once opened or put away.
  */
 function useFinishedStrip(running: Running | null, route: Route): Strip | null {
@@ -149,7 +149,7 @@ function useSpendStrips(): { nearCap: Strip | null } {
   return {
     nearCap: {
       tone: "neutral",
-      meta: `Spend // ${usd(spend.todayUsd)} of ${usd(spend.capUsd)}`,
+      meta: `Spend · ${usd(spend.todayUsd)} of ${usd(spend.capUsd)}`,
       title: "Near today's cap",
       ...opens("Open", toSpend),
       openLabel: "Open Spend",

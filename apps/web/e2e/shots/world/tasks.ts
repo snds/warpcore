@@ -201,7 +201,7 @@ new file mode 100644
 +
 +export async function loginStart(email: string, request: Uint8Array) {
 +  const record = await envelopes.find(email);
-+  // The same answer for an unknown account, so the reply doesn't say who has one.
++  · The same answer for an unknown account, so the reply doesn't say who has one.
 +  return opaque.startLogin(serverSetup, record ?? fakeRecord(email), request);
 +}
 +
@@ -215,7 +215,7 @@ diff --git a/server/auth/login.ts b/server/auth/login.ts
 -  if (!account || !verify(account.hash, hash)) return null;
 -  return sessions.issue(account.id);
 +  if (!account || !verify(account.hash, hash)) return { session: null, enrol: false };
-+  // Proved once the old way: the SDK registers an envelope before it goes on.
++  · Proved once the old way: the SDK registers an envelope before it goes on.
 +  const enrol = !(await envelopes.has(account.id));
 +  return { session: await sessions.issue(account.id), enrol };
  }

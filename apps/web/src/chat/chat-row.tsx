@@ -41,10 +41,10 @@ export const ChatRowHostProvider = ChatRowHostContext.Provider;
 const UNREAD: NavMarkResolved = { kind: "square", tone: "neutral", words: "Unread" };
 
 /**
- * One chat, in any list of chats: its title, then `3h // Lockdown // Work`, and one status word
+ * One chat, in any list of chats: its title, then `3h · Lockdown · Work`, and one status word
  * when it has one. Needs you comes before Running, which comes before Failed. A chat with a reply
  * the person hasn't seen carries a square after its title. The row is a link to the chat. In
- * Search, which finds archived chats too, an archived one ends its line with `// archived`.
+ * Search, which finds archived chats too, an archived one ends its line with `· archived`.
  */
 export function ChatRow({
   session,

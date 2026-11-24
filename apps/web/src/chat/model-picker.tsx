@@ -22,7 +22,7 @@ export const MOST_CHIPS = 4;
 /** Auto's one line. */
 export const AUTO_DETAIL = "Coding for code, files or errors. General otherwise.";
 
-/** `General`, or `Auto // Coding` while Auto is chosen and would pick Coding. */
+/** `General`, or `Auto · Coding` while Auto is chosen and would pick Coding. */
 export function choiceLabel(choice: string, alias: string | null) {
   if (choice !== AUTO) return aliasLabel(choice);
   return alias ? meta("Auto", aliasLabel(alias)) : "Auto";
@@ -35,7 +35,7 @@ export function aliasDetail(alias: AliasInfo) {
   return [said && `${said}.`, then.length > 0 && `Then ${then.join(", ")}.`].filter(Boolean).join(" ");
 }
 
-/** The model, and what the alias has cost today when the server's spend lists it: `qwen3.6:35b // $0.42 today`. */
+/** The model, and what the alias has cost today when the server's spend lists it: `qwen3.6:35b · $0.42 today`. */
 function aliasMeta(alias: AliasInfo, todayUsd: number | undefined) {
   return meta(modelName(alias.model), todayUsd !== undefined && `${usd(todayUsd)} today`);
 }
@@ -115,7 +115,7 @@ function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: strin
 }
 
 /**
- * The model chip as a trigger (`chevron--down`, `General` or `Auto // General`) and the picker it
+ * The model chip as a trigger (`chevron--down`, `General` or `Auto · General`) and the picker it
  * opens. The chip names the choice; the layer is titled "Who answers".
  */
 export function ModelPicker() {
@@ -225,7 +225,7 @@ export function NewChatChoices() {
   );
 }
 
-/** `snds/lockdown // main`, from a task's repository address. */
+/** `snds/lockdown · main`, from a task's repository address. */
 export function repoLabel(repo: TaskView["repo"]) {
   return meta(repo.remote.replace(/^[a-z]+:\/\/[^/]+\//i, "").replace(/\.git$/, ""), repo.baseRef);
 }

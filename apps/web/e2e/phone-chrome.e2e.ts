@@ -110,7 +110,7 @@ test.describe("on a phone", () => {
   test("a running task shows in the strip, and the strip and its Open both open it", async ({ page }) => {
     // Nothing waits on the person here: a waiting task would take the strip first (Warpcore U-04, notices.e2e.ts).
     await open(page, "/tasks", { tasks: [RUNNING] });
-    await expect(strip(page)).toContainText("Running // 04:12");
+    await expect(strip(page)).toContainText("Running · 04:12");
     await expect(strip(page)).toContainText("Add baseline drift check");
     await expect(strip(page)).toHaveAttribute("data-tone", "live");
     await strip(page).getByRole("button", { name: "Open", exact: true }).click();
@@ -145,7 +145,7 @@ test.describe("on a phone", () => {
     await page.waitForTimeout(800);
     await page.mouse.up();
     await expect(quickCreate(page)).toBeVisible();
-    await expect(quickCreate(page)).toContainText("Create // long press");
+    await expect(quickCreate(page)).toContainText("Create · long press");
     await expect(quickCreate(page).getByRole("menuitem")).toHaveText(["New task", "New chat", "New doc"]);
     await expect(create(page, "Close quick create")).toBeVisible();
     // The hold didn't also tap.
@@ -242,7 +242,7 @@ test.describe("on a phone", () => {
     await expect(frame).toHaveAttribute("data-minimized", "");
     await expect(page.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-minimized", "");
     await expect(page.locator('[data-slot="app-frame-bottom-row-strip"] [data-slot="accessory"]')).toHaveAttribute("data-compact", "");
-    await expect(strip(page)).toContainText("Tasks // 001 running");
+    await expect(strip(page)).toContainText("Tasks · 001 running");
     await expect(topRow(page)).toHaveAttribute("data-minimized", "");
     expect(await barsAtTheBottom(page)).toBe(1);
   });

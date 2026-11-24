@@ -323,7 +323,7 @@ test.describe("a page from a reply", () => {
     await page.reload();
     const card = page.locator('[data-opens="page:3.1"]');
     await expect(card).toContainText("Live");
-    await expect(card).toContainText("HTML // writing");
+    await expect(card).toContainText("HTML · writing");
     // Nothing runs while it's written.
     await expect(page.getByTestId("artifact-frame")).toHaveCount(0);
     await card.getByRole("link").click();
@@ -344,7 +344,7 @@ test.describe("a page from a reply", () => {
   test("a finished one opens as the page; its address reopens it after a reload; Escape and Close give focus back", async ({ page }) => {
     await open(page);
     const card = page.locator('[data-opens="page:2.1"]');
-    await expect(card).toContainText(/HTML \/\/ \d+ lines/);
+    await expect(card).toContainText(/HTML · \d+ lines/);
     await card.getByRole("link").click();
     await expect(page.getByRole("radio", { name: "Page" })).toBeChecked();
     // The pane is named by its title, and focus starts there.
@@ -408,7 +408,7 @@ test.describe("a page from a reply on a phone", () => {
     await page.locator('[data-opens="page:2.1"]').getByRole("link").click();
     const screen = page.getByRole("complementary", { name: "Page" });
     await expect(screen.getByRole("radio", { name: "Page" })).toBeChecked();
-    await expect(screen).toContainText("Artifact // page");
+    await expect(screen).toContainText("Artifact · page");
     // The chat and its composer are away; the shell's tab bar steps aside.
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: /Sections|Main/ })).toHaveCount(0);

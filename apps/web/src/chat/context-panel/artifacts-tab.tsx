@@ -45,7 +45,7 @@ function useDocs(sessionId: string) {
   return { ...read, again };
 }
 
-/** `Diff // 06 files // +212 −48` once its diff is here; `Diff // …` until then. */
+/** `Diff · 06 files · +212 −48` once its diff is here; `Diff · …` until then. */
 function diffMeta(task: TaskView, diff: string | null | undefined) {
   if (diff === undefined) return meta("Diff", "…");
   if (diff === null) {
@@ -130,7 +130,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
   if (docs.length === 0 && withDiff.length === 0 && pages.length === 0) {
     return (
       <div data-tab="artifacts" className="flex flex-col gap-2">
-        <EmptyState overline="Artifacts // 000" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
+        <EmptyState overline="Artifacts · 0" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
         {problemLine("canvas")}
       </div>
     );

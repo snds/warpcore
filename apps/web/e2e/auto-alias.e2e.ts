@@ -67,11 +67,11 @@ const box = (page: Page) => page.getByRole("textbox", { name: "Message" });
 test("starts on Auto, and says what it would pick as you type", async ({ page }) => {
   await open(page, "/new");
   await expect(auto(page)).toBeChecked();
-  await expect(auto(page)).toHaveText("Auto // General");
+  await expect(auto(page)).toHaveText("Auto · General");
   await box(page).fill("Why does shell.tsx crash?");
-  await expect(auto(page)).toHaveText("Auto // Coding");
+  await expect(auto(page)).toHaveText("Auto · Coding");
   await box(page).fill("How do tides work?");
-  await expect(auto(page)).toHaveText("Auto // General");
+  await expect(auto(page)).toHaveText("Auto · General");
 });
 
 test("sends with the alias it picked", async ({ page }) => {
@@ -85,16 +85,16 @@ test("sends with the alias it picked", async ({ page }) => {
 test("decides once: a conversation keeps what it started with", async ({ page }) => {
   const sent = await open(page, `/c/${ID}`, [message(1, "user", "coding"), message(2, "assistant", "coding", "Answered")]);
   await expect(page.getByText("Answered")).toBeVisible();
-  await expect(modelChip(page)).toHaveText("Auto // Coding");
+  await expect(modelChip(page)).toHaveText("Auto · Coding");
   await box(page).fill("Thanks. How do tides work?");
-  await expect(modelChip(page)).toHaveText("Auto // Coding");
+  await expect(modelChip(page)).toHaveText("Auto · Coding");
   await page.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => sent.replies).toEqual(["coding"]);
 });
 
 test("a conversation from before the rename keeps its place under the new name", async ({ page }) => {
   await open(page, `/c/${ID}`, [message(1, "user", "code-deep"), message(2, "assistant", "code-deep", "Answered")]);
-  await expect(modelChip(page)).toHaveText("Auto // Coding");
+  await expect(modelChip(page)).toHaveText("Auto · Coding");
   await expect(page.getByRole("button", { name: "Answered by Coding. Show details." })).toBeVisible();
 });
 
@@ -111,7 +111,7 @@ test("one tap overrules it, and that's remembered", async ({ page }) => {
   await expect(chip(page, "Strongest")).toBeChecked();
   await auto(page).click();
   await expect(auto(page)).toBeChecked();
-  await expect(auto(page)).toHaveText("Auto // General");
+  await expect(auto(page)).toHaveText("Auto · General");
 });
 
 test("a choice left over from the old names goes back to Auto", async ({ page }) => {
@@ -121,7 +121,7 @@ test("a choice left over from the old names goes back to Auto", async ({ page })
   });
   await open(page, "/new");
   await expect(auto(page)).toBeChecked();
-  await expect(auto(page)).toHaveText("Auto // General");
+  await expect(auto(page)).toHaveText("Auto · General");
 });
 
 test("Auto never starts on the billed model", async ({ page }) => {
@@ -137,7 +137,7 @@ test("four choices are chips; a fifth makes one chip that opens the picker", asy
 
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [...ALIASES, { alias: "vision", description: "Pictures", model: "ollama_chat/qwen3-vl:8b", fallback: "anthropic/claude-haiku-5-5" }] } }));
   await page.reload();
-  await expect(modelChip(page)).toHaveText("Auto // General");
+  await expect(modelChip(page)).toHaveText("Auto · General");
   await expect(modelChip(page)).toHaveAttribute("aria-haspopup", "dialog");
   await expect(modelChip(page)).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("radio")).toHaveCount(0);

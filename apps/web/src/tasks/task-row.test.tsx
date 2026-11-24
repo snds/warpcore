@@ -64,10 +64,10 @@ describe("a task row", () => {
     expect(row().querySelector("[data-slot=list-row-index]")).toBeNull();
   });
 
-  it("says its chat, its alias and when it last moved, with // between them", () => {
+  it("says its chat, its alias and when it last moved, with · between them", () => {
     render(<TaskRow task={task()} href="/tasks/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Repo work // Coding // ${rowTime(task().updatedAt)}`);
-    expect(screen.getByRole("link")).toHaveAccessibleDescription(`Repo work // Coding // ${rowTime(task().updatedAt)} Planned`);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Repo work · Coding · ${rowTime(task().updatedAt)}`);
+    expect(screen.getByRole("link")).toHaveAccessibleDescription(`Repo work · Coding · ${rowTime(task().updatedAt)} Planned`);
   });
 
   it("says the state's word", () => {
@@ -114,7 +114,7 @@ describe("a task row", () => {
 
   it("falls back to a plain name when its chat has no title", () => {
     render(<TaskRow task={task({ sessionTitle: null })} href="/tasks/x" />);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Untitled chat // Coding // ${rowTime(task().updatedAt)}`);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Untitled chat · Coding · ${rowTime(task().updatedAt)}`);
   });
 });
 

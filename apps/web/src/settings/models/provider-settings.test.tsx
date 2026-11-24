@@ -86,11 +86,11 @@ describe("the Models section", () => {
     expect(screen.getByRole("button", { name: "Manage Google AI Studio" })).toBeTruthy();
     expect(screen.getByText("Your messages go to the provider that answers.")).toBeTruthy();
     expect(row("groq").getByText("Not connected")).toBeTruthy();
-    expect(row("groq").getByText("Free // general // openai/gpt-oss-120b // coding // qwen/qwen3.8-27b")).toBeTruthy();
+    expect(row("groq").getByText("Free · general · openai/gpt-oss-120b · coding · qwen/qwen3.8-27b")).toBeTruthy();
     expect(row("groq").queryByText("May train on prompts. Tasks never use it.")).toBeNull();
     expect(row("gemini").getByText("Connected")).toBeTruthy();
     expect(row("gemini").getByText("May train on prompts. Tasks never use it.")).toBeTruthy();
-    expect(providerMeta(LIST.providers[1]!)).toBe("Free // general // gemini-3.8-flash // Rate-limited");
+    expect(providerMeta(LIST.providers[1]!)).toBe("Free · general · gemini-3.8-flash · Rate-limited");
     expect(screen.getByRole("heading", { name: /Removed/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add back DeepInfra" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add endpoint" })).toBeTruthy();
@@ -120,7 +120,7 @@ describe("the Models section", () => {
     const connect = vi.spyOn(api, "connectProvider").mockResolvedValue(LIST);
     render(<ProviderSettings />);
     const dialog = await detail("Connect Cloudflare Workers AI");
-    expect(dialog.getByText("Models // Free")).toBeTruthy();
+    expect(dialog.getByText("Models · Free")).toBeTruthy();
     expect(dialog.getByText("Needs a Cloudflare Workers AI API key.")).toBeTruthy();
     fireEvent.change(dialog.getByLabelText("Cloudflare Workers AI API key", { exact: true }), { target: { value: "cf-token-value" } });
     expect(dialog.getByText("Needs an account ID: 32 characters, 0 to 9 and a to f.")).toBeTruthy();

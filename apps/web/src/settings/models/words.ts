@@ -33,7 +33,7 @@ export function backing(provider: ProviderInfo) {
   }));
 }
 
-/** A provider's row meta: `free // general, coding // gpt-oss-120b`, then `// rate-limited`. */
+/** A provider's row meta: `free · general, coding · gpt-oss-120b`, then `· rate-limited`. */
 export function providerMeta(provider: ProviderInfo): string {
   return meta(PLAN_WORDS[provider.plan], ...backing(provider).flatMap(({ model, aliases }) => [aliases.join(", "), model]), provider.rateLimited && "Rate-limited");
 }

@@ -51,7 +51,7 @@ test("the status bar follows the app's theme, not just the system's", async ({ p
   await page.addInitScript(() => localStorage.setItem("warpcore.theme", "dark"));
   await page.goto("/");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  const dark = "#18191d";
+  const dark = "#0f1012";
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).toHaveAttribute("content", dark);
 
   await page.getByRole("button", { name: "Settings" }).click();
@@ -61,7 +61,7 @@ test("the status bar follows the app's theme, not just the system's", async ({ p
   for (const tag of await page.locator('meta[name="theme-color"]').all()) await expect(tag).not.toHaveAttribute("content", dark);
 });
 
-/** "rgb(24, 25, 29)" as "#18191d", the form a theme-color meta holds. */
+/** "rgb(15, 16, 18)" as "#0f1012", the form a theme-color meta holds. */
 const hex = (rgb: string) =>
   `#${rgb
     .match(/\d+/g)!
@@ -73,7 +73,7 @@ const hex = (rgb: string) =>
  * On a phone the status bar sits over the top row, whose band is the page's ground. An installed app's status
  * bar takes the theme-color, so the two must be one colour, or a seam shows under the clock.
  */
-for (const [theme, color] of [["dark", "#18191d"], ["light", "#eff0f5"]] as const) {
+for (const [theme, color] of [["dark", "#0f1012"], ["light", "#f6f6f7"]] as const) {
   test.describe(`on a phone, ${theme}`, () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
@@ -108,7 +108,7 @@ test.describe("before the app has loaded", () => {
     await stored(page, "dark");
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
-    expect(await firstPaint(page)).toEqual({ dark: true, scheme: "dark", metas: [[null, "#18191d"], [null, "#18191d"]] });
+    expect(await firstPaint(page)).toEqual({ dark: true, scheme: "dark", metas: [[null, "#0f1012"], [null, "#0f1012"]] });
   });
 
   test("a chosen light theme beats a dark system", async ({ page }) => {
@@ -116,14 +116,14 @@ test.describe("before the app has loaded", () => {
     await stored(page, "light");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/");
-    expect(await firstPaint(page)).toEqual({ dark: false, scheme: "light", metas: [[null, "#eff0f5"], [null, "#eff0f5"]] });
+    expect(await firstPaint(page)).toEqual({ dark: false, scheme: "light", metas: [[null, "#f6f6f7"], [null, "#f6f6f7"]] });
   });
 
   test("with no choice, it follows the system", async ({ page }) => {
     await noApp(page);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/");
-    expect((await firstPaint(page)).metas[0]).toEqual([null, "#18191d"]);
+    expect((await firstPaint(page)).metas[0]).toEqual([null, "#0f1012"]);
   });
 
   test("a reload keeps the same colour, with no flash to the system's", async ({ page }) => {
@@ -131,14 +131,14 @@ test.describe("before the app has loaded", () => {
     await stored(page, "dark");
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
-    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#18191d");
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#0f1012");
     await page.reload();
-    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#18191d");
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#0f1012");
     expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe("dark");
   });
 });
 
-for (const [theme, hex] of [["dark", "#18191d"], ["light", "#eff0f5"]] as const) {
+for (const [theme, hex] of [["dark", "#0f1012"], ["light", "#f6f6f7"]] as const) {
   // The script in index.html can't read a token, so it holds a copy. This catches a token changing.
   test(`the first paint's ${theme} colour is the token's, and it's plain hex for iOS`, async ({ page }) => {
     await signedIn(page);

@@ -76,7 +76,7 @@ const openSpend = async (page: Page, phone: boolean) => {
     await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Spend", exact: true }).click();
   } else {
-    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("link", { name: /^Spend \/\/ / }).click();
+    await page.locator('[data-slot="app-frame-top-bar"]').getByRole("link", { name: /^Spend · / }).click();
   }
   await expect(page).toHaveURL("/spend");
   await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
@@ -114,7 +114,7 @@ for (const viewport of [
       // 64 segments where the hero has room, 32 on a phone, as drawn.
       await expect(today.locator('[data-slot="progress-segment"]')).toHaveCount(phone ? 32 : 64);
       await expect(spend.getByText("of $10.00 today")).toBeVisible();
-      await expect(spend.getByText(/^Spend \/\/ \w+day \d\d\.\d\d UTC$/)).toBeVisible();
+      await expect(spend.getByText(/^Spend · \w+day \d\d\.\d\d UTC$/)).toBeVisible();
       const aliases = spend.getByRole("list", { name: "By alias" });
       await expect(aliases.getByRole("listitem")).toHaveCount(2);
       await expect(aliases.locator('[data-alias="general"]')).toContainText("$0.50");
@@ -136,7 +136,7 @@ for (const viewport of [
       const spend = spendPage(page);
       await expect(spend.getByRole("progressbar", { name: "Today" })).toHaveAttribute("data-tone", "warning");
       await expect(spend.getByText("Near cap", { exact: true })).toBeVisible();
-      await expect(spend.locator('[data-alias="strongest"]')).toContainText("of $10.00 // near cap");
+      await expect(spend.locator('[data-alias="strongest"]')).toContainText("of $10.00 · near cap");
       await expect(spend.getByText("Paid models wait until 00:00 UTC. Free local models still answer.")).toHaveCount(0);
 
       await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -147,7 +147,7 @@ for (const viewport of [
       await expect(today).toHaveAttribute("data-tone", "critical");
       await expect(today).toHaveAttribute("aria-valuetext", "$10.00 of $10.00, paused");
       await expect(paused.getByText("Paused", { exact: true })).toBeVisible();
-      await expect(paused.locator('[data-alias="strongest"]')).toContainText("of $10.00 // paused");
+      await expect(paused.locator('[data-alias="strongest"]')).toContainText("of $10.00 · paused");
       await expect(paused.getByText("Paid models wait until 00:00 UTC. Free local models still answer.")).toBeVisible();
       await expectNoBlockingViolations(page);
     });
@@ -187,7 +187,7 @@ for (const viewport of [
       await expect(spendPage(page).getByText("of $25.00 today")).toBeVisible();
       if (!phone) {
         const status = page.locator('[data-slot="app-frame-top-bar"] [data-slot="status-item"]');
-        await expect(status.getByRole("link", { name: "Spend // $1.00 of $25.00" })).toBeVisible();
+        await expect(status.getByRole("link", { name: "Spend · $1.00 of $25.00" })).toBeVisible();
       }
     });
 

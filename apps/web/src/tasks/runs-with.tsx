@@ -13,7 +13,7 @@ import { fileName, tokenCount, WHY } from "./context-chip";
 export const capWords = (usd: number) => `$${usd.toFixed(2)}`;
 
 const filesWords = (n: number) => `${count(n)} ${n === 1 ? "file" : "files"}`;
-/** What a context holds, in a line: `02 files // 3k tokens`. */
+/** What a context holds, in a line: `02 files · 3k tokens`. */
 const holds = (context: WorkspaceContextView) => meta(filesWords(context.files.length), `${tokenCount(context.tokens)} tokens`);
 const NOT_ATTACHED = { none: "None", locked: "Synapse locked", unreachable: "No answer" } as const;
 
