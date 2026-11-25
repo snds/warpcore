@@ -876,7 +876,7 @@ test.describe("New task and the plan, on a phone", () => {
     const fake = newFake();
     await open(page, "/tasks", fake);
     await makingChats(page, fake);
-    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task", exact: true }).click();
     await expect(page).toHaveURL(/\/tasks\/new$/);
     const form = page.getByRole("form", { name: "New task" });
     await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
@@ -897,7 +897,7 @@ test.describe("New task and the plan, on a phone", () => {
     // Close keeps the draft.
     await top.getByRole("button", { name: "Close" }).click();
     await expect(page).toHaveURL(/\/tasks$/);
-    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task", exact: true }).click();
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello");
     await top.getByRole("button", { name: "Plan" }).click();
     await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
@@ -910,7 +910,7 @@ test.describe("New task and the plan, on a phone", () => {
   test("the top row's ⋯ discards the draft, with Undo (Warpcore 24)", async ({ page }) => {
     const fake = newFake();
     await open(page, "/tasks", fake);
-    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task", exact: true }).click();
     const form = page.getByRole("form", { name: "New task" });
     const top = page.locator('[data-slot="app-frame-top-row"]');
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
@@ -926,7 +926,7 @@ test.describe("New task and the plan, on a phone", () => {
     // A phone's menu is a sheet of buttons.
     await page.getByRole("dialog", { name: "New task actions" }).getByRole("button", { name: "Discard draft" }).click();
     await top.getByRole("button", { name: "Close" }).click();
-    await page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task", exact: true }).click();
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
   });
 

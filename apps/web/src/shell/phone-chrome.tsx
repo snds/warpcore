@@ -1,12 +1,11 @@
 import type { MouseEvent } from "react";
 import { AppFrameBottomRow, AppFrameTopRow, AppLockup, FloatButton, TabBar, TabBarItem, TopBar, useViewport, type NavMarkProp } from "@unicron/ui";
-import { CHATS_PATH, PROJECTS_PATH, SETTINGS_PATH_ROOT, TASKS_PATH, type Route, type Section } from "../chat/route";
+import { CHATS_PATH, PROJECTS_PATH, SETTINGS_PATH_ROOT, TASKS_PATH, type Route } from "../chat/route";
 import { useConversation } from "../chat/conversation-state";
-import { createKindFor } from "./create";
 import { DetailChrome, useDetailChromeShown } from "./detail-chrome";
 import { goBack, navigate } from "./navigation";
 import { ShellStrip } from "./notices";
-import { QuickCreate, useSwipeUp } from "./quick-create";
+import { useSwipeUp } from "./swipe-up";
 import { useRunReselect } from "./refresh";
 
 /** The phone's tabs (Warpcore canvas, Phone: floating tab bar): Home, Board, Projects, Chats. */
@@ -52,7 +51,6 @@ const WORDMARK_FROM = 360;
 
 export type PhoneChromeProps = {
   route: Route;
-  section: Section | null;
   /** The mark on Settings while an update is on offer. */
   update?: NavMarkProp;
   /** The needs-you mark on Board. */
@@ -66,15 +64,16 @@ export type PhoneChromeProps = {
  * on a short screen, nothing from 600 px.
  *
  * - Top row: the lockup (its mark only under 360 px) and Settings, with the update mark.
- * - Bottom row: Search, the tab bar (Home, Board, Projects, Chats; the needs-you mark on Board), and create,
- *   which a hold or a swipe up turns into quick create.
+ * - Bottom row: the tab bar (Home, Board, Projects, Chats; the needs-you mark on Board), then Search,
+ *   which a swipe up opens too. No create button: Home's box starts a chat, and Board and Docs have
+ *   New task and New doc in their heads (Warpcore canvas, Phone).
  * - The status strip: the one notice that matters most now (./notices.tsx `pickStrip`).
  * - Search keeps the bottom row, with Search `current` and no tab active, and has a back button
  *   on top, as Mobile 13 draws it. Spend and Settings are pushed screens: a back button and
  *   nothing at the bottom (Mobile 14, Mobile 15).
  * - A pushed screen's own `DetailChrome` takes both rows while it's mounted.
  */
-export function PhoneChrome({ route, section, update, waiting, openSearch }: PhoneChromeProps) {
+export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeProps) {
   const { width } = useViewport();
   const detail = useDetailChromeShown();
   const onSearch = route.kind === "search";
@@ -113,7 +112,7 @@ export function PhoneChrome({ route, section, update, waiting, openSearch }: Pho
       {strip}
       {!detail && (
         <AppFrameBottomRow
-          start={<FloatButton size="l" label="Search" icon="search" current={onSearch ? "page" : undefined} onClick={openSearch} {...searchSwipe} />}
+
           tabs={
             // Links: each section has an address. No tab is active on Search, Spend or Settings.
             <TabBar label="Sections" navigation="links" value={tab ?? undefined}>
@@ -137,7 +136,7 @@ export function PhoneChrome({ route, section, update, waiting, openSearch }: Pho
               ))}
             </TabBar>
           }
-          end={<QuickCreate kind={createKindFor(section)} />}
+          end={<FloatButton size="l" label="Search" icon="search" current={onSearch ? "page" : undefined} onClick={openSearch} {...searchSwipe} />}
         />
       )}
     </>
