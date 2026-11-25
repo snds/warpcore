@@ -520,9 +520,11 @@ for (const theme of ["light", "dark"] as const) {
         await expect(chatSheet(page)).toBeVisible();
         await expectNoBlockingViolations(page);
       });
-      test("the context strip", async ({ page }) => {
+      test("a thread's rows and its apps menu", async ({ page }) => {
         await open(page, { theme, has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } })] } });
-        await expect(strip(page)).toBeVisible();
+        await page.getByRole("button", { name: "Tabs: Home, Board, Projects, Chats" }).click();
+        await expect(page.getByRole("menu")).toBeVisible();
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
         await expectNoBlockingViolations(page);
       });
     });
@@ -817,31 +819,36 @@ test.describe("on a phone", () => {
     }
   });
 
-  test("the context strip says what's running, and opens the context sheet", async ({ page }) => {
+  test("a thread: Back and Show context on top, the apps button beside the composer, and one bar at the foot", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, title: "Full test suite" }), taskOf(1, { state: "done" })] } });
-    await expect(strip(page)).toContainText("Context · 1 running");
-    await expect(strip(page)).toContainText("Full test suite");
-    await expect(strip(page)).toHaveAttribute("data-tone", "live");
-    // As drawn (chat workspace M1): in the bottom row, beside the tab bar shrunk to the Chat tab, under the composer.
-    // Two bars at the foot: the composer and the row.
-    const row = page.locator('[data-slot="app-frame-bottom-row"]');
-    await expect(row.locator("[data-context-strip]")).toBeVisible();
-    await expect(row.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-minimized", "");
+    const top = page.locator('[data-slot="app-frame-top-row"]');
+    await expect(top.getByRole("button", { name: /^Back to (Chats|Projects)$/ })).toBeVisible();
+    // Warpcore canvas, Phone (in a thread): the tab bar folds into the apps button, so the foot is the composer alone.
+    await expect(page.locator('[data-slot="app-frame-bottom-row"]')).toHaveCount(0);
+    await expect(strip(page)).toHaveCount(0);
+    const apps = (await page.getByRole("button", { name: "Tabs: Home, Board, Projects, Chats" }).boundingBox())!;
     const composer = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
-    expect((await strip(page).boundingBox())!.y).toBeGreaterThan(composer.y + composer.height);
-    await strip(page).getByRole("button").first().click();
+    expect(apps.x + apps.width).toBeLessThan(composer.x);
+    await top.getByRole("button", { name: "Show context" }).click();
     await expect(sheet(page).getByRole("radio", { name: /^Tasks/ })).toBeChecked();
   });
 
-  test("with nothing running, the strip counts tasks and artifacts; with nothing at all, there's none", async ({ page }) => {
-    await open(page, { has: { tasks: [taskOf(1, { state: "done", resolution: "applied" })], docs: [plan] } });
-    // Open tasks only, as the Tasks chip counts them (Warpcore 11): this chat's one task has ended.
-    await expect(strip(page)).toContainText("Context · 2 artifacts");
-    await expect(strip(page)).not.toContainText("tasks");
-    await expect(strip(page)).toHaveAttribute("data-tone", "neutral");
-    await chatMenu(page).click();
-    await chatSheet(page).getByRole("link", { name: /In the cloud/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/c/${SECOND}$`));
-    await expect(strip(page)).toHaveCount(0);
+  test("the apps button opens the sections and Search", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Tabs: Home, Board, Projects, Chats" }).click();
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Home", "Board", "Projects", "Chats", "Search"]);
+    await page.getByRole("menuitem", { name: "Board" }).click();
+    await expect(page).toHaveURL(/\/tasks$/);
+  });
+});
+
+test.describe("on a phone on its side", () => {
+  test.use({ viewport: { width: 844, height: 390 } });
+
+  test("the context strip still says what's running, and opens the context sheet", async ({ page }) => {
+    await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, title: "Full test suite" })] } });
+    await expect(strip(page)).toContainText("Context · 1 running");
+    await strip(page).getByRole("button").first().click();
+    await expect(sheet(page).getByRole("radio", { name: /^Tasks/ })).toBeChecked();
   });
 });

@@ -34,7 +34,7 @@ import { usd } from "./provenance";
 import { count, meta, counted } from "../shell/format";
 import { useShellNotices } from "../shell/notices";
 import { usePinScrolledFrame } from "../shell/primary";
-import { openBeside, useRoute } from "../shell/navigation";
+import { goBack, openBeside, useRoute } from "../shell/navigation";
 import { UNTITLED_CHAT } from "./title";
 import { useChatTasks } from "./context-panel/data";
 import { ChatHead } from "./context-panel/head";
@@ -44,7 +44,10 @@ import { openTaskBeside } from "./context-panel/open-task";
 import { Home } from "../home/home";
 import { TaskRow } from "../tasks/task-row";
 import { ContinueChip } from "./continue-chip";
-import { taskPath } from "./route";
+import { CHATS_PATH, PROJECTS_PATH, taskPath } from "./route";
+import { AppsMenu } from "../shell/apps-menu";
+import { DetailChrome } from "../shell/detail-chrome";
+import { useNeedsYou } from "../tasks/tasks-state";
 
 function ConversationHeader({ fresh }: { fresh: boolean }) {
   const list = useListPanel();
@@ -108,6 +111,34 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
 }
 
 /**
+ * A thread on a phone (Warpcore canvas, Phone: in a thread): the top row is Back, to the project or
+ * the chats, and the way to this chat's context, with the needs-you mark when a task here waits.
+ * The tab bar folds into the apps button beside the composer, so the foot holds one bar.
+ */
+function PhoneThreadChrome() {
+  const { session } = useConversation();
+  const { openOn } = useContextReach();
+  const { tab } = useContextControls();
+  const waiting = useNeedsYou().sessions;
+  const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
+  const inProject = Boolean(session?.projectId);
+  return (
+    <DetailChrome
+      back={{ onBack: () => goBack(inProject ? PROJECTS_PATH : CHATS_PATH), label: inProject ? "Back to Projects" : "Back to Chats" }}
+      actions={
+        <FloatButton
+          size="l"
+          icon="open-panel--right"
+          label="Show context"
+          mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+          onClick={() => openOn(tab)}
+        />
+      }
+    />
+  );
+}
+
+/**
  * The phone's chat context strip (Warpcore U-04, chat workspace M1): `Context · 02 running` while
  * this chat's tasks run, else `Context · 03 tasks · 04 artifacts`, and the newest running task,
  * else the newest task or artifact. A tap or a swipe up opens the context sheet. It is the lowest of
@@ -117,7 +148,9 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
  * so while it shows the frame is pinned to that form (shell/primary.tsx).
  */
 function ContextStrip() {
-  const { phone } = useAppFrame();
+  // On a phone the thread's top row holds the way to the context; the short screen's rail keeps the strip.
+  const { layout } = useAppFrame();
+  const phone = layout === "rail";
   const { keyboardOpen } = useViewport();
   const shell = useShellNotices();
   const { session } = useConversation();
@@ -625,9 +658,11 @@ export function Conversation() {
   // A new chat starts its empty state at the top of the column, under the chat's head, and the composer
   // stands at the column's foot, as in an open chat (Desktop 08, Mobile 02): it never moves when the first
   // message goes.
-  const { phone } = useAppFrame();
+  const { phone, layout } = useAppFrame();
   const list = useListPanel();
   const fresh = !session && messages.length === 0 && !live && !notice;
+  // An open chat on a phone is a thread screen: its own top row, and the apps button beside the composer.
+  const thread = layout === "phone" && Boolean(session) && route.kind === "session";
   const canConnect = useCanConnect(status === "ready" && modelCount === 0);
 
   // Loading is the page head and skeleton rows (States 04). Signed out and nothing loaded close the whole app:
@@ -672,6 +707,7 @@ export function Conversation() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {thread && <PhoneThreadChrome />}
       <ContextStrip />
       <ConversationHeader fresh={fresh} />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
@@ -691,7 +727,16 @@ export function Conversation() {
           {/* The composer and its room below: where the chat's foot stands on a phone's bottom row. */}
           <div data-chat-composer="" className="flex w-full flex-col gap-2 px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
             {!fresh && <ContinueChip />}
-            <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} />
+            {thread ? (
+              <div className="flex items-end gap-2">
+                <AppsMenu />
+                <div className="min-w-0 flex-1">
+                  <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={false} />
+                </div>
+              </div>
+            ) : (
+              <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} />
+            )}
           </div>
         </div>
       </FoldPanes>

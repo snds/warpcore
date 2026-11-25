@@ -75,7 +75,12 @@ const section = (page: Page, name: string) => sections(page).getByRole("link", {
 /** Into Docs: the sidebar's Docs, or on a phone the Projects tab, where Docs stand under the projects. */
 const toDocs = async (page: Page) => {
   if (await places(page).count()) return section(page, "Docs").click();
-  await section(page, "Projects").click();
+  // In a thread the tab bar folds into the apps button (Warpcore canvas, Phone).
+  const apps = page.getByRole("button", { name: "Tabs: Home, Board, Projects, Chats" });
+  if (await apps.count()) {
+    await apps.click();
+    await page.getByRole("menuitem", { name: "Projects" }).click();
+  } else await section(page, "Projects").click();
   await page.getByRole("list", { name: "Also here" }).getByRole("link", { name: /^Docs/ }).click();
 };
 /** Back to a chat: a phone's Chat tab, or a conversation in the sidebar (the rail opens to its full self first). */
