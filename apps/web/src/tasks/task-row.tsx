@@ -17,13 +17,14 @@ export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elap
 }
 
 /**
- * One task, in any list of tasks: its title, then `<chat title> · Coding · 3h`, and its state's
+ * One task, in any list of tasks: its title, then `<project> · <chat title> · Coding · 3h` (the Board
+ * and Home name the project; a list inside one project leaves it out), and its state's
  * word. No number in front: the server gives a task none, and a position would read as one. A
  * running task is in the live ink, with a bar of its plan's steps. The row is a link to the task.
  * `menu` (optional, A3) is the row's overflow menu: `DropdownMenuItem`s, shown as Unicron's overflow
  * button on hover and focus (always on touch), and on the Menu key, Shift+F10 and a right click.
  */
-export function TaskRow({ task, selected = false, href, menu }: { task: TaskView; selected?: boolean; href: string; menu?: ReactNode }) {
+export function TaskRow({ task, project, selected = false, href, menu }: { task: TaskView; project?: string; selected?: boolean; href: string; menu?: ReactNode }) {
   const running = isTaskActive(task.state) && task.state !== "queued" && !task.stopping;
   const steps = running ? task.progress : null;
   // T1.5: with the server's state set, the row leads with the state's icon (its own shape, so colour is never the
@@ -40,7 +41,7 @@ export function TaskRow({ task, selected = false, href, menu }: { task: TaskView
       selected={selected}
       href={href}
       title={task.title}
-      meta={metaLine(task.sessionTitle ?? UNTITLED, aliasLabel(task.alias), <When at={task.updatedAt} />)}
+      meta={metaLine(project, task.sessionTitle ?? UNTITLED, aliasLabel(task.alias), <When at={task.updatedAt} />)}
       status={taskStatusWord(task)}
       tone={running ? "live" : "neutral"}
       data-work={work?.state}

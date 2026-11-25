@@ -149,11 +149,11 @@ const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, 
 const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" }).or(places(page));
 /** The Tasks section's way in: a link in the sidebar, a button in a phone's bottom row. */
-const tasksNav = (page: Page) => sections(page).getByRole("link", { name: /^Tasks/ }).or(sections(page).getByRole("button", { name: /^Tasks/ }));
+const tasksNav = (page: Page) => sections(page).getByRole("link", { name: /^(Board|Tasks)/ }).or(sections(page).getByRole("button", { name: /^(Board|Tasks)/ }));
 /** Unicron's mark on a section that waits on the person: a square in the needs-you yellow, with the count in the name. */
 const attention = (page: Page) => tasksNav(page).locator("[data-slot=nav-mark][data-tone=needs-you]:visible");
 /** The list of every task. */
-const place = (page: Page) => page.getByRole("region", { name: "Tasks" });
+const place = (page: Page) => page.getByRole("region", { name: "Board" });
 /** The task that's open: beside the list on a laptop, a screen over it when narrower. */
 const detail = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
 const row = (page: Page) => place(page).getByRole("listitem");
@@ -202,7 +202,7 @@ test.describe("on a laptop", () => {
     await expect(prompt).toBeVisible({ timeout: 10_000 });
     await expect(prompt.getByRole("timer")).toHaveAccessibleName(/^Deny in 2\d:\d\d$/);
     await expect(attention(page)).toHaveCount(1, { timeout: 20_000 });
-    await expect(tasksNav(page)).toHaveAccessibleName("Tasks, 1 needs you");
+    await expect(tasksNav(page)).toHaveAccessibleName(/^(Board|Tasks), 1 needs you$/);
 
     // Settled: the question has taken focus for its safe answer, as it does on arrival.
     await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();
@@ -988,6 +988,10 @@ const LIST = [
   baseTask({ id: listId(6), title: "Paused thing", state: "paused", updatedAt: ago(4) }),
 ];
 
+const listProject = (id: string, name: string) => ({ id, name, folder: name.toLowerCase(), unsorted: false, partition: "personal", createdAt: ago(100), updatedAt: ago(100), archived: false });
+/** Hello holds every task of LIST; Quiet holds none. */
+const LIST_PROJECTS = [listProject("33333333-3333-4333-8333-333333333333", "Hello"), listProject("33333333-3333-4333-8333-333333333334", "Quiet")];
+
 type ListFake = { tasks: Record<string, unknown>[]; sent: string[]; reads: number; failing: boolean };
 
 /** A fake API with many tasks: the list's read, one task's read, and stop. `sent` is every action, as `stop <id>`. */
@@ -998,6 +1002,7 @@ async function openList(page: Page, path: string, tasks: Record<string, unknown>
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
   await page.route("**/api/monitor/attention", (r) => r.fulfill({ json: { paused: [], flagged: [] } }));
+  await page.route("**/api/projects", (r) => r.fulfill({ json: { projects: LIST_PROJECTS } }));
   await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: [session(SESSION, "Repo work", true)] } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { session: session(SESSION, "Repo work", true) } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages/, (r) => r.fulfill({ json: { messages: [] } }));
@@ -1040,25 +1045,32 @@ async function swipeRow(page: Page, title: string, dx: number, from?: number) {
   );
   return row;
 }
-const chip = (page: Page, name: string) => place(page).getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: new RegExp(`^${name}`) });
+const chip = (page: Page, name: string) => place(page).getByRole("radiogroup", { name: "Project" }).getByRole("radio", { name: new RegExp(`^${name}`) });
 
 test.describe("the list, on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("five chips whose counts add up to All, and what needs you first", async ({ page }) => {
+  test("the Board heads with its counts and New task, puts what needs you first, and each row names its project", async ({ page }) => {
     await openList(page, "/tasks", LIST);
     await expect(row(page)).toHaveCount(6);
-    const counts: Record<string, number> = {};
-    for (const name of ["All", "Planned", "Running", "Waiting", "Done"]) counts[name] = Number(/(\d+)/.exec((await chip(page, name).textContent()) ?? "")![1]);
-    expect(counts).toEqual({ All: 6, Planned: 1, Running: 2, Waiting: 2, Done: 1 });
-    expect(counts.Planned! + counts.Running! + counts.Waiting! + counts.Done!).toBe(counts.All);
-    await expect(place(page).getByText("Tasks · 2 running · 2 waiting on you · 1 planned")).toBeVisible();
+    await expect(place(page).getByText("Board · 2 running · 2 waiting on you · 1 planned")).toBeVisible();
+    await expect(place(page).getByRole("button", { name: "New task" })).toBeVisible();
     // What waits first, the one waiting longest at the top; then the newest change.
     expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
-    await chip(page, "Waiting").click();
-    await expect(row(page)).toHaveCount(2);
-    await chip(page, "Done").click();
-    await expect(row(page)).toHaveCount(1);
+    await expect(row(page).first()).toContainText("Hello · Repo work");
+  });
+
+  test("the project chips pick one project's tasks, with how many wait on you; one with none says so", async ({ page }) => {
+    await openList(page, "/tasks", LIST);
+    await expect(chip(page, "All projects")).toHaveAttribute("aria-checked", "true");
+    await expect(chip(page, "Hello")).toContainText("2");
+    await chip(page, "Quiet").click();
+    await expect(row(page)).toHaveCount(0);
+    await expect(place(page).getByText("Nothing here yet.")).toBeVisible();
+    await chip(page, "Hello").click();
+    await expect(row(page)).toHaveCount(6);
+    await chip(page, "All projects").click();
+    await expect(row(page)).toHaveCount(6);
   });
 
   test("the first row stands beside the list on arrival, marked current, with no way back and no focus taken", async ({ page }) => {
@@ -1102,19 +1114,7 @@ test.describe("the list, on a laptop", () => {
     await openList(page, "/tasks", many);
     await expect(row(page)).toHaveCount(200);
     await expect(place(page).getByText("/200+")).toBeVisible();
-    await expect(chip(page, "All")).toContainText("200+");
     await expect(place(page).getByText("Showing the newest 200.")).toBeVisible();
-  });
-
-  test("an empty Waiting chip says what runs now, and Show running shows it", async ({ page }) => {
-    await openList(page, "/tasks", LIST.filter((t) => t.state !== "needs_you"));
-    await chip(page, "Waiting").click();
-    await expect(place(page).getByText("Nothing waits on you.")).toBeVisible();
-    await expect(place(page).getByText(/Two are running now\.$/)).toBeVisible();
-    await expect(page.getByRole("region", { name: "Running now" }).getByRole("listitem")).toHaveCount(2);
-    await place(page).getByRole("button", { name: "Show running" }).click();
-    await expect(chip(page, "Running")).toHaveAttribute("aria-checked", "true");
-    await expect(row(page)).toHaveCount(2);
   });
 
   test("a read that fails keeps the last list under a Banner with Try again", async ({ page }) => {
@@ -1200,7 +1200,7 @@ for (const theme of ["light", "dark"] as const) {
       test.use({ viewport: { width, height } });
       for (const [state, tasks, chipName] of [
         ["the list", LIST, null],
-        ["nothing waiting", LIST.filter((t) => t.state !== "needs_you"), "Waiting"],
+        ["a project with nothing", LIST, "Quiet"],
         ["no tasks", [], null],
       ] as const) {
         test(`${state} finds nothing serious`, async ({ page }) => {

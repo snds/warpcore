@@ -25,11 +25,11 @@ export function placeTitle(route: Route, session: Session | null | undefined): P
     case "doc":
       return { parent: { label: "Docs", href: DOCS_PATH }, current: "Doc" };
     case "tasks":
-      return { current: "Tasks" };
+      return { current: "Board" };
     case "task-new":
-      return { parent: { label: "Tasks", href: TASKS_PATH }, current: "New task" };
+      return { parent: { label: "Board", href: TASKS_PATH }, current: "New task" };
     case "task":
-      return { parent: { label: "Tasks", href: TASKS_PATH }, current: "Task" };
+      return { parent: { label: "Board", href: TASKS_PATH }, current: "Task" };
     case "task-review":
       return { parent: { label: "Task", href: taskPath(route.id) }, current: "Changes" };
     case "search":

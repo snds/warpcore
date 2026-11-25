@@ -5,7 +5,7 @@ import { CAPPED, DETAIL_STATES, ENDED_STATES, MONITOR_REVIEW, REFUSED, TASKS_NOT
 
 /** Tasks: the list and its filters, and a task in each state, from the form to the review. */
 
-const tasksPlace = (page: Page) => page.getByRole("region", { name: "Tasks" });
+const tasksPlace = (page: Page) => page.getByRole("region", { name: "Board" });
 
 /** From the Tasks list, as a person gets there: the task opens at its own address, beside the list where there's room. */
 async function openTask(page: Page, taskId: string) {

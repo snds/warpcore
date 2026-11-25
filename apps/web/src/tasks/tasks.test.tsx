@@ -9,7 +9,8 @@ import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
 import { activityOf, runOf, traceOf } from "./trace";
 import { CancelTaskAsk } from "./task-cancel";
-import { countsOf, leadingFor, orderTasks, runningSentence, tasksCount, tasksOverline, TasksPlace, type Show } from "./tasks-place";
+import { countsOf, inProject, leadingFor, orderTasks, tasksCount, tasksOverline, TasksPlace } from "./tasks-place";
+import { ALL_PROJECTS, chipOrder, openByProject, openWords, ProjectChips } from "./project-chips";
 import { CANT_RUN, EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
 
 // TaskDetail's New task from this one is checked by what it hands the form; the form itself, further down, is the real one.
@@ -549,7 +550,7 @@ describe("detail parts", () => {
   });
 });
 
-describe("the Tasks list (Warpcore U-15)", () => {
+describe("the Board (Warpcore U-15, canvas Board)", () => {
   const at = (minutes: number) => new Date(Date.UTC(2026, 10, 12, 14, 0) - minutes * 60_000).toISOString();
   const n = (i: number) => `22222222-2222-4222-8222-${String(i).padStart(12, "0")}`;
   const MIX: TaskView[] = [
@@ -563,20 +564,56 @@ describe("the Tasks list (Warpcore U-15)", () => {
     task({ id: n(8), title: "Queued", state: "queued", updatedAt: at(6) }),
   ];
   const refresh = () => ({ onRefresh: vi.fn(() => Promise.resolve()), checkAgain: vi.fn(() => Promise.resolve()), checking: false });
-  const place = (tasks: TaskView[] | null, over: { show?: Show; failed?: boolean; onShow?: (s: Show) => void } = {}) => {
+  const place = (tasks: TaskView[] | null, over: { project?: string; failed?: boolean } = {}) => {
     const read = { tasks, failed: over.failed ?? false, load: vi.fn(() => Promise.resolve()), put: vi.fn() };
-    render(<TasksPlace read={read} show={over.show ?? "all"} onShow={over.onShow ?? (() => {})} selectedId={null} refresh={refresh()} />);
+    render(<TasksPlace read={read} project={over.project ?? ALL_PROJECTS} onProject={() => {}} selectedId={null} refresh={refresh()} />);
     return read;
   };
+  const NOW = new Date(0).toISOString();
+  const project = (id: string, name: string) => ({ id, name, folder: name, unsorted: false, partition: "personal" as const, createdAt: NOW, updatedAt: NOW, archived: false });
+  const P = ["33333333-3333-4333-8333-000000000001", "33333333-3333-4333-8333-000000000002", "33333333-3333-4333-8333-000000000003", "33333333-3333-4333-8333-000000000004", "33333333-3333-4333-8333-000000000005"];
+  const PROJECTS = [project(P[0]!, "Legion"), project(P[1]!, "Warpcore"), project(P[2]!, "Synapse"), project(P[3]!, "Unicron"), project(P[4]!, "Workspace")];
+  const SPREAD: TaskView[] = [
+    task({ id: n(31), state: "needs_you", projectId: P[1]! }),
+    task({ id: n(32), state: "working", projectId: P[1]! }),
+    task({ id: n(33), state: "working", projectId: P[2]! }),
+    task({ id: n(34), state: "planned", projectId: P[3]! }),
+    task({ id: n(35), state: "done", projectId: P[0]! }),
+  ];
 
-  it("counts the five chips so the four groups add up to All: Running covers queued, thinking, working and paused", () => {
+  it("counts its four groups so they add up to all: running covers queued, thinking, working and paused", () => {
     const counts = countsOf(MIX);
     expect(counts).toEqual({ all: 8, planned: 1, running: 3, waiting: 2, done: 2 });
     expect(counts.planned + counts.running + counts.waiting + counts.done).toBe(counts.all);
-    place(MIX);
-    const chips = screen.getByRole("radiogroup", { name: "Show" });
-    for (const [name, shown] of [["All", "8"], ["Planned", "1"], ["Running", "3"], ["Waiting", "2"], ["Done", "2"]])
-      expect(within(chips).getByRole("radio", { name: new RegExp(`^${name}`) }).textContent).toContain(shown);
+  });
+
+  it("orders the project chips pinned, then by what waits on you, then by what's open; ended tasks don't count", () => {
+    const counts = openByProject(SPREAD);
+    expect(counts.get(P[1]!)).toEqual({ open: 2, waiting: 1 });
+    expect(counts.get(P[0]!)).toBeUndefined();
+    expect(chipOrder(PROJECTS, counts, []).map((p) => p.name)).toEqual(["Warpcore", "Synapse", "Unicron", "Legion", "Workspace"]);
+    expect(chipOrder(PROJECTS, counts, [P[4]!]).map((p) => p.name)).toEqual(["Workspace", "Warpcore", "Synapse", "Unicron", "Legion"]);
+    expect(openWords(3)).toBe("3 open");
+    expect(openWords(0)).toBe("Quiet");
+    expect(inProject(ALL_PROJECTS, SPREAD[0]!)).toBe(true);
+    expect(inProject(P[2]!, SPREAD[0]!)).toBe(false);
+  });
+
+  it("stands three projects as chips with their waiting counts, the rest behind N more, where a pin keeps one standing", async () => {
+    localStorage.clear();
+    const onValueChange = vi.fn();
+    render(<ProjectChips projects={PROJECTS} tasks={SPREAD} value={ALL_PROJECTS} onValueChange={onValueChange} />);
+    const chips = screen.getByRole("radiogroup", { name: "Project" });
+    expect(within(chips).getAllByRole("radio").map((r) => r.textContent)).toEqual(["All projects", "Warpcore 1", "Synapse", "Unicron"]);
+    fireEvent.click(screen.getByRole("button", { name: "2 more projects" }));
+    const list = await screen.findByRole("list", { name: "Projects" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(5);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a project" }), { target: { value: "w" } });
+    expect(within(list).getAllByRole("listitem").map((r) => r.getAttribute("data-project"))).toEqual([P[1], P[4]]);
+    fireEvent.click(within(list).getByRole("button", { name: "Pin Workspace" }));
+    expect(JSON.parse(localStorage.getItem("warpcore.board.pinned")!)).toEqual([P[4]]);
+    expect(within(chips).getAllByRole("radio").map((r) => r.textContent)).toEqual(["All projects", "Workspace", "Warpcore 1", "Synapse"]);
+    localStorage.clear();
   });
 
   it("puts what needs you first, the longest waiting at the top, then the newest change", () => {
@@ -584,41 +621,28 @@ describe("the Tasks list (Warpcore U-15)", () => {
   });
 
   it("heads the list with its counts, and planned only when there is one", () => {
-    expect(tasksOverline(countsOf(MIX))).toBe("Tasks · 3 running · 2 waiting on you · 1 planned");
-    expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("Tasks · 3 running · 2 waiting on you");
-    // A phone leaves planned to its chip, so the line fits.
-    expect(tasksOverline(countsOf(MIX), false, true)).toBe("Tasks · 3 running · 2 waiting on you");
+    expect(tasksOverline(countsOf(MIX))).toBe("Board · 3 running · 2 waiting on you · 1 planned");
+    expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("Board · 3 running · 2 waiting on you");
+    // A phone leaves planned out, so the line fits.
+    expect(tasksOverline(countsOf(MIX), false, true)).toBe("Board · 3 running · 2 waiting on you");
     expect(tasksCount(12)).toBe("/12");
   });
 
-  it("says 200+ at the server's cap, on the count and the chips, and ends with the newest 200", { timeout: 30_000 }, () => {
+  it("says 200+ at the server's cap, on the count, and ends with the newest 200", { timeout: 30_000 }, () => {
     const many = Array.from({ length: 200 }, (_, i) => task({ id: n(100 + i), title: `T${i}`, state: "done" }));
     expect(tasksCount(200)).toBe("/200+");
     place(many);
     expect(screen.getByText("/200+")).toBeTruthy();
-    expect(within(screen.getByRole("radiogroup", { name: "Show" })).getByRole("radio", { name: /^All/ }).textContent).toContain("200+");
     expect(screen.getByText("Showing the newest 200.")).toBeTruthy();
   });
 
-  it("says what runs now under an empty Waiting chip, from the real count, or nothing at 0", () => {
-    expect(runningSentence(0)).toBeNull();
-    expect(runningSentence(1)).toBe("One is running now.");
-    expect(runningSentence(3)).toBe("Three are running now.");
-    const onShow = vi.fn();
-    place(MIX.filter((t) => t.state !== "needs_you"), { show: "waiting", onShow });
-    expect(screen.getByText("Nothing waits on you.")).toBeTruthy();
-    expect(screen.getByText(/Three are running now\.$/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Show running" }));
-    expect(onShow).toHaveBeenCalledWith("running");
-  });
-
-  it("has an empty state for no tasks at all, and one for each chip with nothing in it", () => {
+  it("has an empty state for no tasks at all, and one for a project with nothing in it", () => {
     place([]);
-    expect(screen.getByText("Tasks · 0")).toBeTruthy();
+    expect(screen.getByText("Board · 0")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
     cleanup();
-    place(MIX.filter((t) => t.state !== "planned"), { show: "planned" });
-    expect(screen.getByText("Nothing is planned.")).toBeTruthy();
+    place(MIX, { project: P[4] });
+    expect(screen.getByText("Nothing here yet.")).toBeTruthy();
   });
 
   it("keeps the last list under a critical Banner when a read fails, and says so plainly when there's nothing", () => {
@@ -635,7 +659,7 @@ describe("the Tasks list (Warpcore U-15)", () => {
 
   it("loads as skeleton rows, under the real head", () => {
     place(null);
-    expect(screen.getByText("Tasks · Loading")).toBeTruthy();
+    expect(screen.getByText("Board · Loading")).toBeTruthy();
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 

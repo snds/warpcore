@@ -105,7 +105,7 @@ describe("the sidebar (T1.11)", () => {
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
     const nav = places();
     expect(nav).toHaveAttribute("data-flush");
-    expect(within(nav).getByRole("link", { name: "Tasks" })).toHaveAttribute("href", "/tasks");
+    expect(within(nav).getByRole("link", { name: "Board" })).toHaveAttribute("href", "/tasks");
     expect(within(nav).getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs");
     expect(within(nav).getByRole("link", { name: "All conversations" })).toHaveAttribute("href", "/chats");
   });
@@ -116,8 +116,8 @@ describe("the sidebar (T1.11)", () => {
     await screen.findByRole("textbox", { name: "Message" });
     for (const [path, name] of [
       ["/docs", "Docs"],
-      ["/tasks", "Tasks"],
-      ["/tasks/11111111-1111-4111-8111-111111111111", "Tasks"],
+      ["/tasks", "Board"],
+      ["/tasks/11111111-1111-4111-8111-111111111111", "Board"],
       ["/search", "Search"],
       ["/chats", "All conversations"],
     ] as const) {
@@ -133,14 +133,14 @@ describe("the sidebar (T1.11)", () => {
   it("says how many tasks need you on Tasks, in its name and in the needs-you tone", async () => {
     serve({ waiting: 2 });
     render(<Shell />);
-    const tasks = await within(places()).findByRole("link", { name: "Tasks, 2 need you" });
+    const tasks = await within(places()).findByRole("link", { name: "Board, 2 need you" });
     const mark = tasks.querySelector('[data-slot="nav-mark"]')!;
     expect(mark).toHaveAttribute("data-kind", "square");
     expect(mark).toHaveAttribute("data-tone", "needs-you");
     cleanup();
     serve({ waiting: 1 });
     render(<Shell />);
-    expect(await within(places()).findByRole("link", { name: "Tasks, 1 needs you" })).toBeInTheDocument();
+    expect(await within(places()).findByRole("link", { name: "Board, 1 needs you" })).toBeInTheDocument();
   });
 
   it("lists the newest conversations, the open one marked", async () => {
@@ -157,7 +157,7 @@ describe("the sidebar (T1.11)", () => {
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
     go("/tasks");
-    expect(within(titleRow()).getByText("Tasks")).toHaveAttribute("aria-current", "page");
+    expect(within(titleRow()).getByText("Board")).toHaveAttribute("aria-current", "page");
     go("/settings/about");
     expect(titleRow()).toHaveAttribute("data-kind", "settings");
     expect(within(titleRow()).getByText("About")).toBeInTheDocument();

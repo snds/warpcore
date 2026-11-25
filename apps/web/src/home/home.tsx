@@ -84,7 +84,7 @@ export function Home({ composer }: { composer: ReactNode }) {
             <SectionHeader id="home-needs-you" title="Needs you" count={waiting.length} level={2} />
             <div role="list" aria-label="Needs you">
               {waiting.map((task) => (
-                <TaskRow key={task.id} task={task} href={taskPath(task.id)} />
+                <TaskRow key={task.id} task={task} project={projects.find((p) => p.id === task.projectId)?.name} href={taskPath(task.id)} />
               ))}
             </div>
           </section>

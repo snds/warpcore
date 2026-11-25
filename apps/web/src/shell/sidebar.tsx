@@ -42,7 +42,7 @@ export type ShellSidebarProps = {
   viewer: string | null | undefined;
   spend: Spend | null;
   online: boolean;
-  /** The needs-you count on Tasks, with its words. */
+  /** The needs-you count on Board, with its words. */
   waiting?: NavMarkProp;
   /** Something in Settings wants the person: an update is ready. */
   update: boolean;
@@ -53,7 +53,7 @@ export type ShellSidebarProps = {
 };
 
 /**
- * The one left sidebar (T1.11; Warpcore canvas, Home and Project): New at the top, Search, Home, Tasks
+ * The one left sidebar (T1.11; Warpcore canvas, Home and Project): New at the top, Search, Home, Board
  * with its needs-you count and Docs; Projects, most active first; the newest Conversations; and the
  * foot with today's spend and Settings. On a Mac the window draws its buttons over the top row.
  * Nothing here on a phone: the frame drops the sidebar there, and the phone keeps its own chrome.
@@ -119,7 +119,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           }}
         />
         <NavItem label="Home" icon="home" href="/" current={route.kind === "home"} />
-        <NavItem label="Tasks" icon="task" href={TASKS_PATH} current={section === "tasks"} mark={waiting} />
+        <NavItem label="Board" icon="dashboard" href={TASKS_PATH} current={section === "tasks"} mark={waiting} />
         <NavItem label="Docs" icon="document" href={DOCS_PATH} current={section === "docs"} />
       </div>
       {projects.length > 0 && (

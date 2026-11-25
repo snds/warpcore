@@ -55,5 +55,5 @@ export async function conversationList(page: Page, narrow: boolean) {
 /** Beside the conversation on a desktop, a sheet over it on a phone. */
 export async function openPanel(page: Page) {
   await page.getByRole("button", { name: /^Show conversation panel/ }).click();
-  await expect(page.getByRole("region", { name: "Tasks" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Board" })).toBeVisible();
 }

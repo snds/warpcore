@@ -234,7 +234,7 @@ test("Arrow Down moves from the field into the results, and Enter opens one", as
 test("Escape clears, then leaves", async ({ page }) => {
   await serve(page);
   await page.goto("/tasks");
-  await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
   await places(page).getByRole("link", { name: "Search", exact: true }).click();
   await expect(page).toHaveURL("/search");
   await field(page).fill("tides");

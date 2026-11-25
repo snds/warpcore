@@ -8,22 +8,23 @@ import { ShellNotices } from "../shell/notices";
 import { scrollContentToTop, useReselect, useSectionRefresh } from "../shell/refresh";
 import { TaskDetail } from "./task-detail";
 import { TaskReview } from "./task-review";
-import { groupOf, orderTasks, RunningNow, shows, TasksPlace, type Show } from "./tasks-place";
+import { ALL_PROJECTS } from "./project-chips";
+import { inProject, orderTasks, TasksPlace } from "./tasks-place";
 import { useAllTasks } from "./tasks-state";
 
 // A phone's New task is a screen of its own; it loads when first asked for.
 const NewTaskScreen = lazy(() => import("./new-task").then((m) => ({ default: m.NewTaskScreen })));
 
 /**
- * The Tasks section: the list of every task, and a task beside it once one is open (`/tasks/<id>`),
+ * The Board section: the list of every task, and a task beside it once one is open (`/tasks/<id>`),
  * or that task's changes to review (`/tasks/<id>/review`). From 1024 px the two stand side by side.
  * Narrower, the task is a pushed screen over the list, and Back returns to the list where it was.
  * `/tasks/new` is the list with the New task form over it; on a phone, the form's own full screen (Mobile 09).
  *
  * Side by side, the list's first row is shown beside it on arrival, marked current (decisions §9
  * allows it here: the list puts what waits on the person first). The address stays `/tasks`; that
- * task takes no focus and has no way back, since nothing was opened. An empty Waiting chip puts
- * what runs now beside it (Desktop 06); another empty chip, "Nothing open.".
+ * task takes no focus and has no way back, since nothing was opened. A project with no tasks puts
+ * "Nothing open." beside it.
  */
 export function TasksSection({ route }: { route: Route }) {
   const { split, phone } = useAppFrame();
@@ -45,12 +46,12 @@ export function TasksSection({ route }: { route: Route }) {
   // A task's way back is the list. Its review's is the task.
   const back = () => goBack(review && id ? taskPath(id) : TASKS_PATH);
   const read = useAllTasks();
-  const [show, setShow] = useState<Show>("all");
+  const [project, setProject] = useState(ALL_PROJECTS);
   const refresh = useSectionRefresh(read.load);
   // A second press on the Tasks tab: the list, its top, and every read again (the shell's defaults).
   useReselect("tasks", () => scrollContentToTop());
   const ordered = useMemo(() => (read.tasks ? orderTasks(read.tasks) : null), [read.tasks]);
-  const rows = ordered?.filter((task) => shows(show, task)) ?? [];
+  const rows = ordered?.filter((task) => inProject(project, task)) ?? [];
   const first = split && id === null ? (rows[0]?.id ?? null) : null;
   const selectedId = id ?? first;
   // The notices sit in whichever column is on screen: the list, or a task pushed over it.
@@ -73,7 +74,7 @@ export function TasksSection({ route }: { route: Route }) {
     <>
       <AppFrameList size="fill" onRefresh={refresh.onRefresh}>
         {!pushed && !phoneForm && <ShellNotices />}
-        <TasksPlace read={read} show={show} onShow={setShow} selectedId={selectedId} refresh={refresh} />
+        <TasksPlace read={read} project={project} onProject={setProject} selectedId={selectedId} refresh={refresh} />
       </AppFrameList>
       {!id && split && ordered !== null && ordered.length > 0 && (
         <AppFrameDetail open={first !== null} size="narrow" aria-label="Task">
@@ -81,10 +82,8 @@ export function TasksSection({ route }: { route: Route }) {
             <div className="flex h-full min-h-0 min-w-0 flex-col">
               <TaskDetail key={first} taskId={first} layout="page" auto />
             </div>
-          ) : show === "waiting" && ordered.some((task) => groupOf(task.state) === "running") ? (
-            <RunningNow tasks={ordered.filter((task) => groupOf(task.state) === "running")} />
           ) : (
-            <EmptyState overline="Tasks" title="Nothing open." body="Pick a task to see it here." />
+            <EmptyState overline="Board" title="Nothing open." body="Pick a task to see it here." />
           )}
         </AppFrameDetail>
       )}

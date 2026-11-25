@@ -253,7 +253,7 @@ for (const size of SIZES) {
         await expect(page.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-orientation", "vertical");
       }
       await expectNothingUnderTheChrome(page, ["Send", "Message"]);
-      for (const name of size.shell === "sidebar" ? ["Search", "Tasks", "Docs"] : ["Chat", "Docs", "Tasks"]) {
+      for (const name of size.shell === "sidebar" ? ["Search", "Board", "Docs"] : ["Chat", "Docs", "Tasks"]) {
         // A link, in the sidebar or the tab bar.
         const item = (size.shell === "sidebar" ? places(page) : sections(page)).getByRole("link", { name: new RegExp(`^${name}`) });
         await expect(item).toBeInViewport();
@@ -272,13 +272,13 @@ for (const size of SIZES) {
 
     test("a list screen: its strip, nothing under the chrome, never more than two bars at the bottom", async ({ page }) => {
       await open(page, { path: "/tasks" });
-      await expect(page.getByRole("region", { name: "Tasks" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Board" })).toBeVisible();
       await expectFitsTheScreen(page);
       if (size.shell === "sidebar") await expect(page.locator('[data-slot="accessory"]')).toHaveCount(0);
       else await expect(page.locator('[data-slot="accessory"]')).toContainText("Add baseline drift check");
       expect(await barsAtTheBottom(page)).toBeLessThanOrEqual(2);
       // The list's last row can scroll clear of everything floating over it.
-      const last = page.getByRole("region", { name: "Tasks" }).getByText("Add baseline drift check").first();
+      const last = page.getByRole("region", { name: "Board" }).getByText("Add baseline drift check").first();
       await last.scrollIntoViewIfNeeded();
       const row = (await last.boundingBox())!;
       const chrome = (await chromeBoxes(page)).filter((c) => c.slot !== "app-frame-top-bar");
