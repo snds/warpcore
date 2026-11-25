@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { chatTabPath, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
+import { currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
 
 /**
  * How the app moves between its places. The address is the one source of truth: every screen reads
@@ -40,11 +40,6 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** The Chat tab's address: the chat last open (Warpcore 3). Read on each draw, which every change of address brings. */
-export function useChatTabPath(): string {
-  useRoute();
-  return chatTabPath();
-}
 
 /**
  * Goes to an address. A pushed screen is one step for Back; `replace` is for an address that only

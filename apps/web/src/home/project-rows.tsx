@@ -1,0 +1,62 @@
+import { useMemo } from "react";
+import { Icon, ListRow } from "@unicron/ui";
+import { isTaskActive, type Project, type TaskView } from "@warpcore/contracts";
+import { useConversation } from "../chat/conversation-state";
+import { meta } from "../shell/format";
+import { lastActive, projectHref } from "../shell/projects";
+import { When } from "../shell/when";
+import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
+
+/** A project's state in a few words: `1 waiting · 2 running`, or `Quiet`. */
+export function projectState(waiting: number, running: number): string {
+  return meta(waiting > 0 && `${waiting} waiting`, running > 0 && `${running} running`) || "Quiet";
+}
+
+/** How many of a project's tasks wait on the person, and how many run, by project id. */
+export function tasksByProject(waiting: readonly TaskView[], all: readonly TaskView[] | null) {
+  const by = new Map<string, { waiting: number; running: number }>();
+  const add = (id: string | null | undefined, key: "waiting" | "running") => {
+    if (!id) return;
+    const now = by.get(id) ?? { waiting: 0, running: 0 };
+    now[key] += 1;
+    by.set(id, now);
+  };
+  for (const task of waiting) add(task.projectId, "waiting");
+  for (const task of all ?? []) if (isTaskActive(task.state) && !task.stopping) add(task.projectId, "running");
+  return by;
+}
+
+/**
+ * Projects as rows, most active first (as `projects` comes): each with what waits and runs in it,
+ * the needs-you mark when something waits, and when it last moved. Home shows the first few; the
+ * phone's Projects screen shows them all.
+ */
+export function ProjectRows({ projects, label = "Projects" }: { projects: readonly Project[]; label?: string }) {
+  const { sessions } = useConversation();
+  const { tasks: waiting } = useNeedsYou();
+  const { tasks: all } = useAllTasks();
+  const byProject = useMemo(() => tasksByProject(waiting, all), [all, waiting]);
+  const active = useMemo(() => lastActive(sessions), [sessions]);
+  return (
+    <div role="list" aria-label={label}>
+      {projects.map((project) => {
+        const counts = byProject.get(project.id) ?? { waiting: 0, running: 0 };
+        const at = active.get(project.id) ?? project.updatedAt;
+        return (
+          <ListRow
+            key={project.id}
+            role="listitem"
+            data-project={project.id}
+            metaStyle="plain"
+            href={projectHref(project, sessions)}
+            leading={<Icon name="folder" />}
+            title={project.name}
+            meta={projectState(counts.waiting, counts.running)}
+            statusMark={counts.waiting > 0 ? { icon: "warning--alt", label: "Needs you", tone: "needs-you" } : undefined}
+            status={<When at={at} />}
+          />
+        );
+      })}
+    </div>
+  );
+}

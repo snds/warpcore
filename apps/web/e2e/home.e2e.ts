@@ -101,6 +101,36 @@ test("a question on Home is answered in one click, with time to undo", async ({ 
   await expect(ask.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("the tabs are Home, Board, Projects and Chats; Projects lists every project, then Docs", async ({ page }) => {
+    await serve(page);
+    await page.goto("/");
+    const tabs = page.getByRole("navigation", { name: "Sections" });
+    await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    await tabs.getByRole("link", { name: "Projects" }).tap();
+    await expect(page).toHaveURL("/projects");
+    const projects = page.getByRole("list", { name: "Projects" }).getByRole("listitem");
+    await expect(projects).toHaveCount(2);
+    await expect(projects.first()).toContainText("Harbour");
+    await expect(projects.first()).toContainText("1 waiting · 1 running");
+    await page.getByRole("list", { name: "Also here" }).getByRole("link", { name: /^Docs/ }).tap();
+    await expect(page).toHaveURL("/docs");
+    // Docs sit under Projects on a phone.
+    await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
+    await tabs.getByRole("link", { name: "Chats" }).tap();
+    await expect(page).toHaveURL("/chats");
+  });
+
+  test("Projects has no blocking violations", async ({ page }) => {
+    await serve(page);
+    await page.goto("/projects");
+    await expect(page.getByRole("list", { name: "Projects" })).toBeVisible();
+    await expectNoBlockingViolations(page);
+  });
+});
+
 test("with nothing waiting, Home says so in one line", async ({ page }) => {
   await serve(page, { tasks: [] });
   await page.goto("/");

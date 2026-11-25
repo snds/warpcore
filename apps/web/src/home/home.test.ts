@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { greeting, projectState, summaryLine } from "./home";
+import { greeting, summaryLine } from "./home";
+import { projectState } from "./project-rows";
 
 describe("Home's words", () => {
   it("greets by the device's hour", () => {

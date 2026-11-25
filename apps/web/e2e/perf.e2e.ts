@@ -137,9 +137,10 @@ async function measure(browser: Browser, origin: string, run: number) {
 
     const sections = page.getByRole("navigation", { name: "Sections" });
     // The phone's tab bar: each section is a link.
-    await sections.getByRole("link", { name: "Docs" }).tap();
-    await expect(page.getByRole("region", { name: "Docs" })).toBeVisible();
-    await sections.getByRole("link", { name: "Chat" }).tap();
+    await sections.getByRole("link", { name: /^Board/ }).tap();
+    await expect(page.getByRole("region", { name: "Board" })).toBeVisible();
+    // Back to the chat, as a phone's back gesture does.
+    await page.goBack();
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await page.getByRole("textbox", { name: "Message" }).tap();
     await page.keyboard.type("hello", { delay: 50 });

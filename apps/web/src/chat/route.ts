@@ -19,6 +19,8 @@ export type Route =
   | { kind: "session"; id: string; beside: Beside | null }
   /** The chat list as a screen of its own, where it has no column. */
   | { kind: "chats" }
+  /** Every project, as a screen of its own: the phone's Projects tab. */
+  | { kind: "projects" }
   | { kind: "docs" }
   | { kind: "doc"; id: string; chat: string | null }
   | { kind: "tasks" }
@@ -63,6 +65,7 @@ export function routeFor(pathname: string, search = ""): Route {
   if (session) return { kind: "session", id: session[1]!.toLowerCase(), beside: besideFrom(query.get("beside")) };
   if (path === "/new") return { kind: "new" };
   if (path === "/chats") return { kind: "chats" };
+  if (path === PROJECTS_PATH) return { kind: "projects" };
   if (path === "/docs") return { kind: "docs" };
   const doc = DOC_PATH.exec(path);
   if (doc) {
@@ -96,6 +99,7 @@ export function routeFor(pathname: string, search = ""): Route {
 
 export const NEW_PATH = "/new";
 export const CHATS_PATH = "/chats";
+export const PROJECTS_PATH = "/projects";
 export const DOCS_PATH = "/docs";
 export const TASKS_PATH = "/tasks";
 export const NEW_TASK_PATH = "/tasks/new";
@@ -131,6 +135,8 @@ export function pathFor(route: Route): string {
       return sessionPath(route.id, route.beside);
     case "chats":
       return CHATS_PATH;
+    case "projects":
+      return PROJECTS_PATH;
     case "docs":
       return DOCS_PATH;
     case "doc":

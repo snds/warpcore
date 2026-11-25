@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { routeFor } from "../chat/route";
+import { phoneTab } from "./phone-chrome";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+
+describe("phoneTab", () => {
+  it("puts each place under its tab", () => {
+    expect(phoneTab(routeFor("/"), false)).toBe("home");
+    expect(phoneTab(routeFor("/tasks"), false)).toBe("board");
+    expect(phoneTab(routeFor(`/tasks/${ID}`), false)).toBe("board");
+    expect(phoneTab(routeFor("/projects"), false)).toBe("projects");
+    expect(phoneTab(routeFor("/docs"), false)).toBe("projects");
+    expect(phoneTab(routeFor("/chats"), false)).toBe("chats");
+    expect(phoneTab(routeFor("/new"), false)).toBe("chats");
+  });
+  it("puts a chat in a project under Projects, any other chat under Chats", () => {
+    expect(phoneTab(routeFor(`/c/${ID}`), true)).toBe("projects");
+    expect(phoneTab(routeFor(`/c/${ID}`), false)).toBe("chats");
+  });
+  it("puts Search, Spend and Settings under none", () => {
+    for (const path of ["/search", "/spend", "/settings"]) expect(phoneTab(routeFor(path), false)).toBeNull();
+  });
+});

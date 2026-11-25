@@ -20,6 +20,8 @@ export function placeTitle(route: Route, session: Session | null | undefined): P
       return { current: session?.id === route.id ? session.title?.trim() || UNTITLED_CHAT : UNTITLED_CHAT };
     case "chats":
       return { current: "Conversations" };
+    case "projects":
+      return { current: "Projects" };
     case "docs":
       return { current: "Docs" };
     case "doc":
