@@ -72,9 +72,19 @@ const places = (page: Page) => page.getByRole("navigation", { name: "Places", ex
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" }).or(places(page));
 /** A section's way in: a link in the sidebar, a button in a phone's bottom row. */
 const section = (page: Page, name: string) => sections(page).getByRole("link", { name, exact: true }).or(sections(page).getByRole("button", { name, exact: true }));
+/** Into Docs: the sidebar's Docs, or on a phone the Projects tab, where Docs stand under the projects. */
+const toDocs = async (page: Page) => {
+  if (await places(page).count()) return section(page, "Docs").click();
+  await section(page, "Projects").click();
+  await page.getByRole("list", { name: "Also here" }).getByRole("link", { name: /^Docs/ }).click();
+};
 /** Back to a chat: a phone's Chat tab, or a conversation in the sidebar (the rail opens to its full self first). */
 const toChat = async (page: Page) => {
-  if (!(await places(page).count())) return section(page, "Chat").click();
+  if (!(await places(page).count())) {
+    // A phone's Chats tab lists them; the chat is one press on.
+    await section(page, "Chats").click();
+    return page.getByRole("link", { name: /^Newest chat/ }).first().click();
+  }
   const expand = places(page).getByRole("button", { name: "Expand sidebar" });
   if (await expand.count()) await expand.click();
   await places(page).getByRole("link", { name: "Newest chat" }).click();
@@ -364,9 +374,9 @@ for (const [name, width, height] of [
     test("can be reached, opens a doc as a screen of its own, and can be left", async ({ page }) => {
       await open(page, `/c/${FIRST}`);
       await expect(message(page)).toBeVisible();
-      await section(page, "Docs").click();
+      await toDocs(page);
       await expect(rows(page)).toHaveCount(2);
-      await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
+      await expect(section(page, "Docs").or(section(page, "Projects"))).toHaveAttribute("aria-current", "page");
 
       await rows(page).first().getByRole("link", { name: "The plan" }).click();
       await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}$`));

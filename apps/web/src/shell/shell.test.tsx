@@ -414,18 +414,18 @@ describe("on a phone", () => {
     render(<Shell />);
     expect(document.querySelector('[data-slot="app-frame-top-bar"]')).toBeNull();
     expect(sections().closest('[data-slot="app-frame-bottom-row"]')).not.toBeNull();
-    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Chat", "Docs", "Board"]);
-    expect(within(sections()).getByRole("link", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Home", "Board", "Projects", "Chats"]);
+    expect(within(sections()).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     expect(await within(sections()).findByRole("link", { name: "Board, 2 need you" })).toBeInTheDocument();
-    fireEvent.click(within(sections()).getByRole("link", { name: "Docs" }));
-    expect(window.location.pathname).toBe("/docs");
-    expect(within(sections()).getByRole("link", { name: "Docs" })).toHaveAttribute("aria-current", "page");
+    fireEvent.click(within(sections()).getByRole("link", { name: "Projects" }));
+    expect(window.location.pathname).toBe("/projects");
+    expect(within(sections()).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
     // Settings is a pushed screen there: a way back, and no tab rows.
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(window.location.pathname).toBe("/settings");
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Back" }));
-    await waitFor(() => expect(window.location.pathname).toBe("/docs"));
+    await waitFor(() => expect(window.location.pathname).toBe("/projects"));
   });
 
   it("has Search at the start of the bottom row, marked while it's the place showing, with no section marked", async () => {

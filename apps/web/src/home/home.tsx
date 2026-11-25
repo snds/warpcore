@@ -1,15 +1,16 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { Button, Icon, ListRow, SectionHeader } from "@unicron/ui";
-import { isTaskActive, type Session, type TaskView } from "@warpcore/contracts";
+import { isTaskActive, type Session } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { CHATS_PATH, sessionPath, taskPath } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
-import { counted, meta } from "../shell/format";
-import { lastActive, nameFrom, projectHref, useProjects } from "../shell/projects";
+import { counted } from "../shell/format";
+import { nameFrom, useProjects } from "../shell/projects";
 import { useViewer } from "../shell/status";
 import { When } from "../shell/when";
 import { TaskRow } from "../tasks/task-row";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
+import { ProjectRows } from "./project-rows";
 
 /** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
 const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
@@ -35,25 +36,6 @@ export function summaryLine(waiting: number, running: number): string {
   return parts.length ? parts.join(" ") : "Nothing needs you.";
 }
 
-/** A project's state in a few words: `1 waiting · 2 running`, or `Quiet`. */
-export function projectState(waiting: number, running: number): string {
-  return meta(waiting > 0 && `${waiting} waiting`, running > 0 && `${running} running`) || "Quiet";
-}
-
-/** How many of a project's tasks wait on the person, and how many run, by project id. */
-function tasksByProject(waiting: readonly TaskView[], all: readonly TaskView[] | null) {
-  const by = new Map<string, { waiting: number; running: number }>();
-  const add = (id: string | null | undefined, key: "waiting" | "running") => {
-    if (!id) return;
-    const now = by.get(id) ?? { waiting: 0, running: 0 };
-    now[key] += 1;
-    by.set(id, now);
-  };
-  for (const task of waiting) add(task.projectId, "waiting");
-  for (const task of all ?? []) if (isTaskActive(task.state) && !task.stopping) add(task.projectId, "running");
-  return by;
-}
-
 /**
  * Home (Warpcore canvas 5): where the app opens. A greeting with what needs the person and what
  * runs, the box to start something, then what waits on them, their projects most active first, and
@@ -67,8 +49,6 @@ export function Home({ composer }: { composer: ReactNode }) {
   const projects = useProjects(sessions);
 
   const running = (all ?? []).filter((task) => isTaskActive(task.state) && !task.stopping).length;
-  const byProject = useMemo(() => tasksByProject(waiting, all), [all, waiting]);
-  const active = useMemo(() => lastActive(sessions), [sessions]);
   const recent = useMemo<Session[]>(() => sessions.filter((s) => s.kind !== "project_chat" && !s.archivedAt).slice(0, RECENT_SHOWN), [sessions]);
   const name = nameFrom(viewer);
 
@@ -105,26 +85,7 @@ export function Home({ composer }: { composer: ReactNode }) {
         {projects.length > 0 && (
           <section aria-labelledby="home-projects" className="flex flex-col gap-1">
             <SectionHeader id="home-projects" title="Projects" level={2} />
-            <div role="list" aria-label="Projects">
-              {projects.slice(0, PROJECTS_SHOWN).map((project) => {
-                const counts = byProject.get(project.id) ?? { waiting: 0, running: 0 };
-                const at = active.get(project.id) ?? project.updatedAt;
-                return (
-                  <ListRow
-                    key={project.id}
-                    role="listitem"
-                    data-project={project.id}
-                    metaStyle="plain"
-                    href={projectHref(project, sessions)}
-                    leading={<Icon name="folder" />}
-                    title={project.name}
-                    meta={projectState(counts.waiting, counts.running)}
-                    statusMark={counts.waiting > 0 ? { icon: "warning--alt", label: "Needs you", tone: "needs-you" } : undefined}
-                    status={<When at={at} />}
-                  />
-                );
-              })}
-            </div>
+            <ProjectRows projects={projects.slice(0, PROJECTS_SHOWN)} />
           </section>
         )}
 

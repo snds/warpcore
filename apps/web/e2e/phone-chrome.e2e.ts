@@ -89,7 +89,7 @@ test.describe("on a phone", () => {
     expect(b.y + b.height).toBe(844 - 16);
     expect(bar.x).toBe(a.x + a.width + 8);
     // The sections are links, one current. Create is the row's one primary; Search is neutral.
-    await expect(sections(page).getByRole("link")).toHaveText(["", "", ""]);
+    await expect(sections(page).getByRole("link")).toHaveText(["", "", "", ""]);
     await expect(sections(page).getByRole("link", { name: /^Board/ })).toHaveAttribute("aria-current", "page");
     await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(1);
     await expect(search).toHaveAttribute("data-kind", "neutral");
