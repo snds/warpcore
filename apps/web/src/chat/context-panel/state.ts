@@ -8,7 +8,8 @@ import { isTaskActive, isTaskEnded, type FileChange, type TaskView } from "@warp
  */
 
 /** The four tabs, always all four, so the panel keeps its shape from one chat to the next. */
-export const CONTEXT_TABS = ["tasks", "artifacts", "envs", "files"] as const;
+/** `overview` is a project chat's or thread's alone (Warpcore canvas, Project): the project at a glance. */
+export const CONTEXT_TABS = ["overview", "tasks", "artifacts", "envs", "files"] as const;
 export type ContextTab = (typeof CONTEXT_TABS)[number];
 
 /** `open`: the tabs, 400 wide. `rail`: icons and counts, 48 wide (the default). `hidden`: the chat alone. */
@@ -28,8 +29,9 @@ export function storedState(kept: string | null, legacyOpen: string | null): Con
   return legacyOpen === "1" ? "open" : "rail";
 }
 
+/** The tab kept on the device. None yet: Overview, which a chat in no project shows as Tasks. */
 export function storedTab(kept: string | null): ContextTab {
-  return (CONTEXT_TABS as readonly string[]).includes(kept ?? "") ? (kept as ContextTab) : "tasks";
+  return (CONTEXT_TABS as readonly string[]).includes(kept ?? "") ? (kept as ContextTab) : "overview";
 }
 
 /**

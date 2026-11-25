@@ -71,8 +71,8 @@ describe("the panel's state", () => {
 
   it("remembers the tab, and starts on Tasks", () => {
     expect(storedTab("files")).toBe("files");
-    expect(storedTab(null)).toBe("tasks");
-    expect(storedTab("pages")).toBe("tasks");
+    expect(storedTab(null)).toBe("overview");
+    expect(storedTab("pages")).toBe("overview");
   });
 
   it("goes open to rail to hidden and back to open, by the controls' own asks", () => {
