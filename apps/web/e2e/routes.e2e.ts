@@ -116,7 +116,7 @@ async function serve(page: Page, world: World = {}) {
 }
 
 const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
-/** A place the sidebar lists by name: Search, Tasks, Docs. */
+/** A place the sidebar lists by name: Search, Board, Docs. */
 const tab = (page: Page, name: string) => places(page).getByRole("link", { name: new RegExp(`^${name}`) });
 const settingsButton = (page: Page) => places(page).getByRole("button", { name: /^Settings/ });
 const searchButton = (page: Page) => tab(page, "Search");
@@ -127,13 +127,13 @@ const create = (page: Page, name: string) => places(page).getByRole("button", { 
 const crumbs = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
 const chatList = (page: Page) => page.getByRole("navigation", { name: "Chats" });
 const docsList = (page: Page) => page.getByRole("region", { name: "Docs" });
-const tasksList = (page: Page) => page.getByRole("region", { name: "Tasks" });
+const tasksList = (page: Page) => page.getByRole("region", { name: "Board" });
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
 
-type Section = "Chat" | "Docs" | "Tasks" | null;
+type Section = "Chat" | "Docs" | "Board" | null;
 /** Where the sidebar says the person is. Docs and Tasks mark their row; Search, Spend and Settings mark their own way in. */
 async function expectPlace(page: Page, section: Section, also: "settings" | "spend" | "search" | null = null) {
-  for (const name of ["Docs", "Tasks"] as const) {
+  for (const name of ["Docs", "Board"] as const) {
     if (section === name) await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
     else await expect(tab(page, name)).not.toHaveAttribute("aria-current");
   }
@@ -175,14 +175,14 @@ for (const size of [DESKTOP, MEDIUM]) {
       // A doc's address is its own (Warpcore 13); an old link's ?chat= still opens it.
       { address: `/docs/${DOC}`, lands: `/docs/${DOC}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
-      { address: "/tasks", lands: "/tasks", section: "Tasks", there: (page) => expect(tasksList(page).getByRole("listitem")).toHaveCount(1) },
+      { address: "/tasks", lands: "/tasks", section: "Board", there: (page) => expect(tasksList(page).getByRole("listitem")).toHaveCount(1) },
       // The New task form is a layer over the list, so its address becomes the list's.
-      { address: "/tasks/new", lands: "/tasks", section: "Tasks", layer: "New task", there: (page) => expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused() },
-      { address: `/tasks/${TASK}`, lands: `/tasks/${TASK}`, section: "Tasks", there: (page) => expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible() },
+      { address: "/tasks/new", lands: "/tasks", section: "Board", layer: "New task", there: (page) => expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused() },
+      { address: `/tasks/${TASK}`, lands: `/tasks/${TASK}`, section: "Board", there: (page) => expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible() },
       {
         address: `/tasks/${TASK}/review`,
         lands: `/tasks/${TASK}/review`,
-        section: "Tasks",
+        section: "Board",
         there: async (page) => {
           // The review is a screen of its own: the changes, and the way back to the task.
           await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeInViewport();
@@ -274,7 +274,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.goto(`/c/${OLDER}`);
       await expect(page.getByText("Inside An older chat")).toBeVisible();
 
-      await tab(page, "Tasks").click();
+      await tab(page, "Board").click();
       await expect(page).toHaveURL("/tasks");
       await tasksList(page).getByRole("listitem").first().getByRole("link", { name: "Say hello" }).click();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
@@ -296,7 +296,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.goBack();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       await expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible();
-      await expectPlace(page, "Tasks");
+      await expectPlace(page, "Board");
       await page.goBack();
       await expect(page).toHaveURL("/tasks");
       // No task is open: at most the list's first row stands beside it (lane A, A3), with no way back.
@@ -311,7 +311,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.goForward();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       await expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible();
-      await expectPlace(page, "Tasks");
+      await expectPlace(page, "Board");
     });
 
     test("a task opened from the list closes back to the list; one opened from a link has the list behind it", async ({ page }) => {
@@ -392,13 +392,13 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(create("New chat")).toBeVisible();
       await tab(page, "Docs").click();
       await expect(create("New doc")).toBeVisible();
-      await tab(page, "Tasks").click();
+      await tab(page, "Board").click();
       await expect(create("New task")).toBeVisible();
       await settingsButton(page).click();
       await expect(create("New chat")).toBeVisible();
 
       // A task and a doc each have a form, which opens over the section and adds no step to go back through.
-      await tab(page, "Tasks").click();
+      await tab(page, "Board").click();
       const steps = await page.evaluate(() => window.history.length);
       await create("New task").click();
       const newTask = page.getByRole("dialog", { name: "New task" });
@@ -452,8 +452,8 @@ for (const size of [DESKTOP, MEDIUM]) {
         await page.goto("/tasks");
         await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
         // How many tasks need you, the spend paused, and an update on offer.
-        await expect(tab(page, "Tasks")).toHaveAccessibleName("Tasks, 1 needs you");
-        await expect(tab(page, "Tasks").locator('[data-slot="nav-mark"][data-tone="needs-you"]')).toBeVisible();
+        await expect(tab(page, "Board")).toHaveAccessibleName("Board, 1 needs you");
+        await expect(tab(page, "Board").locator('[data-slot="nav-mark"][data-tone="needs-you"]')).toBeVisible();
         await expect(settingsButton(page).locator('[data-slot="indicator"]')).toBeVisible();
         await expect(create(page, "New task")).toBeVisible();
         if (!medium) {
@@ -461,7 +461,7 @@ for (const size of [DESKTOP, MEDIUM]) {
           await expect(spendLink(page)).toContainText("$10.00 today");
         }
         // Nothing in the sidebar is cut off.
-        for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Tasks"), tab(page, "Docs"), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
+        for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Board"), tab(page, "Docs"), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
         await page.evaluate(() => document.fonts.ready);
         await expectNoBlockingViolations(page);
       });

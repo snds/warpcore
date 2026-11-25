@@ -6,8 +6,6 @@ import {
   Button,
   DropdownMenuItem,
   EmptyState,
-  FilterChip,
-  FilterChipGroup,
   FloatButton,
   Icon,
   SectionHeader,
@@ -18,28 +16,23 @@ import {
 } from "@unicron/ui";
 import { ATTENTION_ORDER, GROUP_LABEL, isTaskEnded, type AttentionGroup, type TaskRunState, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
+import { useConversation } from "../chat/conversation-state";
 import { sessionPath, taskPath, taskReviewPath } from "../chat/route";
 import { useMonitorEntry } from "../monitor/monitor-banner";
 import { useOpenCreate } from "../shell/create";
 import { count, meta } from "../shell/format";
 import { navigate } from "../shell/navigation";
+import { useProjects } from "../shell/projects";
 import type { SectionRefresh } from "../shell/refresh";
+import { ALL_PROJECTS, ProjectChips } from "./project-chips";
 import { wordsFor } from "./task-block";
 import { CancelTaskAsk } from "./task-cancel";
 import { TaskRow } from "./task-row";
 import { oldestFirst, TASKS_CAP, useNeedsYou } from "./tasks-state";
 
-/** The chips (Warpcore U-15): All, then the four groups every state falls in, so their counts add up to All. */
+/** The four groups every state falls in, so their counts add up to all (Warpcore U-15): the head's counts. */
 export type Show = "all" | "planned" | "running" | "waiting" | "done";
 type Group = Exclude<Show, "all">;
-
-export const SHOWS: { value: Show; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "planned", label: "Planned" },
-  { value: "running", label: "Running" },
-  { value: "waiting", label: "Waiting" },
-  { value: "done", label: "Done" },
-];
 
 /** Planned: waits for Start. Running: queued, thinking, working, and paused (its row says Paused). Waiting: needs you. Done: done, stopped, failed. */
 export function groupOf(state: TaskRunState): Group {
@@ -49,9 +42,10 @@ export function groupOf(state: TaskRunState): Group {
   return "running";
 }
 
-export const shows = (show: Show, task: Pick<TaskView, "state">) => show === "all" || groupOf(task.state) === show;
+/** Every task of every project, or one project's (the Board's chips). */
+export const inProject = (project: string, task: Pick<TaskView, "projectId">) => project === ALL_PROJECTS || task.projectId === project;
 
-/** How many tasks each chip shows. The four groups add up to All. */
+/** How many tasks are in each group. The four add up to all. */
 export function countsOf(tasks: Pick<TaskView, "state">[]): Record<Show, number> {
   const counts: Record<Show, number> = { all: tasks.length, planned: 0, running: 0, waiting: 0, done: 0 };
   for (const task of tasks) counts[groupOf(task.state)] += 1;
@@ -72,23 +66,15 @@ export function orderTasks(tasks: TaskView[]): TaskView[] {
 const shown = (n: number, capped: boolean) => `${count(n)}${capped ? "+" : ""}`;
 
 /**
- * `Tasks · 03 running · 01 waiting on you`, then `· 01 planned` when any. `short` (a phone) leaves the
- * planned count to its chip, so the line fits one line at 390 px.
+ * `Board · 03 running · 01 waiting on you`, then `· 01 planned` when any. `short` (a phone) leaves the
+ * planned count out, so the line fits one line at 390 px.
  */
 export function tasksOverline(counts: Record<Show, number>, capped = false, short = false): string {
-  return meta("Tasks", `${shown(counts.running, capped)} running`, `${shown(counts.waiting, capped)} waiting on you`, !short && counts.planned > 0 && `${shown(counts.planned, capped)} planned`);
+  return meta("Board", `${shown(counts.running, capped)} running`, `${shown(counts.waiting, capped)} waiting on you`, !short && counts.planned > 0 && `${shown(counts.planned, capped)} planned`);
 }
 
 /** The title's count: `/12`, and `/200+` at the cap. */
 export const tasksCount = (n: number) => (n >= TASKS_CAP ? `/${count(TASKS_CAP)}+` : `/${count(n)}`);
-
-const WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-/** The Waiting chip's empty body ends with what runs now, from the real count; nothing at 0 (Mobile 12). */
-export function runningSentence(n: number): string | null {
-  if (n <= 0) return null;
-  if (n === 1) return "One is running now.";
-  return `${WORDS[n] ?? n} are running now.`;
-}
 
 /** Stop works on anything that hasn't ended or isn't merely planned. */
 const stoppable = (task: TaskView) => !isTaskEnded(task.state) && task.state !== "planned";
@@ -109,12 +95,15 @@ export function leadingFor(task: TaskView): { label: string; icon: "arrow--right
 export type TasksRead = { tasks: TaskView[] | null; failed: boolean; load: () => Promise<unknown>; put: (task: TaskView) => void };
 
 /**
- * Every task, from every chat, in one list (Warpcore U-15; Mobile 06, Desktop 01): the page head with
- * its counts, the five chips, then the rows, what needs the person first. A row opens the task at
- * its own address. Each row has its menu (Open, Open chat, and Stop or Cancel task), and on a phone
- * its swipes, which run nothing on a full swipe.
+ * The Board (Warpcore canvas, Board; U-15): every task, from every project, in one place. The page head
+ * with its counts and New task, the project chips, then the groups, what needs the person first, each
+ * row naming its project. A row opens the task at its own address. Each row has its menu (Open, Open
+ * chat, and Stop or Cancel task), and on a phone its swipes, which run nothing on a full swipe.
  */
-export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: TasksRead; show: Show; onShow: (show: Show) => void; selectedId: string | null; refresh: SectionRefresh }) {
+export function TasksPlace({ read, project, onProject, selectedId, refresh }: { read: TasksRead; project: string; onProject: (project: string) => void; selectedId: string | null; refresh: SectionRefresh }) {
+  const { sessions } = useConversation();
+  const projects = useProjects(sessions);
+  const nameOf = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name : undefined);
   const { phone, split } = useAppFrame();
   const openCreate = useOpenCreate();
   const monitor = useMonitorEntry();
@@ -126,7 +115,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
   const ordered = all ? orderTasks(all) : null;
   const capped = (all?.length ?? 0) >= TASKS_CAP;
   const counts = countsOf(all ?? []);
-  const rows = ordered?.filter((task) => shows(show, task)) ?? [];
+  const rows = ordered?.filter((task) => inProject(project, task)) ?? [];
   const loading = all === null && !read.failed;
   const retry = () => void read.load();
 
@@ -145,9 +134,9 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
   // EmptyState keeps its own 16 from the column's edge, so it stands in the section as it is.
   if (all !== null && all.length === 0 && !read.failed)
     return (
-      <section aria-label="Tasks">
+      <section aria-label="Board">
         <EmptyState
-          overline="Tasks · 0"
+          overline="Board · 0"
           title="No tasks yet."
           body="Give an agent coding work. You check the plan, then review the changes."
           action={
@@ -161,14 +150,13 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
 
   if (all === null && read.failed)
     return (
-      <section aria-label="Tasks">
-        <EmptyState tone="critical" overline="Tasks" title="Tasks couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+      <section aria-label="Board">
+        <EmptyState tone="critical" overline="Board" title="Tasks couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
       </section>
     );
 
-  // The head's actions: the way into the monitor while it holds anything, and on a phone the plain twin of pull to refresh.
-  const actions =
-    monitor || phone ? (
+  // The head's actions: the way into the monitor while it holds anything, New task, and on a phone the plain twin of pull to refresh.
+  const actions = (
       <>
         {monitor && (
           <Button variant="ghost" size="sm" onClick={monitor.review}>
@@ -176,19 +164,17 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
           </Button>
         )}
         {/* Beside the title, so the chips stand right under it (Mobile 06). */}
-        {phone && <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />}
+        {phone ? (
+          <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />
+        ) : (
+          <Button variant="secondary" size="sm" onClick={() => openCreate("task")}>
+            New task
+          </Button>
+        )}
       </>
-    ) : undefined;
-
-  const chips = loading ? undefined : (
-    <FilterChipGroup scroll label="Show" value={show} onValueChange={(next) => onShow(next as Show)}>
-      {SHOWS.map(({ value, label }) => (
-        <FilterChip key={value} value={value} count={capped ? shown(counts[value], true) : counts[value]}>
-          {label}
-        </FilterChip>
-      ))}
-    </FilterChipGroup>
   );
+
+  const chips = loading || projects.length === 0 ? undefined : <ProjectChips projects={projects} tasks={all ?? []} value={project} onValueChange={onProject} />;
 
   const menuFor = (task: TaskView, leading: string | null): ReactNode => (
     <>
@@ -223,7 +209,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
   const rowFor = (task: TaskView) => {
     const lead = leadingFor(task);
     const selected = split && task.id === selectedId;
-    const row = <TaskRow key={task.id} task={task} selected={selected} href={taskPath(task.id)} menu={menuFor(task, phone ? (lead?.label ?? null) : null)} />;
+    const row = <TaskRow key={task.id} task={task} project={nameOf(task.projectId)} selected={selected} href={taskPath(task.id)} menu={menuFor(task, phone ? (lead?.label ?? null) : null)} />;
     if (!phone) return row;
     // A left swipe: Stop, or Cancel task on a plan, which asks. Neither can be undone, so neither runs on a full swipe.
     const trailing: SwipeRowAction[] = stoppable(task)
@@ -241,32 +227,12 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
     );
   };
 
-  const empty = (() => {
-    if (show === "waiting") {
-      const sentence = runningSentence(counts.running);
-      return (
-        <EmptyState
-          overline="Waiting · 0"
-          title="Nothing waits on you."
-          body={["Agents put tasks here when they need a review or a decision.", sentence].filter(Boolean).join(" ")}
-          action={
-            !phone && counts.running > 0 ? (
-              <Button variant="secondary" onClick={() => onShow("running")}>
-                Show running
-              </Button>
-            ) : undefined
-          }
-        />
-      );
-    }
-    const title = show === "planned" ? "Nothing is planned." : show === "running" ? "Nothing is running." : "Nothing has finished.";
-    const label = SHOWS.find((s) => s.value === show)!.label;
-    return <EmptyState overline={`${label} · 0`} title={title} />;
-  })();
+  // A project with nothing in it, of the ones its chip picks.
+  const empty = <EmptyState overline={`${nameOf(project) ?? "Project"} · 0`} title="Nothing here yet." body="Tasks you start in this project show here." />;
 
   return (
-    <section aria-label="Tasks" aria-busy={loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? "Tasks · Loading" : tasksOverline(counts, capped, phone)} title="Tasks" count={loading ? undefined : tasksCount(counts.all)} actions={actions} below={chips} />
+    <section aria-label="Board" aria-busy={loading || undefined} className="flex flex-col pb-6">
+      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? "Board · Loading" : tasksOverline(counts, capped, phone)} title="Board" count={loading ? undefined : tasksCount(counts.all)} actions={actions} below={chips} />
       {(read.failed || problem) && (
         <AppFrameInset>
           <div className="flex flex-col gap-4 pb-4">
@@ -299,7 +265,7 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
             ))}
           </div>
         </AppFrameInset>
-      ) : rows.length > 0 && show === "all" && rows.every((t) => t.work) ? (
+      ) : rows.length > 0 && rows.every((t) => t.work) ? (
         // T1.5: the Board. All, grouped by attention, what needs the person first; Done shut until opened (D.1).
         <div className="flex flex-col gap-2">
           {boardGroups(rows).map(({ group, tasks }) => {
@@ -350,18 +316,4 @@ export function TasksPlace({ read, show, onShow, selectedId, refresh }: { read: 
  */
 export function boardGroups(tasks: TaskView[]): { group: AttentionGroup; tasks: TaskView[] }[] {
   return ATTENTION_ORDER.map((group) => ({ group, tasks: tasks.filter((t) => t.work?.group === group) })).filter((g) => g.tasks.length > 0);
-}
-
-/** Desktop 06: beside an empty Waiting chip, what runs now, so the right column is never blank. */
-export function RunningNow({ tasks }: { tasks: TaskView[] }) {
-  return (
-    <section aria-label="Running now" className="flex flex-col">
-      <SectionHeader title="Running now" count={tasks.length} level={2} />
-      <div role="list" aria-label="Running now">
-        {tasks.map((task) => (
-          <TaskRow key={task.id} task={task} href={taskPath(task.id)} />
-        ))}
-      </div>
-    </section>
-  );
 }

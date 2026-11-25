@@ -118,7 +118,7 @@ test.describe("laptop", () => {
     await open(page, "/tasks");
     await page.locator("[data-monitor-banner]").getByRole("button", { name: "Not now" }).click();
     await expect(page.locator("[data-monitor-banner]")).toHaveCount(0);
-    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor · 3" }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "Monitor · 3" }).click();
     const layer = review(page);
     await layer.getByRole("list", { name: "Paused" }).getByRole("button", { name: "A secret written to a log" }).click();
     await expect(layer).toHaveCount(0);
@@ -141,7 +141,7 @@ test.describe("phone", () => {
 
   test("a full-height sheet, with Triage and Open task in each row's menu", async ({ page }) => {
     const fake = await open(page, "/tasks");
-    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor · 3" }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "Monitor · 3" }).click();
     const layer = review(page);
     await expect(layer).toBeVisible();
     const box = (await layer.boundingBox())!;
@@ -164,7 +164,7 @@ test.describe("phone", () => {
 
   test("Open task, from a paused row's menu", async ({ page }) => {
     await open(page, "/tasks");
-    await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Monitor · 3" }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "Monitor · 3" }).click();
     const row = review(page).getByRole("list", { name: "Paused" }).getByRole("listitem").first();
     // A mouse shows the row's menu button on hover; a finger always sees it.
     await row.hover();

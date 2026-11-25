@@ -13,7 +13,7 @@ const NO_MODELS = AliasesResponse.parse({ aliases: [] });
 /** The Tasks list with its rows drawn, and the running task's strip where there is one. */
 async function tasksList(page: Page) {
   await page.goto("/tasks");
-  await expect(page.getByRole("region", { name: "Tasks" }).getByRole("link").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Board" }).getByRole("link").first()).toBeVisible();
 }
 
 /** The shell: what holds every place, and the whole-app states (first run, signed out, can't reach). */
@@ -77,7 +77,7 @@ export const scenes: Scene[] = [
       await page.route("**/api/sessions", () => new Promise(() => {}));
       await page.goto("/tasks");
       await expect(page.locator('[data-slot="skeleton"][data-variant="row"]')).toHaveCount(5);
-      await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Board", level: 1 })).toBeVisible();
     },
   },
   {

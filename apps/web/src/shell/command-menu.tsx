@@ -14,9 +14,9 @@ import { navigate } from "./navigation";
 const RECENT_CHATS = 5;
 
 const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?: string }[] = [
-  { label: "Chat", icon: "chat", path: "/" },
+  { label: "Home", icon: "home", path: "/" },
   { label: "Docs", icon: "document", path: DOCS_PATH, also: "canvases notes" },
-  { label: "Tasks", icon: "task", path: TASKS_PATH },
+  { label: "Board", icon: "dashboard", path: TASKS_PATH, also: "tasks" },
   { label: "Search", icon: "search", path: pathFor({ kind: "search", q: "", in: null }), also: "find", keys: "/" },
   { label: "Spend", icon: "currency", path: SPEND_PATH, also: "cost caps money" },
   { label: "Your notes", icon: "notebook", path: NOTES_PATH, also: "workspace memory brain knows" },

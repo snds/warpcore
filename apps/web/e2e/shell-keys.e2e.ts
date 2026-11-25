@@ -18,7 +18,7 @@ const [OCEAN, RECIPES] = WORLD.chats;
 async function open(page: Page, path = "/tasks") {
   const state = await serve(page);
   await page.goto(path);
-  if (path === "/tasks") await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  if (path === "/tasks") await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
   return state;
 }
 
@@ -67,9 +67,9 @@ test("Cmd or Ctrl + K opens the command menu, and its last row searches", async 
   // Every group, in order, and the last row is always the search.
   await expect(menu(page).locator("[cmdk-group-heading]")).toHaveText(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
   expect((await options(page)).map((text) => text.split("\n")[0])).toEqual([
-    "Chat",
+    "Home",
     "Docs",
-    "Tasks",
+    "Board",
     "Search",
     "Spend",
     "Your notes",
