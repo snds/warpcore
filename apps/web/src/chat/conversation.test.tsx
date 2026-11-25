@@ -135,6 +135,12 @@ const show = () =>
     </ConversationProvider>,
   );
 
+/** The app opens on Home now (Warpcore canvas 5): a chat that's already there is opened at its own address. */
+const showChat = (id = SESSION_ID) => {
+  window.history.replaceState(null, "", `/c/${id}`);
+  return show();
+};
+
 const type = (text: string) => fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
 const source = () => FakeSource.opened.at(-1)!;
 
@@ -243,7 +249,7 @@ describe("provenance", () => {
         body: { messages: [message({ role: "user", content: "q" }), message({ content: "a", alias: "code-deep", model: "anthropic/claude-sonnet-5-5", routing: "fallback", inputTokens: 3, outputTokens: 4, costUsd: "0.012300" })] },
       },
     });
-    show();
+    showChat();
     const trigger = await screen.findByRole("button", { name: /Answered by Coding/ });
     // `· cloud · fallback` after the time: the words left this machine, by the fallback.
     expect(screen.getByText(/ · cloud · fallback$/)).toBeVisible();
@@ -386,7 +392,7 @@ describe("another device", () => {
       "GET /api/sessions": { body: { sessions: [session()] } },
       [`GET /api/sessions/${SESSION_ID}/replies/active`]: { body: { reply } },
     });
-    show();
+    showChat();
     await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
     source().emit({ type: "token", text: "already going" });
     expect(await screen.findByText("already going")).toBeVisible();
@@ -394,7 +400,7 @@ describe("another device", () => {
 
   it("catches up on coming back to the page", async () => {
     const api = fakeApi({ "GET /api/sessions": { body: { sessions: [session()] } } });
-    show();
+    showChat();
     await screen.findByRole("textbox", { name: "Message" });
     api.routes[`GET /api/sessions/${SESSION_ID}/messages`] = { body: { messages: [message({ role: "user", content: "from the phone" })] } };
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
@@ -579,7 +585,7 @@ describe("reading offline", () => {
 
   it("keeps what it opened, for next time", async () => {
     fakeApi({ [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: [message({ content: "Worth keeping" })] } }, "GET /api/sessions": { body: { sessions: [session()] } } });
-    show();
+    showChat();
     expect(await screen.findByText("Worth keeping")).toBeVisible();
     await waitFor(async () => expect((await offline.conversation(SESSION_ID))?.messages[0]?.content).toBe("Worth keeping"));
     expect((await offline.sessions())?.[0]?.id).toBe(SESSION_ID);
@@ -623,7 +629,7 @@ describe("editing and copying", () => {
       [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: [message({ role: "user", content: "first" }), message({ content: "answer" })] } },
       [`DELETE /api/sessions/${SESSION_ID}/turns/last`]: { body: { message: message({ seq: 1, role: "user", content: "first" }) } },
     });
-    show();
+    showChat();
     await screen.findByText("answer");
     type("half typed");
     fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
@@ -640,7 +646,7 @@ describe("editing and copying", () => {
         body: { messages: [message({ role: "user", content: "one" }), message({ content: "**two**" }), message({ role: "user", content: "three" }), message({ content: "four" })] },
       },
     });
-    show();
+    showChat();
     await screen.findByText("four");
     expect(screen.getAllByRole("button", { name: "Edit message" })).toHaveLength(1);
     const copies = screen.getAllByRole("button", { name: "Copy message" });
@@ -666,7 +672,7 @@ describe("reading back", () => {
       }
       return working(url as string, init);
     });
-    show();
+    showChat();
     await screen.findByText("m260");
     expect(screen.queryByText("m60")).toBeNull();
     const list = screen.getByRole("group", { name: "Messages" });
@@ -685,7 +691,7 @@ describe("reading back", () => {
     fakeApi({ "GET /api/sessions": { body: { sessions: [session({ lastSeq: 260 })] } }, [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: page(61, 260) } } });
     const working = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, init) => (/before=/.test(String(url)) ? new Response(JSON.stringify({ messages: page(1, 60) })) : working(url as string, init)));
-    show();
+    showChat();
     await screen.findByText("m260");
     const list = screen.getByRole("group", { name: "Messages" });
     fireEvent.scroll(list);

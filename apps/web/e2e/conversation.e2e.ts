@@ -139,7 +139,8 @@ async function open(page: Page, opts: { theme?: (typeof THEMES)[number]; message
       ]),
     }),
   );
-  await page.goto("/");
+  // The bare address is Home: a chat with messages opens by its own address, an empty one as a new chat.
+  await page.goto(messages.length ? `/c/${SESSION_ID}` : "/new");
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
   await page.evaluate(() => document.fonts.ready);

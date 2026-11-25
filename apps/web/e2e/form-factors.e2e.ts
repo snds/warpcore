@@ -156,7 +156,8 @@ async function open(page: Page, { withMessages = false, path = "/" } = {}) {
   await page.route(`**/api/sessions/${SESSION_ID}`, (r) => r.fulfill({ json: { session } }));
   await page.route(`**/api/sessions/${SESSION_ID}/messages*`, (r) => r.fulfill({ json: { messages: MESSAGES } }));
   await page.route(`**/api/sessions/${SESSION_ID}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
-  await page.goto(path);
+  // The bare address is Home, so a chat with messages opens by its own address.
+  await page.goto(path === "/" && withMessages ? `/c/${SESSION_ID}` : path);
   if (path === "/") await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   else await expect(page.locator('[data-slot="app-frame-main"]')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);

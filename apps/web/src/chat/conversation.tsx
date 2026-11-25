@@ -41,6 +41,7 @@ import { ChatHead } from "./context-panel/head";
 import { contextStrip, tasksAmongMessages } from "./context-panel/state";
 import { useContextReach } from "./context-panel/workspace";
 import { openTaskBeside } from "./context-panel/open-task";
+import { Home } from "../home/home";
 import { TaskRow } from "../tasks/task-row";
 import { ContinueChip } from "./continue-chip";
 import { taskPath } from "./route";
@@ -654,6 +655,20 @@ export function Conversation() {
   // On its way: the address names a chat that hasn't arrived yet.
   // Offline with nothing kept for it, there's nothing on its way: what's showing stays.
   const opening = online && route.kind === "session" && route.id !== session?.id && route.id !== missing;
+
+  // Home (Warpcore canvas 5) is a new chat too: the same box, under the greeting, with what waits and what's recent.
+  if (fresh && route.kind === "home" && modelCount > 0) {
+    return (
+      <Home
+        composer={
+          <div className="flex flex-col gap-3">
+            <MessageBox stopping={false} onStop={onStop} strip={null} facts={false} />
+            <NewChatChoices />
+          </div>
+        }
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

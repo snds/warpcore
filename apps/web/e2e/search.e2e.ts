@@ -256,9 +256,10 @@ test("Escape clears, then leaves", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(field(page)).toHaveValue("");
   await expect(field(page)).toBeFocused();
-  // Arrived at from a link, there is nothing of this app behind it: leaving goes to Chat, not out of the app.
+  // Arrived at from a link, there is nothing of this app behind it: leaving goes Home, not out of the app.
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(`/c/${OCEAN.id}`);
+  await expect(page).toHaveURL("/");
+  await expect(page.locator('[data-slot="home"]')).toBeVisible();
 });
 
 test("the sidebar's Search is the way in, and is the one marked there", async ({ page }) => {

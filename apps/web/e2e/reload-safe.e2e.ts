@@ -45,11 +45,13 @@ async function fakeApi(page: Page, { sessions = SESSIONS }: { sessions?: object[
 const box = (page: Page) => page.getByRole("textbox", { name: "Message" });
 
 test.describe("a conversation's address", () => {
-  test("the bare address opens the newest, and says so in the address bar", async ({ page }) => {
+  test("the bare address is Home, and a reload stays there", async ({ page }) => {
     await fakeApi(page);
     await page.goto("/");
-    await expect(page.getByText("Inside The newest one")).toBeVisible();
-    await expect(page).toHaveURL(`/c/${FIRST}`);
+    await expect(page.getByRole("list", { name: "Recent conversations" }).getByRole("link", { name: /The newest one/ })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('[data-slot="home"]')).toBeVisible();
+    await expect(page).toHaveURL("/");
   });
 
   test("a link, and a reload, land on that conversation", async ({ page }) => {
