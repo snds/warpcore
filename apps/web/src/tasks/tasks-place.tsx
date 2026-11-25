@@ -165,7 +165,11 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
         )}
         {/* Beside the title, so the chips stand right under it (Mobile 06). */}
         {phone ? (
-          <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />
+          // A phone has no create button at its foot (Warpcore canvas, Phone): New task stands here.
+          <>
+            <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />
+            <FloatButton size="m" icon="add" label="New task" onClick={() => openCreate("task")} />
+          </>
         ) : (
           <Button variant="secondary" size="sm" onClick={() => openCreate("task")}>
             New task

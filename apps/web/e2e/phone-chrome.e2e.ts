@@ -4,8 +4,8 @@ import { chat, task, type Task } from "./support/found";
 
 /**
  * The phone's floating chrome (Mobile 06, States 02, States 03; Warpcore U-02): the two rows, the
- * running task's strip, quick create and its three ways in, a second press on the active tab, the
- * scrolled form, and the pushed screens. The sizes and the keyboard are in form-factors.e2e.ts.
+ * running task's strip, New task and New doc in their page heads, a second press on the active tab,
+ * the scrolled form, and the pushed screens. The sizes and the keyboard are in form-factors.e2e.ts.
  */
 
 const HERE = chat(1, "Harbour plans");
@@ -52,8 +52,8 @@ const topRow = (page: Page) => page.locator('[data-slot="app-frame-top-row"]');
 const bottomRow = (page: Page) => page.locator('[data-slot="app-frame-bottom-row"]');
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 const strip = (page: Page) => page.locator('[data-slot="accessory"]');
-const create = (page: Page, name: string) => bottomRow(page).getByRole("button", { name, exact: true });
-const quickCreate = (page: Page) => page.getByRole("menu", { name: "Create" });
+/** A button in the page's own head, such as New task on Board. */
+const headButton = (page: Page, name: string) => page.locator('[data-slot="app-frame-page-head"]').getByRole("button", { name, exact: true });
 const box = async (l: Locator) => (await l.boundingBox())!;
 
 /**
@@ -73,7 +73,7 @@ async function barsAtTheBottom(page: Page) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the rows as drawn: 48 high, 16 from the edges, and one primary at the bottom", async ({ page }) => {
+  test("the rows as drawn: 48 high, 16 from the edges, Search on the right, and nothing primary at the bottom", async ({ page }) => {
     await open(page, "/tasks");
     const settings = topRow(page).getByRole("button", { name: "Settings" });
     await expect(topRow(page).locator('[data-slot="app-lockup"]')).toContainText("Warpcore");
@@ -82,16 +82,16 @@ test.describe("on a phone", () => {
     expect(s.x + s.width).toBe(390 - 16);
 
     const search = bottomRow(page).getByRole("button", { name: "Search" });
-    const make = create(page, "New task");
-    const [a, b, bar] = [await box(search), await box(make), await box(sections(page))];
-    expect([a.x, a.height, b.height, bar.height]).toEqual([16, 48, 48, 48]);
-    expect(b.x + b.width).toBe(390 - 16);
-    expect(b.y + b.height).toBe(844 - 16);
-    expect(bar.x).toBe(a.x + a.width + 8);
-    // The sections are links, one current. Create is the row's one primary; Search is neutral.
+    const [a, bar] = [await box(search), await box(sections(page))];
+    expect([a.width, a.height, bar.height]).toEqual([48, 48, 48]);
+    expect(bar.x).toBe(16);
+    expect(a.x + a.width).toBe(390 - 16);
+    expect(a.y + a.height).toBe(844 - 16);
+    expect(a.x).toBeGreaterThanOrEqual(bar.x + bar.width + 8);
+    // The sections are links, one current. No create button: Board's head makes a task (Warpcore canvas, Phone).
     await expect(sections(page).getByRole("link")).toHaveText(["", "", "", ""]);
     await expect(sections(page).getByRole("link", { name: /^Board/ })).toHaveAttribute("aria-current", "page");
-    await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(1);
+    await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(0);
     await expect(search).toHaveAttribute("data-kind", "neutral");
     await expectNoBlockingViolations(page);
   });
@@ -104,7 +104,7 @@ test.describe("on a phone", () => {
     await expect(sections(page).locator("[aria-current]")).toHaveCount(0);
     // As Mobile 13 draws it, the top row is the way back.
     await expect(topRow(page).getByRole("button", { name: "Back" })).toBeVisible();
-    await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(1);
+    await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(0);
   });
 
   test("a running task shows in the strip, and the strip and its Open both open it", async ({ page }) => {
@@ -128,50 +128,11 @@ test.describe("on a phone", () => {
     expect(await barsAtTheBottom(page)).toBeLessThanOrEqual(2);
   });
 
-  test("a tap on create makes the section's thing", async ({ page }) => {
+  // Docs' head makes a doc once there are some (docs.e2e.ts); empty, the empty state's New doc is the one way.
+  test("Board's head makes a task", async ({ page }) => {
     await open(page, "/tasks");
-    await create(page, "New task").click();
+    await headButton(page, "New task").click();
     await expect(page.getByRole("form", { name: "New task" })).toBeVisible();
-    await expect(quickCreate(page)).toHaveCount(0);
-  });
-
-  test("quick create, held: a menu over the scrim, and create turns into Close", async ({ page }) => {
-    await open(page, "/tasks");
-    const make = create(page, "New task");
-    await expect(make).toHaveAttribute("aria-haspopup", "menu");
-    const b = await box(make);
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(800);
-    await page.mouse.up();
-    await expect(quickCreate(page)).toBeVisible();
-    await expect(quickCreate(page)).toContainText("Create · long press");
-    await expect(quickCreate(page).getByRole("menuitem")).toHaveText(["New task", "New chat", "New doc"]);
-    await expect(create(page, "Close quick create")).toBeVisible();
-    // The hold didn't also tap.
-    await expect(page.getByRole("dialog", { name: "New task" })).toHaveCount(0);
-    // Above the button, its right edge on the button's.
-    const menu = await box(quickCreate(page));
-    expect(menu.y + menu.height).toBeLessThanOrEqual(b.y);
-    expect(Math.abs(menu.x + menu.width - (b.x + b.width))).toBeLessThanOrEqual(1);
-    await quickCreate(page).getByRole("menuitem", { name: "New chat" }).click();
-    await expect(page).toHaveURL("/new");
-  });
-
-  test("quick create, swiped up", async ({ page }) => {
-    await open(page, "/docs");
-    // Found by what it is, not its name: its name turns to Close once the menu opens.
-    const make = bottomRow(page).locator('[aria-haspopup="menu"]');
-    await expect(make).toHaveAccessibleName("New doc");
-    const b = await box(make);
-    const at = (y: number) => ({ bubbles: true, isPrimary: true, pointerId: 7, pointerType: "touch", clientX: b.x + b.width / 2, clientY: y, button: 0 });
-    await make.dispatchEvent("pointerdown", at(b.y + 30));
-    await make.dispatchEvent("pointermove", at(b.y + 20));
-    await make.dispatchEvent("pointermove", at(b.y - 10));
-    await make.dispatchEvent("pointerup", at(b.y - 10));
-    await expect(quickCreate(page)).toBeVisible();
-    await quickCreate(page).getByRole("menuitem", { name: "New doc" }).click();
-    await expect(page.getByRole("dialog", { name: "New doc" })).toBeVisible();
   });
 
   test("a swipe up on Search opens Search, as a tap does", async ({ page }) => {
@@ -184,25 +145,6 @@ test.describe("on a phone", () => {
     await search.dispatchEvent("pointerup", at(b.y - 10));
     await expect(page).toHaveURL("/search");
     await expect(page.getByRole("searchbox")).toBeFocused();
-  });
-
-  test("quick create, from the keyboard: Arrow Up opens it, Escape closes it and gives focus back", async ({ page }) => {
-    await open(page, "/tasks");
-    const make = create(page, "New task");
-    await make.focus();
-    await page.keyboard.press("ArrowUp");
-    await expect(quickCreate(page)).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(quickCreate(page)).toHaveCount(0);
-    await expect(make).toBeFocused();
-    // Shift+F10, the float button's long-press keys since Unicron 1.1 (Shift+Enter makes a new line in a field), opens it too; then the arrows pick a row.
-    await page.keyboard.press("Shift+F10");
-    await expect(quickCreate(page)).toBeVisible();
-    await page.keyboard.press("ArrowDown");
-    await expect(quickCreate(page).getByRole("menuitem", { name: "New task" })).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL("/new");
   });
 
   // From a pushed screen the press goes to the section's root: refresh.test.tsx covers that. On a phone a
@@ -262,12 +204,10 @@ test.describe("on a phone", () => {
   });
 
   for (const theme of ["light", "dark"] as const) {
-    test(`axe finds nothing serious with quick create open, ${theme}`, async ({ page }) => {
+    test(`axe finds nothing serious on Board's head, ${theme}`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
       await open(page, "/tasks");
-      await create(page, "New task").focus();
-      await page.keyboard.press("ArrowUp");
-      await expect(quickCreate(page)).toBeVisible();
+      await expect(headButton(page, "New task")).toBeVisible();
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
       await expectNoBlockingViolations(page);
     });

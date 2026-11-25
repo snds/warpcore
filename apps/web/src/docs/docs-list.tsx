@@ -1,5 +1,5 @@
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
-import { AppFramePageHead, Banner, Button, EmptyState, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
+import { AppFramePageHead, Banner, Button, EmptyState, FloatButton, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
 import type { DocKind, LibraryItem } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { docPath } from "../chat/route";
@@ -97,14 +97,22 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
   const shape = docsShape(lists);
   const retry = () => void lists.load();
 
-  // A phone pulls to fetch again; Check again is the same, without the gesture (decisions §8).
+  // A phone pulls to fetch again; Check again is the same, without the gesture (decisions §8). A phone has no
+  // sidebar to make a doc from, so New doc stands in the head beside it (Warpcore canvas, Phone).
   const checkAgain = phone ? (
     <Button variant="ghost" size="sm" loading={refresh.checking} onClick={() => void refresh.checkAgain()}>
       Check again
     </Button>
   ) : undefined;
+  const headActions = phone ? (
+    <>
+      {checkAgain}
+      <FloatButton size="m" icon="add" label="New doc" onClick={() => openCreate("doc")} />
+    </>
+  ) : undefined;
 
   // Empty, the page still has its head (Warpcore 27): every section shows one, so it says where you are.
+  // Its New doc is the empty state's own, so the head doesn't repeat it.
   if (shape.empty)
     return (
       <section aria-label="Docs" className="flex flex-col pb-6">
@@ -134,7 +142,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
 
   return (
     <section aria-label="Docs" aria-busy={shape.loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead overline={shape.loading ? "Docs · Loading" : docsOverline(shape.total, shape.capped)} title="Docs" actions={checkAgain} />
+      <AppFramePageHead overline={shape.loading ? "Docs · Loading" : docsOverline(shape.total, shape.capped)} title="Docs" actions={headActions} />
       {shape.failed && (
         // A kind that couldn't be read now: the other, or the last good answer, stays under it.
         <div className={`pb-4 ${phone ? "px-4" : ""}`}>

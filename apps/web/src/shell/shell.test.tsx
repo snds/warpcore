@@ -428,31 +428,30 @@ describe("on a phone", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/projects"));
   });
 
-  it("has Search at the start of the bottom row, marked while it's the place showing, with no section marked", async () => {
+  it("has Search at the end of the bottom row, marked while it's the place showing, with no section marked", async () => {
     serve();
     setViewport(390, 844);
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
     const row = document.querySelector<HTMLElement>('[data-slot="app-frame-bottom-row"]')!;
     const search = within(row).getByRole("button", { name: "Search" });
-    expect(search.compareDocumentPosition(sections()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.compareDocumentPosition(sections()) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     fireEvent.click(search);
     expect(window.location.pathname).toBe("/search");
     expect(within(row).getByRole("button", { name: "Search" })).toHaveAttribute("aria-current", "page");
     expect(within(sections()).queryAllByRole("link", { current: "page" })).toEqual([]);
   });
 
-  it("ends the bottom row with create, which names what the section makes, opens a menu, and holds nothing else primary", async () => {
+  it("has no create at its foot, and nothing primary there: Board's head makes a task", async () => {
     serve();
     setViewport(390, 844);
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
     const row = () => document.querySelector<HTMLElement>('[data-slot="app-frame-bottom-row"]')!;
-    const make = within(row()).getByRole("button", { name: "New chat" });
-    expect(make).toHaveAttribute("aria-haspopup", "menu");
-    expect(row().querySelectorAll('[data-kind="primary"]')).toHaveLength(1);
+    expect(within(row()).queryByRole("button", { name: /^New / })).toBeNull();
+    expect(row().querySelectorAll('[data-kind="primary"]')).toHaveLength(0);
     await go("/tasks");
-    expect(within(row()).getByRole("button", { name: "New task" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "New task" })).toBeInTheDocument();
     await go("/settings");
     expect(document.querySelector('[data-slot="app-frame-bottom-row"]')).toBeNull();
   });

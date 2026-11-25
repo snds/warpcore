@@ -211,7 +211,6 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       {phone && (
         <PhoneChrome
           route={route}
-          section={section}
           update={update}
           waiting={waitingMark}
           openSearch={openSearch}

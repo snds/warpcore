@@ -9,9 +9,9 @@ import { FORM_FACTORS } from "./support/sizes";
  *
  * The width class picks the shell, and a short screen overrides it (Unicron's frame decides):
  *
- * - `phone`: the floating rows. The lockup and Settings at the top; Search, the tab bar and create at the foot.
+ * - `phone`: the floating rows. The lockup and Settings at the top; the tab bar and Search at the foot.
  * - `rail`: height is scarce. No top row: a 48 px column 16 from the top, foot and trailing edge, with
- *   Settings at its top and, from its foot up, create, the tab bar turned vertical, then Search.
+ *   Settings at its top and, from its foot up, Search, then the tab bar turned vertical.
  * - `sidebar`: from 600 wide, the left sidebar, its rail at medium width and full from 1100, with the
  *   title row over the content.
  */
@@ -222,16 +222,14 @@ for (const size of SIZES) {
         await expect(topRow(page).locator('[data-slot="app-lockup"]')).toBeVisible();
         const settings = (await topRow(page).getByRole("button", { name: "Settings" }).boundingBox())!;
         expect(settings.x + settings.width).toBeCloseTo(size.width - EDGE, 0);
-        // The bottom row: Search, the tab bar filling, create; 48 high, 16 from the sides and the foot.
+        // The bottom row: the tab bar, then Search; 48 high, 16 from the sides and the foot (Warpcore canvas, Phone).
         const search = (await bottomRow(page).getByRole("button", { name: "Search" }).boundingBox())!;
-        const create = (await bottomRow(page).locator('[aria-haspopup="menu"]').boundingBox())!;
-        expect([search.x, search.height, create.height, nav.height]).toEqual([EDGE, CONTROL, CONTROL, CONTROL]);
-        expect(create.x + create.width).toBeCloseTo(size.width - EDGE, 0);
+        expect([nav.x, search.height, nav.height]).toEqual([EDGE, CONTROL, CONTROL]);
+        expect(search.x + search.width).toBeCloseTo(size.width - EDGE, 0);
         expect(nav.y + nav.height).toBeCloseTo(size.height - EDGE, 0);
-        expect(nav.x).toBeGreaterThan(search.x + search.width);
-        expect(nav.x + nav.width).toBeLessThan(create.x);
-        // One primary in the row: create.
-        await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(1);
+        expect(nav.x + nav.width).toBeLessThan(search.x);
+        // No create button, so nothing primary in the row.
+        await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(0);
       } else {
         // No top row: the strip of ground above the content holds no lockup and no buttons.
         await expect(topRow(page).locator('[data-slot="app-lockup"]')).toHaveCount(0);
@@ -240,13 +238,11 @@ for (const size of SIZES) {
         const settings = (await rail(page).getByRole("button", { name: "Settings" }).boundingBox())!;
         expect([settings.y, settings.width]).toEqual([EDGE, CONTROL]);
         expect(settings.x + settings.width).toBeCloseTo(size.width - EDGE, 0);
-        // ...and from its foot up: create, the tab bar turned vertical, Search.
-        const create = (await rail(page).locator('[aria-haspopup="menu"]').boundingBox())!;
+        // ...and from its foot up: Search, then the tab bar turned vertical.
         const search = (await rail(page).getByRole("button", { name: "Search" }).boundingBox())!;
-        expect(create.y + create.height).toBeCloseTo(size.height - EDGE, 0);
-        expect(create.x + create.width).toBeCloseTo(size.width - EDGE, 0);
-        expect(nav.y + nav.height).toBeLessThanOrEqual(create.y);
-        expect(search.y + search.height).toBeLessThanOrEqual(nav.y);
+        expect(search.y + search.height).toBeCloseTo(size.height - EDGE, 0);
+        expect(search.x + search.width).toBeCloseTo(size.width - EDGE, 0);
+        expect(nav.y + nav.height).toBeLessThanOrEqual(search.y);
         expect(nav.width).toBe(CONTROL);
         expect(nav.height).toBeGreaterThan(nav.width);
         expect(nav.x + nav.width).toBeCloseTo(size.width - EDGE, 0);
