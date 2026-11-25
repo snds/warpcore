@@ -21,6 +21,8 @@ export type Route =
   | { kind: "chats" }
   /** Every project, as a screen of its own: the phone's Projects tab. */
   | { kind: "projects" }
+  /** One project on a phone (Warpcore canvas, Phone: project tabs): its threads, with the project's own tabs. */
+  | { kind: "project"; id: string }
   | { kind: "docs" }
   | { kind: "doc"; id: string; chat: string | null }
   | { kind: "tasks" }
@@ -37,6 +39,7 @@ export type Section = "chat" | "docs" | "tasks";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const SESSION_PATH = new RegExp(`^/c/(${UUID})$`, "i");
+const PROJECT_PATH = new RegExp(`^/projects/(${UUID})$`, "i");
 const DOC_PATH = new RegExp(`^/docs/(${UUID})$`, "i");
 const TASK_PATH = new RegExp(`^/tasks/(${UUID})(/review)?$`, "i");
 const SETTINGS_PATH = /^\/settings(?:\/([a-z]+)(?:\/([^/]+))?)?$/;
@@ -66,6 +69,8 @@ export function routeFor(pathname: string, search = ""): Route {
   if (path === "/new") return { kind: "new" };
   if (path === "/chats") return { kind: "chats" };
   if (path === PROJECTS_PATH) return { kind: "projects" };
+  const project = PROJECT_PATH.exec(path);
+  if (project) return { kind: "project", id: project[1]!.toLowerCase() };
   if (path === "/docs") return { kind: "docs" };
   const doc = DOC_PATH.exec(path);
   if (doc) {
@@ -100,6 +105,8 @@ export function routeFor(pathname: string, search = ""): Route {
 export const NEW_PATH = "/new";
 export const CHATS_PATH = "/chats";
 export const PROJECTS_PATH = "/projects";
+/** One project's page on a phone: `/projects/<id>`. */
+export const projectPath = (id: string) => `${PROJECTS_PATH}/${id}`;
 export const DOCS_PATH = "/docs";
 export const TASKS_PATH = "/tasks";
 export const NEW_TASK_PATH = "/tasks/new";
@@ -137,6 +144,8 @@ export function pathFor(route: Route): string {
       return CHATS_PATH;
     case "projects":
       return PROJECTS_PATH;
+    case "project":
+      return projectPath(route.id);
     case "docs":
       return DOCS_PATH;
     case "doc":

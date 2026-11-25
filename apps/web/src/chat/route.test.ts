@@ -8,6 +8,7 @@ const TASK = "33333333-3333-4333-8333-333333333333";
 /** Every place, with the address that names it. */
 const PLACES: [string, Route][] = [
   ["/", { kind: "home" }],
+  [`/projects/${CHAT}`, { kind: "project", id: CHAT }],
   ["/new", { kind: "new" }],
   [`/c/${CHAT}`, { kind: "session", id: CHAT, beside: null }],
   [`/c/${CHAT}?beside=page:12.2`, { kind: "session", id: CHAT, beside: { kind: "page", seq: 12, n: 2 } }],

@@ -32,6 +32,7 @@ const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then
 const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-page")).then((m) => ({ default: m.SettingsPage })));
 const NotesPage = lazy(() => loadAgain(() => import("../notes/notes-page")).then((m) => ({ default: m.NotesPage })));
 const ProjectsPage = lazy(() => loadAgain(() => import("../projects/projects-page")).then((m) => ({ default: m.ProjectsPage })));
+const ProjectPage = lazy(() => loadAgain(() => import("../projects/project-page")).then((m) => ({ default: m.ProjectPage })));
 const SearchPage = lazy(() => loadAgain(() => import("../search/search-page")).then((m) => ({ default: m.SearchPage })));
 // The two layers the keyboard opens are not in the first load. They are fetched once the app is idle,
 // so the first press finds them there.
@@ -203,6 +204,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
               <NotesPage route={route} />
             ) : route.kind === "projects" ? (
               <ProjectsPage />
+            ) : route.kind === "project" ? (
+              <ProjectPage id={route.id} />
             ) : null}
           </Suspense>
         )}

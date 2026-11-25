@@ -123,6 +123,29 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL("/chats");
   });
 
+  test("a project opens on its own page, with its own tabs (Warpcore canvas, Phone: project tabs)", async ({ page }) => {
+    await serve(page);
+    await page.goto("/projects");
+    await page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /^Harbour/ }).tap();
+    await expect(page).toHaveURL(`/projects/${HARBOUR}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
+    // Its threads by attention, under its name.
+    await expect(page.getByRole("list", { name: "Needs you" })).toContainText("Add axe to the dev dependencies");
+    await expect(page.getByRole("list", { name: "Working" })).toContainText("Chart the harbour");
+    // The app's tabs give way to the project's; Search stays.
+    const tabs = page.getByRole("navigation", { name: "Project" });
+    await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0);
+    await expect(tabs.getByRole("link", { name: "Threads" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "Search" })).toBeVisible();
+    await tabs.getByRole("link", { name: "Knowledge" }).tap();
+    await expect(page).toHaveURL(`/notes?project=${HARBOUR}`);
+    await expect(page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "Knowledge" })).toHaveAttribute("aria-current", "page");
+    // Back goes to every project.
+    await page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back" }).tap();
+    await expect(page).toHaveURL(/\/projects/);
+    await expectNoBlockingViolations(page);
+  });
+
   test("Projects has no blocking violations", async ({ page }) => {
     await serve(page);
     await page.goto("/projects");

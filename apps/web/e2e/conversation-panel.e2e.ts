@@ -822,7 +822,7 @@ test.describe("on a phone", () => {
   test("a thread: Back and Show context on top, the apps button beside the composer, and one bar at the foot", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, title: "Full test suite" }), taskOf(1, { state: "done" })] } });
     const top = page.locator('[data-slot="app-frame-top-row"]');
-    await expect(top.getByRole("button", { name: /^Back to (Chats|Projects)$/ })).toBeVisible();
+    await expect(top.getByRole("button", { name: /^Back to (Chats|the project)$/ })).toBeVisible();
     // Warpcore canvas, Phone (in a thread): the tab bar folds into the apps button, so the foot is the composer alone.
     await expect(page.locator('[data-slot="app-frame-bottom-row"]')).toHaveCount(0);
     await expect(strip(page)).toHaveCount(0);

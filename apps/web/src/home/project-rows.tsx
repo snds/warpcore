@@ -1,7 +1,8 @@
 import { useMemo } from "react";
-import { Icon, ListRow } from "@unicron/ui";
+import { Icon, ListRow, useAppFrame } from "@unicron/ui";
 import { isTaskActive, type Project, type TaskView } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
+import { projectPath } from "../chat/route";
 import { meta } from "../shell/format";
 import { lastActive, projectHref } from "../shell/projects";
 import { When } from "../shell/when";
@@ -37,6 +38,8 @@ export function ProjectRows({ projects, label = "Projects" }: { projects: readon
   const { tasks: all } = useAllTasks();
   const byProject = useMemo(() => tasksByProject(waiting, all), [all, waiting]);
   const active = useMemo(() => lastActive(sessions), [sessions]);
+  // A phone opens a project on its own page, with its tabs (Warpcore canvas, Phone); wider, on its chat beside its threads.
+  const { phone } = useAppFrame();
   return (
     <div role="list" aria-label={label}>
       {projects.map((project) => {
@@ -48,7 +51,7 @@ export function ProjectRows({ projects, label = "Projects" }: { projects: readon
             role="listitem"
             data-project={project.id}
             metaStyle="plain"
-            href={projectHref(project, sessions)}
+            href={phone ? projectPath(project.id) : projectHref(project, sessions)}
             leading={<Icon name="folder" />}
             title={project.name}
             meta={projectState(counts.waiting, counts.running)}
