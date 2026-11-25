@@ -42,7 +42,7 @@ const KeysList = lazy(() => loadKeysList().then((m) => ({ default: m.KeysList })
 /** The Search field's id (search/search-page.tsx), so `/` can put the caret in it when Search is already open. */
 const SEARCH_FIELD_ID = "search-words";
 
-/** "Tasks, 2 need you": how many tasks wait on the person, said with the Tasks item's name. */
+/** "Board, 2 need you": how many tasks wait on the person, said with the Board item's name. */
 const needYou = (count: number) => (count === 1 ? "1 needs you" : `${count} need you`);
 
 /**
