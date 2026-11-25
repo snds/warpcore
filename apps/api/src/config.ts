@@ -72,6 +72,11 @@ const Env = z
      * the gateway team's models, or its task key is refused. Empty: `migrate` holds instead.
      */
     TASK_MIGRATE_ALIASES: z.string().default(""),
+    /**
+     * T3: whose tasks Linear follows, as access subjects, comma-separated. Empty: no mirror. It reaches Linear only
+     * through Synapse's Linear route (SY_SERVICE_SOCKET or SY_REMOTE_URL), so no Linear token is ever set here (TX16).
+     */
+    LINEAR_MIRROR_OWNERS: z.string().default(""),
     /** D12: this build's version (deploy/version.sh), baked into the image. Empty: Settings can't compare. */
     WARPCORE_VERSION: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().optional()),
     /** D12: the sign-ins (emails, comma-separated) that see Settings → Updates. Empty: nobody does. */
@@ -125,6 +130,7 @@ export type Config = {
   /** Null without Synapse: tasks carry no workspace context. */
   syServiceSocket: string | null;
   syRemote: { url: string; token: string } | null;
+  linearMirrorOwners: string[];
   /** Null without a token: Accept is off, and says so. */
   github: { token: string; personalOwners: string[] } | null;
   monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string; workKey: string | null; customerTerms: string[] };
@@ -182,6 +188,7 @@ export function loadConfig(
     sandbox: env.SANDBOX_URL && env.SANDBOX_TOKEN ? { url: env.SANDBOX_URL, token: env.SANDBOX_TOKEN } : null,
     sourcesKey: env.SOURCES_KEY ?? null,
     syServiceSocket: env.SY_SERVICE_SOCKET ?? null,
+    linearMirrorOwners: env.LINEAR_MIRROR_OWNERS.split(",").map((o) => o.trim()).filter(Boolean),
     syRemote: env.SY_REMOTE_URL && env.SY_REMOTE_TOKEN && env.SY_REMOTE_TOKEN.trim().length >= 32 ? { url: env.SY_REMOTE_URL, token: env.SY_REMOTE_TOKEN.trim() } : null,
     github: env.GITHUB_TOKEN
       ? {

@@ -84,6 +84,9 @@ async function session<T>(socketPath: string, work: (call: (method: string, para
   }
 }
 
+/** One call on its own connection, for callers other than workspace context (the Linear route). */
+export const syCall = (socketPath: string, method: string, params: unknown) => session(socketPath, (call) => call(method, params));
+
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 
 export function syServiceSource(socketPath: string): WorkspaceSource {
