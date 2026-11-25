@@ -9,10 +9,11 @@ export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"
 
 /**
  * Waits for running animations to end. A sheet or layer fades in; measured mid-fade its text reads fainter than it
- * is, and on a slow CI runner axe got there first (warpcore#4: muted text in phone sheets).
+ * is, and on a slow CI runner axe got there first (warpcore#4: muted text in phone sheets). An animation that
+ * repeats forever (the needs-you mark's ping) never ends, so it isn't waited on.
  */
 export async function settled(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
 }
 
 export type Blocking = { rule: string; impact: string; nodes: string[] };

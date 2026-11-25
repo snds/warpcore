@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { Button, Icon, ListRow, SectionHeader } from "@unicron/ui";
 import { isTaskActive, type Session, type TaskView } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
@@ -10,6 +10,9 @@ import { useViewer } from "../shell/status";
 import { When } from "../shell/when";
 import { TaskRow } from "../tasks/task-row";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
+
+/** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
+const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
 
 /** How many projects and conversations Home lists; the sidebar and All conversations have the rest. */
 const PROJECTS_SHOWN = 5;
@@ -83,9 +86,18 @@ export function Home({ composer }: { composer: ReactNode }) {
           <section aria-labelledby="home-needs-you" className="flex flex-col gap-1">
             <SectionHeader id="home-needs-you" title="Needs you" count={waiting.length} level={2} />
             <div role="list" aria-label="Needs you">
-              {waiting.map((task) => (
-                <TaskRow key={task.id} task={task} project={projects.find((p) => p.id === task.projectId)?.name} href={taskPath(task.id)} />
-              ))}
+              {waiting.map((task) => {
+                const project = projects.find((p) => p.id === task.projectId)?.name;
+                // A question is answered right here, in one click (Ask Row); anything else opens its task.
+                const row = <TaskRow key={task.id} task={task} project={project} href={taskPath(task.id)} />;
+                return task.waiting?.kind === "question" ? (
+                  <Suspense key={task.id} fallback={row}>
+                    <TaskAsk task={task} project={project} />
+                  </Suspense>
+                ) : (
+                  row
+                );
+              })}
             </div>
           </section>
         )}

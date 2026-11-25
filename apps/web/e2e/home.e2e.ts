@@ -23,7 +23,10 @@ const QUESTION = task(1, PLANS, "Add axe to the dev dependencies", "Add axe", {
 });
 const RUNNING = task(2, PLANS, "Chart the harbour", "Chart it", { state: "working", projectId: HARBOUR });
 
+let answers: unknown[] = [];
+
 async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
+  answers = [];
   const sent = ({ said: _said, ...row }: Chat) => row;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/**", async (r) => {
@@ -36,6 +39,10 @@ async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUEST
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
+    if (path === `/tasks/${QUESTION.id}/answer`) {
+      answers.push(r.request().postDataJSON());
+      return json({ task: { ...QUESTION, state: "working", waiting: null } });
+    }
     if (path === "/tasks") {
       const state = url.searchParams.get("state");
       return json({ tasks: tasks.filter((t) => !state || t.state === state), available: true });
@@ -53,7 +60,11 @@ test("the bare address opens Home, with what needs you first", async ({ page }) 
   await expect(home(page).getByText("1 thing needs you. 1 task is running.")).toBeVisible();
   await expect(home(page).getByRole("textbox", { name: "Message" })).toBeVisible();
 
-  await expect(page.getByRole("list", { name: "Needs you" }).getByRole("link", { name: /Add axe to the dev dependencies/ })).toBeVisible();
+  // A question is an Ask Row: answered right here, the safe answer recommended.
+  const ask = page.getByRole("list", { name: "Needs you" }).getByRole("group", { name: "Can I add @axe-core/playwright?" });
+  await expect(ask).toContainText("Harbour");
+  await expect(ask.getByRole("button", { name: "Deny" })).toBeVisible();
+  await expect(ask.getByRole("button", { name: "Allow once" })).toBeVisible();
 
   // Most active first: Harbour's chat is the newest, so it leads, with what waits and runs in it.
   const projects = page.getByRole("list", { name: "Projects" }).getByRole("listitem");
@@ -66,6 +77,28 @@ test("the bare address opens Home, with what needs you first", async ({ page }) 
   await expect(recent.getByRole("listitem")).toHaveCount(3);
   await home(page).getByRole("link", { name: "All conversations" }).click();
   await expect(page).toHaveURL("/chats");
+});
+
+test("a question on Home is answered in one click, with time to undo", async ({ page }) => {
+  await page.clock.install();
+  await serve(page);
+  await page.goto("/");
+  const ask = page.getByRole("group", { name: "Can I add @axe-core/playwright?" });
+  await ask.getByRole("button", { name: "Allow once" }).click();
+  await expect(ask).toContainText("Answered “Allow once”");
+  await expect(ask.getByRole("button", { name: "Undo" })).toBeFocused();
+
+  // Undo takes it back before anything is sent.
+  await ask.getByRole("button", { name: "Undo" }).click();
+  await expect(ask.getByRole("button", { name: "Deny" })).toBeVisible();
+  await page.clock.runFor(6_000);
+  expect(answers).toEqual([]);
+
+  // Left alone, the answer goes once the undo time is up.
+  await ask.getByRole("button", { name: "Deny" }).click();
+  await page.clock.runFor(6_000);
+  await expect.poll(() => answers).toEqual([{ how: "deny" }]);
+  await expect(ask.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
 test("with nothing waiting, Home says so in one line", async ({ page }) => {
