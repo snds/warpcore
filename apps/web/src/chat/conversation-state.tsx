@@ -383,14 +383,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * What the address asks for. The bare address opens the newest chat, as an app's icon should, and
-   * writes that chat's own address in its place. Anywhere that isn't a chat (Docs, Tasks, Search,
+   * What the address asks for. The bare address is Home, whose box starts a new chat. Anywhere that isn't a chat (Docs, Tasks, Search,
    * Spend, Settings), nothing is open, so nothing is being followed or answered there either. The
    * chat list as its own screen leaves what's open alone. What's already showing isn't loaded again:
    * this hears the addresses the chat writes for itself too.
    */
   const showRoute = useCallback(
-    async (list: Session[]) => {
+    async () => {
       const route = currentRoute();
       if (route.kind === "chats") return;
       if (!isChatRoute(route)) {
@@ -402,15 +401,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         goTo(NEW_PATH, "replace");
         return;
       }
-      const id = route.kind === "session" ? route.id : route.kind === "home" ? list[0]?.id : undefined;
+      // Home is where the app opens (Warpcore canvas 5): its box starts a new chat, as /new does.
+      const id = route.kind === "session" ? route.id : undefined;
       if (id) {
-        const shown = openedId.current === id ? undefined : show(id);
-        if (route.kind === "home") goTo(sessionPath(id), "replace");
-        await shown;
-      } else {
-        if (openedId.current !== null) showNew();
-        if (route.kind === "home") goTo(NEW_PATH, "replace");
-      }
+        if (openedId.current !== id) await show(id);
+      } else if (openedId.current !== null) showNew();
     },
     [show, showNew],
   );

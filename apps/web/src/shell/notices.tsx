@@ -295,7 +295,8 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
   const banner = pickBanner({ "sign-in": signInExpired, "spend-paused": paused, monitor, "too-old": tooOld.show, keyboard: keyboardOpen });
   // A chat ends in its composer: a strip at its foot would be a third bar there, so a phone shows it at the top (lane B moves it into the row).
   const chatStrip = phone && section === "chat" && strip && kind !== "running" && !keyboardOpen;
-  const block = !phone && !keyboardOpen;
+  // Home lists what waits in its own Needs you section, so the block would say it twice.
+  const block = !phone && !keyboardOpen && route.kind !== "home";
   return (
     <AppFrameInset data-shell-notices="">
       <div className="flex flex-col gap-4 pb-6 empty:hidden">

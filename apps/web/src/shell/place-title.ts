@@ -13,6 +13,7 @@ const SETTINGS_LABEL: Record<SettingsSection, string> = { models: "Models", task
 export function placeTitle(route: Route, session: Session | null | undefined): PlaceTitle {
   switch (route.kind) {
     case "home":
+      return { current: "Home" };
     case "new":
       return { current: "New chat" };
     case "session":
