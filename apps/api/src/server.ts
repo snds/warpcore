@@ -23,6 +23,8 @@ import { createTaskStore } from "./tasks/store";
 import { createWorkspaceContext } from "./workspace/context";
 import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
+import { createLinearMirror } from "./linear/mirror";
+import { syLinearLocal, syLinearRemote } from "./linear/sy-linear";
 import { customerScrubber } from "@warpcore/monitor";
 import { createCollector, createWorkCollector } from "./monitor/collect";
 import { createLedger, workStore } from "./monitor/ledger";
@@ -103,6 +105,11 @@ const monitor = createMonitor({
   },
 });
 const stopMonitor = monitor.startSweeping();
+// T3: Linear follows each task, through Synapse's Linear route only. No route: no mirror.
+const linearPort = config.syServiceSocket ? syLinearLocal(config.syServiceSocket) : config.syRemote ? syLinearRemote(config.syRemote) : null;
+const stopLinear = linearPort
+  ? createLinearMirror({ db, port: linearPort, owners: config.linearMirrorOwners, appUrl: config.monitor.appUrl, clean: customerScrubber(config.monitor.customerTerms) }).start()
+  : () => undefined;
 const stopPausing = pauser.startTicking();
 // D12: checks for a newer published build at start and every 6 hours (a switch), and when asked.
 // Step 4: with the restart helper, Update and Reload in one click. They wait for tasks holding a VM, and hold new ones.
@@ -159,6 +166,7 @@ process.on("SIGTERM", () => {
   stopFollowingGaming();
   stopGamingPoll();
   stopMonitor();
+  stopLinear();
   stopPausing();
   stopUpdates();
   internal?.close();

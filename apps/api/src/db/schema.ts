@@ -340,3 +340,32 @@ export const appSettings = pgTable("app_settings", {
   value: jsonb("value").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * T3: each task's place in Linear, as the mirror last left it. Ids and what was sent, never a token
+ * (TX16: the app token stays in sy-access). A row is behind once its task changed after `syncedAt`.
+ */
+export const linearLinks = pgTable(
+  "linear_links",
+  {
+    taskId: uuid("task_id")
+      .primaryKey()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    issueId: text("issue_id").notNull(),
+    issueUrl: text("issue_url"),
+    agentSessionId: text("agent_session_id"),
+    /** The Agent status last set: todo, working, needs_input, review or done. */
+    status: text("status"),
+    /** What the plan and the recap were when last posted, so a sweep sends only what changed. */
+    planKey: text("plan_key"),
+    recapKey: text("recap_key"),
+    /** The task's `updatedAt` this row matches. */
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    /** The last failure, in plain words, and when to try again. */
+    error: text("error"),
+    retryAt: timestamp("retry_at", { withTimezone: true }),
+    tries: integer("tries").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("linear_links_retry").on(t.retryAt)],
+);
