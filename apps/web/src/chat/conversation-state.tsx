@@ -435,7 +435,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         setAliasChoice((choice) => (choice === AUTO || available.some((a) => a.alias === choice) ? choice : AUTO));
         void api.spend().then(setSpend, () => {});
         loaded.current = true;
-        await showRoute(list);
+        await showRoute();
         if (!cancelled) setStatus("ready");
       } catch (err) {
         if (err instanceof ApiFailure && err.status === 401) void offline.forgetAll();
@@ -455,7 +455,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   // this would have subscribed again, and that change of address would go unheard.
   const onRoute = useRef(() => {});
   onRoute.current = () => {
-    if (loaded.current) void showRoute(sessions);
+    if (loaded.current) void showRoute();
   };
   useEffect(() => onRouteChange(() => onRoute.current()), []);
 

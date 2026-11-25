@@ -164,7 +164,7 @@ for (const size of [DESKTOP, MEDIUM]) {
 
     /** Every address: where it lands, what proves it's there, and which section is marked. */
     const PLACES: { address: string; lands: string | RegExp; section: Section; also?: "settings" | "spend" | "search"; /** It opens the chat's panel, which is a sheet at medium width. */ panel?: true; /** It opens this form over the place. */ layer?: string; there: (page: Page) => Promise<unknown> }[] = [
-      { address: "/", lands: `/c/${NEWEST}`, section: "Chat", there: (page) => expect(page.getByText("Inside The newest chat")).toBeVisible() },
+      { address: "/", lands: "/", section: "Chat", there: (page) => expect(places(page).getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page") },
       { address: "/new", lands: "/new", section: "Chat", there: (page) => expect(page.getByText("What's next?")).toBeVisible() },
       { address: `/c/${OLDER}`, lands: `/c/${OLDER}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
       // What stands beside a chat is in its address (U-10): beside it from 1024 px; at medium width the pane has the column.
@@ -223,15 +223,16 @@ for (const size of [DESKTOP, MEDIUM]) {
       });
     }
 
-    test("the bare address opens the newest chat, and writes its address in place of its own", async ({ page }) => {
+    test("the bare address is Home, and keeps its own address", async ({ page }) => {
       await serve(page);
       await page.goto("/new");
       await expect(page.getByText("What's next?")).toBeVisible();
       const steps = await page.evaluate(() => window.history.length);
       await page.evaluate(() => window.location.assign("/"));
-      await expect(page.getByText("Inside The newest chat")).toBeVisible();
-      await expect(page).toHaveURL(`/c/${NEWEST}`);
-      // One step for the visit, none for the bare address it stood in for.
+      await expect(page.locator('[data-slot="home"]')).toBeVisible();
+      await expect(page.getByRole("list", { name: "Recent conversations" }).getByRole("link", { name: /The newest chat/ })).toBeVisible();
+      await expect(page).toHaveURL("/");
+      // One step for the visit.
       expect(await page.evaluate(() => window.history.length)).toBe(steps + 1);
       await page.goBack();
       await expect(page).toHaveURL("/new");
