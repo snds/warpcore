@@ -30,12 +30,14 @@ async function open(page: Page, path: string, world: object) {
 /**
  * Where the composer's foot is against where the bottom row starts: the top of the row's own solid edge, the
  * ground it draws above its buttons (--c-app-frame-scroll-edge-solid), which is where the frame ends content.
+ * Without a row (an open thread), the screen's foot.
  */
 async function footings(page: Page) {
   return page.evaluate(() => {
     const form = document.querySelector('[data-chat-composer]')!.getBoundingClientRect();
-    const edge = document.querySelector('[data-slot="app-frame-bottom-row"] [data-slot="app-frame-scroll-edge"]')!.getBoundingClientRect();
-    return { composer: form.bottom, row: edge.top };
+    // In a thread the tab bar folds into the apps button (Warpcore canvas, Phone), so there's no row: the composer stands on the screen's foot.
+    const edge = document.querySelector('[data-slot="app-frame-bottom-row"] [data-slot="app-frame-scroll-edge"]');
+    return { composer: form.bottom, row: edge ? edge.getBoundingClientRect().top : window.innerHeight };
   });
 }
 

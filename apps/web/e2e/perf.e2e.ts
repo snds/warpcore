@@ -135,9 +135,9 @@ async function measure(browser: Browser, origin: string, run: number) {
     const fcpMs = await page.evaluate(() => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0);
     const loaded = await page.evaluate(() => (window as unknown as { __perf: { lcp: number; longTask: number } }).__perf);
 
-    const sections = page.getByRole("navigation", { name: "Sections" });
-    // The phone's tab bar: each section is a link.
-    await sections.getByRole("link", { name: /^Board/ }).tap();
+    // In a thread the phone's tab bar folds into the apps button beside the composer (Warpcore canvas, Phone).
+    await page.getByRole("button", { name: "Tabs: Home, Board, Projects, Chats" }).tap();
+    await page.getByRole("menuitem", { name: /^Board/ }).tap();
     await expect(page.getByRole("region", { name: "Board" })).toBeVisible();
     // Back to the chat, as a phone's back gesture does.
     await page.goBack();
