@@ -23,6 +23,8 @@ const ALONE = "mx-auto w-full max-w-(--c-app-frame-reading) lg:max-w-none";
  * screen of its own, and its menus, layers and swipes shouldn't slow the chat's start (the mid-range phone budget).
  */
 const ConversationList = lazy(() => import("./conversation-list").then((m) => ({ default: m.ConversationList })));
+/** A project's threads, the same way: they bring the Board's rows, which the first draw of a chat doesn't need. */
+const ProjectThreads = lazy(() => import("../projects/project-threads").then((m) => ({ default: m.ProjectThreads })));
 
 /** A conversation and what belongs to it. There's no panel without a conversation for it to belong to. */
 function ConversationArea() {
@@ -49,7 +51,8 @@ function ConversationArea() {
 
 /**
  * The Chat section: the chat list, the conversation, and its context panel (the chat workspace,
- * Warpcore U-09), laid out by the room there is.
+ * Warpcore U-09), laid out by the room there is. A chat in a project has the project's threads in the
+ * list's place (the project page, Warpcore canvas): its chat first, then its threads by attention.
  *
  * - From 1024 px: the list in a 270 px column beside the conversation, with Hide chats and Show
  *   chats (and Cmd or Ctrl + backslash). The panel beside the chat: open, a rail, or hidden. Under
@@ -61,7 +64,10 @@ function ConversationArea() {
 export function ChatSection() {
   const route = useRoute();
   const list = useListPanel();
-  const { layout } = useAppFrame();
+  const { session } = useConversation();
+  // A chat in a project is a thread of it: the column beside it is the project's threads (Warpcore canvas, Project).
+  const projectId = route.kind === "session" ? (session?.projectId ?? null) : null;
+  const { layout, split } = useAppFrame();
   const phone = layout === "phone" || layout === "rail";
   const { mode, show } = list;
   const listScreen = route.kind === "chats";
@@ -102,7 +108,15 @@ export function ChatSection() {
         </SheetContent>
       </Sheet>
 
-      {mode === "pinned" && list.open && !list.overlay && (
+      {/* The sidebar lists the conversations, so the project's threads have their own column wherever two columns fit. */}
+      {split && projectId && (
+        <AppFrameList size="narrow" role="complementary" aria-label="Project threads">
+          <Suspense fallback={null}>
+            <ProjectThreads projectId={projectId} route={route} />
+          </Suspense>
+        </AppFrameList>
+      )}
+      {mode === "pinned" && list.open && !list.overlay && !projectId && (
         <AppFrameList size="narrow" role="complementary" aria-label="Conversation list">
           {/* The list scrolls inside itself, under its head, so it needs the column's height. */}
           <div className="flex h-full min-h-0 flex-col">
