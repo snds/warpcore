@@ -10,7 +10,7 @@ import type { ContextTab } from "./context-panel/state";
 export const CONTEXT_LABEL = "Context";
 
 /** Each tab's title at the head of the sheet (chat workspace M2 and M4). */
-const SHEET_TITLE: Record<ContextTab, string> = { tasks: "Tasks", artifacts: "Artifacts", envs: "Environment", files: "Files" };
+const SHEET_TITLE: Record<ContextTab, string> = { overview: "Overview", tasks: "Tasks", artifacts: "Artifacts", envs: "Environment", files: "Files" };
 
 /**
  * Outside the beside panel (a sheet, a fold) the tabs are Filter Chips choosing one of four. The

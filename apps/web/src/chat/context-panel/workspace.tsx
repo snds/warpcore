@@ -25,6 +25,7 @@ const TasksTab = lazy(() => import("./tasks-tab").then((m) => ({ default: m.Task
 const FilesTab = lazy(() => import("./files-tab").then((m) => ({ default: m.FilesTab })));
 const ArtifactsTab = lazy(() => import("./artifacts-tab").then((m) => ({ default: m.ArtifactsTab })));
 const EnvsTab = lazy(() => import("./envs-tab").then((m) => ({ default: m.EnvsTab })));
+const ProjectOverview = lazy(() => import("../../projects/project-overview").then((m) => ({ default: m.ProjectOverview })));
 // The pane beside the chat loads when something first opens in it (U-10).
 const BesidePane = lazy(() => import("../beside-pane").then((m) => ({ default: m.BesidePane })));
 
@@ -45,6 +46,7 @@ const ContextReachContext = createContext<ContextReach>({ tabs: [], artifacts: n
 export const useContextReach = () => useContext(ContextReachContext);
 
 const TAB_WORDS: Record<ContextTab, { label: string; icon: ContextPanelTab["icon"] }> = {
+  overview: { label: "Overview", icon: "folder" },
   tasks: { label: "Tasks", icon: "task" },
   artifacts: { label: "Artifacts", icon: "code" },
   envs: { label: "Envs", icon: "cloud" },
@@ -107,7 +109,9 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
   // and doesn't change as the person moves between tabs.
   const diffs = useDecidedDiffs(tasks ?? [], showing);
   const list = tasks ?? [];
+  const projectId = session?.projectId ?? null;
   const tabs: ContextPanelTab[] = [
+    ...(projectId ? [{ value: "overview", ...TAB_WORDS.overview } as ContextPanelTab] : []),
     { value: "tasks", ...TAB_WORDS.tasks, count: tasks ? shownCount(tasksCount(list)) : undefined, live: tasksLive(list), liveLabel: "running" },
     { value: "artifacts", ...TAB_WORDS.artifacts, count: tasks ? shownCount(artifactsCount(docs, list)) : undefined },
     { value: "envs", ...TAB_WORDS.envs },
@@ -116,7 +120,9 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
   // A sheet steps aside when a card takes the person somewhere else.
   const leave = panel.placement === "sheet" ? () => panel.setOpen(false) : undefined;
   const body =
-    sessionId === null || session === null ? null : <Suspense fallback={null}>{panel.tab === "tasks" ? (
+    sessionId === null || session === null ? null : <Suspense fallback={null}>{panel.tab === "overview" && projectId ? (
+      <ProjectOverview projectId={projectId} />
+    ) : panel.tab === "tasks" || panel.tab === "overview" ? (
       <TasksTab sessionId={sessionId} />
     ) : panel.tab === "artifacts" ? (
       <ArtifactsTab sessionId={sessionId} onLeave={leave} />

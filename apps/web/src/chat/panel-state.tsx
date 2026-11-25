@@ -261,7 +261,10 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   }, [detailPlacement, setState]);
 
   const besideOpenFlag = state === "open";
-  const controls = useMemo<ContextControls>(() => ({ state, ask, tab, setTab }), [ask, state, tab]);
+  // Overview is a project chat's alone: elsewhere the same choice shows Tasks, and comes back in the next project chat.
+  const inProject = Boolean(session?.projectId);
+  const shownTab: ContextTab = tab === "overview" && !inProject ? "tasks" : tab;
+  const controls = useMemo<ContextControls>(() => ({ state, ask, tab: shownTab, setTab }), [ask, state, shownTab]);
   const panel = useMemo<ConversationPanelState>(
     () => ({
       placement: detailPlacement,

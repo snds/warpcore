@@ -21,11 +21,13 @@ const QUESTION = task(1, PLANS, "Add axe to the dev dependencies", "Add axe", {
   projectId: HARBOUR,
   waiting: { kind: "question", question: "Can I add @axe-core/playwright?", permission: true, expiresInMs: 600_000 },
 });
-const RUNNING = task(2, PLANS, "Chart the harbour", "Chart it", { state: "working", projectId: HARBOUR });
-const DONE = task(3, PLANS, "Back up before each deploy", "Back up", { state: "done", projectId: HARBOUR });
+const RUNNING = task(2, PLANS, "Chart the harbour", "Chart it", { state: "working", projectId: HARBOUR, spentUsd: 0.4, updatedAt: NOW });
+const DONE = task(3, PLANS, "Back up before each deploy", "Back up", { state: "done", projectId: HARBOUR, resultUrl: "https://github.com/snds/hello/pull/12" });
+const PROPOSAL = { id: "p1", itemId: null, projectId: HARBOUR, path: "deploy.md", before: "Deploys run straight from main.", after: "Deploys back up first.", diff: "-Deploys run straight from main.\n+Deploys back up first.", state: "waiting", createdAt: NOW };
 
 async function serve(page: Page, { chats = [OWN, PLANS, NOTES, ELSEWHERE], tasks = [QUESTION, RUNNING, DONE] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
   const sent = ({ said: _said, ...row }: Chat) => row;
+  const applied: string[] = [];
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/**", async (r) => {
     const url = new URL(r.request().url());
@@ -34,6 +36,11 @@ async function serve(page: Page, { chats = [OWN, PLANS, NOTES, ELSEWHERE], tasks
     if (path === "/me") return json({ identity: { email: "dana@example.com", sub: "u1" } });
     if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") === "true" ? [] : chats.map(sent) });
     if (path === "/projects") return json({ projects: [PROJECT] });
+    if (path === "/brain/notes") return json({ notes: [], proposals: applied.length ? [] : [PROPOSAL], asOf: NOW });
+    if (path === "/brain/proposals/p1/apply") {
+      applied.push("p1");
+      return json({ note: null });
+    }
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
@@ -101,6 +108,29 @@ test.describe("on a laptop", () => {
     await expect(threads(page)).toHaveCount(0);
   });
 
+  test("the panel opens on the project's Overview: what waits and runs, its repo, a change to accept, and its pull requests", async ({ page }) => {
+    await serve(page);
+    await page.goto(`/c/${OWN.id}`);
+    const panel = page.getByRole("complementary", { name: "Context" });
+    if (!(await panel.getByRole("tab", { name: /^Overview/ }).isVisible())) await page.getByRole("button", { name: "Expand context" }).click();
+    await panel.getByRole("tab", { name: /^Overview/ }).click();
+    const overview = page.locator('[data-slot="project-overview"]');
+    await expect(overview.getByRole("heading", { name: "Harbour" })).toBeVisible();
+    await expect(overview).toContainText("1 waiting · 1 running");
+    await expect(overview).toContainText("snds/hello");
+    await expect(overview).toContainText("$0.40");
+    await expect(overview.getByRole("list", { name: "Pull requests" })).toContainText("snds/hello #12");
+    await overview.locator("[data-proposal]").getByRole("button", { name: "Accept" }).click();
+    await expect(overview.locator("[data-proposal]")).toHaveCount(0);
+  });
+
+  test("a chat in no project has no Overview", async ({ page }) => {
+    await serve(page);
+    await page.goto(`/c/${ELSEWHERE.id}`);
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Overview/ })).toHaveCount(0);
+  });
+
   for (const theme of ["light", "dark"] as const) {
     test(`the threads column has no blocking violations, ${theme}`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
@@ -111,4 +141,3 @@ test.describe("on a laptop", () => {
     });
   }
 });
-
