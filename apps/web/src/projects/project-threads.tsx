@@ -45,9 +45,10 @@ export const threadHref = (task: Pick<TaskView, "id" | "sessionId">) => (task.se
 /**
  * The project page's threads column, beside the open thread (Warpcore canvas, Project): the project's
  * name, its chat first ("Plans the work and starts threads"), the Open, Done and All chips, then the
- * threads by attention. The row of what's open is marked current.
+ * threads by attention. The row of what's open is marked current. `headless`: under a page head
+ * that names the project (the phone's project page), with no chat row, since its Chat tab is that.
  */
-export function ProjectThreads({ projectId, route }: { projectId: string; route: Route }) {
+export function ProjectThreads({ projectId, route, headless = false }: { projectId: string; route: Route; headless?: boolean }) {
   const { sessions } = useConversation();
   const { tasks } = useAllTasks();
   const projects = useProjects(sessions);
@@ -65,10 +66,10 @@ export function ProjectThreads({ projectId, route }: { projectId: string; route:
 
   return (
     <section aria-label={`${name} threads`} data-slot="project-threads" className="flex h-full min-h-0 flex-col">
-      <h2 className="px-3 pt-3 type-section-title text-text-body">{name}</h2>
-      {/* The project's chat runs edge to edge, as the threads under it do. */}
-      <div className="pt-2">
-        {chat && (
+      {!headless && <h2 className="px-3 pt-3 type-section-title text-text-body">{name}</h2>}
+      {/* The project's chat runs edge to edge, as the threads under it do. On a phone the project's Chat tab is the way to it. */}
+      <div className={headless ? undefined : "pt-2"}>
+        {chat && !headless && (
           <div role="list" aria-label="Project chat">
             <ListRow
               role="listitem"
@@ -82,7 +83,7 @@ export function ProjectThreads({ projectId, route }: { projectId: string; route:
           </div>
         )}
       </div>
-      <div className="flex flex-col gap-3 px-3 pt-2 pb-2">
+      <div className={`flex flex-col gap-3 pt-2 pb-2 ${headless ? "" : "px-3"}`}>
         <FilterChipGroup label="Show threads" value={show} onValueChange={(next) => setShow(next as ThreadsShow)}>
           {SHOWS.map(({ value, label }) => (
             <FilterChip key={value} value={value}>
@@ -92,7 +93,7 @@ export function ProjectThreads({ projectId, route }: { projectId: string; route:
         </FilterChipGroup>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-6">
-        {groups.length === 0 && <p className="px-3 type-body text-text-secondary">{show === "done" ? "Nothing done yet." : "Nothing open."}</p>}
+        {groups.length === 0 && <p className={`type-body text-text-secondary ${headless ? "" : "px-3"}`}>{show === "done" ? "Nothing done yet." : "Nothing open."}</p>}
         {groups.map((group) => (
           <div key={group.key} data-thread-group={group.key}>
             <SectionHeader title={group.title} count={(group.tasks?.length ?? 0) + (group.chats?.length ?? 0)} level={3} />

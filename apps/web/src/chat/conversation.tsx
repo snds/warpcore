@@ -44,7 +44,7 @@ import { openTaskBeside } from "./context-panel/open-task";
 import { Home } from "../home/home";
 import { TaskRow } from "../tasks/task-row";
 import { ContinueChip } from "./continue-chip";
-import { CHATS_PATH, PROJECTS_PATH, taskPath } from "./route";
+import { CHATS_PATH, projectPath, taskPath } from "./route";
 import { AppsMenu } from "../shell/apps-menu";
 import { DetailChrome } from "../shell/detail-chrome";
 import { useNeedsYou } from "../tasks/tasks-state";
@@ -124,7 +124,7 @@ function PhoneThreadChrome() {
   const inProject = Boolean(session?.projectId);
   return (
     <DetailChrome
-      back={{ onBack: () => goBack(inProject ? PROJECTS_PATH : CHATS_PATH), label: inProject ? "Back to Projects" : "Back to Chats" }}
+      back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: inProject ? "Back to the project" : "Back to Chats" }}
       actions={
         <FloatButton
           size="l"
