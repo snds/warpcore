@@ -8,6 +8,7 @@ import { counted, meta } from "../shell/format";
 import { lastActive, nameFrom, projectHref, useProjects } from "../shell/projects";
 import { useViewer } from "../shell/status";
 import { When } from "../shell/when";
+import { TaskAsk } from "../tasks/task-ask";
 import { TaskRow } from "../tasks/task-row";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 
@@ -83,9 +84,11 @@ export function Home({ composer }: { composer: ReactNode }) {
           <section aria-labelledby="home-needs-you" className="flex flex-col gap-1">
             <SectionHeader id="home-needs-you" title="Needs you" count={waiting.length} level={2} />
             <div role="list" aria-label="Needs you">
-              {waiting.map((task) => (
-                <TaskRow key={task.id} task={task} project={projects.find((p) => p.id === task.projectId)?.name} href={taskPath(task.id)} />
-              ))}
+              {waiting.map((task) => {
+                const project = projects.find((p) => p.id === task.projectId)?.name;
+                // A question is answered right here, in one click (Ask Row); anything else opens its task.
+                return task.waiting?.kind === "question" ? <TaskAsk key={task.id} task={task} project={project} /> : <TaskRow key={task.id} task={task} project={project} href={taskPath(task.id)} />;
+              })}
             </div>
           </section>
         )}
