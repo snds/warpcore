@@ -8,11 +8,11 @@ import { ShellStrip } from "./notices";
 import { QuickCreate, useSwipeUp } from "./quick-create";
 import { useRunReselect } from "./refresh";
 
-/** The three sections, as the phone's tab bar draws them: chat, document, task (Mobile 06). */
-const TABS: { section: Section; label: string; icon: "chat" | "document" | "task"; path: string }[] = [
+/** The three sections, as the phone's tab bar draws them: chat, document, board (Mobile 06; Tasks is the Board since Phase 4b). */
+const TABS: { section: Section; label: string; icon: "chat" | "document" | "dashboard"; path: string }[] = [
   { section: "chat", label: "Chat", icon: "chat", path: "/" },
   { section: "docs", label: "Docs", icon: "document", path: DOCS_PATH },
-  { section: "tasks", label: "Tasks", icon: "task", path: TASKS_PATH },
+  { section: "tasks", label: "Board", icon: "dashboard", path: TASKS_PATH },
 ];
 
 /** Under this width the lockup keeps its mark and drops the wordmark (Warpcore U-02). */
@@ -23,7 +23,7 @@ export type PhoneChromeProps = {
   section: Section | null;
   /** The mark on Settings while an update is on offer. */
   update?: NavMarkProp;
-  /** The needs-you mark on Tasks. */
+  /** The needs-you mark on Board. */
   waiting?: NavMarkProp;
   openSearch: () => void;
 };
@@ -34,7 +34,7 @@ export type PhoneChromeProps = {
  * on a short screen, nothing from 600 px.
  *
  * - Top row: the lockup (its mark only under 360 px) and Settings, with the update mark.
- * - Bottom row: Search, the tab bar (Chat, Docs, Tasks; the needs-you mark on Tasks), and create,
+ * - Bottom row: Search, the tab bar (Chat, Docs, Board; the needs-you mark on Board), and create,
  *   which a hold or a swipe up turns into quick create.
  * - The status strip: the one notice that matters most now (./notices.tsx `pickStrip`).
  * - Search keeps the bottom row, with Search `current` and no tab active, and has a back button

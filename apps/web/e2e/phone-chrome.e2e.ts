@@ -90,7 +90,7 @@ test.describe("on a phone", () => {
     expect(bar.x).toBe(a.x + a.width + 8);
     // The sections are links, one current. Create is the row's one primary; Search is neutral.
     await expect(sections(page).getByRole("link")).toHaveText(["", "", ""]);
-    await expect(sections(page).getByRole("link", { name: /^Tasks/ })).toHaveAttribute("aria-current", "page");
+    await expect(sections(page).getByRole("link", { name: /^Board/ })).toHaveAttribute("aria-current", "page");
     await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(1);
     await expect(search).toHaveAttribute("data-kind", "neutral");
     await expectNoBlockingViolations(page);
@@ -210,7 +210,7 @@ test.describe("on a phone", () => {
   // this starts where the tab bar is, the Tasks list (approved by Sean, 2026-11-17).
   test("a second press on the active tab goes to its top, and fetches again", async ({ page }) => {
     const asked = await open(page, "/tasks", { tasks: [RUNNING, WAITING, ...many(30)] });
-    await expect(sections(page).getByRole("link", { name: /^Tasks/ })).toHaveAttribute("aria-current", "page");
+    await expect(sections(page).getByRole("link", { name: /^Board/ })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Nightly audit number 30")).toBeAttached();
 
     // Scrolled down the list, the same press goes back to its top.
@@ -222,7 +222,7 @@ test.describe("on a phone", () => {
     });
     await expect.poll(scrolled).toBeGreaterThan(0);
     const before = asked.needsYou;
-    await sections(page).getByRole("link", { name: /^Tasks/ }).click();
+    await sections(page).getByRole("link", { name: /^Board/ }).click();
     await expect.poll(scrolled).toBe(0);
     await expect.poll(() => asked.needsYou).toBeGreaterThan(before);
     // It adds no step to go back through.

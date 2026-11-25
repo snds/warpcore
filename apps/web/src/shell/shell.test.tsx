@@ -414,9 +414,9 @@ describe("on a phone", () => {
     render(<Shell />);
     expect(document.querySelector('[data-slot="app-frame-top-bar"]')).toBeNull();
     expect(sections().closest('[data-slot="app-frame-bottom-row"]')).not.toBeNull();
-    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Chat", "Docs", "Tasks"]);
+    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Chat", "Docs", "Board"]);
     expect(within(sections()).getByRole("link", { name: "Chat" })).toHaveAttribute("aria-current", "page");
-    expect(await within(sections()).findByRole("link", { name: "Tasks, 2 need you" })).toBeInTheDocument();
+    expect(await within(sections()).findByRole("link", { name: "Board, 2 need you" })).toBeInTheDocument();
     fireEvent.click(within(sections()).getByRole("link", { name: "Docs" }));
     expect(window.location.pathname).toBe("/docs");
     expect(within(sections()).getByRole("link", { name: "Docs" })).toHaveAttribute("aria-current", "page");

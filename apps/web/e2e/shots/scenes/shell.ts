@@ -187,7 +187,7 @@ export const scenes: Scene[] = [
         await expect(page.getByRole("region", { name: "Docs" }).getByRole("listitem").first()).toBeVisible();
       } else await expect(page.getByRole("link", { name: /^Spend · paused/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
-      await expect(sections.getByRole("link", { name: "Tasks, 2 need you" })).toBeVisible();
+      await expect(sections.getByRole("link", { name: "Board, 2 need you" })).toBeVisible();
       if (!phone) await expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
     },
   },
