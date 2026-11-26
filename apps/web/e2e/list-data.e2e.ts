@@ -101,7 +101,7 @@ async function open(page: Page, rows: Row[], path = "/chats") {
 
 /** To the list from the chat that's open, inside the app, so the chat stays behind it for Back. */
 async function toList(page: Page) {
-  await page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: "All conversations" }).click();
+  await page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: "All chats" }).click();
   await expect(page).toHaveURL(/\/chats$/);
 }
 

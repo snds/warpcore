@@ -176,6 +176,13 @@
       "when": 1795659337940,
       "tag": "0024_tasks_optional_repo",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795670425435,
+      "tag": "0025_projects_mark",
+      "breakpoints": true
     }
   ]
 }

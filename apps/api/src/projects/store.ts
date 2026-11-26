@@ -29,6 +29,8 @@ export function toProject(row: ProjectRow): Project {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     archived: row.archivedAt !== null,
+    icon: row.icon,
+    swatch: row.swatch,
   };
 }
 
@@ -72,7 +74,7 @@ export function createProjectStore(db: Db) {
      * Renames or archives one. Its folder keeps its first name, so files on each computer don't move. Unsorted
      * keeps its name and stays open, since tasks with nowhere else to go land there.
      */
-    async update(ownerSub: string, id: string, change: { name?: string; archived?: boolean }): Promise<ProjectRow | "taken" | "unsorted" | null> {
+    async update(ownerSub: string, id: string, change: { name?: string; archived?: boolean; icon?: string | null; swatch?: number | null }): Promise<ProjectRow | "taken" | "unsorted" | null> {
       const [row] = await db.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
       if (!row) return null;
       if (row.unsorted && (change.name !== undefined || change.archived)) return "unsorted";
@@ -86,6 +88,8 @@ export function createProjectStore(db: Db) {
         .set({
           ...(name ? { name } : {}),
           ...(change.archived !== undefined ? { archivedAt: change.archived ? sql`now()` : null } : {}),
+          ...(change.icon !== undefined ? { icon: change.icon } : {}),
+          ...(change.swatch !== undefined ? { swatch: change.swatch } : {}),
           updatedAt: sql`now()`,
         })
         .where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)))
