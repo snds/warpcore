@@ -37,16 +37,30 @@ jobs:
       - run: pnpm canary:bundle
       # Fails when correct-use violations grow beyond .dsa/baseline.json.
       - run: pnpm ds:ratchet
-      # axe on every layout, and the phone's performance budgets (e2e/perf.e2e.ts), in the runner's own Chrome.
-      - run: pnpm a11y
+  # axe on every layout, and the phone's performance budgets (e2e/perf.e2e.ts), in the runner's own Chrome.
+  # Every browser test runs, split four ways across runners so CI waits for the slowest quarter, not all of them.
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @warpcore/web build
+      - run: pnpm a11y --shard=${{ matrix.shard }}/4
       # For looking at, because nothing can draw them on a Windows machine.
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screenshots, path: apps/web/test-results/shots, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: screenshots-${{ matrix.shard }}, path: apps/web/test-results/shots, if-no-files-found: ignore, retention-days: 7 }
       # The phone's figures, for `node apps/web/scripts/perf-budget.mjs tighten perf.json`.
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: perf, path: apps/web/test-results/perf.json, if-no-files-found: ignore, retention-days: 30 }
+        with: { name: perf-${{ matrix.shard }}, path: apps/web/test-results/perf.json, if-no-files-found: ignore, retention-days: 30 }
   # Backup, restore and the drill, end to end, as deploy/warpcore.yaml runs them.
   backup:
     runs-on: ubuntu-latest
@@ -57,7 +71,7 @@ jobs:
   # inputs were built before is already in the registry, so it's neither built nor tested again.
   images:
     runs-on: ubuntu-latest
-    needs: [check, backup]
+    needs: [check, e2e, backup]
     permissions:
       contents: read
       packages: write
