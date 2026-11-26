@@ -21,6 +21,9 @@ const reminder = (over: Partial<Automation> = {}): Automation => ({
   projectId: null,
   schedule: { repeat: "daily", time: "09:00", timeZone: "UTC" },
   enabled: true,
+  repo: null,
+  spendCapUsd: null,
+  approved: false,
   nextRunAt: "2026-12-20T17:00:00.000Z",
   lastRunAt: null,
   lastOutcome: null,
@@ -88,5 +91,18 @@ describe("New automation: check-in (TH.6)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(onMade).toHaveBeenCalledWith(made));
     expect(create.mock.calls[0]![0]).toMatchObject({ kind: "checkin", title: "What needs me today?", instructions: "What needs me today?" });
+  });
+});
+
+describe("Automations page: scheduled tasks (TH.6)", () => {
+  it("a task that hasn't been approved says so, and Approve runs it", async () => {
+    const task = reminder({ id: "00000000-0000-4000-8000-000000000002", kind: "task", title: "Weekly dependency check" });
+    vi.spyOn(api, "automations").mockResolvedValue([task]);
+    const approve = vi.spyOn(api, "approveAutomation").mockResolvedValue({ run: {} as never, automation: { ...task, approved: true } });
+    render(<AutomationsPage />);
+    expect(await screen.findByText("Needs your OK")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve Weekly dependency check" }));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(task.id));
+    expect(await screen.findByRole("button", { name: "Run Weekly dependency check now" })).toBeTruthy();
   });
 });

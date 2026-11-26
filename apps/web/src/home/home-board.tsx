@@ -3,6 +3,7 @@ import { Button, FilterChip, FilterChipGroup, ListRow, NativeSelect, NativeSelec
 import { isTaskEnded, type AutomationRun, type Project, type TaskView } from "@warpcore/contracts";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
+import { api } from "../chat/api";
 import { sessionPath, taskPath, taskReviewPath } from "../chat/route";
 import { TaskRow } from "../tasks/task-row";
 
@@ -55,20 +56,36 @@ function actionFor(task: TaskView, group: BoardGroup): { label: string; href: st
  * group, a select picks a project, and Done stays folded until it's opened.
  */
 /**
- * An automation run to see (TH.6): a reminder that went off, with Done to clear it; a check-in that asked, with Open
- * to read its answer, which clears it too. A failed run says why.
+ * An automation run to see (TH.6): a reminder that went off, with Done; a check-in that asked or a task that started,
+ * with Open; one waiting for the person's OK, with Approve, which also starts it. Each action clears the row. A failed
+ * run says why.
  */
 function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string) => void }) {
-  const asked = run.outcome === "asked" && run.sessionId;
+  const [busy, setBusy] = useState(false);
+  const kindWord = run.outcome === "failed" ? `${run.title} couldn't run` : run.outcome === "asked" ? "Check-in" : run.outcome === "reminded" ? "Reminder" : "Scheduled task";
+  const open = run.outcome === "started" && run.taskId ? taskPath(run.taskId) : run.outcome === "asked" && run.sessionId ? sessionPath(run.sessionId) : null;
+  const approve = async () => {
+    setBusy(true);
+    try {
+      await api.approveAutomation(run.automationId);
+      onDone(run.id);
+    } catch {
+      setBusy(false);
+    }
+  };
   return (
     <ListRow
       role="listitem"
       data-reminder={run.id}
-      title={run.message}
-      meta={meta(run.outcome === "failed" ? `${run.title} couldn't run` : asked ? "Check-in" : "Reminder", momentWords(run.at))}
+      title={run.outcome === "needs_approval" ? run.title : run.message}
+      meta={meta(kindWord, run.outcome === "needs_approval" && "needs your OK to run", momentWords(run.at))}
       action={
-        asked ? (
-          <Button variant="secondary" size="sm" aria-label={`Open: ${run.message}`} render={<a href={sessionPath(run.sessionId!)} />} onClick={() => onDone(run.id)}>
+        run.outcome === "needs_approval" ? (
+          <Button size="sm" loading={busy} aria-label={`Approve: ${run.title}`} onClick={() => void approve()}>
+            Approve
+          </Button>
+        ) : open ? (
+          <Button variant="secondary" size="sm" aria-label={`Open: ${run.message}`} render={<a href={open} />} onClick={() => onDone(run.id)}>
             Open
           </Button>
         ) : (

@@ -1,9 +1,13 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AutomationRun, Project } from "@warpcore/contracts";
+import { api } from "../chat/api";
 import { HomeBoard } from "./home-board";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const run = (over: Partial<AutomationRun> = {}): AutomationRun => ({
   id: "00000000-0000-4000-8000-0000000000a1",
@@ -14,6 +18,7 @@ const run = (over: Partial<AutomationRun> = {}): AutomationRun => ({
   message: "Check the chili",
   at: "2026-11-27T17:00:00.000Z",
   sessionId: null,
+  taskId: null,
   seenAt: null,
   ...over,
 });
@@ -48,6 +53,21 @@ describe("Home's reminders (TH.6)", () => {
     expect(screen.getByText(/^Check-in/)).toBeTruthy();
     fireEvent.click(open);
     expect(done).toHaveBeenCalled();
+  });
+
+  it("a scheduled task waiting for an OK offers Approve", async () => {
+    const approve = vi.spyOn(api, "approveAutomation").mockResolvedValue({} as never);
+    const done = vi.fn();
+    render(<HomeBoard tasks={[]} projects={[]} reminders={[run({ kind: "task", outcome: "needs_approval", title: "Weekly dependency check" })]} onReminderDone={done} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Weekly dependency check" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(approve).toHaveBeenCalledWith(run().automationId);
+  });
+
+  it("a scheduled task that started opens its task", () => {
+    const taskId = "00000000-0000-4000-8000-0000000000e1";
+    render(<HomeBoard tasks={[]} projects={[]} reminders={[run({ kind: "task", outcome: "started", message: "Update deps", taskId })]} />);
+    expect(screen.getByRole("link", { name: "Open: Update deps" }).getAttribute("href")).toBe(`/tasks/${taskId}`);
   });
 
   it("says when a run failed", () => {

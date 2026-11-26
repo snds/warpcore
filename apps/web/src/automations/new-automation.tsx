@@ -53,6 +53,8 @@ export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; o
   const [what, setWhat] = useState("");
   const [when, setWhen] = useState(() => localInput(tomorrowAtNine()));
   const [repeat, setRepeat] = useState<Repeat>("once");
+  const [repo, setRepo] = useState("");
+  const [cap, setCap] = useState("2.00");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const formId = useId();
@@ -65,32 +67,46 @@ export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; o
     setWhat("");
     setWhen(localInput(tomorrowAtNine()));
     setRepeat("once");
+    setRepo("");
+    setCap("2.00");
     setBusy(false);
     setProblem(null);
   }, [open]);
 
   const schedule = scheduleFrom(when, repeat);
   const past = repeat === "once" && schedule?.repeat === "once" && new Date(schedule.at).getTime() <= Date.now();
-  const ready = what.trim().length > 0 && schedule !== null && !past;
   const asking = kind === "checkin";
-  const summary =
-    schedule && what.trim()
-      ? asking
-        ? `${scheduleWords(schedule)}, Warpcore asks "${what.trim()}" and answers in a new chat.`
-        : `${scheduleWords(schedule)}, Warpcore reminds you: ${what.trim()}`
-      : asking
-        ? "Say what to ask, and when."
-        : "Say what to remind you of, and when.";
+  const working = kind === "task";
+  const capUsd = /^\$?\d+(\.\d{1,2})?$/.test(cap.trim()) ? Number(cap.trim().replace(/^\$/, "")) : null;
+  const badCap = working && (capUsd === null || capUsd > 10);
+  const badRepo = working && repo.trim() !== "" && !/^https:\/\/[^\s]+$/.test(repo.trim());
+  const ready = what.trim().length > 0 && schedule !== null && !past && !badCap && !badRepo;
+  const text = what.trim();
+  const summary = !(schedule && text)
+    ? asking
+      ? "Say what to ask, and when."
+      : working
+        ? "Say what to do, and when."
+        : "Say what to remind you of, and when."
+    : asking
+      ? `${scheduleWords(schedule)}, Warpcore asks "${text}" and answers in a new chat.`
+      : working
+        ? `${scheduleWords(schedule)}, Warpcore starts a task: ${text}`
+        : `${scheduleWords(schedule)}, Warpcore reminds you: ${text}`;
 
   const create = async () => {
     if (!ready || busy || !schedule) return;
     setBusy(true);
     setProblem(null);
     try {
-      const text = what.trim();
-      // A check-in's title is its question, cut to fit the list; the whole question is what it asks.
+      // A check-in's or a task's title is its words, cut to fit the list; the whole text is what it asks or does.
+      const title = text.length > 80 ? `${text.slice(0, 79)}…` : text;
       const made = await api.createAutomation(
-        asking ? { kind, title: text.length > 80 ? `${text.slice(0, 79)}…` : text, instructions: text, schedule, enabled: true } : { kind, title: text, schedule, enabled: true },
+        asking
+          ? { kind, title, instructions: text, schedule, enabled: true }
+          : working
+            ? { kind, title, instructions: text, schedule, enabled: true, repo: repo.trim() || null, spendCapUsd: capUsd }
+            : { kind, title: text, schedule, enabled: true },
       );
       onMade(made);
       onOpenChange(false);
@@ -132,6 +148,8 @@ export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; o
         </FilterChipGroup>
         {asking ? (
           <TextField multiline label="Ask Warpcore" value={what} disabled={busy} placeholder="What moved overnight, and what needs me today?" onChange={(event) => setWhat(event.target.value)} />
+        ) : working ? (
+          <TextField multiline label="What to do" value={what} disabled={busy} placeholder="Update minor versions, run the tests, and open a PR if they pass." onChange={(event) => setWhat(event.target.value)} />
         ) : (
           <TextField label="Remind me to" value={what} disabled={busy} autoComplete="off" onChange={(event) => setWhat(event.target.value)} />
         )}
@@ -148,8 +166,15 @@ export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; o
             </NativeSelect>
           </div>
         </div>
+        {working && (
+          <div className="grid grid-cols-2 gap-4">
+            <TextField label="Repo" value={repo} disabled={busy} placeholder="https://github.com/…" autoComplete="off" invalid={badRepo} error={badRepo ? "An https address." : "Optional. Without one, it starts in an empty folder."} onChange={(event) => setRepo(event.target.value)} />
+            <TextField label="Spend up to, per run" value={cap} disabled={busy} inputMode="decimal" leading="$" invalid={badCap} error={badCap ? "$0 to $10." : undefined} onChange={(event) => setCap(event.target.value)} />
+          </div>
+        )}
         <p aria-live="polite" className="type-body text-muted-foreground">
           {summary}
+          {working && <span className="block type-caption">The first run waits for your OK, since it spends money and may change a repo.</span>}
         </p>
         {problem && (
           <p role="alert" className="type-caption text-critical-text">

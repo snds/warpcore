@@ -16,6 +16,7 @@ import { automationRoutes } from "./automations/routes";
 import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
 import { CHECKIN_ALIAS, checkinRunner } from "./automations/checkin";
+import { scheduledTaskRunner } from "./automations/task-runner";
 import type { AutomationRuntime } from "./automations/scheduler";
 import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
@@ -110,6 +111,9 @@ export function createApp(
       return known.includes(CHECKIN_ALIAS) ? CHECKIN_ALIAS : (known[0] ?? null);
     };
     automationRuntime.checkin = checkinRunner({ sessions: store, replies, alias });
+  }
+  if (automationRuntime && tasks) {
+    automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));

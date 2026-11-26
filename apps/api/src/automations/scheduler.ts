@@ -2,13 +2,13 @@ import { RUNNABLE_KINDS, type RunOutcome } from "@warpcore/contracts";
 import type { AutomationRow, AutomationStore } from "./store";
 
 /** What one run did, in the words a person reads, and the chat it happened in, if any. */
-export type RunResult = { outcome: RunOutcome; message: string; sessionId?: string | null };
+export type RunResult = { outcome: RunOutcome; message: string; sessionId?: string | null; taskId?: string | null };
 
 /**
  * The parts that run kinds other than reminders. The app fills them in once it has built what they need (a check-in
  * needs the chat's replies), so the scheduler and the routes share one set.
  */
-export type AutomationRuntime = { checkin?: (row: AutomationRow) => Promise<RunResult> };
+export type AutomationRuntime = { checkin?: (row: AutomationRow) => Promise<RunResult>; task?: (row: AutomationRow) => Promise<RunResult> };
 
 /**
  * Runs one automation. A reminder needs no agent: its run is the notice itself. Other kinds get their runners in
@@ -17,6 +17,11 @@ export type AutomationRuntime = { checkin?: (row: AutomationRow) => Promise<RunR
 export async function runAutomation(row: AutomationRow, runtime: AutomationRuntime = {}): Promise<RunResult> {
   if (row.kind === "reminder") return { outcome: "reminded", message: row.instructions || row.title };
   if (row.kind === "checkin") return runtime.checkin ? runtime.checkin(row) : { outcome: "failed", message: "No model is connected, so the check-in couldn't ask." };
+  if (row.kind === "task") {
+    // Its first run waits for the person's OK: it spends money and may change a repo.
+    if (!row.approved) return { outcome: "needs_approval", message: `Needs your OK before it runs: ${row.title}` };
+    return runtime.task ? runtime.task(row) : { outcome: "failed", message: "Tasks can't start on this server." };
+  }
   return { outcome: "failed", message: `${row.kind} automations can't run yet.` };
 }
 
@@ -43,7 +48,7 @@ export function createScheduler(options: { store: AutomationStore; runtime?: Aut
         } catch (e) {
           result = { outcome: "failed", message: e instanceof Error ? e.message : "It couldn't run." };
         }
-        const done = await store.recordRun(row, result.outcome, result.message, row.nextRunAt, result.sessionId ?? null);
+        const done = await store.recordRun(row, result.outcome, result.message, row.nextRunAt, result);
         if (done) {
           ran++;
           options.onRun?.(row.ownerSub);

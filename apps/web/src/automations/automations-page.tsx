@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { AppFrameColumn, AppFramePageHead, EmptyState, FilterChip, FilterChipGroup, FloatButton, IconButton, ListRow, Skeleton, Switch, useAppFrame } from "@unicron/ui";
-import type { Automation, AutomationKind } from "@warpcore/contracts";
+import { AppFrameColumn, AppFramePageHead, Button, EmptyState, FilterChip, FilterChipGroup, FloatButton, IconButton, ListRow, Skeleton, Switch, useAppFrame } from "@unicron/ui";
+import { NEEDS_APPROVAL, type Automation, type AutomationKind } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { meta } from "../shell/format";
 import { ShellNotices } from "../shell/notices";
@@ -24,6 +24,8 @@ function Row({ automation, onChange, onProblem }: { automation: Automation; onCh
       setBusy(false);
     }
   };
+  // Runs that spend money or change a repo wait for the person's OK; Approve gives it and runs once now.
+  const needsOk = NEEDS_APPROVAL.includes(automation.kind) && !automation.approved;
   return (
     <ListRow
       render={<li />}
@@ -31,10 +33,16 @@ function Row({ automation, onChange, onProblem }: { automation: Automation; onCh
       data-enabled={automation.enabled}
       title={automation.title}
       meta={meta(KIND_WORDS[automation.kind], scheduleWords(automation.schedule))}
-      status={nextWords(automation)}
+      status={needsOk ? "Needs your OK" : nextWords(automation)}
       action={
         <span className="flex items-center gap-3">
-          <IconButton size="icon-sm" icon="play" label={`Run ${automation.title} now`} disabled={busy} onClick={() => void act(async () => (await api.runAutomation(automation.id)).automation)} />
+          {needsOk ? (
+            <Button size="sm" loading={busy} aria-label={`Approve ${automation.title}`} onClick={() => void act(async () => (await api.approveAutomation(automation.id)).automation)}>
+              Approve
+            </Button>
+          ) : (
+            <IconButton size="icon-sm" icon="play" label={`Run ${automation.title} now`} disabled={busy} onClick={() => void act(async () => (await api.runAutomation(automation.id)).automation)} />
+          )}
           <Switch
             checked={automation.enabled}
             disabled={busy}
