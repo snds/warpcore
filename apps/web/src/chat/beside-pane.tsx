@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CodeBlock, EmptyState, FilterChip, FilterChipGroup, FloatButton, PageHead, Skeleton } from "@unicron/ui";
 import { isTaskActive, type Doc, type TaskView } from "@warpcore/contracts";
 import { ArtifactFrame } from "../artifacts/artifact-frame";
@@ -6,13 +6,13 @@ import { htmlBlocksIn } from "../artifacts/html-blocks";
 import { artifactOrigin } from "../artifacts/origin";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count, meta, counted } from "../shell/format";
-import { navigate } from "../shell/navigation";
+import { navigate, openBeside } from "../shell/navigation";
 import { ORB_COPY } from "../tasks/task-status";
 import { repoPath, resolutionWords } from "../tasks/task-words";
 import { usePolling } from "../tasks/tasks-state";
 import { api, ApiFailure } from "./api";
 import { forgetBeside, openedHere, writingSeq } from "./beside";
-import { diffStats } from "./context-panel/state";
+import { diffStats, pagesIn } from "./context-panel/state";
 import { useConversation } from "./conversation-state";
 import { clock } from "./message-bubble";
 import { taskPath, type Beside } from "./route";
@@ -57,6 +57,7 @@ const isGone = (err: unknown) => err instanceof ApiFailure && err.status === 404
  */
 function usePage(sessionId: string, seq: number, n: number, form: BesideForm): Shown {
   const { session, messages, live } = useConversation();
+  const pages = useMemo(() => pagesIn(messages), [messages]);
   const loaded = messages.find((m) => m.seq === seq);
   const writing = !loaded && live !== null && live.reply.sessionId === sessionId && seq === writingSeq(session, messages);
   const [fetched, setFetched] = useState<{ seq: number; content: string | null; failed: boolean } | null>(null);
@@ -89,6 +90,16 @@ function usePage(sessionId: string, seq: number, n: number, form: BesideForm): S
   }
   if (!block) return { state: "gone", word: "Artifact" };
 
+  // TH.11: the chat's other pages are one press away, in the order the replies made them.
+  const at = pages.findIndex((p) => p.at === `${seq}.${n}`);
+  const place = at >= 0 && pages.length > 1 ? `${at + 1} of ${pages.length}` : null;
+  const paging = place ? (
+    <>
+      <FloatButton icon="chevron--left" label="Previous page" disabled={at === 0} onClick={() => openBeside("page", pages[at - 1]!.at)} />
+      <FloatButton icon="chevron--right" label="Next page" disabled={at === pages.length - 1} onClick={() => openBeside("page", pages[at + 1]!.at)} />
+    </>
+  ) : undefined;
+
   const pageOff = writing;
   const chips = host ? (
     <div className="flex flex-col gap-2">
@@ -108,8 +119,9 @@ function usePage(sessionId: string, seq: number, n: number, form: BesideForm): S
   const shownView = pageOff || !host ? "code" : view;
   return {
     state: "ready",
-    overline: writing ? meta("Artifact", "page", "writing") : meta("Artifact", "page"),
+    overline: writing ? meta("Artifact", "page", "writing") : meta("Artifact", "page", place),
     title: block.title,
+    actions: form === "screen" ? undefined : paging,
     under: chips,
     body:
       shownView === "page" ? (
