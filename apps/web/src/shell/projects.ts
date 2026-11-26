@@ -29,8 +29,8 @@ export function defaultSwatch(id: string): number {
 }
 
 /**
- * The person's projects, most active first: the newest conversation in each, then the newest
- * project. Archived ones and the one that holds unsorted tasks are left out. A failed read lists
+ * The person's projects, pinned ones first, then most active: the newest conversation in each,
+ * then the newest project. Archived ones and the one that holds unsorted tasks are left out. A failed read lists
  * none: the sidebar and Home never show an error of their own for it.
  */
 export function useProjects(sessions: Session[]): Project[] {
@@ -57,7 +57,7 @@ export function useProjects(sessions: Session[]): Project[] {
   return useMemo(() => {
     const latest = lastActive(sessions);
     const active = (p: Project) => latest.get(p.id) ?? p.updatedAt;
-    return [...projects].sort((a, b) => active(b).localeCompare(active(a)));
+    return [...projects].sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || active(b).localeCompare(active(a)));
   }, [projects, sessions]);
 }
 

@@ -127,6 +127,19 @@ describe("projects (T1.2)", { timeout: 30_000 }, () => {
     expect(toProject(reset as ProjectRow)).toMatchObject({ icon: null, swatch: null });
   });
 
+  it("pins and marks unread without moving it in the list, and unpins and clears (TH.3)", async () => {
+    const store = createProjectStore(await freshDb());
+    const made = await store.ensure("sean", "Warpcore");
+    expect(toProject(made)).toMatchObject({ pinned: false, unread: false });
+    const marked = (await store.update("sean", made.id, { pinned: true, unread: true })) as ProjectRow;
+    expect(toProject(marked)).toMatchObject({ pinned: true, unread: true });
+    expect(marked.updatedAt.getTime()).toBe(made.updatedAt.getTime());
+    const again = (await store.update("sean", made.id, { pinned: true })) as ProjectRow;
+    expect(again.pinnedAt?.getTime()).toBe(marked.pinnedAt?.getTime());
+    const cleared = (await store.update("sean", made.id, { pinned: false, unread: false })) as ProjectRow;
+    expect(toProject(cleared)).toMatchObject({ pinned: false, unread: false });
+  });
+
   it("keeps one Unsorted project per person", async () => {
     const store = createProjectStore(await freshDb());
     const [a, b] = await Promise.all([store.unsorted("sean"), store.unsorted("sean")]);

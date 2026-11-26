@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { Session, Spend, TaskView, UpdateStatus } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
 import { reportDown, reportUp, resetConnection } from "../chat/connection";
+import { notesPath } from "../chat/route";
 import { navigate } from "./navigation";
 import { Shell } from "./shell";
 
@@ -182,6 +183,44 @@ describe("the sidebar (T1.11)", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(harbour.id, { archived: true }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(update).toHaveBeenCalledWith(harbour.id, { archived: false }));
+  });
+
+  it("pins a project to the top and marks it unread, which opening it clears (TH.3)", async () => {
+    serve();
+    const project = (id: string, name: string, extra = {}) => ({ id, name, folder: name.toLowerCase(), unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null, ...extra });
+    const harbour = project("33333333-3333-4333-8333-333333333333", "Harbour", { updatedAt: "2026-11-26T11:00:00.000Z" });
+    const quay = project("44444444-4444-4444-8444-444444444444", "Quay", { pinned: true, unread: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/me")) return new Response(JSON.stringify({ identity: { email: "sean@example.com", sub: "u1" } }));
+        if (path.startsWith("/api/projects")) return new Response(JSON.stringify({ projects: [harbour, quay] }));
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    const update = vi.spyOn(api, "updateProject").mockResolvedValue(harbour as never);
+    render(<Shell />);
+    // Pinned first, though Harbour moved more lately; its unread mark joins its name.
+    await waitFor(() => expect(within(places()).getByRole("link", { name: /^Quay/ })).toBeInTheDocument());
+    const names = within(places()).getAllByRole("link").map((a) => a.textContent ?? "");
+    expect(names.findIndex((n) => n.startsWith("Quay"))).toBeLessThan(names.findIndex((n) => n.startsWith("Harbour")));
+    expect(within(places()).getByRole("link", { name: /^Quay.*unread/ })).toBeInTheDocument();
+
+    fireEvent.click(within(places()).getByRole("button", { name: "More actions for Harbour" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Pin/ }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(harbour.id, { pinned: true }));
+    fireEvent.click(within(places()).getByRole("button", { name: "More actions for Harbour" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Mark as unread/ }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(harbour.id, { unread: true }));
+
+    fireEvent.click(within(places()).getByRole("button", { name: "More actions for Quay" }));
+    expect(await screen.findByRole("menuitem", { name: /^Unpin/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /^Mark as unread/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    go(notesPath(quay.id));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(quay.id, { unread: false }));
   });
 
   it("Recents folds from its heading, and stays folded on this device", async () => {

@@ -22,6 +22,9 @@ export const Project = z.object({
   /** The person's mark for it (TH.3): a Unicron icon name and one of the twelve swatches. Null: the defaults. */
   icon: ProjectIcon.nullable().optional(),
   swatch: ProjectSwatch.nullable().optional(),
+  /** Pinned to the top of the sidebar, and marked unread by the person (TH.3). Opening it clears unread. */
+  pinned: z.boolean().optional(),
+  unread: z.boolean().optional(),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -55,7 +58,7 @@ export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 /** PATCH /api/projects/:id. Its folder keeps its first name, so files on each computer don't move. */
 export const UpdateProjectRequest = z
-  .object({ name: projectName.optional(), archived: z.boolean().optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional() })
+  .object({ name: projectName.optional(), archived: z.boolean().optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional(), pinned: z.boolean().optional(), unread: z.boolean().optional() })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;
