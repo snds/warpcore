@@ -9,7 +9,10 @@ export const AutomationKind = z.enum(["reminder", "checkin", "task", "watch"]);
 export type AutomationKind = z.infer<typeof AutomationKind>;
 
 /** The kinds the server can run today. */
-export const RUNNABLE_KINDS: readonly AutomationKind[] = ["reminder", "checkin"];
+export const RUNNABLE_KINDS: readonly AutomationKind[] = ["reminder", "checkin", "task"];
+
+/** Kinds that spend money or change a repo: their first run waits for the person's OK. */
+export const NEEDS_APPROVAL: readonly AutomationKind[] = ["task", "watch"];
 
 /** "HH:MM", 24-hour, local to the schedule's time zone. */
 const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 09:00.");
@@ -49,8 +52,11 @@ const Words = (max: number) =>
     .max(max)
     .refine((v) => !v.includes("\u0000"), "contains a NUL character");
 
-/** What a run did. `reminded`: a reminder fired. `asked`: a check-in asked its question in a chat. `failed`: it couldn't run; `message` says why. */
-export const RunOutcome = z.enum(["reminded", "asked", "failed"]);
+/**
+ * What a run did. `reminded`: a reminder fired. `asked`: a check-in asked in a chat. `started`: a scheduled task started.
+ * `needs_approval`: it waits for the person's OK before its first run. `failed`: it couldn't run; `message` says why.
+ */
+export const RunOutcome = z.enum(["reminded", "asked", "started", "needs_approval", "failed"]);
 export type RunOutcome = z.infer<typeof RunOutcome>;
 
 export const Automation = z.object({
@@ -63,6 +69,11 @@ export const Automation = z.object({
   projectId: z.string().uuid().nullable(),
   schedule: Schedule,
   enabled: z.boolean(),
+  /** For a scheduled task: the repo it works in, if any, and what one run may spend. */
+  repo: z.string().nullable(),
+  spendCapUsd: z.number().nullable(),
+  /** Whether the person has said yes to runs that spend money or change a repo. Changing what it does asks again. */
+  approved: z.boolean(),
   /** Null once a one-time automation has run, or while it's paused. */
   nextRunAt: z.string().datetime().nullable(),
   lastRunAt: z.string().datetime().nullable(),
@@ -81,8 +92,10 @@ export const AutomationRun = z.object({
   /** The words a person sees: the reminder itself, or why a run failed. */
   message: z.string(),
   at: z.string().datetime(),
-  /** The chat a check-in asked in, to open its answer. Null for a reminder. */
+  /** The chat a check-in asked in, or a task ran from, to open it. Null for a reminder. */
   sessionId: z.string().uuid().nullable(),
+  /** The task a scheduled task's run started. */
+  taskId: z.string().uuid().nullable(),
   /** Set once the person has seen it, so Home stops listing it under "Needs you". */
   seenAt: z.string().datetime().nullable(),
 });
@@ -96,6 +109,9 @@ export const CreateAutomationRequest = z.object({
   projectId: z.string().uuid().nullable().optional(),
   schedule: Schedule,
   enabled: z.boolean().default(true),
+  /** A scheduled task's https repo. Without one, it starts in an empty folder. */
+  repo: z.string().trim().url().max(2048).nullable().optional(),
+  spendCapUsd: z.number().min(0).max(10).nullable().optional(),
 });
 export type CreateAutomationRequest = z.infer<typeof CreateAutomationRequest>;
 
@@ -107,6 +123,8 @@ export const UpdateAutomationRequest = z
     projectId: z.string().uuid().nullable().optional(),
     schedule: Schedule.optional(),
     enabled: z.boolean().optional(),
+    repo: z.string().trim().url().max(2048).nullable().optional(),
+    spendCapUsd: z.number().min(0).max(10).nullable().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");

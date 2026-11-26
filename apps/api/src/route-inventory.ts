@@ -32,6 +32,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "PATCH /api/automations/:id": viewer,
   "DELETE /api/automations/:id": viewer,
   "POST /api/automations/:id/run": viewer,
+  "POST /api/automations/:id/approve": viewer,
 
   "GET /api/docs": viewer,
   "GET /api/docs/:id": viewer,
