@@ -4,7 +4,7 @@ import type { Project, Spend } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
-import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
+import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, projectSettingsPath, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
@@ -106,7 +106,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const toast = useToast();
   const offerUndo = useUndoToast();
   const openChat = route.kind === "session" ? route.id : null;
-  const openProject = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind === "project_chat")?.projectId : route.kind === "notes" ? route.project : null;
+  const openProject = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind === "project_chat")?.projectId : route.kind === "notes" ? route.project : route.kind === "project-settings" ? route.id : null;
 
   // Opening a project reads it: a mark the person left clears. A failure only leaves the dot until next time.
   const openedUnread = projects.find((p) => p.id === openProject && p.unread)?.id;
@@ -249,6 +249,9 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
                 </AdaptiveMenuItem>
                 <AdaptiveMenuItem icon="color-palette" onSelect={() => setActing({ project: p, action: "mark" })}>
                   Icon and colour
+                </AdaptiveMenuItem>
+                <AdaptiveMenuItem icon="settings" shortcut="S" onSelect={() => navigate(projectSettingsPath(p.id))}>
+                  Settings
                 </AdaptiveMenuItem>
                 <AdaptiveMenuSeparator />
                 <AdaptiveMenuItem icon="archive" shortcut="A" onSelect={() => void deactivate(p)}>

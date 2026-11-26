@@ -12,7 +12,7 @@ type Filter = "all" | AutomationKind | "paused";
 
 const FAILED = "Automations couldn't be loaded.";
 
-function Row({ automation, onChange, onProblem }: { automation: Automation; onChange: (next: Automation) => void; onProblem: (words: string) => void }) {
+export function AutomationRow({ automation, onChange, onProblem }: { automation: Automation; onChange: (next: Automation) => void; onProblem: (words: string) => void }) {
   const [busy, setBusy] = useState(false);
   const act = async (work: () => Promise<Automation>) => {
     setBusy(true);
@@ -123,7 +123,7 @@ export function AutomationsPage() {
           )}
           <ul aria-label="Automations">
             {shown.map((a) => (
-              <Row
+              <AutomationRow
                 key={a.id}
                 automation={a}
                 onChange={(next) => {

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type Citation, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { docs, messages, messageSummaries, searchVector, sessions, tasks } from "../db/schema";
+import { docs, messages, messageSummaries, projects, searchVector, sessions, tasks } from "../db/schema";
 import type { Summary } from "./compactor";
 import { createProjectStore } from "../projects/store";
 
@@ -219,6 +219,12 @@ export function createSessionStore(db: Db) {
         planned.length ? `Planned, waiting for Start:\n${planned.map((r) => `- ${r.title}`).join("\n")}` : "",
       ].filter(Boolean);
       return parts.length ? parts.join("\n\n") : null;
+    },
+
+    /** A project's instructions (Project Settings), as the person wrote them; null when it has none or isn't theirs. */
+    async projectInstructions(ownerSub: string, projectId: string): Promise<string | null> {
+      const [row] = await db.select({ instructions: projects.instructions }).from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, projectId)));
+      return row?.instructions.trim() ? row.instructions.trim() : null;
     },
 
     /** Gone for good, with its messages. Its tasks and docs stay, in their project (D17). */

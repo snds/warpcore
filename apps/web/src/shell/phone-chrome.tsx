@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { AppFrameBottomRow, AppFrameTopRow, AppLockup, FloatButton, TabBar, TabBarItem, TopBar, useViewport, type NavMarkProp } from "@unicron/ui";
-import { AUTOMATIONS_PATH, CHATS_PATH, PROJECTS_PATH, SETTINGS_PATH_ROOT, type Route } from "../chat/route";
+import { AUTOMATIONS_PATH, CHATS_PATH, PROJECTS_PATH, projectPath, SETTINGS_PATH_ROOT, type Route } from "../chat/route";
 import { useConversation } from "../chat/conversation-state";
 import { DetailChrome, useDetailChromeShown } from "./detail-chrome";
 import { goBack, navigate } from "./navigation";
@@ -92,7 +92,8 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
   const { width } = useViewport();
   const detail = useDetailChromeShown();
   const onSearch = route.kind === "search";
-  const inSettings = route.kind === "settings";
+  // A project's settings are pushed like the app's: a back button to its page, nothing at the bottom.
+  const inSettings = route.kind === "settings" || route.kind === "project-settings";
   const searchSwipe = useSwipeUp(openSearch);
   const reselect = useRunReselect(route);
   const { session } = useConversation();
@@ -105,7 +106,7 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
   if (route.kind === "spend" || inSettings) {
     return (
       <>
-        <DetailChrome back={back} title={inSettings ? "Settings" : undefined} />
+        <DetailChrome back={route.kind === "project-settings" ? () => goBack(projectPath(route.id)) : back} title={inSettings ? "Settings" : undefined} />
         {strip}
       </>
     );

@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -8,8 +8,9 @@ import { Message, Reply, ReplyEvent, Session, Spend } from "@warpcore/contracts"
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
+import { projects } from "../db/schema";
 import { GatewayError, type ChatMessage, type Gateway, type GatewayChunk } from "../gateway";
-import { contextFor, createReplies, RULES, type ChatTool } from "./replies";
+import { contextFor, createReplies, projectInstructionsText, RULES, type ChatTool } from "./replies";
 import { createSessionStore } from "./store";
 
 const client = new PGlite();
@@ -189,6 +190,18 @@ describe("a reply", () => {
       { role: "user", content: "hello" },
       { role: "user", content: "again" },
     ]);
+    fake.feed("end");
+  });
+
+  it("gives a project's chats its instructions, right after Chat's rules (Project Settings)", async () => {
+    const fake = fakeGateway();
+    const { call, startReply } = setup(fake.gateway);
+    const session = Session.parse(((await (await call(ALICE, "/sessions", { projectTag: "Harbour" })).json()) as { session: unknown }).session);
+    await db.update(projects).set({ instructions: "Answer in one line." }).where(eq(projects.id, session.projectId!));
+    await call(ALICE, `/sessions/${session.id}/messages`, { content: "hello" });
+    await startReply(session.id);
+    await expect.poll(() => fake.received.length).toBe(1);
+    expect(fake.received[0]).toEqual([RULES, { role: "system", content: projectInstructionsText("Answer in one line.") }, { role: "user", content: "hello" }]);
     fake.feed("end");
   });
 });

@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it } from "vitest";
-import { projectPath } from "@warpcore/contracts";
+import { projectPath, UpdateProjectRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { projects, sessions, tasks } from "../db/schema";
 import { createSessionStore } from "../sessions/store";
@@ -125,6 +125,15 @@ describe("projects (T1.2)", { timeout: 30_000 }, () => {
     expect(toProject(marked as ProjectRow)).toMatchObject({ icon: "cube", swatch: 10, name: "Warpcore" });
     const reset = await store.update("sean", made.id, { icon: null, swatch: null });
     expect(toProject(reset as ProjectRow)).toMatchObject({ icon: null, swatch: null });
+  });
+
+  it("keeps the person's instructions for a project, trimmed, and none to start (Project Settings)", async () => {
+    const store = createProjectStore(await freshDb());
+    const made = await store.ensure("sean", "Warpcore");
+    expect(toProject(made).instructions).toBe("");
+    const set = await store.update("sean", made.id, { instructions: "  Use Unicron parts only.\n" });
+    expect(toProject(set as ProjectRow).instructions).toBe("Use Unicron parts only.");
+    expect(UpdateProjectRequest.safeParse({ instructions: "x".repeat(10_001) }).success).toBe(false);
   });
 
   it("pins and marks unread without moving it in the list, and unpins and clears (TH.3)", async () => {

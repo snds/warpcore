@@ -33,6 +33,7 @@ export function toProject(row: ProjectRow): Project {
     swatch: row.swatch,
     pinned: row.pinnedAt !== null,
     unread: row.unreadAt !== null,
+    instructions: row.instructions,
   };
 }
 
@@ -79,7 +80,7 @@ export function createProjectStore(db: Db) {
      * Renames or archives one. Its folder keeps its first name, so files on each computer don't move. Unsorted
      * keeps its name and stays open, since tasks with nowhere else to go land there.
      */
-    async update(ownerSub: string, id: string, change: { name?: string; archived?: boolean; icon?: string | null; swatch?: number | null; pinned?: boolean; unread?: boolean }): Promise<ProjectRow | "taken" | "unsorted" | null> {
+    async update(ownerSub: string, id: string, change: { name?: string; archived?: boolean; icon?: string | null; swatch?: number | null; pinned?: boolean; unread?: boolean; instructions?: string }): Promise<ProjectRow | "taken" | "unsorted" | null> {
       const [row] = await db.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
       if (!row) return null;
       if (row.unsorted && (change.name !== undefined || change.archived)) return "unsorted";
@@ -97,6 +98,7 @@ export function createProjectStore(db: Db) {
           ...(change.archived !== undefined ? { archivedAt: change.archived ? (row.archivedAt ?? now) : null } : {}),
           ...(change.icon !== undefined ? { icon: change.icon } : {}),
           ...(change.swatch !== undefined ? { swatch: change.swatch } : {}),
+          ...(change.instructions !== undefined ? { instructions: change.instructions.trim() } : {}),
           ...(change.pinned !== undefined ? { pinnedAt: change.pinned ? (row.pinnedAt ?? sql`now()`) : null } : {}),
           ...(change.unread !== undefined ? { unreadAt: change.unread ? (row.unreadAt ?? sql`now()`) : null } : {}),
           // Pinning and marking unread leave it alone, so they don't reorder the list.

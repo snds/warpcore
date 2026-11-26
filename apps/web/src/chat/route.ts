@@ -12,6 +12,11 @@ export type Beside =
 export const SETTINGS_SECTIONS = ["models", "tasks", "appearance", "about"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
+/** A project's settings sections, in order. */
+export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "automations", "danger"] as const;
+export type ProjectSettingsSection = (typeof PROJECT_SETTINGS_SECTIONS)[number];
+export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = { general: "General", instructions: "Instructions", automations: "Automations", danger: "Danger zone" };
+
 export type Route =
   /** The bare address: the newest chat, whose own address then replaces it. */
   | { kind: "home" }
@@ -23,6 +28,8 @@ export type Route =
   | { kind: "projects" }
   /** One project on a phone (Warpcore canvas, Phone: project tabs): its threads, with the project's own tabs. */
   | { kind: "project"; id: string; view: ProjectView }
+  /** One project's settings (coverage canvas, decision 5): a page with its own sections, `/projects/<id>/settings/<section>`. */
+  | { kind: "project-settings"; id: string; section: ProjectSettingsSection | null }
   | { kind: "docs" }
   | { kind: "doc"; id: string; chat: string | null }
   | { kind: "tasks" }
@@ -42,6 +49,7 @@ export type Section = "chat" | "docs" | "tasks";
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const SESSION_PATH = new RegExp(`^/c/(${UUID})$`, "i");
 const PROJECT_PATH = new RegExp(`^/projects/(${UUID})$`, "i");
+const PROJECT_SETTINGS_PATH = new RegExp(`^/projects/(${UUID})/settings(?:/([a-z]+))?$`, "i");
 const DOC_PATH = new RegExp(`^/docs/(${UUID})$`, "i");
 const TASK_PATH = new RegExp(`^/tasks/(${UUID})(/review)?$`, "i");
 const SETTINGS_PATH = /^\/settings(?:\/([a-z]+)(?:\/([^/]+))?)?$/;
@@ -73,6 +81,8 @@ export function routeFor(pathname: string, search = ""): Route {
   if (path === PROJECTS_PATH) return { kind: "projects" };
   const project = PROJECT_PATH.exec(path);
   if (project) return { kind: "project", id: project[1]!.toLowerCase(), view: query.get("view") === "context" ? "context" : "threads" };
+  const projectSettings = PROJECT_SETTINGS_PATH.exec(path);
+  if (projectSettings) return { kind: "project-settings", id: projectSettings[1]!.toLowerCase(), section: PROJECT_SETTINGS_SECTIONS.find((s) => s === projectSettings[2]) ?? null };
   if (path === "/docs") return { kind: "docs" };
   const doc = DOC_PATH.exec(path);
   if (doc) {
@@ -112,6 +122,8 @@ export const PROJECTS_PATH = "/projects";
 export type ProjectView = "threads" | "context";
 /** One project's page on a phone: `/projects/<id>`, its Context at `?view=context`. */
 export const projectPath = (id: string, view: ProjectView = "threads") => `${PROJECTS_PATH}/${id}${view === "context" ? "?view=context" : ""}`;
+/** A project's settings, open at one section when given. */
+export const projectSettingsPath = (id: string, section?: ProjectSettingsSection | null) => `${PROJECTS_PATH}/${id}/settings${section ? `/${section}` : ""}`;
 export const DOCS_PATH = "/docs";
 export const TASKS_PATH = "/tasks";
 export const NEW_TASK_PATH = "/tasks/new";
@@ -152,6 +164,8 @@ export function pathFor(route: Route): string {
       return PROJECTS_PATH;
     case "project":
       return projectPath(route.id, route.view);
+    case "project-settings":
+      return projectSettingsPath(route.id, route.section);
     case "docs":
       return DOCS_PATH;
     case "doc":

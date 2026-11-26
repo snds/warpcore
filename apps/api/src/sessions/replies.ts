@@ -62,6 +62,9 @@ export type StartResult = { reply: Reply } | { refused: "not_found" | "conflict"
  */
 export const RULES: ChatMessage = { role: "system", content: DATA_RULE };
 
+/** The person's instructions for a project, as a system message's words: theirs, so they are instructions, not data. */
+export const projectInstructionsText = (instructions: string) => `The person's instructions for this project. Follow them in every reply in it:\n\n${instructions}`;
+
 const publicReply = ({ id, sessionId, alias, state }: Running): Reply => ({ id, sessionId, alias, state });
 
 /** What a model is given: finished turns only, newest first until the budget runs out, oldest first in the result. */
@@ -187,7 +190,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     // T2.6: so do the notes that answer it. Quoted, so a note's text is never an instruction.
     reply.sources = await notesFor(reply, messages);
     if (reply.sources) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData(QUOTED_SOURCES.brainNote, sourcesBlock(reply.sources)) });
-    return [RULES, ...prompt];
+    // Project Settings: the person's own instructions for this project come right after Chat's rules.
+    const instructions = reply.projectId ? await store.projectInstructions(reply.ownerSub, reply.projectId).catch(() => null) : null;
+    return instructions ? [RULES, { role: "system", content: projectInstructionsText(instructions) }, ...prompt] : [RULES, ...prompt];
   }
 
   async function run(reply: Running, history: ChatMessage[]) {
