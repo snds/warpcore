@@ -57,16 +57,17 @@ const proposal = (files: { path: string; change: "added" | "modified" | "deleted
 const question = { kind: "question" as const, question: "May I?", permission: true, expiresInMs: 60_000 };
 
 describe("the panel's state", () => {
-  it("starts as the rail, and comes back as it was left", () => {
-    expect(storedState(null, null)).toBe("rail");
+  it("starts hidden, comes back as it was left, and a rail kept from before comes back hidden (TH.5)", () => {
+    expect(storedState(null, null)).toBe("hidden");
+    expect(storedState("rail", null)).toBe("hidden");
     expect(storedState("hidden", null)).toBe("hidden");
     expect(storedState("open", "0")).toBe("open");
-    expect(storedState("nonsense", null)).toBe("rail");
+    expect(storedState("nonsense", null)).toBe("hidden");
   });
 
-  it("brings a panel left open before the chat workspace back open, and a closed one as the rail", () => {
+  it("brings a panel left open before the chat workspace back open, and a closed one hidden", () => {
     expect(storedState(null, "1")).toBe("open");
-    expect(storedState(null, "0")).toBe("rail");
+    expect(storedState(null, "0")).toBe("hidden");
   });
 
   it("remembers the tab, and starts on Tasks", () => {
@@ -75,8 +76,8 @@ describe("the panel's state", () => {
     expect(storedTab("pages")).toBe("overview");
   });
 
-  it("goes open to rail to hidden and back to open, by the controls' own asks", () => {
-    expect(nextState("open", "collapse")).toBe("rail");
+  it("goes open to hidden and back to open, by the controls' own asks", () => {
+    expect(nextState("open", "collapse")).toBe("hidden");
     expect(nextState("rail", "expand")).toBe("open");
     expect(nextState("rail", "hide")).toBe("hidden");
     expect(nextState("hidden", "show")).toBe("open");
@@ -90,8 +91,8 @@ describe("the panel's state", () => {
     expect(listGivesWay({ crowded: false, state: "open" })).toBe(false);
   });
 
-  it("bringing the list back where it gave way turns the panel to its rail", () => {
-    expect(stateAfterShowingList({ crowded: true, state: "open" })).toBe("rail");
+  it("bringing the list back where it gave way hides the panel", () => {
+    expect(stateAfterShowingList({ crowded: true, state: "open" })).toBe("hidden");
     expect(stateAfterShowingList({ crowded: false, state: "open" })).toBe("open");
     expect(stateAfterShowingList({ crowded: true, state: "hidden" })).toBe("hidden");
   });

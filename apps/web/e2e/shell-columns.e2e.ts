@@ -205,8 +205,8 @@ test.describe("an iPad in landscape", () => {
 
   test("opening the panel keeps the sidebar and the conversation beside it", async ({ page }) => {
     await open(page, `/c/${ID}`);
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
-    await page.getByRole("button", { name: "Expand context" }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await page.getByRole("button", { name: /^Show context/ }).click();
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await expect(sideRow(page)).toBeVisible();
     await expect(page.getByText("Inside the conversation")).toBeVisible();

@@ -26,7 +26,8 @@ export function ChatHead() {
   const answeredBy = useMemo(() => [...messages].reverse().find((m) => m.role === "assistant" && m.alias)?.alias ?? alias, [alias, messages]);
   // Beside an open pane the head is the conversation's alone (chat workspace 06): closing the pane brings both back.
   const besideOpen = useShownBeside(session?.id ?? null) !== null;
-  const contextAway = !besideOpen && session !== null && (panel.placement === "sheet" || (panel.placement === "beside" && panel.state === "hidden"));
+  // TH.5: beside the chat, the title row shows and hides the panel; the head keeps the way to a sheet.
+  const contextAway = !besideOpen && session !== null && panel.placement === "sheet";
 
   const showContext = () => {
     if (panel.placement === "beside") {

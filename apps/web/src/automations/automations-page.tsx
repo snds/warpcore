@@ -74,7 +74,8 @@ export function AutomationsPage() {
 
   const head = (
     <AppFramePageHead
-      size={phone ? "md" : "lg"}
+      // A phone's "sm", as a doc's head: "Automations" at "md" leaves New automation no room on its line.
+      size={phone ? "sm" : "lg"}
       overline={meta("Automations", list && list.length > 0 && `${list.length} ${list.length === 1 ? "automation" : "automations"}`)}
       title="Automations"
       actions={<FloatButton size="m" icon="add" label="New automation" onClick={() => setMaking(true)} />}

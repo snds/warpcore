@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from "react";
-import { AdaptiveDialog, Banner, Button, ConfirmDialog, ICON_TILE_SWATCHES, Icon, IconTile, SearchField, TextField, iconNames, type IconName } from "@unicron/ui";
+import { AdaptiveDialog, AdaptiveMenuItem, Banner, Button, ConfirmDialog, EmptyState, ICON_TILE_SWATCHES, Icon, IconTile, ListRow, SearchField, TextField, iconNames, type IconName } from "@unicron/ui";
 import type { Project } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { OneFieldLayer, useAttempt, wordsFor } from "../chat/list-dialogs";
-import { DEFAULT_PROJECT_ICON, defaultSwatch, projectsChanged } from "../shell/projects";
+import { DEFAULT_PROJECT_ICON, defaultSwatch, projectMark, projectsChanged, useInactiveProjects } from "../shell/projects";
 
 /** Glyphs that are a control's own (a chevron, a close, a panel toggle), never a project's mark. */
 const CHROME = /^(arrow|arrows|caret|chevron|close|checkmark|overflow-menu|open-panel|side-panel|radio-button|text--align|subtract|add--alt|maximize|minimize|fit-to-screen|redo|undo|unfold)/;
@@ -187,5 +187,67 @@ export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project
     >
       <TextField label={`Type ${project.name} to confirm`} autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
     </ConfirmDialog>
+  );
+}
+
+/**
+ * Inactive projects (TH.3): each with its mark, Make active, and Delete. Making one active brings its
+ * chats back, the ones it archived. Delete asks for the name, as from the sidebar.
+ */
+export function InactiveProjectsDialog({ onClose, onReactivated }: { onClose: () => void; onReactivated: () => void }) {
+  const projects = useInactiveProjects();
+  const [deleting, setDeleting] = useState<Project | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const reactivate = async (project: Project) => {
+    setBusy(project.id);
+    setProblem(null);
+    try {
+      await api.updateProject(project.id, { archived: false });
+      projectsChanged();
+      onReactivated();
+    } catch (err) {
+      setProblem(wordsFor(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      <AdaptiveDialog open size="review" title="Inactive projects" onOpenChange={(open) => !open && onClose()} footer={<Button type="button" variant="secondary" onClick={onClose}>Done</Button>}>
+        <div className="flex flex-col gap-3">
+          {projects.length ? (
+            <div role="list" aria-label="Inactive projects">
+              {projects.map((p) => {
+                const mark = projectMark(p);
+                return (
+                  <ListRow
+                    key={p.id}
+                    role="listitem"
+                    leading={<IconTile icon={mark.icon} swatch={mark.swatch} size="s" />}
+                    title={p.name}
+                    action={
+                      <Button type="button" size="sm" variant="secondary" loading={busy === p.id} onClick={() => void reactivate(p)}>
+                        Make active
+                      </Button>
+                    }
+                    menu={
+                      <AdaptiveMenuItem icon="trash-can" onSelect={() => setDeleting(p)}>
+                        Delete
+                      </AdaptiveMenuItem>
+                    }
+                    menuLabel={`More actions for ${p.name}`}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState title="No inactive projects." body="A project you make inactive waits here, with its chats." />
+          )}
+          {problem && <Banner tone="critical" size="compact" body={problem} />}
+        </div>
+      </AdaptiveDialog>
+      {deleting && <DeleteProjectQuestion project={deleting} onClose={() => setDeleting(null)} onDeleted={() => setDeleting(null)} />}
+    </>
   );
 }
