@@ -1,0 +1,75 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Project } from "@warpcore/contracts";
+import { api } from "../chat/api";
+import { defaultSwatch, projectMark } from "../shell/projects";
+import { findIcons, projectIcons, ProjectMarkDialog, RenameProjectDialog } from "./project-mark";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const NOW = "2026-11-26T10:00:00.000Z";
+const project = (extra: Partial<Project> = {}): Project =>
+  ({ id: "33333333-3333-4333-8333-333333333333", name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null, ...extra }) as Project;
+
+describe("a project's mark (TH.3)", () => {
+  it("is its own glyph and colour, the defaults until picked, and a neutral tile for no colour", () => {
+    const p = project();
+    expect(projectMark(p)).toEqual({ icon: "folder", swatch: defaultSwatch(p.id) });
+    expect(projectMark({ ...p, icon: "bicycle", swatch: 4 })).toEqual({ icon: "bicycle", swatch: 4 });
+    expect(projectMark({ ...p, swatch: 0 }).swatch).toBeNull();
+  });
+
+  it("offers Unicron's glyphs less a control's own, found by any of their words", () => {
+    const icons = projectIcons(["folder", "chevron--down", "close", "document--add", "ZIP", "bicycle"]);
+    expect(icons).toEqual(["folder", "document--add", "bicycle"]);
+    expect(findIcons(icons, "add doc")).toEqual(["document--add"]);
+    expect(findIcons(icons, "  ")).toEqual(icons);
+  });
+});
+
+describe("Icon and colour", () => {
+  it("saves the picked glyph and colour", async () => {
+    const save = vi.spyOn(api, "updateProject").mockResolvedValue(project());
+    const onClose = vi.fn();
+    render(<ProjectMarkDialog project={project()} onClose={onClose} />);
+    const dialog = await screen.findByRole("dialog", { name: "Icon and colour" });
+    expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Find an icon" }), { target: { value: "bicycle" } });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "bicycle" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "No colour" }));
+    expect(within(dialog).getByRole("radio", { name: "No colour" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith(project().id, { icon: "bicycle", swatch: 0 });
+  });
+
+  it("says when no glyph matches, and Reset goes back to the defaults", async () => {
+    const save = vi.spyOn(api, "updateProject").mockResolvedValue(project());
+    render(<ProjectMarkDialog project={project({ icon: "bicycle", swatch: 3 })} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Icon and colour" });
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Find an icon" }), { target: { value: "zzzz" } });
+    expect(within(dialog).getByText("No icon matches “zzzz”.")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset icon and color" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(project().id, { icon: null, swatch: null }));
+  });
+});
+
+describe("Rename project", () => {
+  it("saves a new name, and is off while it's empty or the same", async () => {
+    const save = vi.spyOn(api, "updateProject").mockResolvedValue(project({ name: "Harbor" }));
+    const onClose = vi.fn();
+    render(<RenameProjectDialog project={project()} onClose={onClose} />);
+    const dialog = await screen.findByRole("dialog", { name: "Rename project" });
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
+    expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.change(field, { target: { value: "  " } });
+    expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.change(field, { target: { value: " Harbor " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith(project().id, { name: "Harbor" });
+  });
+});

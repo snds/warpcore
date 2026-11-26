@@ -7,8 +7,8 @@ import { z } from "zod";
  */
 /** A project's glyph: a Unicron icon name ("cube", "chart--relationship"). */
 export const ProjectIcon = z.string().regex(/^[a-z0-9]+(?:-{1,2}[a-z0-9]+)*$/).max(64);
-/** A project's colour: one of Unicron's twelve swatch roles. */
-export const ProjectSwatch = z.number().int().min(1).max(12);
+/** A project's colour: one of Unicron's 12 Icon Tile swatches, or 0 for none (a neutral tile). Null is the default, picked from its id. */
+export const ProjectSwatch = z.number().int().min(0).max(12);
 
 export const Project = z.object({
   id: z.string().uuid(),

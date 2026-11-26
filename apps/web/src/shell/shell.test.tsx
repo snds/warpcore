@@ -150,6 +150,40 @@ describe("the sidebar (T1.11)", () => {
     expect(await within(places()).findByRole("link", { name: "Home, 1 needs you" })).toBeInTheDocument();
   });
 
+  it("a project's row menu renames it, picks its icon and colour, and archives it with Undo (TH.3)", async () => {
+    serve();
+    const harbour = { id: "33333333-3333-4333-8333-333333333333", name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/me")) return new Response(JSON.stringify({ identity: { email: "sean@example.com", sub: "u1" } }));
+        if (path.startsWith("/api/projects")) return new Response(JSON.stringify({ projects: [harbour] }));
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    const update = vi.spyOn(api, "updateProject").mockResolvedValue(harbour as never);
+    render(<Shell />);
+    const menu = () => within(places()).getByRole("button", { name: "More actions for Harbour" });
+    await waitFor(() => expect(menu()).toBeInTheDocument());
+
+    fireEvent.click(menu());
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Rename/ }));
+    expect(await screen.findByRole("dialog", { name: "Rename project" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(menu());
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Icon and colour/ }));
+    expect(await screen.findByRole("dialog", { name: "Icon and colour" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(menu());
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Archive/ }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(harbour.id, { archived: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(harbour.id, { archived: false }));
+  });
+
   it("Recents folds from its heading, and stays folded on this device", async () => {
     serve({ sessions: [sessionOf("11111111-1111-4111-8111-111111111111", "Planning the shell")] });
     render(<Shell />);
