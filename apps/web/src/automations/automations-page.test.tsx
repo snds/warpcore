@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Automation } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { AutomationsPage } from "./automations-page";
-import { scheduleFrom } from "./new-automation";
+import { NewAutomation, scheduleFrom } from "./new-automation";
 import { scheduleWords } from "./words";
 
 vi.mock("../shell/notices", () => ({ ShellNotices: () => null }));
@@ -73,5 +73,20 @@ describe("Automations page (TH.6)", () => {
     vi.spyOn(api, "automations").mockRejectedValue(new Error("down"));
     render(<AutomationsPage />);
     expect(await screen.findByText("Automations couldn't be loaded.")).toBeTruthy();
+  });
+});
+
+describe("New automation: check-in (TH.6)", () => {
+  it("asks a question on a schedule, with the question as what it asks", async () => {
+    const made = reminder({ kind: "checkin", title: "What needs me today?" });
+    const create = vi.spyOn(api, "createAutomation").mockResolvedValue(made);
+    const onMade = vi.fn();
+    render(<NewAutomation open onOpenChange={() => {}} onMade={onMade} />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Check-in" }));
+    fireEvent.change(screen.getByLabelText("Ask Warpcore"), { target: { value: "What needs me today?" } });
+    expect(screen.getByText(/Warpcore asks "What needs me today\?" and answers in a new chat/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onMade).toHaveBeenCalledWith(made));
+    expect(create.mock.calls[0]![0]).toMatchObject({ kind: "checkin", title: "What needs me today?", instructions: "What needs me today?" });
   });
 });

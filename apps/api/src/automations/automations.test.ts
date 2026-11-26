@@ -9,7 +9,9 @@ import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { createProjectStore } from "../projects/store";
 import { nextRun, zonedInstant } from "./schedule";
-import { createScheduler } from "./scheduler";
+import { createSessionStore } from "../sessions/store";
+import { checkinRunner } from "./checkin";
+import { type AutomationRuntime, createScheduler } from "./scheduler";
 import { setReminderTool } from "./chat-tool";
 import { createAutomationStore } from "./store";
 
@@ -99,7 +101,7 @@ describe("automations (TH.6)", { timeout: 30_000 }, () => {
     const { call } = await setup();
     const res = await call("sean", "POST", "/", { ...reminder, kind: "task" });
     expect(res.status).toBe(400);
-    expect(res.json.error.message).toMatch(/Reminders are/);
+    expect(res.json.error.message).toMatch(/Reminders and check-ins are/);
   });
 
   it("keeps each person's automations to themselves", async () => {
@@ -180,6 +182,57 @@ describe("automations (TH.6)", { timeout: 30_000 }, () => {
     await call("sean", "POST", `/${id}/run`);
     expect((await call("sean", "DELETE", `/${id}`)).status).toBe(204);
     expect((await call("sean", "GET", "/runs")).json.runs).toHaveLength(0);
+  });
+});
+
+describe("check-ins (TH.6)", { timeout: 30_000 }, () => {
+  async function setup(started: { reply: unknown } | { refused: string } = { reply: {} }) {
+    const db = await freshDb();
+    let now = new Date("2026-11-26T12:00:00Z");
+    const store = createAutomationStore(db, () => now);
+    const sessions = createSessionStore(db);
+    const asked: { sessionId: string; alias: string }[] = [];
+    const runtime: AutomationRuntime = {
+      checkin: checkinRunner({
+        sessions,
+        replies: { start: async (_owner, sessionId, alias) => (asked.push({ sessionId, alias }), started) },
+        alias: () => "general",
+      }),
+    };
+    return { store, sessions, runtime, asked, setNow: (t: string) => (now = new Date(t)) };
+  }
+  const checkin = { kind: "checkin" as const, title: "Morning check-in", instructions: "What moved overnight, and what needs me today?", schedule: { repeat: "daily" as const, time: "08:00", timeZone: "UTC" }, enabled: true };
+
+  it("asks its question in a new chat and links the run to it", async () => {
+    const { store, sessions, runtime, asked, setNow } = await setup();
+    await store.create("sean", checkin);
+    setNow("2026-11-27T08:00:10Z");
+    expect(await createScheduler({ store, runtime, log: () => {} }).tick()).toBe(1);
+    const [row] = await store.runs("sean");
+    expect(row!.run).toMatchObject({ outcome: "asked", message: checkin.instructions });
+    const sessionId = row!.run.sessionId!;
+    expect(asked).toEqual([{ sessionId, alias: "general" }]);
+    const messages = await sessions.messages("sean", sessionId, { after: 0 });
+    expect(messages?.map((m) => [m.role, m.content])).toEqual([["user", checkin.instructions]]);
+    expect((await sessions.get("sean", sessionId))?.title).toBe("Morning check-in");
+  });
+
+  it("records a failed run, with the reason, when the chat refuses", async () => {
+    const { store, runtime, setNow } = await setup({ refused: "unknown_alias" });
+    await store.create("sean", checkin);
+    setNow("2026-11-27T08:00:10Z");
+    await createScheduler({ store, runtime, log: () => {} }).tick();
+    const [row] = await store.runs("sean");
+    expect(row!.run).toMatchObject({ outcome: "failed", message: "No model is connected, so the check-in couldn't ask." });
+  });
+
+  it("fails plainly when nothing can run check-ins", async () => {
+    const { store, setNow } = await setup();
+    await store.create("sean", checkin);
+    setNow("2026-11-27T08:00:10Z");
+    await createScheduler({ store, runtime: {}, log: () => {} }).tick();
+    const [row] = await store.runs("sean");
+    expect(row!.run.outcome).toBe("failed");
   });
 });
 

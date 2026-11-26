@@ -10,18 +10,18 @@ import {
   UpdateAutomationRequest,
 } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
-import { runAutomation, runnable } from "./scheduler";
+import { type AutomationRuntime, runAutomation, runnable } from "./scheduler";
 import { type AutomationStore, toAutomation, toRun } from "./store";
 
 const Id = z.string().uuid();
 
 /** TH.6: a person's automations and their runs. Every route is the viewer's own. */
-export function automationRoutes(store: AutomationStore) {
+export function automationRoutes(store: AutomationStore, runtime: AutomationRuntime = {}) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const notFound = () => ({ error: { code: "not_found", message: "No such automation." } }) satisfies ApiError;
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const noProject = invalid("That project isn't one of yours.");
-  const notYet = (kind: string) => invalid(`${kind[0]!.toUpperCase()}${kind.slice(1)} automations aren't available yet. Reminders are.`);
+  const notYet = (kind: string) => invalid(`${kind[0]!.toUpperCase()}${kind.slice(1)} automations aren't available yet. Reminders and check-ins are.`);
 
   app.get("/", async (c) => {
     const rows = await store.list(c.get("identity").sub);
@@ -78,8 +78,8 @@ export function automationRoutes(store: AutomationStore) {
     const row = id.success ? await store.get(c.get("identity").sub, id.data) : null;
     if (!row) return c.json(notFound(), 404);
     if (!runnable(row.kind)) return c.json(notYet(row.kind), 400);
-    const result = await runAutomation(row);
-    const done = await store.recordRun(row, result.outcome, result.message);
+    const result = await runAutomation(row, runtime);
+    const done = await store.recordRun(row, result.outcome, result.message, undefined, result.sessionId ?? null);
     if (!done) return c.json(notFound(), 404);
     return c.json<AutomationRunResponse>({ run: toRun(done.run, done.automation), automation: toAutomation(done.automation) });
   });
