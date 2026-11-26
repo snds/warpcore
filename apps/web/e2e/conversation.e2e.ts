@@ -217,6 +217,20 @@ for (const viewport of VIEWPORTS) {
 test.describe("laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("a chat read up to an earlier message opens with a New line above what came since (TH.9)", async ({ page }) => {
+    await page.addInitScript((id) => localStorage.setItem("warpcore.read", JSON.stringify({ [id]: 1 })), SESSION_ID);
+    await open(page, { messages: EARLIER });
+    const divider = page.locator("[data-new-divider]");
+    await expect(divider).toHaveCount(1);
+    await expect(divider).toHaveAccessibleName("New messages");
+    // It sits right above the first message this device hadn't shown.
+    await expect(page.locator("[data-new-divider] + [data-slot=\"chat-message\"]")).toContainText("Like this:");
+    // Sending reads it all: the line goes.
+    await page.getByRole("textbox", { name: "Message" }).fill("Thanks");
+    await page.keyboard.press("Enter");
+    await expect(divider).toHaveCount(0);
+  });
+
   test("a reply at work says what its tool is doing, with its time, and folds the steps it finished (TH.9)", async ({ page }) => {
     await open(page, { messages: EARLIER });
     let served = 0;

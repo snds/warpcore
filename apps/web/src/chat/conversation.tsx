@@ -17,6 +17,7 @@ import {
   FoldPanes,
   Icon,
   PageHead,
+  Separator,
   Skeleton,
   Spinner,
   useAppFrame,
@@ -290,6 +291,16 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
   );
 }
 
+/** Where unread starts (TH.9): a hairline with "New" at its end. */
+function NewDivider() {
+  return (
+    <div data-new-divider="" role="separator" aria-label="New messages" className="flex items-center gap-2">
+      <Separator className="flex-1 data-horizontal:mt-0" />
+      <span className="type-meta text-primary-text">New</span>
+    </div>
+  );
+}
+
 /** Now, read again each second while `on`: a running step's time. */
 function useTicking(on: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -352,7 +363,7 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier, setReplyTo } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter } = useConversation();
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
   const notice = signInNeeded ? null : said;
   // Reading back: the place to hold while older messages arrive above it.
@@ -363,6 +374,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
     void loadEarlier();
   };
   const lastMine = useMemo(() => [...messages].reverse().find((m) => m.role === "user")?.id, [messages]);
+  // TH.9: the first message this device hadn't shown when the chat opened gets the "New" line above it.
+  const firstNew = newAfter === null ? undefined : messages.find((m) => m.seq > newAfter)?.id;
   // Nothing finished answers the person's newest message: the line and Try again go under the newest
   // message, theirs or the reply that broke off (U-07).
   const unanswered = canRetry && !signInNeeded ? (messages.at(-1)?.id ?? null) : null;
@@ -489,6 +502,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
         {placed.before.length > 0 && <InlineTasks tasks={placed.before} />}
         {messages.map((message) => (
           <Fragment key={message.id}>
+            {message.id === firstNew && <NewDivider />}
             <MessageBubble
               message={message}
               onEdit={message.id === lastMine ? edit : undefined}

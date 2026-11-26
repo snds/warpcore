@@ -58,6 +58,8 @@ export type ConversationState = {
   setPartition: (partition: Partition) => void;
   /** Conversations with something this device hasn't shown yet. */
   unread: ReadonlySet<string>;
+  /** TH.9: how far this chat had been read when it opened, if more came since: the "New" divider goes after it. */
+  newAfter: number | null;
   /** What the person picked, which may be Auto. */
   aliasChoice: string;
   /** The alias that choice means for this conversation, right now. */
@@ -144,6 +146,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [aliases, setAliases] = useState<AliasInfo[]>([]);
   const [newPartition, setNewPartition] = useState<Partition>("personal");
   const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
+  const [newMark, setNewMark] = useState<{ id: string; seq: number } | null>(null);
+  const positionsNow = useRef(positions);
+  positionsNow.current = positions;
+  const newMarkedFor = useRef<string | null>(null);
   const [aliasChoice, setAliasChoice] = useState<string>(() => readAlias() ?? AUTO);
   const [spend, setSpend] = useState<Spend | null>(null);
   const [live, setLive] = useState<LiveReply | null>(null);
@@ -589,8 +595,15 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   // What's on screen has been read, if the screen is being looked at. Coming back looks again, in `catchUp`.
   const openId = session?.id ?? null;
   useEffect(() => {
+    if (!openId) newMarkedFor.current = null;
     if (!openId || document.visibilityState !== "visible") return;
     const lastSeq = sessions.find((s) => s.id === openId)?.lastSeq ?? 0;
+    // Once a chat, as it opens: where reading stopped, if more came since. A chat never read here has no divider.
+    if (newMarkedFor.current !== openId && lastSeq > 0) {
+      newMarkedFor.current = openId;
+      const read = positionsNow.current?.[openId] ?? 0;
+      setNewMark(read > 0 && read < lastSeq ? { id: openId, seq: read } : null);
+    }
     setPositions((current) => (current && (current[openId] ?? 0) >= lastSeq ? current : { ...current, [openId]: lastSeq }));
   }, [openId, sessions]);
 
@@ -598,6 +611,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     if (positions) savePositions(positions);
   }, [positions]);
 
+  const newAfter = newMark && newMark.id === openId ? newMark.seq : null;
   const unread = useMemo(() => new Set(positions ? sessions.filter((s) => isUnread(s, positions)).map((s) => s.id) : []), [positions, sessions]);
 
   // A work conversation can't reach a cloud account, so an alias that starts on one isn't on offer.
@@ -629,6 +643,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     // The box empties now, but what's saved stays until the server has it: a reload mid-send loses nothing.
     setDraftState("");
     setReply(null);
+    setNewMark(null);
     setNotice(null);
     let sent = false;
     let draftKey = openedId.current ?? NEW_DRAFT;
@@ -786,8 +801,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
