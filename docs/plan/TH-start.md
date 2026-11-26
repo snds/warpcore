@@ -59,6 +59,7 @@ Chat picks the lightest fit for a request: answer it, act through a connector, m
 
 - Inactive and Delete (Sean, 2026-11-26):
   - **Make inactive** is the safe choice. Its chats are archived but stay tagged to the project, its artifacts stay in the artifact library, and the project leaves the sidebar. It can be made active again.
+  - Its automations wait while it is inactive, and run once when it is made active again (a guess, told to Sean).
   - **Delete** is for good. A dialog asks for the project's exact name before Delete turns on. It removes everything specific to the project: chats, tasks, docs and artifacts, and automations. Nothing can be restored.
 - Artifact library: every artifact goes there when it's made, tagged with its chat and its project, and stays visible when its project is inactive.
 - Project Settings: name, icon and colour, instructions, repos and folders (a default for new tasks), work or personal, notifications default, allowed connectors (and Linear's team), its automations, Archive and Delete.

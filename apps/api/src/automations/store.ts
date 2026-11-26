@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { Automation, AutomationRun, CreateAutomationRequest, RunOutcome, Schedule, UpdateAutomationRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { automationRuns, automations, projects } from "../db/schema";
@@ -108,12 +108,16 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
       return rows.length > 0;
     },
 
-    /** Every switched-on automation whose time has come, oldest first, across all owners. */
+    /**
+     * Every switched-on automation whose time has come, oldest first, across all owners. One whose project
+     * is inactive waits (TH.3): it runs once when the project is made active again, then keeps its times.
+     */
     async due(limit = 50): Promise<AutomationRow[]> {
+      const active = db.select({ id: projects.id }).from(projects).where(isNull(projects.archivedAt));
       return db
         .select()
         .from(automations)
-        .where(and(eq(automations.enabled, true), isNotNull(automations.nextRunAt), lte(automations.nextRunAt, clock())))
+        .where(and(eq(automations.enabled, true), isNotNull(automations.nextRunAt), lte(automations.nextRunAt, clock()), or(isNull(automations.projectId), inArray(automations.projectId, active))))
         .orderBy(asc(automations.nextRunAt))
         .limit(limit);
     },
