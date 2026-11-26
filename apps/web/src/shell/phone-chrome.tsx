@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { AppFrameBottomRow, AppFrameTopRow, AppLockup, FloatButton, TabBar, TabBarItem, TopBar, useViewport, type NavMarkProp } from "@unicron/ui";
-import { CHATS_PATH, notesPath, projectPath, PROJECTS_PATH, sessionPath, SETTINGS_PATH_ROOT, type Route } from "../chat/route";
+import { AUTOMATIONS_PATH, CHATS_PATH, notesPath, projectPath, PROJECTS_PATH, sessionPath, SETTINGS_PATH_ROOT, type Route } from "../chat/route";
 import { useConversation } from "../chat/conversation-state";
 import { DetailChrome, useDetailChromeShown } from "./detail-chrome";
 import { goBack, navigate } from "./navigation";
@@ -9,14 +9,15 @@ import { useSwipeUp } from "./swipe-up";
 import { useRunReselect } from "./refresh";
 
 /**
- * The phone's tabs (the IA canvas, Phone): Home, Projects, Chats. Home holds the board (TH.4);
- * Automations joins with TH.6.
+ * The phone's tabs: Home, Chats, Automations, Projects, in the sidebar's order (one nav everywhere,
+ * TH.2). Home holds the board (TH.4); Automations is TH.6's.
  */
-export type PhoneTab = "home" | "projects" | "chats";
-const TABS: { tab: PhoneTab; label: string; icon: "home" | "folder" | "chat"; path: string }[] = [
+export type PhoneTab = "home" | "chats" | "automations" | "projects";
+const TABS: { tab: PhoneTab; label: string; icon: "home" | "folder" | "chat" | "timer"; path: string }[] = [
   { tab: "home", label: "Home", icon: "home", path: "/" },
-  { tab: "projects", label: "Projects", icon: "folder", path: PROJECTS_PATH },
   { tab: "chats", label: "Chats", icon: "chat", path: CHATS_PATH },
+  { tab: "automations", label: "Automations", icon: "timer", path: AUTOMATIONS_PATH },
+  { tab: "projects", label: "Projects", icon: "folder", path: PROJECTS_PATH },
 ];
 
 /**
@@ -43,6 +44,8 @@ export function phoneTab(route: Route, projectChat: boolean): PhoneTab | null {
     case "new":
     case "chats":
       return "chats";
+    case "automations":
+      return "automations";
     default:
       return null;
   }

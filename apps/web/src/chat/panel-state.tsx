@@ -104,7 +104,7 @@ export type ContextControls = {
   tab: ContextTab;
   setTab: (tab: ContextTab) => void;
 };
-const ContextControlsContext = createContext<ContextControls>({ state: "rail", ask: nothing, tab: "tasks", setTab: nothing });
+const ContextControlsContext = createContext<ContextControls>({ state: "hidden", ask: nothing, tab: "tasks", setTab: nothing });
 export const useContextControls = () => useContext(ContextControlsContext);
 
 const LIST_KEY = "warpcore.listCollapsed";
@@ -254,9 +254,9 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
     setShownTask(id);
     if (id) setTab("tasks");
   }, []);
-  const setBesideOpen = useCallback((open: boolean) => setState(open ? "open" : "rail"), [setState]);
+  const setBesideOpen = useCallback((open: boolean) => setState(open ? "open" : "hidden"), [setState]);
   const toggle = useCallback(() => {
-    if (detailPlacement === "beside") setState((was) => (was === "open" ? "rail" : "open"));
+    if (detailPlacement === "beside") setState((was) => (was === "open" ? "hidden" : "open"));
     else if (detailPlacement === "sheet") setPanelSheetOpen((was) => !was);
   }, [detailPlacement, setState]);
 

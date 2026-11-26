@@ -25,8 +25,10 @@ export const LEGACY_PANEL_KEY = "warpcore.panelOpen";
  * chat workspace comes back open; one left closed starts on the rail, like a first visit.
  */
 export function storedState(kept: string | null, legacyOpen: string | null): ContextState {
-  if (kept === "open" || kept === "rail" || kept === "hidden") return kept;
-  return legacyOpen === "1" ? "open" : "rail";
+  // TH.5: no rail. The panel is open or hidden; a rail kept from before comes back hidden.
+  if (kept === "open" || kept === "hidden") return kept;
+  if (kept === "rail") return "hidden";
+  return legacyOpen === "1" ? "open" : "hidden";
 }
 
 /** The tab kept on the device. None yet: Overview, which a chat in no project shows as Tasks. */
@@ -44,7 +46,7 @@ export function listGivesWay({ crowded, state }: { crowded: boolean; state: Cont
 
 /** Bringing the chat list back where it gave way turns the panel to its rail, so both fit. */
 export function stateAfterShowingList({ crowded, state }: { crowded: boolean; state: ContextState }): ContextState {
-  return listGivesWay({ crowded, state }) ? "rail" : state;
+  return listGivesWay({ crowded, state }) ? "hidden" : state;
 }
 
 /** What the panel's controls ask for. `collapse` is the open panel's head; `hide` the rail's foot; `show` the focus head. */
@@ -53,7 +55,7 @@ export type ContextAsk = "collapse" | "expand" | "hide" | "show";
 export function nextState(state: ContextState, ask: ContextAsk): ContextState {
   switch (ask) {
     case "collapse":
-      return state === "open" ? "rail" : state;
+      return state === "open" ? "hidden" : state;
     case "expand":
     case "show":
       return "open";

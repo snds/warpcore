@@ -90,7 +90,7 @@ test.describe("on a phone", () => {
     expect(a.x).toBeGreaterThanOrEqual(bar.x + bar.width + 8);
     // The sections are links, one current: a task's list sits under Home, which holds the board (TH.4).
     // No create button: the board's own head makes a task (Warpcore canvas, Phone).
-    await expect(sections(page).getByRole("link")).toHaveText(["", "", ""]);
+    await expect(sections(page).getByRole("link")).toHaveText(["", "", "", ""]);
     await expect(sections(page).getByRole("link", { name: /^Home/ })).toHaveAttribute("aria-current", "page");
     await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(0);
     await expect(search).toHaveAttribute("data-kind", "neutral");

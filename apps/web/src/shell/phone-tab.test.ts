@@ -14,6 +14,7 @@ describe("phoneTab", () => {
     expect(phoneTab(routeFor("/docs"), false)).toBe("projects");
     expect(phoneTab(routeFor("/chats"), false)).toBe("chats");
     expect(phoneTab(routeFor("/new"), false)).toBe("chats");
+    expect(phoneTab(routeFor("/automations"), false)).toBe("automations");
   });
   it("puts a chat in a project under Projects, any other chat under Chats", () => {
     expect(phoneTab(routeFor(`/c/${ID}`), true)).toBe("projects");

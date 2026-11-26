@@ -40,6 +40,7 @@ async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUEST
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
+    if (path === "/automations") return json({ automations: [] });
     if (path === `/tasks/${QUESTION.id}/answer`) {
       answers.push(r.request().postDataJSON());
       return json({ task: { ...QUESTION, state: "working", waiting: null } });
@@ -115,11 +116,13 @@ test("a question on Home is answered in one click, with time to undo", async ({ 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the tabs are Home, Projects and Chats; Projects lists every project, then Docs", async ({ page }) => {
+  test("the tabs are Home, Chats, Automations and Projects; Projects lists every project, then Docs", async ({ page }) => {
     await serve(page);
     await page.goto("/");
     const tabs = page.getByRole("navigation", { name: "Sections" });
     await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    // The sidebar's order, on the phone too.
+    for (const [at, name] of ["Home", "Chats", "Automations", "Projects"].entries()) await expect(tabs.getByRole("link").nth(at)).toHaveAccessibleName(new RegExp(`^${name}`));
     await tabs.getByRole("link", { name: "Projects" }).tap();
     await expect(page).toHaveURL("/projects");
     const projects = page.getByRole("list", { name: "Projects" }).getByRole("listitem");
@@ -132,6 +135,15 @@ test.describe("on a phone", () => {
     await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
     await tabs.getByRole("link", { name: "Chats" }).tap();
     await expect(page).toHaveURL("/chats");
+    await tabs.getByRole("link", { name: "Automations" }).tap();
+    await expect(page).toHaveURL("/automations");
+    await expect(tabs.getByRole("link", { name: "Automations" })).toHaveAttribute("aria-current", "page");
+    // New automation sits on the title's line, never wrapped under it, down to the smallest phone.
+    await page.setViewportSize({ width: 320, height: 640 });
+    const title = (await page.getByRole("heading", { name: "Automations", level: 1 }).boundingBox())!;
+    const add = (await page.getByRole("button", { name: "New automation" }).first().boundingBox())!;
+    expect(add.y).toBeLessThan(title.y + title.height);
+    expect(add.y + add.height).toBeGreaterThan(title.y);
   });
 
   test("a project opens on its own page, with its own tabs (Warpcore canvas, Phone: project tabs)", async ({ page }) => {

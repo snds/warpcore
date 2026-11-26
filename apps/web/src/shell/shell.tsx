@@ -78,7 +78,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const list = useListPanel();
   const contextPanel = useConversationPanel();
   const { layout, back } = useAppFrame();
-  const { count: waiting, refresh: refreshNeedsYou } = useNeedsYou();
+  const { count: waiting, sessions: waitingSessions, refresh: refreshNeedsYou } = useNeedsYou();
   const { spend, refreshSpend, online, status, session } = useAppStatusAndSession();
   const [theme, setTheme] = useTheme();
   const newerBuild = useNewerBuild();
@@ -175,6 +175,17 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             current={title.current}
             sidebarToggle={
               layout === "expanded" && sidebarCollapsed ? { label: "Show sidebar", onClick: () => setSidebarCollapsed(false), pressed: false } : undefined
+            }
+            panelToggle={
+              // TH.5: no rail. The open chat's panel is shown or hidden from here (and ⌘.).
+              route.kind === "session" && contextPanel.placement === "beside"
+                ? {
+                    label: contextPanel.open ? "Hide context" : "Show context",
+                    onClick: contextPanel.toggle,
+                    pressed: contextPanel.open,
+                    needsYou: !contextPanel.open && Boolean(waitingSessions?.has(route.id)),
+                  }
+                : undefined
             }
           />
         </>
