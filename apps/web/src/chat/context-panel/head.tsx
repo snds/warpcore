@@ -1,14 +1,12 @@
 import { useMemo } from "react";
 import { FloatButton, PageHead } from "@unicron/ui";
 import { refocusSoon } from "../../shell/focus";
-import { navigate } from "../../shell/navigation";
 import { meta } from "../../shell/format";
 import { useNeedsYou } from "../../tasks/tasks-state";
 import { aliasLabel } from "../auto-alias";
 import { useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
 import { useContextControls, useConversationPanel } from "../panel-state";
-import { notesPath } from "../route";
 import { UNTITLED_CHAT } from "../title";
 import { FOCUS } from "./workspace";
 
@@ -43,21 +41,17 @@ export function ChatHead() {
         overline={meta("Chat", session?.partition === "work" && "Work", session?.projectTag, answeredBy && aliasLabel(answeredBy))}
         title={session ? (session.title ?? UNTITLED_CHAT) : "New chat"}
         actions={
-          contextAway || session?.projectId ? (
-            <>
-              {/* T2.7: what the chat's project knows. */}
-              {session?.projectId && <FloatButton icon="notebook" label="Project notes" onClick={() => navigate(notesPath(session.projectId!))} />}
-              {contextAway && (
-                <FloatButton
-                  data-show-context=""
-                  icon="open-panel--right"
-                  label="Show context"
-                  aria-expanded={panel.open}
-                  mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
-                  onClick={showContext}
-                />
-              )}
-            </>
+          // One way to the panel (QA): the title row's toggle beside the chat, this only where the panel is a sheet.
+          // What the project knows is the panel's Context tab, with Open notes.
+          contextAway ? (
+            <FloatButton
+              data-show-context=""
+              icon="open-panel--right"
+              label="Show context"
+              aria-expanded={panel.open}
+              mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+              onClick={showContext}
+            />
           ) : undefined
         }
       />

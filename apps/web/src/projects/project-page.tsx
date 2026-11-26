@@ -15,7 +15,7 @@ const ProjectOverview = lazy(() => import("./project-overview").then((m) => ({ d
  * One project on a phone (coverage canvas, Project on a phone; decision 2): its name, what waits and
  * runs in it, then one segmented control, Chat · Threads · Context. Chat opens the project's own chat;
  * Threads is its threads by attention; Context is what it knows and holds. The app's tabs stay below.
- * Wider, the project page is its chat with the panel beside it, so this address goes there.
+ * Wider, a project with a chat opens on that chat with the panel beside it; one without stays here.
  */
 export function ProjectPage({ id, view = "threads" }: { id: string; view?: ProjectView }) {
   const route = useRoute();
@@ -29,9 +29,10 @@ export function ProjectPage({ id, view = "threads" }: { id: string; view?: Proje
   const threads = useProjectThreadCount(id);
   const projectChat = sessions.find((s) => s.kind === "project_chat" && s.projectId === id);
 
+  // Wider, a project with a chat opens there, its panel beside it. One with no chat yet stays here.
   useEffect(() => {
-    if (!phone && project) navigate(projectHref(project, sessions), { replace: true });
-  }, [phone, project, sessions]);
+    if (!phone && project && projectChat) navigate(projectHref(project, sessions), { replace: true });
+  }, [phone, project, projectChat, sessions]);
 
   const pick = (next: unknown) => {
     if (next === "chat" && projectChat) navigate(sessionPath(projectChat.id));
