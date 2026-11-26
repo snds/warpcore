@@ -193,6 +193,7 @@ export const api = {
   suggestions: (sessionId: string) => request(SuggestionsResponse, `/sessions/${sessionId}/suggestions`).then((r) => r.suggestions),
   /** TH.3: rename a project, archive it, or set its icon and colour (null goes back to the defaults). */
   updateProject: (id: string, change: UpdateProjectRequest) => request(ProjectResponse, `/projects/${id}`, change, "PATCH").then((r) => r.project),
+  deleteProject: (id: string) => request(z.undefined(), `/projects/${id}`, undefined, "DELETE"),
   keepHere: (sessionId: string, projectId: string) => request(z.unknown(), `/sessions/${sessionId}/suggestions/${projectId}/keep`, {}).then(() => undefined),
   continueIn: (sessionId: string, projectId: string) => request(ContinueResponse, `/sessions/${sessionId}/continue`, { projectId }),
   undoContinue: (sessionId: string) => request(z.unknown(), `/sessions/${sessionId}/continue/undo`, {}).then(() => undefined),

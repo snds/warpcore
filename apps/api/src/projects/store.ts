@@ -1,7 +1,7 @@
-import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import { type AnyColumn, and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Project } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { projects, sessions } from "../db/schema";
+import { automations, docs, projects, sessions, tasks } from "../db/schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 
@@ -88,11 +88,13 @@ export function createProjectStore(db: Db) {
         const [clash] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.name, name)));
         if (clash) return "taken";
       }
+      // One time for the project and the chats it archives, so making it active again brings back just those.
+      const now = new Date();
       const [updated] = await db
         .update(projects)
         .set({
           ...(name ? { name } : {}),
-          ...(change.archived !== undefined ? { archivedAt: change.archived ? sql`now()` : null } : {}),
+          ...(change.archived !== undefined ? { archivedAt: change.archived ? (row.archivedAt ?? now) : null } : {}),
           ...(change.icon !== undefined ? { icon: change.icon } : {}),
           ...(change.swatch !== undefined ? { swatch: change.swatch } : {}),
           ...(change.pinned !== undefined ? { pinnedAt: change.pinned ? (row.pinnedAt ?? sql`now()`) : null } : {}),
@@ -102,11 +104,42 @@ export function createProjectStore(db: Db) {
         })
         .where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)))
         .returning();
+      if (updated && change.archived === true && !row.archivedAt) {
+        // Inactive (TH.3): its chats are archived too, still tagged to it, so they stay findable by project.
+        await db.update(sessions).set({ archivedAt: now }).where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.projectId, id), isNull(sessions.archivedAt)));
+      }
+      if (updated && change.archived === false && row.archivedAt) {
+        await db.update(sessions).set({ archivedAt: null }).where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.projectId, id), eq(sessions.archivedAt, row.archivedAt)));
+      }
       if (name && updated) {
         // A chat's tag is its project's name until the web app reads projects (T1.1, A4).
         await db.update(sessions).set({ projectTag: name }).where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.projectId, id)));
       }
       return updated ?? null;
+    },
+
+    /**
+     * Deletes one and everything specific to it, for good (TH.3, Sean 2026-11-26): its chats and their
+     * messages, its tasks, its docs and artifacts, and its automations. Making it inactive is the safe
+     * choice; this one asks for its name first. Unsorted can't be deleted, since chats with no project
+     * send their tasks there.
+     */
+    async remove(ownerSub: string, id: string): Promise<{ deletedDocs: string[] } | "unsorted" | "working" | null> {
+      return db.transaction(async (tx) => {
+        const [row] = await tx.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
+        if (!row) return null;
+        if (row.unsorted) return "unsorted";
+        const mine = <T extends { ownerSub: AnyColumn; projectId: AnyColumn }>(t: T) => and(eq(t.ownerSub, ownerSub), eq(t.projectId, id));
+        // A task still running holds a sandbox: it stops first, so nothing is left running for a project that's gone.
+        const [busy] = await tx.select({ id: tasks.id }).from(tasks).where(and(mine(tasks), inArray(tasks.state, ["queued", "running"]))).limit(1);
+        if (busy) return "working";
+        await tx.delete(tasks).where(mine(tasks));
+        const gone = await tx.delete(docs).where(mine(docs)).returning({ id: docs.id });
+        await tx.delete(automations).where(mine(automations));
+        await tx.delete(sessions).where(mine(sessions));
+        await tx.delete(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
+        return { deletedDocs: gone.map((d) => d.id) };
+      });
     },
 
     /** The person's Unsorted project, for tasks from chats in no project (T1.1, A3). */

@@ -151,7 +151,7 @@ describe("the sidebar (T1.11)", () => {
     expect(await within(places()).findByRole("link", { name: "Home, 1 needs you" })).toBeInTheDocument();
   });
 
-  it("a project's row menu renames it, picks its icon and colour, and archives it with Undo (TH.3)", async () => {
+  it("a project's row menu renames it, picks its icon and colour, and makes it inactive with Undo, and asks before deleting it (TH.3)", async () => {
     serve();
     const harbour = { id: "33333333-3333-4333-8333-333333333333", name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null };
     vi.stubGlobal(
@@ -179,10 +179,14 @@ describe("the sidebar (T1.11)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     fireEvent.click(menu());
-    fireEvent.click(await screen.findByRole("menuitem", { name: /^Archive/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Make inactive/ }));
     await waitFor(() => expect(update).toHaveBeenCalledWith(harbour.id, { archived: true }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(update).toHaveBeenCalledWith(harbour.id, { archived: false }));
+
+    fireEvent.click(menu());
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Delete/ }));
+    expect(await screen.findByRole("dialog", { name: "Delete Harbour?" })).toBeInTheDocument();
   });
 
   it("pins a project to the top and marks it unread, which opening it clears (TH.3)", async () => {

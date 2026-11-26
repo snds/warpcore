@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { defaultSwatch, projectMark } from "../shell/projects";
-import { findIcons, projectIcons, ProjectMarkDialog, RenameProjectDialog } from "./project-mark";
+import { DeleteProjectQuestion, findIcons, projectIcons, ProjectMarkDialog, RenameProjectDialog } from "./project-mark";
 
 afterEach(() => {
   cleanup();
@@ -71,5 +71,27 @@ describe("Rename project", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith(project().id, { name: "Harbor" });
+  });
+});
+
+describe("Delete project", () => {
+  it("stays off until the name is typed, then deletes; a failure stays open", async () => {
+    const remove = vi.spyOn(api, "deleteProject").mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
+    const onDeleted = vi.fn();
+    render(<DeleteProjectQuestion project={project()} onClose={() => {}} onDeleted={onDeleted} />);
+    const dialog = await screen.findByRole("dialog", { name: "Delete Harbour?" });
+    expect(within(dialog).getByText(/gone for good/)).toBeInTheDocument();
+    const yes = within(dialog).getByRole("button", { name: "Delete" });
+    expect(yes).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(yes);
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Type Harbour to confirm" }), { target: { value: "Harbour" } });
+    expect(yes).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(yes);
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+    expect(onDeleted).not.toHaveBeenCalled();
+    fireEvent.click(yes);
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+    expect(remove).toHaveBeenCalledWith(project().id);
   });
 });
