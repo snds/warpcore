@@ -100,6 +100,8 @@ describe("the Linear mirror (T3)", { timeout: 30_000 }, () => {
     expect(await off.mirror.sweep()).toEqual({ synced: 0, failed: 0 });
     const other = await setup(["ana"]);
     expect(await other.mirror.sweep()).toEqual({ synced: 0, failed: 0 });
+    const everyone = await setup(["*"]);
+    expect(await everyone.mirror.sweep()).toEqual({ synced: 1, failed: 0 });
     const ended = await setup();
     await ended.move({ state: "done", resolution: "applied" });
     await ended.mirror.sweep();
