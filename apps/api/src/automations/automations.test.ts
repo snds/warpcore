@@ -10,6 +10,7 @@ import type { Db } from "../db/client";
 import { createProjectStore } from "../projects/store";
 import { nextRun, zonedInstant } from "./schedule";
 import { createScheduler } from "./scheduler";
+import { setReminderTool } from "./chat-tool";
 import { createAutomationStore } from "./store";
 
 const MIGRATIONS = resolve(import.meta.dirname, "../../drizzle");
@@ -179,5 +180,50 @@ describe("automations (TH.6)", { timeout: 30_000 }, () => {
     await call("sean", "POST", `/${id}/run`);
     expect((await call("sean", "DELETE", `/${id}`)).status).toBe(204);
     expect((await call("sean", "GET", "/runs")).json.runs).toHaveLength(0);
+  });
+});
+
+describe("set_reminder chat tool (TH.7)", { timeout: 30_000 }, () => {
+  async function tool(now = "2026-11-26T19:00:00Z") {
+    const db = await freshDb();
+    const clock = () => new Date(now);
+    const store = createAutomationStore(db, clock);
+    return { store, t: setReminderTool({ store, clock }) };
+  }
+  const call = { ownerSub: "sean", sessionId: "00000000-0000-4000-8000-000000000009", identity: null };
+
+  it("tells the model the time now, each time it's offered", async () => {
+    const { t } = await tool();
+    expect(t.description).toContain("2026-11-26T19:00:00.000Z");
+    expect(t.description).toMatch(/Never start a task/);
+  });
+
+  it("makes a one-time Reminder, not a task", async () => {
+    const { t, store } = await tool();
+    const out = JSON.parse(await t.run(JSON.stringify({ what: "Check the chili", at: "2026-11-27T08:00:00-08:00" }), call));
+    expect(out).toMatchObject({ set: true, what: "Check the chili", nextRunAt: "2026-11-27T16:00:00.000Z" });
+    const [row] = await store.list("sean");
+    expect(row).toMatchObject({ kind: "reminder", title: "Check the chili", enabled: true });
+  });
+
+  it("makes a repeating one in the person's time zone", async () => {
+    const { t } = await tool();
+    const out = JSON.parse(await t.run(JSON.stringify({ what: "Stand-up notes", repeat: "weekdays", time: "08:30", timeZone: "America/Los_Angeles" }), call));
+    expect(out.set).toBe(true);
+    expect(out.nextRunAt).toBe("2026-11-27T16:30:00.000Z");
+  });
+
+  it("refuses a time that's passed, and says what time it is", async () => {
+    const { t, store } = await tool();
+    const out = JSON.parse(await t.run(JSON.stringify({ what: "Too late", at: "2026-11-26T08:00:00-08:00" }), call));
+    expect(out).toMatchObject({ set: false, reason: "That time has already passed.", now: "2026-11-26T19:00:00.000Z" });
+    expect(await store.list("sean")).toHaveLength(0);
+  });
+
+  it("says what's missing when the time can't be read", async () => {
+    const { t } = await tool();
+    expect(JSON.parse(await t.run(JSON.stringify({ what: "x" }), call)).reason).toMatch(/needs `at`/);
+    expect(JSON.parse(await t.run(JSON.stringify({ what: "x", repeat: "daily", time: "08:00" }), call)).reason).toMatch(/timeZone/);
+    expect(JSON.parse(await t.run("not json", call)).set).toBe(false);
   });
 });
