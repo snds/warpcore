@@ -295,7 +295,9 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
 function NewDivider() {
   return (
     <div data-new-divider="" role="separator" aria-label="New messages" className="flex items-center gap-2">
-      <Separator className="flex-1 data-horizontal:mt-0" />
+      <div className="flex-1">
+        <Separator />
+      </div>
       <span className="type-meta text-primary-text">New</span>
     </div>
   );
