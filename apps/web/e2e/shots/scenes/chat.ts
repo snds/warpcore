@@ -439,22 +439,6 @@ export const scenes: Scene[] = [
     draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Write the rollback steps"),
   },
   {
-    name: "chat--rail",
-    area: "chat",
-    screen: "rail",
-    kind: "drawn",
-    frames: ["45:3584"],
-    // The rail is the expanded width's; narrower, the panel is a sheet.
-    sizes: ["desktop"],
-    world: QUIET_RUNNING,
-    draw: async (page) => {
-      await keepContext(page, "rail");
-      await conversation(page, SESSION.opaque);
-      await expect(page.locator('[data-slot="context-panel"][data-state="rail"]')).toBeVisible();
-      await expect(page.getByRole("button", { name: "Expand context" })).toBeVisible();
-    },
-  },
-  {
     name: "chat--focus",
     area: "chat",
     screen: "focus",

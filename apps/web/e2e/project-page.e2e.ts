@@ -112,7 +112,7 @@ test.describe("on a laptop", () => {
     await serve(page);
     await page.goto(`/c/${OWN.id}`);
     const panel = page.getByRole("complementary", { name: "Context" });
-    if (!(await panel.getByRole("tab", { name: /^Overview/ }).isVisible())) await page.getByRole("button", { name: "Expand context" }).click();
+    if (!(await panel.getByRole("tab", { name: /^Overview/ }).isVisible())) await page.getByRole("button", { name: /^Show context/ }).click();
     await panel.getByRole("tab", { name: /^Overview/ }).click();
     const overview = page.locator('[data-slot="project-overview"]');
     await expect(overview.getByRole("heading", { name: "Harbour" })).toBeVisible();

@@ -56,8 +56,8 @@ const TAB_WORDS: Record<ContextTab, { label: string; icon: ContextPanelTab["icon
 export const FOCUS = {
   /** The open panel's chosen tab. */
   tab: () => document.querySelector<HTMLElement>('[data-slot="context-panel"][data-state="open"] [role="tab"][aria-selected="true"]'),
-  /** The rail's expand button. */
-  expand: () => document.querySelector<HTMLElement>('[data-slot="context-panel"][data-state="rail"] button'),
+  /** TH.5: the title row's Show context, once the panel is hidden. */
+  expand: () => document.querySelector<HTMLElement>('[data-slot="title-row-panel-toggle"]'),
   /** The chat head's Show context. */
   show: () => document.querySelector<HTMLElement>("[data-show-context]"),
 };
@@ -280,10 +280,8 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
     );
   }
 
-  // A new chat has no panel yet, but its first send brings the rail: until then the rail's room is kept, unseen,
-  // so the reading column is centred in the same place before and after (Warpcore 35).
-  const railRoom = sessionId === null && beside && panel.state === "rail";
-  const followed = state !== "hidden" || railRoom;
+  // TH.5: no rail. Open, the panel sits beside the chat; hidden, the chat keeps the centred reading column.
+  const followed = open;
   // With the panel folded, a chat keeps to the centred reading column (cw-04, cw-05). A new chat does too, so
   // nothing jumps on the first send (Warpcore 35; Desktop 08, which drew it at the list's edge, goes to Sean to redraw).
   const reading = open ? "" : "mx-auto max-w-(--c-app-frame-reading)";
@@ -307,13 +305,6 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
           )}
         </ResizablePanes>
       </div>
-      {/* The rail is its tiles alone: Expand at the top, the tabs under it (Sean, 2026-11-25: one control, not two). */}
-      {railRoom && (
-        <div aria-hidden="true" inert className={`invisible flex h-full min-h-0 shrink-0 flex-col ps-3 rule-l ${edge}`}>
-          <ContextPanel label={CONTEXT_LABEL} state="rail" tabs={[]} value={panel.tab} onValueChange={() => {}} collapseLabel="Collapse context" expandLabel="Expand context" />
-        </div>
-      )}
-      {state === "rail" && <div className={`flex h-full min-h-0 shrink-0 flex-col ps-3 rule-l ${edge}`}>{contextPanel}</div>}
     </div>,
   );
 }

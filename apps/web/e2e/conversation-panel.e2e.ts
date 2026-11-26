@@ -183,17 +183,17 @@ const besidePaneGone = (page: Page) => expect(page.locator("[data-beside]")).toH
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("starts as the rail, opens, collapses, hides and comes back, remembering each on the device", async ({ page }) => {
+  test("starts hidden, opens from the title row, collapses and comes back, remembering each on the device", async ({ page }) => {
     await open(page);
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
-    // All four tabs, as rail items. Their counts wait on Unicron (label in name); the open tabs carry them.
-    for (const name of ["Tasks", "Artifacts", "Envs", "Files"]) await expect(panel(page).getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
-    await expect(showContext(page)).toHaveCount(0);
+    // TH.5: no rail. The chat alone, and the title row's toggle the one way to the panel.
+    await expect(panel(page)).toHaveCount(0);
+    await expect(showContext(page)).toHaveCount(1);
 
-    await page.getByRole("button", { name: "Expand context" }).click();
+    await showContext(page).click();
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await expect(page.getByRole("tablist", { name: "Context" }).getByRole("tab")).toHaveCount(4);
-    await expect(tab(page, "Tasks")).toBeFocused();
+    // A toggle: focus stays on it, now Hide context.
+    await expect(page.getByRole("button", { name: /^Hide context/ })).toBeFocused();
     const conversation = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
     const box = (await panel(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(conversation.x + conversation.width);
@@ -204,39 +204,26 @@ test.describe("on a laptop", () => {
     expect(Math.abs(pane.y + pane.height - (columns.y + columns.height))).toBeLessThan(1);
     await page.reload();
     await expect(panel(page)).toHaveAttribute("data-state", "open");
+    await expect(page.getByRole("button", { name: /^Hide context/ })).toHaveAttribute("aria-pressed", "true");
 
     await page.getByRole("button", { name: "Collapse context" }).click();
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
-    await expect(page.getByRole("button", { name: "Expand context" })).toBeFocused();
-
-    // The rail is its tiles alone: Expand, then the tabs, one shape (Sean, 2026-11-25). No second control at its foot.
-    await expect(page.getByRole("button", { name: "Hide context" })).toHaveCount(0);
-    const tiles = panel(page).locator('[data-slot="rail-item"]');
-    const first = (await tiles.first().boundingBox())!;
-    const last = (await tiles.last().boundingBox())!;
-    expect([last.width, last.height]).toEqual([first.width, first.height]);
-
-    // A chat kept hidden on the device: Show context in the head brings it back.
-    await open(page, { kept: { state: "hidden" } });
     await expect(panel(page)).toHaveCount(0);
-    await showContext(page).click();
-    await expect(panel(page)).toHaveAttribute("data-state", "open");
-    await expect(tab(page, "Tasks")).toBeFocused();
+    await expect(showContext(page)).toBeFocused();
+    await page.reload();
+    await expect(panel(page)).toHaveCount(0);
   });
 
-  test("the chat has even gutters on both sides, open or as the rail", async ({ page }) => {
-    for (const state of ["open", "rail"]) {
-      await open(page, { kept: { state } });
-      const gaps = await page.evaluate(() => {
-        const conversation = document.querySelector('[aria-label="Conversation"]')!;
-        const column = conversation.closest('[data-slot="app-frame-column"]')!.getBoundingClientRect();
-        const divider = document.querySelector('[data-slot="context-panel"]')!.parentElement!.getBoundingClientRect();
-        const reading = conversation.getBoundingClientRect();
-        return { left: reading.left - column.left, right: divider.left - reading.right };
-      });
-      // Sean, 2026-11-25: the chat sat 16 from its left edge and 37 from the panel's rule. Within 4: the column keeps a few px for its focus ring.
-      expect(Math.abs(gaps.left - gaps.right), `${state}: ${JSON.stringify(gaps)}`).toBeLessThanOrEqual(4);
-    }
+  test("the chat has even gutters on both sides with the panel open", async ({ page }) => {
+    await open(page, { kept: { state: "open" } });
+    const gaps = await page.evaluate(() => {
+      const conversation = document.querySelector('[aria-label="Conversation"]')!;
+      const column = conversation.closest('[data-slot="app-frame-column"]')!.getBoundingClientRect();
+      const divider = document.querySelector('[data-slot="context-panel"]')!.parentElement!.getBoundingClientRect();
+      const reading = conversation.getBoundingClientRect();
+      return { left: reading.left - column.left, right: divider.left - reading.right };
+    });
+    // Sean, 2026-11-25: the chat sat 16 from its left edge and 37 from the panel's rule. Within 4: the column keeps a few px for its focus ring.
+    expect(Math.abs(gaps.left - gaps.right), JSON.stringify(gaps)).toBeLessThanOrEqual(4);
   });
 
   test("Cmd or Ctrl + period opens it and puts it back, and each project keeps its own", async ({ page }) => {
@@ -248,7 +235,7 @@ test.describe("on a laptop", () => {
     await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: inProjects } }));
     await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { session: inProjects.find((s) => r.request().url().endsWith(s.id)) } }));
     await page.reload();
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
+    await expect(panel(page)).toHaveCount(0);
     await page.getByRole("textbox", { name: "Message" }).focus();
     await page.keyboard.press("ControlOrMeta+Period");
     await expect(panel(page)).toHaveAttribute("data-state", "open");
@@ -257,20 +244,12 @@ test.describe("on a laptop", () => {
     await page.goto(`/c/${SECOND}`);
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await page.keyboard.press("ControlOrMeta+Period");
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
+    await expect(panel(page)).toHaveCount(0);
 
     await page.goto(`/c/${FIRST}`);
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await page.goto(`/c/${SECOND}`);
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
-  });
-
-  test("a rail item opens the panel on its own tab", async ({ page }) => {
-    await open(page);
-    await panel(page).getByRole("button", { name: /^Files/ }).click();
-    await expect(panel(page)).toHaveAttribute("data-state", "open");
-    await expect(tab(page, "Files")).toHaveAttribute("aria-selected", "true");
-    await expect(body(page)).toContainText("No files yet.");
+    await expect(panel(page)).toHaveCount(0);
   });
 
   test("the tabs are a tablist: the arrow keys move, and the panel follows", async ({ page }) => {
@@ -290,9 +269,9 @@ test.describe("on a laptop", () => {
     await open(page);
     await page.getByRole("textbox", { name: "Message" }).fill("half a thought");
     await page.getByRole("region", { name: "Conversation" }).evaluate((el) => el.setAttribute("data-kept", "yes"));
-    await page.getByRole("button", { name: "Expand context" }).click();
+    await showContext(page).click();
     await page.getByRole("button", { name: "Collapse context" }).click();
-    await page.getByRole("button", { name: "Expand context" }).click();
+    await showContext(page).click();
     await expect(page.getByRole("region", { name: "Conversation" })).toHaveAttribute("data-kept", "yes");
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
   });
@@ -375,12 +354,6 @@ test.describe("on a laptop", () => {
   test("says why a task read nothing from the workspace", async ({ page }) => {
     await open(page, { kept: { state: "open", tab: "files" }, has: { tasks: [taskOf(1, { context: { state: "locked", skills: [], files: [], tokens: 0, left: [] } })] } });
     await expect(body(page)).toContainText("Workspace locked. Unlock it, then edit the task to pick again.");
-  });
-
-  test("the Tasks tab is live while one of this chat's tasks runs, in the rail too", async ({ page }) => {
-    await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, elapsedMs: 12_000 })] } });
-    await expect(panel(page).getByRole("button", { name: /^Tasks/ })).toHaveAttribute("data-state", "live");
-    await expect(panel(page).getByRole("button", { name: /^Artifacts/ })).toHaveAttribute("data-state", "default");
   });
 
   test("Envs describes the chat that's open, and changes with it", async ({ page }) => {
@@ -498,7 +471,9 @@ test.describe("an iPad in portrait", () => {
     await expect(sheet(page)).toBeVisible();
     await page.setViewportSize({ width: 1180, height: 820 });
     await expect(sheet(page)).toHaveCount(0);
-    await expect(panel(page)).toHaveAttribute("data-state", "rail");
+    // Kept hidden beside the chat (TH.5: no rail), with the title row's toggle to bring it back.
+    await expect(panel(page)).toHaveCount(0);
+    await expect(showContext(page)).toBeVisible();
   });
 });
 
@@ -514,12 +489,7 @@ for (const theme of ["light", "dark"] as const) {
           await expectNoBlockingViolations(page);
         });
       }
-      test("the rail", async ({ page }) => {
-        await open(page, { theme, has: { tasks } });
-        await expect(panel(page)).toHaveAttribute("data-state", "rail");
-        await expectNoBlockingViolations(page);
-      });
-      test("hidden, with the focus head", async ({ page }) => {
+      test("hidden, with the title row's toggle", async ({ page }) => {
         await open(page, { theme, kept: { state: "hidden" } });
         await expect(showContext(page)).toBeVisible();
         await expectNoBlockingViolations(page);
