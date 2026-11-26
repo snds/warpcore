@@ -235,7 +235,8 @@ describe("the sidebar's foot", () => {
       serve();
       render(<Shell />);
       await screen.findByRole("textbox", { name: "Message" });
-      expect(api.updates).toHaveBeenCalledTimes(1);
+      // The start's look runs in an effect, which a slow runner can finish after the box draws.
+      await waitFor(() => expect(api.updates).toHaveBeenCalledTimes(1));
       vi.setSystemTime(Date.now() + 60_000);
       act(() => {
         window.dispatchEvent(new Event("focus"));
