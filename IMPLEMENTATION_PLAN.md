@@ -397,6 +397,32 @@ Deliverable: one set of permission modes that every agent follows, so a task ask
 
 Exit test: [TX37](#tx37).
 
+### TH · Home, project panel and Automations
+
+Depends on: T1, Unicron 2.1.5.
+
+Deliverable: Home is one board of everything that needs you, a project's right panel holds its threads and context, and Automations runs small jobs on a schedule. Approved by Sean on the [design canvas](https://claude.ai/code/artifact/baaec897-c220-4d29-b7f5-52fcd4dad79f), 2026-11-25. Spec: [TH-start.md](docs/plan/TH-start.md).
+
+| # | Item | Depends on | Days |
+|---|---|---|---|
+| TH.1 | Phase start: the spec, from the canvas ([TH-start.md](docs/plan/TH-start.md)) | — | 0.5 |
+| TH.2 | One shared sidebar: Search, Home, Chats, Automations, Docs, Projects with + and "New project"; no Projects page | T1.2 | 1 |
+| TH.3 | Projects get an icon, a colour, pin and unread; the icon picker, rename in place, the menu variants, and project Settings | TH.2 | 3 |
+| TH.4 | Home: one board across projects, grouped by state, with Project and Kind filters; each row's action opens its thread or dialog | T1.5 | 2 |
+| TH.5 | One header row; the project panel (Threads, Context, +) and chat panes (Overview, Terminal, Changes, Files, Browser), open or hidden, no rail | Unicron header-only panel | 4 |
+| TH.6 | Automations: the list, New automation by type, a scheduler in the API; Reminder, Check-in, Scheduled task, Watch; first-run approval | T1.2; T6.3 for phone pushes | 5 |
+| TH.7 | Chat picks the lightest fit: answer, connector, task, or automation; a reminder becomes a Reminder | TH.6 | 1 |
+| TH.8 | Messages: hover bar, reactions (display only), reply with quote, selection reply, right-click menu, Copy as Markdown | Unicron emoji picker | 3 |
+| TH.9 | Living replies: the "New" divider, the step line with a timer, folded steps; step events in the chat stream | — | 2 |
+| TH.10 | Coordinator chat: thread links above and below messages, the "N threads" menu, the working dots | T5 | 2 |
+| TH.11 | The artifact dialog: the artifact large with its thread beside it; the compact review card opens it | w5-01 | 2 |
+| TH.12 | Notices never move the page: tag, Needs you, toast, blocking | — | 1 |
+| TH.13 | Connector icons: one asset per connector and a fallback | Connectors | 1 |
+
+Already built toward this: tasks without a repo and chat that starts tasks ([#47](https://github.com/snds/warpcore/pull/47)); the full-height panel, calmer notices and task rows, even gutters ([#48](https://github.com/snds/warpcore/pull/48)).
+
+Backlog, not this phase: Workflows (several steps with gates, drafted by an agent, run without one).
+
 ### T5 · Coordinator and claims
 
 Depends on: T4, TP, Synapse L5d and L8.1.
