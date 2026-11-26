@@ -1,15 +1,22 @@
 import { RUNNABLE_KINDS, type RunOutcome } from "@warpcore/contracts";
 import type { AutomationRow, AutomationStore } from "./store";
 
-/** What one run did, in the words a person reads. */
-export type RunResult = { outcome: RunOutcome; message: string };
+/** What one run did, in the words a person reads, and the chat it happened in, if any. */
+export type RunResult = { outcome: RunOutcome; message: string; sessionId?: string | null };
+
+/**
+ * The parts that run kinds other than reminders. The app fills them in once it has built what they need (a check-in
+ * needs the chat's replies), so the scheduler and the routes share one set.
+ */
+export type AutomationRuntime = { checkin?: (row: AutomationRow) => Promise<RunResult> };
 
 /**
  * Runs one automation. A reminder needs no agent: its run is the notice itself. Other kinds get their runners in
  * later TH.6 slices; until then the API refuses to create them, so one only reaches here from older data.
  */
-export async function runAutomation(row: AutomationRow): Promise<RunResult> {
+export async function runAutomation(row: AutomationRow, runtime: AutomationRuntime = {}): Promise<RunResult> {
   if (row.kind === "reminder") return { outcome: "reminded", message: row.instructions || row.title };
+  if (row.kind === "checkin") return runtime.checkin ? runtime.checkin(row) : { outcome: "failed", message: "No model is connected, so the check-in couldn't ask." };
   return { outcome: "failed", message: `${row.kind} automations can't run yet.` };
 }
 
@@ -19,7 +26,7 @@ export const runnable = (kind: AutomationRow["kind"]) => RUNNABLE_KINDS.includes
  * TH.6's scheduler: every `everyMs` it runs whatever is due and plans each one's next time. A run that throws is
  * recorded as failed, so a broken automation can't stall the rest. Returns a stop function.
  */
-export function createScheduler(options: { store: AutomationStore; everyMs?: number; onRun?: (ownerSub: string) => void; log?: (line: string) => void }) {
+export function createScheduler(options: { store: AutomationStore; runtime?: AutomationRuntime; everyMs?: number; onRun?: (ownerSub: string) => void; log?: (line: string) => void }) {
   const { store, everyMs = 30_000 } = options;
   const log = options.log ?? ((line: string) => console.warn(line));
   let busy = false;
@@ -32,11 +39,11 @@ export function createScheduler(options: { store: AutomationStore; everyMs?: num
       for (const row of await store.due()) {
         let result: RunResult;
         try {
-          result = await runAutomation(row);
+          result = await runAutomation(row, options.runtime);
         } catch (e) {
           result = { outcome: "failed", message: e instanceof Error ? e.message : "It couldn't run." };
         }
-        const done = await store.recordRun(row, result.outcome, result.message, row.nextRunAt);
+        const done = await store.recordRun(row, result.outcome, result.message, row.nextRunAt, result.sessionId ?? null);
         if (done) {
           ran++;
           options.onRun?.(row.ownerSub);

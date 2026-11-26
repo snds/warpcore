@@ -15,6 +15,8 @@ import { projectRoutes } from "./projects/routes";
 import { automationRoutes } from "./automations/routes";
 import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
+import { CHECKIN_ALIAS, checkinRunner } from "./automations/checkin";
+import type { AutomationRuntime } from "./automations/scheduler";
 import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
@@ -71,6 +73,8 @@ export function createApp(
   brains: Brains | null = null,
   /** TH.6: each person's automations. */
   automations: AutomationStore | null = null,
+  /** TH.6: what runs check-ins. Filled in here, once the chat's replies exist; the scheduler shares it. */
+  automationRuntime: AutomationRuntime | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -98,9 +102,17 @@ export function createApp(
     // TH.7: a reminder is a Reminder automation, never a task.
     ...(automations ? [setReminderTool({ store: automations })] : []),
   ];
-  app.route("/sessions", sessionRoutes(store, createReplies(store, gateway, brains, chatTools)));
+  const replies = createReplies(store, gateway, brains, chatTools);
+  app.route("/sessions", sessionRoutes(store, replies));
+  if (automationRuntime && gateway) {
+    const alias = () => {
+      const known = gateway.aliases().map((a) => a.alias);
+      return known.includes(CHECKIN_ALIAS) ? CHECKIN_ALIAS : (known[0] ?? null);
+    };
+    automationRuntime.checkin = checkinRunner({ sessions: store, replies, alias });
+  }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted));
-  if (automations) app.route("/automations", automationRoutes(automations));
+  if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
