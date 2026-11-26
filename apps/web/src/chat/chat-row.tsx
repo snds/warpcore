@@ -7,7 +7,7 @@ import { useNeedsYou } from "../tasks/tasks-state";
 import { useConversation } from "./conversation-state";
 import { UNTITLED_CHAT } from "./title";
 
-export type RowAction = "rename" | "project" | "pin" | "archive" | "delete";
+export type RowAction = "rename" | "project" | "pin" | "archive" | "link" | "delete";
 
 /**
  * What the list around a chat row does for it: run a menu action (its dialogs live in the list, its Undo in a
@@ -112,6 +112,10 @@ export function ChatRow({
             <DropdownMenuItem onClick={() => act(session, "project")}>
               <Icon name="folder" />
               Project
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => act(session, "link")}>
+              <Icon name="link" />
+              Copy link
             </DropdownMenuItem>
             {!swipe && (
               <>

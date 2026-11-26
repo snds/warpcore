@@ -500,6 +500,21 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(`/c/${id(1)}`);
   });
 
+  test("the chips show all, unread or archived chats (coverage canvas, Chats list)", async ({ page }) => {
+    await open(page, [make(1, "Kept"), { ...make(2, "Put away"), archivedAt: new Date(now()).toISOString() }]);
+    await showChatsOnPhone(page);
+    const chips = page.getByRole("radiogroup", { name: "Show" });
+    await expect(chips.getByRole("radio", { name: /^All/ })).toBeChecked();
+    await expect(row(page, "Kept")).toBeVisible();
+    await chips.getByRole("radio", { name: /^Archived/ }).click();
+    await expect(row(page, "Put away")).toBeVisible();
+    await expect(row(page, "Kept")).toHaveCount(0);
+    await chips.getByRole("radio", { name: /^Unread/ }).click();
+    await expect(page.getByText("Nothing unread.")).toBeVisible();
+    await chips.getByRole("radio", { name: /^All/ }).click();
+    await expect(row(page, "Kept")).toBeVisible();
+  });
+
   test("View options is a sheet", async ({ page }) => {
     await open(page, [make(1, "Mine")]);
     await showChatsOnPhone(page);
