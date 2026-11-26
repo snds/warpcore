@@ -146,26 +146,26 @@ test.describe("on a phone", () => {
     expect(add.y + add.height).toBeGreaterThan(title.y);
   });
 
-  test("a project opens on its own page, with its own tabs (Warpcore canvas, Phone: project tabs)", async ({ page }) => {
+  test("a project opens on its own page: Chat, Threads and Context in one control, the app's tabs below (decision 2)", async ({ page }) => {
     await serve(page);
     await page.goto("/projects");
     await page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /^Harbour/ }).tap();
     await expect(page).toHaveURL(`/projects/${HARBOUR}`);
     await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
+    const views = page.getByRole("tablist", { name: "Project" });
+    await expect(views.getByRole("tab", { name: /^Threads/ })).toHaveAttribute("aria-selected", "true");
     // Its threads by attention, under its name.
     await expect(page.getByRole("list", { name: "Needs you" })).toContainText("Add axe to the dev dependencies");
     await expect(page.getByRole("list", { name: "Working" })).toContainText("Chart the harbour");
-    // The app's tabs give way to the project's; Search stays.
-    const tabs = page.getByRole("navigation", { name: "Project" });
-    await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0);
-    await expect(tabs.getByRole("link", { name: "Threads" })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator('[data-slot="app-frame-bottom-row"]').getByRole("button", { name: "Search" })).toBeVisible();
-    await tabs.getByRole("link", { name: "Knowledge" }).tap();
-    await expect(page).toHaveURL(`/notes?project=${HARBOUR}`);
-    await expect(page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "Knowledge" })).toHaveAttribute("aria-current", "page");
+    // The app's tabs stay, with Projects current.
+    const tabs = page.getByRole("navigation", { name: "Sections" });
+    await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
+    await views.getByRole("tab", { name: "Context" }).tap();
+    await expect(page).toHaveURL(`/projects/${HARBOUR}?view=context`);
+    await expect(page.locator('[data-slot="project-overview"]')).toBeVisible();
     // Back goes to every project.
     await page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back" }).tap();
-    await expect(page).toHaveURL(/\/projects/);
+    await expect(page).toHaveURL(/\/projects$/);
     await expectNoBlockingViolations(page);
   });
 

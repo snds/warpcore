@@ -1,18 +1,23 @@
-import { useEffect, useMemo } from "react";
-import { AppFrameColumn, AppFrameInset, AppFramePageHead, useAppFrame } from "@unicron/ui";
+import { lazy, Suspense, useEffect, useMemo } from "react";
+import { AppFrameColumn, AppFrameInset, AppFramePageHead, Skeleton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
+import { projectPath, sessionPath, type ProjectView } from "../chat/route";
 import { projectState, tasksByProject } from "../home/project-rows";
 import { navigate, useRoute } from "../shell/navigation";
 import { projectHref, useProjects } from "../shell/projects";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { ProjectThreads } from "./project-threads";
+import { useProjectThreadCount } from "./thread-count";
+
+const ProjectOverview = lazy(() => import("./project-overview").then((m) => ({ default: m.ProjectOverview })));
 
 /**
- * One project on a phone (Warpcore canvas, Phone: project tabs): its name, what waits and runs in
- * it, and its threads by attention. The phone's chrome gives it the project's own tabs. Wider, the
- * project page is its chat with the threads column beside it, so this address goes there.
+ * One project on a phone (coverage canvas, Project on a phone; decision 2): its name, what waits and
+ * runs in it, then one segmented control, Chat · Threads · Context. Chat opens the project's own chat;
+ * Threads is its threads by attention; Context is what it knows and holds. The app's tabs stay below.
+ * Wider, the project page is its chat with the panel beside it, so this address goes there.
  */
-export function ProjectPage({ id }: { id: string }) {
+export function ProjectPage({ id, view = "threads" }: { id: string; view?: ProjectView }) {
   const route = useRoute();
   const { phone } = useAppFrame();
   const { sessions } = useConversation();
@@ -21,19 +26,44 @@ export function ProjectPage({ id }: { id: string }) {
   const { tasks: waiting } = useNeedsYou();
   const { tasks: all } = useAllTasks();
   const counts = useMemo(() => tasksByProject(waiting, all).get(id) ?? { waiting: 0, running: 0 }, [all, id, waiting]);
+  const threads = useProjectThreadCount(id);
+  const projectChat = sessions.find((s) => s.kind === "project_chat" && s.projectId === id);
 
   useEffect(() => {
     if (!phone && project) navigate(projectHref(project, sessions), { replace: true });
   }, [phone, project, sessions]);
 
+  const pick = (next: unknown) => {
+    if (next === "chat" && projectChat) navigate(sessionPath(projectChat.id));
+    // Switching views replaces the address: Back still leaves the project, not the last view.
+    else if (next === "threads" || next === "context") navigate(projectPath(id, next), { replace: true });
+  };
+
   const name = project?.name ?? "Project";
   return (
     <AppFrameColumn aria-label={name}>
-      <div data-slot="project-page" className="flex flex-col pb-6">
+      <div data-slot="project-page" className="flex flex-col gap-4 pb-6">
         <AppFramePageHead size="md" overline={projectState(counts.waiting, counts.running)} title={name} />
         {/* The phone's 16 from the screen's edges, as the Projects list keeps them. */}
         <AppFrameInset>
-          <ProjectThreads projectId={id} route={route} headless />
+          <div className="flex flex-col gap-4">
+            <Tabs value={view} onValueChange={pick}>
+              <TabsList aria-label="Project" size="fill">
+                {projectChat && <TabsTrigger value="chat">Chat</TabsTrigger>}
+                <TabsTrigger value="threads" mark={threads ?? undefined}>
+                  Threads
+                </TabsTrigger>
+                <TabsTrigger value="context">Context</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {view === "context" ? (
+              <Suspense fallback={<Skeleton variant="row" />}>
+                <ProjectOverview projectId={id} />
+              </Suspense>
+            ) : (
+              <ProjectThreads projectId={id} route={route} headless />
+            )}
+          </div>
         </AppFrameInset>
       </div>
     </AppFrameColumn>

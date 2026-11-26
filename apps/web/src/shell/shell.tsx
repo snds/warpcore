@@ -219,7 +219,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             ) : route.kind === "projects" ? (
               <ProjectsPage />
             ) : route.kind === "project" ? (
-              <ProjectPage id={route.id} />
+              <ProjectPage id={route.id} view={route.view} />
             ) : null}
           </Suspense>
         )}
