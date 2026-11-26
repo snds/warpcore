@@ -33,6 +33,10 @@ export const projects = pgTable(
     /** The person's mark for it (TH.3): a Unicron icon name and a swatch, 1 to 12. Null shows the defaults. */
     icon: text("icon"),
     swatch: smallint("swatch"),
+    /** Pinned to the top of the sidebar (TH.3). One owner, so it lives on the project (A1). */
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+    /** Marked unread by the person (TH.3); opening the project clears it. */
+    unreadAt: timestamp("unread_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),

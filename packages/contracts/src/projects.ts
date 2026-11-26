@@ -7,8 +7,8 @@ import { z } from "zod";
  */
 /** A project's glyph: a Unicron icon name ("cube", "chart--relationship"). */
 export const ProjectIcon = z.string().regex(/^[a-z0-9]+(?:-{1,2}[a-z0-9]+)*$/).max(64);
-/** A project's colour: one of Unicron's twelve swatch roles. */
-export const ProjectSwatch = z.number().int().min(1).max(12);
+/** A project's colour: one of Unicron's 12 Icon Tile swatches, or 0 for none (a neutral tile). Null is the default, picked from its id. */
+export const ProjectSwatch = z.number().int().min(0).max(12);
 
 export const Project = z.object({
   id: z.string().uuid(),
@@ -22,6 +22,9 @@ export const Project = z.object({
   /** The person's mark for it (TH.3): a Unicron icon name and one of the twelve swatches. Null: the defaults. */
   icon: ProjectIcon.nullable().optional(),
   swatch: ProjectSwatch.nullable().optional(),
+  /** Pinned to the top of the sidebar, and marked unread by the person (TH.3). Opening it clears unread. */
+  pinned: z.boolean().optional(),
+  unread: z.boolean().optional(),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -55,7 +58,7 @@ export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 /** PATCH /api/projects/:id. Its folder keeps its first name, so files on each computer don't move. */
 export const UpdateProjectRequest = z
-  .object({ name: projectName.optional(), archived: z.boolean().optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional() })
+  .object({ name: projectName.optional(), archived: z.boolean().optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional(), pinned: z.boolean().optional(), unread: z.boolean().optional() })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;
