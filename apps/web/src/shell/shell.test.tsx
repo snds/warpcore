@@ -518,9 +518,14 @@ describe("offline (Warpcore U-01, U-04)", () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
+    // Let the start's reads land first: each answer that comes back reports the app up.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
     act(() => reportDown());
-    await waitFor(() => expect(within(places()).getByText("Offline")).toBeInTheDocument());
-    expect(await screen.findByText("You're offline. Your draft is kept.")).toBeInTheDocument();
+    // Both while down, in one look: a late answer from the start's reads can report the app back up.
+    await waitFor(() => {
+      expect(within(places()).getByText("Offline")).toBeInTheDocument();
+      expect(screen.getByText("You're offline. Your draft is kept.")).toBeInTheDocument();
+    });
     act(() => reportUp());
     expect(await screen.findByText("Back online.")).toBeInTheDocument();
   });
