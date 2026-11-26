@@ -517,7 +517,7 @@ for (const theme of ["light", "dark"] as const) {
       });
       test("a thread's rows and its apps menu", async ({ page }) => {
         await open(page, { theme, has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } })] } });
-        await page.getByRole("button", { name: "Tabs: Home, Projects, Chats" }).click();
+        await page.getByRole("button", { name: "Tabs: Home, Chats, Automations, Projects" }).click();
         await expect(page.getByRole("menu")).toBeVisible();
         await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
         await expectNoBlockingViolations(page);
@@ -825,7 +825,7 @@ test.describe("on a phone", () => {
     // Warpcore canvas, Phone (in a thread): the tab bar folds into the apps button, so the foot is the composer alone.
     await expect(page.locator('[data-slot="app-frame-bottom-row"]')).toHaveCount(0);
     await expect(strip(page)).toHaveCount(0);
-    const apps = (await page.getByRole("button", { name: "Tabs: Home, Projects, Chats" }).boundingBox())!;
+    const apps = (await page.getByRole("button", { name: "Tabs: Home, Chats, Automations, Projects" }).boundingBox())!;
     const composer = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     expect(apps.x + apps.width).toBeLessThan(composer.x);
     await top.getByRole("button", { name: "Show context" }).click();
@@ -834,8 +834,8 @@ test.describe("on a phone", () => {
 
   test("the apps button opens the sections and Search", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: "Tabs: Home, Projects, Chats" }).click();
-    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Home", "Projects", "Chats", "Search"]);
+    await page.getByRole("button", { name: "Tabs: Home, Chats, Automations, Projects" }).click();
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Home", "Chats", "Automations", "Projects", "Search"]);
     await page.getByRole("menuitem", { name: "Home" }).click();
     await expect(page).toHaveURL(/\/$/);
   });

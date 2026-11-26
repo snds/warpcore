@@ -509,7 +509,7 @@ describe("on a phone", () => {
     render(<Shell />);
     expect(document.querySelector('[data-slot="app-frame-top-bar"]')).toBeNull();
     expect(sections().closest('[data-slot="app-frame-bottom-row"]')).not.toBeNull();
-    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Home", "Projects", "Chats"]);
+    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Home", "Chats", "Automations", "Projects"]);
     expect(await within(sections()).findByRole("link", { name: "Home, 2 need you" })).toHaveAttribute("aria-current", "page");
     fireEvent.click(within(sections()).getByRole("link", { name: "Projects" }));
     expect(window.location.pathname).toBe("/projects");
