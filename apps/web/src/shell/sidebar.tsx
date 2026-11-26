@@ -1,13 +1,15 @@
-import { lazy, Suspense, useMemo, useState } from "react";
-import { AppFrameSidebar, AppLockup, Button, Icon, NavItem, NavSection, SidebarFoot, type NavMarkProp } from "@unicron/ui";
-import type { Spend } from "@warpcore/contracts";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { AdaptiveMenuItem, AdaptiveMenuSeparator, AppFrameSidebar, AppLockup, Button, Icon, NavItem, NavSection, OverflowMenu, SidebarFoot, type NavMarkProp } from "@unicron/ui";
+import type { Project, Spend } from "@warpcore/contracts";
+import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
 import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
-import { nameFrom, projectHref, projectMark, useProjects } from "./projects";
+import { useToast, useUndoToast } from "./toasts";
+import { nameFrom, projectHref, projectMark, projectsChanged, useProjects } from "./projects";
 
 /** How many chats Recents lists before "All chats", and how many projects. */
 const RECENT_CHATS = 8;
@@ -15,6 +17,11 @@ const PROJECTS_SHOWN = 8;
 
 // Loaded on first use: its dialog parts stay out of the first load.
 const NewProjectDialog = lazy(() => import("./new-project").then((m) => ({ default: m.NewProjectDialog })));
+const ProjectMarkDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.ProjectMarkDialog })));
+const RenameProjectDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.RenameProjectDialog })));
+
+/** A project row's menu (TH.3; TH-start, the menu's project-row variant). Settings and Delete come later. */
+type ProjectAction = "rename" | "mark";
 
 const SIDEBAR_KEY = "warpcore.sidebarCollapsed";
 const RECENTS_KEY = "warpcore.recentsOpen";
@@ -91,8 +98,37 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const recent = useMemo(() => sessions.filter((s) => s.kind !== "project_chat" && !s.projectId && !s.archivedAt).slice(0, RECENT_CHATS), [sessions]);
   const [recentsOpen, setRecentsOpen] = useRecentsOpen();
   const [making, setMaking] = useState(false);
+  const [acting, setActing] = useState<{ project: Project; action: ProjectAction } | null>(null);
+  const toast = useToast();
+  const offerUndo = useUndoToast();
   const openChat = route.kind === "session" ? route.id : null;
   const openProject = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind === "project_chat")?.projectId : route.kind === "notes" ? route.project : null;
+
+  // Opening a project reads it: a mark the person left clears. A failure only leaves the dot until next time.
+  const openedUnread = projects.find((p) => p.id === openProject && p.unread)?.id;
+  useEffect(() => {
+    if (openedUnread) api.updateProject(openedUnread, { unread: false }).then(projectsChanged, () => undefined);
+  }, [openedUnread]);
+
+  // Pin and Mark as unread change only the row, so a failure says so and nothing else moves.
+  const mark = (project: Project, change: { pinned?: boolean; unread?: boolean }) =>
+    void api.updateProject(project.id, change).then(projectsChanged, () => toast(`${project.name} couldn't be changed. Try again.`));
+
+  // Archive at once, with Undo: an archived project leaves the sidebar, and its page goes Home.
+  const archive = async (project: Project) => {
+    try {
+      await api.updateProject(project.id, { archived: true });
+    } catch {
+      toast(`${project.name} couldn't be archived. Try again.`);
+      return;
+    }
+    projectsChanged();
+    if (openProject === project.id) navigate("/");
+    offerUndo({
+      what: `Archived ${project.name}`,
+      undo: () => void api.updateProject(project.id, { archived: false }).then(projectsChanged, () => toast(`${project.name} couldn't be brought back. Try again.`)),
+    });
+  };
 
   const name = nameFrom(viewer);
   const today = spend ? `${usd(spend.todayUsd)} today` : undefined;
@@ -178,7 +214,36 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
         }
       >
         {projects.slice(0, PROJECTS_SHOWN).map((p) => (
-          <NavItem key={p.id} label={p.name} tile={projectMark(p)} href={projectHref(p, sessions)} current={openProject === p.id} />
+          <NavItem
+            key={p.id}
+            label={p.name}
+            tile={projectMark(p)}
+            href={projectHref(p, sessions)}
+            current={openProject === p.id}
+            mark={p.unread ? { square: true, label: "unread" } : undefined}
+            action={
+              <OverflowMenu label={`More actions for ${p.name}`}>
+                <AdaptiveMenuItem icon={p.pinned ? "pin--filled" : "pin"} shortcut="P" onSelect={() => mark(p, { pinned: !p.pinned })}>
+                  {p.pinned ? "Unpin" : "Pin"}
+                </AdaptiveMenuItem>
+                {!p.unread && openProject !== p.id && (
+                  <AdaptiveMenuItem icon="email--new" shortcut="U" onSelect={() => mark(p, { unread: true })}>
+                    Mark as unread
+                  </AdaptiveMenuItem>
+                )}
+                <AdaptiveMenuItem icon="edit" shortcut="R" onSelect={() => setActing({ project: p, action: "rename" })}>
+                  Rename
+                </AdaptiveMenuItem>
+                <AdaptiveMenuItem icon="color-palette" onSelect={() => setActing({ project: p, action: "mark" })}>
+                  Icon and colour
+                </AdaptiveMenuItem>
+                <AdaptiveMenuSeparator />
+                <AdaptiveMenuItem icon="archive" shortcut="A" onSelect={() => void archive(p)}>
+                  Archive
+                </AdaptiveMenuItem>
+              </OverflowMenu>
+            }
+          />
         ))}
         <NavItem label="New project" icon="add" onClick={() => setMaking(true)} />
       </NavSection>
@@ -195,6 +260,11 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           }}
         />
       </NavSection>
+      {acting && (
+        <Suspense fallback={null}>
+          {acting.action === "rename" ? <RenameProjectDialog project={acting.project} onClose={() => setActing(null)} /> : <ProjectMarkDialog project={acting.project} onClose={() => setActing(null)} />}
+        </Suspense>
+      )}
       {making && (
         <Suspense fallback={null}>
           <NewProjectDialog onClose={() => setMaking(false)} />

@@ -15,17 +15,22 @@ export const DEFAULT_PROJECT_ICON = "folder";
 
 /**
  * A project's mark: its own glyph and colour, or the defaults. The default colour comes from its id,
- * so it stays the same everywhere and from one visit to the next.
+ * so it stays the same everywhere and from one visit to the next. Colour 0 is none: a neutral tile.
  */
-export function projectMark(project: Pick<Project, "id" | "icon" | "swatch">): { icon: IconName; swatch: number } {
+export function projectMark(project: Pick<Project, "id" | "icon" | "swatch">): { icon: IconName; swatch: number | null } {
+  return { icon: (project.icon ?? DEFAULT_PROJECT_ICON) as IconName, swatch: project.swatch === 0 ? null : (project.swatch ?? defaultSwatch(project.id)) };
+}
+
+/** The colour a project has until the person picks one: from its id, 1 to 12. */
+export function defaultSwatch(id: string): number {
   let hash = 0;
-  for (const ch of project.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return { icon: (project.icon ?? DEFAULT_PROJECT_ICON) as IconName, swatch: project.swatch ?? (hash % 12) + 1 };
+  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return (hash % 12) + 1;
 }
 
 /**
- * The person's projects, most active first: the newest conversation in each, then the newest
- * project. Archived ones and the one that holds unsorted tasks are left out. A failed read lists
+ * The person's projects, pinned ones first, then most active: the newest conversation in each,
+ * then the newest project. Archived ones and the one that holds unsorted tasks are left out. A failed read lists
  * none: the sidebar and Home never show an error of their own for it.
  */
 export function useProjects(sessions: Session[]): Project[] {
@@ -52,7 +57,7 @@ export function useProjects(sessions: Session[]): Project[] {
   return useMemo(() => {
     const latest = lastActive(sessions);
     const active = (p: Project) => latest.get(p.id) ?? p.updatedAt;
-    return [...projects].sort((a, b) => active(b).localeCompare(active(a)));
+    return [...projects].sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || active(b).localeCompare(active(a)));
   }, [projects, sessions]);
 }
 
