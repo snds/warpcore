@@ -9,7 +9,7 @@ export const taskMarker = (taskId: string) => `Warpcore task: ${taskId}`;
 type MirrorOptions = {
   db: Db;
   port: LinearPort;
-  /** Whose tasks go to Linear. Empty: none. */
+  /** Whose tasks go to Linear, by access subject. Empty: none. `*`: everyone's, for a one-person server. */
   owners: readonly string[];
   /** For the link back from Linear to the task. */
   appUrl: string;
@@ -48,7 +48,7 @@ export function createLinearMirror(options: MirrorOptions) {
       .leftJoin(linearLinks, eq(linearLinks.taskId, tasks.id))
       .where(
         and(
-          inArray(tasks.ownerSub, [...owners]),
+          owners.includes("*") ? undefined : inArray(tasks.ownerSub, [...owners]),
           or(
             // New to the mirror: made since it started, and not already over.
             and(isNull(linearLinks.taskId), gte(tasks.createdAt, since), ne(tasks.state, "stopped"), or(ne(tasks.state, "done"), isNull(tasks.resolution))),

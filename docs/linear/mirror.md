@@ -17,7 +17,7 @@ Code: `apps/api/src/linear/` (the mirror, `port.ts` for the calls, `sy-linear.ts
 | Beside Synapse, as the same user | sy-service's socket, JSON-RPC methods `linear.<call>` | `SY_SERVICE_SOCKET` |
 | Another machine (the Unraid deploy) | `POST <url>/v1/linear/<call>`, `Authorization: Bearer <token>`, over Tailscale | `SY_REMOTE_URL`, `SY_REMOTE_TOKEN` |
 
-`LINEAR_MIRROR_OWNERS` names whose tasks go to Linear. Empty: no mirror.
+`LINEAR_MIRROR_OWNERS` names whose tasks go to Linear (access subjects, or `*` for everyone's on a one-person server). Empty: no mirror.
 
 Answers: 423 or -32001 means locked. 403 or -32003 means the app isn't signed in, or the call isn't allowed. Warpcore waits (30 s, doubling, up to 15 min) and tries again. It resends only what differs, so nothing is lost.
 

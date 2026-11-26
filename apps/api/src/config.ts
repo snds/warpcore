@@ -73,7 +73,7 @@ const Env = z
      */
     TASK_MIGRATE_ALIASES: z.string().default(""),
     /**
-     * T3: whose tasks Linear follows, as access subjects, comma-separated. Empty: no mirror. It reaches Linear only
+     * T3: whose tasks Linear follows, as access subjects, comma-separated, or `*` for everyone's. Empty: no mirror. It reaches Linear only
      * through Synapse's Linear route (SY_SERVICE_SOCKET or SY_REMOTE_URL), so no Linear token is ever set here (TX16).
      */
     LINEAR_MIRROR_OWNERS: z.string().default(""),
