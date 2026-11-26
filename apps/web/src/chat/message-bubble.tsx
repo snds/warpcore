@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { aliasLabel } from "./auto-alias";
 import { Button, COPIED_FOR_MS, ChatMessage, ChatMessageMetaButton, Icon, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
 import { isLocalModel, type Message } from "@warpcore/contracts";
@@ -117,11 +117,44 @@ function CopyMessage({ text }: { text: string }) {
 /**
  * One message, on Unicron's ChatMessage (U-07): the person's in a bubble on its side, with
  * `You · 14:02`; a model's across the slot in the response role, because replies hold code and
- * tables, with `General · 14:03 · cloud`. Copy on every message with words; Edit on the person's
+ * tables, with `General · 14:03 · cloud`. Reply and Copy on every message with words; Edit on the person's
  * last. `error` is the line under the newest message when nothing answered it, with `retry` beside it.
  */
-export const MessageBubble = memo(function MessageBubble({ message, onEdit, error, retry }: { message: Message; onEdit?: () => void; error?: ReactNode; retry?: ReactNode }) {
-  const copy = message.content ? <CopyMessage text={message.content} /> : null;
+/** The words selected inside the message holding `from`, if any: Reply quotes just those (TH.8). */
+function selectedIn(from: Element): string | null {
+  const bubble = from.closest('[data-slot="chat-message"]');
+  const selection = window.getSelection();
+  if (!bubble || !selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (!bubble.contains(range.startContainer) || !bubble.contains(range.endContainer)) return null;
+  const text = selection.toString().trim();
+  return text || null;
+}
+
+export const MessageBubble = memo(function MessageBubble({ message, onEdit, onReply, error, retry }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode }) {
+  // TH.8: Reply, then Copy, on every message with words. Reply quotes it over the composer.
+  const picked = useRef<string | null>(null);
+  const copy = message.content ? (
+    <>
+      {onReply && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Reply"
+          // Words selected in this message are what's quoted: read before the press can clear them.
+          onPointerDown={(event) => (picked.current = selectedIn(event.currentTarget))}
+          onClick={(event) => {
+            const selected = picked.current ?? selectedIn(event.currentTarget);
+            picked.current = null;
+            onReply(message, selected ?? undefined);
+          }}
+        >
+          <Icon name="reply" />
+        </Button>
+      )}
+      <CopyMessage text={message.content} />
+    </>
+  ) : null;
   const state: ChatMessageState = error || retry ? "error" : "done";
   if (message.role === "user") {
     return (

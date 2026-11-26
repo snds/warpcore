@@ -217,6 +217,91 @@ for (const viewport of VIEWPORTS) {
 test.describe("laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("words selected in a message are what Reply quotes (TH.8)", async ({ page }) => {
+    await open(page, { messages: EARLIER });
+    const answer = page.locator('[data-slot="chat-message"]').filter({ hasText: "half a thou" });
+    // Select "half" alone.
+    await answer.getByText("half a thou").evaluate((el) => {
+      const text = el.firstChild!;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 4);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await answer.hover();
+    await answer.getByRole("button", { name: "Reply" }).click();
+    const quote = page.locator("[data-reply-quote]");
+    await expect(quote).toContainText("half");
+    await expect(quote).not.toContainText("a thou");
+  });
+
+  test("a chat read up to an earlier message opens with a New line above what came since (TH.9)", async ({ page }) => {
+    await page.addInitScript((id) => localStorage.setItem("warpcore.read", JSON.stringify({ [id]: 1 })), SESSION_ID);
+    await open(page, { messages: EARLIER });
+    const divider = page.locator("[data-new-divider]");
+    await expect(divider).toHaveCount(1);
+    await expect(divider).toHaveAccessibleName("New messages");
+    // It sits right above the first message this device hadn't shown.
+    await expect(page.locator("[data-new-divider] + [data-slot=\"chat-message\"]")).toContainText("Like this:");
+    // Sending reads it all: the line goes.
+    await page.getByRole("textbox", { name: "Message" }).fill("Thanks");
+    await page.keyboard.press("Enter");
+    await expect(divider).toHaveCount(0);
+  });
+
+  test("a reply at work says what its tool is doing, with its time, and folds the steps it finished (TH.9)", async ({ page }) => {
+    await open(page, { messages: EARLIER });
+    let served = 0;
+    await page.route(`**/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events*`, (r) => {
+      // Once: a step done and one still running. A reconnect waits, so the reply stays live.
+      if (served++ > 0) return new Promise<void>(() => {});
+      return r.fulfill({
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: sse([
+          { type: "routing", alias: "coding", model: "anthropic/claude-sonnet-5-5", routing: "primary" },
+          { type: "tool_call", call: { id: "c1", name: "set_reminder", arguments: "{}" } },
+          { type: "tool_result", toolCallId: "c1", content: "ok" },
+          { type: "tool_call", call: { id: "c2", name: "web_search", arguments: "{}" } },
+        ]),
+      });
+    });
+    await page.getByRole("textbox", { name: "Message" }).fill("Remind me, then look it up");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/Searching the web · \d:\d\d/)).toBeVisible();
+    const folded = page.locator("[data-reply-steps]");
+    const line = folded.getByRole("button", { name: /^1 step · \d:\d\d$/ });
+    await expect(line).toBeVisible();
+    await line.click();
+    await expect(folded.getByRole("list", { name: "Steps" })).toContainText(/Setting a reminder · \d:\d\d/);
+  });
+
+  test("Reply quotes a message over the composer, × takes it back, and the quote goes ahead of what's sent (TH.8)", async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && req.url().endsWith(`/api/sessions/${SESSION_ID}/messages`)) sent.push(req.postDataJSON().content);
+    });
+    await open(page, { messages: EARLIER });
+    const answer = page.locator('[data-slot="chat-message"]').filter({ hasText: "half a thou" });
+    await answer.hover();
+    await answer.getByRole("button", { name: "Reply" }).click();
+    const quote = page.locator("[data-reply-quote]");
+    await expect(quote).toContainText("Replying to");
+    await expect(quote).toContainText("half a thou");
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+    await quote.getByRole("button", { name: "Cancel reply" }).click();
+    await expect(quote).toHaveCount(0);
+
+    await answer.getByRole("button", { name: "Reply" }).click();
+    await page.getByRole("textbox", { name: "Message" }).fill("Finish it");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toBe("> half a thou\n\nFinish it");
+    await expect(quote).toHaveCount(0);
+  });
+
   test("sends a message and shows the reply with its provenance", async ({ page }) => {
     await open(page);
     await pickAlias(page, "Coding");

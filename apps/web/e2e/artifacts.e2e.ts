@@ -375,6 +375,28 @@ test.describe("a page from a reply", () => {
     await expect(pane(page)).toHaveCount(0);
   });
 
+  test("pages through the chat's pages, in the order its replies made them (TH.11)", async ({ page }) => {
+    await open(page);
+    // Later routes answer first: a second reply with two pages of its own.
+    const two = "Two more.\n\n```html\n<title>Second</title>\n<p>2</p>\n```\n\n```html\n<title>Third</title>\n<p>3</p>\n```";
+    await page.route(`**/api/sessions/${ID}/messages*`, (r) =>
+      r.fulfill({ json: { messages: [message(1, "user", "Make me a page"), message(2, "assistant", REPLY), message(3, "user", "More"), message(4, "assistant", two)] } }),
+    );
+    await page.goto(`/c/${ID}?beside=page:4.1`);
+    const pane = page.getByRole("complementary", { name: "Second" });
+    await expect(pane).toContainText("2 of 3");
+    await pane.getByRole("button", { name: "Next page" }).click();
+    await expect(page).toHaveURL(new RegExp(`beside=page:4\\.2$`));
+    const third = page.getByRole("complementary", { name: "Third" });
+    await expect(third).toContainText("3 of 3");
+    await expect(third.getByRole("button", { name: "Next page" })).toBeDisabled();
+    await third.getByRole("button", { name: "Previous page" }).click();
+    await expect(pane).toContainText("2 of 3");
+    await pane.getByRole("button", { name: "Previous page" }).click();
+    await expect(page).toHaveURL(new RegExp(`beside=page:2\\.1$`));
+    await expect(page.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  });
+
   test("a page whose reply isn't loaded is read on its own, and one that's gone says so", async ({ page }) => {
     const asked: string[] = [];
     await open(page);

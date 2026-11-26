@@ -151,20 +151,20 @@ test("offline and waiting to send pass axe", async ({ page, context }) => {
   await context.setOffline(false);
 });
 
-test("Edit and Copy are in the tab order, and announce what they did", async ({ page, context }) => {
+test("Edit, Reply and Copy are in the tab order, and announce what they did", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await serve(page);
   await page.goto(`/c/${ID}`);
   await expect(page.getByText("Answered")).toBeVisible();
-  // From the list, Tab reaches the person's Edit and Copy, then the reply's Copy.
+  // From the list, Tab reaches the person's Edit, Reply and Copy, then the reply's Reply and Copy (TH.8).
   await page.getByRole("group", { name: "Messages" }).focus();
   const reached: string[] = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.keyboard.press("Tab");
     reached.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""));
   }
-  expect(reached.slice(0, 2)).toEqual(["Edit message", "Copy message"]);
-  expect(reached.slice(2)).toContain("Copy message");
+  expect(reached.slice(0, 3)).toEqual(["Edit message", "Reply", "Copy message"]);
+  expect(reached.slice(3)).toEqual(expect.arrayContaining(["Reply", "Copy message"]));
   await page.getByRole("button", { name: "Copy message" }).last().focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Copied" })).toBeFocused();

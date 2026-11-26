@@ -151,6 +151,18 @@ describe("automations (TH.6)", { timeout: 30_000 }, () => {
     expect((await call("sean", "GET", "/runs")).json.runs).toHaveLength(1);
   });
 
+  it("waits while its project is inactive, and runs once it's active again (TH.3)", async () => {
+    const { call, store, setNow, projects } = await setup();
+    const harbour = await projects.ensure("sean", "Harbour");
+    await call("sean", "POST", "/", { ...reminder, projectId: harbour.id });
+    await projects.update("sean", harbour.id, { archived: true });
+    setNow("2026-12-20T17:00:30Z");
+    const scheduler = createScheduler({ store, log: () => {} });
+    expect(await scheduler.tick()).toBe(0);
+    await projects.update("sean", harbour.id, { archived: false });
+    expect(await scheduler.tick()).toBe(1);
+  });
+
   it("a repeating reminder plans its next run after firing", async () => {
     const { call, store, setNow } = await setup();
     const id = (await call("sean", "POST", "/", { ...reminder, schedule: { repeat: "daily", time: "09:00", timeZone: "UTC" } })).json.automation.id;

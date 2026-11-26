@@ -49,7 +49,17 @@ export function useInactiveProjects(): Project[] {
 }
 
 /** The person's projects, active or inactive, read again whenever one changes here. Unsorted is left out. */
-function useProjectRows(inactive: boolean): Project[] {
+/**
+ * Every project's name by its id, active or inactive: what the Library tags each doc with, so a
+ * doc of an inactive project still says where it came from (TH.3).
+ */
+export function useProjectNames(): ReadonlyMap<string, string> {
+  const projects = useProjectRows("all");
+  return useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
+}
+
+function useProjectRows(which: boolean | "all"): Project[] {
+  const inactive = which !== false;
   const [projects, setProjects] = useState<Project[]>([]);
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -63,13 +73,13 @@ function useProjectRows(inactive: boolean): Project[] {
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         const parsed = ProjectsResponse.safeParse(body);
-        if (live && parsed.success) setProjects(parsed.data.projects.filter((p) => p.archived === inactive && !p.unsorted));
+        if (live && parsed.success) setProjects(parsed.data.projects.filter((p) => (which === "all" || p.archived === inactive) && !p.unsorted));
       })
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [version, inactive]);
+  }, [version, inactive, which]);
   return projects;
 }
 

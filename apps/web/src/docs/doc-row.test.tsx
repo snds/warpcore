@@ -18,6 +18,11 @@ describe("a doc row", () => {
     expect(row()).toHaveAttribute("data-kind", "canvas");
   });
 
+  it("names its project first, where the list knows it, so a doc of an inactive project still says where it's from (TH.3)", () => {
+    render(<DocRow doc={doc()} project="Harbour" href="/docs/x" />);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`Harbour · Budget for audits · edited ${rowTime(doc().updatedAt)}`);
+  });
+
   it("has no status", () => {
     render(<DocRow doc={doc()} href="/docs/x" />);
     expect(row().querySelector("[data-slot=list-row-status]")).toBeNull();

@@ -1,9 +1,12 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { isTaskEnded, type TaskView } from "@warpcore/contracts";
+import { isTaskEnded, type Message, type TaskView } from "@warpcore/contracts";
 import {
   Accessory,
   AppFrameAccessory,
   Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Composer,
   EmptyDescription,
   EmptyHeader,
@@ -14,6 +17,7 @@ import {
   FoldPanes,
   Icon,
   PageHead,
+  Separator,
   Skeleton,
   Spinner,
   useAppFrame,
@@ -30,6 +34,8 @@ import { useAppStatus, useConversation, type LiveReply } from "./conversation-st
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { writingSeq } from "./beside";
 import { aliasLabel } from "./auto-alias";
+import { quoteLine } from "./reply-quote";
+import { foldedLine, stepTime, type ReplyStep } from "./reply-steps";
 import { usd } from "./provenance";
 import { count, meta, counted } from "../shell/format";
 import { useShellNotices } from "../shell/notices";
@@ -269,13 +275,65 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
   const { session, messages } = useConversation();
   const seq = writingSeq(session, messages);
   const route = live.route;
-  const phase = stopping ? "stopping" : !route ? "waiting" : live.text === "" ? "thinking" : "writing";
+  // TH.9: a tool at work says what it's doing, in plain words, with its own time.
+  const open = live.steps.find((s) => s.endedAt === null) ?? null;
+  const now = useTicking(open !== null);
+  const doing = open ? `${open.label} · ${stepTime(now - open.startedAt)}` : null;
+  const phase = stopping ? "stopping" : (doing ?? (!route ? "waiting" : live.text === "" ? "thinking" : "writing"));
   const orb = phase === "waiting" ? "queued" : phase === "thinking" ? "thinking" : "working";
   const provenance = route
     ? { alias: route.alias, model: route.model, routing: route.routing, inputTokens: null, outputTokens: null, costUsd: null }
     : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
   return (
-    <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq} />
+    <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq}>
+      <FoldedSteps steps={live.steps} />
+    </LiveChatMessage>
+  );
+}
+
+/** Where unread starts (TH.9): a hairline with "New" at its end. */
+function NewDivider() {
+  return (
+    <div data-new-divider="" role="separator" aria-label="New messages" className="flex items-center gap-2">
+      <div className="flex-1">
+        <Separator />
+      </div>
+      <span className="type-meta text-primary-text">New</span>
+    </div>
+  );
+}
+
+/** Now, read again each second while `on`: a running step's time. */
+function useTicking(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
+}
+
+/** TH.9: the steps a reply finished, folded into one quiet line that opens to each, with its time. */
+function FoldedSteps({ steps }: { steps: ReplyStep[] }) {
+  const line = foldedLine(steps);
+  if (!line) return null;
+  return (
+    <Collapsible data-reply-steps="">
+      <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>{line}</CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul aria-label="Steps" className="flex flex-col gap-1 pt-1">
+          {steps
+            .filter((s) => s.endedAt !== null)
+            .map((s) => (
+              <li key={s.id} className="type-meta text-text-secondary">
+                {`${s.label} · ${stepTime(s.endedAt! - s.startedAt)}`}
+              </li>
+            ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -307,7 +365,7 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter } = useConversation();
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
   const notice = signInNeeded ? null : said;
   // Reading back: the place to hold while older messages arrive above it.
@@ -318,6 +376,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
     void loadEarlier();
   };
   const lastMine = useMemo(() => [...messages].reverse().find((m) => m.role === "user")?.id, [messages]);
+  // TH.9: the first message this device hadn't shown when the chat opened gets the "New" line above it.
+  const firstNew = newAfter === null ? undefined : messages.find((m) => m.seq > newAfter)?.id;
   // Nothing finished answers the person's newest message: the line and Try again go under the newest
   // message, theirs or the reply that broke off (U-07).
   const unanswered = canRetry && !signInNeeded ? (messages.at(-1)?.id ?? null) : null;
@@ -333,6 +393,14 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const { tasks } = useChatTasks();
   const placed = useMemo(() => tasksAmongMessages(messages, tasks ?? []), [messages, tasks]);
   const edit = useCallback(() => void editLast(), [editLast]);
+  // TH.8: the quote goes over the composer, and the box takes focus, ready for the answer.
+  const reply = useCallback(
+    (message: Message, selected?: string) => {
+      setReplyTo({ who: message.role === "user" ? "You" : message.alias ? aliasLabel(message.alias) : "Reply", text: selected ?? message.content });
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="composer-field"]')?.focus());
+    },
+    [setReplyTo],
+  );
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
@@ -436,9 +504,11 @@ function MessageList({ stopping }: { stopping: boolean }) {
         {placed.before.length > 0 && <InlineTasks tasks={placed.before} />}
         {messages.map((message) => (
           <Fragment key={message.id}>
+            {message.id === firstNew && <NewDivider />}
             <MessageBubble
               message={message}
               onEdit={message.id === lastMine ? edit : undefined}
+              onReply={reply}
               error={message.id === unanswered ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
               retry={message.id === unanswered ? retryButton : undefined}
             />
@@ -513,7 +583,7 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount } = useConversation();
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -546,11 +616,26 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
     const button = foot.current?.querySelector('[data-slot="composer-send"][data-action="waiting"]');
     if (waitingToSend) button?.setAttribute("aria-describedby", waitingId);
   }, [waitingToSend, waitingId]);
+  // TH.8: the quote a reply carries, one line over the box, with × to take it back.
+  const quote = replyTo ? (
+    <Accessory
+      data-reply-quote=""
+      tone="neutral"
+      meta={`Replying to ${replyTo.who}`}
+      title={quoteLine(replyTo.text)}
+      onDismiss={() => {
+        setReplyTo(null);
+        box.current?.focus();
+      }}
+      dismissLabel="Cancel reply"
+    />
+  ) : null;
   const status =
-    (strip && !short) || waitingToSend ? (
+    (strip && !short) || waitingToSend || quote ? (
       <div className="flex flex-col gap-3">
         {strip && !short && <ChatStrip strip={strip} />}
         {waitingToSend && <WaitingLine id={waitingId} />}
+        {quote}
       </div>
     ) : undefined;
 
