@@ -132,6 +132,7 @@ export const api = {
   updateAutomation: (id: string, change: UpdateAutomationRequest) => request(AutomationResponse, `/automations/${id}`, change, "PATCH").then((r) => r.automation),
   deleteAutomation: (id: string) => request(z.undefined(), `/automations/${id}`, undefined, "DELETE"),
   runAutomation: (id: string) => request(AutomationRunResponse, `/automations/${id}/run`, {}),
+  approveAutomation: (id: string) => request(AutomationRunResponse, `/automations/${id}/approve`, {}),
   automationRuns: (unseen = false) => request(AutomationRunsResponse, `/automations/runs${unseen ? "?unseen=true" : ""}`).then((r) => r.runs),
   seenAutomationRun: (id: string) => request(z.undefined(), `/automations/runs/${id}/seen`, {}),
   spend: () => request(z.object({ spend: Spend }), "/spend").then((r) => r.spend),

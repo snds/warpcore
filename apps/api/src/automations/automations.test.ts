@@ -11,6 +11,8 @@ import { createProjectStore } from "../projects/store";
 import { nextRun, zonedInstant } from "./schedule";
 import { createSessionStore } from "../sessions/store";
 import { checkinRunner } from "./checkin";
+import { scheduledTaskRunner } from "./task-runner";
+import { createTaskStore } from "../tasks/store";
 import { type AutomationRuntime, createScheduler } from "./scheduler";
 import { setReminderTool } from "./chat-tool";
 import { createAutomationStore } from "./store";
@@ -99,9 +101,9 @@ describe("automations (TH.6)", { timeout: 30_000 }, () => {
 
   it("refuses kinds it can't run yet, with a plain reason", async () => {
     const { call } = await setup();
-    const res = await call("sean", "POST", "/", { ...reminder, kind: "task" });
+    const res = await call("sean", "POST", "/", { ...reminder, kind: "watch" });
     expect(res.status).toBe(400);
-    expect(res.json.error.message).toMatch(/Reminders and check-ins are/);
+    expect(res.json.error.message).toMatch(/Reminders, check-ins and scheduled tasks are/);
   });
 
   it("keeps each person's automations to themselves", async () => {
@@ -290,5 +292,55 @@ describe("set_reminder chat tool (TH.7)", { timeout: 30_000 }, () => {
     expect(JSON.parse(await t.run(JSON.stringify({ what: "x" }), call)).reason).toMatch(/needs `at`/);
     expect(JSON.parse(await t.run(JSON.stringify({ what: "x", repeat: "daily", time: "08:00" }), call)).reason).toMatch(/timeZone/);
     expect(JSON.parse(await t.run("not json", call)).set).toBe(false);
+  });
+});
+
+describe("scheduled tasks (TH.6)", { timeout: 30_000 }, () => {
+  async function setup() {
+    const db = await freshDb();
+    let now = new Date("2026-11-26T12:00:00Z");
+    const store = createAutomationStore(db, () => now);
+    const sessions = createSessionStore(db);
+    const tasks = createTaskStore(db);
+    const started: string[] = [];
+    const runtime: AutomationRuntime = { task: scheduledTaskRunner({ sessions, store: tasks, runner: { start: async (id: string) => void started.push(id) } as never }) };
+    const app = createApp({ verify: async (sub) => ({ email: `${sub}@example.com`, sub }) }, null as never, null, null, null, undefined, null, null, null, null, null, null, null, null, null, store, runtime);
+    const call = async (method: string, path: string, body?: unknown) => {
+      const res = await app.request(`/api/automations${path}`, { method, headers: { [ACCESS_HEADER]: "sean", "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return { status: res.status, json: (await res.json().catch(() => null)) as any };
+    };
+    return { store, tasks, started, runtime, call, setNow: (t: string) => (now = new Date(t)) };
+  }
+  const weekly = { kind: "task", title: "Weekly dependency check", instructions: "Update minor versions, run the tests, open a PR.", repo: "https://github.com/snds/unicron", spendCapUsd: 2, schedule: { repeat: "weekly", weekday: 1, time: "09:00", timeZone: "UTC" } };
+
+  it("waits for an OK before its first run, and starts nothing", async () => {
+    const { call, store, runtime, started, setNow } = await setup();
+    const made = (await call("POST", "", weekly)).json.automation;
+    expect(made).toMatchObject({ approved: false, repo: "https://github.com/snds/unicron", spendCapUsd: 2 });
+    setNow("2026-11-30T09:00:10Z");
+    await createScheduler({ store, runtime, log: () => {} }).tick();
+    const [row] = await store.runs("sean");
+    expect(row!.run.outcome).toBe("needs_approval");
+    expect(started).toHaveLength(0);
+  });
+
+  it("Approve says yes and starts it once now, on the Board", async () => {
+    const { call, started, tasks } = await setup();
+    const id = (await call("POST", "", weekly)).json.automation.id;
+    const res = await call("POST", `/${id}/approve`);
+    expect(res.status).toBe(200);
+    expect(res.json.automation.approved).toBe(true);
+    expect(res.json.run).toMatchObject({ outcome: "started" });
+    expect(started).toEqual([res.json.run.taskId]);
+    const task = (await tasks.get("sean", res.json.run.taskId))?.task;
+    expect(task).toMatchObject({ repoRemote: "https://github.com/snds/unicron", sessionId: res.json.run.sessionId });
+  });
+
+  it("changing what it does asks again", async () => {
+    const { call } = await setup();
+    const id = (await call("POST", "", weekly)).json.automation.id;
+    await call("POST", `/${id}/approve`);
+    expect((await call("PATCH", `/${id}`, { enabled: false })).json.automation.approved).toBe(true);
+    expect((await call("PATCH", `/${id}`, { instructions: "Something else" })).json.automation.approved).toBe(false);
   });
 });

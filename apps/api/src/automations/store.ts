@@ -16,6 +16,9 @@ export function toAutomation(row: AutomationRow): Automation {
     projectId: row.projectId,
     schedule: row.schedule,
     enabled: row.enabled,
+    repo: row.repoRemote,
+    spendCapUsd: row.spendCapUsd === null ? null : Number(row.spendCapUsd),
+    approved: row.approved,
     nextRunAt: row.nextRunAt?.toISOString() ?? null,
     lastRunAt: row.lastRunAt?.toISOString() ?? null,
     lastOutcome: row.lastOutcome,
@@ -34,6 +37,7 @@ export function toRun(row: AutomationRunRow, automation: Pick<AutomationRow, "ki
     message: row.message,
     at: row.at.toISOString(),
     sessionId: row.sessionId,
+    taskId: row.taskId,
     seenAt: row.seenAt?.toISOString() ?? null,
   };
 }
@@ -73,6 +77,8 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
           projectId: request.projectId ?? null,
           schedule: request.schedule,
           enabled: request.enabled,
+          repoRemote: request.repo ?? null,
+          spendCapUsd: request.spendCapUsd == null ? null : String(request.spendCapUsd),
           nextRunAt: plan(request.schedule, request.enabled, now),
           createdAt: now,
           updatedAt: now,
@@ -88,17 +94,32 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
       const now = clock();
       const schedule = change.schedule ?? current.schedule;
       const enabled = change.enabled ?? current.enabled;
+      // A new instruction, repo or cap is a new thing to say yes to.
+      const what = change.instructions !== undefined || change.repo !== undefined || change.spendCapUsd !== undefined;
       const [row] = await db
         .update(automations)
         .set({
           ...(change.title !== undefined && { title: change.title }),
           ...(change.instructions !== undefined && { instructions: change.instructions }),
           ...(change.projectId !== undefined && { projectId: change.projectId }),
+          ...(change.repo !== undefined && { repoRemote: change.repo }),
+          ...(change.spendCapUsd !== undefined && { spendCapUsd: change.spendCapUsd === null ? null : String(change.spendCapUsd) }),
+          ...(what && { approved: false }),
           schedule,
           enabled,
           nextRunAt: plan(schedule, enabled, now),
           updatedAt: now,
         })
+        .where(and(eq(automations.ownerSub, ownerSub), eq(automations.id, id)))
+        .returning();
+      return row ?? null;
+    },
+
+    /** The person's OK for runs that spend money or change a repo. */
+    async approve(ownerSub: string, id: string): Promise<AutomationRow | null> {
+      const [row] = await db
+        .update(automations)
+        .set({ approved: true, updatedAt: clock() })
         .where(and(eq(automations.ownerSub, ownerSub), eq(automations.id, id)))
         .returning();
       return row ?? null;
@@ -127,7 +148,7 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
      * Records a run and plans the next one from now, in one step. A scheduled run claims its slot first:
      * `expected` is the `nextRunAt` it was picked for, and if another worker already moved it, nothing is recorded.
      */
-    async recordRun(row: AutomationRow, outcome: RunOutcome, message: string, expected?: Date | null, sessionId: string | null = null): Promise<{ run: AutomationRunRow; automation: AutomationRow } | null> {
+    async recordRun(row: AutomationRow, outcome: RunOutcome, message: string, expected?: Date | null, links: { sessionId?: string | null; taskId?: string | null } = {}): Promise<{ run: AutomationRunRow; automation: AutomationRow } | null> {
       const now = clock();
       return db.transaction(async (tx) => {
         const slot = expected === undefined ? undefined : expected === null ? isNull(automations.nextRunAt) : eq(automations.nextRunAt, expected);
@@ -137,7 +158,7 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
           .where(and(eq(automations.id, row.id), slot))
           .returning();
         if (!automation) return null;
-        const [run] = await tx.insert(automationRuns).values({ automationId: row.id, ownerSub: row.ownerSub, outcome, message, at: now, sessionId }).returning();
+        const [run] = await tx.insert(automationRuns).values({ automationId: row.id, ownerSub: row.ownerSub, outcome, message, at: now, sessionId: links.sessionId ?? null, taskId: links.taskId ?? null }).returning();
         return { run: run!, automation };
       });
     },

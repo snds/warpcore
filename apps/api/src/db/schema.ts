@@ -378,7 +378,7 @@ export const linearLinks = pgTable(
 );
 
 export const automationKind = pgEnum("automation_kind", ["reminder", "checkin", "task", "watch"]);
-export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "asked", "failed"]);
+export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "asked", "started", "needs_approval", "failed"]);
 
 /**
  * TH.6: a saved instruction plus a schedule. `schedule` is the contract's `Schedule`; `nextRunAt` is worked out from
@@ -395,6 +395,11 @@ export const automations = pgTable(
     instructions: text("instructions").notNull().default(""),
     schedule: jsonb("schedule").$type<Schedule>().notNull(),
     enabled: boolean("enabled").notNull().default(true),
+    /** A scheduled task's repo and per-run cap. */
+    repoRemote: text("repo_remote"),
+    spendCapUsd: numeric("spend_cap_usd"),
+    /** The person's OK for runs that spend money or change a repo. Cleared when what it does changes. */
+    approved: boolean("approved").notNull().default(false),
     nextRunAt: timestamp("next_run_at", { withTimezone: true }),
     lastRunAt: timestamp("last_run_at", { withTimezone: true }),
     lastOutcome: automationRunOutcome("last_outcome"),
@@ -417,6 +422,8 @@ export const automationRuns = pgTable(
     message: text("message").notNull(),
     /** The chat a check-in asked in. */
     sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** The task a scheduled task's run started. */
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
     seenAt: timestamp("seen_at", { withTimezone: true }),
   },
