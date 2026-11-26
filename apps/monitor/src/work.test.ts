@@ -59,7 +59,7 @@ describe("M4 customer scrubbing", () => {
 
 describe("M4 the wall, per session", () => {
   const approved = trace({ partition: "work", projectTag: "mcs", tasks: [task({ repoRemote: WORK_REPO })], events: events([message("That's not what I asked. Email jane@acme.com about Acme Fabrics.", { role: "user" })]) });
-  const scope = workScope({ projectTag: approved.projectTag, repos: approved.tasks.map((t) => t.repoRemote) });
+  const scope = workScope({ projectTag: approved.projectTag, repos: approved.tasks.flatMap((t) => (t.repoRemote ? [t.repoRemote] : [])) });
 
   it("refuses a work session with no clearance, or someone else's", () => {
     expect(() => classify(approved)).toThrow(WallError);

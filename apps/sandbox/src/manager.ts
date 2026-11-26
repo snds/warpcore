@@ -20,7 +20,7 @@ const run = promisify(execFile);
 
 /** The parts that touch the machine, so the lifecycle can be tested anywhere. */
 export type Platform = {
-  buildWorkDisk(repo: RepoSource, input: { file: string; scratch: string; sizeGb: number }): Promise<void>;
+  buildWorkDisk(repo: RepoSource | null, input: { file: string; scratch: string; sizeGb: number }): Promise<void>;
   createRootDisk(base: string, file: string): Promise<void>;
   /** Started directly, never through a wrapper: killing this process has to kill the VM. */
   startVm(args: string[]): ChildProcess;

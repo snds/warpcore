@@ -65,7 +65,8 @@ export const CreateTaskRequest = z.object({
   instructions: Text(100_000),
   /** Left out, it's drafted from the instructions. */
   plan: PlanSteps.optional(),
-  repo: TaskRepo,
+  /** Where it works. Left out or null, it starts in an empty folder: not every task has a repo. */
+  repo: TaskRepo.nullable().default(null),
   alias: Text(100).default(DEFAULT_TASK_ALIAS),
   spendCapUsd: z.number().min(0).max(10).default(DEFAULT_TASK_CAP_USD),
   /** What it does while the desktop games: hold (`pause`), move to the alias's fallback (`migrate`), or `auto`. */
@@ -195,7 +196,8 @@ export const TaskView = z.object({
   gaming: z.object({ how: z.enum(["paused", "migrated"]), fromAlias: z.string(), since: z.string().datetime() }).nullable().default(null),
   spendCapUsd: z.number(),
   spentUsd: z.number().nullable(),
-  repo: z.object({ remote: z.string(), baseRef: z.string() }),
+  /** Null for a task with no repo, which works in an empty folder and has nothing to push. */
+  repo: z.object({ remote: z.string(), baseRef: z.string() }).nullable(),
   projectTag: z.string().nullable(),
   waiting: TaskWaiting.nullable(),
   /** How it ended, in a line: its summary, why it failed, or what was decided. */

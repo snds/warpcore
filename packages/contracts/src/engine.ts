@@ -72,10 +72,13 @@ export const TaskSpec = z.object({
   spendCapUsd: z.number().min(0).max(10).default(2),
   /** What's being asked. It's the person's own words, and the only instructions in a task. */
   instructions: z.string().min(1).max(100_000),
-  repo: z.object({
-    remote: z.string().min(1).max(2048),
-    baseRef: z.string().min(1).max(255),
-  }),
+  /** Null: no repo, so the sandbox starts the task in an empty folder. */
+  repo: z
+    .object({
+      remote: z.string().min(1).max(2048),
+      baseRef: z.string().min(1).max(255),
+    })
+    .nullable(),
   /** The run that started this task, if one did: its `TRACEPARENT`. Without it, the task's first run is a root. */
   traceparent: Traceparent.optional(),
 });

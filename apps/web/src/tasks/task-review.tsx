@@ -223,7 +223,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
     return api.taskAction(task.id, "reject").then(decided);
   };
   const [rejectProblem, setRejectProblem] = useState<string | null>(null);
-  const word = task ? approveWord(proposal?.applyAs ?? null, task.repo.baseRef) : "Approve";
+  const word = task ? approveWord(proposal?.applyAs ?? null, task.repo?.baseRef ?? "") : "Approve";
   const patch = () => diff && task && savePatch(diff, task.title);
 
   const confirm = (
@@ -261,7 +261,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
       <div data-part="summary" className="flex flex-col gap-1 px-4">
         {summary && <p className="type-overline text-muted-foreground">{summary}</p>}
         {proposal?.summary && <p className="type-body wrap-anywhere">{proposal.summary}</p>}
-        {proposal && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo.baseRef)}</p>}
+        {proposal && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo?.baseRef ?? "")}</p>}
         {phoneReason}
       </div>
     ) : (
@@ -321,7 +321,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
             {word}
           </Button>
         </div>
-        {task && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo.baseRef)}</p>}
+        {task && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo?.baseRef ?? "")}</p>}
       </div>
     ) : null;
 
