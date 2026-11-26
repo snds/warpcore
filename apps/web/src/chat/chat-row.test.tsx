@@ -39,9 +39,11 @@ const status = () => row().querySelector("[data-slot=list-row-status]");
 
 describe("a chat row", () => {
   it("is a link to the chat, with when, its project and Work", () => {
-    render(<ChatRow session={session()} href={`/c/${ID}`} />);
+    // One session: building it twice reads the clock twice, and across a minute's edge the two times differ.
+    const one = session();
+    render(<ChatRow session={one} href={`/c/${ID}`} />);
     expect(screen.getByRole("link", { name: "Budget for audits" })).toHaveAttribute("href", `/c/${ID}`);
-    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`${rowTime(session().updatedAt)} · Lockdown · Work`);
+    expect(row().querySelector("[data-slot=list-row-meta]")).toHaveTextContent(`${rowTime(one.updatedAt)} · Lockdown · Work`);
     // Clock time in the row, how long ago in its tooltip (Warpcore 32).
     expect(row().querySelector("time")).toHaveAccessibleDescription("3 hours ago");
     expect(status()).toBeNull();
