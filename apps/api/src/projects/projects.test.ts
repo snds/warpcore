@@ -140,6 +140,43 @@ describe("projects (T1.2)", { timeout: 30_000 }, () => {
     expect(toProject(cleared)).toMatchObject({ pinned: false, unread: false });
   });
 
+  it("makes a project inactive with its chats, and active again brings back just those (TH.3)", async () => {
+    const db = await freshDb();
+    const store = createProjectStore(db);
+    const chats = createSessionStore(db);
+    const open = await chats.create("sean", { title: "open", projectTag: "Harbour", partition: "personal" });
+    const earlier = await chats.create("sean", { title: "earlier", projectTag: "Harbour", partition: "personal" });
+    await chats.update("sean", earlier.id, { archived: true });
+    const id = open.projectId!;
+    expect(toProject((await store.update("sean", id, { archived: true })) as ProjectRow).archived).toBe(true);
+    expect((await chats.get("sean", open.id))!.archivedAt).not.toBeNull();
+    expect(await chats.get("sean", open.id)).toMatchObject({ projectId: id, projectTag: "Harbour" });
+    await store.update("sean", id, { archived: false });
+    expect((await chats.get("sean", open.id))!.archivedAt).toBeNull();
+    expect((await chats.get("sean", earlier.id))!.archivedAt).not.toBeNull();
+  });
+
+  it("deletes a project and everything specific to it, but not while a task runs, and never Unsorted (TH.3)", async () => {
+    const db = await freshDb();
+    const store = createProjectStore(db);
+    const chats = createSessionStore(db);
+    const taskStore = createTaskStore(db);
+    const chat = await chats.create("sean", { title: "x", projectTag: "Harbour", partition: "personal" });
+    const other = await chats.create("sean", { title: "y", partition: "personal" });
+    const made = (await taskStore.create("sean", chat.id, { instructions: "Fix the build", alias: "coding", spendCapUsd: 2, policy: "auto", urgent: false, repo: null }))!;
+    const harbour = chat.projectId!;
+    expect(await store.remove("ana", harbour)).toBeNull();
+    await db.update(tasks).set({ state: "running" }).where(sql`id = ${made.id}`);
+    expect(await store.remove("sean", harbour)).toBe("working");
+    await db.update(tasks).set({ state: "done" }).where(sql`id = ${made.id}`);
+    expect(await store.remove("sean", harbour)).toEqual({ deletedDocs: [] });
+    expect(await store.get("sean", harbour)).toBeNull();
+    expect(await chats.get("sean", chat.id)).toBeNull();
+    expect(await taskStore.get("sean", made.id)).toBeNull();
+    expect(await chats.get("sean", other.id)).not.toBeNull();
+    expect(await store.remove("sean", (await store.unsorted("sean")).id)).toBe("unsorted");
+  });
+
   it("keeps one Unsorted project per person", async () => {
     const store = createProjectStore(await freshDb());
     const [a, b] = await Promise.all([store.unsorted("sean"), store.unsorted("sean")]);

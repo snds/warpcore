@@ -1,8 +1,8 @@
 import { useId, useMemo, useState } from "react";
-import { AdaptiveDialog, Banner, Button, ICON_TILE_SWATCHES, Icon, IconTile, SearchField, TextField, iconNames, type IconName } from "@unicron/ui";
+import { AdaptiveDialog, Banner, Button, ConfirmDialog, ICON_TILE_SWATCHES, Icon, IconTile, SearchField, TextField, iconNames, type IconName } from "@unicron/ui";
 import type { Project } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { OneFieldLayer, useAttempt } from "../chat/list-dialogs";
+import { OneFieldLayer, useAttempt, wordsFor } from "../chat/list-dialogs";
 import { DEFAULT_PROJECT_ICON, defaultSwatch, projectsChanged } from "../shell/projects";
 
 /** Glyphs that are a control's own (a chevron, a close, a panel toggle), never a project's mark. */
@@ -150,5 +150,42 @@ export function RenameProjectDialog({ project, onClose }: { project: Project; on
     >
       <TextField label="Name" autoFocus onFocus={(e) => e.currentTarget.select()} maxLength={120} disabled={busy} value={name} onChange={(e) => setName(e.target.value)} />
     </OneFieldLayer>
+  );
+}
+
+/**
+ * Delete (TH.3, Sean 2026-11-26): for good, so it asks for the project's name before Delete turns on.
+ * Its chats, tasks, docs and automations go with it. Make inactive is the safe choice, and says so.
+ */
+export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project: Project; onClose: () => void; onDeleted: () => void }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const armed = typed.trim() === project.name;
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Delete ${project.name}?`}
+      description="Its chats, tasks, docs and automations will be gone for good. Make inactive keeps them instead."
+      confirmLabel="Delete"
+      confirmIcon="trash-can"
+      tone="destructive"
+      confirmDisabled={!armed}
+      disabledReason={armed ? undefined : "Type the project's name to turn this on."}
+      error={problem}
+      onConfirm={async () => {
+        setProblem(null);
+        try {
+          await api.deleteProject(project.id);
+        } catch (err) {
+          setProblem(wordsFor(err));
+          throw err;
+        }
+        projectsChanged();
+        onDeleted();
+      }}
+    >
+      <TextField label={`Type ${project.name} to confirm`} autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
+    </ConfirmDialog>
   );
 }

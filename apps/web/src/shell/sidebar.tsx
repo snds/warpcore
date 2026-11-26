@@ -19,9 +19,10 @@ const PROJECTS_SHOWN = 8;
 const NewProjectDialog = lazy(() => import("./new-project").then((m) => ({ default: m.NewProjectDialog })));
 const ProjectMarkDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.ProjectMarkDialog })));
 const RenameProjectDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.RenameProjectDialog })));
+const DeleteProjectQuestion = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.DeleteProjectQuestion })));
 
-/** A project row's menu (TH.3; TH-start, the menu's project-row variant). Settings and Delete come later. */
-type ProjectAction = "rename" | "mark";
+/** A project row's menu (TH.3; TH-start, the menu's project-row variant). Settings comes with the project panel (TH.5). */
+type ProjectAction = "rename" | "mark" | "delete";
 
 const SIDEBAR_KEY = "warpcore.sidebarCollapsed";
 const RECENTS_KEY = "warpcore.recentsOpen";
@@ -91,7 +92,7 @@ export type ShellSidebarProps = {
  * Nothing here on a phone: the frame drops the sidebar there, and the phone keeps its own chrome.
  */
 export function ShellSidebar({ route, section, create, viewer, spend, online, waiting, update, collapsed, onCollapsedChange, openSearch, openSettings }: ShellSidebarProps) {
-  const { sessions } = useConversation();
+  const { sessions, refreshSessions } = useConversation();
   const openCreate = useOpenCreate();
   const projects = useProjects(sessions);
   // Recents is chats outside projects: a project's threads live under the project (TH.2).
@@ -114,19 +115,28 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const mark = (project: Project, change: { pinned?: boolean; unread?: boolean }) =>
     void api.updateProject(project.id, change).then(projectsChanged, () => toast(`${project.name} couldn't be changed. Try again.`));
 
-  // Archive at once, with Undo: an archived project leaves the sidebar, and its page goes Home.
-  const archive = async (project: Project) => {
+  // Make inactive at once, with Undo (TH.3): its chats are archived with it, still tagged to it, and it
+  // leaves the sidebar. Its page goes Home.
+  const deactivate = async (project: Project) => {
     try {
       await api.updateProject(project.id, { archived: true });
     } catch {
-      toast(`${project.name} couldn't be archived. Try again.`);
+      toast(`${project.name} couldn't be made inactive. Try again.`);
       return;
     }
     projectsChanged();
+    void refreshSessions();
     if (openProject === project.id) navigate("/");
     offerUndo({
-      what: `Archived ${project.name}`,
-      undo: () => void api.updateProject(project.id, { archived: false }).then(projectsChanged, () => toast(`${project.name} couldn't be brought back. Try again.`)),
+      what: `${project.name} is inactive`,
+      undo: () =>
+        void api.updateProject(project.id, { archived: false }).then(
+          () => {
+            projectsChanged();
+            void refreshSessions();
+          },
+          () => toast(`${project.name} couldn't be made active. Try again.`),
+        ),
     });
   };
 
@@ -238,8 +248,11 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
                   Icon and colour
                 </AdaptiveMenuItem>
                 <AdaptiveMenuSeparator />
-                <AdaptiveMenuItem icon="archive" shortcut="A" onSelect={() => void archive(p)}>
-                  Archive
+                <AdaptiveMenuItem icon="archive" shortcut="A" onSelect={() => void deactivate(p)}>
+                  Make inactive
+                </AdaptiveMenuItem>
+                <AdaptiveMenuItem icon="trash-can" shortcut="D" onSelect={() => setActing({ project: p, action: "delete" })}>
+                  Delete
                 </AdaptiveMenuItem>
               </OverflowMenu>
             }
@@ -262,7 +275,22 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
       </NavSection>
       {acting && (
         <Suspense fallback={null}>
-          {acting.action === "rename" ? <RenameProjectDialog project={acting.project} onClose={() => setActing(null)} /> : <ProjectMarkDialog project={acting.project} onClose={() => setActing(null)} />}
+          {acting.action === "rename" ? (
+            <RenameProjectDialog project={acting.project} onClose={() => setActing(null)} />
+          ) : acting.action === "mark" ? (
+            <ProjectMarkDialog project={acting.project} onClose={() => setActing(null)} />
+          ) : (
+            <DeleteProjectQuestion
+              project={acting.project}
+              onClose={() => setActing(null)}
+              onDeleted={() => {
+                // Its chats left the project: the lists read them again, and an open page goes Home.
+                void refreshSessions();
+                if (openProject === acting.project.id) navigate("/");
+                setActing(null);
+              }}
+            />
+          )}
         </Suspense>
       )}
       {making && (

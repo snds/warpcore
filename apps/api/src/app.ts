@@ -94,7 +94,7 @@ export function createApp(
   // Chat's tools: it can start a task (Sean, 2026-11-26), through the same checks as New task.
   const chatTools = tasks ? [startTaskTool({ store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null })] : [];
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway, brains, chatTools)));
-  if (projects) app.route("/projects", projectRoutes(projects));
+  if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted));
   if (automations) app.route("/automations", automationRoutes(automations));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));

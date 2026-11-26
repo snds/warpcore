@@ -7,7 +7,7 @@ import { type ProjectStore, toProject } from "./store";
 const Id = z.string().uuid();
 
 /** A person's projects (T1.3, D17). Every route is the viewer's own: someone else's project is "not found". */
-export function projectRoutes(store: ProjectStore) {
+export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string) => void = () => {}) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const notFound = () => ({ error: { code: "not_found", message: "No such project." } }) satisfies ApiError;
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
@@ -40,6 +40,18 @@ export function projectRoutes(store: ProjectStore) {
     if (result === "taken") return c.json<ApiError>({ error: { code: "conflict", message: "You already have a project with that name." } }, 409);
     if (result === "unsorted") return c.json<ApiError>({ error: { code: "conflict", message: "Unsorted keeps its name and can't be archived." } }, 409);
     return result ? c.json<ProjectResponse>({ project: toProject(result) }) : c.json(notFound(), 404);
+  });
+
+  // Delete removes it and everything specific to it, for good (TH.3). The web asks for its name first.
+  app.delete("/:id", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const result = id.success ? await store.remove(c.get("identity").sub, id.data) : null;
+    if (result === "unsorted") return c.json<ApiError>({ error: { code: "conflict", message: "Unsorted holds tasks from chats in no project, so it stays." } }, 409);
+    if (result === "working") return c.json<ApiError>({ error: { code: "conflict", message: "A task in this project is still running. Stop it first." } }, 409);
+    if (!result) return c.json(notFound(), 404);
+    // An open doc's live room closes, as when one doc is deleted.
+    result.deletedDocs.forEach(onDocDeleted);
+    return c.body(null, 204);
   });
 
   return app;
