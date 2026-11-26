@@ -2,7 +2,6 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useM
 import {
   AppFrameCompanion,
   ContextPanel,
-  FloatButton,
   ResizableHandle,
   ResizablePane,
   ResizablePanes,
@@ -62,6 +61,9 @@ export const FOCUS = {
   /** The chat head's Show context. */
   show: () => document.querySelector<HTMLElement>("[data-show-context]"),
 };
+
+/** The chat's own room above and below where its column runs the frame's full height: the frame's 24, and the column's 8 on top. */
+export const EDGE = "pt-8 pb-6";
 
 /** A length knob in px, read once from the page, as Unicron's own panes read theirs. */
 export function knob(name: string, fallbackRem: number): number {
@@ -142,8 +144,8 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
  * The chat workspace around a conversation (Warpcore U-09, chat workspace 01, 04 and 05): the
  * conversation, then its context panel.
  *
- * - Expanded: beside the chat, open (resizable, 320 to 560), a 48 px rail (the default) with
- *   **Hide context** at its foot, or hidden (the chat alone, the focus head bringing it back). The
+ * - Expanded: beside the chat, open (resizable, 320 to 560), a 48 px rail (the default), its tiles
+ *   Expand first, or hidden (the chat alone, the focus head bringing it back). The
  *   state is kept on the device. Open, the conversation takes the room left; otherwise it keeps to
  *   the reading column.
  * - Medium width and a phone: the conversation alone, and the panel a sheet from the side (medium)
@@ -184,6 +186,9 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   const reach = useMemo<ContextReach>(() => ({ tabs, artifacts, openOn }), [artifacts, openOn, tabs]);
   const [sizes] = useState(paneSizes);
   const open = state === "open";
+  // Beside the chat, the chat's column runs the frame's full height (ChatSection), so the rules and the panel's
+  // ground reach the top and bottom edges (Sean, 2026-11-25). The content keeps its old place: 24 + 8 above, 24 below.
+  const edge = beside ? EDGE : "";
 
   const layout = useResizablePanesLayout({ id: "warpcore.context", panelIds: open ? ["chat", "context"] : ["chat"] });
 
@@ -242,16 +247,16 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
       </Suspense>
     );
     // A phone's pushed screen, or the whole column at medium width: the pane in the conversation's place.
-    if (form !== "pane" || maximized) return reached(<div data-beside-open={form} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">{pane}</div>);
+    if (form !== "pane" || maximized) return reached(<div data-beside-open={form} className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${edge}`}>{pane}</div>);
     return reached(
       <div data-beside-open="pane" className="flex h-full min-h-0 min-w-0 flex-1">
         <ResizablePanes defaultLayout={besideLayout.defaultLayout} onLayoutChanged={besideLayout.onLayoutChanged}>
           <ResizablePane id="chat" minSize={`${besideSize.chat}px`}>
-            <div className="flex h-full min-h-0 min-w-0 flex-col pe-6">{children}</div>
+            <div className={`flex h-full min-h-0 min-w-0 flex-col pe-6 ${edge}`}>{children}</div>
           </ResizablePane>
           <ResizableHandle label="Resize the pane" withGrip />
           <ResizablePane id="beside" defaultSize={`${besideSize.pane}px`} minSize={`${besideSize.min}px`}>
-            <div className="flex h-full min-h-0 min-w-0 flex-col ps-6">{pane}</div>
+            <div className={`flex h-full min-h-0 min-w-0 flex-col ps-6 ${edge}`}>{pane}</div>
           </ResizablePane>
         </ResizablePanes>
       </div>,
@@ -287,7 +292,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
       <div className="flex h-full min-h-0 min-w-0 flex-1">
         <ResizablePanes defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
           <ResizablePane id="chat" minSize={`${sizes.chat}px`}>
-            <div className={`flex h-full min-h-0 min-w-0 flex-col ${followed ? "pe-6" : ""}`}>
+            <div className={`flex h-full min-h-0 min-w-0 flex-col ${followed ? "px-6" : ""} ${edge}`}>
               {/* Open, the conversation takes the room left. Otherwise it keeps to the reading column (above). */}
               <div className={`flex h-full min-h-0 w-full min-w-0 flex-col ${reading}`}>{children}</div>
             </div>
@@ -297,30 +302,18 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
             // The conversation's 480 wins over the panel's 560 where both don't fit.
             <ResizablePane id="context" defaultSize={`${sizes.panel}px`} minSize={`${sizes.min}px`} maxSize={`${sizes.max}px`}>
               {/* The 12 after the rule; the panel takes the rest of the pane (its width knob follows the drag). */}
-              <div className="h-full min-h-0 ps-3 [--c-app-frame-context-panel:100%]">{contextPanel}</div>
+              <div className={`h-full min-h-0 ps-3 [--c-app-frame-context-panel:100%] ${edge}`}>{contextPanel}</div>
             </ResizablePane>
           )}
         </ResizablePanes>
       </div>
+      {/* The rail is its tiles alone: Expand at the top, the tabs under it (Sean, 2026-11-25: one control, not two). */}
       {railRoom && (
-        <div aria-hidden="true" inert className="invisible grid h-full min-h-0 shrink-0 grid-rows-[minmax(0,1fr)_auto] justify-items-center ps-3 rule-l">
+        <div aria-hidden="true" inert className={`invisible flex h-full min-h-0 shrink-0 flex-col ps-3 rule-l ${edge}`}>
           <ContextPanel label={CONTEXT_LABEL} state="rail" tabs={[]} value={panel.tab} onValueChange={() => {}} collapseLabel="Collapse context" expandLabel="Expand context" />
-          <FloatButton label="Hide context" icon="side-panel--close" />
         </div>
       )}
-      {state === "rail" && (
-        <div className="grid h-full min-h-0 shrink-0 grid-rows-[minmax(0,1fr)_auto] justify-items-center ps-3 rule-l">
-          {contextPanel}
-          <FloatButton
-            label="Hide context"
-            icon="side-panel--close"
-            onClick={() => {
-              panel.ask("hide");
-              refocusSoon(FOCUS.show);
-            }}
-          />
-        </div>
-      )}
+      {state === "rail" && <div className={`flex h-full min-h-0 shrink-0 flex-col ps-3 rule-l ${edge}`}>{contextPanel}</div>}
     </div>,
   );
 }

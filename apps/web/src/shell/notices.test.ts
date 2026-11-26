@@ -99,6 +99,13 @@ describe("needs you at the top of the content", () => {
     expect(screenTaskOf({ kind: "session", id: "c", beside: null })).toBeNull();
   });
 
+  it("leaves out the chat on screen's own tasks: its thread already shows them", () => {
+    const here = QUESTION.sessionId;
+    const elsewhere = { ...REVIEW, sessionId: "22222222-2222-4222-8222-222222222222" };
+    expect(pickTopNeedsYou({ ...none, waiting: [QUESTION], screenSession: here })).toBeNull();
+    expect(pickTopNeedsYou({ ...none, waiting: [QUESTION, elsewhere], screenSession: here })).toEqual({ task: elsewhere, more: 0 });
+  });
+
   it("shows nothing yellow while the sign-in banner shows", () => {
     expect(pickTopNeedsYou({ ...none, waiting: [QUESTION, REVIEW], signInShowing: true })).toBeNull();
   });

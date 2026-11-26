@@ -86,7 +86,7 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
           data-proposal
           title={reviewTitle(waiting.files.length)}
           more={more || undefined}
-          body={waiting.summary || `${waiting.files.length} ${waiting.files.length === 1 ? "file" : "files"} changed.`}
+          body={leadSentence(waiting.summary) || `${waiting.files.length} ${waiting.files.length === 1 ? "file" : "files"} changed.`}
           // It opens the review. It approves nothing.
           action={
             <Button variant="needs-you" onClick={() => openBeside("diff", task.id)}>
@@ -124,4 +124,22 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
       )}
     </div>
   );
+}
+
+/**
+ * The first sentence of an agent's summary, as plain words: the needs-you block holds one sentence (Unicron), and a
+ * whole summary with its code fences overwhelmed it (Sean, 2026-11-25). The full summary is in the review it opens.
+ */
+export function leadSentence(summary: string | null | undefined, max = 140): string {
+  if (!summary) return "";
+  const plain = summary
+    .replace(/```[\s\S]*?(```|$)/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\*\*|__/g, "")
+    .replace(/(^|\n)\s*(#+|>)\s*/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  const end = plain.search(/[.!?](\s|$)/);
+  const first = end === -1 ? plain : plain.slice(0, end + 1);
+  return first.length > max ? `${first.slice(0, max - 1).trimEnd()}…` : first;
 }

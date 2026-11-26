@@ -220,10 +220,9 @@ test.describe("needs you on a desktop", () => {
     expect(box.width).toBeLessThanOrEqual(720 + 1);
   });
 
-  test("in the task's own chat, Answer opens it in the conversation panel", async ({ page }) => {
+  test("in the task's own chat, the block stands down: the thread already shows the task, and nothing pushes the chat", async ({ page }) => {
     await open(page, `/c/${HERE.id}`, make({ tasks: [QUESTION] }));
-    await block(page).getByRole("button", { name: "Answer" }).click();
-    await expect(page).toHaveURL(new RegExp(`/c/${HERE.id}`));
+    await expect(page.getByRole("region", { name: "Conversation" })).toBeVisible();
     await expect(block(page)).toHaveCount(0);
   });
 
