@@ -378,7 +378,7 @@ export const linearLinks = pgTable(
 );
 
 export const automationKind = pgEnum("automation_kind", ["reminder", "checkin", "task", "watch"]);
-export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "failed"]);
+export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "asked", "failed"]);
 
 /**
  * TH.6: a saved instruction plus a schedule. `schedule` is the contract's `Schedule`; `nextRunAt` is worked out from
@@ -415,6 +415,8 @@ export const automationRuns = pgTable(
     ownerSub: text("owner_sub").notNull(),
     outcome: automationRunOutcome("outcome").notNull(),
     message: text("message").notNull(),
+    /** The chat a check-in asked in. */
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
     seenAt: timestamp("seen_at", { withTimezone: true }),
   },

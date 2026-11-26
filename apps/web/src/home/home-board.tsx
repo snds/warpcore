@@ -3,7 +3,7 @@ import { Button, FilterChip, FilterChipGroup, ListRow, NativeSelect, NativeSelec
 import { isTaskEnded, type AutomationRun, type Project, type TaskView } from "@warpcore/contracts";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
-import { taskPath, taskReviewPath } from "../chat/route";
+import { sessionPath, taskPath, taskReviewPath } from "../chat/route";
 import { TaskRow } from "../tasks/task-row";
 
 /** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
@@ -54,18 +54,28 @@ function actionFor(task: TaskView, group: BoardGroup): { label: string; href: st
  * Home's board (TH.4, the IA canvas): everything across projects, grouped by state. Chips pick one
  * group, a select picks a project, and Done stays folded until it's opened.
  */
-/** A reminder that went off (TH.6): what it says, when, and Done to clear it. A failed run says why. */
+/**
+ * An automation run to see (TH.6): a reminder that went off, with Done to clear it; a check-in that asked, with Open
+ * to read its answer, which clears it too. A failed run says why.
+ */
 function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string) => void }) {
+  const asked = run.outcome === "asked" && run.sessionId;
   return (
     <ListRow
       role="listitem"
       data-reminder={run.id}
       title={run.message}
-      meta={meta(run.outcome === "failed" ? `${run.title} couldn't run` : "Reminder", momentWords(run.at))}
+      meta={meta(run.outcome === "failed" ? `${run.title} couldn't run` : asked ? "Check-in" : "Reminder", momentWords(run.at))}
       action={
-        <Button variant="secondary" size="sm" aria-label={`Done: ${run.message}`} onClick={() => onDone(run.id)}>
-          Done
-        </Button>
+        asked ? (
+          <Button variant="secondary" size="sm" aria-label={`Open: ${run.message}`} render={<a href={sessionPath(run.sessionId!)} />} onClick={() => onDone(run.id)}>
+            Open
+          </Button>
+        ) : (
+          <Button variant="secondary" size="sm" aria-label={`Done: ${run.message}`} onClick={() => onDone(run.id)}>
+            Done
+          </Button>
+        )
       }
     />
   );

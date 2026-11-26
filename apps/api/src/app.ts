@@ -14,6 +14,8 @@ import { sessionRoutes } from "./sessions/routes";
 import { projectRoutes } from "./projects/routes";
 import { automationRoutes } from "./automations/routes";
 import type { AutomationStore } from "./automations/store";
+import { CHECKIN_ALIAS, checkinRunner } from "./automations/checkin";
+import type { AutomationRuntime } from "./automations/scheduler";
 import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
@@ -70,6 +72,8 @@ export function createApp(
   brains: Brains | null = null,
   /** TH.6: each person's automations. */
   automations: AutomationStore | null = null,
+  /** TH.6: what runs check-ins. Filled in here, once the chat's replies exist; the scheduler shares it. */
+  automationRuntime: AutomationRuntime | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -93,9 +97,17 @@ export function createApp(
   if (continuing) app.route("/", continueRoutes(continuing));
   // Chat's tools: it can start a task (Sean, 2026-11-26), through the same checks as New task.
   const chatTools = tasks ? [startTaskTool({ store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null })] : [];
-  app.route("/sessions", sessionRoutes(store, createReplies(store, gateway, brains, chatTools)));
+  const replies = createReplies(store, gateway, brains, chatTools);
+  app.route("/sessions", sessionRoutes(store, replies));
+  if (automationRuntime && gateway) {
+    const alias = () => {
+      const known = gateway.aliases().map((a) => a.alias);
+      return known.includes(CHECKIN_ALIAS) ? CHECKIN_ALIAS : (known[0] ?? null);
+    };
+    automationRuntime.checkin = checkinRunner({ sessions: store, replies, alias });
+  }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted));
-  if (automations) app.route("/automations", automationRoutes(automations));
+  if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));

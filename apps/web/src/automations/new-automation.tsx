@@ -46,7 +46,7 @@ export function scheduleFrom(when: string, repeat: Repeat, timeZone = Intl.DateT
 
 /**
  * New automation (TH.6): pick a type, then only that type's fields, a summary of what will happen, and Create.
- * Reminders only for now; the other types show, switched off, so it's clear they're coming.
+ * Reminders and check-ins for now; the other types show, switched off, so it's clear they're coming.
  */
 export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; onOpenChange: (open: boolean) => void; onMade: (automation: Automation) => void }) {
   const [kind, setKind] = useState<AutomationKind>("reminder");
@@ -72,14 +72,26 @@ export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; o
   const schedule = scheduleFrom(when, repeat);
   const past = repeat === "once" && schedule?.repeat === "once" && new Date(schedule.at).getTime() <= Date.now();
   const ready = what.trim().length > 0 && schedule !== null && !past;
-  const summary = schedule && what.trim() ? `${scheduleWords(schedule)}, Warpcore reminds you: ${what.trim()}` : "Say what to remind you of, and when.";
+  const asking = kind === "checkin";
+  const summary =
+    schedule && what.trim()
+      ? asking
+        ? `${scheduleWords(schedule)}, Warpcore asks "${what.trim()}" and answers in a new chat.`
+        : `${scheduleWords(schedule)}, Warpcore reminds you: ${what.trim()}`
+      : asking
+        ? "Say what to ask, and when."
+        : "Say what to remind you of, and when.";
 
   const create = async () => {
     if (!ready || busy || !schedule) return;
     setBusy(true);
     setProblem(null);
     try {
-      const made = await api.createAutomation({ kind, title: what.trim(), schedule, enabled: true });
+      const text = what.trim();
+      // A check-in's title is its question, cut to fit the list; the whole question is what it asks.
+      const made = await api.createAutomation(
+        asking ? { kind, title: text.length > 80 ? `${text.slice(0, 79)}…` : text, instructions: text, schedule, enabled: true } : { kind, title: text, schedule, enabled: true },
+      );
       onMade(made);
       onOpenChange(false);
     } catch (err) {
@@ -118,7 +130,11 @@ export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; o
             </FilterChip>
           ))}
         </FilterChipGroup>
-        <TextField label="Remind me to" value={what} disabled={busy} autoComplete="off" onChange={(event) => setWhat(event.target.value)} />
+        {asking ? (
+          <TextField multiline label="Ask Warpcore" value={what} disabled={busy} placeholder="What moved overnight, and what needs me today?" onChange={(event) => setWhat(event.target.value)} />
+        ) : (
+          <TextField label="Remind me to" value={what} disabled={busy} autoComplete="off" onChange={(event) => setWhat(event.target.value)} />
+        )}
         <div className="grid grid-cols-2 gap-4">
           <TextField label="When" type="datetime-local" value={when} disabled={busy} invalid={past} error={past ? "Pick a time that's still ahead." : undefined} onChange={(event) => setWhen(event.target.value)} />
           <div className="flex flex-col gap-2">

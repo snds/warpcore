@@ -13,6 +13,7 @@ const run = (over: Partial<AutomationRun> = {}): AutomationRun => ({
   outcome: "reminded",
   message: "Check the chili",
   at: "2026-11-27T17:00:00.000Z",
+  sessionId: null,
   seenAt: null,
   ...over,
 });
@@ -36,6 +37,17 @@ describe("Home's reminders (TH.6)", () => {
     expect(within(needs).getByText("Check the chili")).toBeTruthy();
     fireEvent.click(within(needs).getByRole("button", { name: "Done: Check the chili" }));
     expect(done).toHaveBeenCalledWith(run().id);
+  });
+
+  it("a check-in that asked opens its chat, and Open clears it", () => {
+    const done = vi.fn();
+    const sessionId = "00000000-0000-4000-8000-0000000000d1";
+    render(<HomeBoard tasks={[]} projects={[]} reminders={[run({ outcome: "asked", message: "What needs me today?", sessionId })]} onReminderDone={done} />);
+    const open = screen.getByRole("link", { name: "Open: What needs me today?" });
+    expect(open.getAttribute("href")).toBe(`/c/${sessionId}`);
+    expect(screen.getByText(/^Check-in/)).toBeTruthy();
+    fireEvent.click(open);
+    expect(done).toHaveBeenCalled();
   });
 
   it("says when a run failed", () => {

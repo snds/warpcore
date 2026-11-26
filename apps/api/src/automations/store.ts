@@ -33,6 +33,7 @@ export function toRun(row: AutomationRunRow, automation: Pick<AutomationRow, "ki
     outcome: row.outcome,
     message: row.message,
     at: row.at.toISOString(),
+    sessionId: row.sessionId,
     seenAt: row.seenAt?.toISOString() ?? null,
   };
 }
@@ -122,7 +123,7 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
      * Records a run and plans the next one from now, in one step. A scheduled run claims its slot first:
      * `expected` is the `nextRunAt` it was picked for, and if another worker already moved it, nothing is recorded.
      */
-    async recordRun(row: AutomationRow, outcome: RunOutcome, message: string, expected?: Date | null): Promise<{ run: AutomationRunRow; automation: AutomationRow } | null> {
+    async recordRun(row: AutomationRow, outcome: RunOutcome, message: string, expected?: Date | null, sessionId: string | null = null): Promise<{ run: AutomationRunRow; automation: AutomationRow } | null> {
       const now = clock();
       return db.transaction(async (tx) => {
         const slot = expected === undefined ? undefined : expected === null ? isNull(automations.nextRunAt) : eq(automations.nextRunAt, expected);
@@ -132,7 +133,7 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
           .where(and(eq(automations.id, row.id), slot))
           .returning();
         if (!automation) return null;
-        const [run] = await tx.insert(automationRuns).values({ automationId: row.id, ownerSub: row.ownerSub, outcome, message, at: now }).returning();
+        const [run] = await tx.insert(automationRuns).values({ automationId: row.id, ownerSub: row.ownerSub, outcome, message, at: now, sessionId }).returning();
         return { run: run!, automation };
       });
     },

@@ -9,7 +9,7 @@ export const AutomationKind = z.enum(["reminder", "checkin", "task", "watch"]);
 export type AutomationKind = z.infer<typeof AutomationKind>;
 
 /** The kinds the server can run today. */
-export const RUNNABLE_KINDS: readonly AutomationKind[] = ["reminder"];
+export const RUNNABLE_KINDS: readonly AutomationKind[] = ["reminder", "checkin"];
 
 /** "HH:MM", 24-hour, local to the schedule's time zone. */
 const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 09:00.");
@@ -49,8 +49,8 @@ const Words = (max: number) =>
     .max(max)
     .refine((v) => !v.includes("\u0000"), "contains a NUL character");
 
-/** What a run did. `reminded`: a reminder fired. `failed`: it couldn't run; `message` says why. */
-export const RunOutcome = z.enum(["reminded", "failed"]);
+/** What a run did. `reminded`: a reminder fired. `asked`: a check-in asked its question in a chat. `failed`: it couldn't run; `message` says why. */
+export const RunOutcome = z.enum(["reminded", "asked", "failed"]);
 export type RunOutcome = z.infer<typeof RunOutcome>;
 
 export const Automation = z.object({
@@ -81,6 +81,8 @@ export const AutomationRun = z.object({
   /** The words a person sees: the reminder itself, or why a run failed. */
   message: z.string(),
   at: z.string().datetime(),
+  /** The chat a check-in asked in, to open its answer. Null for a reminder. */
+  sessionId: z.string().uuid().nullable(),
   /** Set once the person has seen it, so Home stops listing it under "Needs you". */
   seenAt: z.string().datetime().nullable(),
 });

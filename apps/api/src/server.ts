@@ -38,7 +38,7 @@ import { backupsIn, createUpdates, dbMemory } from "./updates/service";
 import { createServiceAppClient, createServiceAppUpdates, internalUpdateRoutes } from "./updates/service-app";
 import { createProjectStore } from "./projects/store";
 import { createAutomationStore } from "./automations/store";
-import { createScheduler } from "./automations/scheduler";
+import { type AutomationRuntime, createScheduler } from "./automations/scheduler";
 import { createBrains } from "./brain/service";
 import { createContinue } from "./projects/continue";
 
@@ -137,7 +137,7 @@ const internal = serviceApp
   : null;
 const projectStore = createProjectStore(db);
 const automationStore = createAutomationStore(db);
-const stopAutomations = createScheduler({ store: automationStore }).start();
+const automationRuntime: AutomationRuntime = {};
 const app = createApp(
   auth,
   createSessionStore(db),
@@ -155,7 +155,10 @@ const app = createApp(
   createContinue(db),
   config.brainDir || config.ownBrain ? createBrains(config.brainDir, projectStore, config.ownBrain) : null,
   automationStore,
+  automationRuntime,
 );
+// After createApp, which fills in what runs check-ins.
+const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   const mode = "devNoAuth" in config.access ? "DEV, no Access check" : `Access team ${config.access.team}`;
