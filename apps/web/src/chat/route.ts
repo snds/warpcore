@@ -22,7 +22,7 @@ export type Route =
   /** Every project, as a screen of its own: the phone's Projects tab. */
   | { kind: "projects" }
   /** One project on a phone (Warpcore canvas, Phone: project tabs): its threads, with the project's own tabs. */
-  | { kind: "project"; id: string }
+  | { kind: "project"; id: string; view: ProjectView }
   | { kind: "docs" }
   | { kind: "doc"; id: string; chat: string | null }
   | { kind: "tasks" }
@@ -72,7 +72,7 @@ export function routeFor(pathname: string, search = ""): Route {
   if (path === "/chats") return { kind: "chats" };
   if (path === PROJECTS_PATH) return { kind: "projects" };
   const project = PROJECT_PATH.exec(path);
-  if (project) return { kind: "project", id: project[1]!.toLowerCase() };
+  if (project) return { kind: "project", id: project[1]!.toLowerCase(), view: query.get("view") === "context" ? "context" : "threads" };
   if (path === "/docs") return { kind: "docs" };
   const doc = DOC_PATH.exec(path);
   if (doc) {
@@ -108,8 +108,10 @@ export function routeFor(pathname: string, search = ""): Route {
 export const NEW_PATH = "/new";
 export const CHATS_PATH = "/chats";
 export const PROJECTS_PATH = "/projects";
-/** One project's page on a phone: `/projects/<id>`. */
-export const projectPath = (id: string) => `${PROJECTS_PATH}/${id}`;
+/** A phone project page's two views beside its chat (coverage canvas, decision 2). */
+export type ProjectView = "threads" | "context";
+/** One project's page on a phone: `/projects/<id>`, its Context at `?view=context`. */
+export const projectPath = (id: string, view: ProjectView = "threads") => `${PROJECTS_PATH}/${id}${view === "context" ? "?view=context" : ""}`;
 export const DOCS_PATH = "/docs";
 export const TASKS_PATH = "/tasks";
 export const NEW_TASK_PATH = "/tasks/new";
@@ -149,7 +151,7 @@ export function pathFor(route: Route): string {
     case "projects":
       return PROJECTS_PATH;
     case "project":
-      return projectPath(route.id);
+      return projectPath(route.id, route.view);
     case "docs":
       return DOCS_PATH;
     case "doc":

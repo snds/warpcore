@@ -67,21 +67,21 @@ async function open(page: Page, path = "/docs", items: object[] = ITEMS) {
   return asked;
 }
 
-const docs = (page: Page) => page.getByRole("region", { name: "Docs" });
+const docs = (page: Page) => page.getByRole("region", { name: "Library" });
 const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" }).or(places(page));
 /** A section's way in: a link in the sidebar, a button in a phone's bottom row. */
 const section = (page: Page, name: string) => sections(page).getByRole("link", { name, exact: true }).or(sections(page).getByRole("button", { name, exact: true }));
 /** Into Docs: the sidebar's Docs, or on a phone the Projects tab, where Docs stand under the projects. */
 const toDocs = async (page: Page) => {
-  if (await places(page).count()) return section(page, "Docs").click();
+  if (await places(page).count()) return section(page, "Library").click();
   // In a thread the tab bar folds into the apps button (Warpcore canvas, Phone).
   const apps = page.getByRole("button", { name: "Tabs: Home, Chats, Automations, Projects" });
   if (await apps.count()) {
     await apps.click();
     await page.getByRole("menuitem", { name: "Projects" }).click();
   } else await section(page, "Projects").click();
-  await page.getByRole("list", { name: "Also here" }).getByRole("link", { name: /^Docs/ }).click();
+  await page.getByRole("list", { name: "Library" }).getByRole("link", { name: /^Library/ }).click();
 };
 /** Back to a chat: a phone's Chat tab, or a conversation in the sidebar (the rail opens to its full self first). */
 const toChat = async (page: Page) => {
@@ -103,7 +103,7 @@ test.describe("on a laptop", () => {
   test("is a section of its own: the one marked in the sidebar, with no conversation list or composer", async ({ page }) => {
     await open(page);
     await expect(rows(page)).toHaveCount(2);
-    await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
+    await expect(section(page, "Library")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("navigation", { name: "Chats" })).toHaveCount(0);
     await expect(message(page)).toHaveCount(0);
     // A row says its chat and when it was edited. Its kind is the section it's under, with its count.
@@ -123,13 +123,13 @@ test.describe("on a laptop", () => {
     await expect(page.locator(".bn-editor")).toHaveCount(0);
     await expect(docs(page).locator("[data-selected]")).toHaveCount(0);
     // The head counts both kinds.
-    await expect(docs(page)).toContainText("Docs · 2");
+    await expect(docs(page)).toContainText("Library · 2");
   });
 
   test("goes there from the sidebar and back, and the address follows", async ({ page }) => {
     await open(page, `/c/${FIRST}`);
     await expect(message(page)).toBeVisible();
-    await section(page, "Docs").click();
+    await section(page, "Library").click();
     await expect(page).toHaveURL(/\/docs$/);
     await expect(rows(page)).toHaveCount(2);
 
@@ -137,7 +137,7 @@ test.describe("on a laptop", () => {
     await expect(message(page)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
 
-    await section(page, "Docs").click();
+    await section(page, "Library").click();
     await places(page).getByRole("link", { name: "Newest chat" }).click();
     await expect(message(page)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
@@ -167,7 +167,7 @@ test.describe("on a laptop", () => {
     await expect(rows(page).first().locator("[data-selected]").or(rows(page).first().and(page.locator("[data-selected]")))).toHaveCount(1);
     await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Canvas · Where the plan lives · edited/i);
     // It stays in Docs: no chat opens, and no panel.
-    await expect(section(page, "Docs")).toHaveAttribute("aria-current", "page");
+    await expect(section(page, "Library")).toHaveAttribute("aria-current", "page");
     await expect(message(page)).toHaveCount(0);
     await expect(page.getByRole("complementary", { name: "Conversation panel" })).toHaveCount(0);
     await page.goBack();
@@ -293,17 +293,24 @@ test.describe("on a laptop", () => {
     await expect(asked).toContainText("A task is writing in this canvas.");
   });
 
-  // Finding a doc by its words is Search's job now: those tests are in search.e2e.ts. The kind filter
-  // went with U-16: the two sections cover it, each from its own read.
-  test("reads each kind on its own, shows them as two sections, and has no kind filter or search field", async ({ page }) => {
+  // The Library (coverage canvas, decision 1): each kind still read on its own, then narrowed here by
+  // kind, project and words in the title. Search still finds a doc by what's inside it.
+  test("reads each kind on its own, then narrows by kind and by words in the title", async ({ page }) => {
     const asked = await open(page);
     await expect(rows(page)).toHaveCount(2);
     expect(asked).toEqual(expect.arrayContaining(["?kind=canvas", "?kind=note"]));
     expect(asked).not.toContain("");
-    await expect(page.getByRole("searchbox")).toHaveCount(0);
-    await expect(docs(page).getByRole("radio")).toHaveCount(0);
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("listitem")).toHaveCount(1);
     await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("listitem")).toHaveCount(1);
+    await docs(page).getByRole("radio", { name: "Notes" }).click();
+    await expect(docs(page).getByRole("region", { name: "Canvases" })).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(1);
+    await docs(page).getByRole("radio", { name: "All" }).click();
+    await docs(page).getByRole("searchbox", { name: "Search the Library" }).fill("plan");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText("The plan");
+    await docs(page).getByRole("searchbox", { name: "Search the Library" }).fill("nothing like it");
+    await expect(docs(page)).toContainText("Nothing here matches.");
   });
 
   test("a section at the server's cap says so, and the counts take a plus", async ({ page }) => {
@@ -312,7 +319,7 @@ test.describe("on a laptop", () => {
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*100\+/);
     await expect(docs(page).getByRole("region", { name: "Canvases" })).toContainText("Showing the newest 100. Search finds older ones.");
     await expect(docs(page).getByRole("region", { name: "Notes" })).not.toContainText("Showing the newest");
-    await expect(docs(page)).toContainText("Docs · 101+");
+    await expect(docs(page)).toContainText("Library · 101+");
   });
 
   test("a list that can't be read says so, and Try again reads it", async ({ page }) => {
@@ -322,7 +329,7 @@ test.describe("on a laptop", () => {
     let fail = true;
     await page.route(/\/api\/docs(\?.*)?$/, (r) => (fail ? r.fulfill({ status: 500, json: { error: "down" } }) : r.fallback()));
     await page.reload();
-    await expect(docs(page)).toContainText("Docs couldn't be loaded.");
+    await expect(docs(page)).toContainText("The Library couldn't be loaded.");
     fail = false;
     await docs(page).getByRole("button", { name: "Try again" }).click();
     await expect(rows(page)).toHaveCount(2);
@@ -331,8 +338,8 @@ test.describe("on a laptop", () => {
   test("explains itself when there's nothing in it yet", async ({ page }) => {
     await open(page, "/docs", []);
     // The page keeps its head (Warpcore 27), and nothing open beside it.
-    await expect(docs(page).getByRole("heading", { name: "Docs", exact: true })).toBeVisible();
-    await expect(docs(page)).toContainText("Docs · 0");
+    await expect(docs(page).getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+    await expect(docs(page)).toContainText("Library · 0");
     await expect(page.getByText("Nothing open.")).toHaveCount(0);
     await expect(docs(page)).toContainText("No docs yet.");
     await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");
@@ -381,7 +388,7 @@ for (const [name, width, height] of [
       await expect(message(page)).toBeVisible();
       await toDocs(page);
       await expect(rows(page)).toHaveCount(2);
-      await expect(section(page, "Docs").or(section(page, "Projects"))).toHaveAttribute("aria-current", "page");
+      await expect(section(page, "Library").or(section(page, "Projects"))).toHaveAttribute("aria-current", "page");
 
       await rows(page).first().getByRole("link", { name: "The plan" }).click();
       await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}$`));
@@ -391,7 +398,7 @@ for (const [name, width, height] of [
       const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(scrolls).toBe(false);
       // The way back: a phone's Back, or on an iPad the title row's parent, which pops the screen.
-      await page.getByRole("button", { name: "Back to Docs" }).or(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Docs" })).click();
+      await page.getByRole("button", { name: "Back to Library" }).or(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Library" })).click();
       await expect(rows(page)).toHaveCount(2);
       await toChat(page);
       await expect(message(page)).toBeVisible();
@@ -415,7 +422,7 @@ test.describe("on a phone", () => {
     await expect(body).toHaveAttribute("contenteditable", "false");
     await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
     // Arrived at from a link, with none of this app's screens behind it: Back is the list, not out of the app.
-    await page.getByRole("button", { name: "Back to Docs" }).click();
+    await page.getByRole("button", { name: "Back to Library" }).click();
     await expect(page).toHaveURL(/\/docs$/);
     await expect(rows(page)).toHaveCount(2);
   });

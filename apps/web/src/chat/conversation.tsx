@@ -777,14 +777,22 @@ export function Conversation() {
   const opening = online && route.kind === "session" && route.id !== session?.id && route.id !== missing;
 
   // Home (Warpcore canvas 5) is a new chat too: the same box, under the greeting, with what waits and what's recent.
-  if (fresh && route.kind === "home" && modelCount > 0) {
+  // With no model, the box's place says to connect one; the greeting, the board and reminders stay (QA).
+  if (fresh && route.kind === "home") {
     return (
       <Home
         composer={
-          <div className="flex flex-col gap-3">
-            <MessageBox stopping={false} onStop={onStop} strip={null} facts={false} />
-            <NewChatChoices />
-          </div>
+          modelCount > 0 ? (
+            <div className="flex flex-col gap-3">
+              <MessageBox stopping={false} onStop={onStop} strip={null} facts={false} />
+              <NewChatChoices />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-6">
+              <NewChat canConnect={canConnect} headed />
+              <MessageBox stopping={false} onStop={onStop} strip={null} facts={false} />
+            </div>
+          )
         }
       />
     );

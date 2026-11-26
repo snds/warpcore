@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { AppFrameBottomRow, AppFrameTopRow, AppLockup, FloatButton, TabBar, TabBarItem, TopBar, useViewport, type NavMarkProp } from "@unicron/ui";
-import { AUTOMATIONS_PATH, CHATS_PATH, notesPath, projectPath, PROJECTS_PATH, sessionPath, SETTINGS_PATH_ROOT, type Route } from "../chat/route";
+import { AUTOMATIONS_PATH, CHATS_PATH, PROJECTS_PATH, SETTINGS_PATH_ROOT, type Route } from "../chat/route";
 import { useConversation } from "../chat/conversation-state";
 import { DetailChrome, useDetailChromeShown } from "./detail-chrome";
 import { goBack, navigate } from "./navigation";
@@ -55,9 +55,9 @@ export function phoneTab(route: Route, projectChat: boolean): PhoneTab | null {
  * The project a place belongs to on a phone, and which of its own tabs is current: its page is
  * Threads, its notes Knowledge. Anywhere else, none: the app's tabs show.
  */
-export function phoneProject(route: Route): { id: string; tab: "threads" | "knowledge" } | null {
-  if (route.kind === "project") return { id: route.id, tab: "threads" };
-  if (route.kind === "notes" && route.project !== "me") return { id: route.project, tab: "knowledge" };
+export function phoneProject(route: Route): { id: string } | null {
+  if (route.kind === "project") return { id: route.id };
+  if (route.kind === "notes" && route.project !== "me") return { id: route.project };
   return null;
 }
 
@@ -95,11 +95,10 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
   const inSettings = route.kind === "settings";
   const searchSwipe = useSwipeUp(openSearch);
   const reselect = useRunReselect(route);
-  const { session, sessions } = useConversation();
+  const { session } = useConversation();
   const tab = phoneTab(route, route.kind === "session" && session?.id === route.id && Boolean(session.projectId));
   const back = () => goBack("/");
   const project = phoneProject(route);
-  const projectChat = project ? sessions.find((s) => s.kind === "project_chat" && s.projectId === project.id) : undefined;
 
   const strip = <ShellStrip />;
 
@@ -131,14 +130,6 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
         <AppFrameBottomRow
 
           tabs={
-            project ? (
-              // A project's own tabs (Warpcore canvas, Phone: project tabs): its chat, its threads, what it knows.
-              <TabBar label="Project" navigation="links" value={project.tab}>
-                {projectChat && <TabBarItem value="chat" href={sessionPath(projectChat.id)} icon="chat" label="Chat" />}
-                <TabBarItem value="threads" href={projectPath(project.id)} icon="task" label="Threads" />
-                <TabBarItem value="knowledge" href={notesPath(project.id)} icon="notebook" label="Knowledge" />
-              </TabBar>
-            ) : (
             // Links: each section has an address. No tab is active on Search, Spend or Settings.
             <TabBar label="Sections" navigation="links" value={tab ?? undefined}>
               {TABS.map((item) => (
@@ -160,7 +151,6 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
                 />
               ))}
             </TabBar>
-            )
           }
           end={<FloatButton size="l" label="Search" icon="search" current={onSearch ? "page" : undefined} onClick={openSearch} {...searchSwipe} />}
         />

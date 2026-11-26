@@ -99,7 +99,7 @@ async function pick(page: Page, item: string, kind = "Canvas") {
   await page.getByRole("button", { name: `${kind} actions` }).click();
   await page.getByRole("menuitem", { name: item }).click();
 }
-const docsTab = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: "Docs" });
+const docsTab = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: "Library" });
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -263,7 +263,7 @@ test("asks before deleting, then goes back to the list", async ({ page }) => {
   await expect.poll(() => state.deleted).toEqual([DOC]);
   // Back in Docs, at the list, without it.
   await expect(page).toHaveURL(/\/docs$/);
-  const list = page.getByRole("region", { name: "Docs" });
+  const list = page.getByRole("region", { name: "Library" });
   await expect(list).toBeVisible();
   await expect(list.getByRole("link", { name: "The plan" })).toHaveCount(0);
 });

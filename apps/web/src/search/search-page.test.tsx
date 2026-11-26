@@ -52,7 +52,7 @@ describe("Search", () => {
     const asked = serve();
     show();
     expect(field()).toHaveFocus();
-    expect(screen.getAllByRole("radio").map((chip) => chip.textContent)).toEqual(["All", "Tasks", "Docs", "Chats"]);
+    expect(screen.getAllByRole("radio").map((chip) => chip.textContent)).toEqual(["All", "Tasks", "Library", "Chats"]);
     expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
     expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
     expect(asked.search).not.toHaveBeenCalled();
@@ -71,7 +71,7 @@ describe("Search", () => {
     expect(asked.library).toHaveBeenCalledWith({ q: "tides", kind: "canvas" });
     expect(asked.library).toHaveBeenCalledWith({ q: "tides", kind: "note" });
     expect(chipText(/^All/)).toBe("All 3");
-    expect(chipText(/^Docs/)).toBe("Docs 1");
+    expect(chipText(/^Library/)).toBe("Library 1");
     expect(screen.getByRole("status")).toHaveTextContent("3 results");
     // What matched in a message or a doc's text is marked.
     expect([...document.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual(["tides", "tides"]);

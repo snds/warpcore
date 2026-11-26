@@ -48,7 +48,7 @@ test("says when nothing matches", async ({ page }) => {
   await expect(search(page).getByText("Nothing matches.")).toBeVisible();
   await expect(search(page).getByText("Try fewer or different words.")).toBeVisible();
   await expect(said(page)).toHaveText("No results");
-  for (const name of ["All", "Tasks", "Docs", "Chats"]) await expect(chip(page, new RegExp(`^${name}`))).toHaveText(new RegExp(`${name}\\s*0`));
+  for (const name of ["All", "Tasks", "Library", "Chats"]) await expect(chip(page, new RegExp(`^${name}`))).toHaveText(new RegExp(`${name}\\s*0`));
   // Nothing to press: the only way on is other words.
   await expect(search(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
@@ -81,8 +81,8 @@ test("finds docs by their titles and by what's written in them, and marks what m
 test("the Docs chip shows canvases and notes only, and notes are a section of their own", async ({ page }) => {
   await serve(page);
   await page.goto("/search?q=tides");
-  await expect(chip(page, /^Docs/)).toHaveText(/Docs\s*2/);
-  await chip(page, /^Docs/).click();
+  await expect(chip(page, /^Library/)).toHaveText(/Library\s*2/);
+  await chip(page, /^Library/).click();
   await expect(page).toHaveURL("/search?q=tides&in=docs");
   await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/Canvases\s*1/, /Notes\s*1/]);
   await expect.poll(() => titles(page, "Notes")).toEqual(["Tides, a reminder"]);
@@ -188,7 +188,7 @@ test("a section at its limit says so, and the tasks say how far back they go", a
   await expect(section(page, "Tasks")).not.toContainText("Showing the first 30.");
   await expect(section(page, "Tasks")).toContainText("Searches the newest 200 tasks.");
   await expect(chip(page, /^All/)).toHaveText(/All\s*63\+/);
-  await expect(chip(page, /^Docs/)).toHaveText(/Docs\s*30\+/);
+  await expect(chip(page, /^Library/)).toHaveText(/Library\s*30\+/);
   await expect(said(page)).toHaveText("63+ results");
 });
 
@@ -197,7 +197,7 @@ test("starts with the field, the chips and nothing else; the words and the chip 
   await page.goto("/search");
   await expect(field(page)).toBeFocused();
   await expect(chip(page, "All")).toBeChecked();
-  for (const name of ["All", "Tasks", "Docs", "Chats"]) await expect(chip(page, name)).toHaveText(name);
+  for (const name of ["All", "Tasks", "Library", "Chats"]) await expect(chip(page, name)).toHaveText(name);
   await expect(search(page).getByRole("heading", { level: 2 })).toHaveCount(0);
   await expect(search(page).getByRole("listitem")).toHaveCount(0);
   expect(state.asked).toEqual([]);
@@ -277,14 +277,14 @@ test("the sidebar's Search is the way in, and is the one marked there", async ({
   expect(order.slice(0, 2)).toEqual(["New chat", "Search"]);
 });
 
-test("the chat list and Docs have no search field of their own any more", async ({ page }) => {
+test("the chat list has no search field of its own; the Library has one, for titles", async ({ page }) => {
   await serve(page);
   await page.goto("/chats");
   await expect(page.getByRole("navigation", { name: "Chats" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   await page.goto("/docs");
-  await expect(page.getByRole("region", { name: "Docs" }).getByRole("listitem")).toHaveCount(3);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Library" }).getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("searchbox", { name: "Search the Library" })).toBeVisible();
 });
 
 test.describe("on a phone", () => {

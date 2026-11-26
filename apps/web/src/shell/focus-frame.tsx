@@ -147,7 +147,7 @@ export function useFirstRun(route: Route): { show: boolean; done: () => void } {
   return { show: ask && canEdit === true && route.kind !== "settings", done: () => setEnded(true) };
 }
 
-const PLACE: Record<string, string> = { chat: "Chat", docs: "Docs", tasks: "Board", search: "Search", spend: "Spend", settings: "Settings" };
+const PLACE: Record<string, string> = { chat: "Chat", docs: "Library", tasks: "Board", search: "Search", spend: "Spend", settings: "Settings" };
 
 /** How many rows the loading frame draws (States 04). */
 const ROWS = 5;
