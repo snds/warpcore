@@ -1,0 +1,164 @@
+import { and, asc, desc, eq, isNotNull, isNull, lte } from "drizzle-orm";
+import type { Automation, AutomationRun, CreateAutomationRequest, RunOutcome, Schedule, UpdateAutomationRequest } from "@warpcore/contracts";
+import type { Db } from "../db/client";
+import { automationRuns, automations, projects } from "../db/schema";
+import { nextRun } from "./schedule";
+
+export type AutomationRow = typeof automations.$inferSelect;
+export type AutomationRunRow = typeof automationRuns.$inferSelect;
+
+export function toAutomation(row: AutomationRow): Automation {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    instructions: row.instructions,
+    projectId: row.projectId,
+    schedule: row.schedule,
+    enabled: row.enabled,
+    nextRunAt: row.nextRunAt?.toISOString() ?? null,
+    lastRunAt: row.lastRunAt?.toISOString() ?? null,
+    lastOutcome: row.lastOutcome,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function toRun(row: AutomationRunRow, automation: Pick<AutomationRow, "kind" | "title">): AutomationRun {
+  return {
+    id: row.id,
+    automationId: row.automationId,
+    kind: automation.kind,
+    title: automation.title,
+    outcome: row.outcome,
+    message: row.message,
+    at: row.at.toISOString(),
+    seenAt: row.seenAt?.toISOString() ?? null,
+  };
+}
+
+/** When it runs next, from now: never while paused. */
+const plan = (schedule: Schedule, enabled: boolean, now: Date) => (enabled ? nextRun(schedule, now) : null);
+
+/** Automations and their runs, always through their owner: someone else's looks like one that doesn't exist. */
+export function createAutomationStore(db: Db, clock: () => Date = () => new Date()) {
+  /** A project the person owns, or "missing". */
+  async function ownsProject(ownerSub: string, projectId: string | null | undefined): Promise<boolean> {
+    if (!projectId) return true;
+    const [row] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, projectId)));
+    return !!row;
+  }
+
+  return {
+    async list(ownerSub: string): Promise<AutomationRow[]> {
+      return db.select().from(automations).where(eq(automations.ownerSub, ownerSub)).orderBy(asc(automations.createdAt));
+    },
+
+    async get(ownerSub: string, id: string): Promise<AutomationRow | null> {
+      const [row] = await db.select().from(automations).where(and(eq(automations.ownerSub, ownerSub), eq(automations.id, id)));
+      return row ?? null;
+    },
+
+    async create(ownerSub: string, request: CreateAutomationRequest): Promise<AutomationRow | "no_project"> {
+      if (!(await ownsProject(ownerSub, request.projectId))) return "no_project";
+      const now = clock();
+      const [row] = await db
+        .insert(automations)
+        .values({
+          ownerSub,
+          kind: request.kind,
+          title: request.title,
+          instructions: request.instructions ?? "",
+          projectId: request.projectId ?? null,
+          schedule: request.schedule,
+          enabled: request.enabled,
+          nextRunAt: plan(request.schedule, request.enabled, now),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      return row!;
+    },
+
+    async update(ownerSub: string, id: string, change: UpdateAutomationRequest): Promise<AutomationRow | null | "no_project"> {
+      const current = await this.get(ownerSub, id);
+      if (!current) return null;
+      if (change.projectId !== undefined && !(await ownsProject(ownerSub, change.projectId))) return "no_project";
+      const now = clock();
+      const schedule = change.schedule ?? current.schedule;
+      const enabled = change.enabled ?? current.enabled;
+      const [row] = await db
+        .update(automations)
+        .set({
+          ...(change.title !== undefined && { title: change.title }),
+          ...(change.instructions !== undefined && { instructions: change.instructions }),
+          ...(change.projectId !== undefined && { projectId: change.projectId }),
+          schedule,
+          enabled,
+          nextRunAt: plan(schedule, enabled, now),
+          updatedAt: now,
+        })
+        .where(and(eq(automations.ownerSub, ownerSub), eq(automations.id, id)))
+        .returning();
+      return row ?? null;
+    },
+
+    async remove(ownerSub: string, id: string): Promise<boolean> {
+      const rows = await db.delete(automations).where(and(eq(automations.ownerSub, ownerSub), eq(automations.id, id))).returning({ id: automations.id });
+      return rows.length > 0;
+    },
+
+    /** Every switched-on automation whose time has come, oldest first, across all owners. */
+    async due(limit = 50): Promise<AutomationRow[]> {
+      return db
+        .select()
+        .from(automations)
+        .where(and(eq(automations.enabled, true), isNotNull(automations.nextRunAt), lte(automations.nextRunAt, clock())))
+        .orderBy(asc(automations.nextRunAt))
+        .limit(limit);
+    },
+
+    /**
+     * Records a run and plans the next one from now, in one step. A scheduled run claims its slot first:
+     * `expected` is the `nextRunAt` it was picked for, and if another worker already moved it, nothing is recorded.
+     */
+    async recordRun(row: AutomationRow, outcome: RunOutcome, message: string, expected?: Date | null): Promise<{ run: AutomationRunRow; automation: AutomationRow } | null> {
+      const now = clock();
+      return db.transaction(async (tx) => {
+        const slot = expected === undefined ? undefined : expected === null ? isNull(automations.nextRunAt) : eq(automations.nextRunAt, expected);
+        const [automation] = await tx
+          .update(automations)
+          .set({ lastRunAt: now, lastOutcome: outcome, nextRunAt: plan(row.schedule, row.enabled, now), updatedAt: now })
+          .where(and(eq(automations.id, row.id), slot))
+          .returning();
+        if (!automation) return null;
+        const [run] = await tx.insert(automationRuns).values({ automationId: row.id, ownerSub: row.ownerSub, outcome, message, at: now }).returning();
+        return { run: run!, automation };
+      });
+    },
+
+    /** The person's runs, newest first, each with its automation's kind and title. */
+    async runs(ownerSub: string, opts: { unseen?: boolean; limit?: number } = {}) {
+      return db
+        .select({ run: automationRuns, kind: automations.kind, title: automations.title })
+        .from(automationRuns)
+        .innerJoin(automations, eq(automations.id, automationRuns.automationId))
+        .where(and(eq(automationRuns.ownerSub, ownerSub), opts.unseen ? isNull(automationRuns.seenAt) : undefined))
+        .orderBy(desc(automationRuns.at))
+        .limit(opts.limit ?? 50);
+    },
+
+    async markSeen(ownerSub: string, runId: string): Promise<boolean> {
+      const rows = await db
+        .update(automationRuns)
+        .set({ seenAt: clock() })
+        .where(and(eq(automationRuns.ownerSub, ownerSub), eq(automationRuns.id, runId), isNull(automationRuns.seenAt)))
+        .returning({ id: automationRuns.id });
+      if (rows.length) return true;
+      const [seen] = await db.select({ id: automationRuns.id }).from(automationRuns).where(and(eq(automationRuns.ownerSub, ownerSub), eq(automationRuns.id, runId)));
+      return !!seen;
+    },
+  };
+}
+
+export type AutomationStore = ReturnType<typeof createAutomationStore>;

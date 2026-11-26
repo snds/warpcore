@@ -183,6 +183,13 @@
       "when": 1795670425435,
       "tag": "0025_projects_mark",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795705344663,
+      "tag": "0026_automations",
+      "breakpoints": true
     }
   ]
 }

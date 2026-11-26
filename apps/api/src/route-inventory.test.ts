@@ -40,6 +40,7 @@ function fullApp() {
     stub("projects"),
     stub("continuing"),
     stub("brains"),
+    stub("automations"),
   );
 }
 

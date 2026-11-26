@@ -37,6 +37,8 @@ import { createHelperClient } from "./updates/helper";
 import { backupsIn, createUpdates, dbMemory } from "./updates/service";
 import { createServiceAppClient, createServiceAppUpdates, internalUpdateRoutes } from "./updates/service-app";
 import { createProjectStore } from "./projects/store";
+import { createAutomationStore } from "./automations/store";
+import { createScheduler } from "./automations/scheduler";
 import { createBrains } from "./brain/service";
 import { createContinue } from "./projects/continue";
 
@@ -134,6 +136,8 @@ const internal = serviceApp
     )
   : null;
 const projectStore = createProjectStore(db);
+const automationStore = createAutomationStore(db);
+const stopAutomations = createScheduler({ store: automationStore }).start();
 const app = createApp(
   auth,
   createSessionStore(db),
@@ -150,6 +154,7 @@ const app = createApp(
   projectStore,
   createContinue(db),
   config.brainDir || config.ownBrain ? createBrains(config.brainDir, projectStore, config.ownBrain) : null,
+  automationStore,
 );
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
@@ -169,6 +174,7 @@ process.on("SIGTERM", () => {
   stopLinear();
   stopPausing();
   stopUpdates();
+  stopAutomations();
   internal?.close();
   setTimeout(() => process.exit(0), 500);
 });
