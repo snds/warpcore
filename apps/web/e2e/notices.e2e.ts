@@ -168,8 +168,10 @@ for (const [size, width, height] of [
         await page.waitForTimeout(800);
         const shapes = await yellowShapes(page);
         expect(shapes, path).toBeLessThanOrEqual(1);
-        // Away from a waiting task's own page, the one shape is there: the block on a desktop, the strip on a phone.
-        if (["/tasks", "/docs", "/search"].includes(path)) expect(shapes, path).toBe(1);
+        // Away from a waiting task's own page, a phone has its strip. A desktop has none (TH.12): Home and the dot say it.
+        // (/tasks is Home's board on a desktop, whose Needs you rows are its own.)
+        if (size === "phone" && ["/tasks", "/docs", "/search"].includes(path)) expect(shapes, path).toBe(1);
+        if (size === "desktop" && ["/docs", "/search"].includes(path)) expect(shapes, path).toBe(0);
       }
     });
   });
@@ -178,52 +180,27 @@ for (const [size, width, height] of [
 test.describe("needs you on a desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("one block at the top of the content: the task waiting longest, · +1, its time, and Answer, which only opens it", async ({ page }) => {
-    await open(page, "/docs");
-    await expect(block(page)).toHaveCount(1);
-    await expect(block(page)).toContainText("Add axe to the dev dependencies");
-    await expect(block(page)).toContainText("· +1");
-    await expect(block(page)).toContainText(/Denies in 28:\d\d/);
-    // One solid action, no dismiss.
-    await expect(block(page).getByRole("button")).toHaveText(["Answer"]);
-    await expectNoBlockingViolations(page);
-    await block(page).getByRole("button", { name: "Answer" }).click();
-    await expect(page).toHaveURL(`/tasks/${QUESTION.id}`);
-    // The task's own block is the screen's one needs-you now.
-    await expect(block(page)).toHaveCount(0);
+  test("no block pushes any screen down: what waits is Home's and the dot's (TH.12)", async ({ page }) => {
+    for (const path of ["/docs", "/settings/appearance", "/search", `/c/${HERE.id}`]) {
+      await open(page, path);
+      await expect(page.locator('[data-slot="app-frame"]')).toBeVisible();
+      await page.waitForTimeout(500);
+      await expect(block(page), path).toHaveCount(0);
+    }
   });
 
-  test("a review says how many files and, once read, how many lines", async ({ page }) => {
-    await open(page, "/docs", make({ tasks: [REVIEW] }));
-    await expect(block(page)).toContainText("6 files changed · +2 −1");
-    await expect(block(page)).not.toContainText("+1 ·");
-    await block(page).getByRole("button", { name: "Review" }).click();
-    await expect(page).toHaveURL(`/tasks/${REVIEW.id}`);
-  });
-
-  test("on Settings it stands in the page's 720 column, beside the section list, not across the page (Warpcore 8)", async ({ page }) => {
-    await open(page, "/settings/appearance");
-    await expect(block(page)).toHaveCount(1);
-    const box = (await block(page).boundingBox())!;
-    const sections = (await page.locator('[data-slot="settings-frame-nav"]').boundingBox())!;
-    // Right of the section list, and no wider than the column.
-    expect(box.x).toBeGreaterThan(sections.x + sections.width);
-    expect(box.width).toBeLessThanOrEqual(720 + 1);
-  });
-
-  test("on Docs it keeps to the page's column, even while the empty list fills the page (Warpcore 8)", async ({ page }) => {
-    await open(page, "/docs");
-    const box = (await block(page).boundingBox())!;
-    const head = (await page.getByRole("region", { name: "Docs" }).boundingBox())!;
-    // The page's left edge, and the reading column's width (720) at most, never the 1344 across.
-    expect(Math.abs(box.x - head.x)).toBeLessThanOrEqual(1);
-    expect(box.width).toBeLessThanOrEqual(720 + 1);
-  });
-
-  test("in the task's own chat, the block stands down: the thread already shows the task, and nothing pushes the chat", async ({ page }) => {
-    await open(page, `/c/${HERE.id}`, make({ tasks: [QUESTION] }));
-    await expect(page.getByRole("region", { name: "Conversation" })).toBeVisible();
-    await expect(block(page)).toHaveCount(0);
+  test("a task that begins to wait raises one corner toast, whose action opens it; what waited before raises none", async ({ page }) => {
+    const world = make();
+    await open(page, "/docs", world);
+    await page.waitForTimeout(800);
+    await expect(page.getByText("Add axe to the dev dependencies")).toHaveCount(0);
+    const later = { ...QUESTION, id: "aaaaaaaa-aaaa-4aaa-8aaa-00000000000f", title: "Pick a test runner" };
+    world.tasks = [...world.tasks, later];
+    // What waits is read again every 15 s.
+    await expect(page.getByText("Pick a test runner")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/^Denies in \d+:\d\d$/)).toBeVisible();
+    await page.getByRole("button", { name: "Answer" }).click();
+    await expect(page).toHaveURL(`/tasks/${later.id}`);
   });
 
   test("offline is the sidebar foot's status: Offline, not a link, and said once", async ({ page, context }) => {
@@ -310,7 +287,6 @@ test.describe("banners", () => {
   test("an expired sign-in is one critical banner on every screen, over the Monitor, and nothing yellow shows", async ({ page }) => {
     const world = make({ attention: ATTENTION });
     await open(page, "/docs", world);
-    await expect(block(page)).toHaveCount(1);
     world.signedOut = true;
     // Any request answered 401 once the app is open.
     await page.getByRole("link", { name: /^Home/ }).first().click();

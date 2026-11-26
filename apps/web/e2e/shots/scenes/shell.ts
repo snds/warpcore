@@ -88,42 +88,14 @@ export const scenes: Scene[] = [
     kind: "undrawn",
     brief: "U-04",
     frames: ["38:756", "37:666"],
-    sizes: ["phone", "desktop", "medium"],
+    // TH.12: a phone's strip only. Off a phone, what waits is Home's and the dot's.
+    sizes: ["phone"],
     // It sits over a section's content, which the lanes rebuild.
     sean: "after-merge",
-    draw: async (page, at) => {
+    draw: async (page) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      if (at.size.name === "phone") await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review · 006 files · +1");
-      else await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed · +");
-    },
-  },
-  {
-    // Warpcore 8: on Docs and Settings the desktop's block stands in the page's content column, not across the page.
-    name: "shell--needs-you-settings",
-    area: "shell",
-    screen: "needs-you-settings",
-    kind: "undrawn",
-    brief: "Warpcore 8",
-    frames: ["38:756"],
-    sizes: ["desktop"],
-    draw: async (page) => {
-      await page.goto("/settings/models");
-      await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed · +");
-    },
-  },
-  {
-    name: "shell--needs-you-doc",
-    area: "shell",
-    screen: "needs-you-doc",
-    kind: "undrawn",
-    brief: "Warpcore 8",
-    frames: ["38:756"],
-    sizes: ["desktop"],
-    draw: async (page) => {
-      await page.goto(`/docs/${DOC.migration}`);
-      await expect(page.getByRole("heading", { name: "OPAQUE login migration" }).first()).toBeVisible();
-      await expect(page.locator('[data-slot="needs-you"]')).toContainText("006 files changed · +");
+      await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review · 006 files · +1");
     },
   },
   {

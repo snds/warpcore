@@ -10,7 +10,7 @@ import { UNTITLED } from "../chat/title";
 import { MonitorNotice, useMonitorShowing } from "../monitor/monitor-banner";
 import { reload } from "./focus-frame";
 import { count, meta, runClock } from "./format";
-import { NeedsYouBlock, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
+import { NeedsYouToasts, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
 import { usePagePrimaryClaimed } from "./primary";
 import { navigate, useRoute, useSection } from "./navigation";
 import { useTooOld } from "./new-version";
@@ -295,8 +295,8 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
   const banner = pickBanner({ "sign-in": signInExpired, "spend-paused": paused, monitor, "too-old": tooOld.show, keyboard: keyboardOpen });
   // A chat ends in its composer: a strip at its foot would be a third bar there, so a phone shows it at the top (lane B moves it into the row).
   const chatStrip = phone && section === "chat" && strip && kind !== "running" && !keyboardOpen;
-  // Home lists what waits in its own Needs you section, so the block would say it twice.
-  const block = !phone && !keyboardOpen && route.kind !== "home";
+  // TH.12: notices never move the page. Off a phone, what waits is a Home row, the dot, and a corner toast as it begins.
+  const toasts = !phone;
   return (
     <AppFrameInset data-shell-notices="">
       <div className="flex flex-col gap-4 pb-6 empty:hidden">
@@ -304,7 +304,7 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
         {banner === "spend-paused" && <SpendPaused compact={short} />}
         {banner === "monitor" && <MonitorNotice compact={short} />}
         {banner === "too-old" && <OutOfDate compact={short} notNow={tooOld.notNow} />}
-        {block && <NeedsYouBlock />}
+        {toasts && <NeedsYouToasts />}
         {chatStrip && (
           <Accessory
             role="status"

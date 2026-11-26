@@ -235,21 +235,24 @@ test.describe("on a laptop", () => {
     await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: inProjects } }));
     await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { session: inProjects.find((s) => r.request().url().endsWith(s.id)) } }));
     await page.reload();
-    await expect(panel(page)).toHaveCount(0);
+    // A project not seen yet opens with its panel, which holds its threads (TH.5).
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
     await page.getByRole("textbox", { name: "Message" }).focus();
     await page.keyboard.press("ControlOrMeta+Period");
-    await expect(panel(page)).toHaveAttribute("data-state", "open");
+    await expect(panel(page)).toHaveCount(0);
 
-    // A project not seen yet starts as the last one was left; then it keeps its own.
+    // The other project, not seen yet, opens with it too; then it keeps its own.
     await page.goto(`/c/${SECOND}`);
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await page.keyboard.press("ControlOrMeta+Period");
     await expect(panel(page)).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+Period");
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
 
     await page.goto(`/c/${FIRST}`);
-    await expect(panel(page)).toHaveAttribute("data-state", "open");
-    await page.goto(`/c/${SECOND}`);
     await expect(panel(page)).toHaveCount(0);
+    await page.goto(`/c/${SECOND}`);
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
   });
 
   test("the tabs are a tablist: the arrow keys move, and the panel follows", async ({ page }) => {

@@ -15,15 +15,18 @@ import { refocusSoon } from "../../shell/focus";
 import { besideKey, closeBeside, useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
 import { ContextBody, ContextSheet, CONTEXT_LABEL } from "../context-sheet";
-import { useContextControls, useConversationPanel } from "../panel-state";
+import { chatPlace, useContextControls, useConversationPanel } from "../panel-state";
 import { useChatDocs, useChatTasks, useDecidedDiffs } from "./data";
-import { artifactsCount, filesCount, hasDiff, shownCount, tasksCount, tasksLive, type ContextTab } from "./state";
+import { artifactsCount, filesCount, hasDiff, shownCount, tabsFor, tasksCount, tasksLive, type ContextTab } from "./state";
+import { useProjectThreadCount } from "../../projects/thread-count";
+import { useRoute } from "../../shell/navigation";
 
 // The tabs' bodies load when the panel first shows one, not with the chat: the panel starts as the rail.
 const TasksTab = lazy(() => import("./tasks-tab").then((m) => ({ default: m.TasksTab })));
 const FilesTab = lazy(() => import("./files-tab").then((m) => ({ default: m.FilesTab })));
 const ArtifactsTab = lazy(() => import("./artifacts-tab").then((m) => ({ default: m.ArtifactsTab })));
 const EnvsTab = lazy(() => import("./envs-tab").then((m) => ({ default: m.EnvsTab })));
+const ProjectThreads = lazy(() => import("../../projects/project-threads").then((m) => ({ default: m.ProjectThreads })));
 const ProjectOverview = lazy(() => import("../../projects/project-overview").then((m) => ({ default: m.ProjectOverview })));
 // The pane beside the chat loads when something first opens in it (U-10).
 const BesidePane = lazy(() => import("../beside-pane").then((m) => ({ default: m.BesidePane })));
@@ -45,7 +48,9 @@ const ContextReachContext = createContext<ContextReach>({ tabs: [], artifacts: n
 export const useContextReach = () => useContext(ContextReachContext);
 
 const TAB_WORDS: Record<ContextTab, { label: string; icon: ContextPanelTab["icon"] }> = {
-  overview: { label: "Overview", icon: "folder" },
+  // TH.5: a project's panel is its threads and its context.
+  threads: { label: "Threads", icon: "task" },
+  overview: { label: "Context", icon: "folder" },
   tasks: { label: "Tasks", icon: "task" },
   artifacts: { label: "Artifacts", icon: "code" },
   envs: { label: "Envs", icon: "cloud" },
@@ -112,19 +117,26 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
   const diffs = useDecidedDiffs(tasks ?? [], showing);
   const list = tasks ?? [];
   const projectId = session?.projectId ?? null;
-  const tabs: ContextPanelTab[] = [
-    ...(projectId ? [{ value: "overview", ...TAB_WORDS.overview } as ContextPanelTab] : []),
-    { value: "tasks", ...TAB_WORDS.tasks, count: tasks ? shownCount(tasksCount(list)) : undefined, live: tasksLive(list), liveLabel: "running" },
-    { value: "artifacts", ...TAB_WORDS.artifacts, count: tasks ? shownCount(artifactsCount(docs, list)) : undefined },
-    { value: "envs", ...TAB_WORDS.envs },
-    { value: "files", ...TAB_WORDS.files, count: tasks ? shownCount(filesCount(list, diffs)) : undefined },
-  ];
+  const route = useRoute();
+  const place = chatPlace(session);
+  const threads = useProjectThreadCount(place === "project" ? projectId : null);
+  const words: Record<ContextTab, ContextPanelTab> = {
+    threads: { value: "threads", ...TAB_WORDS.threads, count: threads === null ? undefined : shownCount(threads) },
+    overview: { value: "overview", ...TAB_WORDS.overview },
+    tasks: { value: "tasks", ...TAB_WORDS.tasks, count: tasks ? shownCount(tasksCount(list)) : undefined, live: tasksLive(list), liveLabel: "running" },
+    artifacts: { value: "artifacts", ...TAB_WORDS.artifacts, count: tasks ? shownCount(artifactsCount(docs, list)) : undefined },
+    envs: { value: "envs", ...TAB_WORDS.envs },
+    files: { value: "files", ...TAB_WORDS.files, count: tasks ? shownCount(filesCount(list, diffs)) : undefined },
+  };
+  const tabs = tabsFor(place).map((value) => words[value]);
   // A sheet steps aside when a card takes the person somewhere else.
   const leave = panel.placement === "sheet" ? () => panel.setOpen(false) : undefined;
   const body =
-    sessionId === null || session === null ? null : <Suspense fallback={null}>{panel.tab === "overview" && projectId ? (
+    sessionId === null || session === null ? null : <Suspense fallback={null}>{panel.tab === "threads" && projectId ? (
+      <ProjectThreads projectId={projectId} route={route} inPanel />
+    ) : panel.tab === "overview" && projectId ? (
       <ProjectOverview projectId={projectId} />
-    ) : panel.tab === "tasks" || panel.tab === "overview" ? (
+    ) : panel.tab === "tasks" || panel.tab === "overview" || panel.tab === "threads" ? (
       <TasksTab sessionId={sessionId} />
     ) : panel.tab === "artifacts" ? (
       <ArtifactsTab sessionId={sessionId} onLeave={leave} />
