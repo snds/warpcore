@@ -23,6 +23,7 @@ import type { Ledger } from "./monitor/ledger";
 import type { Pauser } from "./monitor/pause";
 import type { Monitor } from "./monitor/service";
 import type { WeeklyStore } from "./monitor/weekly";
+import { startTaskTool } from "./tasks/chat-tool";
 import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
@@ -86,7 +87,9 @@ export function createApp(
   if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null, isOwner));
   // Before the sessions routes, for `/sessions/:id/suggestions` and `/sessions/:id/continue`.
   if (continuing) app.route("/", continueRoutes(continuing));
-  app.route("/sessions", sessionRoutes(store, createReplies(store, gateway, brains)));
+  // Chat's tools: it can start a task (Sean, 2026-11-26), through the same checks as New task.
+  const chatTools = tasks ? [startTaskTool({ store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null })] : [];
+  app.route("/sessions", sessionRoutes(store, createReplies(store, gateway, brains, chatTools)));
   if (projects) app.route("/projects", projectRoutes(projects));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));

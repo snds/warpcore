@@ -48,6 +48,40 @@ describe("stream", () => {
     ]);
   });
 
+  it("offers tools, gathers a call that arrives in pieces, and sends calls and results back in the OpenAI shape", async () => {
+    let sent: RequestInit | undefined;
+    const piece = (call: Record<string, unknown>) => chunk({ choices: [{ delta: { tool_calls: [call] } }] });
+    const gateway = createGateway({ url: "http://gateway", keys: KEYS }, async (_url, init) => {
+      sent = init;
+      return new Response(sse(piece({ index: 0, id: "call_1", function: { name: "start_task", arguments: "" } }), piece({ index: 0, function: { arguments: '{"instructions":' } }), piece({ index: 0, function: { arguments: '"Write a haiku"}' } }), DONE));
+    });
+    const tools = [{ name: "start_task", description: "Start a task.", parameters: { type: "object" } }];
+    const history = [
+      { role: "user" as const, content: "Add a task" },
+      { role: "assistant" as const, content: "", toolCalls: [{ id: "call_0", name: "start_task", arguments: "{}" }] },
+      { role: "tool" as const, toolCallId: "call_0", content: '{"started":false}' },
+    ];
+    const stream = await gateway.stream("draft", history, signal, { tools });
+    expect(await collect(stream.chunks)).toEqual([{ toolCalls: [{ id: "call_1", name: "start_task", arguments: '{"instructions":"Write a haiku"}' }] }]);
+    const body = JSON.parse(sent?.body as string);
+    expect(body.tools).toEqual([{ type: "function", function: tools[0] }]);
+    expect(body.messages).toEqual([
+      { role: "user", content: "Add a task" },
+      { role: "assistant", content: null, tool_calls: [{ id: "call_0", type: "function", function: { name: "start_task", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "call_0", content: '{"started":false}' },
+    ]);
+  });
+
+  it("sends no tools when none are offered", async () => {
+    let sent: RequestInit | undefined;
+    const gateway = createGateway({ url: "http://gateway", keys: KEYS }, async (_url, init) => {
+      sent = init;
+      return new Response(sse(DONE));
+    });
+    await gateway.stream("draft", [{ role: "user", content: "hi" }], signal, { tools: [] });
+    expect(JSON.parse(sent?.body as string)).not.toHaveProperty("tools");
+  });
+
   it("treats a stream that ends without [DONE] as cut off", async () => {
     const stream = await gatewayReturning(new Response(sse(text("par")))).stream("draft", [], signal);
     await expect(collect(stream.chunks)).rejects.toBeInstanceOf(GatewayError);

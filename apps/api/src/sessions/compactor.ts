@@ -55,7 +55,7 @@ export function promptFor(messages: readonly Message[], summary: Summary | null,
     if (!answerable(message) || (summary && message.seq <= summary.throughSeq)) continue;
     const size = message.content.length;
     if (!full && (used + size <= room || kept.length === 0)) {
-      kept.unshift({ role: message.role as ChatMessage["role"], content: message.content });
+      kept.unshift({ role: message.role as "system" | "user" | "assistant", content: message.content });
       used += size;
       continue;
     }

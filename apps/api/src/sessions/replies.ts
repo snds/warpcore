@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isLocalModel, type Citation, type Identity, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import type { Brains } from "../brain/service";
-import { GatewayError, type ChatMessage, type Gateway, type Usage } from "../gateway";
+import { GatewayError, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
 import { DATA_RULE, QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { fullness, promptFor, SUMMARISE_AFTER, SUMMARISE_BEFORE, stretchToSummarise, writeSummary, type Summary } from "./compactor";
 import { nameFor } from "./naming";
@@ -21,6 +21,19 @@ const FAILURE_TEXT = {
   internal: "Something went wrong on the server.",
 } as const;
 
+/**
+ * Something a chat's model may do besides answer (start a task, and later connectors). `run` gets the arguments
+ * the model wrote, unchecked, and answers with what the model is told, as text. It never throws: a refusal is an answer.
+ */
+export type ChatTool = ToolDefinition & {
+  /** Whether this conversation may use it at all. */
+  allowed?: (session: Session) => boolean;
+  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null }): Promise<string>;
+};
+
+/** Rounds of tool calls in one reply. Enough to start a task and say so; a model that keeps calling is stopped. */
+const MAX_TOOL_ROUNDS = 3;
+
 type Running = Reply & {
   ownerSub: string;
   /** Who asked, so their own notes can be read (T2.6). Null when the caller didn't say. */
@@ -31,6 +44,8 @@ type Running = Reply & {
   sources: Citation[] | null;
   /** Work conversations never reach a hosted provider (dec-08). */
   localOnly: boolean;
+  /** What this reply's model may call. */
+  tools: ChatTool[];
   events: ReplyEvent[];
   waiting: Set<() => void>;
   abort: AbortController;
@@ -76,7 +91,7 @@ export function sourcesBlock(sources: Citation[]): string {
   return sources.map((s, i) => `[${i + 1}] ${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
-export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null) {
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = []) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Stopped before a word came, which leaves nothing stored to say it wasn't a failure. A restart forgets these. */
@@ -195,16 +210,55 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         sources: reply.sources,
       });
 
+    // Usage adds up over the rounds of one reply.
+    const add = (more: Usage) => {
+      const sum = (a: number | null | undefined, b: number | null) => (a === null || a === undefined ? b : b === null ? a : a + b);
+      usage = { inputTokens: sum(usage?.inputTokens, more.inputTokens), outputTokens: sum(usage?.outputTokens, more.outputTokens), costUsd: sum(usage?.costUsd, more.costUsd) };
+    };
+    let tools = reply.tools;
+
     try {
-      const stream = await gateway!.stream(reply.alias, history, reply.abort.signal, { localOnly: reply.localOnly });
-      route = { model: stream.model, routing: stream.routing };
-      emit(reply, { type: "routing", alias: reply.alias, model: stream.model, routing: stream.routing });
-      for await (const chunk of stream.chunks) {
-        if ("text" in chunk) {
-          content += chunk.text;
-          emit(reply, { type: "token", text: chunk.text });
-        } else {
-          usage = chunk.usage;
+      for (let round = 0; ; round++) {
+        const offered = round < MAX_TOOL_ROUNDS ? tools : [];
+        const options = { localOnly: reply.localOnly, ...(offered.length ? { tools: offered.map(({ name, description, parameters }) => ({ name, description, parameters })) } : {}) };
+        let stream;
+        try {
+          stream = await gateway!.stream(reply.alias, history, reply.abort.signal, options);
+        } catch (err) {
+          // A model that can't take tools refuses the whole request. It still answers, without them.
+          if (!(offered.length && err instanceof GatewayError && err.code === "gateway_error")) throw err;
+          tools = [];
+          stream = await gateway!.stream(reply.alias, history, reply.abort.signal, { localOnly: reply.localOnly });
+        }
+        route = { model: stream.model, routing: stream.routing };
+        emit(reply, { type: "routing", alias: reply.alias, model: stream.model, routing: stream.routing });
+        let said = "";
+        let calls: ModelToolCall[] = [];
+        for await (const chunk of stream.chunks) {
+          if ("text" in chunk) {
+            said += chunk.text;
+            content += chunk.text;
+            emit(reply, { type: "token", text: chunk.text });
+          } else if ("usage" in chunk) {
+            add(chunk.usage);
+          } else if (offered.length) {
+            calls = chunk.toolCalls;
+          }
+        }
+        if (calls.length === 0) break;
+        history = [...history, { role: "assistant", content: said, toolCalls: calls }];
+        for (const call of calls) {
+          const id = call.id || randomUUID();
+          emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
+          const tool = offered.find((t) => t.name === call.name);
+          const result = tool ? await tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity }) : JSON.stringify({ error: `There's no tool called ${call.name}.` });
+          emit(reply, { type: "tool_result", toolCallId: id, content: result });
+          history.push({ role: "tool", toolCallId: id, content: result });
+        }
+        // The words after a tool call start a new paragraph.
+        if (content && !content.endsWith("\n")) {
+          content += "\n\n";
+          emit(reply, { type: "token", text: "\n\n" });
         }
       }
       const message = await save("complete");
@@ -275,6 +329,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         projectId: session.projectId,
         sources: null,
         localOnly: session.partition === "work",
+        tools: chatTools.filter((tool) => tool.allowed?.(session) ?? true),
         events: [],
         waiting: new Set(),
         abort: new AbortController(),

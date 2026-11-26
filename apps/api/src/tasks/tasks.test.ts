@@ -18,6 +18,7 @@ import { INJECTION_FIXTURES } from "../prompt/injection-fixtures";
 import { DATA_RULE } from "../prompt/quote";
 import { type Applier, createApplier, createGitHub, NO_REPO, NO_TOKEN } from "./apply";
 import { fakeGitHub } from "./fake-github";
+import { startTaskTool } from "./chat-tool";
 import { answeredQuestion, composeInstructions, createTaskRunner, filesInDiff, NO_REPO_NOTE } from "./runner";
 import { createTaskStore } from "./store";
 import { createWorkspaceContext, type WorkspaceContext } from "../workspace/context";
@@ -576,5 +577,42 @@ describe("task helpers", () => {
     const text = answeredQuestion(content, "No.");
     expect(text.endsWith("\n</quoted-data>\nThe person's answer: No.")).toBe(true);
     expect(text.match(/<\s*\/?\s*quoted-data\b/gi)).toHaveLength(2);
+  });
+});
+
+describe("chat's start_task", () => {
+  it("makes and starts a task in the conversation, with or without a repo, under the per-task cap", async () => {
+    const { store, runner, call } = setup();
+    const tool = startTaskTool({ store, runner, taskCap: async () => 0.5, appUrl: "https://warpcore.example/" });
+    const sessionId = await newSession(call);
+    engine.scripts.push(proposes);
+    const result = JSON.parse(await tool.run('{"instructions":"Write a haiku about trash day"}', { ownerSub: "alice", sessionId, identity: null }));
+    expect(result).toMatchObject({ started: true, title: "Write a haiku about trash day", repo: null, link: `https://warpcore.example/tasks/${result.taskId}` });
+    await runner.settled();
+    const task = (await call("alice", "GET", `/tasks/${result.taskId}`)).body.task;
+    expect(task).toMatchObject({ sessionId, repo: null, spendCapUsd: 0.5 });
+    expect(engine.calls).toHaveLength(1);
+
+    const withRepo = JSON.parse(await tool.run(JSON.stringify({ instructions: "Fix the README", repo: REPO.remote, branch: "dev" }), { ownerSub: "alice", sessionId, identity: null }));
+    expect(withRepo).toMatchObject({ started: true, repo: REPO.remote });
+  });
+
+  it("refuses without starting anything: no instructions, a bad repo, someone else's conversation", async () => {
+    const { store, runner, call } = setup();
+    const tool = startTaskTool({ store, runner });
+    const sessionId = await newSession(call);
+    const ask = async (args: string, owner = "alice") => JSON.parse(await tool.run(args, { ownerSub: owner, sessionId, identity: null }));
+    expect(await ask("not json")).toMatchObject({ started: false });
+    expect(await ask('{"instructions":""}')).toMatchObject({ started: false });
+    expect(await ask('{"instructions":"Say hello","repo":"http://localhost/x.git"}')).toMatchObject({ started: false });
+    expect(await ask('{"instructions":"Say hello"}', "bob")).toMatchObject({ started: false, reason: "This conversation is gone." });
+    expect(((await call("alice", "GET", `/tasks?sessionId=${sessionId}`)).body as unknown as { tasks: unknown[] }).tasks).toHaveLength(0);
+  });
+
+  it("is for personal conversations only", () => {
+    const { store, runner } = setup();
+    const tool = startTaskTool({ store, runner });
+    expect(tool.allowed!({ partition: "personal" } as never)).toBe(true);
+    expect(tool.allowed!({ partition: "work" } as never)).toBe(false);
   });
 });

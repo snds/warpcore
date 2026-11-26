@@ -1,8 +1,15 @@
 import { spendState, type AliasInfo, type AliasSpend, type Spend } from "@warpcore/contracts";
 
-export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+/** A call the model asked for: its name and its arguments, as the JSON text it wrote. */
+export type ModelToolCall = { id: string; name: string; arguments: string };
+export type ChatMessage =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string; toolCalls?: ModelToolCall[] }
+  | { role: "tool"; toolCallId: string; content: string };
 export type Usage = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
-export type GatewayChunk = { text: string } | { usage: Usage };
+export type GatewayChunk = { text: string } | { usage: Usage } | { toolCalls: ModelToolCall[] };
+/** A tool the model may call, in the OpenAI shape LiteLLM passes on. `parameters` is a JSON Schema. */
+export type ToolDefinition = { name: string; description: string; parameters: Record<string, unknown> };
 export type GatewayStream = { model: string; routing: "primary" | "fallback"; chunks: AsyncIterable<GatewayChunk> };
 
 export type StreamOptions = {
@@ -14,6 +21,8 @@ export type StreamOptions = {
    * it for a model that has no such setting (CP-f, 2026-11-22).
    */
   thinking?: false;
+  /** Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. */
+  tools?: ToolDefinition[];
 };
 
 export type Gateway = {
@@ -40,7 +49,7 @@ const PROBE_CACHE_MS = 10_000;
 
 type RawChunk = {
   error?: { type?: string };
-  choices?: { delta?: { content?: string | null } }[];
+  choices?: { delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
 };
 
@@ -54,6 +63,8 @@ async function* parse(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayC
   const decoder = new TextDecoder();
   const reader = body.getReader();
   let buffer = "";
+  // A call arrives in pieces, by index: its id and name first, then its arguments a few characters at a time.
+  const calls: ModelToolCall[] = [];
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -63,11 +74,21 @@ async function* parse(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayC
     for (const line of lines) {
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).trim();
-      if (data === "[DONE]") return;
+      if (data === "[DONE]") {
+        if (calls.length) yield { toolCalls: calls.filter((c) => c.name) };
+        return;
+      }
       const chunk = JSON.parse(data) as RawChunk;
       if (chunk.error) throw new GatewayError(chunk.error.type === "budget_exceeded" ? "budget_exceeded" : "gateway_error");
       const content = chunk.choices?.[0]?.delta?.content;
       if (content) yield { text: content };
+      for (const piece of chunk.choices?.[0]?.delta?.tool_calls ?? []) {
+        const at = piece.index ?? calls.length;
+        const call = (calls[at] ??= { id: "", name: "", arguments: "" });
+        if (piece.id) call.id = piece.id;
+        if (piece.function?.name) call.name += piece.function.name;
+        if (piece.function?.arguments) call.arguments += piece.function.arguments;
+      }
       if (chunk.usage) {
         yield {
           usage: {
@@ -80,6 +101,19 @@ async function* parse(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayC
     }
   }
   throw new GatewayError("gateway_error");
+}
+
+/** A turn as the OpenAI API spells it. */
+function toWire(message: ChatMessage): Record<string, unknown> {
+  if (message.role === "tool") return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
+  if (message.role === "assistant" && message.toolCalls?.length) {
+    return {
+      role: "assistant",
+      content: message.content || null,
+      tool_calls: message.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })),
+    };
+  }
+  return { role: message.role, content: message.content };
 }
 
 /** LiteLLM, through keys that each reach one alias and carry that alias's daily cap. */
@@ -104,12 +138,13 @@ export function createGateway(
           signal,
           body: JSON.stringify({
             model: alias,
-            messages,
+            messages: messages.map(toWire),
             stream: true,
             stream_options: { include_usage: true },
             max_tokens: MAX_REPLY_TOKENS,
             ...(options?.localOnly && { disable_fallbacks: true }),
             ...(options?.thinking === false && { reasoning_effort: "none" }),
+            ...(options?.tools?.length && { tools: options.tools.map((tool) => ({ type: "function", function: tool })) }),
           }),
         });
       } catch (err) {
