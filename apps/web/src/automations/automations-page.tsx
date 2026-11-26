@@ -91,7 +91,7 @@ export function AutomationsPage() {
   );
 
   return (
-    <AppFrameColumn aria-label="Automations">
+    <AppFrameColumn aria-label="Automations" reading={!phone}>
       <ShellNotices />
       {head}
       {list === null && failed ? (
