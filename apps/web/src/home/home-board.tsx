@@ -1,0 +1,148 @@
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Button, FilterChip, FilterChipGroup, NativeSelect, NativeSelectOption, SectionHeader } from "@unicron/ui";
+import { isTaskEnded, type Project, type TaskView } from "@warpcore/contracts";
+import { taskPath, taskReviewPath } from "../chat/route";
+import { TaskRow } from "../tasks/task-row";
+
+/** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
+const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
+
+/** Home's board groups (TH.4), in the order they show. */
+export type BoardGroup = "needs" | "working" | "review" | "coming" | "done";
+export type BoardShow = "all" | BoardGroup;
+
+export const BOARD_GROUPS: { group: BoardGroup; title: string }[] = [
+  { group: "needs", title: "Needs you" },
+  { group: "working", title: "Working" },
+  { group: "review", title: "To review" },
+  { group: "coming", title: "Coming up" },
+  { group: "done", title: "Done" },
+];
+
+/** No project: tasks in none of the person's listed projects (Unsorted, or none at all). */
+export const NO_PROJECT = "none";
+const ALL = "all";
+
+/**
+ * Where a task sits on the board. A change to look over is To review; any other wait is Needs you.
+ * Planned work is Coming up. Ended work is Done.
+ */
+export function boardGroupOf(task: Pick<TaskView, "state" | "waiting">): BoardGroup {
+  if (task.state === "needs_you") return task.waiting?.kind === "proposal" ? "review" : "needs";
+  if (task.state === "planned") return "coming";
+  if (isTaskEnded(task.state)) return "done";
+  return "working";
+}
+
+/** The board's tasks for a project filter: one project's, those in no project, or all. */
+export function inBoardProject(project: string, task: Pick<TaskView, "projectId">, listed: ReadonlySet<string>): boolean {
+  if (project === ALL) return true;
+  if (project === NO_PROJECT) return !task.projectId || !listed.has(task.projectId);
+  return task.projectId === project;
+}
+
+/** The one action a row offers, by its group: answer or reply, review, or open. */
+function actionFor(task: TaskView, group: BoardGroup): { label: string; href: string } {
+  if (group === "review") return { label: "Review", href: taskReviewPath(task.id) };
+  if (group === "needs") return { label: "Reply", href: taskPath(task.id) };
+  return { label: "Open", href: taskPath(task.id) };
+}
+
+/**
+ * Home's board (TH.4, the IA canvas): everything across projects, grouped by state. Chips pick one
+ * group, a select picks a project, and Done stays folded until it's opened.
+ */
+export function HomeBoard({ tasks, projects }: { tasks: readonly TaskView[]; projects: readonly Project[] }) {
+  const [show, setShow] = useState<BoardShow>("all");
+  const [project, setProject] = useState(ALL);
+  const [doneOpen, setDoneOpen] = useState(false);
+
+  const listed = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
+  const shown = useMemo(() => tasks.filter((t) => inBoardProject(project, t, listed)), [tasks, project, listed]);
+  const grouped = useMemo(() => {
+    const out: Record<BoardGroup, TaskView[]> = { needs: [], working: [], review: [], coming: [], done: [] };
+    for (const task of shown) out[boardGroupOf(task)].push(task);
+    // What has waited longest first; everything else, the newest change first.
+    out.needs.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+    for (const g of ["working", "review", "coming", "done"] as const) out[g].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return out;
+  }, [shown]);
+  const nameOf = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name : undefined);
+
+  const groups = BOARD_GROUPS.filter(({ group }) => (show === "all" ? grouped[group].length > 0 : group === show));
+
+  return (
+    <section aria-label="All tasks" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <FilterChipGroup type="single" label="Show" value={show} onValueChange={(v) => setShow((v as BoardShow) || "all")}>
+          <FilterChip value="all">All</FilterChip>
+          {BOARD_GROUPS.map(({ group, title }) => (
+            <FilterChip key={group} value={group} count={group !== "done" && grouped[group].length > 0 ? grouped[group].length : undefined}>
+              {title}
+            </FilterChip>
+          ))}
+        </FilterChipGroup>
+        <NativeSelect aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
+          <NativeSelectOption value={ALL}>All projects</NativeSelectOption>
+          {projects.map((p) => (
+            <NativeSelectOption key={p.id} value={p.id}>
+              {p.name}
+            </NativeSelectOption>
+          ))}
+          <NativeSelectOption value={NO_PROJECT}>No project</NativeSelectOption>
+        </NativeSelect>
+      </div>
+
+      {groups.length === 0 && <p className="type-body text-text-secondary">{show === "all" ? "Nothing here yet." : "Nothing in this group."}</p>}
+
+      {groups.map(({ group, title }) => {
+        const rows = grouped[group];
+        const list = (
+          <div role="list" aria-label={title}>
+            {rows.map((task) => {
+              const project = nameOf(task.projectId);
+              const action = actionFor(task, group);
+              const row = (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  project={project}
+                  href={taskPath(task.id)}
+                  action={
+                    <Button variant="secondary" size="sm" render={<a href={action.href} />}>
+                      {action.label}
+                    </Button>
+                  }
+                />
+              );
+              // A question is answered right on the board, in one click (Ask Row).
+              return task.waiting?.kind === "question" ? (
+                <Suspense key={task.id} fallback={row}>
+                  <TaskAsk task={task} project={project} />
+                </Suspense>
+              ) : (
+                row
+              );
+            })}
+          </div>
+        );
+        // Done folds, unless it's the group the chips picked.
+        if (group === "done" && show === "all") {
+          return (
+            <section key={group} aria-label={title}>
+              <SectionHeader collapsible title={title} count={rows.length} open={doneOpen} onOpenChange={setDoneOpen} level={2}>
+                {list}
+              </SectionHeader>
+            </section>
+          );
+        }
+        return (
+          <section key={group} aria-label={title} className="flex flex-col gap-1">
+            <SectionHeader title={title} count={rows.length} level={2} />
+            {list}
+          </section>
+        );
+      })}
+    </section>
+  );
+}

@@ -298,7 +298,7 @@ test.describe("banners", () => {
     const banner = page.locator("[data-monitor-banner]");
     await expect(banner).toHaveAttribute("data-tone", "warning");
     await expect(banner).toContainText("1 paused · 1 flagged");
-    await page.getByRole("link", { name: /^(Board|Tasks)/ }).first().click();
+    await page.getByRole("link", { name: /^Home/ }).first().click();
     await expect(banner).toBeVisible();
     await banner.getByRole("button", { name: "Not now" }).click();
     await expect(banner).toHaveCount(0);
@@ -313,7 +313,7 @@ test.describe("banners", () => {
     await expect(block(page)).toHaveCount(1);
     world.signedOut = true;
     // Any request answered 401 once the app is open.
-    await page.getByRole("link", { name: /^(Board|Tasks)/ }).first().click();
+    await page.getByRole("link", { name: /^Home/ }).first().click();
     // The shell's banner. (Tasks' own failed list says so too, in its place: lane A makes that its section's banner.)
     const alert = page.locator('[data-slot="banner"][role="alert"]');
     await expect(alert).toHaveCount(1);

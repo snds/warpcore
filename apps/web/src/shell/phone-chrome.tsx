@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 import { AppFrameBottomRow, AppFrameTopRow, AppLockup, FloatButton, TabBar, TabBarItem, TopBar, useViewport, type NavMarkProp } from "@unicron/ui";
-import { CHATS_PATH, notesPath, projectPath, PROJECTS_PATH, sessionPath, SETTINGS_PATH_ROOT, TASKS_PATH, type Route } from "../chat/route";
+import { CHATS_PATH, notesPath, projectPath, PROJECTS_PATH, sessionPath, SETTINGS_PATH_ROOT, type Route } from "../chat/route";
 import { useConversation } from "../chat/conversation-state";
 import { DetailChrome, useDetailChromeShown } from "./detail-chrome";
 import { goBack, navigate } from "./navigation";
@@ -8,11 +8,13 @@ import { ShellStrip } from "./notices";
 import { useSwipeUp } from "./swipe-up";
 import { useRunReselect } from "./refresh";
 
-/** The phone's tabs (Warpcore canvas, Phone: floating tab bar): Home, Board, Projects, Chats. */
-export type PhoneTab = "home" | "board" | "projects" | "chats";
-const TABS: { tab: PhoneTab; label: string; icon: "home" | "dashboard" | "folder" | "chat"; path: string }[] = [
+/**
+ * The phone's tabs (the IA canvas, Phone): Home, Projects, Chats. Home holds the board (TH.4);
+ * Automations joins with TH.6.
+ */
+export type PhoneTab = "home" | "projects" | "chats";
+const TABS: { tab: PhoneTab; label: string; icon: "home" | "folder" | "chat"; path: string }[] = [
   { tab: "home", label: "Home", icon: "home", path: "/" },
-  { tab: "board", label: "Board", icon: "dashboard", path: TASKS_PATH },
   { tab: "projects", label: "Projects", icon: "folder", path: PROJECTS_PATH },
   { tab: "chats", label: "Chats", icon: "chat", path: CHATS_PATH },
 ];
@@ -25,12 +27,11 @@ const TABS: { tab: PhoneTab; label: string; icon: "home" | "dashboard" | "folder
 export function phoneTab(route: Route, projectChat: boolean): PhoneTab | null {
   switch (route.kind) {
     case "home":
-      return "home";
     case "tasks":
     case "task-new":
     case "task":
     case "task-review":
-      return "board";
+      return "home";
     case "projects":
     case "project":
     case "notes":
@@ -144,13 +145,13 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
                   href={item.path}
                   icon={item.icon}
                   label={item.label}
-                  mark={item.tab === "board" ? waiting : undefined}
+                  mark={item.tab === "home" ? waiting : undefined}
                   onClick={(event: MouseEvent) => {
                     // A second press on the active tab: its root, its top, and every read again (decisions §8).
                     // The link would go to the same place again, so the press is ours.
                     if (item.tab !== tab) return;
                     event.preventDefault();
-                    if (item.tab === "board") reselect("tasks");
+                    if (item.tab === "home") reselect("tasks", true);
                     else navigate(item.path);
                   }}
                 />

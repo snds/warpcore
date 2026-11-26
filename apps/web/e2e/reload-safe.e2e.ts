@@ -48,7 +48,7 @@ test.describe("a conversation's address", () => {
   test("the bare address is Home, and a reload stays there", async ({ page }) => {
     await fakeApi(page);
     await page.goto("/");
-    await expect(page.getByRole("list", { name: "Recent conversations" }).getByRole("link", { name: /The newest one/ })).toBeVisible();
+    await expect(page.locator('[data-slot="home"]').getByRole("heading", { level: 1 })).toBeVisible();
     await page.reload();
     await expect(page.locator('[data-slot="home"]')).toBeVisible();
     await expect(page).toHaveURL("/");

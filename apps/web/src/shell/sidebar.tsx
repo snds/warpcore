@@ -3,7 +3,7 @@ import { AppFrameSidebar, AppLockup, Button, Icon, NavItem, NavSection, SidebarF
 import type { Spend } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
-import { CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, TASKS_PATH, sessionPath, type Route, type Section } from "../chat/route";
+import { CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
@@ -66,7 +66,7 @@ export type ShellSidebarProps = {
   viewer: string | null | undefined;
   spend: Spend | null;
   online: boolean;
-  /** The needs-you count on Board, with its words. */
+  /** The needs-you count on Home, with its words. */
   waiting?: NavMarkProp;
   /** Something in Settings wants the person: an update is ready. */
   update: boolean;
@@ -77,8 +77,8 @@ export type ShellSidebarProps = {
 };
 
 /**
- * The one left sidebar (TH.2; the IA canvas): New at the top, Search, Home, Chats, Board with its
- * needs-you count (until Home's board replaces it, TH.4) and Docs; Projects, most active first, each
+ * The one left sidebar (TH.2; the IA canvas): New at the top, Search, Home with its needs-you count
+ * (Home holds the board, TH.4), Chats and Docs; Projects, most active first, each
  * with its mark, then New project; Recents, the newest chats outside projects, which folds; and the
  * foot with today's spend and Settings. On a Mac the window draws its buttons over the top row.
  * Nothing here on a phone: the frame drops the sidebar there, and the phone keeps its own chrome.
@@ -146,7 +146,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             openSearch();
           }}
         />
-        <NavItem label="Home" icon="home" href="/" current={route.kind === "home"} />
+        <NavItem label="Home" icon="home" href="/" current={route.kind === "home" || section === "tasks"} mark={waiting} />
         <NavItem
           label="Chats"
           icon="chat"
@@ -157,7 +157,6 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             navigate(CHATS_PATH);
           }}
         />
-        <NavItem label="Board" icon="dashboard" href={TASKS_PATH} current={section === "tasks"} mark={waiting} />
         <NavItem label="Docs" icon="document" href={DOCS_PATH} current={section === "docs"} />
       </div>
       <NavSection

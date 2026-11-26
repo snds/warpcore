@@ -1,23 +1,11 @@
-import { lazy, Suspense, useMemo, type ReactNode } from "react";
-import { Button, Icon, ListRow, SectionHeader } from "@unicron/ui";
-import { isTaskActive, type Session } from "@warpcore/contracts";
+import { type ReactNode } from "react";
+import { isTaskActive } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
-import { CHATS_PATH, sessionPath, taskPath } from "../chat/route";
-import { UNTITLED_CHAT } from "../chat/title";
 import { counted } from "../shell/format";
 import { nameFrom, useProjects } from "../shell/projects";
 import { useViewer } from "../shell/status";
-import { When } from "../shell/when";
-import { TaskRow } from "../tasks/task-row";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
-import { ProjectRows } from "./project-rows";
-
-/** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
-const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
-
-/** How many projects and conversations Home lists; the sidebar and All conversations have the rest. */
-const PROJECTS_SHOWN = 5;
-const RECENT_SHOWN = 5;
+import { HomeBoard } from "./home-board";
 
 /** "Good morning", "Good afternoon" or "Good evening", by the device's clock. */
 export function greeting(now = new Date()): string {
@@ -37,9 +25,10 @@ export function summaryLine(waiting: number, running: number): string {
 }
 
 /**
- * Home (Warpcore canvas 5): where the app opens. A greeting with what needs the person and what
- * runs, the box to start something, then what waits on them, their projects most active first, and
- * the newest conversations. `composer` is the new chat's own box: sending from it starts a chat.
+ * Home (the IA canvas, TH.4): where the app opens. A greeting with what needs the person and what
+ * runs, the box to start something, then one board of every task across projects, by state. The
+ * sidebar lists projects and recent chats. `composer` is the new chat's own box: sending from it
+ * starts a chat.
  */
 export function Home({ composer }: { composer: ReactNode }) {
   const { sessions } = useConversation();
@@ -49,7 +38,6 @@ export function Home({ composer }: { composer: ReactNode }) {
   const projects = useProjects(sessions);
 
   const running = (all ?? []).filter((task) => isTaskActive(task.state) && !task.stopping).length;
-  const recent = useMemo<Session[]>(() => sessions.filter((s) => s.kind !== "project_chat" && !s.archivedAt).slice(0, RECENT_SHOWN), [sessions]);
   const name = nameFrom(viewer);
 
   return (
@@ -62,61 +50,7 @@ export function Home({ composer }: { composer: ReactNode }) {
 
         <div data-slot="home-composer">{composer}</div>
 
-        {waiting.length > 0 && (
-          <section aria-labelledby="home-needs-you" className="flex flex-col gap-1">
-            <SectionHeader id="home-needs-you" title="Needs you" count={waiting.length} level={2} />
-            <div role="list" aria-label="Needs you">
-              {waiting.map((task) => {
-                const project = projects.find((p) => p.id === task.projectId)?.name;
-                // A question is answered right here, in one click (Ask Row); anything else opens its task.
-                const row = <TaskRow key={task.id} task={task} project={project} href={taskPath(task.id)} />;
-                return task.waiting?.kind === "question" ? (
-                  <Suspense key={task.id} fallback={row}>
-                    <TaskAsk task={task} project={project} />
-                  </Suspense>
-                ) : (
-                  row
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {projects.length > 0 && (
-          <section aria-labelledby="home-projects" className="flex flex-col gap-1">
-            <SectionHeader id="home-projects" title="Projects" level={2} />
-            <ProjectRows projects={projects.slice(0, PROJECTS_SHOWN)} />
-          </section>
-        )}
-
-        {recent.length > 0 && (
-          <section aria-labelledby="home-recent" className="flex flex-col gap-1">
-            <SectionHeader
-              id="home-recent"
-              title="Recent conversations"
-              level={2}
-              action={
-                <Button variant="link" size="inline" render={<a href={CHATS_PATH} />}>
-                  All conversations
-                </Button>
-              }
-            />
-            <div role="list" aria-label="Recent conversations">
-              {recent.map((s) => (
-                <ListRow
-                  key={s.id}
-                  role="listitem"
-                  size="compact"
-                  metaStyle="plain"
-                  href={sessionPath(s.id)}
-                  leading={<Icon name="chat" />}
-                  title={s.title?.trim() || UNTITLED_CHAT}
-                  status={<When at={s.updatedAt} />}
-                />
-              ))}
-            </div>
-          </section>
-        )}
+        {all && <HomeBoard tasks={all} projects={projects} />}
       </div>
     </div>
   );
