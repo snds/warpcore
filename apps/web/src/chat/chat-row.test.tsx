@@ -118,7 +118,7 @@ describe("a chat row", () => {
     fireEvent.click(screen.getByRole("link", { name: "Budget for audits" }));
     expect(onChosen).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: /Conversation actions/ }));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Project", "Unpin", "Archive", "Delete"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Project", "Copy link", "Unpin", "Archive", "Delete"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Unpin" }));
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ id: ID }), "pin");
   });
@@ -140,7 +140,7 @@ describe("a chat row", () => {
     );
     expect(row().querySelector("[data-slot=swipe-row]")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Conversation actions/ }));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pin", "More", "Archive", "Rename", "Project", "Delete"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pin", "More", "Archive", "Rename", "Project", "Copy link", "Delete"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Pin" }));
     expect(pin).toHaveBeenCalledTimes(1);
     expect(onAction).not.toHaveBeenCalled();

@@ -9,6 +9,8 @@ import {
   Banner,
   Button,
   EmptyState,
+  FilterChip,
+  FilterChipGroup,
   FloatButton,
   SectionHeader,
   Skeleton,
@@ -28,7 +30,7 @@ import { refocusSoon } from "../shell/focus";
 import { goBack, navigate } from "../shell/navigation";
 import { useSectionRefresh } from "../shell/refresh";
 import { ShellNotices } from "../shell/notices";
-import { useUndoToast } from "../shell/toasts";
+import { useToast, useUndoToast } from "../shell/toasts";
 import { UNTITLED_CHAT } from "./title";
 
 // The three layers load on first use: most visits never rename, tag or delete a chat, and the list is in the first load.
@@ -70,7 +72,9 @@ function useCoarsePointer() {
  * a chat by its words is Search's job (the top bar, `/`, or the screen's search button).
  */
 export function ConversationList({ placement, onChosen, onCollapse }: { placement: ListPlacement; onChosen?: () => void; onCollapse?: () => void }) {
-  const { sessions, session, open, startNew, changeSession, deleteSession, refreshSessions } = useConversation();
+  const { sessions, session, open, startNew, changeSession, deleteSession, refreshSessions, unread } = useConversation();
+  // The screen's chips (coverage canvas, Chats list): Unread is for now only, never remembered.
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const { widthClass } = useViewport();
   const phone = widthClass === "compact";
   const coarse = useCoarsePointer();
@@ -84,6 +88,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   const [problem, setProblem] = useState<string | null>(null);
   // A reversible thing done here is offered back in a toast, with Undo (Warpcore U-04).
   const offerUndo = useUndoToast();
+  const toast = useToast();
   // Where focus goes when the row it was on goes away: the head's first control.
   const start = useRef<HTMLDivElement>(null);
   const firstControl = () => start.current?.querySelector<HTMLElement>("button") ?? null;
@@ -131,7 +136,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   const everything = useMemo(() => [...sessions, ...(archived ?? [])], [archived, sessions]);
   const projects = useMemo(() => projectsIn(everything), [everything]);
   const hasWork = useMemo(() => view.partition === "work" || everything.some((s) => s.partition === "work"), [everything, view.partition]);
-  const listed = view.archived ? (archived ?? []) : sessions;
+  const listed = view.archived ? (archived ?? []) : onlyUnread ? sessions.filter((s) => unread.has(s.id)) : sessions;
+  const unreadCount = useMemo(() => sessions.filter((s) => unread.has(s.id)).length, [sessions, unread]);
   const sections = useMemo(() => arrange(listed, view), [listed, view]);
   const capped = listed.length >= CHATS_CAP;
   const counted = cappedCount(listed.length, CHATS_CAP);
@@ -143,6 +149,16 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   };
 
   const onAction = (target: Session, action: RowAction) => {
+    if (action === "link") {
+      // The chat's address, to paste anywhere: it opens this chat for anyone signed in as the person.
+      const url = `${window.location.origin}${sessionPath(target.id)}`;
+      if (!navigator.clipboard?.writeText) return void toast("Couldn't copy the link.");
+      navigator.clipboard.writeText(url).then(
+        () => toast("Link copied"),
+        () => toast("Couldn't copy the link."),
+      );
+      return;
+    }
     if (action === "rename" || action === "project" || action === "delete") {
       setDialog({ kind: action, session: target });
       return;
@@ -255,6 +271,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
     );
   } else if (view.archived && archived === null) {
     body = <EmptyState size={narrow} tone="critical" overline="Archived" title="Archived chats couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
+  } else if (sections.length === 0 && onlyUnread && !view.archived) {
+    body = <EmptyState size={narrow} title="Nothing unread." actionLabel="Show all" onAction={() => setOnlyUnread(false)} />;
   } else if (sections.length === 0 && isFiltered(view)) {
     // The head above already says `Chats · 000`, so the empty state doesn't say it twice.
     body = <EmptyState size={narrow} title="Nothing here with these options." actionLabel="Clear" onAction={() => setView(cleared(view))} />;
@@ -324,6 +342,9 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
             <AdaptiveMenuItem icon="folder" onSelect={() => onAction(more, "project")}>
               Project
             </AdaptiveMenuItem>
+            <AdaptiveMenuItem icon="link" onSelect={() => onAction(more, "link")}>
+              Copy link
+            </AdaptiveMenuItem>
             <AdaptiveMenuItem icon="pin" onSelect={() => onAction(more, "pin")}>
               {more.pinnedAt ? "Unpin" : "Pin"}
             </AdaptiveMenuItem>
@@ -370,6 +391,20 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
         </div>
         <AppFrameInset>
           <div className="flex flex-col gap-4 pb-6">
+            <FilterChipGroup
+              label="Show"
+              value={view.archived ? "archived" : onlyUnread ? "unread" : "all"}
+              onValueChange={(next) => {
+                setOnlyUnread(next === "unread");
+                if ((next === "archived") !== view.archived) setView({ ...view, archived: next === "archived" });
+              }}
+            >
+              <FilterChip value="all">All</FilterChip>
+              <FilterChip value="unread" count={unreadCount || undefined}>
+                Unread
+              </FilterChip>
+              <FilterChip value="archived">Archived</FilterChip>
+            </FilterChipGroup>
             {filterLine}
             {notices}
             {list}
