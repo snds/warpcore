@@ -175,7 +175,7 @@ export function createWorkCollector(db: Db, record: ApprovalRecord = APPROVAL_RE
       const [session] = await db.select().from(sessions).where(and(eq(sessions.id, sessionId), work));
       if (!session) return null;
       const taskRows = await db.select().from(tasks).where(eq(tasks.sessionId, sessionId)).orderBy(asc(tasks.createdAt));
-      const scope = workScope({ projectTag: session.projectTag, repos: taskRows.map((t) => t.repoRemote) }, record);
+      const scope = workScope({ projectTag: session.projectTag, repos: taskRows.flatMap((t) => (t.repoRemote ? [t.repoRemote] : [])) }, record);
       return { trace: await readTrace(db, session, taskRows, readAt, scope.review !== "full"), scope };
     },
   };

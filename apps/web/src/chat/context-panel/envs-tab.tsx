@@ -102,7 +102,7 @@ export function EnvsTab({ session }: { session: Session }) {
         {session.partition === "work" && <FieldRow label="Work">Stays on your desktop</FieldRow>}
       </Section>
 
-      {latest && (
+      {latest?.repo && (
         <Section title="Repository" count={1}>
           <div role="list" aria-label="Repository">
             <ListRow role="listitem" metaStyle="plain" title={repoName(latest.repo.remote)} meta={latest.repo.baseRef} />

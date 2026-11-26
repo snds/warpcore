@@ -254,8 +254,8 @@ export const tasks = pgTable(
     /** What gaming did to it, if anything. A migrated task stays on its new alias until it ends. */
     gaming: jsonb("gaming").$type<StoredGaming>(),
     spentUsd: numeric("spent_usd", { precision: 12, scale: 6 }),
-    repoRemote: text("repo_remote").notNull(),
-    repoBaseRef: text("repo_base_ref").notNull(),
+    repoRemote: text("repo_remote"),
+    repoBaseRef: text("repo_base_ref"),
     state: taskState("state").notNull().default("planned"),
     /** The open step, or null between steps. */
     openStep: integer("open_step"),

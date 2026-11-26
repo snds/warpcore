@@ -16,9 +16,9 @@ import { createSessionStore } from "../sessions/store";
 import type { TaskSource } from "../sources/store";
 import { INJECTION_FIXTURES } from "../prompt/injection-fixtures";
 import { DATA_RULE } from "../prompt/quote";
-import { type Applier, createApplier, createGitHub, NO_TOKEN } from "./apply";
+import { type Applier, createApplier, createGitHub, NO_REPO, NO_TOKEN } from "./apply";
 import { fakeGitHub } from "./fake-github";
-import { answeredQuestion, composeInstructions, createTaskRunner, filesInDiff } from "./runner";
+import { answeredQuestion, composeInstructions, createTaskRunner, filesInDiff, NO_REPO_NOTE } from "./runner";
 import { createTaskStore } from "./store";
 import { createWorkspaceContext, type WorkspaceContext } from "../workspace/context";
 import { fakeWorkspace } from "../workspace/fake";
@@ -102,7 +102,7 @@ const runsUntilStopped: Script = async function* ({ task, engine }) {
 };
 
 let engine: FakeEngine;
-let created: { sources?: TaskSource[] }[];
+let created: { sources?: TaskSource[]; repo?: unknown }[];
 let busyFor: number;
 let clock: number;
 let sourcesAsked: { owner: string; project: string | null }[];
@@ -113,7 +113,7 @@ const sandboxes: SandboxClient = {
       busyFor--;
       throw new SandboxError("busy");
     }
-    created.push({ ...(input.sources ? { sources: input.sources } : {}) });
+    created.push({ repo: input.repo, ...(input.sources ? { sources: input.sources } : {}) });
     return { id: "s", workdir: "/work", gateway: { baseUrl: "http://gw", apiKey: "placeholder" }, exec: async function* () {}, stop: async () => undefined };
   },
 };
@@ -225,6 +225,27 @@ describe("tasks", () => {
     expect(after.sessions.find((s) => s.id === sessionId)?.needsYou).toBe(false);
     // The patch can still be saved after a reject.
     expect((await call("alice", "GET", `/tasks/${id}/diff`)).body.diff).toBe(DIFF);
+  });
+
+  it("runs a task with no repo in an empty folder, and says why Accept can't push its files", async () => {
+    const hub = fakeGitHub({ token: "ghp_test", owner: "octocat", repo: "Hello-World", files: {}, branch: "master" });
+    const { call, runner } = setup({ applier: createApplier({ github: createGitHub({ token: "ghp_test" }, hub.fetchFn), personalOwners: [] }) });
+    const sessionId = await newSession(call);
+    const made = await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Write a haiku about trash day" });
+    expect(made.status).toBe(201);
+    expect(made.body.task.repo).toBeNull();
+    const id = made.body.task.id;
+    engine.scripts.push(proposes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    expect(created[0]!.repo).toBeNull();
+    expect(engine.calls[0]!.task!.repo).toBeNull();
+    expect(engine.calls[0]!.task!.instructions).toContain(NO_REPO_NOTE);
+    expect((await call("alice", "GET", `/tasks/${id}`)).body.task.waiting).toMatchObject({ applyBlocked: NO_REPO, applyAs: null });
+    const approve = await call("alice", "POST", `/tasks/${id}/approve`);
+    expect(approve.status).toBe(409);
+    expect(JSON.stringify(approve.body)).toContain(NO_REPO);
+    expect(hub.pulls).toHaveLength(0);
   });
 
   it("accepts by applying the diff through GitHub, as the repo's profile says", async () => {

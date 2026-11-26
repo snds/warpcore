@@ -50,7 +50,7 @@ export type TaskState = "planned" | "queued" | "running" | "paused" | "needs_you
 export type TaskFacts = {
   id: string;
   state: TaskState;
-  repoRemote: string;
+  repoRemote: string | null;
   alias: string;
   planSteps: number;
   stepsDone: number;

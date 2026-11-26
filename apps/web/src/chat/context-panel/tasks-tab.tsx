@@ -32,7 +32,7 @@ function WaitingRow({ task }: { task: TaskView }) {
       metaStyle="plain"
       href={taskPath(task.id)}
       title={task.title}
-      meta={meta(aliasLabel(task.alias), repoPath(task.repo.remote))}
+      meta={meta(aliasLabel(task.alias), task.repo && repoPath(task.repo.remote))}
       status={taskStatusWord(task)}
       tone={running ? "live" : "neutral"}
       action={

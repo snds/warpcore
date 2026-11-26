@@ -660,7 +660,7 @@ test.describe("New task, on a laptop", () => {
     await makingChats(page, fake);
     const form = page.getByRole("dialog", { name: "New task" });
     const plan = form.getByRole("button", { name: "Plan", exact: true });
-    await expect(plan).toHaveAccessibleDescription("Needs a task and a repo.");
+    await expect(plan).toHaveAccessibleDescription("Needs a task.");
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
     const repo = form.getByRole("textbox", { name: "Repo" });
     await repo.fill("http://localhost/hello.git");
@@ -885,7 +885,7 @@ test.describe("New task and the plan, on a phone", () => {
     await expect(top).toContainText("New task");
     const plan = top.getByRole("button", { name: "Plan" });
     await expect(plan).toHaveAttribute("data-kind", "primary");
-    await expect(plan).toHaveAccessibleDescription("Needs a task and a repo.");
+    await expect(plan).toHaveAccessibleDescription("Needs a task.");
     // The chat picker is a sheet here.
     await form.getByRole("button", { name: "Chat New chat" }).click();
     await expect(page.getByRole("dialog", { name: "Chat" })).toBeVisible();

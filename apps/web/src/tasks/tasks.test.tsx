@@ -712,7 +712,7 @@ describe("New task (Warpcore U-11)", () => {
   }
   const field = (dialog: HTMLElement, name: string) => within(dialog).getByRole("textbox", { name });
 
-  it("asks for the task first, then the chat, the repo and branch, the alias, the cap and the fixed review, with Plan off until a task and a repo", async () => {
+  it("asks for the task first, then the chat, the repo and branch, the alias, the cap and the fixed review, with Plan off until a task", async () => {
     const { dialog } = await openForm();
     await waitFor(() => expect(field(dialog, "Task")).toHaveFocus());
     const names = within(dialog).getAllByRole("textbox").map((el) => el.getAttribute("aria-label") ?? document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent ?? (el as HTMLInputElement).labels?.[0]?.textContent);
@@ -727,7 +727,7 @@ describe("New task (Warpcore U-11)", () => {
     expect(within(dialog).queryByRole("switch")).toBeNull();
     const plan = screen.getByRole("button", { name: "Plan" });
     expect(plan).toHaveAttribute("aria-disabled", "true");
-    expect(plan).toHaveAccessibleDescription("Needs a task and a repo.");
+    expect(plan).toHaveAccessibleDescription("Needs a task.");
   });
 
   it("mirrors the task's first line in the title, and names the repo in the overline once it's a good one", async () => {
@@ -788,6 +788,17 @@ describe("New task (Warpcore U-11)", () => {
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(createSession).toHaveBeenCalledWith("Say hello", "personal");
     expect(createTask).toHaveBeenLastCalledWith(SESSION, { instructions: "Say hello", repo: { remote: "https://github.com/snds/x.git", baseRef: "main" }, policy: "auto", urgent: false });
+  });
+
+  it("plans a task with no repo: the field is optional, and it sends none", async () => {
+    const { dialog } = await openForm({ sessionId: SESSION });
+    const createTask = vi.spyOn(api, "createTask").mockResolvedValue(task({ repo: null }));
+    expect(within(dialog).getByText("Optional. Without one, it starts in an empty folder.")).toBeTruthy();
+    fireEvent.change(field(dialog, "Task"), { target: { value: "Write a haiku about trash day" } });
+    expect(screen.getByRole("button", { name: "Plan" })).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+    await waitFor(() => expect(createTask).toHaveBeenCalled());
+    expect(createTask).toHaveBeenCalledWith(SESSION, { instructions: "Write a haiku about trash day", repo: null, policy: "auto", urgent: false });
   });
 
   it("sends the alias and the cap when they differ from what the server would choose", async () => {

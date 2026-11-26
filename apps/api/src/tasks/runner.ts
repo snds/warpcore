@@ -62,8 +62,13 @@ const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\
  * What the engine is given. The person's words come first and are the only instructions. Anything a model wrote, such
  * as questions tasks asked before, is quoted data, and the rule for that comes last.
  */
-export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { context?: TaskRow["context"] }, allowed: string[]): string {
+/** A task with no repo starts in an empty folder. What it makes there is what the person reviews. */
+export const NO_REPO_NOTE =
+  "This task has no repo: the folder you start in is empty. Anything the person should get, such as a document or a file, goes in this folder, and it's what they review. If the answer is just words, say it in your last message and leave the folder empty.";
+
+export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { context?: TaskRow["context"]; repoRemote?: string | null }, allowed: string[]): string {
   const parts = [task.instructions.trim(), `Plan:\n${task.plan.map((step, at) => `${at + 1}. ${step}`).join("\n")}`];
+  if (task.repoRemote === null) parts.push(NO_REPO_NOTE);
   if (allowed.length) {
     const asked = allowed.map((question) => `- ${question}`).join("\n");
     parts.push(`Already allowed in this project, so there's no need to ask:\n${quoteData("questions tasks asked before, answered yes for this project", asked)}`);
@@ -208,7 +213,7 @@ export function createTaskRunner(options: RunnerOptions) {
       alias: row.alias,
       spendCapUsd: Number(row.spendCapUsd),
       instructions: composeInstructions(row, allowed),
-      repo: { remote: row.repoRemote, baseRef: row.repoBaseRef },
+      repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null,
     });
     const sources = (await options.sources?.forTask(row.ownerSub, row.projectTag)) ?? [];
     const runStart = now();

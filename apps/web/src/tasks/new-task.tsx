@@ -143,8 +143,8 @@ export function seedDraft(sessionId: string | undefined, from: NewTaskFrom | und
     chat: sessionId ?? from.sessionId,
     made: null,
     instructions: from.instructions,
-    remote: from.repo.remote,
-    baseRef: from.repo.baseRef,
+    remote: from.repo?.remote ?? "",
+    baseRef: from.repo?.baseRef ?? "main",
     repoTyped: true,
     alias: from.alias ?? null,
     cap: from.spendCapUsd !== undefined ? capText(from.spendCapUsd) : current().cap,
@@ -159,7 +159,9 @@ const repoPath = (remote: string) => remote.trim().replace(/^https:\/\/[^/]+\//,
 export const REPO_ERROR = "Use an https address outside this server, with no login in it.";
 export const BRANCH_ERROR = "That isn't a branch name.";
 export const CAP_ERROR = "From $0 to $10, in whole cents.";
-export const NEEDS = "Needs a task and a repo.";
+export const NEEDS = "Needs a task.";
+/** Under the Repo field: a task without one works in an empty folder. */
+export const NO_REPO_HELP = "Optional. Without one, it starts in an empty folder.";
 
 const repoProblem = (remote: string) => (remote.trim() && !TaskRepo.shape.remote.safeParse(remote).success ? REPO_ERROR : null);
 const branchProblem = (ref: string) => (!TaskRepo.shape.baseRef.safeParse(ref.trim() || "main").success ? BRANCH_ERROR : null);
@@ -210,7 +212,7 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
     api.tasks({ sessionId: d.chat }).then(
       (r) => {
         const last = r.tasks[0];
-        if (live && last && !current().repoTyped) setDraft({ remote: last.repo.remote, baseRef: last.repo.baseRef });
+        if (live && last?.repo && !current().repoTyped) setDraft({ remote: last.repo.remote, baseRef: last.repo.baseRef });
       },
       () => undefined,
     );
@@ -239,7 +241,7 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
   const names = aliases?.map((a) => a.alias) ?? [];
   const alias = d.alias ?? (names.includes(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : (names[0] ?? DEFAULT_TASK_ALIAS));
   const errors = { repo: repoProblem(d.remote), branch: branchProblem(d.baseRef), cap: d.cap === "" ? null : capValue(d.cap) === null ? CAP_ERROR : null };
-  const reason = !d.instructions.trim() || !d.remote.trim() ? NEEDS : (errors.repo ?? errors.branch ?? errors.cap);
+  const reason = !d.instructions.trim() ? NEEDS : (errors.repo ?? (d.remote.trim() ? errors.branch : null) ?? errors.cap);
 
   const plan = async () => {
     if (busy) return;
@@ -249,7 +251,7 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
     }
     setBusy(true);
     setProblem(null);
-    const repo = { remote: d.remote.trim(), baseRef: d.baseRef.trim() || "main" };
+    const repo = d.remote.trim() ? { remote: d.remote.trim(), baseRef: d.baseRef.trim() || "main" } : null;
     const cap = capValue(d.cap);
     try {
       let into = d.chat;
@@ -269,7 +271,7 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
         policy: "auto",
         urgent: false,
       });
-      rememberRepo(repo);
+      if (repo) rememberRepo(repo);
       discard();
       setTouched({ repo: false, branch: false, cap: false });
       done(created);
@@ -305,6 +307,7 @@ function Fields({ form, phone, task }: { form: Form; phone: boolean; task: Ref<H
       spellCheck={false}
       disabled={busy}
       value={d.remote}
+      helper={NO_REPO_HELP}
       error={touched.repo ? errors.repo : undefined}
       onBlur={blur("repo")}
       onChange={(e) => setDraft({ remote: e.target.value, repoTyped: true })}
