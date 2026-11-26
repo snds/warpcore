@@ -537,7 +537,8 @@ describe("connection", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Waiting to send. Cancel" }));
     act(() => reportUp());
     await act(async () => {});
-    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    // The message itself never went. Other POSTs (a task marked seen, say) can land on a slow runner and aren't the send.
+    expect(calls.some((c) => c.path.endsWith("/messages") && c.method === "POST")).toBe(false);
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("hello");
   });
 
