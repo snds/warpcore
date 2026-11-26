@@ -217,6 +217,33 @@ for (const viewport of VIEWPORTS) {
 test.describe("laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("a reply at work says what its tool is doing, with its time, and folds the steps it finished (TH.9)", async ({ page }) => {
+    await open(page, { messages: EARLIER });
+    let served = 0;
+    await page.route(`**/api/sessions/${SESSION_ID}/replies/${REPLY_ID}/events*`, (r) => {
+      // Once: a step done and one still running. A reconnect waits, so the reply stays live.
+      if (served++ > 0) return new Promise<void>(() => {});
+      return r.fulfill({
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: sse([
+          { type: "routing", alias: "coding", model: "anthropic/claude-sonnet-5-5", routing: "primary" },
+          { type: "tool_call", call: { id: "c1", name: "set_reminder", arguments: "{}" } },
+          { type: "tool_result", toolCallId: "c1", content: "ok" },
+          { type: "tool_call", call: { id: "c2", name: "web_search", arguments: "{}" } },
+        ]),
+      });
+    });
+    await page.getByRole("textbox", { name: "Message" }).fill("Remind me, then look it up");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/Searching the web · \d:\d\d/)).toBeVisible();
+    const folded = page.locator("[data-reply-steps]");
+    const line = folded.getByRole("button", { name: /^1 step · \d:\d\d$/ });
+    await expect(line).toBeVisible();
+    await line.click();
+    await expect(folded.getByRole("list", { name: "Steps" })).toContainText(/Setting a reminder · \d:\d\d/);
+  });
+
   test("Reply quotes a message over the composer, × takes it back, and the quote goes ahead of what's sent (TH.8)", async ({ page }) => {
     const sent: string[] = [];
     page.on("request", (req) => {

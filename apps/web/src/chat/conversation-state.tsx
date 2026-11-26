@@ -9,6 +9,7 @@ import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
 import { withQuote, type Quote } from "./reply-quote";
+import { endOpen, stepEnded, stepStarted, type ReplyStep } from "./reply-steps";
 import { currentRoute, forgetLastChat, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
 import { tasksChanged } from "../tasks/tasks-state";
 
@@ -42,6 +43,8 @@ export type LiveReply = {
   reply: Reply;
   text: string;
   route: Extract<ReplyEvent, { type: "routing" }> | null;
+  /** What it has done and is doing, step by step (TH.9). */
+  steps: ReplyStep[];
 };
 
 export type ConversationState = {
@@ -273,14 +276,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const follow = useCallback(
     (reply: Reply) => {
       stopFollowing();
-      setLive({ reply, text: "", route: null });
+      setLive({ reply, text: "", route: null, steps: [] });
       let pending = "";
       let paint: ReturnType<typeof setTimeout> | undefined;
       const flush = () => {
         paint = undefined;
         const text = pending;
         pending = "";
-        if (text) setLive((current) => (current?.reply.id === reply.id ? { ...current, text: current.text + text } : current));
+        if (text) setLive((current) => (current?.reply.id === reply.id ? { ...current, text: current.text + text, steps: endOpen(current.steps, Date.now()) } : current));
       };
       const finish = (message: Message | null) => {
         clearTimeout(paint);
@@ -304,7 +307,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
               pending += event.text;
               paint ??= setTimeout(flush, PAINT_MS);
               break;
+            case "tool_call":
+              setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepStarted(current.steps, event.call, Date.now()) } : current));
+              break;
             case "tool_result":
+              setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepEnded(current.steps, event.toolCallId, Date.now()) } : current));
               // The model started a task (or tried to): the chat's task list looks again now.
               tasksChanged(reply.sessionId);
               break;

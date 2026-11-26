@@ -4,6 +4,9 @@ import {
   Accessory,
   AppFrameAccessory,
   Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Composer,
   EmptyDescription,
   EmptyHeader,
@@ -31,6 +34,7 @@ import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { writingSeq } from "./beside";
 import { aliasLabel } from "./auto-alias";
 import { quoteLine } from "./reply-quote";
+import { foldedLine, stepTime, type ReplyStep } from "./reply-steps";
 import { usd } from "./provenance";
 import { count, meta, counted } from "../shell/format";
 import { useShellNotices } from "../shell/notices";
@@ -270,13 +274,53 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
   const { session, messages } = useConversation();
   const seq = writingSeq(session, messages);
   const route = live.route;
-  const phase = stopping ? "stopping" : !route ? "waiting" : live.text === "" ? "thinking" : "writing";
+  // TH.9: a tool at work says what it's doing, in plain words, with its own time.
+  const open = live.steps.find((s) => s.endedAt === null) ?? null;
+  const now = useTicking(open !== null);
+  const doing = open ? `${open.label} · ${stepTime(now - open.startedAt)}` : null;
+  const phase = stopping ? "stopping" : (doing ?? (!route ? "waiting" : live.text === "" ? "thinking" : "writing"));
   const orb = phase === "waiting" ? "queued" : phase === "thinking" ? "thinking" : "working";
   const provenance = route
     ? { alias: route.alias, model: route.model, routing: route.routing, inputTokens: null, outputTokens: null, costUsd: null }
     : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
   return (
-    <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq} />
+    <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq}>
+      <FoldedSteps steps={live.steps} />
+    </LiveChatMessage>
+  );
+}
+
+/** Now, read again each second while `on`: a running step's time. */
+function useTicking(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
+}
+
+/** TH.9: the steps a reply finished, folded into one quiet line that opens to each, with its time. */
+function FoldedSteps({ steps }: { steps: ReplyStep[] }) {
+  const line = foldedLine(steps);
+  if (!line) return null;
+  return (
+    <Collapsible data-reply-steps="">
+      <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>{line}</CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul aria-label="Steps" className="flex flex-col gap-1 pt-1">
+          {steps
+            .filter((s) => s.endedAt !== null)
+            .map((s) => (
+              <li key={s.id} className="type-meta text-text-secondary">
+                {`${s.label} · ${stepTime(s.endedAt! - s.startedAt)}`}
+              </li>
+            ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
