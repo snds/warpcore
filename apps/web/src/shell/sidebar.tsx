@@ -3,7 +3,7 @@ import { AppFrameSidebar, AppLockup, Button, Icon, NavItem, NavSection, SidebarF
 import type { Spend } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
-import { CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
+import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
@@ -155,6 +155,16 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           onClick={(event) => {
             event.preventDefault();
             navigate(CHATS_PATH);
+          }}
+        />
+        <NavItem
+          label="Automations"
+          icon="timer"
+          href={AUTOMATIONS_PATH}
+          current={route.kind === "automations"}
+          onClick={(event) => {
+            event.preventDefault();
+            navigate(AUTOMATIONS_PATH);
           }}
         />
         <NavItem label="Docs" icon="document" href={DOCS_PATH} current={section === "docs"} />

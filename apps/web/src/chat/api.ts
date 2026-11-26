@@ -1,4 +1,4 @@
-import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse } from "@warpcore/contracts";
+import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -126,6 +126,14 @@ export const api = {
   startReply: (sessionId: string, alias: string) => request(z.object({ reply: Reply }), `/sessions/${sessionId}/replies`, { alias }).then((r) => r.reply),
   activeReply: (sessionId: string) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies/active`).then((r) => r.reply),
   cancelReply: (reply: Reply) => request(z.object({ reply: Reply }), `/sessions/${reply.sessionId}/replies/${reply.id}/cancel`, {}),
+  /** TH.6: the person's automations and their runs. */
+  automations: () => request(AutomationsResponse, "/automations").then((r) => r.automations),
+  createAutomation: (body: CreateAutomationRequest) => request(AutomationResponse, "/automations", body).then((r) => r.automation),
+  updateAutomation: (id: string, change: UpdateAutomationRequest) => request(AutomationResponse, `/automations/${id}`, change, "PATCH").then((r) => r.automation),
+  deleteAutomation: (id: string) => request(z.undefined(), `/automations/${id}`, undefined, "DELETE"),
+  runAutomation: (id: string) => request(AutomationRunResponse, `/automations/${id}/run`, {}),
+  automationRuns: (unseen = false) => request(AutomationRunsResponse, `/automations/runs${unseen ? "?unseen=true" : ""}`).then((r) => r.runs),
+  seenAutomationRun: (id: string) => request(z.undefined(), `/automations/runs/${id}/seen`, {}),
   spend: () => request(z.object({ spend: Spend }), "/spend").then((r) => r.spend),
   spendCaps: () => request(z.object({ caps: SpendCaps }), "/spend/caps").then((r) => r.caps),
   setSpendCaps: (caps: SpendCaps) => request(z.object({ caps: SpendCaps }), "/spend/caps", caps, "PUT").then((r) => r.caps),
