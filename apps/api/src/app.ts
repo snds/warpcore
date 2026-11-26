@@ -12,6 +12,8 @@ import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { sessionRoutes } from "./sessions/routes";
 import { projectRoutes } from "./projects/routes";
+import { automationRoutes } from "./automations/routes";
+import type { AutomationStore } from "./automations/store";
 import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
@@ -66,6 +68,8 @@ export function createApp(
   continuing: Continue | null = null,
   /** T2.3 (D19): each person's notes. */
   brains: Brains | null = null,
+  /** TH.6: each person's automations. */
+  automations: AutomationStore | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -91,6 +95,7 @@ export function createApp(
   const chatTools = tasks ? [startTaskTool({ store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null })] : [];
   app.route("/sessions", sessionRoutes(store, createReplies(store, gateway, brains, chatTools)));
   if (projects) app.route("/projects", projectRoutes(projects));
+  if (automations) app.route("/automations", automationRoutes(automations));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));

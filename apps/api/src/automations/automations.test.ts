@@ -1,0 +1,183 @@
+import { resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { describe, expect, it } from "vitest";
+import type { Automation, AutomationRun, Schedule } from "@warpcore/contracts";
+import { ACCESS_HEADER } from "../access";
+import { createApp } from "../app";
+import type { Db } from "../db/client";
+import { createProjectStore } from "../projects/store";
+import { nextRun, zonedInstant } from "./schedule";
+import { createScheduler } from "./scheduler";
+import { createAutomationStore } from "./store";
+
+const MIGRATIONS = resolve(import.meta.dirname, "../../drizzle");
+
+async function freshDb() {
+  const client = new PGlite();
+  const db = drizzle(client) as unknown as Db;
+  await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
+  return db;
+}
+
+const iso = (d: Date | null) => d?.toISOString() ?? null;
+
+describe("nextRun (TH.6)", () => {
+  const la = "America/Los_Angeles";
+
+  it("a one-time schedule runs once, then never", () => {
+    const s: Schedule = { repeat: "once", at: "2026-12-20T17:00:00.000Z" };
+    expect(iso(nextRun(s, new Date("2026-12-01T00:00:00Z")))).toBe("2026-12-20T17:00:00.000Z");
+    expect(nextRun(s, new Date("2026-12-20T17:00:00Z"))).toBeNull();
+  });
+
+  it("daily keeps its local time across a daylight-saving change", () => {
+    const s: Schedule = { repeat: "daily", time: "09:00", timeZone: la };
+    // 9 AM PDT is 16:00 UTC; after the 2026-11-01 change, 9 AM PST is 17:00 UTC.
+    expect(iso(nextRun(s, new Date("2026-10-31T12:00:00Z")))).toBe("2026-10-31T16:00:00.000Z");
+    expect(iso(nextRun(s, new Date("2026-10-31T16:00:00Z")))).toBe("2026-11-01T17:00:00.000Z");
+  });
+
+  it("weekdays skip the weekend", () => {
+    const s: Schedule = { repeat: "weekdays", time: "08:00", timeZone: la };
+    // Friday 2026-11-27, after 8 AM: next is Monday 2026-11-30.
+    expect(iso(nextRun(s, new Date("2026-11-27T20:00:00Z")))).toBe("2026-11-30T16:00:00.000Z");
+  });
+
+  it("weekly lands on its weekday", () => {
+    const s: Schedule = { repeat: "weekly", weekday: 1, time: "09:00", timeZone: la };
+    expect(iso(nextRun(s, new Date("2026-11-26T00:00:00Z")))).toBe("2026-11-30T17:00:00.000Z");
+  });
+
+  it("monthly on the 31st uses a short month's last day", () => {
+    const s: Schedule = { repeat: "monthly", day: 31, time: "10:00", timeZone: "UTC" };
+    expect(iso(nextRun(s, new Date("2026-11-02T00:00:00Z")))).toBe("2026-11-30T10:00:00.000Z");
+    expect(iso(nextRun(s, new Date("2026-12-01T00:00:00Z")))).toBe("2026-12-31T10:00:00.000Z");
+  });
+
+  it("a time the clocks skip moves forward by the gap, as calendars do", () => {
+    // 2027-03-14 02:30 doesn't exist in Los Angeles: 02:00 PST jumps to 03:00 PDT. It runs at 03:30 PDT (10:30 UTC).
+    expect(zonedInstant(2027, 3, 14, 2, 30, la).toISOString()).toBe("2027-03-14T10:30:00.000Z");
+  });
+
+  it("a time that happens twice takes the first", () => {
+    // 2026-11-01 01:30 happens in PDT (08:30 UTC) and again in PST (09:30 UTC).
+    expect(zonedInstant(2026, 11, 1, 1, 30, la).toISOString()).toBe("2026-11-01T08:30:00.000Z");
+  });
+});
+
+describe("automations (TH.6)", { timeout: 30_000 }, () => {
+  async function setup(start = "2026-11-26T12:00:00Z") {
+    const db = await freshDb();
+    let now = new Date(start);
+    const clock = () => now;
+    const store = createAutomationStore(db, clock);
+    const projects = createProjectStore(db);
+    const app = createApp({ verify: async (sub) => ({ email: `${sub}@example.com`, sub }) }, null as never, null, null, null, undefined, null, null, null, null, null, null, projects, null, null, store);
+    const call = async (who: string, method: string, path: string, body?: unknown) => {
+      const res = await app.request(`/api/automations${path === "/" ? "" : path}`, { method, headers: { [ACCESS_HEADER]: who, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return { status: res.status, json: res.status === 204 ? null : ((await res.json()) as any) };
+    };
+    return { db, store, projects, call, setNow: (t: string) => (now = new Date(t)) };
+  }
+
+  const reminder = { kind: "reminder", title: "Re-sign the Linear app", instructions: "The Linear sign-in ends about Dec 25.", schedule: { repeat: "once", at: "2026-12-20T17:00:00Z" } };
+
+  it("makes a reminder and plans its run", async () => {
+    const { call } = await setup();
+    const made = await call("sean", "POST", "/", reminder);
+    expect(made.status).toBe(201);
+    const a = made.json.automation as Automation;
+    expect(a.nextRunAt).toBe("2026-12-20T17:00:00.000Z");
+    expect(a.enabled).toBe(true);
+    expect((await call("sean", "GET", "/")).json.automations).toHaveLength(1);
+  });
+
+  it("refuses kinds it can't run yet, with a plain reason", async () => {
+    const { call } = await setup();
+    const res = await call("sean", "POST", "/", { ...reminder, kind: "task" });
+    expect(res.status).toBe(400);
+    expect(res.json.error.message).toMatch(/Reminders are/);
+  });
+
+  it("keeps each person's automations to themselves", async () => {
+    const { call } = await setup();
+    const id = (await call("sean", "POST", "/", reminder)).json.automation.id;
+    expect((await call("other", "GET", `/${id}`)).status).toBe(404);
+    expect((await call("other", "PATCH", `/${id}`, { enabled: false })).status).toBe(404);
+    expect((await call("other", "DELETE", `/${id}`)).status).toBe(404);
+    expect((await call("other", "POST", `/${id}/run`)).status).toBe(404);
+    expect((await call("other", "GET", "/")).json.automations).toHaveLength(0);
+  });
+
+  it("won't attach someone else's project", async () => {
+    const { call, projects } = await setup();
+    const theirs = await projects.ensure("other", "Theirs");
+    expect((await call("sean", "POST", "/", { ...reminder, projectId: theirs.id })).status).toBe(400);
+    const mine = await projects.ensure("sean", "Mine");
+    expect((await call("sean", "POST", "/", { ...reminder, projectId: mine.id })).status).toBe(201);
+  });
+
+  it("pausing clears the next run; switching on plans it again", async () => {
+    const { call } = await setup();
+    const id = (await call("sean", "POST", "/", { ...reminder, schedule: { repeat: "daily", time: "09:00", timeZone: "UTC" } })).json.automation.id;
+    expect((await call("sean", "PATCH", `/${id}`, { enabled: false })).json.automation.nextRunAt).toBeNull();
+    expect((await call("sean", "PATCH", `/${id}`, { enabled: true })).json.automation.nextRunAt).toBe("2026-11-27T09:00:00.000Z");
+  });
+
+  it("the scheduler fires a due reminder once, and Home can see it until it's seen", async () => {
+    const { call, store, setNow } = await setup();
+    const id = (await call("sean", "POST", "/", reminder)).json.automation.id;
+    const scheduler = createScheduler({ store, log: () => {} });
+    expect(await scheduler.tick()).toBe(0);
+    setNow("2026-12-20T17:00:30Z");
+    expect(await scheduler.tick()).toBe(1);
+    expect(await scheduler.tick()).toBe(0);
+    const a = (await call("sean", "GET", `/${id}`)).json.automation as Automation;
+    expect(a.lastOutcome).toBe("reminded");
+    expect(a.nextRunAt).toBeNull();
+    const runs = (await call("sean", "GET", "/runs?unseen=true")).json.runs as AutomationRun[];
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ title: "Re-sign the Linear app", message: "The Linear sign-in ends about Dec 25.", outcome: "reminded" });
+    expect((await call("other", "POST", `/runs/${runs[0]!.id}/seen`)).status).toBe(404);
+    expect((await call("sean", "POST", `/runs/${runs[0]!.id}/seen`)).status).toBe(204);
+    expect((await call("sean", "GET", "/runs?unseen=true")).json.runs).toHaveLength(0);
+    expect((await call("sean", "GET", "/runs")).json.runs).toHaveLength(1);
+  });
+
+  it("a repeating reminder plans its next run after firing", async () => {
+    const { call, store, setNow } = await setup();
+    const id = (await call("sean", "POST", "/", { ...reminder, schedule: { repeat: "daily", time: "09:00", timeZone: "UTC" } })).json.automation.id;
+    setNow("2026-11-27T09:00:05Z");
+    await createScheduler({ store, log: () => {} }).tick();
+    expect((await call("sean", "GET", `/${id}`)).json.automation.nextRunAt).toBe("2026-11-28T09:00:00.000Z");
+  });
+
+  it("two sweeps at once record a run only once", async () => {
+    const { call, store, setNow } = await setup();
+    await call("sean", "POST", "/", reminder);
+    setNow("2026-12-20T17:01:00Z");
+    const [a, b] = [createScheduler({ store, log: () => {} }), createScheduler({ store, log: () => {} })];
+    const ran = (await Promise.all([a.tick(), b.tick()])).reduce((x, y) => x + y, 0);
+    expect(ran).toBe(1);
+    expect((await call("sean", "GET", "/runs")).json.runs).toHaveLength(1);
+  });
+
+  it("Run now runs it without using up its scheduled slot", async () => {
+    const { call } = await setup();
+    const id = (await call("sean", "POST", "/", reminder)).json.automation.id;
+    const res = await call("sean", "POST", `/${id}/run`);
+    expect(res.status).toBe(200);
+    expect(res.json.run.outcome).toBe("reminded");
+    expect(res.json.automation.nextRunAt).toBe("2026-12-20T17:00:00.000Z");
+  });
+
+  it("deleting removes it and its runs", async () => {
+    const { call } = await setup();
+    const id = (await call("sean", "POST", "/", reminder)).json.automation.id;
+    await call("sean", "POST", `/${id}/run`);
+    expect((await call("sean", "DELETE", `/${id}`)).status).toBe(204);
+    expect((await call("sean", "GET", "/runs")).json.runs).toHaveLength(0);
+  });
+});

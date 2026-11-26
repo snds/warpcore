@@ -1,7 +1,7 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import type { Citation, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { Citation, Schedule, TaskPolicy, ToolCall } from "@warpcore/contracts";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
 export const messageRole = pgEnum("message_role", ["system", "user", "assistant", "tool"]);
@@ -371,4 +371,48 @@ export const linearLinks = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("linear_links_retry").on(t.retryAt)],
+);
+
+export const automationKind = pgEnum("automation_kind", ["reminder", "checkin", "task", "watch"]);
+export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "failed"]);
+
+/**
+ * TH.6: a saved instruction plus a schedule. `schedule` is the contract's `Schedule`; `nextRunAt` is worked out from
+ * it whenever it changes or a run ends, and is null while paused or once a one-time automation has run.
+ */
+export const automations = pgTable(
+  "automations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    kind: automationKind("kind").notNull(),
+    title: text("title").notNull(),
+    instructions: text("instructions").notNull().default(""),
+    schedule: jsonb("schedule").$type<Schedule>().notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    lastOutcome: automationRunOutcome("last_outcome"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("automations_owner").on(t.ownerSub), index("automations_due").on(t.nextRunAt)],
+);
+
+/** TH.6: what each run did. A reminder's run is the notice Home shows until it's seen. */
+export const automationRuns = pgTable(
+  "automation_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    automationId: uuid("automation_id")
+      .notNull()
+      .references(() => automations.id, { onDelete: "cascade" }),
+    ownerSub: text("owner_sub").notNull(),
+    outcome: automationRunOutcome("outcome").notNull(),
+    message: text("message").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+  },
+  (t) => [index("automation_runs_owner").on(t.ownerSub, t.at)],
 );

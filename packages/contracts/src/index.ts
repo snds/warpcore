@@ -344,4 +344,5 @@ export * from "./glossary";
 export * from "./brain";
 export * from "./brain-wire";
 export * from "./projects";
+export * from "./automations";
 export * from "./states";
