@@ -809,35 +809,19 @@ test.describe("one primary per screen, on a laptop", () => {
 test.describe("one solid action with another task waiting, on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the needs-you block's Review is the one solid action, and a page's own primary turns it to outline", async ({ page }) => {
-    const fake = newFake(baseTask({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 1000 }));
+  test("no needs-you block takes the solid action (TH.12): the page's own primary is the one", async ({ page }) => {
+    const fake = newFake(baseTask({ state: "planned", plan: ["Write it"] }));
     await open(page, `/tasks/${TASK}`, fake);
     await anotherWaits(page, fake);
     await page.reload();
-    const block = page.locator('[data-slot="needs-you"]').filter({ hasText: "Tidy the docs" });
-    const create = places(page).getByRole("button", { name: "New task" });
-    // A running task: the block's Review is solid, and New task stands down.
-    await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you");
-    await expect(create).not.toHaveAttribute("data-variant", "default");
-    await expect(solids(page)).toHaveCount(1);
-
-    // Search, with nothing of its own to press.
-    await page.goto("/search");
-    await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you");
-    await expect(solids(page)).toHaveCount(1);
-
-    // A plan's Start is the page's own: the block's Review goes to outline.
-    fake.task = baseTask({ state: "planned", plan: ["Write it"] });
-    await page.goto(`/tasks/${TASK}`);
+    await expect(page.locator('[data-slot="needs-you"]').filter({ hasText: "Tidy the docs" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
-    await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you-outline");
     await expect(solids(page)).toHaveCount(1);
 
     // An ended task's New task from this one, the same.
     fake.task = baseTask({ state: "failed", outcome: "The task reached its spend cap." });
     await page.goto(`/tasks/${TASK}`);
     await expect(page.getByRole("button", { name: "New task from this one" })).toBeVisible();
-    await expect(block.getByRole("button", { name: "Review" })).toHaveAttribute("data-variant", "needs-you-outline");
     await expect(solids(page)).toHaveCount(1);
   });
 });

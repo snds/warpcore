@@ -1,14 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, NeedsYou, type AccessoryProps } from "@unicron/ui";
+import type { AccessoryProps } from "@unicron/ui";
 import type { TaskView } from "@warpcore/contracts";
-import { api } from "../chat/api";
 import { useAppStatus } from "../chat/conversation-state";
 import { useConversationPanel } from "../chat/panel-state";
 import { taskPath, type Route } from "../chat/route";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { count, countdown, meta, counted } from "./format";
 import { navigate, useRoute } from "./navigation";
-import { useClaimPrimary, usePagePrimaryClaimed } from "./primary";
+import { useToast } from "./toasts";
 
 /**
  * Channel 3 of the five (cross-app decisions §1, Warpcore U-04): something waits on the person. On a
@@ -145,36 +144,7 @@ function useOpenWaiting() {
   };
 }
 
-/** `+212 −48` for a proposal's diff, read once it's asked for. Null until known, or when it can't be read. */
-function useDiffSize(task: TaskView | null): string | null {
-  const id = task?.waiting?.kind === "proposal" ? task.id : null;
-  const version = task?.updatedAt;
-  const [size, setSize] = useState<{ for: string; text: string } | null>(null);
-  useEffect(() => {
-    if (!id) return;
-    let current = true;
-    api.taskDiff(id).then(
-      (diff) => {
-        if (!current) return;
-        let added = 0;
-        let removed = 0;
-        for (const line of diff.split("\n")) {
-          if (line.startsWith("+") && !line.startsWith("+++")) added += 1;
-          else if (line.startsWith("-") && !line.startsWith("---")) removed += 1;
-        }
-        setSize({ for: `${id}:${version}`, text: `+${added} −${removed}` });
-      },
-      // Unknown, so it isn't said.
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [id, version]);
-  return size && size.for === `${id}:${version}` ? size.text : null;
-}
-
-/** The block's line under its title. */
+/** The line under a waiting task's title: its time left, its changes, or what holds it. */
 export function needsYouBody(task: TaskView, left: number | null, diffSize: string | null): string {
   const waiting = task.waiting;
   if (waiting?.kind === "question") return `Denies in ${countdown(left ?? waiting.expiresInMs)}`;
@@ -185,34 +155,41 @@ export function needsYouBody(task: TaskView, left: number | null, diffSize: stri
 }
 
 /**
- * Desktop and medium: the one `NeedsYou` block at the top of the content column, for the task that
- * has waited longest. Its title is the task's, with `· +1` when more wait. It holds one action,
- * solid unless the page holds its own primary, and no dismiss: it goes when the task no longer waits.
+ * The tasks that began to wait since the last look (TH.12): in `now` and not in `seen`. The first
+ * look (`seen` null) raises none, since Home and the dot already say what was waiting before.
  */
-export function NeedsYouBlock() {
-  // The block sits above the chat and pushes it down, so in a task's own chat it stands down: the thread shows the task.
-  // A phone's strip still shows there: the phone has no panel on screen to say it.
-  const top = useTopNeedsYou({ skipThisChat: true });
-  const diffSize = useDiffSize(top?.kind === "review" ? top.task : null);
-  // Its solid action is the screen's one: the top bar's create turns neutral while it shows. A page's own
-  // primary (a plan's Start, New task from this one) outranks it: then the block's action is in outline.
-  useClaimPrimary(top !== null, "needs-you");
-  const pageHolds = usePagePrimaryClaimed();
-  if (!top) return null;
-  const { task, more, kind, left, open } = top;
-  return (
-    <NeedsYou
-      data-task={task.id}
-      title={task.title}
-      more={more || undefined}
-      body={needsYouBody(task, left, diffSize)}
-      action={
-        <Button variant={pageHolds ? "needs-you-outline" : "needs-you"} onClick={open}>
-          {ACTION_WORD[kind]}
-        </Button>
-      }
-    />
-  );
+export function newlyWaiting(seen: ReadonlySet<string> | null, now: readonly TaskView[]): TaskView[] {
+  if (seen === null) return [];
+  return now.filter((task) => !seen.has(task.id));
+}
+
+/**
+ * Desktop and medium (TH.12, notices never move the page): what needs you is a Home row and the dot,
+ * and a task that begins to wait raises one corner toast with its action, which moves nothing. Not
+ * for a task whose own page or chat is open: the screen already shows it.
+ */
+export function NeedsYouToasts() {
+  // `sessions` is null until what waits has been read once: the empty list before that is no look at all.
+  const { tasks: all, sessions } = useNeedsYou();
+  const tasks = sessions === null ? null : all;
+  const route = useRoute();
+  const toast = useToast();
+  const [seen, setSeen] = useState<Set<string> | null>(null);
+  const screenTask = screenTaskOf(route);
+  const screenChat = route.kind === "session" ? route.id : null;
+  useEffect(() => {
+    if (!tasks) return;
+    const fresh = newlyWaiting(seen, tasks);
+    if (seen === null || tasks.length !== seen.size || fresh.length > 0) setSeen(new Set(tasks.map((t) => t.id)));
+    for (const task of fresh) {
+      if (task.id === screenTask || (task.sessionId && task.sessionId === screenChat)) continue;
+      const kind = waitingKind(task);
+      toast(task.title, { description: needsYouBody(task, null, null), action: { label: ACTION_WORD[kind], onClick: () => navigate(taskPath(task.id)) } });
+    }
+    // Only a change in what waits raises a toast; moving between screens doesn't.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tasks]);
+  return null;
 }
 
 /**

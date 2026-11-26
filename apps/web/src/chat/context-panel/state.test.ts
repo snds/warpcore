@@ -14,7 +14,9 @@ import {
   shownCount,
   stateAfterShowingList,
   storedState,
+  shownTabFor,
   storedTab,
+  tabsFor,
   tasksAmongMessages,
   tasksCount,
   tasksLive,
@@ -70,10 +72,26 @@ describe("the panel's state", () => {
     expect(storedState(null, "0")).toBe("hidden");
   });
 
-  it("remembers the tab, and starts on Tasks", () => {
+  it("remembers the tab, and starts on Threads", () => {
     expect(storedTab("files")).toBe("files");
-    expect(storedTab(null)).toBe("overview");
-    expect(storedTab("pages")).toBe("overview");
+    expect(storedTab(null)).toBe("threads");
+    expect(storedTab("pages")).toBe("threads");
+  });
+
+  it("gives a project's chat Threads and Context, a thread Context and the four, and a chat the four (TH.5)", () => {
+    expect(tabsFor("project")).toEqual(["threads", "overview"]);
+    expect(tabsFor("thread")).toEqual(["overview", "tasks", "artifacts", "envs", "files"]);
+    expect(tabsFor("chat")).toEqual(["tasks", "artifacts", "envs", "files"]);
+  });
+
+  it("shows the kept tab where the chat has it, else the nearest one", () => {
+    expect(shownTabFor("threads", "project")).toBe("threads");
+    expect(shownTabFor("tasks", "project")).toBe("threads");
+    expect(shownTabFor("files", "project")).toBe("overview");
+    expect(shownTabFor("threads", "thread")).toBe("overview");
+    expect(shownTabFor("files", "thread")).toBe("files");
+    expect(shownTabFor("threads", "chat")).toBe("tasks");
+    expect(shownTabFor("overview", "chat")).toBe("tasks");
   });
 
   it("goes open to hidden and back to open, by the controls' own asks", () => {

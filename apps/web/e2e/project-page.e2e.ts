@@ -73,11 +73,19 @@ const group = (page: Page, name: string) => threads(page).getByRole("list", { na
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("a project's chat has its threads beside it, by attention, its own chat first", async ({ page }) => {
+  test("a project's chat opens with its panel on Threads, by attention, with a count of what's open (TH.5)", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}`);
-    await expect(threads(page).getByRole("heading", { name: "Harbour", level: 2 })).toBeVisible();
-    await expect(threads(page).getByRole("list", { name: "Project chat" }).getByRole("link")).toHaveAttribute("aria-current", /.+/);
+    // A project's panel is Threads and Context; its threads have no column of their own.
+    const tabs = page.getByRole("tablist", { name: "Context" }).getByRole("tab");
+    await expect(tabs).toHaveCount(2);
+    await expect(tabs.first()).toHaveAccessibleName(/^Threads/);
+    await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.first()).toContainText("3");
+    await expect(tabs.nth(1)).toHaveAccessibleName(/^Context/);
+    await expect(page.getByRole("complementary", { name: "Project threads" })).toHaveCount(0);
+    // The chat that's open is the project's own, so neither its name nor its row repeats here.
+    await expect(threads(page).getByRole("list", { name: "Project chat" })).toHaveCount(0);
     await expect(threads(page).locator("[data-thread-group]")).toHaveCount(3);
     await expect(group(page, "Needs you")).toContainText("Add axe to the dev dependencies");
     await expect(group(page, "Working")).toContainText("Chart the harbour");
@@ -98,7 +106,6 @@ test.describe("on a laptop", () => {
     await page.goto(`/c/${OWN.id}`);
     await group(page, "Working").getByRole("link", { name: /Chart the harbour/ }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${PLANS.id}\\?beside=task:${RUNNING.id}`));
-    await expect(group(page, "Working").getByRole("link", { name: /Chart the harbour/ })).toHaveAttribute("aria-current", /.+/);
   });
 
   test("a chat in no project keeps the conversation list", async ({ page }) => {
@@ -108,12 +115,11 @@ test.describe("on a laptop", () => {
     await expect(threads(page)).toHaveCount(0);
   });
 
-  test("the panel opens on the project's Overview: what waits and runs, its repo, a change to accept, and its pull requests", async ({ page }) => {
+  test("the panel's Context tab: what waits and runs, its repo, a change to accept, and its pull requests", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}`);
     const panel = page.getByRole("complementary", { name: "Context" });
-    if (!(await panel.getByRole("tab", { name: /^Overview/ }).isVisible())) await page.getByRole("button", { name: /^Show context/ }).click();
-    await panel.getByRole("tab", { name: /^Overview/ }).click();
+    await panel.getByRole("tab", { name: /^Context/ }).click();
     const overview = page.locator('[data-slot="project-overview"]');
     await expect(overview.getByRole("heading", { name: "Harbour" })).toBeVisible();
     await expect(overview).toContainText("1 waiting · 1 running");
@@ -124,15 +130,17 @@ test.describe("on a laptop", () => {
     await expect(overview.locator("[data-proposal]")).toHaveCount(0);
   });
 
-  test("a chat in no project has no Overview", async ({ page }) => {
+  test("a chat in no project has neither Threads nor Context", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${ELSEWHERE.id}`);
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /^Overview/ })).toHaveCount(0);
+    await page.getByRole("button", { name: /^Show context/ }).click();
+    await expect(page.getByRole("tab", { name: /^Tasks/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^(Threads|Context)/ })).toHaveCount(0);
   });
 
   for (const theme of ["light", "dark"] as const) {
-    test(`the threads column has no blocking violations, ${theme}`, async ({ page }) => {
+    test(`the Threads tab has no blocking violations, ${theme}`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
       await serve(page);
       await page.goto(`/c/${OWN.id}`);
