@@ -157,3 +157,13 @@ describe("the Board's groups (T1.5)", () => {
     ]);
   });
 });
+
+describe("recapLine", () => {
+  it("drops a line that only repeats the state", async () => {
+    const { recapLine } = await import("./task-row");
+    expect(recapLine("Stopped.", "Stopped")).toBeUndefined();
+    expect(recapLine("Running", "+ Running 04:12")).toBe("Running");
+    expect(recapLine("Stopped by you after 2 minutes.", "Stopped")).toBe("Stopped by you after 2 minutes.");
+    expect(recapLine(null, "Stopped")).toBeUndefined();
+  });
+});

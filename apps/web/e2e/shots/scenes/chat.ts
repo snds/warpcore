@@ -451,7 +451,7 @@ export const scenes: Scene[] = [
       await keepContext(page, "rail");
       await conversation(page, SESSION.opaque);
       await expect(page.locator('[data-slot="context-panel"][data-state="rail"]')).toBeVisible();
-      await expect(page.getByRole("button", { name: "Hide context" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Expand context" })).toBeVisible();
     },
   },
   {

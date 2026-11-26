@@ -73,6 +73,8 @@ export type TopNeedsYouInput = {
   own: string[];
   /** The task the screen itself is about (its page, or its changes), if any. */
   screenTask: string | null;
+  /** The chat on screen, if any: its own tasks already show in its thread, so the block never repeats them. */
+  screenSession?: string | null;
   signInShowing: boolean;
 };
 
@@ -81,7 +83,9 @@ export type TopNeedsYouInput = {
  * more wait. Null when nothing waits, when a task's own block or page is on screen (that is the one
  * needs-you), or while the sign-in banner shows. Pure, for the tests.
  */
-export function pickTopNeedsYou({ waiting, own, screenTask, signInShowing }: TopNeedsYouInput): { task: TaskView; more: number } | null {
+export function pickTopNeedsYou({ waiting: all, own, screenTask, screenSession = null, signInShowing }: TopNeedsYouInput): { task: TaskView; more: number } | null {
+  // Nothing that arrives while you read may push the chat down (Sean, 2026-11-25): a task of this chat says so in the thread.
+  const waiting = screenSession === null ? all : all.filter((t) => t.sessionId !== screenSession);
   if (signInShowing || waiting.length === 0) return null;
   if (own.length > 0) return null;
   const task = waiting[0]!;
@@ -112,12 +116,12 @@ export function useNow(on: boolean): number {
 }
 
 /** The shell's one waiting task, if it shows one here, with what's needed to draw it. */
-export function useTopNeedsYou() {
+export function useTopNeedsYou({ skipThisChat = false }: { skipThisChat?: boolean } = {}) {
   const route = useRoute();
   const { own } = useContext(OwnContext);
   const { tasks, at } = useNeedsYou();
   const { signInExpired } = useAppStatus();
-  const picked = pickTopNeedsYou({ waiting: tasks, own: own.map((o) => o.taskId), screenTask: screenTaskOf(route), signInShowing: signInExpired });
+  const picked = pickTopNeedsYou({ waiting: tasks, own: own.map((o) => o.taskId), screenTask: screenTaskOf(route), screenSession: skipThisChat && route.kind === "session" ? route.id : null, signInShowing: signInExpired });
   const question = picked?.task.waiting?.kind === "question" ? picked.task.waiting : null;
   const now = useNow(question !== null);
   const left = question ? Math.max(0, question.expiresInMs - Math.max(0, now - at)) : null;
@@ -186,7 +190,9 @@ export function needsYouBody(task: TaskView, left: number | null, diffSize: stri
  * solid unless the page holds its own primary, and no dismiss: it goes when the task no longer waits.
  */
 export function NeedsYouBlock() {
-  const top = useTopNeedsYou();
+  // The block sits above the chat and pushes it down, so in a task's own chat it stands down: the thread shows the task.
+  // A phone's strip still shows there: the phone has no panel on screen to say it.
+  const top = useTopNeedsYou({ skipThisChat: true });
   const diffSize = useDiffSize(top?.kind === "review" ? top.task : null);
   // Its solid action is the screen's one: the top bar's create turns neutral while it shows. A page's own
   // primary (a plan's Start, New task from this one) outranks it: then the block's action is in outline.

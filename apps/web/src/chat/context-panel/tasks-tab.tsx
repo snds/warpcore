@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
-import { isTaskActive, type TaskView } from "@warpcore/contracts";
+import { isTaskActive, isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { ACTION_WORD, waitingKind } from "../../shell/needs-you";
 import { openBeside } from "../../shell/navigation";
 import { openTaskBeside } from "./open-task";
@@ -44,6 +44,10 @@ function WaitingRow({ task }: { task: TaskView }) {
   );
 }
 
+/** Which chats have their Ended section open. Kept while the app runs, so a task opened beside the chat and closed again
+ * comes back to its row, where focus returns. */
+const endedOpenIn = new Set<string>();
+
 function Rows({ label, children, beside = true }: { label: string; children: ReactNode; beside?: boolean }) {
   return (
     <div role="list" aria-label={label} className="flex flex-col" onClick={beside ? openTaskBeside : undefined}>
@@ -58,6 +62,12 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
   const { tasks: waitingAnywhere } = useNeedsYou();
   const { running } = useRunningTasks(true);
   const [adding, setAdding] = useState(false);
+  const [endedOpen, setEndedOpenState] = useState(() => endedOpenIn.has(sessionId));
+  const setEndedOpen = (next: boolean) => {
+    if (next) endedOpenIn.add(sessionId);
+    else endedOpenIn.delete(sessionId);
+    setEndedOpenState(next);
+  };
   /** Once opened it stays, closed, so what was typed is still there the next time. */
   const [formUsed, setFormUsed] = useState(false);
   const rows = useMemo(() => tasksTabRows(sessionId, tasks ?? [], [...waitingAnywhere, ...(running?.tasks ?? [])]), [running, sessionId, tasks, waitingAnywhere]);
@@ -92,6 +102,8 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
     );
   } else {
     const empty = tasks.length === 0;
+    const open = rows.here.filter((task) => !isTaskEnded(task.state));
+    const ended = rows.here.filter((task) => isTaskEnded(task.state));
     body = (
       <div className="flex flex-col gap-6">
         {failed && <Banner tone="critical" size="compact" title="Tasks couldn't be loaded." body="These may be out of date." action={<Button variant="secondary" size="sm" onClick={reload}>Try again</Button>} />}
@@ -124,14 +136,26 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
           />
         ) : (
           <section aria-label="This chat" className="flex flex-col gap-2">
-            <SectionHeader title="This chat" count={rows.here.length} level={3} action={startButton} />
-            {rows.here.length > 0 && (
+            <SectionHeader title="This chat" count={open.length} level={3} action={startButton} />
+            {open.length > 0 && (
               <Rows label="This chat">
-                {rows.here.map((task) => (
+                {open.map((task) => (
                   <TaskRow key={task.id} task={task} href={taskPath(task.id)} />
                 ))}
               </Rows>
             )}
+          </section>
+        )}
+        {ended.length > 0 && (
+          // Ended tasks fold away, like resolved threads (Sean, 2026-11-25).
+          <section aria-label="Ended" className="flex flex-col gap-2">
+            <SectionHeader collapsible title="Ended" count={ended.length} open={endedOpen} onOpenChange={setEndedOpen} level={3}>
+              <Rows label="Ended">
+                {ended.map((task) => (
+                  <TaskRow key={task.id} task={task} href={taskPath(task.id)} />
+                ))}
+              </Rows>
+            </SectionHeader>
           </section>
         )}
         {rows.elsewhere.length > 0 && (

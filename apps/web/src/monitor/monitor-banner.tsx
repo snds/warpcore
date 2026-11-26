@@ -48,9 +48,12 @@ export function MonitorProvider({ children }: { children: ReactNode }) {
 
   const key = seen ? keyOf(seen) : "";
   const some = seen !== null && seen.paused.length + seen.flagged.length > 0;
+  // The banner pushes the page down, so it's only for a pause or something urgent (Sean, 2026-11-25). A flag for the
+  // next review, like a fallback model, waits in the Monitor entry and its review.
+  const pressing = seen !== null && (seen.paused.length > 0 || seen.flagged.some((f) => f.severity === "urgent"));
   const value = useMemo<Monitor>(
-    () => ({ show: some && dismissed !== key, seen, dismiss: () => setDismissed(key), review: () => setOpen(true) }),
-    [dismissed, key, seen, some],
+    () => ({ show: pressing && dismissed !== key, seen, dismiss: () => setDismissed(key), review: () => setOpen(true) }),
+    [dismissed, key, seen, pressing],
   );
   return (
     <MonitorContext.Provider value={value}>

@@ -19,7 +19,7 @@
     "@blocknote/shadcn": "0.56.0",
     "@hocuspocus/provider": "4.7.1",
     "@unicron/tokens": "file:../../vendor/unicron/unicron-tokens-2.1.0.tgz",
-    "@unicron/ui": "file:../../vendor/unicron/unicron-ui-2.1.4.tgz",
+    "@unicron/ui": "file:../../vendor/unicron/unicron-ui-2.1.5.tgz",
     "@warpcore/contracts": "workspace:*",
     "mermaid": "12.2.0",
     "react": "^19.2.8",

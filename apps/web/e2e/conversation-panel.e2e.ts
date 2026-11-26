@@ -164,6 +164,8 @@ async function open(page: Page, { path = `/c/${FIRST}`, theme, kept, has = {} }:
 
 /** The panel beside the chat, in whatever state it is: `data-state` says which. */
 const panel = (page: Page) => page.locator('[data-slot="context-panel"]');
+/** The Tasks tab's folded Ended section's toggle. */
+const endedToggle = (page: Page) => page.getByRole("tabpanel").getByRole("region", { name: "Ended" }).getByRole("button").first();
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
 const body = (page: Page) => page.getByRole("tabpanel");
 const sheet = (page: Page) => page.locator("[data-context-sheet]");
@@ -195,6 +197,11 @@ test.describe("on a laptop", () => {
     const conversation = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
     const box = (await panel(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(conversation.x + conversation.width);
+    // Edge to edge: the panel's ground and its rule run the columns' full height, not 24 in from each end.
+    const columns = (await page.locator('[data-slot="app-frame-columns"]').boundingBox())!;
+    const pane = (await panel(page).locator("..").boundingBox())!;
+    expect(Math.abs(pane.y - columns.y)).toBeLessThan(1);
+    expect(Math.abs(pane.y + pane.height - (columns.y + columns.height))).toBeLessThan(1);
     await page.reload();
     await expect(panel(page)).toHaveAttribute("data-state", "open");
 
@@ -202,16 +209,34 @@ test.describe("on a laptop", () => {
     await expect(panel(page)).toHaveAttribute("data-state", "rail");
     await expect(page.getByRole("button", { name: "Expand context" })).toBeFocused();
 
-    await page.getByRole("button", { name: "Hide context" }).click();
-    await expect(panel(page)).toHaveCount(0);
-    await expect(showContext(page)).toBeFocused();
-    await page.reload();
-    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-    await expect(panel(page)).toHaveCount(0);
+    // The rail is its tiles alone: Expand, then the tabs, one shape (Sean, 2026-11-25). No second control at its foot.
+    await expect(page.getByRole("button", { name: "Hide context" })).toHaveCount(0);
+    const tiles = panel(page).locator('[data-slot="rail-item"]');
+    const first = (await tiles.first().boundingBox())!;
+    const last = (await tiles.last().boundingBox())!;
+    expect([last.width, last.height]).toEqual([first.width, first.height]);
 
+    // A chat kept hidden on the device: Show context in the head brings it back.
+    await open(page, { kept: { state: "hidden" } });
+    await expect(panel(page)).toHaveCount(0);
     await showContext(page).click();
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await expect(tab(page, "Tasks")).toBeFocused();
+  });
+
+  test("the chat has even gutters on both sides, open or as the rail", async ({ page }) => {
+    for (const state of ["open", "rail"]) {
+      await open(page, { kept: { state } });
+      const gaps = await page.evaluate(() => {
+        const conversation = document.querySelector('[aria-label="Conversation"]')!;
+        const column = conversation.closest('[data-slot="app-frame-column"]')!.getBoundingClientRect();
+        const divider = document.querySelector('[data-slot="context-panel"]')!.parentElement!.getBoundingClientRect();
+        const reading = conversation.getBoundingClientRect();
+        return { left: reading.left - column.left, right: divider.left - reading.right };
+      });
+      // Sean, 2026-11-25: the chat sat 16 from its left edge and 37 from the panel's rule. Within 4: the column keeps a few px for its focus ring.
+      expect(Math.abs(gaps.left - gaps.right), `${state}: ${JSON.stringify(gaps)}`).toBeLessThanOrEqual(4);
+    }
   });
 
   test("Cmd or Ctrl + period opens it and puts it back, and each project keeps its own", async ({ page }) => {
@@ -267,8 +292,7 @@ test.describe("on a laptop", () => {
     await page.getByRole("region", { name: "Conversation" }).evaluate((el) => el.setAttribute("data-kept", "yes"));
     await page.getByRole("button", { name: "Expand context" }).click();
     await page.getByRole("button", { name: "Collapse context" }).click();
-    await page.getByRole("button", { name: "Hide context" }).click();
-    await showContext(page).click();
+    await page.getByRole("button", { name: "Expand context" }).click();
     await expect(page.getByRole("region", { name: "Conversation" })).toHaveAttribute("data-kept", "yes");
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
   });
@@ -311,9 +335,10 @@ test.describe("on a laptop", () => {
         diffs: { "aaaaaaaa-aaaa-4aaa-8aaa-000000000004": "diff --git a/old.ts b/old.ts\ndeleted file mode 100644\n" },
       },
     });
-    // Three not ended; the page in the reply isn't an artifact that counts.
+    // Three not ended; the page in the reply isn't an artifact that counts. The ended one is folded away under Ended.
     await expect(tab(page, "Tasks")).toHaveText("Tasks 3");
-    await expect(body(page).locator("[data-task]")).toHaveCount(3);
+    await expect(body(page).locator("[data-task]")).toHaveCount(2);
+    await expect(endedToggle(page)).toHaveText(/Ended/);
     await expect(tab(page, "Artifacts")).toHaveText("Artifacts 4");
     await tab(page, "Artifacts").click();
     await expect(body(page).getByRole("region", { name: "Canvases" })).toContainText("The plan");
@@ -561,12 +586,14 @@ test.describe("this chat's tasks and canvases", () => {
     const waiting = body(page).getByRole("list", { name: "Waiting on you" });
     await expect(waiting.locator("[data-task]")).toHaveCount(1);
     await expect(waiting.getByRole("button", { name: "Review" })).toBeVisible();
-    // This chat's own: planned, running, ended.
+    // This chat's own: planned, running. The ended one folds away under Ended, like a resolved thread (Sean, 2026-11-25).
     const here = body(page).getByRole("list", { name: "This chat" });
-    await expect(here.locator("[data-task]")).toHaveCount(3);
+    await expect(here.locator("[data-task]")).toHaveCount(2);
     await expect(here.locator("[data-task]").nth(0)).toHaveAttribute("data-state", "planned");
     await expect(here.locator("[data-task]").nth(1)).toHaveAttribute("data-state", "working");
-    await expect(here.locator("[data-task]").nth(2)).toHaveAttribute("data-state", "done");
+    await expect(body(page).getByRole("list", { name: "Ended" })).toHaveCount(0);
+    await endedToggle(page).click();
+    await expect(body(page).getByRole("list", { name: "Ended" }).locator("[data-task]")).toHaveAttribute("data-state", "done");
     await expect(here).not.toContainText("Task 4");
     const elsewhere = body(page).getByRole("list", { name: "Elsewhere" });
     await expect(elsewhere).toContainText("Task 4");
@@ -579,6 +606,7 @@ test.describe("this chat's tasks and canvases", () => {
 
   test("a task's row opens it beside the chat, where the panel and the list were; Close gives focus back to the row, and Back is the chat", async ({ page }) => {
     await open(page, { kept: { state: "open" }, has: { tasks: [taskOf(1, { state: "done", stepsDone: 1, elapsedMs: 65_000, outcome: "Changes rejected.", resolution: "rejected" })] } });
+    await endedToggle(page).click();
     const row = body(page).getByRole("link", { name: "Task 1" });
     await row.focus();
     await row.press("Enter");
@@ -608,6 +636,7 @@ test.describe("this chat's tasks and canvases", () => {
 
   test("with a pane beside the chat, Cmd or Ctrl + \\ folds the sidebar and the pane stays (Warpcore 12)", async ({ page }) => {
     await open(page, { kept: { state: "open" }, has: { tasks: [taskOf(1, { state: "done", stepsDone: 1, elapsedMs: 65_000 })] } });
+    await endedToggle(page).click();
     await body(page).getByRole("link", { name: "Task 1" }).click();
     const pane = besidePane(page, "Task 1");
     await expect(pane).toBeVisible();

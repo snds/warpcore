@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Icon, ListRow, type IconName } from "@unicron/ui";
+import { Badge, Icon, ListRow, type IconName } from "@unicron/ui";
 import { isTaskActive, STATE_LOOK, type TaskView } from "@warpcore/contracts";
 import { aliasLabel } from "../chat/auto-alias";
 import { UNTITLED } from "../chat/title";
@@ -46,13 +46,21 @@ export function TaskRow({ task, project, selected = false, href, menu }: { task:
       tone={running ? "live" : "neutral"}
       data-work={work?.state}
       leading={look ? <Icon name={look.icon as IconName} label={look.label} tone={look.tone === "danger" ? "destructive" : look.tone === "neutral" || look.tone === "muted" ? "muted" : undefined} /> : undefined}
-      detail={work ? (work.recap.needsYou ?? work.recap.happened ?? undefined) : undefined}
-      // Unicron's unread square belongs to message rows; an inline row says it with a badge, apart from the state.
-      badge={work?.unread ? "New" : undefined}
+      detail={recapLine(work?.recap.needsYou ?? work?.recap.happened, taskStatusWord(task))}
+      // Unicron's unread square belongs to message rows; an inline row says it with a badge, apart from the state. A
+      // Badge, so it sits in the badge's small mono type and never outweighs the title (it was bare body text).
+      badge={work?.unread ? <Badge tone="neutral">New</Badge> : undefined}
       marks={task.gaming ? <GamingMark task={task} /> : undefined}
       menu={menu}
       // A cell per step of the plan, as many filled as are done.
       progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of, segments: Math.min(steps.of, 32) } : undefined}
     />
   );
+}
+
+/** The row's line under its meta, unless it only says the state again ("Stopped." under "Stopped"). */
+export function recapLine(recap: string | null | undefined, status: string): string | undefined {
+  if (!recap) return undefined;
+  const bare = (text: string) => text.replace(/^\+\s*/, "").replace(/[.\s]+$/, "").toLowerCase();
+  return bare(recap) === bare(status) ? undefined : recap;
 }

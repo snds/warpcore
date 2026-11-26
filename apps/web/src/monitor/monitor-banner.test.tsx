@@ -110,13 +110,19 @@ describe("MonitorNotice", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("is info when nothing is paused or urgent, and compact when asked", async () => {
+  it("stays off the page for a flag that can wait for the next review, like a fallback model", async () => {
     answer({ paused: [], flagged: [SEEN.flagged[1]!] });
+    const { container } = show();
+    await waitFor(() => expect(calls).toContain("GET /api/monitor/attention"));
+    expect(container.querySelector("[data-monitor-banner]")).toBeNull();
+  });
+
+  it("shows for an urgent flag alone, compact when asked", async () => {
+    answer({ paused: [], flagged: [SEEN.flagged[0]!] });
     show(true);
     const banner = await screen.findByRole("status");
     expect(banner.textContent).toContain("1 flagged");
     expect(banner.textContent).not.toContain("paused");
-    expect(banner.getAttribute("data-tone")).toBe("info");
     expect(banner.getAttribute("data-size")).toBe("compact");
   });
 });

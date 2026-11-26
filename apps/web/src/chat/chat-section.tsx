@@ -70,6 +70,10 @@ export function ChatSection() {
   const { layout, split } = useAppFrame();
   const phone = layout === "phone" || layout === "rail";
   const { mode, show } = list;
+  // With the context panel beside the chat, the column runs the frame's full height, so the panel and the rules
+  // reach its top and bottom edges; the chat workspace keeps its content where it was (`EDGE`).
+  const { placement } = useConversationPanel();
+  const bleed = !phone && placement === "beside";
   const listScreen = route.kind === "chats";
   // A second press on the Chat tab (decisions §8): a chat's root is the end of it, so it goes to the newest message.
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -126,7 +130,7 @@ export function ChatSection() {
           </div>
         </AppFrameList>
       )}
-      <AppFrameColumn>
+      <AppFrameColumn bleed={bleed}>
         {/*
           A tabletop fold measures up from what sits under the content, and 1.0's frame no longer says what that is.
           On a phone the column is the frame's scroller, but the chat is a fixed screen whose one scroller is the
