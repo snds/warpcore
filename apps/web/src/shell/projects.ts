@@ -34,6 +34,22 @@ export function defaultSwatch(id: string): number {
  * none: the sidebar and Home never show an error of their own for it.
  */
 export function useProjects(sessions: Session[]): Project[] {
+  const projects = useProjectRows(false);
+  return useMemo(() => {
+    const latest = lastActive(sessions);
+    const active = (p: Project) => latest.get(p.id) ?? p.updatedAt;
+    return [...projects].sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || active(b).localeCompare(active(a)));
+  }, [projects, sessions]);
+}
+
+/** The person's inactive projects (TH.3), the most recently changed first, to make one active again. */
+export function useInactiveProjects(): Project[] {
+  const projects = useProjectRows(true);
+  return useMemo(() => [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [projects]);
+}
+
+/** The person's projects, active or inactive, read again whenever one changes here. Unsorted is left out. */
+function useProjectRows(inactive: boolean): Project[] {
   const [projects, setProjects] = useState<Project[]>([]);
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -43,22 +59,18 @@ export function useProjects(sessions: Session[]): Project[] {
   }, []);
   useEffect(() => {
     let live = true;
-    fetch("/api/projects", { credentials: "same-origin" })
+    fetch(inactive ? "/api/projects?archived=true" : "/api/projects", { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         const parsed = ProjectsResponse.safeParse(body);
-        if (live && parsed.success) setProjects(parsed.data.projects.filter((p) => !p.archived && !p.unsorted));
+        if (live && parsed.success) setProjects(parsed.data.projects.filter((p) => p.archived === inactive && !p.unsorted));
       })
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [version]);
-  return useMemo(() => {
-    const latest = lastActive(sessions);
-    const active = (p: Project) => latest.get(p.id) ?? p.updatedAt;
-    return [...projects].sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || active(b).localeCompare(active(a)));
-  }, [projects, sessions]);
+  }, [version, inactive]);
+  return projects;
 }
 
 /** When each project last had a conversation move, by its id. */

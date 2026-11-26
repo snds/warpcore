@@ -9,7 +9,7 @@ import { UNTITLED_CHAT } from "../chat/title";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
 import { useToast, useUndoToast } from "./toasts";
-import { nameFrom, projectHref, projectMark, projectsChanged, useProjects } from "./projects";
+import { nameFrom, projectHref, projectMark, projectsChanged, useInactiveProjects, useProjects } from "./projects";
 
 /** How many chats Recents lists before "All chats", and how many projects. */
 const RECENT_CHATS = 8;
@@ -19,6 +19,7 @@ const PROJECTS_SHOWN = 8;
 const NewProjectDialog = lazy(() => import("./new-project").then((m) => ({ default: m.NewProjectDialog })));
 const ProjectMarkDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.ProjectMarkDialog })));
 const RenameProjectDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.RenameProjectDialog })));
+const InactiveProjectsDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
 const DeleteProjectQuestion = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.DeleteProjectQuestion })));
 
 /** A project row's menu (TH.3; TH-start, the menu's project-row variant). Settings comes with the project panel (TH.5). */
@@ -99,6 +100,8 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const recent = useMemo(() => sessions.filter((s) => s.kind !== "project_chat" && !s.projectId && !s.archivedAt).slice(0, RECENT_CHATS), [sessions]);
   const [recentsOpen, setRecentsOpen] = useRecentsOpen();
   const [making, setMaking] = useState(false);
+  const [showingInactive, setShowingInactive] = useState(false);
+  const inactive = useInactiveProjects();
   const [acting, setActing] = useState<{ project: Project; action: ProjectAction } | null>(null);
   const toast = useToast();
   const offerUndo = useUndoToast();
@@ -259,6 +262,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           />
         ))}
         <NavItem label="New project" icon="add" onClick={() => setMaking(true)} />
+        {inactive.length > 0 && <NavItem label="Inactive projects" icon="archive" count={inactive.length} onClick={() => setShowingInactive(true)} />}
       </NavSection>
       <NavSection title="Recents" open={recentsOpen} onOpenChange={setRecentsOpen}>
         {recent.map((s) => (
@@ -291,6 +295,11 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
               }}
             />
           )}
+        </Suspense>
+      )}
+      {showingInactive && (
+        <Suspense fallback={null}>
+          <InactiveProjectsDialog onClose={() => setShowingInactive(false)} onReactivated={() => void refreshSessions()} />
         </Suspense>
       )}
       {making && (

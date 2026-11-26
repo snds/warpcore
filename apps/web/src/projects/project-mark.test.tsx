@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { defaultSwatch, projectMark } from "../shell/projects";
-import { DeleteProjectQuestion, findIcons, projectIcons, ProjectMarkDialog, RenameProjectDialog } from "./project-mark";
+import { DeleteProjectQuestion, findIcons, InactiveProjectsDialog, projectIcons, ProjectMarkDialog, RenameProjectDialog } from "./project-mark";
 
 afterEach(() => {
   cleanup();
@@ -93,5 +93,21 @@ describe("Delete project", () => {
     fireEvent.click(yes);
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
     expect(remove).toHaveBeenCalledWith(project().id);
+  });
+});
+
+describe("Inactive projects", () => {
+  it("lists them and makes one active again", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ projects: [project({ archived: true }), project({ id: "44444444-4444-4444-8444-444444444444", name: "Quay" })] }))));
+    const save = vi.spyOn(api, "updateProject").mockResolvedValue(project());
+    const onReactivated = vi.fn();
+    render(<InactiveProjectsDialog onClose={() => {}} onReactivated={onReactivated} />);
+    const dialog = await screen.findByRole("dialog", { name: "Inactive projects" });
+    const list = await within(dialog).findByRole("list", { name: "Inactive projects" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(within(list).getByRole("button", { name: "Make active" }));
+    await waitFor(() => expect(onReactivated).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith(project().id, { archived: false });
+    vi.unstubAllGlobals();
   });
 });
