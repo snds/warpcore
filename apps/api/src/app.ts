@@ -13,6 +13,7 @@ import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { sessionRoutes } from "./sessions/routes";
 import { projectRoutes } from "./projects/routes";
 import { automationRoutes } from "./automations/routes";
+import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
 import { CHECKIN_ALIAS, checkinRunner } from "./automations/checkin";
 import type { AutomationRuntime } from "./automations/scheduler";
@@ -96,7 +97,11 @@ export function createApp(
   // Before the sessions routes, for `/sessions/:id/suggestions` and `/sessions/:id/continue`.
   if (continuing) app.route("/", continueRoutes(continuing));
   // Chat's tools: it can start a task (Sean, 2026-11-26), through the same checks as New task.
-  const chatTools = tasks ? [startTaskTool({ store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null })] : [];
+  const chatTools = [
+    ...(tasks ? [startTaskTool({ store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null })] : []),
+    // TH.7: a reminder is a Reminder automation, never a task.
+    ...(automations ? [setReminderTool({ store: automations })] : []),
+  ];
   const replies = createReplies(store, gateway, brains, chatTools);
   app.route("/sessions", sessionRoutes(store, replies));
   if (automationRuntime && gateway) {

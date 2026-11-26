@@ -15,7 +15,7 @@ const DESCRIPTION = [
   "Start a Warpcore task: an agent works on it by itself in a sandbox, and it shows on the person's Board, in this chat, and in Linear.",
   "Use it when the person asks for work an agent can do on a computer: code, research, writing, files. Don't use it for a question you can answer yourself.",
   // A task is agent work, not a to-do. "Remind me to check the chili" once became a $2 coding task (2026-11-25).
-  "Never use it for a reminder, a to-do, or anything the person does in the world themselves (\"remind me to…\", \"check the chili in the morning\"). Warpcore can't send reminders yet: say so in one sentence and suggest their phone's reminders.",
+  "Never use it for a reminder, a to-do, or anything the person does in the world themselves (\"remind me to…\", \"check the chili in the morning\"): use set_reminder for those when it's offered.",
   "It starts at once. Afterwards, say in a sentence that it started and what it will do.",
   "A repo is optional: give one only when the person named it or this chat's tasks already use it. Without one, the task starts in an empty folder.",
 ].join(" ");
