@@ -1,0 +1,77 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Automation } from "@warpcore/contracts";
+import { api } from "../chat/api";
+import { AutomationsPage } from "./automations-page";
+import { scheduleFrom } from "./new-automation";
+import { scheduleWords } from "./words";
+
+vi.mock("../shell/notices", () => ({ ShellNotices: () => null }));
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const reminder = (over: Partial<Automation> = {}): Automation => ({
+  id: "00000000-0000-4000-8000-000000000001",
+  kind: "reminder",
+  title: "Re-sign the Linear app",
+  instructions: "",
+  projectId: null,
+  schedule: { repeat: "daily", time: "09:00", timeZone: "UTC" },
+  enabled: true,
+  nextRunAt: "2026-12-20T17:00:00.000Z",
+  lastRunAt: null,
+  lastOutcome: null,
+  createdAt: "2026-11-26T00:00:00.000Z",
+  updatedAt: "2026-11-26T00:00:00.000Z",
+  ...over,
+});
+
+describe("scheduleFrom (TH.6)", () => {
+  it("turns a time and a repeat into a schedule in the device's zone", () => {
+    expect(scheduleFrom("2026-12-20T09:30", "daily", "America/Los_Angeles")).toEqual({ repeat: "daily", time: "09:30", timeZone: "America/Los_Angeles" });
+    expect(scheduleFrom("2026-12-20T09:30", "weekly", "UTC")).toMatchObject({ repeat: "weekly", weekday: 0, time: "09:30" });
+    expect(scheduleFrom("2026-12-20T09:30", "monthly", "UTC")).toMatchObject({ repeat: "monthly", day: 20 });
+    expect(scheduleFrom("2026-12-20T09:30", "once")).toEqual({ repeat: "once", at: new Date("2026-12-20T09:30").toISOString() });
+    expect(scheduleFrom("", "once")).toBeNull();
+  });
+
+  it("says a schedule in plain words", () => {
+    expect(scheduleWords({ repeat: "monthly", day: 1, time: "09:00", timeZone: "UTC" })).toMatch(/^Monthly on the 1st at /);
+    expect(scheduleWords({ repeat: "weekdays", time: "08:00", timeZone: "UTC" })).toMatch(/^Every weekday at /);
+  });
+});
+
+describe("Automations page (TH.6)", () => {
+  it("lists each automation with its schedule and next run", async () => {
+    vi.spyOn(api, "automations").mockResolvedValue([reminder()]);
+    render(<AutomationsPage />);
+    const list = await screen.findByRole("list", { name: "Automations" });
+    expect(within(list).getByText("Re-sign the Linear app")).toBeTruthy();
+    expect(within(list).getByText(/Every day at/)).toBeTruthy();
+    expect(within(list).getByText(/^Next /)).toBeTruthy();
+  });
+
+  it("the switch pauses an automation and the row says so", async () => {
+    vi.spyOn(api, "automations").mockResolvedValue([reminder()]);
+    const update = vi.spyOn(api, "updateAutomation").mockResolvedValue(reminder({ enabled: false, nextRunAt: null }));
+    render(<AutomationsPage />);
+    fireEvent.click(await screen.findByRole("switch", { name: /Re-sign the Linear app/ }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(reminder().id, { enabled: false }));
+    await waitFor(() => expect(within(screen.getByRole("list", { name: "Automations" })).getByText("Paused")).toBeTruthy());
+  });
+
+  it("offers to make the first one when there are none", async () => {
+    vi.spyOn(api, "automations").mockResolvedValue([]);
+    render(<AutomationsPage />);
+    expect(await screen.findByText("Nothing scheduled yet.")).toBeTruthy();
+  });
+
+  it("says when the list can't be loaded", async () => {
+    vi.spyOn(api, "automations").mockRejectedValue(new Error("down"));
+    render(<AutomationsPage />);
+    expect(await screen.findByText("Automations couldn't be loaded.")).toBeTruthy();
+  });
+});

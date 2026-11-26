@@ -28,6 +28,7 @@ import { ToastsProvider } from "./toasts";
 // and again once the device is back if the network dropped while it was on its way (./load-again.ts).
 const DocsSection = lazy(() => loadAgain(() => import("../docs/docs-section")).then((m) => ({ default: m.DocsSection })));
 const TasksSection = lazy(() => loadAgain(() => import("../tasks/tasks-section")).then((m) => ({ default: m.TasksSection })));
+const AutomationsPage = lazy(() => loadAgain(() => import("../automations/automations-page")).then((m) => ({ default: m.AutomationsPage })));
 const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then((m) => ({ default: m.SpendPage })));
 const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-page")).then((m) => ({ default: m.SettingsPage })));
 const NotesPage = lazy(() => loadAgain(() => import("../notes/notes-page")).then((m) => ({ default: m.NotesPage })));
@@ -196,6 +197,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
               <TasksSection route={route} />
             ) : route.kind === "spend" ? (
               <SpendPage />
+            ) : route.kind === "automations" ? (
+              <AutomationsPage />
             ) : route.kind === "settings" ? (
               <SettingsPage section={route.section} theme={theme} onTheme={setTheme} viewer={viewer} />
             ) : route.kind === "search" ? (

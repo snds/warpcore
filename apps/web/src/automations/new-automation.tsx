@@ -1,0 +1,146 @@
+import { useEffect, useId, useState } from "react";
+import { AdaptiveDialog, Button, FilterChip, FilterChipGroup, Label, NativeSelect, NativeSelectOption, TextField } from "@unicron/ui";
+import { type Automation, type AutomationKind, RUNNABLE_KINDS, type Schedule } from "@warpcore/contracts";
+import { api } from "../chat/api";
+import { wordsFor } from "../tasks/task-block";
+import { KIND_WORDS, scheduleWords } from "./words";
+
+export type Repeat = "once" | "daily" | "weekdays" | "weekly" | "monthly";
+
+const REPEATS: { value: Repeat; label: string }[] = [
+  { value: "once", label: "Once" },
+  { value: "daily", label: "Every day" },
+  { value: "weekdays", label: "Every weekday" },
+  { value: "weekly", label: "Every week" },
+  { value: "monthly", label: "Every month" },
+];
+
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** A `datetime-local` value for a moment, on this device's clock. */
+export const localInput = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+
+/** Tomorrow at 9:00 on this device: a sensible first answer to "when". */
+const tomorrowAtNine = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0);
+
+/**
+ * The schedule a "when" and a "repeat" stand for, in this device's time zone. A repeat takes its time of day from
+ * "when", and its weekday or day of the month too. Null when "when" isn't a time.
+ */
+export function scheduleFrom(when: string, repeat: Repeat, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone): Schedule | null {
+  const at = new Date(when);
+  if (!when || Number.isNaN(at.getTime())) return null;
+  const time = `${two(at.getHours())}:${two(at.getMinutes())}`;
+  switch (repeat) {
+    case "once":
+      return { repeat, at: at.toISOString() };
+    case "daily":
+    case "weekdays":
+      return { repeat, time, timeZone };
+    case "weekly":
+      return { repeat, weekday: at.getDay(), time, timeZone };
+    case "monthly":
+      return { repeat, day: at.getDate(), time, timeZone };
+  }
+}
+
+/**
+ * New automation (TH.6): pick a type, then only that type's fields, a summary of what will happen, and Create.
+ * Reminders only for now; the other types show, switched off, so it's clear they're coming.
+ */
+export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; onOpenChange: (open: boolean) => void; onMade: (automation: Automation) => void }) {
+  const [kind, setKind] = useState<AutomationKind>("reminder");
+  const [what, setWhat] = useState("");
+  const [when, setWhen] = useState(() => localInput(tomorrowAtNine()));
+  const [repeat, setRepeat] = useState<Repeat>("once");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const formId = useId();
+  const repeatId = useId();
+
+  // Each opening starts fresh.
+  useEffect(() => {
+    if (!open) return;
+    setKind("reminder");
+    setWhat("");
+    setWhen(localInput(tomorrowAtNine()));
+    setRepeat("once");
+    setBusy(false);
+    setProblem(null);
+  }, [open]);
+
+  const schedule = scheduleFrom(when, repeat);
+  const past = repeat === "once" && schedule?.repeat === "once" && new Date(schedule.at).getTime() <= Date.now();
+  const ready = what.trim().length > 0 && schedule !== null && !past;
+  const summary = schedule && what.trim() ? `${scheduleWords(schedule)}, Warpcore reminds you: ${what.trim()}` : "Say what to remind you of, and when.";
+
+  const create = async () => {
+    if (!ready || busy || !schedule) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const made = await api.createAutomation({ kind, title: what.trim(), schedule, enabled: true });
+      onMade(made);
+      onOpenChange(false);
+    } catch (err) {
+      setProblem(wordsFor(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const footer = (
+    <>
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
+        Cancel
+      </Button>
+      <Button type="submit" form={formId} loading={busy} disabled={!ready}>
+        Create
+      </Button>
+    </>
+  );
+
+  return (
+    <AdaptiveDialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)} size="form" title="New automation" footer={footer}>
+      <form
+        id={formId}
+        aria-label="New automation"
+        className="flex flex-col gap-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
+        <FilterChipGroup label="Type" value={kind} onValueChange={(value) => setKind(value as AutomationKind)}>
+          {(Object.keys(KIND_WORDS) as AutomationKind[]).map((k) => (
+            <FilterChip key={k} value={k} disabled={!RUNNABLE_KINDS.includes(k)}>
+              {KIND_WORDS[k]}
+            </FilterChip>
+          ))}
+        </FilterChipGroup>
+        <TextField label="Remind me to" value={what} disabled={busy} autoComplete="off" onChange={(event) => setWhat(event.target.value)} />
+        <div className="grid grid-cols-2 gap-4">
+          <TextField label="When" type="datetime-local" value={when} disabled={busy} invalid={past} error={past ? "Pick a time that's still ahead." : undefined} onChange={(event) => setWhen(event.target.value)} />
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={repeatId}>Repeat</Label>
+            <NativeSelect id={repeatId} value={repeat} disabled={busy} onChange={(event) => setRepeat(event.target.value as Repeat)}>
+              {REPEATS.map((r) => (
+                <NativeSelectOption key={r.value} value={r.value}>
+                  {r.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+        </div>
+        <p aria-live="polite" className="type-body text-muted-foreground">
+          {summary}
+        </p>
+        {problem && (
+          <p role="alert" className="type-caption text-critical-text">
+            {problem}
+          </p>
+        )}
+      </form>
+    </AdaptiveDialog>
+  );
+}
