@@ -148,8 +148,8 @@ function propose(fake: Fake) {
 const newFake = (task: Record<string, unknown> | null = null): Fake => ({ task, trace: [], sent: [] });
 const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" }).or(places(page));
-/** The Tasks section's way in: a link in the sidebar, a button in a phone's bottom row. */
-const tasksNav = (page: Page) => sections(page).getByRole("link", { name: /^(Board|Tasks)/ }).or(sections(page).getByRole("button", { name: /^(Board|Tasks)/ }));
+/** The tasks' way in, Home (which holds the board, TH.4): a link in the sidebar, a button in a phone's bottom row. */
+const tasksNav = (page: Page) => sections(page).getByRole("link", { name: /^Home/ }).or(sections(page).getByRole("button", { name: /^Home/ }));
 /** Unicron's mark on a section that waits on the person: a square in the needs-you yellow, with the count in the name. */
 const attention = (page: Page) => tasksNav(page).locator("[data-slot=nav-mark][data-tone=needs-you]:visible");
 /** The list of every task. */
@@ -202,7 +202,7 @@ test.describe("on a laptop", () => {
     await expect(prompt).toBeVisible({ timeout: 10_000 });
     await expect(prompt.getByRole("timer")).toHaveAccessibleName(/^Deny in 2\d:\d\d$/);
     await expect(attention(page)).toHaveCount(1, { timeout: 20_000 });
-    await expect(tasksNav(page)).toHaveAccessibleName(/^(Board|Tasks), 1 needs you$/);
+    await expect(tasksNav(page)).toHaveAccessibleName(/^Home, 1 needs you$/);
 
     // Settled: the question has taken focus for its safe answer, as it does on arrival.
     await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();

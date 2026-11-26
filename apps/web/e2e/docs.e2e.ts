@@ -76,7 +76,7 @@ const section = (page: Page, name: string) => sections(page).getByRole("link", {
 const toDocs = async (page: Page) => {
   if (await places(page).count()) return section(page, "Docs").click();
   // In a thread the tab bar folds into the apps button (Warpcore canvas, Phone).
-  const apps = page.getByRole("button", { name: "Tabs: Home, Board, Projects, Chats" });
+  const apps = page.getByRole("button", { name: "Tabs: Home, Projects, Chats" });
   if (await apps.count()) {
     await apps.click();
     await page.getByRole("menuitem", { name: "Projects" }).click();

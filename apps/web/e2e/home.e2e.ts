@@ -3,8 +3,8 @@ import { expectNoBlockingViolations } from "./support/axe";
 import { chat, task, type Chat, type Task } from "./support/found";
 
 /**
- * Home (Warpcore canvas 5), at the bare address: the greeting and what needs the person, the box to
- * start something, then Needs you, Projects most active first, and the newest conversations. Against
+ * Home (the IA canvas, TH.4), at the bare address: the greeting and what needs the person, the box
+ * to start something, then one board of every task by state, with a project filter. Against
  * a small stand-in for the API. Runs in CI, never on Windows.
  */
 
@@ -22,10 +22,11 @@ const QUESTION = task(1, PLANS, "Add axe to the dev dependencies", "Add axe", {
   waiting: { kind: "question", question: "Can I add @axe-core/playwright?", permission: true, expiresInMs: 600_000 },
 });
 const RUNNING = task(2, PLANS, "Chart the harbour", "Chart it", { state: "working", projectId: HARBOUR });
+const BEANS = task(3, SEEDS, "Plant the beans", "Plant them", { state: "done", projectId: GARDEN });
 
 let answers: unknown[] = [];
 
-async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
+async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING, BEANS] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
   answers = [];
   const sent = ({ said: _said, ...row }: Chat) => row;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
@@ -66,17 +67,27 @@ test("the bare address opens Home, with what needs you first", async ({ page }) 
   await expect(ask.getByRole("button", { name: "Deny" })).toBeVisible();
   await expect(ask.getByRole("button", { name: "Allow once" })).toBeVisible();
 
-  // Most active first: Harbour's chat is the newest, so it leads, with what waits and runs in it.
-  const projects = page.getByRole("list", { name: "Projects" }).getByRole("listitem");
-  await expect(projects).toHaveCount(2);
-  await expect(projects.first()).toContainText("Harbour");
-  await expect(projects.first()).toContainText("1 waiting · 1 running");
-  await expect(projects.last()).toContainText("Quiet");
+  // One board across projects (TH.4): each group with its rows, and each row's one action.
+  const board = page.getByRole("region", { name: "All tasks" });
+  const working = board.getByRole("list", { name: "Working" });
+  await expect(working).toContainText("Chart the harbour");
+  await expect(working).toContainText("Harbour");
+  await expect(working.getByRole("link", { name: "Open" })).toHaveAttribute("href", `/tasks/${RUNNING.id}`);
+  // Done stays folded until it's opened.
+  await expect(board.getByRole("button", { name: /^Done/ })).toHaveAttribute("aria-expanded", "false");
+  await expect(board.getByText("Plant the beans")).toBeHidden();
+  await board.getByRole("button", { name: /^Done/ }).click();
+  await expect(board.getByText("Plant the beans")).toBeVisible();
 
-  const recent = page.getByRole("list", { name: "Recent conversations" });
-  await expect(recent.getByRole("listitem")).toHaveCount(3);
-  await home(page).getByRole("link", { name: "All conversations" }).click();
-  await expect(page).toHaveURL("/chats");
+  // The chips pick one group; the select picks a project.
+  await board.getByRole("radio", { name: /^Working/ }).click();
+  await expect(board.getByRole("list", { name: "Needs you" })).toHaveCount(0);
+  await expect(working).toBeVisible();
+  await board.getByRole("radio", { name: "All" }).click();
+  await board.getByRole("combobox", { name: "Project" }).selectOption({ label: "Garden" });
+  await expect(working).toHaveCount(0);
+  await expect(board.getByText("Plant the beans")).toBeVisible();
+  await expect(home(page).getByRole("list", { name: "Projects" })).toHaveCount(0);
 });
 
 test("a question on Home is answered in one click, with time to undo", async ({ page }) => {
@@ -104,7 +115,7 @@ test("a question on Home is answered in one click, with time to undo", async ({ 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the tabs are Home, Board, Projects and Chats; Projects lists every project, then Docs", async ({ page }) => {
+  test("the tabs are Home, Projects and Chats; Projects lists every project, then Docs", async ({ page }) => {
     await serve(page);
     await page.goto("/");
     const tabs = page.getByRole("navigation", { name: "Sections" });
@@ -166,7 +177,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
     await serve(page);
     await page.goto("/");
-    await expect(page.getByRole("list", { name: "Projects" })).toBeVisible();
+    const board = page.getByRole("region", { name: "All tasks" });
+    await expect(board.getByRole("list", { name: "Working" })).toBeVisible();
+    // Done open too, so its rows are checked.
+    await board.getByRole("button", { name: /^Done/ }).click();
+    await expect(board.getByText("Plant the beans")).toBeVisible();
     await expectNoBlockingViolations(page);
   });
 }

@@ -97,7 +97,7 @@ describe("the frame", () => {
 });
 
 describe("the sidebar (T1.11)", () => {
-  it("replaces the top tabs: New, Search, Tasks and Docs, the conversations, and the foot", async () => {
+  it("replaces the top tabs: New, Search, Home, Chats and Docs, the conversations, and the foot", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
@@ -105,7 +105,9 @@ describe("the sidebar (T1.11)", () => {
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
     const nav = places();
     expect(nav).toHaveAttribute("data-flush");
-    expect(within(nav).getByRole("link", { name: "Board" })).toHaveAttribute("href", "/tasks");
+    // Home holds the board (TH.4), so Board is no place of its own.
+    expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+    expect(within(nav).queryByRole("link", { name: "Board" })).toBeNull();
     expect(within(nav).getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs");
     expect(within(nav).getByRole("link", { name: "Chats" })).toHaveAttribute("href", "/chats");
     expect(within(nav).getByRole("link", { name: "All chats" })).toHaveAttribute("href", "/chats");
@@ -120,8 +122,9 @@ describe("the sidebar (T1.11)", () => {
     await screen.findByRole("textbox", { name: "Message" });
     for (const [path, name] of [
       ["/docs", "Docs"],
-      ["/tasks", "Board"],
-      ["/tasks/11111111-1111-4111-8111-111111111111", "Board"],
+      ["/", "Home"],
+      ["/tasks", "Home"],
+      ["/tasks/11111111-1111-4111-8111-111111111111", "Home"],
       ["/search", "Search"],
       ["/chats", "Chats"],
     ] as const) {
@@ -134,17 +137,17 @@ describe("the sidebar (T1.11)", () => {
     }
   });
 
-  it("says how many tasks need you on Tasks, in its name and in the needs-you tone", async () => {
+  it("says how many tasks need you on Home, in its name and in the needs-you tone", async () => {
     serve({ waiting: 2 });
     render(<Shell />);
-    const tasks = await within(places()).findByRole("link", { name: "Board, 2 need you" });
+    const tasks = await within(places()).findByRole("link", { name: "Home, 2 need you" });
     const mark = tasks.querySelector('[data-slot="nav-mark"]')!;
     expect(mark).toHaveAttribute("data-kind", "square");
     expect(mark).toHaveAttribute("data-tone", "needs-you");
     cleanup();
     serve({ waiting: 1 });
     render(<Shell />);
-    expect(await within(places()).findByRole("link", { name: "Board, 1 needs you" })).toBeInTheDocument();
+    expect(await within(places()).findByRole("link", { name: "Home, 1 needs you" })).toBeInTheDocument();
   });
 
   it("Recents folds from its heading, and stays folded on this device", async () => {
@@ -428,9 +431,8 @@ describe("on a phone", () => {
     render(<Shell />);
     expect(document.querySelector('[data-slot="app-frame-top-bar"]')).toBeNull();
     expect(sections().closest('[data-slot="app-frame-bottom-row"]')).not.toBeNull();
-    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Home", "Board", "Projects", "Chats"]);
-    expect(within(sections()).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    expect(await within(sections()).findByRole("link", { name: "Board, 2 need you" })).toBeInTheDocument();
+    expect(within(sections()).getAllByRole("link").map((b) => b.getAttribute("aria-label")?.split(",")[0])).toEqual(["Home", "Projects", "Chats"]);
+    expect(await within(sections()).findByRole("link", { name: "Home, 2 need you" })).toHaveAttribute("aria-current", "page");
     fireEvent.click(within(sections()).getByRole("link", { name: "Projects" }));
     expect(window.location.pathname).toBe("/projects");
     expect(within(sections()).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");

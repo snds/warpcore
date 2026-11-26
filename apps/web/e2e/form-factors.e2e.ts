@@ -249,7 +249,7 @@ for (const size of SIZES) {
         await expect(page.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-orientation", "vertical");
       }
       await expectNothingUnderTheChrome(page, ["Send", "Message"]);
-      for (const name of size.shell === "sidebar" ? ["Search", "Board", "Docs"] : ["Home", "Board", "Projects", "Chats"]) {
+      for (const name of size.shell === "sidebar" ? ["Search", "Home", "Docs"] : ["Home", "Projects", "Chats"]) {
         // A link, in the sidebar or the tab bar.
         const item = (size.shell === "sidebar" ? places(page) : sections(page)).getByRole("link", { name: new RegExp(`^${name}`) });
         await expect(item).toBeInViewport();

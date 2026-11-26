@@ -129,15 +129,16 @@ export function scrollContentToTop(root: ParentNode = document) {
 
 /**
  * The shell's handler for a second press on the active tab (cross-app decisions §8): back to the
- * section's root, to its top (or what the screen registered instead), and every read again.
+ * section's root (Home's own, for Home's tab), to its top (or what the screen registered instead), and every read again.
  */
-export function useRunReselect(route: Route): (section: Section) => void {
+export function useRunReselect(route: Route): (section: Section, home?: boolean) => void {
   const registry = useContext(RefreshContext);
   const latestRoute = useRef(route);
   latestRoute.current = route;
   return useCallback(
-    (section: Section) => {
-      const root = rootOf(section, latestRoute.current);
+    // `home`: Home's tab, which holds the board (TH.4), so its root is the bare address.
+    (section: Section, home = false) => {
+      const root = home ? (latestRoute.current.kind === "home" ? null : "/") : rootOf(section, latestRoute.current);
       if (root) navigate(root);
       const own = registry?.reselect.filter((e) => e.section === section).at(-1);
       // Once the root has drawn, so its own scroller is the one that moves.

@@ -88,9 +88,10 @@ test.describe("on a phone", () => {
     expect(a.x + a.width).toBe(390 - 16);
     expect(a.y + a.height).toBe(844 - 16);
     expect(a.x).toBeGreaterThanOrEqual(bar.x + bar.width + 8);
-    // The sections are links, one current. No create button: Board's head makes a task (Warpcore canvas, Phone).
-    await expect(sections(page).getByRole("link")).toHaveText(["", "", "", ""]);
-    await expect(sections(page).getByRole("link", { name: /^Board/ })).toHaveAttribute("aria-current", "page");
+    // The sections are links, one current: a task's list sits under Home, which holds the board (TH.4).
+    // No create button: the board's own head makes a task (Warpcore canvas, Phone).
+    await expect(sections(page).getByRole("link")).toHaveText(["", "", ""]);
+    await expect(sections(page).getByRole("link", { name: /^Home/ })).toHaveAttribute("aria-current", "page");
     await expect(bottomRow(page).locator('[data-kind="primary"]')).toHaveCount(0);
     await expect(search).toHaveAttribute("data-kind", "neutral");
     await expectNoBlockingViolations(page);
@@ -149,10 +150,11 @@ test.describe("on a phone", () => {
 
   // From a pushed screen the press goes to the section's root: refresh.test.tsx covers that. On a phone a
   // task's own page holds both rows (DetailChrome), so it has no tab bar to press once the task loads;
-  // this starts where the tab bar is, the Tasks list (approved by Sean, 2026-11-17).
+  // this starts where the tab bar is, Home and its board (approved by Sean, 2026-11-17; TH.4).
   test("a second press on the active tab goes to its top, and fetches again", async ({ page }) => {
-    const asked = await open(page, "/tasks", { tasks: [RUNNING, WAITING, ...many(30)] });
-    await expect(sections(page).getByRole("link", { name: /^Board/ })).toHaveAttribute("aria-current", "page");
+    const running = many(30).map((t) => ({ ...t, state: "working" as const }));
+    const asked = await open(page, "/", { tasks: [RUNNING, WAITING, ...running] });
+    await expect(sections(page).getByRole("link", { name: /^Home/ })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Nightly audit number 30")).toBeAttached();
 
     // Scrolled down the list, the same press goes back to its top.
@@ -164,11 +166,11 @@ test.describe("on a phone", () => {
     });
     await expect.poll(scrolled).toBeGreaterThan(0);
     const before = asked.needsYou;
-    await sections(page).getByRole("link", { name: /^Board/ }).click();
+    await sections(page).getByRole("link", { name: /^Home/ }).click();
     await expect.poll(scrolled).toBe(0);
     await expect.poll(() => asked.needsYou).toBeGreaterThan(before);
     // It adds no step to go back through.
-    await expect(page).toHaveURL("/tasks");
+    await expect(page).toHaveURL("/");
   });
 
   test("scrolled: the tab bar shrinks to the active tab, the strip joins the row, a hairline shows", async ({ page }) => {

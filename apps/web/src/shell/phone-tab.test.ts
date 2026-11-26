@@ -7,8 +7,8 @@ const ID = "11111111-1111-4111-8111-111111111111";
 describe("phoneTab", () => {
   it("puts each place under its tab", () => {
     expect(phoneTab(routeFor("/"), false)).toBe("home");
-    expect(phoneTab(routeFor("/tasks"), false)).toBe("board");
-    expect(phoneTab(routeFor(`/tasks/${ID}`), false)).toBe("board");
+    expect(phoneTab(routeFor("/tasks"), false)).toBe("home");
+    expect(phoneTab(routeFor(`/tasks/${ID}`), false)).toBe("home");
     expect(phoneTab(routeFor("/projects"), false)).toBe("projects");
     expect(phoneTab(routeFor(`/projects/${ID}`), false)).toBe("projects");
     expect(phoneTab(routeFor("/docs"), false)).toBe("projects");

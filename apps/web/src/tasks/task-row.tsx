@@ -24,7 +24,7 @@ export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elap
  * `menu` (optional, A3) is the row's overflow menu: `DropdownMenuItem`s, shown as Unicron's overflow
  * button on hover and focus (always on touch), and on the Menu key, Shift+F10 and a right click.
  */
-export function TaskRow({ task, project, selected = false, href, menu }: { task: TaskView; project?: string; selected?: boolean; href: string; menu?: ReactNode }) {
+export function TaskRow({ task, project, selected = false, href, menu, action }: { task: TaskView; project?: string; selected?: boolean; href: string; menu?: ReactNode; action?: ReactNode }) {
   const running = isTaskActive(task.state) && task.state !== "queued" && !task.stopping;
   const steps = running ? task.progress : null;
   // T1.5: with the server's state set, the row leads with the state's icon (its own shape, so colour is never the
@@ -52,6 +52,7 @@ export function TaskRow({ task, project, selected = false, href, menu }: { task:
       badge={work?.unread ? <Badge tone="neutral">New</Badge> : undefined}
       marks={task.gaming ? <GamingMark task={task} /> : undefined}
       menu={menu}
+      action={action}
       // A cell per step of the plan, as many filled as are done.
       progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of, segments: Math.min(steps.of, 32) } : undefined}
     />
