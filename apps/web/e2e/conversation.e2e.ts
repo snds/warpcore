@@ -217,6 +217,30 @@ for (const viewport of VIEWPORTS) {
 test.describe("laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("Reply quotes a message over the composer, × takes it back, and the quote goes ahead of what's sent (TH.8)", async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && req.url().endsWith(`/api/sessions/${SESSION_ID}/messages`)) sent.push(req.postDataJSON().content);
+    });
+    await open(page, { messages: EARLIER });
+    const answer = page.locator('[data-slot="chat-message"]').filter({ hasText: "half a thou" });
+    await answer.hover();
+    await answer.getByRole("button", { name: "Reply" }).click();
+    const quote = page.locator("[data-reply-quote]");
+    await expect(quote).toContainText("Replying to");
+    await expect(quote).toContainText("half a thou");
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+    await quote.getByRole("button", { name: "Cancel reply" }).click();
+    await expect(quote).toHaveCount(0);
+
+    await answer.getByRole("button", { name: "Reply" }).click();
+    await page.getByRole("textbox", { name: "Message" }).fill("Finish it");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toBe("> half a thou\n\nFinish it");
+    await expect(quote).toHaveCount(0);
+  });
+
   test("sends a message and shows the reply with its provenance", async ({ page }) => {
     await open(page);
     await pickAlias(page, "Coding");

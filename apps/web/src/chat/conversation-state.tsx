@@ -8,6 +8,7 @@ import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
+import { withQuote, type Quote } from "./reply-quote";
 import { currentRoute, forgetLastChat, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
 import { tasksChanged } from "../tasks/tasks-state";
 
@@ -96,6 +97,9 @@ export type ConversationState = {
   earlier: "more" | "loading" | "none";
   loadEarlier: () => Promise<void>;
   setDraft: (draft: string) => void;
+  /** Reply (TH.8): the quote over the composer, sent ahead of the next message. */
+  replyTo: Quote | null;
+  setReplyTo: (quote: Quote | null) => void;
   setAlias: (alias: string) => void;
   send: () => Promise<void>;
   retry: () => Promise<void>;
@@ -207,6 +211,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setDraftState(text);
     saveDraft(openedId.current ?? NEW_DRAFT, text);
   }, []);
+  // A quote belongs to the chat it was taken in: another chat starts with none.
+  const [reply, setReply] = useState<{ chat: string | null; quote: Quote } | null>(null);
+  const replyTo = reply && reply.chat === (session?.id ?? null) ? reply.quote : null;
+  const setReplyTo = useCallback((quote: Quote | null) => setReply(quote ? { chat: openedId.current, quote } : null), []);
 
   const stopFollowing = useCallback(() => {
     unfollow.current?.();
@@ -603,8 +611,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const send = useCallback(async () => {
     const typed = draft;
-    const content = typed.trim();
-    if (!content || !alias || live) return;
+    const content = withQuote(replyTo, typed.trim());
+    if (!typed.trim() || !alias || live) return;
     // Nothing would arrive. The words stay in the box, where they can still be changed, until it would.
     if (!isOnline()) {
       setWaitingToSend(true);
@@ -613,6 +621,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setWaitingToSend(false);
     // The box empties now, but what's saved stays until the server has it: a reload mid-send loses nothing.
     setDraftState("");
+    setReply(null);
     setNotice(null);
     let sent = false;
     let draftKey = openedId.current ?? NEW_DRAFT;
@@ -642,7 +651,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (!sent && err instanceof Offline) setWaitingToSend(true);
       else fail(err);
     }
-  }, [alias, draft, fail, live, partition, remember, session, setNotice, startReply]);
+  }, [alias, draft, fail, live, partition, remember, replyTo, session, setNotice, startReply]);
 
   // Back online with a send waiting: send it, as it reads now.
   const sendNow = useRef(send);
@@ -770,8 +779,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

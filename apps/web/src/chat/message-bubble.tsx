@@ -117,11 +117,21 @@ function CopyMessage({ text }: { text: string }) {
 /**
  * One message, on Unicron's ChatMessage (U-07): the person's in a bubble on its side, with
  * `You · 14:02`; a model's across the slot in the response role, because replies hold code and
- * tables, with `General · 14:03 · cloud`. Copy on every message with words; Edit on the person's
+ * tables, with `General · 14:03 · cloud`. Reply and Copy on every message with words; Edit on the person's
  * last. `error` is the line under the newest message when nothing answered it, with `retry` beside it.
  */
-export const MessageBubble = memo(function MessageBubble({ message, onEdit, error, retry }: { message: Message; onEdit?: () => void; error?: ReactNode; retry?: ReactNode }) {
-  const copy = message.content ? <CopyMessage text={message.content} /> : null;
+export const MessageBubble = memo(function MessageBubble({ message, onEdit, onReply, error, retry }: { message: Message; onEdit?: () => void; onReply?: (message: Message) => void; error?: ReactNode; retry?: ReactNode }) {
+  // TH.8: Reply, then Copy, on every message with words. Reply quotes it over the composer.
+  const copy = message.content ? (
+    <>
+      {onReply && (
+        <Button variant="ghost" size="icon-sm" aria-label="Reply" onClick={() => onReply(message)}>
+          <Icon name="reply" />
+        </Button>
+      )}
+      <CopyMessage text={message.content} />
+    </>
+  ) : null;
   const state: ChatMessageState = error || retry ? "error" : "done";
   if (message.role === "user") {
     return (

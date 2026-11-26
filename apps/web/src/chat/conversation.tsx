@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { isTaskEnded, type TaskView } from "@warpcore/contracts";
+import { isTaskEnded, type Message, type TaskView } from "@warpcore/contracts";
 import {
   Accessory,
   AppFrameAccessory,
@@ -30,6 +30,7 @@ import { useAppStatus, useConversation, type LiveReply } from "./conversation-st
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { writingSeq } from "./beside";
 import { aliasLabel } from "./auto-alias";
+import { quoteLine } from "./reply-quote";
 import { usd } from "./provenance";
 import { count, meta, counted } from "../shell/format";
 import { useShellNotices } from "../shell/notices";
@@ -307,7 +308,7 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier, setReplyTo } = useConversation();
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
   const notice = signInNeeded ? null : said;
   // Reading back: the place to hold while older messages arrive above it.
@@ -333,6 +334,14 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const { tasks } = useChatTasks();
   const placed = useMemo(() => tasksAmongMessages(messages, tasks ?? []), [messages, tasks]);
   const edit = useCallback(() => void editLast(), [editLast]);
+  // TH.8: the quote goes over the composer, and the box takes focus, ready for the answer.
+  const reply = useCallback(
+    (message: Message) => {
+      setReplyTo({ who: message.role === "user" ? "You" : message.alias ? aliasLabel(message.alias) : "Reply", text: message.content });
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="composer-field"]')?.focus());
+    },
+    [setReplyTo],
+  );
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
@@ -439,6 +448,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
             <MessageBubble
               message={message}
               onEdit={message.id === lastMine ? edit : undefined}
+              onReply={reply}
               error={message.id === unanswered ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
               retry={message.id === unanswered ? retryButton : undefined}
             />
@@ -513,7 +523,7 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount } = useConversation();
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -546,11 +556,26 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
     const button = foot.current?.querySelector('[data-slot="composer-send"][data-action="waiting"]');
     if (waitingToSend) button?.setAttribute("aria-describedby", waitingId);
   }, [waitingToSend, waitingId]);
+  // TH.8: the quote a reply carries, one line over the box, with × to take it back.
+  const quote = replyTo ? (
+    <Accessory
+      data-reply-quote=""
+      tone="neutral"
+      meta={`Replying to ${replyTo.who}`}
+      title={quoteLine(replyTo.text)}
+      onDismiss={() => {
+        setReplyTo(null);
+        box.current?.focus();
+      }}
+      dismissLabel="Cancel reply"
+    />
+  ) : null;
   const status =
-    (strip && !short) || waitingToSend ? (
+    (strip && !short) || waitingToSend || quote ? (
       <div className="flex flex-col gap-3">
         {strip && !short && <ChatStrip strip={strip} />}
         {waitingToSend && <WaitingLine id={waitingId} />}
+        {quote}
       </div>
     ) : undefined;
 
