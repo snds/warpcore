@@ -128,7 +128,7 @@ test.describe("updating by itself", () => {
     });
     await page.route("**/assets/*.js", (r) => (gone ? r.fulfill({ status: 404, body: "" }) : r.fallback()));
     // Docs is a lazy file. Asking for it now finds nothing, and the page reloads there by itself.
-    await page.getByRole("link", { name: /^Docs/ }).first().click();
+    await page.getByRole("link", { name: /^Library/ }).first().click();
     await expect.poll(() => stillHere(page)).toBe(false);
     await expect(page).toHaveURL(/\/docs/);
   });

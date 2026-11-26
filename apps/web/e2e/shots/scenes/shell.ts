@@ -156,7 +156,7 @@ export const scenes: Scene[] = [
         // The picture is of the phone's new critical banner over the Docs list, so both have drawn first.
         await expect(page.getByText("Today's spend cap is reached.")).toBeVisible();
         await expect(page.getByRole("button", { name: "Open Spend" })).toBeVisible();
-        await expect(page.getByRole("region", { name: "Docs" }).getByRole("listitem").first()).toBeVisible();
+        await expect(page.getByRole("region", { name: "Library" }).getByRole("listitem").first()).toBeVisible();
       } else await expect(page.getByRole("link", { name: /^Spend · paused/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
       await expect(sections.getByRole("link", { name: "Home, 2 need you" })).toBeVisible();

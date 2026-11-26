@@ -16,7 +16,7 @@ import { TASKS_NOT_WAITING } from "../world/tasks";
  * canvas's comments (U-18): beside the text on a desktop, docked under it on a phone and at medium width.
  */
 
-const docs = (page: Page) => page.getByRole("region", { name: "Docs" });
+const docs = (page: Page) => page.getByRole("region", { name: "Library" });
 
 /** Typed into the canvas, since its words live on the sync server and not in the API. `## ` and `- ` are the editor's own shortcuts. */
 export const CANVAS_LINES = [

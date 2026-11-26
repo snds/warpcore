@@ -1,10 +1,10 @@
 import { useMemo } from "react";
-import { Icon, ListRow, useAppFrame } from "@unicron/ui";
+import { IconTile, ListRow, useAppFrame } from "@unicron/ui";
 import { isTaskActive, type Project, type TaskView } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { projectPath } from "../chat/route";
 import { meta } from "../shell/format";
-import { lastActive, projectHref } from "../shell/projects";
+import { lastActive, projectHref, projectMark } from "../shell/projects";
 import { When } from "../shell/when";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 
@@ -52,7 +52,8 @@ export function ProjectRows({ projects, label = "Projects" }: { projects: readon
             data-project={project.id}
             metaStyle="plain"
             href={phone ? projectPath(project.id) : projectHref(project, sessions)}
-            leading={<Icon name="folder" />}
+            // The same coloured mark as the sidebar (QA): one project, one look, on every screen.
+            leading={<IconTile {...projectMark(project)} size="s" />}
             title={project.name}
             meta={projectState(counts.waiting, counts.running)}
             statusMark={counts.waiting > 0 ? { icon: "warning--alt", label: "Needs you", tone: "needs-you" } : undefined}

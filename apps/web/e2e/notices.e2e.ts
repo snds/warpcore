@@ -279,7 +279,7 @@ test.describe("banners", () => {
     await expect(banner).toBeVisible();
     await banner.getByRole("button", { name: "Not now" }).click();
     await expect(banner).toHaveCount(0);
-    await page.getByRole("link", { name: /^Docs/ }).first().click();
+    await page.getByRole("link", { name: /^Library/ }).first().click();
     await expect(page).toHaveURL("/docs");
     await expect(banner).toHaveCount(0);
   });
@@ -299,7 +299,7 @@ test.describe("banners", () => {
     await expect(page.locator("[data-monitor-banner]")).toHaveCount(0);
     await expect(block(page)).toHaveCount(0);
     expect(await yellowShapes(page)).toBe(0);
-    await page.getByRole("link", { name: /^Docs/ }).first().click();
+    await page.getByRole("link", { name: /^Library/ }).first().click();
     await expect(alert).toContainText("Your sign-in has expired.");
   });
 

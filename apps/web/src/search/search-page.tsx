@@ -18,7 +18,7 @@ export const SEARCH_FIELD_ID = "search-words";
 const CHIPS: { scope: Scope; label: string }[] = [
   { scope: "all", label: "All" },
   { scope: "tasks", label: "Tasks" },
-  { scope: "docs", label: "Docs" },
+  { scope: "docs", label: "Library" },
   { scope: "chats", label: "Chats" },
 ];
 

@@ -134,7 +134,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   const page = layout === "page";
   const phonePage = page && phone;
   const leave = () => (page ? goBack(DOCS_PATH) : goBack(chat ? sessionPath(chat) : "/"));
-  const backLabel = page ? "Back to Docs" : "Back to the chat";
+  const backLabel = page ? "Back to Library" : "Back to the chat";
   const chrome = (actions?: ReactNode) => (phonePage ? <DetailChrome back={{ onBack: leave, label: backLabel }} actions={actions} /> : null);
 
   if (found.state === "looking")
@@ -151,7 +151,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
       <>
         {chrome()}
         <Column phone={phonePage}>
-          <EmptyState tone="critical" overline="Docs" title="This doc couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={look} />
+          <EmptyState tone="critical" overline="Library" title="This doc couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={look} />
         </Column>
       </>
     );
@@ -162,7 +162,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
         <Column phone={phonePage}>
           <EmptyState
             data-part="gone"
-            overline="Docs"
+            overline="Library"
             title="This doc isn't here any more."
             body="It may have been deleted, on this device or another."
             actionLabel="All docs"

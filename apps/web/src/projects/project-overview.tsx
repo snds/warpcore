@@ -78,7 +78,7 @@ function Proposal({ proposal, onDone }: { proposal: BrainProposal; onDone: () =>
         <Button variant="secondary" size="sm" loading={busy} onClick={accept}>
           Accept
         </Button>
-        <Button variant="ghost" size="sm" render={<a href={notesPath(proposal.projectId ?? "")} />}>
+        <Button variant="ghost" size="sm" nativeButton={false} render={<a href={notesPath(proposal.projectId ?? "")} />}>
           Open notes
         </Button>
       </div>
@@ -134,7 +134,7 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
           title="Knowledge"
           level={3}
           action={
-            <Button variant="link" size="inline" render={<a href={notesPath(projectId)} />}>
+            <Button variant="link" size="inline" nativeButton={false} render={<a href={notesPath(projectId)} />}>
               Open notes
             </Button>
           }

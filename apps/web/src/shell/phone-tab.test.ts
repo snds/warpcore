@@ -27,8 +27,8 @@ describe("phoneTab", () => {
 
 describe("phoneProject", () => {
   it("gives a project's page and its notes the project's own tabs", () => {
-    expect(phoneProject(routeFor(`/projects/${ID}`))).toEqual({ id: ID, tab: "threads" });
-    expect(phoneProject(routeFor("/notes", `?project=${ID}`))).toEqual({ id: ID, tab: "knowledge" });
+    expect(phoneProject(routeFor(`/projects/${ID}`))).toEqual({ id: ID });
+    expect(phoneProject(routeFor("/notes", `?project=${ID}`))).toEqual({ id: ID });
   });
   it("gives the person's own notes and every other place the app's tabs", () => {
     expect(phoneProject(routeFor("/notes"))).toBeNull();

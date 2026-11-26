@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { IconName } from "@unicron/ui";
 import { ProjectsResponse, type Project, type Session } from "@warpcore/contracts";
-import { notesPath, sessionPath } from "../chat/route";
+import { projectPath, sessionPath } from "../chat/route";
 
 const PROJECTS_CHANGED = "warpcore:projects-changed";
 
@@ -94,10 +94,10 @@ export function lastActive(sessions: Session[]): Map<string, string> {
   return latest;
 }
 
-/** A project opens on its own chat until the project page lands (T1.12); one with no chat yet, on what it knows. */
+/** A project opens on its own chat, with its panel beside it; one with no chat yet, on its own page: its threads and context. */
 export function projectHref(project: Project, sessions: Session[]): string {
   const chat = sessions.find((s) => s.kind === "project_chat" && s.projectId === project.id);
-  return chat ? sessionPath(chat.id) : notesPath(project.id);
+  return chat ? sessionPath(chat.id) : projectPath(project.id);
 }
 
 /** "sean@example.com" → "Sean": the part before the @, its first letter capital. */

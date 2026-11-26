@@ -15,7 +15,7 @@ const RECENT_CHATS = 5;
 
 const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?: string }[] = [
   { label: "Home", icon: "home", path: "/" },
-  { label: "Docs", icon: "document", path: DOCS_PATH, also: "canvases notes" },
+  { label: "Library", icon: "book", path: DOCS_PATH, also: "docs canvases notes artifacts" },
   { label: "Board", icon: "dashboard", path: TASKS_PATH, also: "tasks" },
   { label: "Search", icon: "search", path: pathFor({ kind: "search", q: "", in: null }), also: "find", keys: "/" },
   { label: "Spend", icon: "currency", path: SPEND_PATH, also: "cost caps money" },
