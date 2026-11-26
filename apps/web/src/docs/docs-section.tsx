@@ -32,12 +32,12 @@ export function DocsSection({ route }: { route: Route }) {
         <DocsList lists={lists} openId={id} refresh={refresh} />
       </AppFrameList>
       {(id || (split && !empty)) && (
-        <AppFrameDetail open={id !== null} size="fill" onBack={() => goBack(DOCS_PATH)} backLabel="Back to Docs" aria-label="Doc">
+        <AppFrameDetail open={id !== null} size="fill" onBack={() => goBack(DOCS_PATH)} backLabel="Back to Library" aria-label="Doc">
           {pushed && <ShellNotices column="reading" />}
           {id ? (
             <DocReader key={id} docId={id} layout="page" />
           ) : (
-            <EmptyState overline="Docs" title="Nothing open." body="Pick a doc to see it here." />
+            <EmptyState overline="Library" title="Nothing open." body="Pick a doc to see it here." />
           )}
         </AppFrameDetail>
       )}

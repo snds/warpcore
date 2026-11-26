@@ -37,7 +37,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     ],
   },
   {
-    title: "Docs",
+    title: "Library",
     rows: [
       { keys: [["/"]], where: "in a doc", does: "Block menu" },
       { keys: [["mod", "Enter"]], does: "Send a comment" },

@@ -17,7 +17,7 @@ describe("the keys list", () => {
     vi.stubGlobal("navigator", { platform: "Linux x86_64" });
     render(<KeysList open onOpenChange={() => {}} />);
     expect(list()).toHaveTextContent("Keys");
-    expect(within(list()).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Everywhere", "Chat", "Tasks", "Docs"]);
+    expect(within(list()).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Everywhere", "Chat", "Tasks", "Library"]);
     expect(rows("Everywhere")).toEqual([
       ["/", "Search"],
       ["Ctrl K", "Commands and search"],
@@ -38,13 +38,13 @@ describe("the keys list", () => {
       ["3", "Always allow"],
       ["Ctrl Enter", "Plan"],
     ]);
-    expect(rows("Docs")).toEqual([
+    expect(rows("Library")).toEqual([
       ["/", "Block menu"],
       ["Ctrl Enter", "Send a comment"],
     ]);
     // The two ways to a row's menu, and where a doc's own key works, are said in words.
     expect(within(group("Everywhere")).getByRole("group", { name: /Menu\s*or\s*Shift\s*F10/ })).toBeInTheDocument();
-    expect(within(group("Docs")).getByRole("group", { name: /in a doc/ })).toBeInTheDocument();
+    expect(within(group("Library")).getByRole("group", { name: /in a doc/ })).toBeInTheDocument();
   });
 
   it("shows ⌘ on a Mac, named Command (Warpcore 5)", () => {

@@ -129,7 +129,7 @@ test.describe("on a phone", () => {
     await expect(projects).toHaveCount(2);
     await expect(projects.first()).toContainText("Harbour");
     await expect(projects.first()).toContainText("1 waiting · 1 running");
-    await page.getByRole("list", { name: "Also here" }).getByRole("link", { name: /^Docs/ }).tap();
+    await page.getByRole("list", { name: "Library" }).getByRole("link", { name: /^Library/ }).tap();
     await expect(page).toHaveURL("/docs");
     // Docs sit under Projects on a phone.
     await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");

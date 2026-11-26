@@ -126,16 +126,16 @@ const create = (page: Page, name: string) => places(page).getByRole("button", { 
 /** The title row's parent: a link up, or on a pushed screen the way back. */
 const crumbs = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
 const chatList = (page: Page) => page.getByRole("navigation", { name: "Chats" });
-const docsList = (page: Page) => page.getByRole("region", { name: "Docs" });
+const docsList = (page: Page) => page.getByRole("region", { name: "Library" });
 const tasksList = (page: Page) => page.getByRole("region", { name: "Board" });
 /** Home's board (TH.4): every task, by state. */
 const homeBoard = (page: Page) => page.getByRole("region", { name: "All tasks" });
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
 
-type Section = "Chat" | "Docs" | "Home" | null;
+type Section = "Chat" | "Library" | "Home" | null;
 /** Where the sidebar says the person is. Docs and Home (which holds the board) mark their row; Search, Spend and Settings mark their own way in. */
 async function expectPlace(page: Page, section: Section, also: "settings" | "spend" | "search" | null = null) {
-  for (const name of ["Docs", "Home"] as const) {
+  for (const name of ["Library", "Home"] as const) {
     if (section === name) await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
     else await expect(tab(page, name)).not.toHaveAttribute("aria-current");
   }
@@ -173,10 +173,10 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: `/c/${OLDER}?beside=task:${TASK}`, lands: `/c/${OLDER}?beside=task:${TASK}`, section: "Chat", there: (page) => expect(medium ? page.getByRole("complementary", { name: "Say hello" }) : page.getByText("Inside An older chat")).toBeVisible() },
       // Every conversation, as a screen of its own at every width; the sidebar lists the newest few.
       { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
-      { address: "/docs", lands: "/docs", section: "Docs", there: (page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1) },
+      { address: "/docs", lands: "/docs", section: "Library", there: (page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1) },
       // A doc's address is its own (Warpcore 13); an old link's ?chat= still opens it.
-      { address: `/docs/${DOC}`, lands: `/docs/${DOC}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
-      { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Docs", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
+      { address: `/docs/${DOC}`, lands: `/docs/${DOC}`, section: "Library", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
+      { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Library", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: "/tasks", lands: "/tasks", section: "Home", there: (page) => expect(tasksList(page).getByRole("listitem")).toHaveCount(1) },
       // The New task form is a layer over the list, so its address becomes the list's.
       { address: "/tasks/new", lands: "/tasks", section: "Home", layer: "New task", there: (page) => expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused() },
@@ -285,9 +285,9 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(page).toHaveURL("/settings");
       await openSpend(page);
       await expect(page).toHaveURL("/spend");
-      await tab(page, "Docs").click();
+      await tab(page, "Library").click();
       await expect(page).toHaveURL("/docs");
-      await expectPlace(page, "Docs");
+      await expectPlace(page, "Library");
 
       await page.goBack();
       await expect(page).toHaveURL("/spend");
@@ -391,7 +391,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.goto(`/c/${OLDER}`);
       const create = (name: string) => places(page).getByRole("button", { name, exact: true });
       await expect(create("New chat")).toBeVisible();
-      await tab(page, "Docs").click();
+      await tab(page, "Library").click();
       await expect(create("New doc")).toBeVisible();
       // The board's own page keeps its address, and its create makes a task.
       await page.goto("/tasks");
@@ -412,7 +412,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(newTask).toHaveCount(0);
       await expect(create("New task")).toBeFocused();
 
-      await tab(page, "Docs").click();
+      await tab(page, "Library").click();
       await create("New doc").click();
       const newDoc = page.getByRole("dialog", { name: "New doc" });
       await expect(newDoc.getByRole("button", { name: "Create canvas" })).toBeVisible();
@@ -463,7 +463,7 @@ for (const size of [DESKTOP, MEDIUM]) {
           await expect(spendLink(page)).toContainText("$10.00 today");
         }
         // Nothing in the sidebar is cut off.
-        for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Home"), tab(page, "Docs"), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
+        for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Home"), tab(page, "Library"), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
         await page.evaluate(() => document.fonts.ready);
         await expectNoBlockingViolations(page);
       });

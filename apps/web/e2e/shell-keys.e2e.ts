@@ -68,7 +68,7 @@ test("Cmd or Ctrl + K opens the command menu, and its last row searches", async 
   await expect(menu(page).locator("[cmdk-group-heading]")).toHaveText(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
   expect((await options(page)).map((text) => text.split("\n")[0])).toEqual([
     "Home",
-    "Docs",
+    "Library",
     "Board",
     "Search",
     "Spend",
@@ -152,7 +152,7 @@ test("? opens the keys list, and so does the command menu", async ({ page }) => 
   await page.keyboard.press("?");
   await expect(keys(page)).toBeVisible();
   await expect(keys(page)).toContainText("Keys");
-  await expect(keys(page).getByRole("heading", { level: 3 })).toHaveText(["Everywhere", "Chat", "Tasks", "Docs"]);
+  await expect(keys(page).getByRole("heading", { level: 3 })).toHaveText(["Everywhere", "Chat", "Tasks", "Library"]);
   // A key in its cap, and what it does, as one named row.
   const row = keys(page).getByRole("group", { name: /K$/ });
   await expect(row.locator("kbd[data-slot=kbd]")).toHaveText(["Ctrl", "K"]);

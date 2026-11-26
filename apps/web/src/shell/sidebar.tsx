@@ -216,7 +216,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             navigate(AUTOMATIONS_PATH);
           }}
         />
-        <NavItem label="Docs" icon="document" href={DOCS_PATH} current={section === "docs"} />
+        <NavItem label="Library" icon="book" href={DOCS_PATH} current={section === "docs"} />
       </div>
       <NavSection
         title="Projects"

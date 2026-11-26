@@ -109,7 +109,7 @@ describe("the sidebar (T1.11)", () => {
     // Home holds the board (TH.4), so Board is no place of its own.
     expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     expect(within(nav).queryByRole("link", { name: "Board" })).toBeNull();
-    expect(within(nav).getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs");
+    expect(within(nav).getByRole("link", { name: "Library" })).toHaveAttribute("href", "/docs");
     expect(within(nav).getByRole("link", { name: "Chats" })).toHaveAttribute("href", "/chats");
     expect(within(nav).getByRole("link", { name: "All chats" })).toHaveAttribute("href", "/chats");
     // Projects end with New project, and Recents folds from its heading (TH.2).
@@ -122,7 +122,7 @@ describe("the sidebar (T1.11)", () => {
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
     for (const [path, name] of [
-      ["/docs", "Docs"],
+      ["/docs", "Library"],
       ["/", "Home"],
       ["/tasks", "Home"],
       ["/tasks/11111111-1111-4111-8111-111111111111", "Home"],

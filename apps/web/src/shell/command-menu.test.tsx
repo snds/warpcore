@@ -51,7 +51,7 @@ describe("the command menu", () => {
     expect(groups()).toEqual(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
     expect(rows()).toEqual([
       "Home",
-      "Docs",
+      "Library",
       "Board",
       "Search/",
       "Spend",
@@ -111,7 +111,7 @@ describe("the command menu", () => {
   });
 
   it.each([
-    ["Docs", "/docs"],
+    ["Library", "/docs"],
     ["Spend", "/spend"],
     ["Your notes", "/notes"],
     ["Models", "/settings/models"],

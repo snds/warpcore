@@ -25,9 +25,9 @@ export function placeTitle(route: Route, session: Session | null | undefined): P
     case "project":
       return { parent: { label: "Projects", href: PROJECTS_PATH }, current: "Project" };
     case "docs":
-      return { current: "Docs" };
+      return { current: "Library" };
     case "doc":
-      return { parent: { label: "Docs", href: DOCS_PATH }, current: "Doc" };
+      return { parent: { label: "Library", href: DOCS_PATH }, current: "Doc" };
     case "tasks":
       return { current: "Board" };
     case "task-new":

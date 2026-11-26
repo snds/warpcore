@@ -1,4 +1,4 @@
-import { AppFrameColumn, AppFrameInset, AppFramePageHead, EmptyState, Icon, ListRow, SectionHeader, useAppFrame } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, AppFramePageHead, EmptyState, Icon, ListRow, useAppFrame } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
 import { DOCS_PATH } from "../chat/route";
 import { ProjectRows } from "../home/project-rows";
@@ -6,7 +6,7 @@ import { useProjects } from "../shell/projects";
 
 /**
  * Every project, most active first: the phone's Projects tab (Warpcore canvas, Phone). Each row says
- * what waits and runs in it and opens the project. Docs stand under it, since a phone has no
+ * what waits and runs in it and opens the project. The Library stands above them, since a phone has no
  * sidebar to reach them from.
  */
 export function ProjectsPage() {
@@ -20,13 +20,11 @@ export function ProjectsPage() {
         <AppFramePageHead size={phone ? "md" : "lg"} title="Projects" count={projects.length > 0 ? String(projects.length) : undefined} />
         <AppFrameInset>
           <div className="flex flex-col gap-8">
+            {/* The Library first (coverage canvas, decision 1): what every chat made, then each project. */}
+            <div role="list" aria-label="Library">
+              <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="book" />} title="Library" meta="What your chats made, from every project" />
+            </div>
             {projects.length > 0 ? <ProjectRows projects={projects} /> : <EmptyState overline="Projects" title="No projects yet." body="A project starts from a chat about one." />}
-            <section aria-labelledby="projects-more" className="flex flex-col gap-1">
-              <SectionHeader id="projects-more" title="Also here" level={2} />
-              <div role="list" aria-label="Also here">
-                <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="document" />} title="Docs" meta="Canvases and notes from your chats" />
-              </div>
-            </section>
           </div>
         </AppFrameInset>
       </div>
