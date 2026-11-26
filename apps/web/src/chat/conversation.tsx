@@ -32,6 +32,8 @@ import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
 import { useAppStatus, useConversation, type LiveReply } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
+import { MessageMenu } from "./message-menu";
+import { useToast } from "../shell/toasts";
 import { writingSeq } from "./beside";
 import { aliasLabel } from "./auto-alias";
 import { quoteLine } from "./reply-quote";
@@ -69,6 +71,7 @@ function ConversationHeader({ fresh }: { fresh: boolean }) {
 
 // The Chat sheet loads on its first opening: most visits never open it.
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
+const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
 /** Where focus goes back to once the Chat sheet or the picker it led to has closed. */
 const chatMenuButton = () => document.querySelector<HTMLElement>('[data-chat-head] [data-slot="page-head-switcher"]');
@@ -123,22 +126,33 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
  */
 function PhoneThreadChrome() {
   const { session } = useConversation();
-  const { openOn } = useContextReach();
-  const { tab } = useContextControls();
   const waiting = useNeedsYou().sessions;
   const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
   const inProject = Boolean(session?.projectId);
+  // Decision 4: the info button lists this chat's panes; each opens full screen.
+  const [details, setDetails] = useState(false);
+  const [detailsUsed, setDetailsUsed] = useState(false);
   return (
     <DetailChrome
       back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: inProject ? "Back to the project" : "Back to Chats" }}
       actions={
-        <FloatButton
-          size="l"
-          icon="open-panel--right"
-          label="Show context"
-          mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
-          onClick={() => openOn(tab)}
-        />
+        <>
+          <FloatButton
+            size="l"
+            icon="information"
+            label="Chat details"
+            mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+            onClick={() => {
+              setDetailsUsed(true);
+              setDetails(true);
+            }}
+          />
+          {detailsUsed && (
+            <Suspense fallback={null}>
+              <ChatDetailsSheet open={details} onOpenChange={setDetails} />
+            </Suspense>
+          )}
+        </>
       }
     />
   );
@@ -401,6 +415,11 @@ function MessageList({ stopping }: { stopping: boolean }) {
     },
     [setReplyTo],
   );
+  // Decision 3: a long press with a finger opens a message's menu as a sheet.
+  const [pressed, setPressed] = useState<Message | null>(null);
+  const [coarse] = useState(() => window.matchMedia?.("(pointer: coarse)").matches ?? false);
+  const longPress = useMemo(() => (coarse ? (message: Message) => setPressed(message) : undefined), [coarse]);
+  const toast = useToast();
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
@@ -509,6 +528,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
               message={message}
               onEdit={message.id === lastMine ? edit : undefined}
               onReply={reply}
+              onLongPress={longPress}
               error={message.id === unanswered ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
               retry={message.id === unanswered ? retryButton : undefined}
             />
@@ -516,6 +536,15 @@ function MessageList({ stopping }: { stopping: boolean }) {
           </Fragment>
         ))}
         {live && <LiveMessage live={live} stopping={stopping} />}
+        {pressed && (
+          <MessageMenu
+            message={pressed}
+            onClose={() => setPressed(null)}
+            onReply={(m) => reply(m)}
+            onEdit={pressed.id === lastMine ? edit : undefined}
+            onCopied={(ok) => toast(ok ? "Copied" : "Couldn't copy")}
+          />
+        )}
         {/* A notice that isn't about an unanswered message: what went wrong with the last thing tried. */}
         {notice && !unanswered && (
           <p role="alert" className="type-caption text-critical-text">

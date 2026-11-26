@@ -25,6 +25,8 @@ export const Project = z.object({
   /** Pinned to the top of the sidebar, and marked unread by the person (TH.3). Opening it clears unread. */
   pinned: z.boolean().optional(),
   unread: z.boolean().optional(),
+  /** The person's instructions for it (Project Settings): every chat in it reads them first. Empty: none. */
+  instructions: z.string().optional(),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -48,6 +50,9 @@ const projectName = z
   .max(120)
   .refine((v) => !/[\u0000-\u001f]/.test(v), "Use letters, numbers and spaces.");
 
+/** What a project's instructions may hold: plain words, up to 10,000 characters. */
+export const ProjectInstructions = z.string().max(10_000);
+
 /** GET /api/projects */
 export const ProjectsResponse = z.object({ projects: z.array(Project) });
 export type ProjectsResponse = z.infer<typeof ProjectsResponse>;
@@ -58,7 +63,7 @@ export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 /** PATCH /api/projects/:id. Its folder keeps its first name, so files on each computer don't move. */
 export const UpdateProjectRequest = z
-  .object({ name: projectName.optional(), archived: z.boolean().optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional(), pinned: z.boolean().optional(), unread: z.boolean().optional() })
+  .object({ name: projectName.optional(), archived: z.boolean().optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional(), pinned: z.boolean().optional(), unread: z.boolean().optional(), instructions: ProjectInstructions.optional() })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;

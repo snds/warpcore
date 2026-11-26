@@ -37,6 +37,8 @@ export const projects = pgTable(
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     /** Marked unread by the person (TH.3); opening the project clears it. */
     unreadAt: timestamp("unread_at", { withTimezone: true }),
+    /** The person's instructions for it (Project Settings): every chat in the project reads them first. Empty: none. */
+    instructions: text("instructions").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),

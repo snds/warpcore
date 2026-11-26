@@ -821,7 +821,7 @@ test.describe("on a phone", () => {
     }
   });
 
-  test("a thread: Back and Show context on top, the apps button beside the composer, and one bar at the foot", async ({ page }) => {
+  test("a thread: Back and Chat details on top, the apps button beside the composer, and one bar at the foot", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, title: "Full test suite" }), taskOf(1, { state: "done" })] } });
     const top = page.locator('[data-slot="app-frame-top-row"]');
     await expect(top.getByRole("button", { name: /^Back to (Chats|the project)$/ })).toBeVisible();
@@ -831,8 +831,14 @@ test.describe("on a phone", () => {
     const apps = (await page.getByRole("button", { name: "Tabs: Home, Chats, Automations, Projects" }).boundingBox())!;
     const composer = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     expect(apps.x + apps.width).toBeLessThan(composer.x);
-    await top.getByRole("button", { name: "Show context" }).click();
+    // Decision 4: the info button lists the panes; one opens full screen.
+    await top.getByRole("button", { name: "Chat details" }).click();
+    const panes = page.getByRole("list", { name: "Panes" });
+    await expect(panes.getByRole("listitem").first()).toBeVisible();
+    await panes.getByRole("button", { name: /^Tasks/ }).click();
     await expect(sheet(page).getByRole("radio", { name: /^Tasks/ })).toBeChecked();
+    const box = (await sheet(page).boundingBox())!;
+    expect(box.height).toBeGreaterThan(page.viewportSize()!.height * 0.9);
   });
 
   test("the apps button opens the sections and Search", async ({ page }) => {

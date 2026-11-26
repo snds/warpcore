@@ -1,5 +1,5 @@
 import type { Session } from "@warpcore/contracts";
-import { DOCS_PATH, PROJECTS_PATH, SETTINGS_PATH_ROOT, TASKS_PATH, taskPath, type Route, type SettingsSection } from "../chat/route";
+import { DOCS_PATH, PROJECT_SETTINGS_LABEL, PROJECTS_PATH, SETTINGS_PATH_ROOT, TASKS_PATH, taskPath, type Route, type SettingsSection } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 
 export type PlaceTitle = { parent?: { label: string; href?: string }; current: string };
@@ -24,6 +24,8 @@ export function placeTitle(route: Route, session: Session | null | undefined): P
       return { current: "Projects" };
     case "project":
       return { parent: { label: "Projects", href: PROJECTS_PATH }, current: "Project" };
+    case "project-settings":
+      return route.section ? { parent: { label: "Settings" }, current: PROJECT_SETTINGS_LABEL[route.section] } : { current: "Settings" };
     case "docs":
       return { current: "Library" };
     case "doc":

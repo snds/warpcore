@@ -200,7 +200,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   });
 
   // A row is a link to its chat. The list does the rest for it: its menu's actions, its swipes, and closing a sheet once one is chosen.
-  const host: ChatRowHost = { onAction, onChosen: () => onChosen?.(), swipe: coarse ? swipe : undefined, narrow: placement === "column" };
+  const host: ChatRowHost = { onAction, onChosen: () => onChosen?.(), swipe: coarse ? swipe : undefined, onLongPress: coarse ? setMore : undefined, narrow: placement === "column" };
 
   const viewOptions = (size: "m" | "l") => <ListViewMenu view={view} projects={projects} hasWork={hasWork} onChange={setView} size={size} />;
   const refresh = useSectionRefresh(checkAgain);

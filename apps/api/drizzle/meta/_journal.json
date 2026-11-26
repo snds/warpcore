@@ -211,6 +211,13 @@
       "when": 1795720364910,
       "tag": "0029_scheduled_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795734275696,
+      "tag": "0030_projects_instructions",
+      "breakpoints": true
     }
   ]
 }

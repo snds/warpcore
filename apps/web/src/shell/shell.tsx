@@ -34,6 +34,7 @@ const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-pag
 const NotesPage = lazy(() => loadAgain(() => import("../notes/notes-page")).then((m) => ({ default: m.NotesPage })));
 const ProjectsPage = lazy(() => loadAgain(() => import("../projects/projects-page")).then((m) => ({ default: m.ProjectsPage })));
 const ProjectPage = lazy(() => loadAgain(() => import("../projects/project-page")).then((m) => ({ default: m.ProjectPage })));
+const ProjectSettingsPage = lazy(() => loadAgain(() => import("../projects/project-settings")).then((m) => ({ default: m.ProjectSettingsPage })));
 const SearchPage = lazy(() => loadAgain(() => import("../search/search-page")).then((m) => ({ default: m.SearchPage })));
 // The two layers the keyboard opens are not in the first load. They are fetched once the app is idle,
 // so the first press finds them there.
@@ -170,7 +171,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             openSettings={openSettings}
           />
           <TitleRow
-            kind={route.kind === "settings" ? "settings" : "breadcrumb"}
+            kind={route.kind === "settings" || route.kind === "project-settings" ? "settings" : "breadcrumb"}
             parent={parent}
             current={title.current}
             sidebarToggle={
@@ -220,6 +221,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
               <ProjectsPage />
             ) : route.kind === "project" ? (
               <ProjectPage id={route.id} view={route.view} />
+            ) : route.kind === "project-settings" ? (
+              <ProjectSettingsPage id={route.id} section={route.section} />
             ) : null}
           </Suspense>
         )}

@@ -26,8 +26,10 @@ const BEANS = task(3, SEEDS, "Plant the beans", "Plant them", { state: "done", p
 
 let answers: unknown[] = [];
 
+let patched: unknown[] = [];
 async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING, BEANS] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
   answers = [];
+  patched = [];
   const sent = ({ said: _said, ...row }: Chat) => row;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/**", async (r) => {
@@ -37,6 +39,10 @@ async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUEST
     if (path === "/me") return json({ identity: { email: "dana@example.com", sub: "u1", name: "Dana" } });
     if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") === "true" ? [] : chats.map(sent) });
     if (path === "/projects") return json({ projects: [project(GARDEN, "Garden"), project(HARBOUR, "Harbour")] });
+    if (path === `/projects/${HARBOUR}` && r.request().method() === "PATCH") {
+      patched.push(r.request().postDataJSON());
+      return json({ project: { ...project(HARBOUR, "Harbour"), ...r.request().postDataJSON() } });
+    }
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
@@ -113,6 +119,36 @@ test("a question on Home is answered in one click, with time to undo", async ({ 
   await expect(ask.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
+test("a project's settings are a page with its own sections (decision 5)", async ({ page }) => {
+  await serve(page);
+  await page.goto("/");
+  const sidebar = page.getByRole("navigation", { name: "Places" });
+  await sidebar.getByRole("button", { name: "More actions for Harbour" }).click();
+  await page.getByRole("menuitem", { name: /^Settings/ }).click();
+  await expect(page).toHaveURL(`/projects/${HARBOUR}/settings`);
+  await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
+  // General opens first on a desktop, with its name, its look and its kind.
+  const sections = page.getByRole("navigation", { name: "Project settings" });
+  await expect(sections.getByRole("button")).toHaveCount(4);
+  await expect(page.getByText("Personal", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Rename/ })).toBeVisible();
+  // Each section has its own address.
+  await sections.getByRole("button", { name: /^Instructions/ }).click();
+  await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/instructions`);
+  await page.getByRole("textbox", { name: "Instructions" }).fill("Answer in one line.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => patched.at(-1)).toEqual({ instructions: "Answer in one line." });
+  await sections.getByRole("button", { name: /^Danger zone/ }).click();
+  await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/danger`);
+  await page.getByRole("button", { name: /^Delete/ }).click();
+  const question = page.getByRole("dialog", { name: "Delete Harbour?" });
+  await expect(question.getByRole("button", { name: "Delete" })).toBeDisabled();
+  await question.getByRole("textbox").fill("Harbour");
+  await expect(question.getByRole("button", { name: "Delete" })).toBeEnabled();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expectNoBlockingViolations(page);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -166,6 +202,19 @@ test.describe("on a phone", () => {
     // Back goes to every project.
     await page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back" }).tap();
     await expect(page).toHaveURL(/\/projects$/);
+    await expectNoBlockingViolations(page);
+  });
+
+  test("a project's settings: the list, then one section pushed over it (decision 5)", async ({ page }) => {
+    await serve(page);
+    await page.goto(`/projects/${HARBOUR}`);
+    await page.getByRole("button", { name: "Settings for Harbour" }).tap();
+    await expect(page).toHaveURL(`/projects/${HARBOUR}/settings`);
+    await page.getByRole("navigation", { name: "Project settings" }).getByRole("button", { name: /^General/ }).tap();
+    await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/general`);
+    await expect(page.getByRole("button", { name: /^Rename/ })).toBeVisible();
+    await page.getByRole("button", { name: "Back to Settings" }).tap();
+    await expect(page).toHaveURL(`/projects/${HARBOUR}/settings`);
     await expectNoBlockingViolations(page);
   });
 

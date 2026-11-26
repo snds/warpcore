@@ -10,6 +10,8 @@ const PLACES: [string, Route][] = [
   ["/", { kind: "home" }],
   [`/projects/${CHAT}`, { kind: "project", id: CHAT, view: "threads" }],
   [`/projects/${CHAT}?view=context`, { kind: "project", id: CHAT, view: "context" }],
+  [`/projects/${CHAT}/settings`, { kind: "project-settings", id: CHAT, section: null }],
+  [`/projects/${CHAT}/settings/danger`, { kind: "project-settings", id: CHAT, section: "danger" }],
   ["/new", { kind: "new" }],
   [`/c/${CHAT}`, { kind: "session", id: CHAT, beside: null }],
   [`/c/${CHAT}?beside=page:12.2`, { kind: "session", id: CHAT, beside: { kind: "page", seq: 12, n: 2 } }],

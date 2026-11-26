@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
-import { AppFrameColumn, AppFrameInset, AppFramePageHead, Skeleton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, AppFramePageHead, IconButton, Skeleton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
-import { projectPath, sessionPath, type ProjectView } from "../chat/route";
+import { projectPath, projectSettingsPath, sessionPath, type ProjectView } from "../chat/route";
 import { projectState, tasksByProject } from "../home/project-rows";
 import { navigate, useRoute } from "../shell/navigation";
 import { projectHref, useProjects } from "../shell/projects";
@@ -44,7 +44,12 @@ export function ProjectPage({ id, view = "threads" }: { id: string; view?: Proje
   return (
     <AppFrameColumn aria-label={name}>
       <div data-slot="project-page" className="flex flex-col gap-4 pb-6">
-        <AppFramePageHead size="md" overline={projectState(counts.waiting, counts.running)} title={name} />
+        <AppFramePageHead
+          size="md"
+          overline={projectState(counts.waiting, counts.running)}
+          title={name}
+          actions={<IconButton icon="settings" label={`Settings for ${name}`} onClick={() => navigate(projectSettingsPath(id))} />}
+        />
         {/* The phone's 16 from the screen's edges, as the Projects list keeps them. */}
         <AppFrameInset>
           <div className="flex flex-col gap-4">
