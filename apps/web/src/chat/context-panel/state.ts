@@ -7,10 +7,34 @@ import { isTaskActive, isTaskEnded, type FileChange, type TaskView } from "@warp
  * sort what they show.
  */
 
-/** The four tabs, always all four, so the panel keeps its shape from one chat to the next. */
-/** `overview` is a project chat's or thread's alone (Warpcore canvas, Project): the project at a glance. */
-export const CONTEXT_TABS = ["overview", "tasks", "artifacts", "envs", "files"] as const;
+/**
+ * The panel's tabs. A project's own chat has two (TH.5): `threads`, the project's board, and
+ * `overview`, shown as Context. A thread in a project adds Context to the chat's four; a chat in no
+ * project has the four alone.
+ */
+export const CONTEXT_TABS = ["threads", "overview", "tasks", "artifacts", "envs", "files"] as const;
 export type ContextTab = (typeof CONTEXT_TABS)[number];
+
+/** Where a chat is: a project's own chat, a thread in a project, or a chat in no project. */
+export type ChatPlace = "project" | "thread" | "chat";
+
+/** The tabs a chat's panel has, in order (TH.5). */
+export function tabsFor(place: ChatPlace): readonly ContextTab[] {
+  if (place === "project") return ["threads", "overview"];
+  if (place === "thread") return ["overview", "tasks", "artifacts", "envs", "files"];
+  return ["tasks", "artifacts", "envs", "files"];
+}
+
+/**
+ * The tab shown for the one kept: itself where this chat has it, else the nearest it does. The kept
+ * choice stays as it was, so it comes back in the next chat that has it.
+ */
+export function shownTabFor(tab: ContextTab, place: ChatPlace): ContextTab {
+  const has = tabsFor(place);
+  if (has.includes(tab)) return tab;
+  if (place === "project") return tab === "tasks" ? "threads" : tab === "envs" || tab === "files" || tab === "artifacts" ? "overview" : "threads";
+  return tab === "threads" ? (place === "thread" ? "overview" : "tasks") : "tasks";
+}
 
 /** `open`: the tabs, 400 wide. `rail`: icons and counts, 48 wide (the default). `hidden`: the chat alone. */
 export type ContextState = "open" | "rail" | "hidden";
@@ -31,9 +55,9 @@ export function storedState(kept: string | null, legacyOpen: string | null): Con
   return legacyOpen === "1" ? "open" : "hidden";
 }
 
-/** The tab kept on the device. None yet: Overview, which a chat in no project shows as Tasks. */
+/** The tab kept on the device. None yet: Threads, which a thread shows as Context and a chat in no project as Tasks. */
 export function storedTab(kept: string | null): ContextTab {
-  return (CONTEXT_TABS as readonly string[]).includes(kept ?? "") ? (kept as ContextTab) : "overview";
+  return (CONTEXT_TABS as readonly string[]).includes(kept ?? "") ? (kept as ContextTab) : "threads";
 }
 
 /**

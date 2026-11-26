@@ -13,9 +13,11 @@ import {
   nextState,
   stateAfterShowingList,
   storedState,
+  shownTabFor,
   storedTab,
   type ContextAsk,
   type ContextState,
+  type ChatPlace,
   type ContextTab,
 } from "./context-panel/state";
 
@@ -120,7 +122,12 @@ const readFlag = (key: string) => read(key) === "1";
 
 /** Where a project's panel state is kept; a chat in no project uses the device's own key. */
 export const contextScope = (projectId: string | null) => (projectId ? `${CONTEXT_KEY}.${projectId}` : CONTEXT_KEY);
-const storedFor = (scope: string) => storedState(read(scope) ?? read(CONTEXT_KEY), read(LEGACY_PANEL_KEY));
+/** A project not seen yet opens with its panel, which holds its threads (TH.5); a chat in no project takes the device's choice. */
+const storedFor = (scope: string) => storedState(read(scope) ?? (scope === CONTEXT_KEY ? read(CONTEXT_KEY) : "open"), read(LEGACY_PANEL_KEY));
+
+/** Where a chat is, for its tabs: a project's own chat, a thread in a project, or neither. */
+export const chatPlace = (session: { kind?: string; projectId?: string | null } | null): ChatPlace =>
+  session?.kind === "project_chat" ? "project" : session?.projectId ? "thread" : "chat";
 
 /**
  * The chat list's and the chat panel's state, kept above every section: what's remembered on the
@@ -261,9 +268,8 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   }, [detailPlacement, setState]);
 
   const besideOpenFlag = state === "open";
-  // Overview is a project chat's alone: elsewhere the same choice shows Tasks, and comes back in the next project chat.
-  const inProject = Boolean(session?.projectId);
-  const shownTab: ContextTab = tab === "overview" && !inProject ? "tasks" : tab;
+  // Each kind of chat has its own tabs (TH.5): the kept choice shows as the nearest one here, and comes back where it fits.
+  const shownTab: ContextTab = shownTabFor(tab, chatPlace(session));
   const controls = useMemo<ContextControls>(() => ({ state, ask, tab: shownTab, setTab }), [ask, state, shownTab]);
   const panel = useMemo<ConversationPanelState>(
     () => ({

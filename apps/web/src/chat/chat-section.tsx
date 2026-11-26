@@ -112,14 +112,7 @@ export function ChatSection() {
         </SheetContent>
       </Sheet>
 
-      {/* The sidebar lists the conversations, so the project's threads have their own column wherever two columns fit. */}
-      {split && projectId && (
-        <AppFrameList size="narrow" role="complementary" aria-label="Project threads">
-          <Suspense fallback={null}>
-            <ProjectThreads projectId={projectId} route={route} />
-          </Suspense>
-        </AppFrameList>
-      )}
+      {/* A project's threads are its panel's Threads tab (TH.5), so no column of their own. */}
       {mode === "pinned" && list.open && !list.overlay && !projectId && (
         <AppFrameList size="narrow" role="complementary" aria-label="Conversation list">
           {/* The list scrolls inside itself, under its head, so it needs the column's height. */}
