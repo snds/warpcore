@@ -99,3 +99,39 @@ export function ChatSheet({ open, onOpenChange, onWhoAnswers }: { open: boolean;
     </Sheet>
   );
 }
+
+/**
+ * Chat details in a thread on a phone (coverage canvas, decision 4): the info button's list of this
+ * chat's panes, each with what it holds. A pane then opens full screen.
+ */
+export function ChatDetailsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { session } = useConversation();
+  const { tabs, openOn } = useContextReach();
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" data-chat-details="">
+        <SheetHeader>
+          <SheetOverline>Chat details</SheetOverline>
+          <SheetTitle>{session ? (session.title ?? UNTITLED_CHAT) : "New chat"}</SheetTitle>
+        </SheetHeader>
+        <SheetBody>
+          <div role="list" aria-label="Panes" className="flex flex-col">
+            {tabs.map((tab) => (
+              <ListRow
+                key={tab.value}
+                role="listitem"
+                data-row={tab.value}
+                title={tab.label}
+                status={tab.count === undefined ? undefined : count(tab.count)}
+                onClick={() => {
+                  onOpenChange(false);
+                  openOn(tab.value as ContextTab);
+                }}
+              />
+            ))}
+          </div>
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
+  );
+}

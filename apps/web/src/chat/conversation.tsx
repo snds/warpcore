@@ -71,6 +71,7 @@ function ConversationHeader({ fresh }: { fresh: boolean }) {
 
 // The Chat sheet loads on its first opening: most visits never open it.
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
+const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
 /** Where focus goes back to once the Chat sheet or the picker it led to has closed. */
 const chatMenuButton = () => document.querySelector<HTMLElement>('[data-chat-head] [data-slot="page-head-switcher"]');
@@ -125,22 +126,33 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
  */
 function PhoneThreadChrome() {
   const { session } = useConversation();
-  const { openOn } = useContextReach();
-  const { tab } = useContextControls();
   const waiting = useNeedsYou().sessions;
   const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
   const inProject = Boolean(session?.projectId);
+  // Decision 4: the info button lists this chat's panes; each opens full screen.
+  const [details, setDetails] = useState(false);
+  const [detailsUsed, setDetailsUsed] = useState(false);
   return (
     <DetailChrome
       back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: inProject ? "Back to the project" : "Back to Chats" }}
       actions={
-        <FloatButton
-          size="l"
-          icon="open-panel--right"
-          label="Show context"
-          mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
-          onClick={() => openOn(tab)}
-        />
+        <>
+          <FloatButton
+            size="l"
+            icon="information"
+            label="Chat details"
+            mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+            onClick={() => {
+              setDetailsUsed(true);
+              setDetails(true);
+            }}
+          />
+          {detailsUsed && (
+            <Suspense fallback={null}>
+              <ChatDetailsSheet open={details} onOpenChange={setDetails} />
+            </Suspense>
+          )}
+        </>
       }
     />
   );
