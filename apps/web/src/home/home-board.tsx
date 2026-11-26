@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { Button, FilterChip, FilterChipGroup, ListRow, NativeSelect, NativeSelectOption, SectionHeader } from "@unicron/ui";
+import { Button, buttonVariants, FilterChip, FilterChipGroup, ListRow, NativeSelect, NativeSelectOption, SectionHeader } from "@unicron/ui";
 import { isTaskEnded, type AutomationRun, type Project, type TaskView } from "@warpcore/contracts";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
@@ -85,9 +85,9 @@ function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string)
             Approve
           </Button>
         ) : open ? (
-          <Button variant="secondary" size="sm" aria-label={`Open: ${run.message}`} render={<a href={open} />} onClick={() => onDone(run.id)}>
+          <a href={open} aria-label={`Open: ${run.message}`} className={buttonVariants({ variant: "secondary", size: "sm" })} onClick={() => onDone(run.id)}>
             Open
-          </Button>
+          </a>
         ) : (
           <Button variant="secondary" size="sm" aria-label={`Done: ${run.message}`} onClick={() => onDone(run.id)}>
             Done
@@ -169,9 +169,9 @@ export function HomeBoard({
                   project={project}
                   href={taskPath(task.id)}
                   action={
-                    <Button variant="secondary" size="sm" render={<a href={action.href} />}>
+                    <a href={action.href} className={buttonVariants({ variant: "secondary", size: "sm" })}>
                       {action.label}
-                    </Button>
+                    </a>
                   }
                 />
               );
