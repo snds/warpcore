@@ -5,6 +5,11 @@ import { z } from "zod";
  * computer resolves it to `<home>/Projects/<folder>`. `unsorted` marks the one that holds tasks from chats in no
  * project.
  */
+/** A project's glyph: a Unicron icon name ("cube", "chart--relationship"). */
+export const ProjectIcon = z.string().regex(/^[a-z0-9]+(?:-{1,2}[a-z0-9]+)*$/).max(64);
+/** A project's colour: one of Unicron's twelve swatch roles. */
+export const ProjectSwatch = z.number().int().min(1).max(12);
+
 export const Project = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -14,6 +19,9 @@ export const Project = z.object({
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   archived: z.boolean(),
+  /** The person's mark for it (TH.3): a Unicron icon name and one of the twelve swatches. Null: the defaults. */
+  icon: ProjectIcon.nullable().optional(),
+  swatch: ProjectSwatch.nullable().optional(),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -47,7 +55,7 @@ export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 /** PATCH /api/projects/:id. Its folder keeps its first name, so files on each computer don't move. */
 export const UpdateProjectRequest = z
-  .object({ name: projectName.optional(), archived: z.boolean().optional() })
+  .object({ name: projectName.optional(), archived: z.boolean().optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional() })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;

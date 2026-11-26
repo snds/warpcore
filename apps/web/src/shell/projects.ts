@@ -1,6 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
+import type { IconName } from "@unicron/ui";
 import { ProjectsResponse, type Project, type Session } from "@warpcore/contracts";
 import { notesPath, sessionPath } from "../chat/route";
+
+const PROJECTS_CHANGED = "warpcore:projects-changed";
+
+/** A project was made or changed here: every list of projects reads them again. */
+export function projectsChanged() {
+  window.dispatchEvent(new Event(PROJECTS_CHANGED));
+}
+
+/** The glyph a project shows until the person picks one (TH.3). */
+export const DEFAULT_PROJECT_ICON = "folder";
+
+/**
+ * A project's mark: its own glyph and colour, or the defaults. The default colour comes from its id,
+ * so it stays the same everywhere and from one visit to the next.
+ */
+export function projectMark(project: Pick<Project, "id" | "icon" | "swatch">): { icon: IconName; swatch: number } {
+  let hash = 0;
+  for (const ch of project.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return { icon: (project.icon ?? DEFAULT_PROJECT_ICON) as IconName, swatch: project.swatch ?? (hash % 12) + 1 };
+}
 
 /**
  * The person's projects, most active first: the newest conversation in each, then the newest
@@ -9,6 +30,12 @@ import { notesPath, sessionPath } from "../chat/route";
  */
 export function useProjects(sessions: Session[]): Project[] {
   const [projects, setProjects] = useState<Project[]>([]);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const again = () => setVersion((v) => v + 1);
+    window.addEventListener(PROJECTS_CHANGED, again);
+    return () => window.removeEventListener(PROJECTS_CHANGED, again);
+  }, []);
   useEffect(() => {
     let live = true;
     fetch("/api/projects", { credentials: "same-origin" })
@@ -21,7 +48,7 @@ export function useProjects(sessions: Session[]): Project[] {
     return () => {
       live = false;
     };
-  }, []);
+  }, [version]);
   return useMemo(() => {
     const latest = lastActive(sessions);
     const active = (p: Project) => latest.get(p.id) ?? p.updatedAt;

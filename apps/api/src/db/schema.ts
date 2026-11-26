@@ -1,6 +1,6 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Citation, TaskPolicy, ToolCall } from "@warpcore/contracts";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
@@ -30,6 +30,9 @@ export const projects = pgTable(
     homeId: text("home_id"),
     partition: partition("partition").notNull().default("personal"),
     unsorted: boolean("unsorted").notNull().default(false),
+    /** The person's mark for it (TH.3): a Unicron icon name and a swatch, 1 to 12. Null shows the defaults. */
+    icon: text("icon"),
+    swatch: smallint("swatch"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),

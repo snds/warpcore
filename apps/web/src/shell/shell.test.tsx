@@ -107,7 +107,11 @@ describe("the sidebar (T1.11)", () => {
     expect(nav).toHaveAttribute("data-flush");
     expect(within(nav).getByRole("link", { name: "Board" })).toHaveAttribute("href", "/tasks");
     expect(within(nav).getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs");
-    expect(within(nav).getByRole("link", { name: "All conversations" })).toHaveAttribute("href", "/chats");
+    expect(within(nav).getByRole("link", { name: "Chats" })).toHaveAttribute("href", "/chats");
+    expect(within(nav).getByRole("link", { name: "All chats" })).toHaveAttribute("href", "/chats");
+    // Projects end with New project, and Recents folds from its heading (TH.2).
+    expect(within(nav).getAllByRole("button", { name: "New project" })).toHaveLength(2);
+    expect(within(nav).getByRole("button", { name: "Recents" })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("marks the place showing, and none on Spend and Settings", async () => {
@@ -119,7 +123,7 @@ describe("the sidebar (T1.11)", () => {
       ["/tasks", "Board"],
       ["/tasks/11111111-1111-4111-8111-111111111111", "Board"],
       ["/search", "Search"],
-      ["/chats", "All conversations"],
+      ["/chats", "Chats"],
     ] as const) {
       go(path);
       expect(current()).toEqual([name]);
@@ -141,6 +145,16 @@ describe("the sidebar (T1.11)", () => {
     serve({ waiting: 1 });
     render(<Shell />);
     expect(await within(places()).findByRole("link", { name: "Board, 1 needs you" })).toBeInTheDocument();
+  });
+
+  it("Recents folds from its heading, and stays folded on this device", async () => {
+    serve({ sessions: [sessionOf("11111111-1111-4111-8111-111111111111", "Planning the shell")] });
+    render(<Shell />);
+    await within(places()).findByRole("link", { name: "Planning the shell" });
+    fireEvent.click(within(places()).getByRole("button", { name: "Recents" }));
+    expect(within(places()).queryByRole("link", { name: "Planning the shell" })).toBeNull();
+    expect(localStorage.getItem("warpcore.recentsOpen")).toBe("0");
+    localStorage.removeItem("warpcore.recentsOpen");
   });
 
   it("lists the newest conversations, the open one marked", async () => {

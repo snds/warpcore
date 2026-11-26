@@ -9,7 +9,7 @@ export const wordsFor = (err: unknown) =>
   err instanceof ApiFailure ? err.message : err instanceof Offline ? "You're offline. Try again when you're back." : "That didn't go through. Check your connection and try again.";
 
 /** Keeps a layer open when what it asked for didn't work, and says why inside it. */
-function useAttempt(onDone: () => void) {
+export function useAttempt(onDone: () => void) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const attempt = async (work: () => Promise<void>) => {
@@ -33,7 +33,7 @@ type DialogProps = { session: Session; onClose: () => void; onChange: (id: strin
  * A one-field form at question size (Warpcore 4.0): Cancel discards, Save is the one primary. Closed any
  * other way (Escape, a press outside, Back) with the text changed, it asks "Discard changes?" first.
  */
-function OneFieldLayer({
+export function OneFieldLayer({
   title,
   description,
   changed,
@@ -41,6 +41,7 @@ function OneFieldLayer({
   problem,
   saveOff,
   saveReason,
+  saveLabel = "Save",
   onSave,
   onClose,
   children,
@@ -52,6 +53,8 @@ function OneFieldLayer({
   problem: string | null;
   saveOff: boolean;
   saveReason?: string;
+  /** The primary's words. Default "Save". */
+  saveLabel?: string;
   onSave: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -80,7 +83,7 @@ function OneFieldLayer({
               Cancel
             </Button>
             <Button type="submit" form={formId} loading={busy} disabled={saveOff} focusableWhenDisabled disabledReason={saveOff ? saveReason : undefined}>
-              Save
+              {saveLabel}
             </Button>
           </>
         }

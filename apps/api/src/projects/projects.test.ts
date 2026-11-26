@@ -11,7 +11,7 @@ import type { Db } from "../db/client";
 import { projects, sessions, tasks } from "../db/schema";
 import { createSessionStore } from "../sessions/store";
 import { createTaskStore } from "../tasks/store";
-import { createProjectStore, folderFor } from "./store";
+import { createProjectStore, folderFor, toProject, type ProjectRow } from "./store";
 
 const MIGRATIONS = resolve(import.meta.dirname, "../../drizzle");
 
@@ -115,6 +115,16 @@ describe("projects (T1.2)", { timeout: 30_000 }, () => {
     expect(await store.ensure("sean", "My App")).toMatchObject({ id: first.id, folder: "my-app" });
     expect(await store.ensure("sean", "my app")).toMatchObject({ folder: "my-app-2" });
     expect(await store.ensure("ana", "My App")).toMatchObject({ folder: "my-app" });
+  });
+
+  it("keeps the person's icon and colour, and goes back to the defaults on null (TH.3)", async () => {
+    const store = createProjectStore(await freshDb());
+    const made = await store.ensure("sean", "Warpcore");
+    expect(toProject(made)).toMatchObject({ icon: null, swatch: null });
+    const marked = await store.update("sean", made.id, { icon: "cube", swatch: 10 });
+    expect(toProject(marked as ProjectRow)).toMatchObject({ icon: "cube", swatch: 10, name: "Warpcore" });
+    const reset = await store.update("sean", made.id, { icon: null, swatch: null });
+    expect(toProject(reset as ProjectRow)).toMatchObject({ icon: null, swatch: null });
   });
 
   it("keeps one Unsorted project per person", async () => {

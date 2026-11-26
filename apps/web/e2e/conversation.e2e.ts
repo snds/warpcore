@@ -299,7 +299,7 @@ test.describe("laptop", () => {
   test("code and tables scroll inside themselves, take focus, and code copies", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await open(page, { messages: EARLIER });
-    const code = page.getByRole("group", { name: "ts" });
+    const code = page.getByRole("group", { name: "ts", exact: true });
     await expect(code).toHaveAttribute("tabindex", "0");
     expect(await code.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await page.getByRole("button", { name: "Copy code" }).click();

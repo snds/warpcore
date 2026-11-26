@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { AppFrameSidebar, AppLockup, NavItem, NavSection, SidebarFoot, type NavMarkProp } from "@unicron/ui";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { AppFrameSidebar, AppLockup, Button, Icon, NavItem, NavSection, SidebarFoot, type NavMarkProp } from "@unicron/ui";
 import type { Spend } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
@@ -7,13 +7,37 @@ import { CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, TASKS_PATH, sessionPath
 import { UNTITLED_CHAT } from "../chat/title";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
-import { nameFrom, projectHref, useProjects } from "./projects";
+import { nameFrom, projectHref, projectMark, useProjects } from "./projects";
 
-/** How many conversations the sidebar lists before "All conversations", and how many projects. */
-const RECENT_CHATS = 6;
-const PROJECTS_SHOWN = 5;
+/** How many chats Recents lists before "All chats", and how many projects. */
+const RECENT_CHATS = 8;
+const PROJECTS_SHOWN = 8;
+
+// Loaded on first use: its dialog parts stay out of the first load.
+const NewProjectDialog = lazy(() => import("./new-project").then((m) => ({ default: m.NewProjectDialog })));
 
 const SIDEBAR_KEY = "warpcore.sidebarCollapsed";
+const RECENTS_KEY = "warpcore.recentsOpen";
+
+/** Recents open or folded, remembered on this device. Open the first time. */
+function useRecentsOpen(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(RECENTS_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const set = (next: boolean) => {
+    setOpen(next);
+    try {
+      localStorage.setItem(RECENTS_KEY, next ? "1" : "0");
+    } catch {
+      // Not remembered: it opens next time.
+    }
+  };
+  return [open, set];
+}
 
 /** The sidebar hidden by choice (⌘\ or Hide sidebar), remembered on this device. */
 export function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
@@ -53,8 +77,9 @@ export type ShellSidebarProps = {
 };
 
 /**
- * The one left sidebar (T1.11; Warpcore canvas, Home and Project): New at the top, Search, Home, Board
- * with its needs-you count and Docs; Projects, most active first; the newest Conversations; and the
+ * The one left sidebar (TH.2; the IA canvas): New at the top, Search, Home, Chats, Board with its
+ * needs-you count (until Home's board replaces it, TH.4) and Docs; Projects, most active first, each
+ * with its mark, then New project; Recents, the newest chats outside projects, which folds; and the
  * foot with today's spend and Settings. On a Mac the window draws its buttons over the top row.
  * Nothing here on a phone: the frame drops the sidebar there, and the phone keeps its own chrome.
  */
@@ -62,7 +87,10 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const { sessions } = useConversation();
   const openCreate = useOpenCreate();
   const projects = useProjects(sessions);
-  const recent = useMemo(() => sessions.filter((s) => s.kind !== "project_chat" && !s.archivedAt).slice(0, RECENT_CHATS), [sessions]);
+  // Recents is chats outside projects: a project's threads live under the project (TH.2).
+  const recent = useMemo(() => sessions.filter((s) => s.kind !== "project_chat" && !s.projectId && !s.archivedAt).slice(0, RECENT_CHATS), [sessions]);
+  const [recentsOpen, setRecentsOpen] = useRecentsOpen();
+  const [making, setMaking] = useState(false);
   const openChat = route.kind === "session" ? route.id : null;
   const openProject = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind === "project_chat")?.projectId : route.kind === "notes" ? route.project : null;
 
@@ -119,22 +147,9 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           }}
         />
         <NavItem label="Home" icon="home" href="/" current={route.kind === "home"} />
-        <NavItem label="Board" icon="dashboard" href={TASKS_PATH} current={section === "tasks"} mark={waiting} />
-        <NavItem label="Docs" icon="document" href={DOCS_PATH} current={section === "docs"} />
-      </div>
-      {projects.length > 0 && (
-        <NavSection title="Projects">
-          {projects.slice(0, PROJECTS_SHOWN).map((p) => (
-            <NavItem key={p.id} label={p.name} icon="folder" href={projectHref(p, sessions)} current={openProject === p.id} />
-          ))}
-        </NavSection>
-      )}
-      <NavSection title="Conversations">
-        {recent.map((s) => (
-          <NavItem key={s.id} label={s.title?.trim() || UNTITLED_CHAT} href={sessionPath(s.id)} current={openChat === s.id} />
-        ))}
         <NavItem
-          label="All conversations"
+          label="Chats"
+          icon="chat"
           href={CHATS_PATH}
           current={route.kind === "chats"}
           onClick={(event) => {
@@ -142,7 +157,40 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             navigate(CHATS_PATH);
           }}
         />
+        <NavItem label="Board" icon="dashboard" href={TASKS_PATH} current={section === "tasks"} mark={waiting} />
+        <NavItem label="Docs" icon="document" href={DOCS_PATH} current={section === "docs"} />
+      </div>
+      <NavSection
+        title="Projects"
+        action={
+          <Button variant="ghost" size="icon-sm" aria-label="New project" onClick={() => setMaking(true)}>
+            <Icon name="add" />
+          </Button>
+        }
+      >
+        {projects.slice(0, PROJECTS_SHOWN).map((p) => (
+          <NavItem key={p.id} label={p.name} tile={projectMark(p)} href={projectHref(p, sessions)} current={openProject === p.id} />
+        ))}
+        <NavItem label="New project" icon="add" onClick={() => setMaking(true)} />
       </NavSection>
+      <NavSection title="Recents" open={recentsOpen} onOpenChange={setRecentsOpen}>
+        {recent.map((s) => (
+          <NavItem key={s.id} label={s.title?.trim() || UNTITLED_CHAT} href={sessionPath(s.id)} current={openChat === s.id} />
+        ))}
+        <NavItem
+          label="All chats"
+          href={CHATS_PATH}
+          onClick={(event) => {
+            event.preventDefault();
+            navigate(CHATS_PATH);
+          }}
+        />
+      </NavSection>
+      {making && (
+        <Suspense fallback={null}>
+          <NewProjectDialog onClose={() => setMaking(false)} />
+        </Suspense>
+      )}
     </AppFrameSidebar>
   );
 }

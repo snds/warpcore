@@ -73,9 +73,9 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Planning the shell");
   });
 
-  test("All conversations is the list's own screen: Chats with its count and View options, and no New or search of its own", async ({ page }) => {
+  test("All chats is the list's own screen: Chats with its count and View options, and no New or search of its own", async ({ page }) => {
     await open(page, `/c/${ID}`);
-    await places(page).getByRole("link", { name: "All conversations" }).click();
+    await places(page).getByRole("link", { name: "All chats" }).click();
     await expect(page).toHaveURL("/chats");
     const screen = page.getByRole("region", { name: "Chats" });
     await expect(screen.getByRole("heading", { name: "Chats" })).toBeVisible();
@@ -167,7 +167,7 @@ for (const [name, width, height] of [
       await open(page);
       await expect(places(page)).toHaveAttribute("data-state", "rail");
       await places(page).getByRole("button", { name: "Expand sidebar" }).click();
-      await places(page).getByRole("link", { name: "All conversations" }).click();
+      await places(page).getByRole("link", { name: "All chats" }).click();
       await expect(page).toHaveURL("/chats");
       // Choosing a place closes the drawer.
       await expect(page.getByRole("dialog", { name: "Places" })).toHaveCount(0);
@@ -275,8 +275,8 @@ test.describe("a new conversation", () => {
   test("with no chats at all, the sidebar lists none, and the list's screen says so", async ({ page }) => {
     await open(page, "/new", []);
     await expect(page.getByText("What's next?")).toBeVisible();
-    await expect(places(page).getByRole("group", { name: "Conversations" }).getByRole("link")).toHaveText(["All conversations"]);
-    await places(page).getByRole("link", { name: "All conversations" }).click();
+    await expect(places(page).getByRole("group", { name: "Recents" }).getByRole("link")).toHaveText(["All chats"]);
+    await places(page).getByRole("link", { name: "All chats" }).click();
     await expect(page.getByRole("region", { name: "Chats" }).locator('[data-slot="page-head-count"]')).toHaveText("0");
   });
 });

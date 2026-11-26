@@ -430,7 +430,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await page.goto(`/c/${OLDER}`);
       await expect(page.getByText("Inside An older chat")).toBeVisible();
       if (!medium) {
-        const conversations = places(page).getByRole("group", { name: "Conversations" });
+        const conversations = places(page).getByRole("group", { name: "Recents" });
         await expect(conversations).toBeVisible();
         await page.keyboard.press("Control+\\");
         await expect(conversations).toHaveCount(0);
