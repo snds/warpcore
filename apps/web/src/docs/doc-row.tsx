@@ -8,10 +8,11 @@ import { metaLine, When } from "../shell/when";
 export type DocRowDoc = Pick<LibraryItem, "id" | "title" | "kind" | "updatedAt"> & { sessionTitle?: string | null };
 
 /**
- * One canvas or note, in any list of docs: its title, then `<chat title> · edited 3h`. No status:
- * a doc has none. A search passes what it matched as `snippet`. The row is a link to the doc.
+ * One canvas or note, in any list of docs: its title, then `<project> · <chat title> · edited 3h`
+ * (the project where the list names it, TH.3). No status: a doc has none. A search passes what it
+ * matched as `snippet`. The row is a link to the doc.
  */
-export function DocRow({ doc, selected = false, href, snippet }: { doc: DocRowDoc; selected?: boolean; href: string; snippet?: ReactNode }) {
+export function DocRow({ doc, selected = false, href, snippet, project }: { doc: DocRowDoc; selected?: boolean; href: string; snippet?: ReactNode; project?: string | null }) {
   return (
     <ListRow
       role="listitem"
@@ -22,7 +23,7 @@ export function DocRow({ doc, selected = false, href, snippet }: { doc: DocRowDo
       current="page"
       href={href}
       title={doc.title}
-      meta={metaLine(doc.sessionTitle === undefined ? null : (doc.sessionTitle ?? UNTITLED), <When at={doc.updatedAt} prefix="edited" />)}
+      meta={metaLine(project, doc.sessionTitle === undefined ? null : (doc.sessionTitle ?? UNTITLED), <When at={doc.updatedAt} prefix="edited" />)}
       detail={snippet}
     />
   );

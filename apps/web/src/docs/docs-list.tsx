@@ -6,6 +6,7 @@ import { docPath } from "../chat/route";
 import { useOpenCreate } from "../shell/create";
 import { cappedCount, count } from "../shell/format";
 import type { SectionRefresh } from "../shell/refresh";
+import { useProjectNames } from "../shell/projects";
 import { DocRow } from "./doc-row";
 
 /** The server sends the newest 100 of each kind (`LIBRARY_PAGE` in the API). */
@@ -94,6 +95,7 @@ export const docsOverline = (total: number, capped: boolean) => `Docs · ${count
 export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId: string | null; refresh: SectionRefresh }) {
   const { phone, split } = useAppFrame();
   const openCreate = useOpenCreate();
+  const projectNames = useProjectNames();
   const shape = docsShape(lists);
   const retry = () => void lists.load();
 
@@ -175,7 +177,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
                 <SectionHeader title={heading} count={cappedCount(items.length, DOCS_CAP)} level={2} inset={phone} />
                 <div role="list" aria-label={heading}>
                   {items.map((item) => (
-                    <DocRow key={item.id} doc={item} selected={split && item.id === openId} href={docPath(item.id)} />
+                    <DocRow key={item.id} doc={item} project={item.projectId ? projectNames.get(item.projectId) : null} selected={split && item.id === openId} href={docPath(item.id)} />
                   ))}
                 </div>
                 {capped && <p className={`type-meta text-muted-foreground pt-3 ${phone ? "px-4" : ""}`}>Showing the newest {DOCS_CAP}. Search finds older ones.</p>}
