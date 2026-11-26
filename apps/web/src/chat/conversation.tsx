@@ -395,8 +395,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const edit = useCallback(() => void editLast(), [editLast]);
   // TH.8: the quote goes over the composer, and the box takes focus, ready for the answer.
   const reply = useCallback(
-    (message: Message) => {
-      setReplyTo({ who: message.role === "user" ? "You" : message.alias ? aliasLabel(message.alias) : "Reply", text: message.content });
+    (message: Message, selected?: string) => {
+      setReplyTo({ who: message.role === "user" ? "You" : message.alias ? aliasLabel(message.alias) : "Reply", text: selected ?? message.content });
       requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="composer-field"]')?.focus());
     },
     [setReplyTo],

@@ -217,6 +217,26 @@ for (const viewport of VIEWPORTS) {
 test.describe("laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("words selected in a message are what Reply quotes (TH.8)", async ({ page }) => {
+    await open(page, { messages: EARLIER });
+    const answer = page.locator('[data-slot="chat-message"]').filter({ hasText: "half a thou" });
+    // Select "half" alone.
+    await answer.getByText("half a thou").evaluate((el) => {
+      const text = el.firstChild!;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 4);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await answer.hover();
+    await answer.getByRole("button", { name: "Reply" }).click();
+    const quote = page.locator("[data-reply-quote]");
+    await expect(quote).toContainText("half");
+    await expect(quote).not.toContainText("a thou");
+  });
+
   test("a chat read up to an earlier message opens with a New line above what came since (TH.9)", async ({ page }) => {
     await page.addInitScript((id) => localStorage.setItem("warpcore.read", JSON.stringify({ [id]: 1 })), SESSION_ID);
     await open(page, { messages: EARLIER });
