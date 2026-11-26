@@ -128,3 +128,35 @@ test("the composer rides up with the on-screen keyboard", async ({ page }) => {
   }).toPass();
   expect(await scrolls(page)).toMatchObject({ page: 0, window: 0, column: 0 });
 });
+
+/** A finger that rests on `locator` past the long-press time, then lifts (decision 3). */
+async function longPress(page: Page, target: ReturnType<Page["locator"]>) {
+  const box = (await target.boundingBox())!;
+  const at = [{ x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 20), id: 1 }];
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at });
+  await page.waitForTimeout(700);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+test("a long press on a message opens its menu as a sheet: Reply, Copy (decision 3)", async ({ page }) => {
+  await open(page, `/c/${SESSION.drift}`, {});
+  await longPress(page, messages(page).locator('[data-slot="chat-message"]').first());
+  // A phone's menu is a sheet: a dialog of buttons, titled by who wrote it.
+  const menu = page.getByRole("dialog", { name: "You" });
+  await expect(menu.getByRole("button", { name: "Copy" })).toBeVisible();
+  await menu.getByRole("button", { name: "Reply" }).tap();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('[data-slot="composer-field"]')).toBeFocused();
+});
+
+test("a long press on a chat row opens its whole menu; the tap that ends it opens nothing (decision 3)", async ({ page }) => {
+  await standIn(page, {});
+  await page.goto("/chats");
+  const row = page.getByRole("navigation", { name: "Chats" }).getByRole("listitem").first();
+  await expect(row).toBeVisible();
+  await longPress(page, row);
+  const menu = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Rename" }) });
+  await expect(menu.getByRole("button", { name: "Delete" })).toBeVisible();
+  await expect(page).toHaveURL(/\/chats$/);
+});

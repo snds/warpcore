@@ -32,6 +32,8 @@ import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
 import { useAppStatus, useConversation, type LiveReply } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
+import { MessageMenu } from "./message-menu";
+import { useToast } from "../shell/toasts";
 import { writingSeq } from "./beside";
 import { aliasLabel } from "./auto-alias";
 import { quoteLine } from "./reply-quote";
@@ -401,6 +403,11 @@ function MessageList({ stopping }: { stopping: boolean }) {
     },
     [setReplyTo],
   );
+  // Decision 3: a long press with a finger opens a message's menu as a sheet.
+  const [pressed, setPressed] = useState<Message | null>(null);
+  const [coarse] = useState(() => window.matchMedia?.("(pointer: coarse)").matches ?? false);
+  const longPress = useMemo(() => (coarse ? (message: Message) => setPressed(message) : undefined), [coarse]);
+  const toast = useToast();
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
@@ -509,6 +516,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
               message={message}
               onEdit={message.id === lastMine ? edit : undefined}
               onReply={reply}
+              onLongPress={longPress}
               error={message.id === unanswered ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
               retry={message.id === unanswered ? retryButton : undefined}
             />
@@ -516,6 +524,15 @@ function MessageList({ stopping }: { stopping: boolean }) {
           </Fragment>
         ))}
         {live && <LiveMessage live={live} stopping={stopping} />}
+        {pressed && (
+          <MessageMenu
+            message={pressed}
+            onClose={() => setPressed(null)}
+            onReply={(m) => reply(m)}
+            onEdit={pressed.id === lastMine ? edit : undefined}
+            onCopied={(ok) => toast(ok ? "Copied" : "Couldn't copy")}
+          />
+        )}
         {/* A notice that isn't about an unanswered message: what went wrong with the last thing tried. */}
         {notice && !unanswered && (
           <p role="alert" className="type-caption text-critical-text">

@@ -3,6 +3,7 @@ import { aliasLabel } from "./auto-alias";
 import { Button, COPIED_FOR_MS, ChatMessage, ChatMessageMetaButton, Icon, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
 import { isLocalModel, type Message } from "@warpcore/contracts";
 import { meta } from "../shell/format";
+import { useLongPress } from "../shell/long-press";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
 import { SourceChips } from "./source-chips";
@@ -131,7 +132,21 @@ function selectedIn(from: Element): string | null {
   return text || null;
 }
 
-export const MessageBubble = memo(function MessageBubble({ message, onEdit, onReply, error, retry }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode }) {
+export const MessageBubble = memo(function MessageBubble(props: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; onLongPress?: (message: Message) => void; error?: ReactNode; retry?: ReactNode }) {
+  // Decision 3: on a phone, a long press opens the message's menu as a sheet.
+  const { message, onLongPress } = props;
+  const press = useLongPress(onLongPress && message.content ? () => onLongPress(message) : undefined);
+  const bubble = <Bubble {...props} />;
+  return onLongPress ? (
+    <div className="contents" {...press}>
+      {bubble}
+    </div>
+  ) : (
+    bubble
+  );
+});
+
+function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode }) {
   // TH.8: Reply, then Copy, on every message with words. Reply quotes it over the composer.
   const picked = useRef<string | null>(null);
   const copy = message.content ? (
@@ -188,4 +203,4 @@ export const MessageBubble = memo(function MessageBubble({ message, onEdit, onRe
       <SourceChips messageId={message.id} sources={message.sources} />
     </ChatMessage>
   );
-});
+}

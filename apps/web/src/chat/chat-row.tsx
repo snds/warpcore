@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { DropdownMenuItem, DropdownMenuSeparator, Icon, ListRow, NavMark, SwipeRow, type ListRowStatusMark, type NavMarkResolved, type SwipeRowAction } from "@unicron/ui";
 import type { Session } from "@warpcore/contracts";
+import { useLongPress } from "../shell/long-press";
 import { metaLine, When } from "../shell/when";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { useConversation } from "./conversation-state";
@@ -22,6 +23,8 @@ export type ChatRowHost = {
    * what the swipes don't: Rename, Project and Delete. Delete is never on a swipe.
    */
   swipe?: (session: Session) => { leading: SwipeRowAction; trailing: SwipeRowAction[] } | null;
+  /** A long press with a finger (coverage canvas, decision 3): the row's whole menu, as a sheet. */
+  onLongPress?: (session: Session) => void;
   /** The 270 column: a status shows as a mark with its word as its name, so the one-line title keeps its room (Warpcore 18). */
   narrow?: boolean;
 };
@@ -73,6 +76,7 @@ export function ChatRow({
   const isUnread = unread.has(session.id) && !selected;
   const act = host.onAction;
   const swipe = host.swipe?.(session) ?? null;
+  const press = useLongPress(host.onLongPress ? () => host.onLongPress!(session) : undefined);
   const row = (
     <ListRow
       metaStyle="plain"
@@ -134,7 +138,7 @@ export function ChatRow({
 
   return (
     // The wrapper is the list item, and lets the title know when the row is pointed at or holds focus.
-    <div role="listitem" className="group/chat-row" data-session={session.id} data-status={needsYou ? "needs-you" : running ? "running" : (session.replyState ?? undefined)}>
+    <div role="listitem" className="group/chat-row" {...press} data-session={session.id} data-status={needsYou ? "needs-you" : running ? "running" : (session.replyState ?? undefined)}>
       {swipe ? (
         <SwipeRow leading={swipe.leading} trailing={swipe.trailing}>
           {row}
