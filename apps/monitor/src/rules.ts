@@ -313,10 +313,10 @@ export const RULES: readonly Rule[] = [
       // M4: a work session crosses the other way when it points at a personal repo. Its text isn't
       // searched for personal names, which would mostly be false alarms.
       if (trace.partition === "work") {
-        return trace.tasks.filter((t) => PERSONAL_MARKERS.some((m) => m.test(t.repoRemote))).map((t) => ({ refs: [`t:${t.id}`], key: "repo", summary: "A work task points at a personal repo", at: t.updatedAt, taskId: t.id }));
+        return trace.tasks.filter((t) => PERSONAL_MARKERS.some((m) => m.test(t.repoRemote ?? ""))).map((t) => ({ refs: [`t:${t.id}`], key: "repo", summary: "A work task points at a personal repo", at: t.updatedAt, taskId: t.id }));
       }
       return [
-        ...trace.tasks.filter((t) => WORK_MARKERS.some((m) => m.test(t.repoRemote))).map((t) => ({ refs: [`t:${t.id}`], key: "repo", summary: "A personal task points at a work repo", at: t.updatedAt, taskId: t.id })),
+        ...trace.tasks.filter((t) => WORK_MARKERS.some((m) => m.test(t.repoRemote ?? ""))).map((t) => ({ refs: [`t:${t.id}`], key: "repo", summary: "A personal task points at a work repo", at: t.updatedAt, taskId: t.id })),
         ...trace.events.flatMap((e) => {
           const text = textOf(e);
           const marker = text ? WORK_MARKERS.find((m) => m.test(text)) : undefined;

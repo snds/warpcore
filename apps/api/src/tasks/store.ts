@@ -50,7 +50,7 @@ function baseView(row: TaskRow, session: { sessionTitle: string | null; projectT
     gaming: row.gaming ?? null,
     spendCapUsd: Number(row.spendCapUsd),
     spentUsd: row.spentUsd === null ? null : Number(row.spentUsd),
-    repo: { remote: row.repoRemote, baseRef: row.repoBaseRef },
+    repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null,
     projectTag: session.projectTag,
     waiting:
       row.state !== "needs_you" || !waiting
@@ -122,8 +122,8 @@ export function createTaskStore(db: Db) {
           spendCapUsd: String(request.spendCapUsd),
           policy: request.policy,
           urgent: request.urgent,
-          repoRemote: request.repo.remote,
-          repoBaseRef: request.repo.baseRef,
+          repoRemote: request.repo?.remote ?? null,
+          repoBaseRef: request.repo?.baseRef ?? null,
           context,
         })
         .returning();

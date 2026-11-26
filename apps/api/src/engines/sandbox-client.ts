@@ -10,7 +10,7 @@ export type SandboxLimits = { memoryMb?: number; cpus?: number; workDiskGb?: num
 
 export type SandboxClient = {
   /** The key goes to the manager, which adds it to model calls outside the VM. It doesn't come back. */
-  create(input: { repo: { remote: string; baseRef: string }; gatewayKey?: string; limits?: SandboxLimits; sources?: TaskSource[] }): Promise<RemoteSandbox>;
+  create(input: { repo: { remote: string; baseRef: string } | null; gatewayKey?: string; limits?: SandboxLimits; sources?: TaskSource[] }): Promise<RemoteSandbox>;
 };
 
 export class SandboxError extends Error {

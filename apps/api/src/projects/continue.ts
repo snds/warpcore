@@ -45,7 +45,7 @@ export function createContinue(db: Db, now: () => number = Date.now) {
       id: p.id,
       name: p.name,
       folder: p.folder,
-      repos: work.filter((w) => w.projectId === p.id).map((w) => w.repo),
+      repos: work.filter((w) => w.projectId === p.id).flatMap((w) => (w.repo ? [w.repo] : [])),
       titles: [...work.filter((w) => w.projectId === p.id).map((w) => w.title), ...docRows.filter((d) => d.projectId === p.id).map((d) => d.title)].slice(0, 200),
     }));
   }

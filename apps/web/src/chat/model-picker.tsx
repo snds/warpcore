@@ -227,6 +227,7 @@ export function NewChatChoices() {
 
 /** `snds/lockdown · main`, from a task's repository address. */
 export function repoLabel(repo: TaskView["repo"]) {
+  if (!repo) return null;
   return meta(repo.remote.replace(/^[a-z]+:\/\/[^/]+\//i, "").replace(/\.git$/, ""), repo.baseRef);
 }
 

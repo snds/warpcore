@@ -9,6 +9,7 @@ import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
 import { currentRoute, forgetLastChat, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
+import { tasksChanged } from "../tasks/tasks-state";
 
 // A new key, because anything under the old one pinned an alias, and Auto is the default now.
 const ALIAS_KEY = "warpcore.aliasChoice";
@@ -294,6 +295,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
             case "token":
               pending += event.text;
               paint ??= setTimeout(flush, PAINT_MS);
+              break;
+            case "tool_result":
+              // The model started a task (or tried to): the chat's task list looks again now.
+              tasksChanged(reply.sessionId);
               break;
             case "cost":
               if (event.spend) setSpend(event.spend);

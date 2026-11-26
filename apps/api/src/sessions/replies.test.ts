@@ -9,7 +9,7 @@ import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { GatewayError, type ChatMessage, type Gateway, type GatewayChunk } from "../gateway";
-import { contextFor, RULES } from "./replies";
+import { contextFor, createReplies, RULES, type ChatTool } from "./replies";
 import { createSessionStore } from "./store";
 
 const client = new PGlite();
@@ -25,16 +25,20 @@ const info = (alias: string) => ({ alias, description: alias, model: "ollama_cha
 function fakeGateway(route: { model: string; routing: "primary" | "fallback" } = { model: "ollama_chat/qwen3.6:35b", routing: "primary" }) {
   const queue: (GatewayChunk | Error | "end")[] = [];
   let wake = () => {};
+  let refuseTools = false;
   const received: ChatMessage[][] = [];
+  const offered: (string[] | undefined)[] = [];
   const gateway: Gateway = {
     aliases: () => [info("draft"), info("frontier")],
     spend: async () => SPEND,
-    stream: async (_alias, messages, signal) => {
+    stream: async (_alias, messages, signal, options) => {
       // Warpcore's own small asks (a conversation's name, T1.3; a summary, T1.7) answer at once and leave the queue,
       // which feeds the replies under test, alone.
       const own = messages[0]?.role === "system" && /^(Name this conversation|Summarise this stretch)/.test(messages[0].content);
       if (own) return { ...route, chunks: (async function* () { yield { text: "A name" }; })() };
       received.push(messages);
+      offered.push(options?.tools?.map((t) => t.name));
+      if (refuseTools && options?.tools?.length) throw new GatewayError("gateway_error");
       return {
         ...route,
         chunks: (async function* () {
@@ -57,6 +61,11 @@ function fakeGateway(route: { model: string; routing: "primary" | "fallback" } =
   return {
     gateway,
     received,
+    offered,
+    /** As a model that can't take tools: any request that offers them fails. */
+    refuseTools: () => {
+      refuseTools = true;
+    },
     feed: (...items: (GatewayChunk | Error | "end")[]) => {
       queue.push(...items);
       wake();
@@ -548,5 +557,92 @@ describe("taking back the last turn", () => {
     const mine = await app.newSession();
     expect((await app.takeBack(BOB, mine.id)).status).toBe(404);
     expect(await messagesOf(app.call, mine.id)).toHaveLength(1);
+  });
+});
+
+describe("tools", () => {
+  const startTask = (): ChatTool & { calls: string[] } => {
+    const calls: string[] = [];
+    return {
+      calls,
+      name: "start_task",
+      description: "Start a task.",
+      parameters: { type: "object", properties: { instructions: { type: "string" } }, required: ["instructions"] },
+      allowed: (session) => session.partition === "personal",
+      run: async (args) => {
+        calls.push(args);
+        return JSON.stringify({ started: true, taskId: "t1", title: "Write a haiku" });
+      },
+    };
+  };
+  const answered = async (sessionId: string) => {
+    await expect.poll(async () => (await store.messages(ALICE, sessionId, {}))?.some((m) => m.role === "assistant"), { timeout: 5_000 }).toBe(true);
+    return (await store.messages(ALICE, sessionId, {}))!.filter((m) => m.role === "assistant");
+  };
+
+  it("runs the model's tool call, gives it the result, and keeps one message with the words after", async () => {
+    const fake = fakeGateway();
+    const tool = startTask();
+    const replies = createReplies(store, fake.gateway, null, [tool]);
+    const session = await store.create(ALICE, { title: "x", partition: "personal" });
+    await store.append(ALICE, session.id, { role: "user", content: "Add a task to write a haiku" });
+    const started = await replies.start(ALICE, session.id, "draft");
+    expect("reply" in started).toBe(true);
+    fake.feed(
+      { toolCalls: [{ id: "call_1", name: "start_task", arguments: '{"instructions":"Write a haiku"}' }] },
+      { usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.001 } },
+      "end",
+      { text: "Started it." },
+      { usage: { inputTokens: 20, outputTokens: 3, costUsd: 0.002 } },
+      "end",
+    );
+    const [message] = await answered(session.id);
+    expect(message).toMatchObject({ content: "Started it.", inputTokens: 30, outputTokens: 8, costUsd: "0.003000" });
+    expect(tool.calls).toEqual(['{"instructions":"Write a haiku"}']);
+    expect(fake.offered).toEqual([["start_task"], ["start_task"]]);
+    // The second round sees the call and its result.
+    expect(fake.received[1]!.slice(-2)).toEqual([
+      { role: "assistant", content: "", toolCalls: [{ id: "call_1", name: "start_task", arguments: '{"instructions":"Write a haiku"}' }] },
+      { role: "tool", toolCallId: "call_1", content: JSON.stringify({ started: true, taskId: "t1", title: "Write a haiku" }) },
+    ]);
+  });
+
+  it("offers no tools to a work conversation", async () => {
+    const fake = fakeGateway();
+    const replies = createReplies(store, fake.gateway, null, [startTask()]);
+    const session = await store.create(ALICE, { title: "x", partition: "work" });
+    await store.append(ALICE, session.id, { role: "user", content: "Add a task" });
+    await replies.start(ALICE, session.id, "draft");
+    fake.feed({ text: "ok" }, "end");
+    await answered(session.id);
+    expect(fake.offered).toEqual([undefined]);
+  });
+
+  it("answers without tools when the model can't take them", async () => {
+    const fake = fakeGateway();
+    fake.refuseTools();
+    const replies = createReplies(store, fake.gateway, null, [startTask()]);
+    const session = await store.create(ALICE, { title: "x", partition: "personal" });
+    await store.append(ALICE, session.id, { role: "user", content: "Add a task" });
+    await replies.start(ALICE, session.id, "draft");
+    fake.feed({ text: "I can't start tasks here." }, "end");
+    const [message] = await answered(session.id);
+    expect(message!.content).toBe("I can't start tasks here.");
+    expect(fake.offered).toEqual([["start_task"], undefined]);
+  });
+
+  it("stops offering tools after a few rounds, so a model that keeps calling still answers", async () => {
+    const fake = fakeGateway();
+    const tool = startTask();
+    const replies = createReplies(store, fake.gateway, null, [tool]);
+    const session = await store.create(ALICE, { title: "x", partition: "personal" });
+    await store.append(ALICE, session.id, { role: "user", content: "Add a task" });
+    await replies.start(ALICE, session.id, "draft");
+    const again = { toolCalls: [{ id: "c", name: "start_task", arguments: "{}" }] };
+    fake.feed(again, "end", again, "end", again, "end", { text: "Done." }, "end");
+    const [message] = await answered(session.id);
+    expect(message!.content).toBe("Done.");
+    expect(tool.calls).toHaveLength(3);
+    expect(fake.offered).toEqual([["start_task"], ["start_task"], ["start_task"], undefined]);
   });
 });

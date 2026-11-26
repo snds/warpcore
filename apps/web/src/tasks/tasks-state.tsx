@@ -71,6 +71,10 @@ export function WaitingTasksProvider({ children }: { children: ReactNode }) {
   return <NeedsYouContext.Provider value={value}>{children}</NeedsYouContext.Provider>;
 }
 
+/** Sent on `window` when something outside the task screens (a chat reply) made or changed a chat's tasks. */
+export const TASKS_CHANGED = "warpcore:tasks-changed";
+export const tasksChanged = (sessionId: string) => window.dispatchEvent(new CustomEvent(TASKS_CHANGED, { detail: { sessionId } }));
+
 /** A conversation's tasks, newest first, looked at more often while one is running. */
 export function useSessionTasks(sessionId: string) {
   const [tasks, setTasks] = useState<TaskView[] | null>(null);
@@ -100,6 +104,14 @@ export function useSessionTasks(sessionId: string) {
 
   const live = tasks?.some((task) => isTaskActive(task.state) || task.stopping) ?? false;
   usePolling(load, live ? LIVE_MS : WAITING_MS);
+  // A reply that started a task says so at once, so it shows in the chat without waiting for the next look.
+  useEffect(() => {
+    const changed = (event: Event) => {
+      if ((event as CustomEvent<{ sessionId: string }>).detail?.sessionId === sessionId) load();
+    };
+    window.addEventListener(TASKS_CHANGED, changed);
+    return () => window.removeEventListener(TASKS_CHANGED, changed);
+  }, [load, sessionId]);
 
   /** A task as an action left it, before the next look. */
   const put = useCallback(

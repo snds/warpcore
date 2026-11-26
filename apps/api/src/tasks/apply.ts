@@ -254,9 +254,10 @@ export type GitHub = ReturnType<typeof createGitHub>;
 // Accept
 
 export type Applied = { how: Conduct; branch: string; url: string };
-export type ApplyTask = { id: string; title: string; instructions: string; repoRemote: string; repoBaseRef: string };
+export type ApplyTask = { id: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null };
 
 export const NO_TOKEN = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
+export const NO_REPO = "This task has no repo, so its files stay with it. Save them, or mark it done.";
 export const NOT_GITHUB = "Only GitHub repos can take changes from here yet. Save the patch to apply it yourself.";
 
 /**
@@ -269,16 +270,18 @@ export function createApplier(options: { github: GitHub | null; personalOwners: 
   return {
     /** Null if Accept can apply this task's changes; otherwise why not. */
     blockedFor(task: Pick<ApplyTask, "repoRemote">): string | null {
+      if (!task.repoRemote) return NO_REPO;
       if (!github) return NO_TOKEN;
       return githubRepo(task.repoRemote) ? null : NOT_GITHUB;
     },
 
     conductFor(task: Pick<ApplyTask, "repoRemote">): Conduct | null {
-      const repo = githubRepo(task.repoRemote);
+      const repo = task.repoRemote ? githubRepo(task.repoRemote) : null;
       return repo ? conductFor(profileFor(repo, options.personalOwners)) : null;
     },
 
     async apply(task: ApplyTask, diff: string): Promise<Applied> {
+      if (!task.repoRemote || !task.repoBaseRef) throw new PatchError(NO_REPO);
       const repo = githubRepo(task.repoRemote);
       if (!github) throw new PatchError(NO_TOKEN);
       if (!repo) throw new PatchError(NOT_GITHUB);

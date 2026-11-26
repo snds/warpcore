@@ -218,7 +218,7 @@ function useTaskShown(id: string): Shown {
   return {
     state: "ready",
     // The detail beside a chat has no head of its own, so the pane's says where the task works too.
-    overline: meta("Task", taskWord(task), resolutionWords(task), repoPath(task.repo.remote), task.repo.baseRef),
+    overline: meta("Task", taskWord(task), resolutionWords(task), task.repo && repoPath(task.repo.remote), task.repo?.baseRef),
     title: task.title,
     actions: <FloatButton icon="launch" label="Open in Tasks" onClick={() => navigate(taskPath(id))} />,
     body: (

@@ -66,7 +66,8 @@ export type DownloadSource = z.output<typeof DownloadSource>;
 
 export const CreateRequest = z
   .object({
-    repo: RepoSource,
+    /** Null: the task has no repo, so its disk starts as an empty folder. */
+    repo: RepoSource.nullable(),
     /** Held by the manager and added to model calls outside the VM. Without one, the guest has no route to a model. */
     gatewayKey: z.string().min(1).max(512).optional(),
     limits: Limits.partial().default({}),

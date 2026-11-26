@@ -14,7 +14,7 @@ import { CreateRequest, Limits } from "./limits.js";
 import { type Platform, SandboxManager, TooManySandboxes } from "./manager.js";
 import { NpmPolicy } from "./npm-policy.js";
 import { QEMU_LOCKDOWN, qemuArgs } from "./qemu.js";
-import { gitEnvironment } from "./repo.js";
+import { buildWorkDisk, gitEnvironment } from "./repo.js";
 
 const IMAGE = { kernel: "/g/vmlinuz", initrd: "/g/initramfs", rootDisk: "/g/guest.qcow2" };
 
@@ -383,6 +383,11 @@ describe("request limits", () => {
     expect(CreateRequest.safeParse({ repo }).success).toBe(true);
   });
 
+  it("takes no repo, for a task that has none, but never a missing field", () => {
+    expect(CreateRequest.safeParse({ repo: null }).success).toBe(true);
+    expect(CreateRequest.safeParse({}).success).toBe(false);
+  });
+
   it("refuses a ref git could read as an option", () => {
     for (const baseRef of ["--upload-pack=x", "-x", "a b", "a;b", ""]) {
       expect(CreateRequest.safeParse({ repo: { ...repo, baseRef } }).success, baseRef).toBe(false);
@@ -668,5 +673,19 @@ describe("createApi", () => {
       { type: "stdout", text: "hi" },
       { type: "exit", code: 0 },
     ]);
+  });
+});
+
+describe("a work disk with no repo", () => {
+  it("is an empty git repo with one commit, so what the task writes shows as changes", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "work-disk-"));
+    try {
+      await buildWorkDisk(null, { file: join(dir, "work.img"), scratch: join(dir, "repo"), sizeGb: 1 });
+      expect((await stat(join(dir, "work.img"))).size).toBe(1024 ** 3);
+      // The scratch checkout is gone once the disk is written.
+      await expect(stat(join(dir, "repo"))).rejects.toThrow();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
