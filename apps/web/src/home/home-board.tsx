@@ -1,6 +1,8 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { Button, FilterChip, FilterChipGroup, NativeSelect, NativeSelectOption, SectionHeader } from "@unicron/ui";
-import { isTaskEnded, type Project, type TaskView } from "@warpcore/contracts";
+import { Button, FilterChip, FilterChipGroup, ListRow, NativeSelect, NativeSelectOption, SectionHeader } from "@unicron/ui";
+import { isTaskEnded, type AutomationRun, type Project, type TaskView } from "@warpcore/contracts";
+import { momentWords } from "../automations/words";
+import { meta } from "../shell/format";
 import { taskPath, taskReviewPath } from "../chat/route";
 import { TaskRow } from "../tasks/task-row";
 
@@ -52,7 +54,35 @@ function actionFor(task: TaskView, group: BoardGroup): { label: string; href: st
  * Home's board (TH.4, the IA canvas): everything across projects, grouped by state. Chips pick one
  * group, a select picks a project, and Done stays folded until it's opened.
  */
-export function HomeBoard({ tasks, projects }: { tasks: readonly TaskView[]; projects: readonly Project[] }) {
+/** A reminder that went off (TH.6): what it says, when, and Done to clear it. A failed run says why. */
+function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string) => void }) {
+  return (
+    <ListRow
+      role="listitem"
+      data-reminder={run.id}
+      title={run.message}
+      meta={meta(run.outcome === "failed" ? `${run.title} couldn't run` : "Reminder", momentWords(run.at))}
+      action={
+        <Button variant="secondary" size="sm" aria-label={`Done: ${run.message}`} onClick={() => onDone(run.id)}>
+          Done
+        </Button>
+      }
+    />
+  );
+}
+
+export function HomeBoard({
+  tasks,
+  projects,
+  reminders = [],
+  onReminderDone = () => {},
+}: {
+  tasks: readonly TaskView[];
+  projects: readonly Project[];
+  /** Reminders that went off and haven't been seen. They belong to no project, so a project filter hides them. */
+  reminders?: readonly AutomationRun[];
+  onReminderDone?: (id: string) => void;
+}) {
   const [show, setShow] = useState<BoardShow>("all");
   const [project, setProject] = useState(ALL);
   const [doneOpen, setDoneOpen] = useState(false);
@@ -68,8 +98,10 @@ export function HomeBoard({ tasks, projects }: { tasks: readonly TaskView[]; pro
     return out;
   }, [shown]);
   const nameOf = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name : undefined);
+  const shownReminders = project === ALL || project === NO_PROJECT ? reminders : [];
+  const sizeOf = (group: BoardGroup) => grouped[group].length + (group === "needs" ? shownReminders.length : 0);
 
-  const groups = BOARD_GROUPS.filter(({ group }) => (show === "all" ? grouped[group].length > 0 : group === show));
+  const groups = BOARD_GROUPS.filter(({ group }) => (show === "all" ? sizeOf(group) > 0 : group === show));
 
   return (
     <section aria-label="All tasks" className="flex flex-col gap-4">
@@ -77,7 +109,7 @@ export function HomeBoard({ tasks, projects }: { tasks: readonly TaskView[]; pro
         <FilterChipGroup type="single" label="Show" value={show} onValueChange={(v) => setShow((v as BoardShow) || "all")}>
           <FilterChip value="all">All</FilterChip>
           {BOARD_GROUPS.map(({ group, title }) => (
-            <FilterChip key={group} value={group} count={group !== "done" && grouped[group].length > 0 ? grouped[group].length : undefined}>
+            <FilterChip key={group} value={group} count={group !== "done" && sizeOf(group) > 0 ? sizeOf(group) : undefined}>
               {title}
             </FilterChip>
           ))}
@@ -99,6 +131,7 @@ export function HomeBoard({ tasks, projects }: { tasks: readonly TaskView[]; pro
         const rows = grouped[group];
         const list = (
           <div role="list" aria-label={title}>
+            {group === "needs" && shownReminders.map((run) => <ReminderRow key={run.id} run={run} onDone={onReminderDone} />)}
             {rows.map((task) => {
               const project = nameOf(task.projectId);
               const action = actionFor(task, group);
@@ -138,7 +171,7 @@ export function HomeBoard({ tasks, projects }: { tasks: readonly TaskView[]; pro
         }
         return (
           <section key={group} aria-label={title} className="flex flex-col gap-1">
-            <SectionHeader title={title} count={rows.length} level={2} />
+            <SectionHeader title={title} count={sizeOf(group)} level={2} />
             {list}
           </section>
         );
