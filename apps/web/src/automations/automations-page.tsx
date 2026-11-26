@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useState } from "react";
+import { AppFrameColumn, AppFramePageHead, EmptyState, FilterChip, FilterChipGroup, FloatButton, IconButton, ListRow, Skeleton, Switch, useAppFrame } from "@unicron/ui";
+import type { Automation, AutomationKind } from "@warpcore/contracts";
+import { api } from "../chat/api";
+import { meta } from "../shell/format";
+import { ShellNotices } from "../shell/notices";
+import { wordsFor } from "../tasks/task-block";
+import { NewAutomation } from "./new-automation";
+import { KIND_WORDS, nextWords, scheduleWords } from "./words";
+
+type Filter = "all" | AutomationKind | "paused";
+
+const FAILED = "Automations couldn't be loaded.";
+
+function Row({ automation, onChange, onProblem }: { automation: Automation; onChange: (next: Automation) => void; onProblem: (words: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const act = async (work: () => Promise<Automation>) => {
+    setBusy(true);
+    try {
+      onChange(await work());
+    } catch (err) {
+      onProblem(wordsFor(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <ListRow
+      render={<li />}
+      data-automation={automation.id}
+      data-enabled={automation.enabled}
+      title={automation.title}
+      meta={meta(KIND_WORDS[automation.kind], scheduleWords(automation.schedule))}
+      status={nextWords(automation)}
+      action={
+        <span className="flex items-center gap-3">
+          <IconButton size="icon-sm" icon="play" label={`Run ${automation.title} now`} disabled={busy} onClick={() => void act(async () => (await api.runAutomation(automation.id)).automation)} />
+          <Switch
+            checked={automation.enabled}
+            disabled={busy}
+            aria-label={`${automation.title}: ${automation.enabled ? "on" : "off"}`}
+            onCheckedChange={(enabled) => void act(() => api.updateAutomation(automation.id, { enabled }))}
+          />
+        </span>
+      }
+    />
+  );
+}
+
+/**
+ * Automations (TH.6): the small jobs that run on a schedule. Type chips filter the list; each row says what it does
+ * and when it runs next, with Run now and its on/off switch at the far right. New automation opens the dialog.
+ */
+export function AutomationsPage() {
+  const { phone } = useAppFrame();
+  const [list, setList] = useState<Automation[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [making, setMaking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setFailed(false);
+    return api.automations().then(setList, () => setFailed(true));
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const replace = (next: Automation) => setList((rows) => rows?.map((a) => (a.id === next.id ? next : a)) ?? [next]);
+  const shown = (list ?? []).filter((a) => (filter === "all" ? true : filter === "paused" ? !a.enabled : a.kind === filter));
+  const kinds = (Object.keys(KIND_WORDS) as AutomationKind[]).filter((k) => list?.some((a) => a.kind === k));
+
+  const head = (
+    <AppFramePageHead
+      size={phone ? "md" : "lg"}
+      overline={meta("Automations", list && list.length > 0 && `${list.length} ${list.length === 1 ? "automation" : "automations"}`)}
+      title="Automations"
+      actions={<FloatButton size="m" icon="add" label="New automation" onClick={() => setMaking(true)} />}
+    />
+  );
+
+  return (
+    <AppFrameColumn aria-label="Automations">
+      <ShellNotices />
+      {head}
+      {list === null && failed ? (
+        <EmptyState tone="critical" overline="Automations" title={FAILED} body="Check your connection and try again." actionLabel="Try again" onAction={() => void load()} />
+      ) : list === null ? (
+        <div className="flex flex-col" aria-busy aria-label="Loading automations">
+          <Skeleton variant="row" />
+          <Skeleton variant="row" />
+        </div>
+      ) : list.length === 0 ? (
+        <EmptyState overline="Automations" title="Nothing scheduled yet." body="Reminders and other small jobs that run on a schedule show here." actionLabel="New automation" onAction={() => setMaking(true)} />
+      ) : (
+        <div className="flex flex-col gap-4 pb-6">
+          <FilterChipGroup label="Filter automations" value={filter} onValueChange={(value) => setFilter(value as Filter)}>
+            <FilterChip value="all" count={list.length}>
+              All
+            </FilterChip>
+            {kinds.map((k) => (
+              <FilterChip key={k} value={k}>
+                {KIND_WORDS[k]}
+              </FilterChip>
+            ))}
+            {list.some((a) => !a.enabled) && <FilterChip value="paused">Paused</FilterChip>}
+          </FilterChipGroup>
+          {problem && (
+            <p role="alert" className="type-caption text-critical-text">
+              {problem}
+            </p>
+          )}
+          <ul aria-label="Automations">
+            {shown.map((a) => (
+              <Row
+                key={a.id}
+                automation={a}
+                onChange={(next) => {
+                  setProblem(null);
+                  replace(next);
+                }}
+                onProblem={setProblem}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+      <NewAutomation open={making} onOpenChange={setMaking} onMade={(made) => setList((rows) => [...(rows ?? []), made])} />
+    </AppFrameColumn>
+  );
+}
+
