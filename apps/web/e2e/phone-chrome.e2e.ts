@@ -73,6 +73,21 @@ async function barsAtTheBottom(page: Page) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
+  test("a tab screen with a page head has no lockup row: its title is at sm, with Settings on its row (Sean, 2026-11-27)", async ({ page }) => {
+    await open(page, "/chats");
+    const head = page.locator('[data-slot="page-head"]');
+    await expect(head.getByRole("heading", { level: 1, name: "Chats" })).toBeVisible();
+    await expect(head).toHaveAttribute("data-size", "sm");
+    await expect(page.locator('[data-slot="app-lockup"]')).toHaveCount(0);
+    const settings = head.getByRole("button", { name: "Settings" });
+    const [s, title] = [await box(settings), await box(head.getByRole("heading", { level: 1 }))];
+    expect(s.x + s.width).toBe(390 - 16);
+    // On the title's row, not under it.
+    expect(s.y).toBeLessThan(title.y + title.height);
+    await settings.tap();
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
   test("the rows as drawn: 48 high, 16 from the edges, Search on the right, and nothing primary at the bottom", async ({ page }) => {
     await open(page, "/tasks");
     const settings = topRow(page).getByRole("button", { name: "Settings" });
