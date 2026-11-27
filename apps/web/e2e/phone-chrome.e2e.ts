@@ -94,8 +94,11 @@ test.describe("on a phone", () => {
 
   test("the rows as drawn: 48 high, 16 from the edges, Search on the right, and nothing primary at the bottom", async ({ page }) => {
     await open(page, "/tasks");
-    const settings = topRow(page).getByRole("button", { name: "Settings" });
-    await expect(topRow(page).locator('[data-slot="app-lockup"]')).toContainText("Warpcore");
+    // Board has a page head, so Settings stands on the head's row and there's no lockup (Sean, 2026-11-27).
+    // Wait for the head to take it: until it mounts, the row draws the lockup for a moment.
+    const settings = page.locator('[data-slot="app-frame-page-head-top-actions"]').getByRole("button", { name: "Settings" });
+    await expect(settings).toBeVisible();
+    await expect(page.locator('[data-slot="app-lockup"]')).toHaveCount(0);
     const s = await box(settings);
     expect([s.width, s.height]).toEqual([48, 48]);
     expect(s.x + s.width).toBe(390 - 16);
@@ -212,7 +215,7 @@ test.describe("on a phone", () => {
 
   test("Settings and Spend are pushed screens: a way back, and nothing at the foot", async ({ page }) => {
     await open(page, "/tasks");
-    await topRow(page).getByRole("button", { name: "Settings" }).click();
+    await page.locator('[data-slot="app-frame-page-head-top-actions"]').getByRole("button", { name: "Settings" }).click();
     await expect(page).toHaveURL("/settings");
     await expect(topRow(page).getByRole("button", { name: "Back" })).toBeVisible();
     await expect(topRow(page)).toContainText("Settings");
@@ -239,7 +242,8 @@ test.describe("on a narrow phone", () => {
   test.use({ viewport: { width: 344, height: 882 } });
 
   test("the lockup keeps its mark and drops its wordmark", async ({ page }) => {
-    await open(page, "/tasks");
+    // Home keeps the lockup row; a tab screen with a page head (Board) has none (Sean, 2026-11-27).
+    await open(page, "/");
     await expect(topRow(page).locator('[data-slot="app-lockup"]')).toBeVisible();
     // Still its name for a screen reader.
     await expect(topRow(page).locator('[data-slot="app-lockup-name"]')).toHaveClass(/\bsr-only\b/);
