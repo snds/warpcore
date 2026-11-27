@@ -134,7 +134,9 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   const everything = useMemo(() => [...sessions, ...(archived ?? [])], [archived, sessions]);
   const projects = useMemo(() => projectsIn(everything), [everything]);
   const hasWork = useMemo(() => view.partition === "work" || everything.some((s) => s.partition === "work"), [everything, view.partition]);
-  const listed = view.archived ? (archived ?? []) : onlyUnread ? sessions.filter((s) => unread.has(s.id)) : sessions;
+  // A project's own chat that nothing was said in yet (opened from its page and left) isn't a chat to list.
+  const said = useMemo(() => sessions.filter((s) => !(s.kind === "project_chat" && s.lastSeq === 0)), [sessions]);
+  const listed = view.archived ? (archived ?? []) : onlyUnread ? said.filter((s) => unread.has(s.id)) : said;
   const unreadCount = useMemo(() => sessions.filter((s) => unread.has(s.id)).length, [sessions, unread]);
   const sections = useMemo(() => arrange(listed, view), [listed, view]);
   const capped = listed.length >= CHATS_CAP;

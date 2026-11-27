@@ -39,6 +39,13 @@ export const projects = pgTable(
     unreadAt: timestamp("unread_at", { withTimezone: true }),
     /** The person's instructions for it (Project Settings): every chat in the project reads them first. Empty: none. */
     instructions: text("instructions").notNull().default(""),
+    /** Its repos (Project Settings, Repos and folders), and the one new tasks here start in when they name none. */
+    repos: jsonb("repos").$type<{ remote: string; baseRef: string }[]>().notNull().default([]),
+    defaultRepo: text("default_repo"),
+    /** Its new tasks are filed in Linear when the server mirrors (Project Settings, Connectors). */
+    linear: boolean("linear").notNull().default(true),
+    /** What it tells the person about, as a toast (Project Settings, Notifications). */
+    notify: text("notify").$type<"needs_you" | "needs_you_and_done" | "nothing">().notNull().default("needs_you"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),

@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it } from "vitest";
 import { WorkState } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { linearLinks, tasks } from "../db/schema";
+import { linearLinks, projects, tasks } from "../db/schema";
 import { createSessionStore } from "../sessions/store";
 import { createTaskStore } from "../tasks/store";
 import { fakeLinear } from "./fake";
@@ -111,5 +111,18 @@ describe("the Linear mirror (T3)", { timeout: 30_000 }, () => {
     await old.move({ createdAt: new Date(Date.now() - 3_600_000) });
     await old.mirror.sweep();
     expect(old.linear.issues.size).toBe(0);
+  });
+
+  it("files no new task from a project with Linear off, and keeps following one already filed", async () => {
+    const off = await setup();
+    await off.db.update(projects).set({ linear: false }).where(eq(projects.id, off.row.projectId));
+    await off.mirror.sweep();
+    expect(off.linear.issues.size).toBe(0);
+    const filed = await setup();
+    await filed.mirror.sweep();
+    expect(filed.linear.issues.size).toBe(1);
+    await filed.db.update(projects).set({ linear: false }).where(eq(projects.id, filed.row.projectId));
+    await filed.move({ state: "running" });
+    expect((await filed.mirror.sweep()).synced).toBe(1);
   });
 });

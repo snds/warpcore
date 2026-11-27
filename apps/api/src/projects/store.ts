@@ -34,6 +34,10 @@ export function toProject(row: ProjectRow): Project {
     pinned: row.pinnedAt !== null,
     unread: row.unreadAt !== null,
     instructions: row.instructions,
+    repos: row.repos,
+    defaultRepo: row.defaultRepo,
+    linear: row.linear,
+    notify: row.notify,
   };
 }
 
@@ -46,6 +50,12 @@ export function createProjectStore(db: Db) {
   const q = (tx?: Tx) => tx ?? db;
 
   return {
+    /** The repo new tasks in this project start in, or null. */
+    async defaultRepo(ownerSub: string, id: string): Promise<{ remote: string; baseRef: string } | null> {
+      const [row] = await db.select({ repos: projects.repos, defaultRepo: projects.defaultRepo }).from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
+      return row?.repos.find((r) => r.remote === row.defaultRepo) ?? null;
+    },
+
     async list(ownerSub: string, opts: { archived?: boolean } = {}): Promise<ProjectRow[]> {
       return db
         .select()
@@ -80,10 +90,30 @@ export function createProjectStore(db: Db) {
      * Renames or archives one. Its folder keeps its first name, so files on each computer don't move. Unsorted
      * keeps its name and stays open, since tasks with nowhere else to go land there.
      */
-    async update(ownerSub: string, id: string, change: { name?: string; archived?: boolean; icon?: string | null; swatch?: number | null; pinned?: boolean; unread?: boolean; instructions?: string }): Promise<ProjectRow | "taken" | "unsorted" | null> {
+    async update(ownerSub: string, id: string, change: {
+        name?: string;
+        archived?: boolean;
+        icon?: string | null;
+        swatch?: number | null;
+        pinned?: boolean;
+        unread?: boolean;
+        instructions?: string;
+        repos?: { remote: string; baseRef: string }[];
+        defaultRepo?: string | null;
+        linear?: boolean;
+        notify?: "needs_you" | "needs_you_and_done" | "nothing";
+      },
+    ): Promise<ProjectRow | "taken" | "unsorted" | "no_repo" | null> {
       const [row] = await db.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
       if (!row) return null;
       if (row.unsorted && (change.name !== undefined || change.archived)) return "unsorted";
+      // One entry per address; the default is one of them, and goes when its repo does.
+      const repos = change.repos ? [...new Map(change.repos.map((r) => [r.remote, r])).values()] : row.repos;
+      let defaultRepo = change.defaultRepo !== undefined ? change.defaultRepo : row.defaultRepo;
+      if (defaultRepo && !repos.some((r) => r.remote === defaultRepo)) {
+        if (change.defaultRepo) return "no_repo";
+        defaultRepo = null;
+      }
       const name = change.name?.trim();
       if (name && name !== row.name) {
         const [clash] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.name, name)));
@@ -99,6 +129,9 @@ export function createProjectStore(db: Db) {
           ...(change.icon !== undefined ? { icon: change.icon } : {}),
           ...(change.swatch !== undefined ? { swatch: change.swatch } : {}),
           ...(change.instructions !== undefined ? { instructions: change.instructions.trim() } : {}),
+          ...(change.repos !== undefined || change.defaultRepo !== undefined ? { repos, defaultRepo } : {}),
+          ...(change.linear !== undefined ? { linear: change.linear } : {}),
+          ...(change.notify !== undefined ? { notify: change.notify } : {}),
           ...(change.pinned !== undefined ? { pinnedAt: change.pinned ? (row.pinnedAt ?? sql`now()`) : null } : {}),
           ...(change.unread !== undefined ? { unreadAt: change.unread ? (row.unreadAt ?? sql`now()`) : null } : {}),
           // Pinning and marking unread leave it alone, so they don't reorder the list.

@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { linearLinks, tasks } from "../db/schema";
+import { linearLinks, projects, tasks } from "../db/schema";
 import { toTaskView } from "../tasks/store";
 import { desiredOf, type LinearPort } from "./port";
 
@@ -46,12 +46,14 @@ export function createLinearMirror(options: MirrorOptions) {
       .select({ task: tasks, link: linearLinks })
       .from(tasks)
       .leftJoin(linearLinks, eq(linearLinks.taskId, tasks.id))
+      .leftJoin(projects, eq(projects.id, tasks.projectId))
       .where(
         and(
           owners.includes("*") ? undefined : inArray(tasks.ownerSub, [...owners]),
           or(
             // New to the mirror: made since it started, and not already over.
-            and(isNull(linearLinks.taskId), gte(tasks.createdAt, since), ne(tasks.state, "stopped"), or(ne(tasks.state, "done"), isNull(tasks.resolution))),
+            // Its project can keep new tasks out of Linear (Project Settings, Connectors); one already filed keeps following.
+            and(isNull(linearLinks.taskId), gte(tasks.createdAt, since), ne(tasks.state, "stopped"), or(ne(tasks.state, "done"), isNull(tasks.resolution)), or(isNull(projects.id), eq(projects.linear, true))),
             // Known, and changed since (a left join leaves syncedAt empty for unknown tasks too).
             and(isNotNull(linearLinks.taskId), or(isNull(linearLinks.syncedAt), gt(tasks.updatedAt, linearLinks.syncedAt))),
           ),

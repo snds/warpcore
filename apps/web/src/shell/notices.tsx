@@ -10,7 +10,7 @@ import { UNTITLED } from "../chat/title";
 import { MonitorNotice, useMonitorShowing } from "../monitor/monitor-banner";
 import { reload } from "./focus-frame";
 import { count, meta, runClock } from "./format";
-import { NeedsYouToasts, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
+import { DoneToasts, NeedsYouToasts, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
 import { usePagePrimaryClaimed } from "./primary";
 import { navigate, useRoute, useSection } from "./navigation";
 import { useTooOld } from "./new-version";
@@ -305,6 +305,7 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
         {banner === "monitor" && <MonitorNotice compact={short} />}
         {banner === "too-old" && <OutOfDate compact={short} notNow={tooOld.notNow} />}
         {toasts && <NeedsYouToasts />}
+        {toasts && <DoneToasts />}
         {chatStrip && (
           <Accessory
             role="status"

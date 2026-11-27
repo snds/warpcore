@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { IconName } from "@unicron/ui";
-import { ProjectsResponse, type Project, type Session } from "@warpcore/contracts";
+import { ProjectsResponse, type Project, type ProjectNotify, type Session } from "@warpcore/contracts";
 import { projectPath, sessionPath } from "../chat/route";
 
 const PROJECTS_CHANGED = "warpcore:projects-changed";
@@ -56,6 +56,12 @@ export function useInactiveProjects(): Project[] {
 export function useProjectNames(): ReadonlyMap<string, string> {
   const projects = useProjectRows("all");
   return useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
+}
+
+/** What each project tells the person about (Project Settings, Notifications), by its id. Unknown: the default. */
+export function useProjectNotify(): ReadonlyMap<string, ProjectNotify> {
+  const projects = useProjectRows("all");
+  return useMemo(() => new Map(projects.map((p) => [p.id, p.notify ?? "needs_you"])), [projects]);
 }
 
 function useProjectRows(which: boolean | "all"): Project[] {

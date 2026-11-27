@@ -136,6 +136,28 @@ describe("projects (T1.2)", { timeout: 30_000 }, () => {
     expect(UpdateProjectRequest.safeParse({ instructions: "x".repeat(10_001) }).success).toBe(false);
   });
 
+  it("keeps its repos, a default that new tasks start in, its Linear switch and what it tells you about (Project Settings)", async () => {
+    const db = await freshDb();
+    const store = createProjectStore(db);
+    const chats = createSessionStore(db);
+    const taskStore = createTaskStore(db);
+    const chat = await chats.create("sean", { title: "x", projectTag: "Harbour", partition: "personal" });
+    const id = chat.projectId!;
+    expect(toProject((await store.get("sean", id))!)).toMatchObject({ repos: [], defaultRepo: null, linear: true, notify: "needs_you" });
+    const a = { remote: "https://github.com/snds/harbour", baseRef: "main" };
+    const b = { remote: "https://github.com/snds/tides", baseRef: "dev" };
+    expect(await store.update("sean", id, { defaultRepo: a.remote })).toBe("no_repo");
+    const set = await store.update("sean", id, { repos: [a, b, a], defaultRepo: b.remote, linear: false, notify: "nothing" });
+    expect(toProject(set as ProjectRow)).toMatchObject({ repos: [a, b], defaultRepo: b.remote, linear: false, notify: "nothing" });
+    const named = (await taskStore.create("sean", chat.id, { instructions: "Fix it", alias: "coding", spendCapUsd: 2, policy: "auto", urgent: false, repo: a }))!;
+    const unnamed = (await taskStore.create("sean", chat.id, { instructions: "Fix it", alias: "coding", spendCapUsd: 2, policy: "auto", urgent: false, repo: null }))!;
+    expect([named.repoRemote, unnamed.repoRemote, unnamed.repoBaseRef]).toEqual([a.remote, b.remote, "dev"]);
+    // Removing the default's repo clears the default.
+    expect(toProject((await store.update("sean", id, { repos: [a] })) as ProjectRow)).toMatchObject({ repos: [a], defaultRepo: null });
+    expect(UpdateProjectRequest.safeParse({ repos: [{ remote: "http://insecure.example/x" }] }).success).toBe(false);
+    expect(UpdateProjectRequest.safeParse({ notify: "always" }).success).toBe(false);
+  });
+
   it("pins and marks unread without moving it in the list, and unpins and clears (TH.3)", async () => {
     const store = createProjectStore(await freshDb());
     const made = await store.ensure("sean", "Warpcore");

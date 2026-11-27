@@ -1,4 +1,4 @@
-import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
+import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -163,6 +163,7 @@ export const api = {
   sources: () => request(SourcesResponse, "/sources"),
   /** A key goes in the body only, and never comes back. */
   createSource: (source: CreateSourceRequest) => request(z.object({ source: DownloadSourceView }), "/sources", source).then((r) => r.source),
+  updateSource: (id: string, change: UpdateSourceRequest) => request(z.object({ source: DownloadSourceView }), `/sources/${encodeURIComponent(id)}`, change, "PATCH").then((r) => r.source),
   removeSource: (id: string) => request(z.undefined(), `/sources/${encodeURIComponent(id)}`, undefined, "DELETE"),
   library: (opts: { q?: string; kind?: DocKind }) => {
     const query = new URLSearchParams();

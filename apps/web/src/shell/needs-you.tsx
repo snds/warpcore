@@ -4,7 +4,8 @@ import type { TaskView } from "@warpcore/contracts";
 import { useAppStatus } from "../chat/conversation-state";
 import { useConversationPanel } from "../chat/panel-state";
 import { taskPath, type Route } from "../chat/route";
-import { useNeedsYou } from "../tasks/tasks-state";
+import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
+import { useProjectNotify } from "./projects";
 import { count, countdown, meta, counted } from "./format";
 import { navigate, useRoute } from "./navigation";
 import { useToast } from "./toasts";
@@ -175,6 +176,7 @@ export function NeedsYouToasts() {
   const route = useRoute();
   const toast = useToast();
   const [seen, setSeen] = useState<Set<string> | null>(null);
+  const notify = useProjectNotify();
   const screenTask = screenTaskOf(route);
   const screenChat = route.kind === "session" ? route.id : null;
   useEffect(() => {
@@ -183,10 +185,47 @@ export function NeedsYouToasts() {
     if (seen === null || tasks.length !== seen.size || fresh.length > 0) setSeen(new Set(tasks.map((t) => t.id)));
     for (const task of fresh) {
       if (task.id === screenTask || (task.sessionId && task.sessionId === screenChat)) continue;
+      // Its project can ask for no toasts (Project Settings, Notifications): Home and the mark still say it waits.
+      if (notify.get(task.projectId) === "nothing") continue;
       const kind = waitingKind(task);
       toast(task.title, { description: needsYouBody(task, null, null), action: { label: ACTION_WORD[kind], onClick: () => navigate(taskPath(task.id)) } });
     }
     // Only a change in what waits raises a toast; moving between screens doesn't.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tasks]);
+  return null;
+}
+
+/**
+ * The tasks that finished since the last look: done now, and known before as not done. The first look
+ * (`before` null) raises none.
+ */
+export function newlyDone(before: ReadonlyMap<string, string> | null, now: readonly TaskView[]): TaskView[] {
+  if (before === null) return [];
+  return now.filter((task) => task.state === "done" && before.has(task.id) && before.get(task.id) !== "done");
+}
+
+/**
+ * A toast when a task finishes, for a project that asks for one (Project Settings, Notifications: Needs you and
+ * done). Not for a task whose own page or chat is open.
+ */
+export function DoneToasts() {
+  const { tasks } = useAllTasks();
+  const notify = useProjectNotify();
+  const route = useRoute();
+  const toast = useToast();
+  const [before, setBefore] = useState<Map<string, string> | null>(null);
+  const screenTask = screenTaskOf(route);
+  const screenChat = route.kind === "session" ? route.id : null;
+  useEffect(() => {
+    if (!tasks) return;
+    for (const task of newlyDone(before, tasks)) {
+      if (task.id === screenTask || (task.sessionId && task.sessionId === screenChat)) continue;
+      if (notify.get(task.projectId) !== "needs_you_and_done") continue;
+      toast(task.title, { description: "Done", action: { label: "Open", onClick: () => navigate(taskPath(task.id)) } });
+    }
+    setBefore(new Map(tasks.map((t) => [t.id, t.state])));
+    // Only a change in the tasks raises a toast; moving between screens doesn't.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks]);
   return null;
