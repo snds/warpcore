@@ -56,6 +56,8 @@ function gatewayFor(summary: string | Error) {
     stream: async (_alias, messages, _signal, options) => {
       const isSummary = messages[0]?.role === "system" && messages[0].content.startsWith("Summarise this stretch");
       const isName = messages[0]?.role === "system" && messages[0].content.startsWith("Name this conversation");
+      // Suggested next steps are their own small ask, after the reply: left out of what these tests count.
+      if (messages[0]?.role === "system" && messages[0].content.startsWith("Suggest up to 3")) return { model: "fake", routing: "primary", chunks: (async function* () { yield { text: "NONE" }; })() };
       thinking[isSummary ? "summary" : isName ? "name" : "reply"].push(options?.thinking);
       if (isSummary) {
         summaries.push(messages);

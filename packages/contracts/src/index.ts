@@ -68,6 +68,8 @@ export const Session = z.object({
   replyState: z.enum(["running", "failed"]).nullable().default(null),
   /** One of its tasks waits on a person, with a question or changes to review. Server state, so it's the same on every device. */
   needsYou: z.boolean().default(false),
+  /** pi-desktop's agent checklist: the plan this chat's model keeps (its `update_checklist` tool). Null when none. */
+  checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).nullable().optional(),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -187,14 +189,43 @@ export const Message = z.object({
     .nullable(),
   /** T2.6: the notes this reply was given, each a citation of the lines it used. Null when none. */
   sources: z.array(Citation).nullable().default(null),
+  /**
+   * Reply (TH.8), as a link (pi-desktop's lesson: a pasted quote is a second copy every screen must decode):
+   * the message answered and the words quoted from it. The quoted message may since have been taken back.
+   */
+  replyTo: z.object({ id: z.string().uuid().nullable(), excerpt: z.string() }).nullable().optional(),
+  /** pi-desktop's suggested next steps: up to three short messages the person might send next. Fill, never send. */
+  suggestions: z.array(z.string()).nullable().optional(),
   createdAt: z.string().datetime(),
 });
 export type Message = z.infer<typeof Message>;
+
+/** A quote a person's message answers: the message it's from and the words. */
+export const ReplyToRequest = z.object({ id: z.string().uuid(), excerpt: storableText(2_000) });
+export type ReplyToRequest = z.infer<typeof ReplyToRequest>;
+
+/** pi-desktop's agent checklist: the plan a chat's model keeps, one line each, docked above the composer. */
+export const ChecklistItem = z.object({ text: z.string().min(1).max(200), done: z.boolean() });
+export type ChecklistItem = z.infer<typeof ChecklistItem>;
+
+/** GET /api/sessions/:id/context: how full the chat's memory is (an estimate) and what the last reply used. */
+export const ChatContext = z.object({
+  /** 0 to 1 of the prompt's budget, counted in characters: an estimate, labelled as one. */
+  fill: z.number().nonnegative(),
+  /** Older turns are summarised into one note past 80%. */
+  summarised: z.boolean(),
+  /** At what fill the oldest turns are summarised. */
+  summariseAt: z.number(),
+  turns: z.number().int().nonnegative(),
+  last: z.object({ inputTokens: z.number().int().nullable(), outputTokens: z.number().int().nullable(), costUsd: z.string().nullable(), model: z.string().nullable() }).nullable(),
+});
+export type ChatContext = z.infer<typeof ChatContext>;
 
 /** POST /api/sessions/:id/messages. A person's turn: everything else about it is the server's to record. */
 export const SendMessageRequest = z.object({
   content: storableText(200_000),
   alias: storableText(100).optional(),
+  replyTo: ReplyToRequest.optional(),
 });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 
@@ -308,6 +339,21 @@ export type Reply = z.infer<typeof Reply>;
  * numeric SSE id, and a device that reconnects gets everything after the last id it saw. `done` and
  * `error` are always last.
  */
+/** pi-desktop's follow-up queue: a message sent while a reply was written, waiting its turn. */
+export const QueuedMessage = z.object({
+  id: z.string().uuid(),
+  content: z.string(),
+  alias: z.string(),
+  /** Sent with Option+Enter or Send now: it goes first, and into the reply between its steps. */
+  steer: z.boolean(),
+  replyTo: z.object({ id: z.string().uuid().nullable(), excerpt: z.string() }).nullable().optional(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+export type QueuedMessage = z.infer<typeof QueuedMessage>;
+
+export const QueueMessageRequest = z.object({ content: storableText(100_000), alias: storableText(100), steer: z.boolean().optional(), replyTo: ReplyToRequest.optional() });
+export type QueueMessageRequest = z.infer<typeof QueueMessageRequest>;
+
 export const ReplyEvent = z.discriminatedUnion("type", [
   /** The alias asked for, what's answering, and whether that's its fallback. Comes before any text. */
   z.object({ type: z.literal("routing"), alias: z.string(), model: z.string(), routing: z.enum(["primary", "fallback"]) }),
@@ -316,6 +362,11 @@ export const ReplyEvent = z.discriminatedUnion("type", [
    * A quiet stretch, named, so a wait never reads as stuck: starting, waiting for the model, retrying,
    * compacting the chat, or preparing the next step after a tool. Words arriving end it.
    */
+  /**
+   * The queue changed: what's left in it, a steered message the reply has just read (now in the chat), and,
+   * just before `done`, the reply the next queued message started.
+   */
+  z.object({ type: z.literal("queue"), items: z.array(QueuedMessage), steered: Message.optional(), next: z.object({ reply: Reply, message: Message }).nullable().optional() }),
   z.object({ type: z.literal("phase"), phase: z.enum(["starting", "model", "retrying", "compacting", "next_step"]), attempt: z.number().int().positive().optional() }),
   z.object({ type: z.literal("tool_call"), call: ToolCall }),
   z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),

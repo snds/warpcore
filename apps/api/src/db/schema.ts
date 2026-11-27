@@ -96,6 +96,8 @@ export const sessions = pgTable(
     partition: partition("partition").notNull().default("personal"),
     /** The newest message's `seq`. Incrementing it is what orders a session's messages. */
     lastSeq: integer("last_seq").notNull().default(0),
+    /** pi-desktop's agent checklist: the plan the chat's model keeps, through its `update_checklist` tool. */
+    checklist: jsonb("checklist").$type<{ text: string; done: boolean }[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** When something new was said. Renaming, pinning and archiving leave it alone, so they don't reorder the list. */
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -207,6 +209,28 @@ export const downloadSources = pgTable(
 );
 
 /** One turn, including tool calls and their results. */
+/**
+ * pi-desktop's follow-up queue: what the person sent while a reply was being written, waiting its turn.
+ * It runs in order when a reply ends well; Stop and failures leave it. `steer` puts one first, and a reply
+ * between tool steps reads it at once.
+ */
+export const queuedMessages = pgTable(
+  "queued_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    alias: text("alias").notNull(),
+    steer: boolean("steer").notNull().default(false),
+    replyToId: uuid("reply_to_id"),
+    replyExcerpt: text("reply_excerpt"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("queued_messages_session").on(t.sessionId, t.createdAt)],
+);
+
 export const messages = pgTable(
   "messages",
   {
@@ -233,6 +257,11 @@ export const messages = pgTable(
     costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
     /** T2.6: the notes the reply was given, as citations, so its chips open the lines it used. */
     sources: jsonb("sources").$type<Citation[]>(),
+    /** Reply as a link: the message this one answers (null once that's taken back) and the words quoted from it. */
+    replyToId: uuid("reply_to_id").references((): AnyPgColumn => messages.id, { onDelete: "set null" }),
+    replyExcerpt: text("reply_excerpt"),
+    /** Up to three short next messages the person might send, after a reply. */
+    suggestions: jsonb("suggestions").$type<string[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],

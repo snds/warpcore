@@ -10,6 +10,7 @@ import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { projects } from "../db/schema";
 import { GatewayError, type ChatMessage, type Gateway, type GatewayChunk } from "../gateway";
+import { checklistTool } from "./checklist-tool";
 import { CONTINUE_RULE, contextFor, createReplies, projectInstructionsText, RULES, type ChatTool } from "./replies";
 import { createSessionStore } from "./store";
 
@@ -35,7 +36,7 @@ function fakeGateway(route: { model: string; routing: "primary" | "fallback" } =
     stream: async (_alias, messages, signal, options) => {
       // Warpcore's own small asks (a conversation's name, T1.3; a summary, T1.7) answer at once and leave the queue,
       // which feeds the replies under test, alone.
-      const own = messages[0]?.role === "system" && /^(Name this conversation|Summarise this stretch)/.test(messages[0].content);
+      const own = messages[0]?.role === "system" && /^(Name this conversation|Summarise this stretch|Suggest up to 3)/.test(messages[0].content);
       if (own) return { ...route, chunks: (async function* () { yield { text: "A name" }; })() };
       received.push(messages);
       offered.push(options?.tools?.map((t) => t.name));
@@ -94,7 +95,8 @@ function setup(gateway: Gateway | null) {
   };
   const remove = (viewer: string, sessionId: string) => app.request(`/api/sessions/${sessionId}`, { method: "DELETE", headers: { [ACCESS_HEADER]: viewer } });
   const takeBack = (viewer: string, sessionId: string) => app.request(`/api/sessions/${sessionId}/turns/last`, { method: "DELETE", headers: { [ACCESS_HEADER]: viewer } });
-  return { call, newSession, startReply, remove, takeBack };
+  const del = (viewer: string, path: string) => app.request(`/api${path}`, { method: "DELETE", headers: { [ACCESS_HEADER]: viewer } });
+  return { call, del, newSession, startReply, remove, takeBack };
 }
 
 type Frame = { id: number; event: ReplyEvent };
@@ -207,6 +209,103 @@ describe("a reply", () => {
     await expect.poll(() => fake.received.length).toBe(1);
     expect(fake.received[0]).toEqual([RULES, { role: "system", content: projectInstructionsText("Answer in one line.") }, { role: "user", content: "hello" }]);
     fake.feed("end");
+  });
+});
+
+describe("the queue (pi-desktop)", () => {
+  it("holds a message sent while a reply runs, then sends it when the reply ends well", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    const queued = await call(ALICE, `/sessions/${session.id}/queue`, { content: "and then?", alias: "draft" });
+    expect(queued.status).toBe(201);
+    expect(((await queued.json()) as { queue: unknown[]; next: unknown }).next).toBeNull();
+    fake.feed(...COMPLETE);
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    const handed = frames.find((f) => f.event.type === "queue")!.event as Extract<ReplyEvent, { type: "queue" }>;
+    expect(handed.items).toEqual([]);
+    expect(handed.next!.message).toMatchObject({ role: "user", content: "and then?" });
+    await expect.poll(() => fake.received.length).toBe(2);
+    expect(fake.received[1]!.at(-1)).toEqual({ role: "user", content: "and then?" });
+    fake.feed({ text: "then this" }, "end");
+    await expect.poll(async () => (await store.messages(ALICE, session.id))!.map((m) => m.content)).toEqual(["hello", "hi there", "and then?", "then this"]);
+  });
+
+  it("keeps the queue when the reply is stopped, and Remove takes one out", async () => {
+    const fake = fakeGateway();
+    const { call, del, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    await call(ALICE, `/sessions/${session.id}/queue`, { content: "later", alias: "draft" });
+    await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/cancel`, {});
+    await expect.poll(() => call(ALICE, `/sessions/${session.id}/replies/active`).then((r) => r.json())).toEqual({ reply: null });
+    const { queue } = (await (await call(ALICE, `/sessions/${session.id}/queue`)).json()) as { queue: { id: string }[] };
+    expect(queue).toHaveLength(1);
+    const removed = await del(ALICE, `/sessions/${session.id}/queue/${queue[0]!.id}`);
+    expect(((await removed.json()) as { queue: unknown[] }).queue).toEqual([]);
+    // Someone else's chat has no queue to see.
+    expect((await call(BOB, `/sessions/${session.id}/queue`)).status).toBe(404);
+  });
+
+  it("sends at once when nothing is answering", async () => {
+    const fake = fakeGateway();
+    const { call } = setup(fake.gateway);
+    const session = Session.parse(((await (await call(ALICE, "/sessions", {})).json()) as { session: unknown }).session);
+    const body = (await (await call(ALICE, `/sessions/${session.id}/queue`, { content: "now", alias: "draft" })).json()) as { queue: unknown[]; next: { message: { content: string } } };
+    expect(body.queue).toEqual([]);
+    expect(body.next.message.content).toBe("now");
+    fake.feed("end");
+  });
+});
+
+describe("chat extras (pi-desktop)", () => {
+  it("keeps a reply's quote as a link, and gives the model the quote ahead of the words", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const [hello] = (await store.messages(ALICE, session.id))!;
+    const sent = await call(ALICE, `/sessions/${session.id}/messages`, { content: "why?", replyTo: { id: hello!.id, excerpt: "hello" } });
+    expect(((await sent.json()) as { message: unknown }).message).toMatchObject({ content: "why?", replyTo: { id: hello!.id, excerpt: "hello" } });
+    // A link to a message of another chat isn't kept; the words are.
+    const other = await newSession();
+    const stray = await call(ALICE, `/sessions/${other.id}/messages`, { content: "huh", replyTo: { id: hello!.id, excerpt: "hello" } });
+    expect(((await stray.json()) as { message: unknown }).message).toMatchObject({ replyTo: { id: null, excerpt: "hello" } });
+    await startReply(session.id);
+    await expect.poll(() => fake.received.length).toBe(1);
+    expect(fake.received[0]!.at(-1)).toEqual({ role: "user", content: "> hello\n\nwhy?" });
+    fake.feed("end");
+  });
+
+  it("says how full the chat is, and what its last reply used", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed(...COMPLETE);
+    await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    const { context } = (await (await call(ALICE, `/sessions/${session.id}/context`)).json()) as { context: Record<string, unknown> };
+    expect(context).toMatchObject({ summarised: false, summariseAt: 0.8, turns: 2, last: { inputTokens: 5, outputTokens: 2 } });
+    expect(context.fill).toBeCloseTo(13 / 100_000, 3);
+    expect((await call(BOB, `/sessions/${session.id}/context`)).status).toBe(404);
+  });
+
+  it("writes next steps after a reply and keeps them on it", async () => {
+    const fake = fakeGateway();
+    const original = fake.gateway.stream;
+    fake.gateway.stream = async (alias, messages, signal, options) =>
+      messages[0]?.role === "system" && messages[0].content.startsWith("Suggest up to 3")
+        ? { model: "m", routing: "primary", chunks: (async function* () { yield { text: "Add tests\nShip it" }; })() }
+        : original(alias, messages, signal, options);
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed(...COMPLETE);
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    const done = frames.at(-1)!.event as Extract<ReplyEvent, { type: "done" }>;
+    const steps = await call(ALICE, `/sessions/${session.id}/messages/${done.message!.id}/next-steps`);
+    expect(await steps.json()).toEqual({ suggestions: ["Add tests", "Ship it"] });
+    await expect.poll(async () => (await store.messages(ALICE, session.id))!.at(-1)!.suggestions).toEqual(["Add tests", "Ship it"]);
   });
 });
 
@@ -650,6 +749,32 @@ describe("tools", () => {
       { role: "assistant", content: "", toolCalls: [{ id: "call_1", name: "start_task", arguments: '{"instructions":"Write a haiku"}' }] },
       { role: "tool", toolCallId: "call_1", content: JSON.stringify({ started: true, taskId: "t1", title: "Write a haiku" }) },
     ]);
+  });
+
+  it("reads a steered message between tool steps, and puts it in the chat (pi-desktop's steer)", async () => {
+    const fake = fakeGateway();
+    const replies = createReplies(store, fake.gateway, null, [startTask()]);
+    const session = await store.create(ALICE, { title: "x", partition: "personal" });
+    await store.append(ALICE, session.id, { role: "user", content: "Add a task to write a haiku" });
+    await replies.start(ALICE, session.id, "draft");
+    await store.enqueue(ALICE, session.id, { content: "Make it about rain", alias: "draft", steer: true });
+    fake.feed({ toolCalls: [{ id: "call_1", name: "start_task", arguments: "{}" }] }, "end", { text: "Started a rainy one." }, "end");
+    await answered(session.id);
+    expect(fake.received[1]!.at(-1)).toEqual({ role: "user", content: "Make it about rain" });
+    const all = (await store.messages(ALICE, session.id, {}))!;
+    expect(all.map((m) => m.role)).toEqual(["user", "user", "assistant"]);
+    expect(await store.queue(ALICE, session.id)).toEqual([]);
+  });
+
+  it("keeps the model's checklist on the chat (pi-desktop's agent checklist)", async () => {
+    const fake = fakeGateway();
+    const replies = createReplies(store, fake.gateway, null, [checklistTool(store)]);
+    const session = await store.create(ALICE, { title: "x", partition: "work" });
+    await store.append(ALICE, session.id, { role: "user", content: "Plan it" });
+    await replies.start(ALICE, session.id, "draft");
+    fake.feed({ toolCalls: [{ id: "c1", name: "update_checklist", arguments: '{"items":[{"text":"Read","done":true},{"text":"Write","done":false}]}' }] }, "end", { text: "On it." }, "end");
+    await answered(session.id);
+    expect((await store.get(ALICE, session.id))!.checklist).toEqual([{ text: "Read", done: true }, { text: "Write", done: false }]);
   });
 
   it("offers no tools to a work conversation", async () => {

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { searchWords, type Citation, type CreateSessionRequest, type Message, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { searchWords, type Citation, type CreateSessionRequest, type Message, type QueuedMessage, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { docs, messages, messageSummaries, projects, searchVector, sessions, tasks } from "../db/schema";
+import { docs, messages, messageSummaries, projects, queuedMessages, searchVector, sessions, tasks } from "../db/schema";
 import type { Summary } from "./compactor";
 import { createProjectStore } from "../projects/store";
 
@@ -19,6 +19,8 @@ export type NewMessage = {
   outputTokens?: number | null;
   costUsd?: string | null;
   sources?: Citation[] | null;
+  replyToId?: string | null;
+  replyExcerpt?: string | null;
 };
 
 const toSession = (row: typeof sessions.$inferSelect): Session => ({
@@ -37,6 +39,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   archivedAt: row.archivedAt?.toISOString() ?? null,
   replyState: null,
   needsYou: false,
+  checklist: row.checklist ?? null,
 });
 
 const toMessage = (row: typeof messages.$inferSelect): Message => ({
@@ -55,8 +58,22 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
   outputTokens: row.outputTokens,
   costUsd: row.costUsd,
   sources: row.sources ?? null,
+  replyTo: row.replyExcerpt !== null ? { id: row.replyToId, excerpt: row.replyExcerpt } : null,
+  suggestions: row.suggestions ?? null,
   createdAt: row.createdAt.toISOString(),
 });
+
+const toQueued = (row: typeof queuedMessages.$inferSelect): QueuedMessage => ({
+  id: row.id,
+  content: row.content,
+  alias: row.alias,
+  steer: row.steer,
+  replyTo: row.replyExcerpt !== null ? { id: row.replyToId, excerpt: row.replyExcerpt } : null,
+  createdAt: row.createdAt.toISOString(),
+});
+
+/** A chat holds at most this many waiting messages. */
+export const QUEUE_LIMIT = 20;
 
 export const SESSION_PAGE = 100;
 export const MESSAGE_PAGE = 200;
@@ -289,6 +306,73 @@ export function createSessionStore(db: Db) {
         await tx.delete(messages).where(and(eq(messages.sessionId, sessionId), gte(messages.seq, last.seq)));
         return toMessage(last);
       });
+    },
+
+    /** The chat's queue, in the order it runs: steered first, then oldest first. `null` if it isn't the owner's. */
+    async queue(ownerSub: string, sessionId: string): Promise<QueuedMessage[] | null> {
+      if (!(await this.get(ownerSub, sessionId))) return null;
+      const rows = await db.select().from(queuedMessages).where(eq(queuedMessages.sessionId, sessionId)).orderBy(desc(queuedMessages.steer), asc(queuedMessages.createdAt));
+      return rows.map(toQueued);
+    },
+
+    /** Adds to the queue. `"full"` past QUEUE_LIMIT. */
+    async enqueue(ownerSub: string, sessionId: string, item: { content: string; alias: string; steer?: boolean; replyTo?: { id: string | null; excerpt: string } }): Promise<QueuedMessage[] | null | "full"> {
+      const now = await this.queue(ownerSub, sessionId);
+      if (!now) return null;
+      if (now.length >= QUEUE_LIMIT) return "full";
+      await db.insert(queuedMessages).values({ sessionId, content: item.content, alias: item.alias, steer: item.steer ?? false, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null });
+      return this.queue(ownerSub, sessionId);
+    },
+
+    async dequeue(ownerSub: string, sessionId: string, id: string): Promise<QueuedMessage[] | null> {
+      if (!(await this.get(ownerSub, sessionId))) return null;
+      await db.delete(queuedMessages).where(and(eq(queuedMessages.sessionId, sessionId), eq(queuedMessages.id, id)));
+      return this.queue(ownerSub, sessionId);
+    },
+
+    /** Send now: the message goes first, and a reply between steps reads it at once. */
+    async steerQueued(ownerSub: string, sessionId: string, id: string): Promise<QueuedMessage[] | null> {
+      if (!(await this.get(ownerSub, sessionId))) return null;
+      await db.update(queuedMessages).set({ steer: true }).where(and(eq(queuedMessages.sessionId, sessionId), eq(queuedMessages.id, id)));
+      return this.queue(ownerSub, sessionId);
+    },
+
+    /** Takes queued messages out to send: the first one, or with `steeredOnly` every steered one. */
+    async takeQueued(sessionId: string, opts: { steeredOnly?: boolean } = {}): Promise<QueuedMessage[]> {
+      return db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(queuedMessages)
+          .where(opts.steeredOnly ? and(eq(queuedMessages.sessionId, sessionId), eq(queuedMessages.steer, true)) : eq(queuedMessages.sessionId, sessionId))
+          .orderBy(desc(queuedMessages.steer), asc(queuedMessages.createdAt))
+          .limit(opts.steeredOnly ? QUEUE_LIMIT : 1)
+          .for("update", { skipLocked: true });
+        if (rows.length) await tx.delete(queuedMessages).where(inArray(queuedMessages.id, rows.map((r) => r.id)));
+        return rows.map(toQueued);
+      });
+    },
+
+    /** pi-desktop's agent checklist: the chat model's plan, replaced whole each time it's updated. */
+    async setChecklist(ownerSub: string, sessionId: string, items: { text: string; done: boolean }[] | null): Promise<boolean> {
+      const rows = await db.update(sessions).set({ checklist: items }).where(owned(ownerSub, sessionId)).returning({ id: sessions.id });
+      return rows.length > 0;
+    },
+
+    /** Suggested next steps, kept on the reply they follow. */
+    async setSuggestions(sessionId: string, messageId: string, suggestions: string[]): Promise<void> {
+      await db.update(messages).set({ suggestions }).where(and(eq(messages.sessionId, sessionId), eq(messages.id, messageId)));
+    },
+
+    /** A message's suggested next steps; `null` when the message isn't in this chat. */
+    async suggestionsOf(sessionId: string, messageId: string): Promise<string[] | null> {
+      const [row] = await db.select({ suggestions: messages.suggestions }).from(messages).where(and(eq(messages.sessionId, sessionId), eq(messages.id, messageId)));
+      return row ? (row.suggestions ?? []) : null;
+    },
+
+    /** A message the person may quote, by id, within this chat: its id if so. */
+    async messageIn(sessionId: string, messageId: string): Promise<string | null> {
+      const [row] = await db.select({ id: messages.id }).from(messages).where(and(eq(messages.sessionId, sessionId), eq(messages.id, messageId)));
+      return row?.id ?? null;
     },
 
     /**

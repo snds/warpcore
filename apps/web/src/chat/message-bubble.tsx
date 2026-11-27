@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { aliasLabel } from "./auto-alias";
-import { Button, COPIED_FOR_MS, ChatMessage, Collapsible, CollapsibleContent, CollapsibleTrigger, ChatMessageMetaButton, Icon, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
+import { Button, COPIED_FOR_MS, ChatMessage, Collapsible, CollapsibleContent, CollapsibleTrigger, ChatMessageMetaButton, Icon, IconButton, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
 import { isLocalModel, type Message } from "@warpcore/contracts";
 import { meta } from "../shell/format";
 import { useLongPress } from "../shell/long-press";
@@ -193,9 +193,12 @@ function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; 
   }
   if (message.role === "user") {
     // A reply (TH.8) shows what it answers as a quote over its words.
-    const replied = quotedParts(message.content);
+    // Stored as a link since pi-desktop's lesson; older messages carry it pasted, and are read back the same.
+    const replied = message.replyTo ? { quote: message.replyTo.excerpt, body: message.content, id: message.replyTo.id } : { ...quotedParts(message.content), id: null };
+    const go = replied.id ? () => document.querySelector(`[data-message-id="${replied.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }) : undefined;
     return (
       <ChatMessage
+        data-message-id={message.id}
         role="user"
         meta={meta("You", clock(message.createdAt))}
         state={state}
@@ -212,11 +215,15 @@ function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; 
           </>
         }
       >
-        {replied ? (
+        {replied.quote && replied.body ? (
           <div className="flex flex-col gap-2">
-            <blockquote data-sent-quote="" className="type-caption text-text-secondary rule-l line-clamp-3 ps-2">
-              {quoteLine(replied.quote)}
-            </blockquote>
+            <div className="flex items-start gap-1">
+              <blockquote data-sent-quote="" className="type-caption text-text-secondary rule-l line-clamp-3 min-w-0 flex-1 ps-2">
+                {quoteLine(replied.quote)}
+              </blockquote>
+              {/* The quote leads back to what it answers, where that's still in the chat. */}
+              {go && <IconButton icon="arrow--up" size="icon-sm" label="Go to the quoted message" onClick={go} />}
+            </div>
             {replied.body}
           </div>
         ) : (
@@ -227,7 +234,7 @@ function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; 
   }
   const ended = ENDED[message.status];
   return (
-    <ChatMessage role="agent" meta={agentMeta(message, message.createdAt, ...routeMarks(message))} endMarks={ended ? [ended] : undefined} state={state} error={error ?? undefined} retry={retry} actions={copy ?? undefined}>
+    <ChatMessage data-message-id={message.id} role="agent" meta={agentMeta(message, message.createdAt, ...routeMarks(message))} endMarks={ended ? [ended] : undefined} state={state} error={error ?? undefined} retry={retry} actions={copy ?? undefined}>
       <ReplyBlocks.Provider value={{ seq: message.seq, writing: false }}>
         <StreamingText text={message.content} />
       </ReplyBlocks.Provider>
