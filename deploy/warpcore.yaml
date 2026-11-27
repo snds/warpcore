@@ -155,6 +155,25 @@ services:
     networks: [artifacts]
     restart: always
 
+  # A trial of an outside agent router (HarnessRouter CE, Apache-2.0): see deploy/router-trial.md. Off unless
+  # COMPOSE_PROFILES includes router-trial. It runs every agent as a user inside one container, which isolates
+  # less than Warpcore's sandbox VMs, so it gets a network of its own with no route to the API, the database or
+  # the sandboxes, no Warpcore secrets, and a console on this machine's loopback only.
+  router-trial:
+    # No default tag: set ROUTER_TRIAL_IMAGE to a version tag or digest. The placeholder below never pulls.
+    image: ${ROUTER_TRIAL_IMAGE:-harnessrouter/harnessrouter:set-ROUTER_TRIAL_IMAGE}
+    profiles: [router-trial]
+    environment:
+      HR_AUTH_USER: ${ROUTER_TRIAL_USER:-}
+      HR_AUTH_PASSWORD: ${ROUTER_TRIAL_PASSWORD:-}
+    volumes: ["${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/router-trial:/data"]
+    ports:
+      - "127.0.0.1:${ROUTER_TRIAL_PORT:-8093}:3000"
+    mem_limit: 4g
+    pids_limit: 512
+    networks: [router-trial]
+    restart: "no"
+
   # The API brings the schema up to date each time it starts.
   db:
     image: postgres:17-alpine
@@ -184,3 +203,5 @@ networks:
   sandboxes:
   # The artifact host's alone.
   artifacts:
+  # The router trial's alone: the internet for its agent CLIs and model providers, nothing of Warpcore's.
+  router-trial:

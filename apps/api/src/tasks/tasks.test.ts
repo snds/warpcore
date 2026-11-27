@@ -291,6 +291,37 @@ describe("tasks", () => {
     expect((await call("alice", "GET", `/tasks/${id}`)).body.task).toMatchObject({ state: "needs_you", waiting: { applyAs: "push" } });
   });
 
+  it("takes a second Start of a task on its way as done, not as an error (a retried request)", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Pick a logo colour", repo: REPO })).body.task.id;
+    engine.scripts.push(finishes);
+    const [first, again] = await Promise.all([call("alice", "POST", `/tasks/${id}/start`), call("alice", "POST", `/tasks/${id}/start`)]);
+    expect([first.status, again.status]).toEqual([200, 200]);
+    await runner.settled();
+    expect(engine.calls).toHaveLength(1);
+  });
+
+  it("offers a question's own answers as choices, and takes one back as the reply (structured asks)", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Pick a database", repo: REPO })).body.task.id;
+    engine.scripts.push(asks("Which database? [options: Postgres* | SQLite]"), finishes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    const task = (await call("alice", "GET", `/tasks/${id}`)).body.task;
+    expect(task.waiting).toMatchObject({
+      kind: "question",
+      question: "Which database?",
+      permission: false,
+      choices: [
+        { label: "Postgres", recommended: true },
+        { label: "SQLite", recommended: false },
+      ],
+    });
+    expect((await call("alice", "POST", `/tasks/${id}/answer`, { how: "reply", text: "SQLite" })).status).toBe(200);
+  });
+
   it("carries a reply into the resumed run", async () => {
     const { call, runner } = setup();
     const sessionId = await newSession(call);
@@ -300,7 +331,7 @@ describe("tasks", () => {
     await runner.settled();
 
     const waiting = (await call("alice", "GET", `/tasks/${id}`)).body.task;
-    expect(waiting.waiting).toEqual({ kind: "question", question: "Which colour should the logo be?", permission: false, expiresInMs: 30 * 60_000 });
+    expect(waiting.waiting).toEqual({ kind: "question", question: "Which colour should the logo be?", choices: [], permission: false, expiresInMs: 30 * 60_000 });
 
     const answered = await call("alice", "POST", `/tasks/${id}/answer`, { how: "reply", text: "Teal." });
     expect(answered.status).toBe(200);

@@ -57,6 +57,7 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
         <TaskQuestion
           key={`${task.id}:${task.updatedAt}`}
           question={waiting.question}
+          choices={waiting.choices}
           permission={waiting.permission}
           expiresInMs={waiting.expiresInMs}
           scope={task.projectTag ?? "this project"}

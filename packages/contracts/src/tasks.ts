@@ -122,10 +122,17 @@ export type ApproveTaskRequest = z.infer<typeof ApproveTaskRequest>;
 export const FileChange = z.object({ path: z.string(), change: z.enum(["added", "modified", "deleted", "renamed"]) });
 export type FileChange = z.infer<typeof FileChange>;
 
+/** One of a question's offered answers (structured asks): a few words, and whether the task recommends it. */
+export const AskChoice = z.object({ label: z.string().min(1).max(60), recommended: z.boolean() });
+export type AskChoice = z.infer<typeof AskChoice>;
+export const ASK_CHOICES_MAX = 4;
+
 export const TaskWaiting = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("question"),
     question: z.string(),
+    /** The answers the task offered, as one-click choices; a typed reply still works. Empty or absent when it offered none. */
+    choices: z.array(AskChoice).max(ASK_CHOICES_MAX).optional(),
     /** A yes-or-no question, which allow and deny answer. Anything else takes a reply. */
     permission: z.boolean(),
     /** From when the response left the server, so a device's clock doesn't matter. */
@@ -269,6 +276,29 @@ export const TasksQuery = z.object({
   sessionId: z.string().uuid().optional(),
   state: TaskRunState.optional(),
 });
+
+const OPTIONS = /\s*\[\s*options?\s*:\s*([^\]]+)\]\s*$/i;
+
+/**
+ * A question line with its offered answers taken off the end (structured asks, from the agent-protocol research):
+ * `Which database? [options: Postgres* | SQLite]`, where `*` marks the one the task recommends. Two to four short,
+ * different answers make choices; anything else leaves the line as it was, so a stray bracket is never lost.
+ */
+export function parseAsk(line: string): { question: string; choices: AskChoice[] } {
+  const found = OPTIONS.exec(line);
+  const question = found ? line.slice(0, found.index).trim() : line;
+  if (!found || !question) return { question: line, choices: [] };
+  const parts = (found[1] ?? "").split("|").map((p) => p.trim()).filter(Boolean);
+  let recommended = false;
+  const choices = parts.map((p) => {
+    const starred = p.endsWith("*") && !recommended;
+    if (starred) recommended = true;
+    return { label: p.replace(/\*+$/, "").trim(), recommended: starred };
+  });
+  const labels = new Set(choices.map((c) => c.label.toLowerCase()));
+  const fits = choices.length >= 2 && choices.length <= ASK_CHOICES_MAX && labels.size === choices.length && choices.every((c) => c.label && c.label.length <= 60);
+  return fits ? { question, choices } : { question: line, choices: [] };
+}
 
 /** Questions that allow or deny answer: they start the way a request for permission does. */
 export function isPermissionQuestion(question: string): boolean {

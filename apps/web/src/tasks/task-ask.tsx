@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AskRow, type AskRowChoice } from "@unicron/ui";
-import type { TaskView } from "@warpcore/contracts";
+import type { AskChoice, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { taskPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
@@ -13,21 +13,27 @@ import { useNeedsYou } from "./tasks-state";
 export const UNDO_MS = 5_000;
 
 /**
- * A yes-or-no question's one-click choices: Deny is the safe answer, so it is the recommended one
- * (cross-app decisions §2). "Always" is a standing grant, so it stays on the task's own screen.
- * Any other question takes a reply there too, so it has no choices here.
+ * A question's one-click choices. Yes-or-no: Deny is the safe answer, so it is the recommended one
+ * (cross-app decisions §2), and "Always" is a standing grant, so it stays on the task's own screen.
+ * A question that offered answers (structured asks) shows them, its recommended one primary. Any
+ * other question takes a reply on the task's screen, so it has no choices here.
  */
-export function askChoices(permission: boolean): AskRowChoice[] {
-  return permission ? [{ label: PROMPT_COPY.deny, recommended: true }, { label: PROMPT_COPY.once }] : [];
+export function askChoices(permission: boolean, offered: readonly AskChoice[] = []): AskRowChoice[] {
+  if (permission) return [{ label: PROMPT_COPY.deny, recommended: true }, { label: PROMPT_COPY.once }];
+  return offered.map((c) => (c.recommended ? { label: c.label, recommended: true } : { label: c.label }));
 }
 
-const answerFor = (label: string): PromptAnswer => (label === PROMPT_COPY.once ? { how: "once" } : { how: "deny" });
+/** A permission's choice is allow or deny; an offered answer goes back as the reply, in its own words. */
+export const answerFor = (label: string, permission: boolean): PromptAnswer =>
+  permission ? (label === PROMPT_COPY.once ? { how: "once" } : { how: "deny" }) : { how: "reply", text: label };
 
 /**
  * A task's question as one Ask Row, for lists of what needs the person (Home). A choice shows as
  * answered at once, with Undo; it goes to the server when the undo time is up, or straight away if
  * the row goes first, so a choice is never lost. A question that takes words opens the task.
  */
+const permissionOf = (task: TaskView) => task.waiting?.kind === "question" && task.waiting.permission;
+
 export function TaskAsk({ task, project }: { task: TaskView; project?: string }) {
   const { refresh } = useNeedsYou();
   const [answer, setAnswer] = useState<string | null>(null);
@@ -38,7 +44,7 @@ export function TaskAsk({ task, project }: { task: TaskView; project?: string })
   const send = (label: string) => {
     pending.current = null;
     setSent(true);
-    api.answerTask(task.id, answerFor(label)).then(refresh, (err: unknown) => {
+    api.answerTask(task.id, answerFor(label, permissionOf(task))).then(refresh, (err: unknown) => {
       setAnswer(null);
       setSent(false);
       setProblem(wordsFor(err));
@@ -51,7 +57,7 @@ export function TaskAsk({ task, project }: { task: TaskView; project?: string })
       const held = pending.current;
       if (held) {
         clearTimeout(held.timer);
-        void api.answerTask(task.id, answerFor(held.label)).catch(() => undefined);
+        void api.answerTask(task.id, answerFor(held.label, permissionOf(task))).catch(() => undefined);
       }
     },
     [task.id],
@@ -65,7 +71,7 @@ export function TaskAsk({ task, project }: { task: TaskView; project?: string })
       <AskRow
         question={task.waiting.question}
         source={metaLine(project, task.title, <When at={task.updatedAt} />)}
-        choices={askChoices(task.waiting.permission)}
+        choices={askChoices(task.waiting.permission, task.waiting.choices)}
         answer={answer}
         onChoose={(label) => {
           setProblem(null);

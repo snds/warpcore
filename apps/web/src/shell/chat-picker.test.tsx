@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@warpcore/contracts";
 import { ChatPicker } from "./chat-picker";
 import { rowTime } from "./format";
@@ -10,7 +10,15 @@ vi.mock("../chat/conversation-state", () => ({ useConversation: () => ({ session
 // cmdk scrolls the chosen row into view, which jsdom can't.
 Element.prototype.scrollIntoView = () => {};
 
-afterEach(cleanup);
+// Hold the clock still: on a slow runner a minute can turn between making the chats and reading their times.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-25T21:30:30"));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const HOUR = 3_600_000;
 const chat = (n: number, title: string | null, hoursAgo: number): Session => ({
