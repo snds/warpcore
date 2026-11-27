@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AGENT_PROMPT_MAX_BUTTON_LABEL, AGENT_PROMPT_REPLY, AgentPrompt, type AgentPromptOption } from "@unicron/ui";
+import type { AskChoice } from "@warpcore/contracts";
 import { countdown } from "../shell/format";
 
 /**
@@ -50,9 +51,16 @@ function useTimeLeft(expiresAt: number): number {
   return Math.max(0, expiresAt - now);
 }
 
+/** Offered answers as the prompt's options, numbered 1 to 4 by key; Deny stays the way out. */
+const offeredOptions = (choices: readonly AskChoice[]): AgentPromptOption[] => [
+  ...choices.map((c, i) => ({ id: `choice:${i}`, label: c.label, key: String(i + 1) })),
+  ...OPEN,
+];
+
 export function TaskQuestion({
   question,
   permission,
+  choices = [],
   expiresInMs,
   scope,
   more,
@@ -61,6 +69,8 @@ export function TaskQuestion({
   onAnswer,
 }: {
   question: string;
+  /** The answers the task offered (structured asks): each answers in one press, as a reply in its words. */
+  choices?: readonly AskChoice[];
   /** Yes or no: allow and deny answer it. Otherwise it takes a reply, and deny still declines. */
   permission: boolean;
   /** What the server said was left; the countdown runs on this device's clock from there. */
@@ -102,7 +112,9 @@ export function TaskQuestion({
   const answer = (id: string, text?: string) => {
     if (busy || answered !== undefined || timedOut) return;
     setAnswered(id);
-    if (id === AGENT_PROMPT_REPLY && text) onAnswer({ how: "reply", text });
+    const offered = id.startsWith("choice:") ? choices[Number(id.slice(7))] : undefined;
+    if (offered) onAnswer({ how: "reply", text: offered.label });
+    else if (id === AGENT_PROMPT_REPLY && text) onAnswer({ how: "reply", text });
     else onAnswer(id === "once" ? { how: "once" } : id === "always" ? { how: "always" } : { how: "deny" });
   };
 
@@ -114,7 +126,7 @@ export function TaskQuestion({
       aria-labelledby={undefined}
       aria-label="Question from the task"
       kind={permission ? "permission" : "reply"}
-      options={permission ? permissionOptions(scope) : OPEN}
+      options={permission ? permissionOptions(scope) : choices.length ? offeredOptions(choices) : OPEN}
       overline={
         <>
           {"Question · "}

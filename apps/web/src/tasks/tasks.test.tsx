@@ -147,6 +147,16 @@ describe("agent prompt", () => {
     expect(onAnswer).toHaveBeenCalledWith({ how: "reply", text: "Teal" });
   });
 
+  it("answers in one press with an answer the question offered", () => {
+    const onAnswer = vi.fn();
+    const choices = [{ label: "Postgres", recommended: true }, { label: "SQLite", recommended: false }];
+    render(<TaskQuestion question="Which database?" choices={choices} permission={false} expiresInMs={60_000} scope="warpcore" onAnswer={onAnswer} />);
+    fireEvent.click(screen.getByRole("button", { name: "SQLite" }));
+    expect(onAnswer).toHaveBeenCalledWith({ how: "reply", text: "SQLite" });
+    // A typed answer still works beside them.
+    expect(screen.getByRole("textbox", { name: "Your answer" })).toBeInTheDocument();
+  });
+
   it("counts down, and stops taking answers when time's up", () => {
     vi.useFakeTimers();
     const onAnswer = vi.fn();

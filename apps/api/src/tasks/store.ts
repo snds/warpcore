@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
+import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, parseAsk, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
 import { projects, sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
@@ -18,6 +18,13 @@ const TRACE_PAGE = 2000;
 export function runStateOf(row: Pick<TaskRow, "state" | "openStep">): TaskRunState {
   if (row.state === "running") return row.openStep === null ? "thinking" : "working";
   return row.state;
+}
+
+/** A question as the person sees it: offered answers become choices, and a yes-or-no one stays allow-or-deny. */
+function askView(line: string, expiresInMs: number): Extract<NonNullable<TaskView["waiting"]>, { kind: "question" }> {
+  const { question, choices } = parseAsk(line);
+  const permission = choices.length === 0 && isPermissionQuestion(question);
+  return { kind: "question", question, choices, permission, expiresInMs };
 }
 
 export function toTaskView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now = Date.now(), apply: ApplyInfo | null = null): TaskView {
@@ -58,7 +65,7 @@ function baseView(row: TaskRow, session: { sessionTitle: string | null; projectT
       row.state !== "needs_you" || !waiting
         ? null
         : waiting.kind === "question"
-          ? { kind: "question", question: waiting.question, permission: isPermissionQuestion(waiting.question), expiresInMs: Math.max(0, new Date(waiting.expiresAt).getTime() - now) }
+          ? askView(waiting.question, Math.max(0, new Date(waiting.expiresAt).getTime() - now))
           : waiting.kind === "result"
             ? { kind: "result", summary: waiting.summary }
           : waiting.kind === "monitor"
