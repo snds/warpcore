@@ -25,4 +25,9 @@ describe("the Chat sheet's chats (U-07)", () => {
     expect(shown[0]!.id).toBe(pinned.id);
     expect(shown.slice(1).map((s) => s.title)).toEqual(["Chat 7", "Chat 6", "Chat 5", "Chat 4", "Chat 3"]);
   });
+  it("leaves out a project's own chat that nothing was said in yet, as the Chats screen does", () => {
+    const empty = chat({ kind: "project_chat", lastSeq: 0 });
+    const used = chat({ kind: "project_chat", lastSeq: 3 });
+    expect(sheetChats([empty, used], null).map((s) => s.id)).toEqual([used.id]);
+  });
 });
