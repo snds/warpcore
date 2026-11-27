@@ -415,6 +415,49 @@ describe("when things go wrong", () => {
 
 });
 
+describe("the queue (pi-desktop)", () => {
+  const Q = "33333333-3333-4333-8333-333333333333";
+  const item = (over: Record<string, unknown> = {}) => ({ id: Q, content: "and then?", alias: "draft", steer: false, createdAt: NOW, ...over });
+
+  it("queues what's typed while a reply runs, with Stop beside it, and shows it above the box", async () => {
+    const { calls } = fakeApi({ [`POST /api/sessions/${SESSION_ID}/queue`]: { status: 201, body: { queue: [item()], next: null } } });
+    await startReplying();
+    type("and then?");
+    expect(screen.getByRole("button", { name: "Stop" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Send after this reply" }));
+    const dock = await screen.findByRole("list", { name: "1 message waiting" });
+    expect(dock).toHaveTextContent("and then?");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+    expect(calls.find((c) => c.path.endsWith("/queue"))!.body).toEqual({ content: "and then?", alias: "draft" });
+  });
+
+  it("Option+Enter steers, and Send now puts one first", async () => {
+    const { calls } = fakeApi({
+      [`POST /api/sessions/${SESSION_ID}/queue`]: { status: 201, body: { queue: [item({ id: "44444444-4444-4444-8444-444444444444", content: "older" }), item()], next: null } },
+      [`POST /api/sessions/${SESSION_ID}/queue/44444444-4444-4444-8444-444444444444/now`]: { body: { queue: [item({ id: "44444444-4444-4444-8444-444444444444", content: "older", steer: true }), item()], next: null } },
+    });
+    await startReplying();
+    type("use rain");
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter", altKey: true });
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/queue"))!.body).toEqual({ content: "use rain", alias: "draft", steer: true }));
+    const now = await screen.findAllByRole("button", { name: "Send now" });
+    fireEvent.click(now[0]!);
+    await waitFor(() => expect(screen.getByText("Next")).toBeVisible());
+  });
+
+  it("follows the reply the queue started when this one ends", async () => {
+    fakeApi();
+    await startReplying();
+    source().emit(ROUTING);
+    const nextReply = { ...reply, id: "55555555-5555-4555-8555-555555555555" };
+    source().emit({ type: "queue", items: [], next: { reply: nextReply, message: message({ role: "user", content: "and then?", alias: "draft" }) } });
+    source().emit({ type: "done", message: message({ content: "first answer", alias: "draft" }) });
+    await waitFor(() => expect(FakeSource.opened).toHaveLength(2));
+    expect(await screen.findByText("and then?")).toBeVisible();
+    expect(screen.getByText("first answer")).toBeVisible();
+  });
+});
+
 describe("another device", () => {
   it("picks up a reply already running in the newest session", async () => {
     fakeApi({

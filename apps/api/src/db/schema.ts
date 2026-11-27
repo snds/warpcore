@@ -207,6 +207,26 @@ export const downloadSources = pgTable(
 );
 
 /** One turn, including tool calls and their results. */
+/**
+ * pi-desktop's follow-up queue: what the person sent while a reply was being written, waiting its turn.
+ * It runs in order when a reply ends well; Stop and failures leave it. `steer` puts one first, and a reply
+ * between tool steps reads it at once.
+ */
+export const queuedMessages = pgTable(
+  "queued_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    alias: text("alias").notNull(),
+    steer: boolean("steer").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("queued_messages_session").on(t.sessionId, t.createdAt)],
+);
+
 export const messages = pgTable(
   "messages",
   {

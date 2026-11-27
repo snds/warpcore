@@ -31,6 +31,7 @@ import { LoadingRows } from "../shell/focus-frame";
 import { useContextControls, useListPanel } from "./panel-state";
 import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
+import { QueueDock } from "./queue-dock";
 import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { MessageMenu } from "./message-menu";
@@ -702,7 +703,7 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo } = useConversation();
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -749,9 +750,10 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
     </ComposerQuote>
   ) : null;
   const status =
-    (strip && !short) || waitingToSend ? (
+    (strip && !short) || waitingToSend || queue.length > 0 ? (
       <div className="flex flex-col gap-3">
         {strip && !short && <ChatStrip strip={strip} />}
+        <QueueDock />
         {waitingToSend && <WaitingLine id={waitingId} />}
       </div>
     ) : undefined;
@@ -765,6 +767,9 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
       streaming={Boolean(live)}
       onStop={onStop}
       stopping={stopping}
+      // pi-desktop: Send while a reply runs queues the message; Option+Enter sends it into the reply now.
+      onQueue={session ? () => void queueDraft() : undefined}
+      onSteer={session ? () => void queueDraft({ steer: true }) : undefined}
       waiting={waitingToSend}
       onCancelWaiting={cancelWaiting}
       sendDisabled={noAlias}

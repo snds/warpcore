@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { CreateSessionRequest, MessagesQuery, SearchQuery, SendMessageRequest, SessionsQuery, StartReplyRequest, UpdateSessionRequest, type ApiError } from "@warpcore/contracts";
+import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, SearchQuery, SendMessageRequest, SessionsQuery, StartReplyRequest, UpdateSessionRequest, type ApiError } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { Replies } from "./replies";
 import type { SessionStore } from "./store";
@@ -125,6 +125,51 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
       case "conflict":
         return c.json<ApiError>({ error: { code: "conflict", message: "This session already has a reply in progress." } }, 409);
     }
+  });
+
+  /**
+   * pi-desktop's follow-up queue: messages sent while a reply is written wait here, and run in order when it
+   * ends well. Stop and failures leave them. Every answer is the queue as it now stands, plus `next` when
+   * nothing was answering and the first one has gone.
+   */
+  app.get("/:id/queue", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const queue = await store.queue(c.get("identity").sub, id.data);
+    return queue ? c.json({ queue }) : notFound(c);
+  });
+
+  app.post("/:id/queue", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const body = QueueMessageRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "A queued message needs its words and an alias.");
+    const identity = c.get("identity");
+    const queued = await store.enqueue(identity.sub, id.data, body.data);
+    if (queued === null) return notFound(c);
+    if (queued === "full") return invalid(c, "This chat's queue is full.");
+    const next = replies.available() ? await replies.drainIdle(identity.sub, id.data, identity) : null;
+    return c.json({ queue: next ? ((await store.queue(identity.sub, id.data)) ?? []) : queued, next }, 201);
+  });
+
+  app.delete("/:id/queue/:itemId", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    const item = SessionId.safeParse(c.req.param("itemId"));
+    if (!id.success || !item.success) return notFound(c);
+    const queue = await store.dequeue(c.get("identity").sub, id.data, item.data);
+    return queue ? c.json({ queue }) : notFound(c);
+  });
+
+  /** Send now: first in line, and read by the reply at its next step. */
+  app.post("/:id/queue/:itemId/now", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    const item = SessionId.safeParse(c.req.param("itemId"));
+    if (!id.success || !item.success) return notFound(c);
+    const identity = c.get("identity");
+    const queue = await store.steerQueued(identity.sub, id.data, item.data);
+    if (!queue) return notFound(c);
+    const next = replies.available() ? await replies.drainIdle(identity.sub, id.data, identity) : null;
+    return c.json({ queue: next ? ((await store.queue(identity.sub, id.data)) ?? []) : queue, next });
   });
 
   /** How a device that opens a session finds out a reply is already underway. */

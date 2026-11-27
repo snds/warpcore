@@ -112,7 +112,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
 
   const finish = (reply: Running, state: Reply["state"], last: ReplyEvent) => {
     reply.state = state;
-    activeBySession.delete(reply.sessionId);
+    // The queue may already have started the next reply in this chat: that one stays.
+    if (activeBySession.get(reply.sessionId) === reply) activeBySession.delete(reply.sessionId);
     emit(reply, last);
     reply.settle();
     setTimeout(() => replies.delete(reply.id), KEEP_FINISHED_MS).unref();
@@ -274,6 +275,13 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           history.push({ role: "tool", toolCallId: id, content: result });
         }
         emit(reply, { type: "phase", phase: "next_step" });
+        // Steered while the tool ran: the person's words go in now, before the next step, and into the chat.
+        for (const item of await store.takeQueued(reply.sessionId, { steeredOnly: true }).catch(() => [])) {
+          const said = await store.append(reply.ownerSub, reply.sessionId, { role: "user", content: item.content, alias: item.alias });
+          if (!said) continue;
+          history.push({ role: "user", content: item.content });
+          emit(reply, { type: "queue", items: (await store.queue(reply.ownerSub, reply.sessionId)) ?? [], steered: said });
+        }
         // The words after a tool call start a new paragraph.
         if (content && !content.endsWith("\n")) {
           content += "\n\n";
@@ -289,6 +297,12 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         costUsd: message?.costUsd ?? null,
         spend,
       });
+      // pi-desktop's queue: a reply that ended well hands the chat to the next waiting message.
+      const next = await startNext(reply).catch((err) => {
+        console.error(`starting the next queued message failed: ${err instanceof Error ? err.name : "unknown"}`);
+        return null;
+      });
+      if (next) emit(reply, { type: "queue", items: next.items, next: next.started });
       finish(reply, "done", { type: "done", message });
       void nameIfUnnamed(reply);
     } catch (err) {
@@ -313,13 +327,40 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     }
   }
 
+  /** The next queued message, sent and answered. Null when the queue is empty. */
+  async function startNext(reply: Running) {
+    const [item] = await store.takeQueued(reply.sessionId);
+    if (!item) return null;
+    const message = await store.append(reply.ownerSub, reply.sessionId, { role: "user", content: item.content, alias: item.alias });
+    if (!message) return null;
+    if (activeBySession.get(reply.sessionId) === reply) activeBySession.delete(reply.sessionId);
+    const result = await self.start(reply.ownerSub, reply.sessionId, item.alias, reply.identity);
+    const items = (await store.queue(reply.ownerSub, reply.sessionId)) ?? [];
+    // Refused (the alias went away): the message is in the chat, unanswered, with Try again.
+    return { items, started: "reply" in result ? { reply: result.reply, message } : null };
+  }
+
+  /** Sends the first queued message now, if nothing is answering this chat (it was queued just as a reply ended). */
+  async function drainIdle(ownerSub: string, sessionId: string, identity: Identity | null) {
+    if (activeBySession.has(sessionId)) return null;
+    const [item] = await store.takeQueued(sessionId);
+    if (!item) return null;
+    const message = await store.append(ownerSub, sessionId, { role: "user", content: item.content, alias: item.alias });
+    if (!message) return null;
+    const result = await self.start(ownerSub, sessionId, item.alias, identity);
+    return "reply" in result ? { reply: result.reply, message } : null;
+  }
+
   const find = (ownerSub: string, sessionId: string, replyId: string) => {
     const reply = replies.get(replyId);
     return reply && reply.ownerSub === ownerSub && reply.sessionId === sessionId ? reply : null;
   };
 
-  return {
+  const self = {
     available: () => gateway !== null,
+
+    /** Nothing answering, and something queued: it goes now. */
+    drainIdle,
 
     async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null, opts: { resume?: boolean } = {}): Promise<StartResult> {
       const known = gateway?.aliases().find((a) => a.alias === alias);
@@ -425,6 +466,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       };
     },
   };
+  return self;
 }
 
 export type Replies = ReturnType<typeof createReplies>;

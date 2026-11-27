@@ -1,7 +1,10 @@
-import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
+import { QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
+
+/** What a change to the queue answers: the queue as it now stands, and the reply the first one started if nothing was answering. */
+const QueueAnswer = z.object({ queue: z.array(QueuedMessage), next: z.object({ reply: Reply, message: Message }).nullable() });
 
 export class ApiFailure extends Error {
   constructor(
@@ -124,6 +127,11 @@ export const api = {
   /** Takes back the newest message of the person's and its reply, stopping one being written. */
   takeBackLastTurn: (sessionId: string) => request(z.object({ message: Message }), `/sessions/${sessionId}/turns/last`, undefined, "DELETE").then((r) => r.message),
   startReply: (sessionId: string, alias: string, resume = false) => request(z.object({ reply: Reply }), `/sessions/${sessionId}/replies`, resume ? { alias, resume } : { alias }).then((r) => r.reply),
+  /** pi-desktop's follow-up queue. Each answer is the queue as it now stands. */
+  queue: (sessionId: string) => request(z.object({ queue: z.array(QueuedMessage) }), `/sessions/${sessionId}/queue`).then((r) => r.queue),
+  enqueue: (sessionId: string, body: QueueMessageRequest) => request(QueueAnswer, `/sessions/${sessionId}/queue`, body),
+  dequeue: (sessionId: string, id: string) => request(z.object({ queue: z.array(QueuedMessage) }), `/sessions/${sessionId}/queue/${id}`, undefined, "DELETE").then((r) => r.queue),
+  queueNow: (sessionId: string, id: string) => request(QueueAnswer, `/sessions/${sessionId}/queue/${id}/now`, {}),
   activeReply: (sessionId: string) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies/active`).then((r) => r.reply),
   cancelReply: (reply: Reply) => request(z.object({ reply: Reply }), `/sessions/${reply.sessionId}/replies/${reply.id}/cancel`, {}),
   /** TH.6: the person's automations and their runs. */

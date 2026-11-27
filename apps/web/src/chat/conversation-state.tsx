@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { isLocalModel, type AliasInfo, type Message, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
+import { isLocalModel, type AliasInfo, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
@@ -116,6 +116,13 @@ export type ConversationState = {
   setReplyTo: (quote: Quote | null) => void;
   setAlias: (alias: string) => void;
   send: () => Promise<void>;
+  /** pi-desktop's follow-up queue: what was sent while a reply was written, in the order it runs. */
+  queue: QueuedMessage[];
+  /** Queues the box's words to send after this reply, or with `steer`, into it now. The box empties. */
+  queueDraft: (how?: { steer?: boolean }) => Promise<void>;
+  removeQueued: (id: string) => Promise<void>;
+  /** Send now: first in line, and read by the reply at its next step (or sent at once if nothing's answering). */
+  sendQueuedNow: (id: string) => Promise<void>;
   /** Answers the person's newest message again; with `resume`, continues the cut-off reply instead. */
   retry: (how?: { resume?: boolean }) => Promise<void>;
   /**
@@ -244,6 +251,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     unfollow.current = null;
   }, []);
 
+  const [queue, setQueue] = useState<QueuedMessage[]>([]);
+  /** The reply the queue started as the followed one ended: followed once that one's `done` arrives. */
+  const handedOn = useRef<{ reply: Reply; message: Message } | null>(null);
+
   const reload = useCallback(async (sessionId: string) => {
     let fresh: Session;
     let list: Message[];
@@ -267,6 +278,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       const older = current.filter((m) => m.sessionId === sessionId && m.seq < from);
       return older.length ? [...older, ...list] : list;
     });
+    // The queue is a nicety on top: a failure leaves the last one known.
+    api.queue(sessionId).then(
+      (items) => openedId.current === sessionId && setQueue(items),
+      () => {},
+    );
   }, []);
 
   const loadEarlier = useCallback(async () => {
@@ -293,6 +309,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     }
   }, [loadingEarlier, messages, reachedStart]);
 
+  const followNow = useRef<(reply: Reply) => void>(() => {});
   const follow = useCallback(
     (reply: Reply) => {
       stopFollowing();
@@ -313,6 +330,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         if (message) {
           setMessages((current) => (current.some((m) => m.id === message.id) ? current : [...current, message]));
         }
+        // The queue's next message went as this reply ended: it's in the chat, and its reply is followed now.
+        const next = handedOn.current;
+        handedOn.current = null;
+        if (next && openedId.current === next.reply.sessionId) {
+          setMessages((current) => (current.some((m) => m.id === next.message.id) ? current : [...current, next.message]));
+          followNow.current(next.reply);
+        }
         void api.sessions().then(remember, () => {});
       };
 
@@ -326,6 +350,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
             case "token":
               pending += event.text;
               paint ??= setTimeout(flush, PAINT_MS);
+              break;
+            case "queue":
+              setQueue(event.items);
+              if (event.steered) {
+                const said = event.steered;
+                setMessages((current) => (current.some((m) => m.id === said.id) ? current : [...current, said]));
+              }
+              if (event.next) handedOn.current = event.next;
               break;
             case "phase":
               setLive((current) => (current?.reply.id === reply.id ? { ...current, wait: { phase: event.phase, attempt: event.attempt ?? null, since: Date.now() } } : current));
@@ -367,6 +399,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     },
     [reload, remember, setNotice, stopFollowing],
   );
+  followNow.current = follow;
 
   const showNew = useCallback(() => {
     stopFollowing();
@@ -378,6 +411,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setElsewhere(null);
     setMissing(null);
     setWaitingToSend(false);
+    setQueue([]);
     setDraftState(readDraft(NEW_DRAFT));
   }, [setNotice, stopFollowing]);
 
@@ -390,6 +424,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setElsewhere(null);
       setMissing(null);
       setWaitingToSend(false);
+      setQueue([]);
       setReachedStart(false);
       setDraftState(readDraft(sessionId));
       try {
@@ -719,6 +754,62 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     }
   }, [alias, fail, live, session, startReply]);
 
+  /** A queue answer: the queue as it stands, and the message that went at once if nothing was answering. */
+  const queued = useCallback(
+    (result: { queue: QueuedMessage[]; next: { reply: Reply; message: Message } | null }) => {
+      setQueue(result.queue);
+      if (result.next && openedId.current === result.next.reply.sessionId) {
+        const next = result.next;
+        setMessages((current) => (current.some((m) => m.id === next.message.id) ? current : [...current, next.message]));
+        follow(next.reply);
+      }
+    },
+    [follow],
+  );
+
+  const queueDraft = useCallback(
+    async (how: { steer?: boolean } = {}) => {
+      const typed = draft;
+      const content = withQuote(replyTo, typed.trim());
+      if (!typed.trim() || !alias || !session) return;
+      setDraftState("");
+      setReply(null);
+      try {
+        queued(await api.enqueue(session.id, { content, alias, steer: how.steer }));
+        clearDraftIfUnchanged(session.id, typed);
+      } catch (err) {
+        // Nothing was queued: the words go back in the box.
+        setDraftState((now) => now || typed);
+        fail(err);
+      }
+    },
+    [alias, draft, fail, queued, replyTo, session],
+  );
+
+  const removeQueued = useCallback(
+    async (id: string) => {
+      if (!session) return;
+      try {
+        setQueue(await api.dequeue(session.id, id));
+      } catch (err) {
+        fail(err);
+      }
+    },
+    [fail, session],
+  );
+
+  const sendQueuedNow = useCallback(
+    async (id: string) => {
+      if (!session) return;
+      try {
+        queued(await api.queueNow(session.id, id));
+      } catch (err) {
+        fail(err);
+      }
+    },
+    [fail, queued, session],
+  );
+
   const editLastNow = useRef<() => Promise<void>>(async () => {});
   const stop = useCallback(async () => {
     if (!live) return;
@@ -825,8 +916,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

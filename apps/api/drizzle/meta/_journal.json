@@ -225,6 +225,13 @@
       "when": 1795742820379,
       "tag": "0031_projects_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795810354136,
+      "tag": "0032_queued_messages",
+      "breakpoints": true
     }
   ]
 }

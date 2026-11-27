@@ -308,6 +308,20 @@ export type Reply = z.infer<typeof Reply>;
  * numeric SSE id, and a device that reconnects gets everything after the last id it saw. `done` and
  * `error` are always last.
  */
+/** pi-desktop's follow-up queue: a message sent while a reply was written, waiting its turn. */
+export const QueuedMessage = z.object({
+  id: z.string().uuid(),
+  content: z.string(),
+  alias: z.string(),
+  /** Sent with Option+Enter or Send now: it goes first, and into the reply between its steps. */
+  steer: z.boolean(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+export type QueuedMessage = z.infer<typeof QueuedMessage>;
+
+export const QueueMessageRequest = z.object({ content: storableText(100_000), alias: storableText(100), steer: z.boolean().optional() });
+export type QueueMessageRequest = z.infer<typeof QueueMessageRequest>;
+
 export const ReplyEvent = z.discriminatedUnion("type", [
   /** The alias asked for, what's answering, and whether that's its fallback. Comes before any text. */
   z.object({ type: z.literal("routing"), alias: z.string(), model: z.string(), routing: z.enum(["primary", "fallback"]) }),
@@ -316,6 +330,11 @@ export const ReplyEvent = z.discriminatedUnion("type", [
    * A quiet stretch, named, so a wait never reads as stuck: starting, waiting for the model, retrying,
    * compacting the chat, or preparing the next step after a tool. Words arriving end it.
    */
+  /**
+   * The queue changed: what's left in it, a steered message the reply has just read (now in the chat), and,
+   * just before `done`, the reply the next queued message started.
+   */
+  z.object({ type: z.literal("queue"), items: z.array(QueuedMessage), steered: Message.optional(), next: z.object({ reply: Reply, message: Message }).nullable().optional() }),
   z.object({ type: z.literal("phase"), phase: z.enum(["starting", "model", "retrying", "compacting", "next_step"]), attempt: z.number().int().positive().optional() }),
   z.object({ type: z.literal("tool_call"), call: ToolCall }),
   z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),
