@@ -35,9 +35,10 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
     const id = Id.safeParse(c.req.param("id"));
     if (!id.success) return c.json(notFound(), 404);
     const body = UpdateProjectRequest.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json(invalid("Check the project's name and instructions."), 400);
+    if (!body.success) return c.json(invalid("Check the project's name, instructions and repos."), 400);
     const result = await store.update(c.get("identity").sub, id.data, body.data);
     if (result === "taken") return c.json<ApiError>({ error: { code: "conflict", message: "You already have a project with that name." } }, 409);
+    if (result === "no_repo") return c.json(invalid("The default repo has to be one of the project's repos."), 400);
     if (result === "unsorted") return c.json<ApiError>({ error: { code: "conflict", message: "Unsorted keeps its name and can't be archived." } }, 409);
     return result ? c.json<ProjectResponse>({ project: toProject(result) }) : c.json(notFound(), 404);
   });

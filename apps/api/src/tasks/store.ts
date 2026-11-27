@@ -109,6 +109,8 @@ export function createTaskStore(db: Db) {
       if (!session) return null;
       // Every task has a project (D17): its chat's, or the person's Unsorted one.
       const projectId = session.projectId ?? (await projectStore.unsorted(ownerSub)).id;
+      // A task that names no repo starts in its project's default one, when it has one (Project Settings).
+      const repo = request.repo ?? (await projectStore.defaultRepo(ownerSub, projectId));
       const [row] = await db
         .insert(tasks)
         .values({
@@ -122,8 +124,8 @@ export function createTaskStore(db: Db) {
           spendCapUsd: String(request.spendCapUsd),
           policy: request.policy,
           urgent: request.urgent,
-          repoRemote: request.repo?.remote ?? null,
-          repoBaseRef: request.repo?.baseRef ?? null,
+          repoRemote: repo?.remote ?? null,
+          repoBaseRef: repo?.baseRef ?? null,
           context,
         })
         .returning();

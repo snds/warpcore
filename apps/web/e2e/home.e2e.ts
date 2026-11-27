@@ -46,6 +46,7 @@ async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUEST
       return json({ project: { ...project(HARBOUR, "Harbour"), ...r.request().postDataJSON() } });
     }
     if (path === `/projects/${HARBOUR}/chat` && r.request().method() === "POST") return json({ chatId: HARBOUR_CHAT });
+    if (path === "/sources") return json({ sources: [{ id: "eeeeeeee-eeee-4eee-8eee-000000000001", name: "npm", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: "2026-11-20T10:00:00.000Z" }], keysAllowed: false });
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
@@ -132,7 +133,7 @@ test("a project's settings are a page with its own sections (decision 5)", async
   await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
   // General opens first on a desktop, with its name, its look and its kind.
   const sections = page.getByRole("navigation", { name: "Project settings" });
-  await expect(sections.getByRole("button")).toHaveCount(4);
+  await expect(sections.getByRole("button")).toHaveCount(7);
   await expect(page.getByText("Personal", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Rename/ })).toBeVisible();
   // Each section has its own address.
@@ -149,6 +150,24 @@ test("a project's settings are a page with its own sections (decision 5)", async
   await question.getByRole("textbox").fill("Harbour");
   await expect(question.getByRole("button", { name: "Delete" })).toBeEnabled();
   await question.getByRole("button", { name: "Cancel" }).click();
+  await expectNoBlockingViolations(page);
+});
+
+test("a project's repos, connectors and notifications (Project Settings)", async ({ page }) => {
+  await serve(page);
+  await page.goto(`/projects/${HARBOUR}/settings/repos`);
+  await page.getByRole("textbox", { name: "Repo address" }).fill("https://github.com/snds/harbour");
+  await page.getByRole("button", { name: "Add" }).click();
+  // The first repo is the default new tasks start in.
+  await expect.poll(() => patched.at(-1)).toEqual({ repos: [{ remote: "https://github.com/snds/harbour", baseRef: "main" }], defaultRepo: "https://github.com/snds/harbour" });
+  await expect(page.getByText("Projects/harbour")).toBeVisible();
+  await page.goto(`/projects/${HARBOUR}/settings/connectors`);
+  await page.getByRole("switch", { name: "Linear: on" }).click();
+  await expect.poll(() => patched.at(-1)).toEqual({ linear: false });
+  await expect(page.getByRole("switch", { name: "npm: on" })).toBeVisible();
+  await page.goto(`/projects/${HARBOUR}/settings/notifications`);
+  await page.getByRole("radiogroup", { name: "Tell me when" }).getByRole("radio", { name: "Nothing" }).click();
+  await expect.poll(() => patched.at(-1)).toEqual({ notify: "nothing" });
   await expectNoBlockingViolations(page);
 });
 

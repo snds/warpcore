@@ -13,9 +13,17 @@ export const SETTINGS_SECTIONS = ["models", "tasks", "appearance", "about"] as c
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** A project's settings sections, in order. */
-export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "automations", "danger"] as const;
+export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "connectors", "notifications", "automations", "danger"] as const;
 export type ProjectSettingsSection = (typeof PROJECT_SETTINGS_SECTIONS)[number];
-export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = { general: "General", instructions: "Instructions", automations: "Automations", danger: "Danger zone" };
+export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
+  general: "General",
+  instructions: "Instructions",
+  repos: "Repos and folders",
+  connectors: "Connectors",
+  notifications: "Notifications",
+  automations: "Automations",
+  danger: "Danger zone",
+};
 
 export type Route =
   /** The bare address: the newest chat, whose own address then replaces it. */

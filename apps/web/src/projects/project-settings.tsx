@@ -19,6 +19,7 @@ import {
 import type { Automation, Project } from "@warpcore/contracts";
 import { AutomationRow } from "../automations/automations-page";
 import { NewAutomation } from "../automations/new-automation";
+import { ProjectConnectors, ProjectNotifications, ProjectRepos } from "./project-settings-sections";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { AUTOMATIONS_PATH, PROJECT_SETTINGS_LABEL, PROJECT_SETTINGS_SECTIONS, projectSettingsPath, type ProjectSettingsSection } from "../chat/route";
@@ -36,6 +37,9 @@ const DeleteProjectQuestion = lazy(() => import("./project-mark").then((m) => ({
 const ABOUT: Record<ProjectSettingsSection, { icon: FrameSection["icon"]; description: string }> = {
   general: { icon: "settings", description: "Its name, its look and its kind." },
   instructions: { icon: "text--long-paragraph", description: "Every chat in this project reads these first." },
+  repos: { icon: "git--repo", description: "Where its tasks work, and its folder." },
+  connectors: { icon: "plug", description: "Linear and the sources its tasks may download from." },
+  notifications: { icon: "notification", description: "What it tells you about." },
   automations: { icon: "timer", description: "What runs on a schedule in this project." },
   danger: { icon: "warning--alt", description: "Make it inactive, or delete it for good." },
 };
@@ -240,6 +244,9 @@ export function ProjectSettingsPage({ id, section }: { id: string; section: Proj
             </>
           )}
           {open === "instructions" && <ProjectInstructions project={project} />}
+          {open === "repos" && <ProjectRepos project={project} />}
+          {open === "connectors" && <ProjectConnectors project={project} everyName={projects.map((p) => p.name)} />}
+          {open === "notifications" && <ProjectNotifications project={project} />}
           {open === "automations" && <ProjectAutomations projectId={project.id} projectName={project.name} />}
           {open === "danger" && (
             <>

@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AccessoryProps } from "@unicron/ui";
-import type { TaskView } from "@warpcore/contracts";
+import type { ProjectNotify, TaskView } from "@warpcore/contracts";
 import { useAppStatus } from "../chat/conversation-state";
 import { useConversationPanel } from "../chat/panel-state";
 import { taskPath, type Route } from "../chat/route";
-import { useNeedsYou } from "../tasks/tasks-state";
+import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
+import { useProjectNotify } from "./projects";
 import { count, countdown, meta, counted } from "./format";
 import { navigate, useRoute } from "./navigation";
 import { useToast } from "./toasts";
@@ -168,7 +169,7 @@ export function newlyWaiting(seen: ReadonlySet<string> | null, now: readonly Tas
  * and a task that begins to wait raises one corner toast with its action, which moves nothing. Not
  * for a task whose own page or chat is open: the screen already shows it.
  */
-export function NeedsYouToasts() {
+export function NeedsYouToasts({ notify }: { notify: ReadonlyMap<string, ProjectNotify> }) {
   // `sessions` is null until what waits has been read once: the empty list before that is no look at all.
   const { tasks: all, sessions } = useNeedsYou();
   const tasks = sessions === null ? null : all;
@@ -183,6 +184,8 @@ export function NeedsYouToasts() {
     if (seen === null || tasks.length !== seen.size || fresh.length > 0) setSeen(new Set(tasks.map((t) => t.id)));
     for (const task of fresh) {
       if (task.id === screenTask || (task.sessionId && task.sessionId === screenChat)) continue;
+      // Its project can ask for no toasts (Project Settings, Notifications): Home and the mark still say it waits.
+      if (notify.get(task.projectId) === "nothing") continue;
       const kind = waitingKind(task);
       toast(task.title, { description: needsYouBody(task, null, null), action: { label: ACTION_WORD[kind], onClick: () => navigate(taskPath(task.id)) } });
     }
@@ -190,6 +193,55 @@ export function NeedsYouToasts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks]);
   return null;
+}
+
+/**
+ * The tasks that finished since the last look: done now, and known before as not done. The first look
+ * (`before` null) raises none.
+ */
+export function newlyDone(before: ReadonlyMap<string, string> | null, now: readonly TaskView[]): TaskView[] {
+  if (before === null) return [];
+  return now.filter((task) => task.state === "done" && before.has(task.id) && before.get(task.id) !== "done");
+}
+
+/**
+ * A toast when a task finishes, for a project that asks for one (Project Settings, Notifications: Needs you and
+ * done). Not for a task whose own page or chat is open.
+ */
+export function DoneToasts({ notify }: { notify: ReadonlyMap<string, ProjectNotify> }) {
+  const { tasks } = useAllTasks();
+  const route = useRoute();
+  const toast = useToast();
+  const [before, setBefore] = useState<Map<string, string> | null>(null);
+  const screenTask = screenTaskOf(route);
+  const screenChat = route.kind === "session" ? route.id : null;
+  useEffect(() => {
+    if (!tasks) return;
+    for (const task of newlyDone(before, tasks)) {
+      if (task.id === screenTask || (task.sessionId && task.sessionId === screenChat)) continue;
+      if (notify.get(task.projectId) !== "needs_you_and_done") continue;
+      toast(task.title, { description: "Done", action: { label: "Open", onClick: () => navigate(taskPath(task.id)) } });
+    }
+    setBefore(new Map(tasks.map((t) => [t.id, t.state])));
+    // Only a change in the tasks raises a toast; moving between screens doesn't.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tasks]);
+  return null;
+}
+
+/**
+ * The toasts off a phone: a task that starts to wait, and, while some project asks for it, a task that finishes
+ * (which reads every task, so it runs only then). Each project can turn them off (Project Settings, Notifications).
+ */
+export function DeskToasts() {
+  const notify = useProjectNotify();
+  const wantsDone = useMemo(() => [...notify.values()].includes("needs_you_and_done"), [notify]);
+  return (
+    <>
+      <NeedsYouToasts notify={notify} />
+      {wantsDone && <DoneToasts notify={notify} />}
+    </>
+  );
 }
 
 /**
