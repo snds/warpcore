@@ -152,8 +152,9 @@ describe("projects (T1.2)", { timeout: 30_000 }, () => {
     const named = (await taskStore.create("sean", chat.id, { instructions: "Fix it", alias: "coding", spendCapUsd: 2, policy: "auto", urgent: false, repo: a }))!;
     const unnamed = (await taskStore.create("sean", chat.id, { instructions: "Fix it", alias: "coding", spendCapUsd: 2, policy: "auto", urgent: false, repo: null }))!;
     expect([named.repoRemote, unnamed.repoRemote, unnamed.repoBaseRef]).toEqual([a.remote, b.remote, "dev"]);
-    // Removing the default's repo clears the default.
-    expect(toProject((await store.update("sean", id, { repos: [a] })) as ProjectRow)).toMatchObject({ repos: [a], defaultRepo: null });
+    // Removing the default's repo makes the first one left the default, and clears it when none is left.
+    expect(toProject((await store.update("sean", id, { repos: [a] })) as ProjectRow)).toMatchObject({ repos: [a], defaultRepo: a.remote });
+    expect(toProject((await store.update("sean", id, { repos: [] })) as ProjectRow)).toMatchObject({ repos: [], defaultRepo: null });
     expect(UpdateProjectRequest.safeParse({ repos: [{ remote: "http://insecure.example/x" }] }).success).toBe(false);
     expect(UpdateProjectRequest.safeParse({ notify: "always" }).success).toBe(false);
   });

@@ -233,7 +233,8 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
       tabs={shownTabs}
       value={panel.tab}
       onValueChange={(value) => panel.setTab(value as ContextTab)}
-      collapseLabel="Collapse context"
+      // The title row's toggle shows and hides it (TH.5): one way, so no collapse button of its own.
+      collapsible={false}
       expandLabel="Expand context"
     >
       {body}
