@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffec
 import { isTaskEnded, type Message, type TaskView } from "@warpcore/contracts";
 import {
   Accessory,
+  ComposerQuote,
   AppFrameAccessory,
   Button,
   Collapsible,
@@ -645,26 +646,24 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
     const button = foot.current?.querySelector('[data-slot="composer-send"][data-action="waiting"]');
     if (waitingToSend) button?.setAttribute("aria-describedby", waitingId);
   }, [waitingToSend, waitingId]);
-  // TH.8: the quote a reply carries, one line over the box, with × to take it back.
+  // TH.8: the quote a reply carries, one line inside the box over the field, with × to take it back.
   const quote = replyTo ? (
-    <Accessory
+    <ComposerQuote
       data-reply-quote=""
-      tone="neutral"
-      meta={`Replying to ${replyTo.who}`}
-      title={quoteLine(replyTo.text)}
+      label={`Replying to ${replyTo.who}`}
       onDismiss={() => {
         setReplyTo(null);
         box.current?.focus();
       }}
-      dismissLabel="Cancel reply"
-    />
+    >
+      {quoteLine(replyTo.text)}
+    </ComposerQuote>
   ) : null;
   const status =
-    (strip && !short) || waitingToSend || quote ? (
+    (strip && !short) || waitingToSend ? (
       <div className="flex flex-col gap-3">
         {strip && !short && <ChatStrip strip={strip} />}
         {waitingToSend && <WaitingLine id={waitingId} />}
-        {quote}
       </div>
     ) : undefined;
 
@@ -684,6 +683,7 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
       size={short ? "line" : "default"}
       sendKey={sendKey}
       status={status}
+      quote={quote}
       chips={facts && !short ? <ChatFacts /> : undefined}
       fieldRef={box}
     />

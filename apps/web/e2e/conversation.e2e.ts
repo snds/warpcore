@@ -288,7 +288,9 @@ test.describe("laptop", () => {
     await answer.hover();
     await answer.getByRole("button", { name: "Reply" }).click();
     const quote = page.locator("[data-reply-quote]");
-    await expect(quote).toContainText("Replying to");
+    // Inside the message box, over the field; who it answers is its name.
+    await expect(page.locator('[data-slot="composer-box"] [data-reply-quote]')).toHaveCount(1);
+    await expect(quote).toHaveAccessibleName(/^Replying to /);
     await expect(quote).toContainText("half a thou");
     await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
     await quote.getByRole("button", { name: "Cancel reply" }).click();

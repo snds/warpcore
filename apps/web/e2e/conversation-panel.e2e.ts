@@ -206,7 +206,9 @@ test.describe("on a laptop", () => {
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await expect(page.getByRole("button", { name: /^Hide context/ })).toHaveAttribute("aria-pressed", "true");
 
-    await page.getByRole("button", { name: "Collapse context" }).click();
+    // One way to the panel: the title row's toggle. The panel draws no collapse button of its own.
+    await expect(page.getByRole("button", { name: "Collapse context" })).toHaveCount(0);
+    await page.getByRole("button", { name: /^Hide context/ }).click();
     await expect(panel(page)).toHaveCount(0);
     await expect(showContext(page)).toBeFocused();
     await page.reload();
@@ -273,7 +275,7 @@ test.describe("on a laptop", () => {
     await page.getByRole("textbox", { name: "Message" }).fill("half a thought");
     await page.getByRole("region", { name: "Conversation" }).evaluate((el) => el.setAttribute("data-kept", "yes"));
     await showContext(page).click();
-    await page.getByRole("button", { name: "Collapse context" }).click();
+    await page.getByRole("button", { name: /^Hide context/ }).click();
     await showContext(page).click();
     await expect(page.getByRole("region", { name: "Conversation" })).toHaveAttribute("data-kept", "yes");
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
