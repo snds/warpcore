@@ -611,6 +611,8 @@ describe("connection", () => {
     await screen.findByRole("radio", { name: /^Auto/ });
     act(() => reportDown());
     type("hello");
+    // Under load the box can take a moment to turn Send on; a press before that sends nothing.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).not.toHaveAttribute("aria-disabled", "true"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
     expect(screen.getByText("Sends when you're back online.")).toBeVisible();
