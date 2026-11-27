@@ -58,8 +58,10 @@ import { AppsMenu } from "../shell/apps-menu";
 import { DetailChrome } from "../shell/detail-chrome";
 import { useNeedsYou } from "../tasks/tasks-state";
 
-function ConversationHeader({ fresh }: { fresh: boolean }) {
+function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean }) {
   const list = useListPanel();
+  // A phone thread's title is in its one top row (PhoneThreadChrome).
+  if (thread) return null;
   if (!list.phoneHead) {
     // A new chat's words are its own head (Warpcore U-26). The sidebar lists the chats (T1.11), so nothing stands over it.
     if (fresh) return null;
@@ -124,41 +126,84 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
 }
 
 /**
- * A thread on a phone (Warpcore canvas, Phone: in a thread): the top row is Back, to the project or
- * the chats, and the way to this chat's context, with the needs-you mark when a task here waits.
+ * A thread on a phone (coverage canvas, ChatThread: "one header row"): Back, to the project or the chats;
+ * the chat's title, small and on the same row, which is the Chat menu (decisions §7: who answers, this
+ * chat's context, the other chats); and the info button, which lists this chat's panes (decision 4),
+ * with the needs-you mark when a task here waits. A new chat has the same row, titled "New chat". No
+ * large head stands under it: on a 390 px screen a two-line display title took a third of the room.
  * The tab bar folds into the apps button beside the composer, so the foot holds one bar.
  */
-function PhoneThreadChrome() {
+function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
   const { session } = useConversation();
   const waiting = useNeedsYou().sessions;
   const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
   const inProject = Boolean(session?.projectId);
-  // Decision 4: the info button lists this chat's panes; each opens full screen.
   const [details, setDetails] = useState(false);
   const [detailsUsed, setDetailsUsed] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [menuUsed, setMenuUsed] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const title = fresh || !session ? "New chat" : (session.title ?? UNTITLED_CHAT);
+  const closePicker = (open: boolean) => {
+    setPicking(open);
+    if (!open) refocusSoon(chatMenuButton);
+  };
   return (
-    <DetailChrome
-      back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: inProject ? "Back to the project" : "Back to Chats" }}
-      actions={
-        <>
-          <FloatButton
-            size="l"
-            icon="information"
-            label="Chat details"
-            mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
-            onClick={() => {
-              setDetailsUsed(true);
-              setDetails(true);
+    <>
+      <DetailChrome
+        back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: inProject ? "Back to the project" : "Back to Chats" }}
+        titleAs="h1"
+        title={
+          <span data-chat-head="" className="flex min-w-0 justify-center">
+            <button
+              type="button"
+              data-slot="page-head-switcher"
+              aria-label={`${title}, Chat menu`}
+              onClick={() => {
+                setMenuUsed(true);
+                setMenu(true);
+              }}
+              className="hit-area flex min-w-0 items-center gap-1 rounded-sm px-2 py-1 text-text-body transition-[background-color] duration-(--motion-fast) ease-(--motion-ease) hover:bg-state-hover active:bg-state-pressed"
+            >
+              <span className="truncate">{title}</span>
+              <Icon name="chevron--down" size="sm" className="shrink-0 text-text-label" />
+            </button>
+          </span>
+        }
+        actions={
+          fresh ? undefined : (
+            <FloatButton
+              size="l"
+              icon="information"
+              label="Chat details"
+              mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+              onClick={() => {
+                setDetailsUsed(true);
+                setDetails(true);
+              }}
+            />
+          )
+        }
+      />
+      {detailsUsed && (
+        <Suspense fallback={null}>
+          <ChatDetailsSheet open={details} onOpenChange={setDetails} />
+        </Suspense>
+      )}
+      {menuUsed && (
+        <Suspense fallback={null}>
+          <ChatSheet
+            open={menu}
+            onOpenChange={setMenu}
+            onWhoAnswers={() => {
+              setMenu(false);
+              setPicking(true);
             }}
           />
-          {detailsUsed && (
-            <Suspense fallback={null}>
-              <ChatDetailsSheet open={details} onOpenChange={setDetails} />
-            </Suspense>
-          )}
-        </>
-      }
-    />
+        </Suspense>
+      )}
+      <WhoAnswersSheet open={picking} onOpenChange={closePicker} />
+    </>
   );
 }
 
@@ -779,7 +824,8 @@ export function Conversation() {
   const list = useListPanel();
   const fresh = !session && messages.length === 0 && !live && !notice;
   // An open chat on a phone is a thread screen: its own top row, and the apps button beside the composer.
-  const thread = layout === "phone" && Boolean(session) && route.kind === "session";
+  // A phone's chat, open or new, is a pushed screen with one top row (coverage canvas, ChatThread).
+  const thread = layout === "phone" && ((Boolean(session) && route.kind === "session") || (fresh && route.kind === "new"));
   const canConnect = useCanConnect(status === "ready" && modelCount === 0);
 
   // Loading is the page head and skeleton rows (States 04). Signed out and nothing loaded close the whole app:
@@ -832,9 +878,9 @@ export function Conversation() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {thread && <PhoneThreadChrome />}
+      {thread && <PhoneThreadChrome fresh={fresh} />}
       <ContextStrip />
-      <ConversationHeader fresh={fresh} />
+      <ConversationHeader fresh={fresh} thread={thread} />
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
         {fresh ? (
