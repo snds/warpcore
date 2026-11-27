@@ -26,6 +26,8 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   alias: "coding",
   policy: "auto",
   urgent: false,
+  doneWhen: null,
+  autonomy: "ask",
   gaming: null,
   spendCapUsd: 2,
   spentUsd: null,

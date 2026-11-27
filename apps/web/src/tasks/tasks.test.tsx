@@ -54,6 +54,8 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   alias: "coding",
   policy: "auto",
   urgent: false,
+  doneWhen: null,
+  autonomy: "ask",
   gaming: null,
   spendCapUsd: 2,
   spentUsd: null,
@@ -303,7 +305,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     const reason = "Approving needs a GitHub token on the server. Save the patch to apply it yourself.";
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL({ applyBlocked: reason, applyAs: "pull_request" }), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
-    const act = vi.spyOn(api, "taskAction");
+    const act = vi.spyOn(api, "approveTask");
     render(<TaskReview taskId={TASK} layout="beside" />);
     const primary = await screen.findByRole("button", { name: "Open pull request" });
     expect(primary).toHaveAttribute("aria-disabled", "true");
@@ -335,11 +337,53 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
   it("approves in one press, since this screen is the review", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
-    const approve = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "applied" }));
+    const approve = vi.spyOn(api, "approveTask").mockResolvedValue(task({ state: "done", resolution: "applied" }));
     render(<TaskReview taskId={TASK} layout="beside" />);
     fireEvent.click(await screen.findByRole("button", { name: "Push to main" }));
-    await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, "approve"));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, []));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says how far its branch moved since Start, and nothing when it hasn't", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
+    vi.spyOn(api, "taskBehind").mockResolvedValue(3);
+    render(<TaskReview taskId={TASK} layout="beside" />);
+    expect(await screen.findByText(/^main moved 3 commits since Start\./)).toBeInTheDocument();
+    cleanup();
+    vi.spyOn(api, "taskBehind").mockResolvedValue(0);
+    const { container } = render(<TaskReview taskId={TASK} layout="beside" />);
+    await screen.findByRole("button", { name: "Push to main" });
+    expect(container.querySelector('[data-part="behind"]')).toBeNull();
+  });
+
+  it("leaves a file out of Accept and puts it back; one always stays in", async () => {
+    const two = `${DIFF}diff --git a/README b/README\n--- a/README\n+++ b/README\n@@ -1 +1 @@\n-a\n+b\n`;
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(two);
+    const approve = vi.spyOn(api, "approveTask").mockResolvedValue(task({ state: "done", resolution: "applied" }));
+    render(<TaskReview taskId={TASK} layout="beside" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Leave out README" }));
+    expect(await screen.findByText("Left out")).toBeInTheDocument();
+    // The other is the last one in, so it can't be left out too.
+    expect(screen.getByRole("button", { name: "Leave out hello.txt" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Put back README" }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave out hello.txt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Push to main" }));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, ["hello.txt"]));
+  });
+});
+
+describe("the terminal log (pi-desktop, read-only)", () => {
+  it("joins what the commands printed, oldest first, and keeps only the newest lines", async () => {
+    const { terminalOf, TERMINAL_LINES } = await import("./trace");
+    const at = "2026-11-27T12:00:00.000Z";
+    const out = (seq: number, text: string) => ({ seq, at, event: { type: "command_output", step: 0, stream: "stdout", text } }) as never;
+    expect(terminalOf([out(1, "$ pnpm test\n"), out(2, "ok 3 passed\n")])).toEqual({ text: "$ pnpm test\nok 3 passed", cut: 0 });
+    const long = Array.from({ length: TERMINAL_LINES + 5 }, (_, n) => `line ${n}`).join("\n");
+    const { text, cut } = terminalOf([out(1, long)]);
+    expect(cut).toBe(5);
+    expect(text.startsWith("line 5\n")).toBe(true);
   });
 });
 
@@ -908,32 +952,47 @@ describe("plan review (Warpcore U-12)", () => {
   });
 
   it("saves changed steps, empty ones dropped, then starts", async () => {
-    const save = vi.spyOn(api, "updateTaskPlan").mockResolvedValue(task());
-    const start = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "queued" }));
+    const save = vi.spyOn(api, "updateTask").mockResolvedValue(task());
+    const start = vi.spyOn(api, "startTask").mockResolvedValue(task({ state: "queued" }));
     const { onChange } = renderPlan();
     fireEvent.change(step(3), { target: { value: "  " } });
     fireEvent.change(step(2), { target: { value: "Fix it twice" } });
     fireEvent.keyDown(step(1), { key: "Enter", metaKey: true });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ state: "queued" })));
-    expect(save).toHaveBeenCalledWith(TASK, ["Find it", "Fix it twice"]);
-    expect(start).toHaveBeenCalledWith(TASK, "start");
+    expect(save).toHaveBeenCalledWith(TASK, { plan: ["Find it", "Fix it twice"] });
+    expect(start).toHaveBeenCalledWith(TASK, "ask");
     expect(save.mock.invocationCallOrder[0]).toBeLessThan(start.mock.invocationCallOrder[0]!);
   });
 
   it("starts without saving when nothing changed", async () => {
-    const save = vi.spyOn(api, "updateTaskPlan");
-    const start = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "queued" }));
+    const save = vi.spyOn(api, "updateTask");
+    const start = vi.spyOn(api, "startTask").mockResolvedValue(task({ state: "queued" }));
     renderPlan();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    await waitFor(() => expect(start).toHaveBeenCalledWith(TASK, "start"));
+    await waitFor(() => expect(start).toHaveBeenCalledWith(TASK, "ask"));
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("saves Done when, and starts without asking once that's picked, which this device keeps", async () => {
+    localStorage.removeItem("warpcore.taskAutonomy");
+    const save = vi.spyOn(api, "updateTask").mockResolvedValue(task());
+    const start = vi.spyOn(api, "startTask").mockResolvedValue(task({ state: "queued" }));
+    renderPlan();
+    fireEvent.change(screen.getByRole("textbox", { name: "Done when" }), { target: { value: "The tests pass" } });
+    fireEvent.click(screen.getByRole("button", { name: "How it runs" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Don't ask" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start, don't ask" }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith(TASK, "auto"));
+    expect(save).toHaveBeenCalledWith(TASK, { doneWhen: "The tests pass" });
+    expect(localStorage.getItem("warpcore.taskAutonomy")).toBe("auto");
+    localStorage.removeItem("warpcore.taskAutonomy");
   });
 
   it("holds Start, focusable, when every step is empty or the server can't run tasks", () => {
     renderPlan({ plan: ["", " "] });
     expect(screen.getByRole("button", { name: "Start" })).toHaveAccessibleDescription(EVERY_STEP_EMPTY);
     cleanup();
-    const start = vi.spyOn(api, "taskAction");
+    const start = vi.spyOn(api, "startTask");
     renderPlan({}, false);
     const off = screen.getByRole("button", { name: "Start" });
     expect(off).toHaveAttribute("aria-disabled", "true");
@@ -943,7 +1002,7 @@ describe("plan review (Warpcore U-12)", () => {
   });
 
   it("says a failed start in the server's words, and keeps the steps", async () => {
-    vi.spyOn(api, "taskAction").mockRejectedValue(new (await import("../chat/api")).ApiFailure(409, "It has already started, so its plan is set."));
+    vi.spyOn(api, "startTask").mockRejectedValue(new (await import("../chat/api")).ApiFailure(409, "It has already started, so its plan is set."));
     renderPlan();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     expect((await screen.findByRole("alert")).textContent).toBe("It has already started, so its plan is set.");

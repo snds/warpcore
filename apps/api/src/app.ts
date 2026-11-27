@@ -117,7 +117,7 @@ export function createApp(
     automationRuntime.checkin = checkinRunner({ sessions: store, replies, alias });
   }
   if (automationRuntime && tasks) {
-    automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
+    automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));

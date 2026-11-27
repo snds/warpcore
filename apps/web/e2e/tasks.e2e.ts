@@ -757,9 +757,12 @@ test.describe("New task, on a laptop", () => {
 });
 
 /** apps-contract §5: one solid action per screen. The sidebar's create is never a solid button. */
-const primaries = (page: Page) => page.locator('button[data-variant="default"]:visible, [data-slot="float-button"][data-kind="primary"]:visible');
+/** A split button is one action: its menu half isn't counted. */
+const NOT_SPLIT_MENU = ':not([data-slot="split-button-menu"]):not([data-slot="split-button-menu"] *)';
+const primaries = (page: Page) => page.locator(`button[data-variant="default"]${NOT_SPLIT_MENU}:visible, [data-slot="float-button"][data-kind="primary"]:visible`);
 /** Every solid action on screen: the primaries, and a needs-you block's solid button. */
-const solids = (page: Page) => page.locator('button[data-variant="default"]:visible, button[data-variant="needs-you"]:visible, [data-slot="float-button"][data-kind="primary"]:visible');
+const solids = (page: Page) =>
+  page.locator(`button[data-variant="default"]${NOT_SPLIT_MENU}:visible, button[data-variant="needs-you"]:visible, [data-slot="float-button"][data-kind="primary"]:visible`);
 
 /** A second task, in another chat, that waits on the person: the shell's needs-you block shows it on every other screen. */
 const WAITING = "44444444-4444-4444-8444-444444444444";

@@ -9,6 +9,7 @@ import type { Theme } from "../theme";
 import { CREATE_LABEL, useOpenCreate, type CreateKind } from "./create";
 import { modKey } from "./keys";
 import { navigate } from "./navigation";
+import { highlightSetting, SETTING_ROWS } from "../settings/setting-rows";
 
 /** With nothing typed, the pinned chats and this many of the newest. Typing looks through every loaded chat. */
 const RECENT_CHATS = 5;
@@ -82,6 +83,8 @@ export function CommandMenu({
   }, [sessions, typed]);
 
   const goTo = GO_TO.filter((row) => has(row.label, row.also, "go to"));
+  // Settings rows only once something is typed: with nothing typed they'd crowd out the places.
+  const settingRows = words.length === 0 ? [] : SETTING_ROWS.filter((row) => has(row.label, row.also));
   const make = NEW.filter((kind) => has(CREATE_LABEL[kind], "create"));
   const themes = THEMES.filter((row) => has(row.label, row.also));
   const help = has("Keyboard shortcuts", "help keys");
@@ -101,6 +104,23 @@ export function CommandMenu({
                   <Icon name={row.icon} />
                   {row.label}
                   {row.keys && <CommandShortcut>{row.keys.replace("mod", modKey())}</CommandShortcut>}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {settingRows.length > 0 && (
+            <CommandGroup heading="Settings">
+              {settingRows.map((row) => (
+                <CommandItem
+                  key={row.label}
+                  value={`setting ${row.label}`}
+                  onSelect={run(() => {
+                    highlightSetting(row.label);
+                    navigate(settingsPath(row.section));
+                  })}
+                >
+                  <Icon name="settings" />
+                  {row.label}
                 </CommandItem>
               ))}
             </CommandGroup>

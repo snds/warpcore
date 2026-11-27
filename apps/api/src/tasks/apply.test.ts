@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyHunks, createApplier, createGitHub, githubRepo, NO_TOKEN, NOT_GITHUB, parsePatch, PatchError, profileFor } from "./apply";
+import { ALL_LEFT_OUT, applyHunks, createApplier, createGitHub, githubRepo, NO_TOKEN, NOT_GITHUB, parsePatch, PatchError, profileFor } from "./apply";
 import { fakeGitHub } from "./fake-github";
 
 const TOKEN = "ghp_test_token_that_must_stay_on_the_server";
@@ -115,6 +115,15 @@ describe("Accept, against a fake GitHub", () => {
     expect(hub.filesOn("main")).toEqual({ README });
     expect(hub.seen.some((call) => call.method === "PATCH")).toBe(false);
     expect(hub.pulls[0]!.body).toContain("Review before merging");
+  });
+
+  it("lands only the files the person kept, and refuses to land none", async () => {
+    const hub = fakeGitHub({ token: TOKEN, owner: "snds", repo: "hello", files: { README } });
+    const applier = createApplier({ github: createGitHub({ token: TOKEN }, hub.fetchFn), personalOwners: ["snds"] });
+    await expect(applier.apply(task("https://github.com/snds/hello.git"), CHANGE, ["README", "hello.txt"])).rejects.toThrow(ALL_LEFT_OUT);
+    expect([...hub.refs.keys()]).toEqual(["main"]);
+    await applier.apply(task("https://github.com/snds/hello.git"), CHANGE, ["README"]);
+    expect(hub.filesOn("main")).toEqual({ README, "hello.txt": "hi\n" });
   });
 
   it("changes nothing when the diff no longer fits", async () => {

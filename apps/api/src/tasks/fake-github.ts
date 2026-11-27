@@ -51,6 +51,16 @@ export function fakeGitHub(options: { token: string; owner: string; repo: string
       const head = refs.get(decodeURIComponent(m[1]!));
       return head ? json(200, { object: { sha: head } }) : json(404, { message: "Not Found" });
     }
+    // How far `head` has gone past `from`, by first parents, as GitHub's compare says it.
+    if (method === "GET" && (m = /^\/compare\/([0-9a-f]{40})\.\.\.(.+)$/.exec(path))) {
+      let at = refs.get(decodeURIComponent(m[2]!));
+      let ahead = 0;
+      while (at && at !== m[1]) {
+        ahead += 1;
+        at = commits.get(at)?.parents[0];
+      }
+      return at ? json(200, { ahead_by: ahead }) : json(404, { message: "Not Found" });
+    }
     if (method === "GET" && (m = /^\/git\/commits\/([0-9a-f]{40})$/.exec(path))) {
       const commit = commits.get(m[1]!);
       return commit ? json(200, { sha: m[1], tree: { sha: commit.tree } }) : json(404, {});

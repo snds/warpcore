@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Automation } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { AutomationsPage } from "./automations-page";
-import { NewAutomation, scheduleFrom } from "./new-automation";
+import { atPeriod, NewAutomation, periodOf, scheduleFrom } from "./new-automation";
 import { scheduleWords } from "./words";
 
 vi.mock("../shell/notices", () => ({ ShellNotices: () => null }));
@@ -44,6 +44,18 @@ describe("scheduleFrom (TH.6)", () => {
   it("says a schedule in plain words", () => {
     expect(scheduleWords({ repeat: "monthly", day: 1, time: "09:00", timeZone: "UTC" })).toMatch(/^Monthly on the 1st at /);
     expect(scheduleWords({ repeat: "weekdays", time: "08:00", timeZone: "UTC" })).toMatch(/^Every weekday at /);
+  });
+});
+
+describe("quick times of day", () => {
+  it("names the period a time falls on, and moves a time to one, never into the past", () => {
+    expect(periodOf("2026-12-20T09:00")).toBe("morning");
+    expect(periodOf("2026-12-20T21:00")).toBe("night");
+    expect(periodOf("2026-12-20T09:30")).toBeNull();
+    const now = new Date(2026, 11, 20, 15, 0);
+    expect(atPeriod("2026-12-21T09:00", 18, now)).toBe("2026-12-21T18:00");
+    // 14:00 today has passed, so it's tomorrow's afternoon.
+    expect(atPeriod("2026-12-20T09:00", 14, now)).toBe("2026-12-21T14:00");
   });
 });
 

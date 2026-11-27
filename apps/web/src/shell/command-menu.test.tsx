@@ -90,9 +90,25 @@ describe("the command menu", () => {
     fireEvent.change(typing(), { target: { value: "set" } });
     expect(rows()).toEqual(["SettingsCtrl ,", "Models", "Tasks settings", "Appearance", "About", 'Search everything for "set"']);
     fireEvent.change(typing(), { target: { value: "theme" } });
-    expect(rows()).toEqual(["Appearance", "SystemCurrent", "Stone", "Graphite", 'Search everything for "theme"']);
+    expect(rows()).toEqual(["Appearance", "Theme", "SystemCurrent", "Stone", "Graphite", 'Search everything for "theme"']);
     fireEvent.change(typing(), { target: { value: "tides at night" } });
     expect(rows()).toEqual(['Search everything for "tides at night"']);
+  });
+
+  it("finds a single setting by its words, and opens its page asking for the row to be marked (pi-desktop)", async () => {
+    const given = props();
+    render(<CommandMenu {...given} />);
+    fireEvent.change(typing(), { target: { value: "server updates" } });
+    expect(rows()).toContain("Check for updates automatically");
+    pick("Check for updates automatically");
+    expect(window.location.pathname).toBe("/settings/about");
+    expect(given.onOpenChange).toHaveBeenCalledWith(false);
+    // The page marks the row once it's drawn, then lets it go.
+    document.body.insertAdjacentHTML("beforeend", '<div data-slot="toggle-row" id="row">Check for updates automatically</div>');
+    const { markPendingSetting } = await import("../settings/setting-rows");
+    markPendingSetting();
+    expect(document.getElementById("row")).toHaveAttribute("data-setting-highlight");
+    document.getElementById("row")!.remove();
   });
 
   it("its last row opens Search with the words, and closes the menu", () => {

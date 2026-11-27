@@ -611,6 +611,8 @@ describe("connection", () => {
     await screen.findByRole("radio", { name: /^Auto/ });
     act(() => reportDown());
     type("hello");
+    // Under load the box can take a moment to turn Send on; a press before that sends nothing.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).not.toHaveAttribute("aria-disabled", "true"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
     expect(screen.getByText("Sends when you're back online.")).toBeVisible();
@@ -718,6 +720,23 @@ describe("editing and copying", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeVisible();
     expect(screen.getByText("Your message is back in the box, to edit.")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/sessions/${SESSION_ID}/turns/last`)).toBe(true);
+  });
+
+  it("rewrites the draft once, as a new draft and never a send (pi-desktop)", async () => {
+    const { calls } = fakeApi({
+      "GET /api/sessions": { body: { sessions: [session({ lastSeq: 2 })] } },
+      [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: [message({ role: "user", content: "first" }), message({ content: "answer" })] } },
+      [`POST /api/sessions/${SESSION_ID}/rewrite`]: { body: { draft: "Please add tests for the queue." } },
+    });
+    showChat();
+    await screen.findByText("answer");
+    const rewrite = screen.getByRole("button", { name: "Rewrite my draft" });
+    expect(rewrite).toBeDisabled();
+    type("um tests for queue");
+    fireEvent.click(rewrite);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Please add tests for the queue."));
+    expect(calls.find((c) => c.path.endsWith("/rewrite"))?.body).toMatchObject({ draft: "um tests for queue" });
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/messages"))).toBe(false);
   });
 
   it("keeps anything already typed, after the message", async () => {

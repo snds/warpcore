@@ -1,7 +1,7 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import type { Citation, Schedule, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { Citation, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
 export const messageRole = pgEnum("message_role", ["system", "user", "assistant", "tool"]);
@@ -296,6 +296,12 @@ export const tasks = pgTable(
     /** inf-10: `pause`, `migrate` or `auto`, for while the desktop games. */
     policy: text("policy").$type<TaskPolicy>().notNull().default("auto"),
     urgent: boolean("urgent").notNull().default(false),
+    /** Done when: the outcome the person will check, in their words. Null: none was given. */
+    doneWhen: text("done_when"),
+    /** `ask` or `auto`, chosen at Start: whether a permission question waits on the person. */
+    autonomy: text("autonomy").$type<TaskAutonomy>().notNull().default("ask"),
+    /** The base branch's commit when it started, so its review can say how far the branch has moved since. */
+    baseSha: text("base_sha"),
     /** What gaming did to it, if anything. A migrated task stays on its new alias until it ends. */
     gaming: jsonb("gaming").$type<StoredGaming>(),
     spentUsd: numeric("spent_usd", { precision: 12, scale: 6 }),
@@ -416,7 +422,7 @@ export const linearLinks = pgTable(
 );
 
 export const automationKind = pgEnum("automation_kind", ["reminder", "checkin", "task", "watch"]);
-export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "asked", "started", "needs_approval", "failed"]);
+export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "asked", "started", "needs_approval", "failed", "skipped"]);
 
 /**
  * TH.6: a saved instruction plus a schedule. `schedule` is the contract's `Schedule`; `nextRunAt` is worked out from

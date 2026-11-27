@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, Button, FloatButton, Icon, SectionHeader, TextField } from "@unicron/ui";
-import type { TaskView } from "@warpcore/contracts";
+import { AdaptiveMenu, AdaptiveMenuItem, Button, DropdownMenuRadioGroup, DropdownMenuRadioItem, FloatButton, Icon, SectionHeader, SplitButton, TextField } from "@unicron/ui";
+import type { TaskAutonomy, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { DetailChrome } from "../shell/detail-chrome";
 import { useClaimPrimary } from "../shell/primary";
@@ -16,6 +16,31 @@ export const ONE_STEP = "A plan needs one step.";
 export const STEPS_AT_MOST = "30 steps at most.";
 export const EVERY_STEP_EMPTY = "Every step is empty.";
 export const CANT_RUN = "Tasks can't run on this server yet.";
+
+const AUTONOMY_KEY = "warpcore.taskAutonomy";
+
+/** How the last task was started on this device: Start keeps it (pi-desktop's remembered Approve split). */
+function useAutonomy(): [TaskAutonomy, (next: TaskAutonomy) => void] {
+  const [autonomy, setAutonomy] = useState<TaskAutonomy>(() => {
+    try {
+      return localStorage.getItem(AUTONOMY_KEY) === "auto" ? "auto" : "ask";
+    } catch {
+      return "ask";
+    }
+  });
+  const set = (next: TaskAutonomy) => {
+    setAutonomy(next);
+    try {
+      localStorage.setItem(AUTONOMY_KEY, next);
+    } catch {
+      // Not remembered: the next plan asks first.
+    }
+  };
+  return [autonomy, set];
+}
+
+/** The two ways to start, as the menu says them. Review gates what lands either way. */
+export const AUTONOMY_WORD: Record<TaskAutonomy, string> = { ask: "Ask before risky steps", auto: "Don't ask" };
 
 /** Why Start is off, or null when it can go. */
 export function startReason(steps: string[], available: boolean): string | null {
@@ -55,6 +80,8 @@ export function TaskPlan({
   onOpenChat: () => void;
 }) {
   const [steps, setSteps] = useState(task.plan.length > 0 ? task.plan : [""]);
+  const [doneWhen, setDoneWhen] = useState(task.doneWhen ?? "");
+  const [autonomy, setAutonomy] = useAutonomy();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -78,13 +105,15 @@ export function TaskPlan({
   const changed = cleaned.join("\n") !== task.plan.join("\n");
   const pad = (cls: string) => (inset ? `${cls} px-4` : cls);
 
-  const start = () => {
+  const goal = doneWhen.trim();
+  const goalChanged = goal !== (task.doneWhen ?? "");
+  const start = (how: TaskAutonomy = autonomy) => {
     if (busy || reason) return;
     setBusy(true);
     setProblem(null);
     (async () => {
-      if (changed) await api.updateTaskPlan(task.id, cleaned);
-      return api.taskAction(task.id, "start");
+      if (changed || goalChanged) await api.updateTask(task.id, { ...(changed ? { plan: cleaned } : {}), ...(goalChanged ? { doneWhen: goal || null } : {}) });
+      return api.startTask(task.id, how);
     })()
       .then(onChange, (err: unknown) => setProblem(wordsFor(err)))
       .finally(() => setBusy(false));
@@ -112,11 +141,28 @@ export function TaskPlan({
     else addButton.current?.focus();
   };
 
+  const startWord = autonomy === "auto" ? "Start, don't ask" : "Start";
   const startButton = (
-    <Button loading={busy} disabled={!!reason} focusableWhenDisabled aria-describedby={reason ? reasonId : undefined} onClick={start}>
+    <SplitButton
+      loading={busy}
+      disabled={!!reason}
+      focusableWhenDisabled
+      aria-describedby={reason ? reasonId : undefined}
+      onClick={() => start()}
+      menuLabel="How it runs"
+      menu={
+        <DropdownMenuRadioGroup value={autonomy} onValueChange={(next) => setAutonomy(next as TaskAutonomy)}>
+          {(["ask", "auto"] as const).map((how) => (
+            <DropdownMenuRadioItem key={how} value={how}>
+              {AUTONOMY_WORD[how]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      }
+    >
       <Icon name="play" data-icon="inline-start" />
-      Start
-    </Button>
+      {startWord}
+    </SplitButton>
   );
 
   return (
@@ -138,6 +184,17 @@ export function TaskPlan({
               <AdaptiveMenuItem icon="chat" onSelect={onOpenChat}>
                 Open chat
               </AdaptiveMenuItem>
+              {/* The phone's Start is one button, so the other way to start is here, and it's remembered. */}
+              <AdaptiveMenuItem
+                icon="play"
+                onSelect={() => {
+                  const other = autonomy === "auto" ? "ask" : "auto";
+                  setAutonomy(other);
+                  start(other);
+                }}
+              >
+                {autonomy === "auto" ? "Start, ask first" : "Start, don't ask"}
+              </AdaptiveMenuItem>
             </AdaptiveMenu>
           }
           start={<FloatButton size="l" extended icon="stop--filled" label="Cancel task" disabled={busy} onClick={() => setAsking(true)} />}
@@ -147,11 +204,11 @@ export function TaskPlan({
               kind="primary"
               extended
               icon="play"
-              label="Start"
+              label={startWord}
               aria-disabled={reason ? true : undefined}
               aria-busy={busy || undefined}
               aria-describedby={reason ? reasonId : undefined}
-              onClick={start}
+              onClick={() => start()}
             />
           }
         />
@@ -213,6 +270,20 @@ export function TaskPlan({
             Add step
           </Button>
         </div>
+      </div>
+
+      {/* Goal mode, adapted: the outcome to check against. Optional, and it goes to the engine in these words. */}
+      <div className={pad("flex flex-col")}>
+        <TextField
+          multiline
+          minRows={1}
+          label="Done when"
+          placeholder="Optional: how you'll know it worked"
+          maxLength={2000}
+          disabled={busy}
+          value={doneWhen}
+          onChange={(e) => setDoneWhen(e.target.value)}
+        />
       </div>
 
       <RunsWith task={task} defaultOpen inset={inset} />

@@ -298,3 +298,23 @@
 [data-quick-create] {
   --c-menu-min-width: calc(var(--spacing) * 60);
 }
+
+/*
+ * A settings row the command menu opened (pi-desktop: ⌘K finds settings rows): washed for a moment, then back.
+ * The selected surface, so it reads on both grounds; under reduced motion it changes without the fade.
+ */
+[data-setting-highlight] {
+  background-color: var(--surface-selected);
+}
+[data-slot="field-row"],
+[data-slot="toggle-row"],
+[data-slot="section-header"] {
+  transition: background-color var(--motion-base) var(--motion-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="field-row"],
+  [data-slot="toggle-row"],
+  [data-slot="section-header"] {
+    transition: none;
+  }
+}

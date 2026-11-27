@@ -240,6 +240,10 @@ export const MessagesQuery = z.object({
 export type MessagesQuery = z.infer<typeof MessagesQuery>;
 
 /** POST /api/sessions/:id/replies. Answers the session's newest message. */
+/** pi-desktop's rewrite-my-prompt. */
+export const RewriteRequest = z.object({ draft: z.string().trim().min(1).max(8_000), alias: z.string().min(1).max(100) }).strict();
+export type RewriteRequest = z.infer<typeof RewriteRequest>;
+
 export const StartReplyRequest = z.object({
   alias: storableText(100),
   /** Continue: pick up a reply that was cut off, keeping what it had written, instead of answering again. */

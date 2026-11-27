@@ -227,6 +227,35 @@ describe("the sidebar (T1.11)", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(quay.id, { unread: false }));
   });
 
+  it("marks a project whose task waits on the person, and its card says what runs and waits there (pi-desktop idea 7)", async () => {
+    serve();
+    const harbourId = "33333333-3333-4333-8333-333333333333";
+    const harbour = { id: harbourId, name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null };
+    vi.spyOn(api, "tasks").mockImplementation(async (query) => {
+      const state = (query as { state?: string } | undefined)?.state;
+      if (state === "needs_you") return { tasks: [{ id: "t1", sessionId: "s1", projectId: harbourId, state: "needs_you" } as TaskView], available: true };
+      if (state === "working") return { tasks: [{ id: "t2", sessionId: "s2", projectId: harbourId, state: "working", stopping: false } as TaskView], available: true };
+      return { tasks: [], available: true };
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const path = String(url);
+        if (path.startsWith("/api/me")) return new Response(JSON.stringify({ identity: { email: "sean@example.com", sub: "u1" } }));
+        if (path.startsWith("/api/projects")) return new Response(JSON.stringify({ projects: [harbour] }));
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    render(<Shell />);
+    // One mark, in the worst item's colour: the needs-you square, its count in the name.
+    const row = await within(places()).findByRole("link", { name: "Harbour, 1 needs you" });
+    expect(row.querySelector('[data-slot="nav-mark"]')).toHaveAttribute("data-tone", "needs-you");
+    fireEvent.pointerEnter(row, { pointerType: "mouse" });
+    fireEvent.mouseEnter(row);
+    fireEvent.mouseMove(row);
+    await waitFor(() => expect(screen.getByText("1 task running · 1 needs you")).toBeInTheDocument(), { timeout: 2000 });
+  });
+
   it("Recents folds from its heading, and stays folded on this device", async () => {
     serve({ sessions: [sessionOf("11111111-1111-4111-8111-111111111111", "Planning the shell")] });
     render(<Shell />);

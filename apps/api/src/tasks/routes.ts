@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, type ApiError, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { WorkspaceContext } from "../workspace/context";
@@ -109,13 +109,25 @@ export function taskRoutes(
     if (!(await store.markSeen(c.get("identity").sub, id.data))) return notFound(c);
     return c.body(null, 204);
   });
-  app.post("/tasks/:id/start", (c) => act(c, runner.start));
+  /** ↓N: commits its base branch has gained since it started. Null when that can't be known. */
+  app.get("/tasks/:id/behind", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success || !(await store.get(c.get("identity").sub, id.data))) return notFound(c);
+    return c.json({ behind: await runner.behind(id.data) });
+  });
+  app.post("/tasks/:id/start", async (c) => {
+    const body = StartTaskRequest.safeParse((await readBody(c)) ?? {});
+    if (!body.success) return invalid(c, "Start asks before risky steps (ask) or doesn't (auto).");
+    return act(c, (id) => runner.start(id, body.data.autonomy));
+  });
   app.post("/tasks/:id/stop", (c) => act(c, runner.stop));
-  app.post("/tasks/:id/approve", (c) =>
-    canAccept(c.get("identity"))
-      ? act(c, runner.approve)
-      : c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can accept changes." } }, 403),
-  );
+  app.post("/tasks/:id/approve", async (c) => {
+    if (!canAccept(c.get("identity"))) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can accept changes." } }, 403);
+    // No body is Accept with every file, as before.
+    const body = ApproveTaskRequest.safeParse((await readBody(c)) ?? {});
+    if (!body.success) return invalid(c, "Leave out up to 500 files, by their paths.");
+    return act(c, (id) => runner.approve(id, body.data.leaveOut));
+  });
   app.post("/tasks/:id/reject", (c) => act(c, runner.reject));
   /** D13 (T1.7): a result with no changes is what they wanted. Their own task; it pushes nothing. */
   app.post("/tasks/:id/done", (c) => act(c, runner.markDone));
