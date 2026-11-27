@@ -329,9 +329,7 @@ export function ProjectSettingsPage({
             : goBack(home)
         }
         head={
-          phone ? (
-            <h1 className="sr-only">{project.name}</h1>
-          ) : (
+          phone ? undefined : (
             <AppFramePageHead
               overline="Settings"
               title={project.name}
