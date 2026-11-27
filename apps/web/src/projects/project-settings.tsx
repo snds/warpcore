@@ -7,6 +7,7 @@ import {
   EmptyState,
   FieldRow,
   FieldRowAction,
+  FieldRowValue,
   IconTile,
   SectionHeader,
   SettingsFrame,
@@ -17,6 +18,7 @@ import {
 } from "@unicron/ui";
 import type { Automation, Project } from "@warpcore/contracts";
 import { AutomationRow } from "../automations/automations-page";
+import { NewAutomation } from "../automations/new-automation";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { AUTOMATIONS_PATH, PROJECT_SETTINGS_LABEL, PROJECT_SETTINGS_SECTIONS, projectSettingsPath, type ProjectSettingsSection } from "../chat/route";
@@ -102,6 +104,7 @@ function ProjectInstructions({ project }: { project: Project }) {
 function ProjectAutomations({ projectId }: { projectId: string }) {
   const [list, setList] = useState<Automation[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
   useEffect(() => {
     let live = true;
     api.automations().then(
@@ -125,13 +128,17 @@ function ProjectAutomations({ projectId }: { projectId: string }) {
           ))}
         </ul>
       ) : (
-        list && <EmptyState title="No automations here yet." body="Make one on the Automations page and pick this project." />
+        list && <EmptyState title="No automations here yet." body="One made here runs in this project." />
       )}
-      <div>
-        <Button variant="secondary" size="sm" onClick={() => navigate(AUTOMATIONS_PATH)}>
+      <div className="flex gap-2">
+        <Button variant="secondary" size="sm" onClick={() => setMaking(true)}>
+          New automation
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate(AUTOMATIONS_PATH)}>
           Open Automations
         </Button>
       </div>
+      <NewAutomation open={making} onOpenChange={setMaking} projectId={projectId} onMade={(made) => setList((rows) => [made, ...(rows ?? [])])} />
     </div>
   );
 }
@@ -216,14 +223,19 @@ export function ProjectSettingsPage({ id, section }: { id: string; section: Proj
           {open === "general" && (
             <>
               <SectionHeader title="Name and look" />
-              <FieldRow label="Icon and colour" action={<FieldRowAction onClick={() => setActing("mark")}>Change</FieldRowAction>}>
+              <FieldRow size={phone ? "stacked" : "default"} label="Icon and colour" action={<FieldRowAction onClick={() => setActing("mark")}>Change</FieldRowAction>}>
                 <IconTile icon={mark.icon} swatch={mark.swatch} size="s" />
               </FieldRow>
-              <FieldRow label="Name" action={<FieldRowAction onClick={() => setActing("rename")}>Rename</FieldRowAction>}>
-                {project.name}
+              <FieldRow size={phone ? "stacked" : "default"} label="Name" action={<FieldRowAction onClick={() => setActing("rename")}>Rename</FieldRowAction>}>
+                {/* A name is words, not a code: body type, wrapping between words on a narrow screen. */}
+                <FieldRowValue truncate="wrap">
+                  <span className="type-body">{project.name}</span>
+                </FieldRowValue>
               </FieldRow>
-              <FieldRow label="Kind" description="Work projects only use models and connectors allowed for work. A project keeps its kind.">
-                {KIND[project.partition]}
+              <FieldRow size={phone ? "stacked" : "default"} label="Kind" description="Work projects only use models and connectors allowed for work. A project keeps its kind.">
+                <FieldRowValue truncate="wrap">
+                  <span className="type-body">{KIND[project.partition]}</span>
+                </FieldRowValue>
               </FieldRow>
             </>
           )}

@@ -48,7 +48,18 @@ export function scheduleFrom(when: string, repeat: Repeat, timeZone = Intl.DateT
  * New automation (TH.6): pick a type, then only that type's fields, a summary of what will happen, and Create.
  * Reminders and check-ins for now; the other types show, switched off, so it's clear they're coming.
  */
-export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; onOpenChange: (open: boolean) => void; onMade: (automation: Automation) => void }) {
+export function NewAutomation({
+  open,
+  onOpenChange,
+  onMade,
+  projectId,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onMade: (automation: Automation) => void;
+  /** Made from a project's settings: it runs in that project. */
+  projectId?: string;
+}) {
   const [kind, setKind] = useState<AutomationKind>("reminder");
   const [what, setWhat] = useState("");
   const [when, setWhen] = useState(() => localInput(tomorrowAtNine()));
@@ -101,12 +112,13 @@ export function NewAutomation({ open, onOpenChange, onMade }: { open: boolean; o
     try {
       // A check-in's or a task's title is its words, cut to fit the list; the whole text is what it asks or does.
       const title = text.length > 80 ? `${text.slice(0, 79)}…` : text;
+      const where = projectId ? { projectId } : {};
       const made = await api.createAutomation(
         asking
-          ? { kind, title, instructions: text, schedule, enabled: true }
+          ? { kind, title, instructions: text, schedule, enabled: true, ...where }
           : working
-            ? { kind, title, instructions: text, schedule, enabled: true, repo: repo.trim() || null, spendCapUsd: capUsd }
-            : { kind, title: text, schedule, enabled: true },
+            ? { kind, title, instructions: text, schedule, enabled: true, repo: repo.trim() || null, spendCapUsd: capUsd, ...where }
+            : { kind, title: text, schedule, enabled: true, ...where },
       );
       onMade(made);
       onOpenChange(false);

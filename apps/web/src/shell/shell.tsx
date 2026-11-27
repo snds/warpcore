@@ -22,6 +22,7 @@ import { RefreshProvider } from "./refresh";
 import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
 import { ShellSidebar, useSidebarCollapsed } from "./sidebar";
 import { placeTitle } from "./place-title";
+import { useProjectNames } from "./projects";
 import { ToastsProvider } from "./toasts";
 
 // Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to,
@@ -148,7 +149,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   // The same mark on the sidebar's Tasks and a phone's tab: the needs-you square, with the count in the name.
   // A drawn number is text the name would have to hold as drawn, which fails axe's label-content check.
   const waitingMark: NavMarkProp | undefined = waiting ? { square: true, tone: "needs-you", label: needYou(waiting) } : undefined;
-  const title = placeTitle(route, session);
+  const projectNames = useProjectNames();
+  const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined);
   // A pushed screen (a task over its list at medium width) goes up the way it came: the parent pops it, as Back does.
   const parent = title.parent && back ? { label: title.parent.label, onClick: back.onBack } : title.parent;
 

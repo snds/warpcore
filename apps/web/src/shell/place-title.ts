@@ -8,9 +8,9 @@ const SETTINGS_LABEL: Record<SettingsSection, string> = { models: "Models", task
 
 /**
  * What the title row says for a place (Unicron TitleRow): the place, and the place it sits in when
- * there is one. The open chat goes by its title. Settings uses the location label, "Settings | Page".
+ * there is one. The open chat goes by its title, and a project by its name once it is known. Settings uses the location label, "Settings | Page".
  */
-export function placeTitle(route: Route, session: Session | null | undefined): PlaceTitle {
+export function placeTitle(route: Route, session: Session | null | undefined, projectName?: string): PlaceTitle {
   switch (route.kind) {
     case "home":
       return { current: "Home" };
@@ -23,7 +23,7 @@ export function placeTitle(route: Route, session: Session | null | undefined): P
     case "projects":
       return { current: "Projects" };
     case "project":
-      return { parent: { label: "Projects", href: PROJECTS_PATH }, current: "Project" };
+      return { parent: { label: "Projects", href: PROJECTS_PATH }, current: projectName?.trim() || "Project" };
     case "project-settings":
       return route.section ? { parent: { label: "Settings" }, current: PROJECT_SETTINGS_LABEL[route.section] } : { current: "Settings" };
     case "docs":

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryItem } from "@warpcore/contracts";
-import { DOCS_CAP, docsOverline, docsShape } from "./docs-list";
+import { DOCS_CAP, docsOverline, docsShape, libraryFilter } from "./docs-list";
 import { editedAt } from "./doc-reader";
 
 const item = (n: number): LibraryItem =>
@@ -42,5 +42,15 @@ describe("when a doc was edited, in the reader's overline", () => {
     const now = new Date(2026, 10, 12, 14, 26);
     expect(editedAt(new Date(2026, 10, 12, 13, 40).toISOString(), now)).toBe("13:40");
     expect(editedAt(new Date(2026, 10, 9, 9, 5).toISOString(), now)).toMatch(/Nov 9|9 Nov/);
+  });
+});
+
+describe("the Library's No project filter", () => {
+  const tagged = (n: number, projectId?: string) => ({ ...item(n), projectId }) as LibraryItem;
+  const named = new Map([["p1", "Garden"]]);
+  it("holds docs with no project and docs of the unnamed project that keeps unsorted chats", () => {
+    const items = [tagged(1), tagged(2, "p1"), tagged(3, "unsorted")];
+    expect(libraryFilter(items, { kind: "all", project: "none", words: "", named }, "canvas").map((i) => i.title)).toEqual(["Doc 1", "Doc 3"]);
+    expect(libraryFilter(items, { kind: "all", project: "p1", words: "", named }, "canvas").map((i) => i.title)).toEqual(["Doc 2"]);
   });
 });
