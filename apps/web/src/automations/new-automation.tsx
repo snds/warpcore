@@ -53,12 +53,15 @@ export function NewAutomation({
   onOpenChange,
   onMade,
   projectId,
+  projectName,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onMade: (automation: Automation) => void;
   /** Made from a project's settings: it runs in that project. */
   projectId?: string;
+  /** That project's name, said in the summary. */
+  projectName?: string;
 }) {
   const [kind, setKind] = useState<AutomationKind>("reminder");
   const [what, setWhat] = useState("");
@@ -186,6 +189,7 @@ export function NewAutomation({
         )}
         <p aria-live="polite" className="type-body text-muted-foreground">
           {summary}
+          {projectName && <span className="block type-caption">{`It runs in ${projectName}.`}</span>}
           {working && <span className="block type-caption">The first run waits for your OK, since it spends money and may change a repo.</span>}
         </p>
         {problem && (
