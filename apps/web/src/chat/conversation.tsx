@@ -32,6 +32,7 @@ import { useContextControls, useListPanel } from "./panel-state";
 import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
 import { QueueDock } from "./queue-dock";
+import { RewriteButton } from "./rewrite-button";
 import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
 import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
@@ -784,6 +785,7 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
       sendKey={sendKey}
       status={status}
       quote={quote}
+      attach={<RewriteButton />}
       chips={facts && !short ? <ChatFacts /> : undefined}
       fieldRef={box}
     />

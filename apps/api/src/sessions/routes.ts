@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, SearchQuery, SendMessageRequest, SessionsQuery, StartReplyRequest, UpdateSessionRequest, type ApiError } from "@warpcore/contracts";
+import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, RewriteRequest, SearchQuery, SendMessageRequest, SessionsQuery, StartReplyRequest, UpdateSessionRequest, type ApiError } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { Replies } from "./replies";
 import type { SessionStore } from "./store";
@@ -197,6 +197,17 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     if (!id.success || !messageId.success) return notFound(c);
     const steps = await replies.nextSteps(c.get("identity").sub, id.data, messageId.data);
     return steps ? c.json({ suggestions: steps }) : notFound(c);
+  });
+
+  /** pi-desktop's rewrite-my-prompt: a clearer draft, to show as one the person can undo. Nothing is sent. */
+  app.post("/:id/rewrite", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const body = RewriteRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "A draft to rewrite, up to 8,000 characters, and the alias to do it.");
+    const rewritten = await replies.rewrite(c.get("identity").sub, id.data, body.data.alias, body.data.draft);
+    if (rewritten === "not_local") return c.json<ApiError>({ error: { code: "conflict", message: "A work chat rewrites only with a local model." } }, 409);
+    return c.json({ draft: rewritten });
   });
 
   /** How a device that opens a session finds out a reply is already underway. */

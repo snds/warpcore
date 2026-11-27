@@ -6,6 +6,7 @@ import { DATA_RULE, QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { fullness, promptFor, spoken, SUMMARISE_AFTER, SUMMARISE_BEFORE, stretchToSummarise, writeSummary, type Summary } from "./compactor";
 import { nameFor } from "./naming";
 import { writeNextSteps } from "./next-steps";
+import { rewriteDraft } from "./rewrite";
 import type { SessionStore } from "./store";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
@@ -391,6 +392,16 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const writing = nextStepsWriting.get(messageId);
       if (writing) return Promise.race([writing, new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 12_000).unref())]);
       return store.suggestionsOf(sessionId, messageId);
+    },
+
+    /** pi-desktop's rewrite-my-prompt: the draft made clearer by the chosen alias, once. Null: no session or no rewrite. */
+    async rewrite(ownerSub: string, sessionId: string, alias: string, draft: string): Promise<string | null | "not_local"> {
+      const session = await store.get(ownerSub, sessionId);
+      if (!session || !gateway) return null;
+      const known = gateway.aliases().find((a) => a.alias === alias);
+      if (!known) return null;
+      if (session.partition === "work" && !isLocalModel(known.model)) return "not_local";
+      return rewriteDraft(gateway, alias, draft, session.partition === "work");
     },
 
     /** pi-desktop's context meter: how full the prompt is (an estimate), and what the last reply used. */

@@ -207,6 +207,8 @@ export const api = {
   /** Start, asking before risky steps (`ask`) or not (`auto`). */
   startTask: (id: string, autonomy: TaskAutonomy) => request(z.object({ task: TaskView }), `/tasks/${id}/start`, { autonomy }).then((r) => r.task),
   taskAction: (id: string, action: "start" | "stop" | "approve" | "reject" | "done") => request(z.object({ task: TaskView }), `/tasks/${id}/${action}`, {}).then((r) => r.task),
+  /** pi-desktop's rewrite-my-prompt: the draft made clearer, once, with no history or tools. Null: nothing came back. */
+  rewrite: (sessionId: string, alias: string, draft: string) => request(z.object({ draft: z.string().nullable() }), `/sessions/${sessionId}/rewrite`, { alias, draft }).then((r) => r.draft),
   /** ↓N: commits the task's base branch has gained since it started, or null when that can't be known. */
   taskBehind: (id: string) => request(z.object({ behind: z.number().int().nonnegative().nullable() }), `/tasks/${id}/behind`).then((r) => r.behind),
   /** Accept, without the files the person left out at review. */
