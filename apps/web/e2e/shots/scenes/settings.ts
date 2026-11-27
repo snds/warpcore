@@ -71,7 +71,7 @@ export const scenes: Scene[] = [
       await openSettings(page);
       const list = page.getByRole("navigation", { name: "Settings sections" });
       await expect(list.getByRole("button", { name: /^About/ })).toBeVisible();
-      await expect(page.getByText(/^Signed in · /)).toBeVisible();
+      await expect(page.getByRole("list", { name: "Account" })).toBeVisible();
       await list.evaluate((element) => element.scrollIntoView({ block: "end" }));
     },
   },

@@ -10,8 +10,8 @@ export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 export const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
-/** A UUID that says what it is when it turns up in an address: 1 a conversation, 2 a task, 3 a message, 4 a doc, 5 a download source. */
-export const id = (kind: 1 | 2 | 3 | 4 | 5, n: number) =>
+/** A UUID that says what it is when it turns up in an address: 1 a conversation, 2 a task, 3 a message, 4 a doc, 5 a download source, 6 a project. */
+export const id = (kind: 1 | 2 | 3 | 4 | 5 | 6, n: number) =>
   `${String(kind).repeat(8)}-${String(kind).repeat(4)}-4${String(kind).repeat(3)}-8${String(kind).repeat(3)}-${String(n).padStart(12, "0")}`;
 
 /** A reply other than a 200 with JSON: `answer(201, { session })`, `answer(204)`, `answer(409, { error })`. */

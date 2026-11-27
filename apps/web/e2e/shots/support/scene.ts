@@ -10,7 +10,7 @@ export type Scene = {
   /** The default run's picture is `<name>-<size>-<light|dark>.png`. Keep it when the screen changes, so before and after pair up. */
   name: string;
   /** Sean's picture is `<kind>/<area>--<screen>__<size>__<graphite|stone>.png` (apps-contract §6). */
-  area: "shell" | "chat" | "tasks" | "docs" | "search" | "spend" | "settings";
+  area: "shell" | "chat" | "tasks" | "docs" | "search" | "spend" | "settings" | "projects";
   screen: string;
   /** `drawn` when a Figma frame draws it; `undrawn` when it's built from a brief in app-warpcore-undrawn.md. */
   kind: "drawn" | "undrawn";

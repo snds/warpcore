@@ -1,6 +1,7 @@
 import type { Page, Request } from "@playwright/test";
 import { chat, type ChatWorld } from "./chat";
 import { docs, type DocsWorld } from "./docs";
+import { projects, type ProjectsWorld } from "./projects";
 import { Answer, type Area, type Handler } from "./kit";
 import { settings, type SettingsWorld } from "./settings";
 import { spend, type SpendWorld } from "./spend";
@@ -19,10 +20,10 @@ export { SESSION } from "./chat";
 export { DOC } from "./docs";
 export { TASK } from "./tasks";
 
-export type World = ChatWorld & DocsWorld & TasksWorld & SettingsWorld & SpendWorld;
+export type World = ChatWorld & DocsWorld & TasksWorld & SettingsWorld & SpendWorld & ProjectsWorld;
 
 // Each area's handlers read only its own slice and what it names, all of which a World has.
-const AREAS = [chat, docs, tasks, settings, spend] as Area<object, World>[];
+const AREAS = [chat, docs, tasks, settings, spend, projects] as Area<object, World>[];
 
 /** Conversations, docs and tasks in every state the app draws. */
 export const WORLD = Object.assign({}, ...AREAS.map((area) => area.world)) as World;
