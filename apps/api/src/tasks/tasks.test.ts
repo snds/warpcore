@@ -291,6 +291,17 @@ describe("tasks", () => {
     expect((await call("alice", "GET", `/tasks/${id}`)).body.task).toMatchObject({ state: "needs_you", waiting: { applyAs: "push" } });
   });
 
+  it("takes a second Start of a task on its way as done, not as an error (a retried request)", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Pick a logo colour", repo: REPO })).body.task.id;
+    engine.scripts.push(finishes);
+    const [first, again] = await Promise.all([call("alice", "POST", `/tasks/${id}/start`), call("alice", "POST", `/tasks/${id}/start`)]);
+    expect([first.status, again.status]).toEqual([200, 200]);
+    await runner.settled();
+    expect(engine.calls).toHaveLength(1);
+  });
+
   it("offers a question's own answers as choices, and takes one back as the reply (structured asks)", async () => {
     const { call, runner } = setup();
     const sessionId = await newSession(call);

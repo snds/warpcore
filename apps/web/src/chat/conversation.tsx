@@ -57,6 +57,7 @@ import { openTaskBeside } from "./context-panel/open-task";
 import { Home } from "../home/home";
 import { TaskRow } from "../tasks/task-row";
 import { ContinueChip } from "./continue-chip";
+import { MAY_REPEAT_WORDS, mayRepeat } from "./may-repeat";
 import { CHATS_PATH, projectPath, taskPath } from "./route";
 import { AppsMenu } from "../shell/apps-menu";
 import { DetailChrome } from "../shell/detail-chrome";
@@ -485,13 +486,18 @@ function MessageList({ stopping }: { stopping: boolean }) {
   // message, theirs or the reply that broke off (U-07).
   const unanswered = canRetry && !signInNeeded ? (messages.at(-1)?.id ?? null) : null;
   // A reply cut off with words in it continues from them (pi-desktop): its work is kept. One action, never two.
+  // Continue after a step that never answered may run that step again: one line says so (agent-protocol research).
+  const repeats = canContinue && mayRepeat(messages);
   const retryButton = useMemo(
     () => (
-      <Button variant="secondary" size="sm" onClick={() => void retry({ resume: canContinue })}>
-        {canContinue ? "Continue" : "Try again"}
-      </Button>
+      <span className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" onClick={() => void retry({ resume: canContinue })}>
+          {canContinue ? "Continue" : "Try again"}
+        </Button>
+        {repeats && <span className="type-caption text-text-secondary">{MAY_REPEAT_WORDS}</span>}
+      </span>
     ),
-    [canContinue, retry],
+    [canContinue, repeats, retry],
   );
   // pi-desktop: next steps under the newest reply, if it's the newest message and finished well.
   const newestMessage = messages.at(-1);

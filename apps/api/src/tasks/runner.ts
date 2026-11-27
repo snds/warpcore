@@ -414,7 +414,13 @@ export function createTaskRunner(options: RunnerOptions) {
       if (!parts) throw new TaskConflict("Tasks aren't set up on this server.");
       if (held) throw new TaskConflict("Warpcore is updating. Start it once it's back.");
       const moved = await store.transition(id, ["planned"], { state: "queued", autonomy });
-      if (!moved) throw new TaskConflict("It has already started.");
+      if (!moved) {
+        // A retried Start (a phone on a weak signal sends it twice) finds the task on its way: that's the answer it
+        // wanted, so it says so instead of an error. Anything later has really moved on.
+        const now_ = (await loadOrConflict(id)).state;
+        if (now_ === "queued" || now_ === "running") return;
+        throw new TaskConflict("It has already started.");
+      }
       enqueue(id);
       // Where its base branch stands now, read beside the run: a slow or missing GitHub never holds Start up.
       const reading = options.applier?.baseHead(moved).then((sha) => (sha ? store.setBaseSha(id, sha) : undefined), () => undefined);
