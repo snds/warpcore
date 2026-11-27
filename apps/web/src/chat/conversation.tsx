@@ -32,6 +32,7 @@ import { useContextControls, useListPanel } from "./panel-state";
 import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
 import { QueueDock } from "./queue-dock";
+import { MessageMinimap } from "./message-minimap";
 import { RewriteButton } from "./rewrite-button";
 import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
 import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
@@ -466,6 +467,8 @@ const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el
 
 function MessageList({ stopping }: { stopping: boolean }) {
   const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter } = useConversation();
+  // The minimap is a desktop aid: a phone has the whole width for the words and a thumb for scrolling.
+  const phoneFrame = useAppFrame().phone;
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
   const notice = signInNeeded ? null : said;
   // Reading back: the place to hold while older messages arrive above it.
@@ -649,6 +652,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
           </p>
         )}
       </div>
+      {!phoneFrame && <MessageMinimap messages={messages} list={list} />}
       {/* Over the list, not in it, so nothing being read moves while it shows. */}
       {earlier === "loading" && (
         <div className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2" role="status">
