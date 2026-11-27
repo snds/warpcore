@@ -247,7 +247,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
                 <AdaptiveMenuItem icon="edit" shortcut="R" onSelect={() => setActing({ project: p, action: "rename" })}>
                   Rename
                 </AdaptiveMenuItem>
-                <AdaptiveMenuItem icon="color-palette" onSelect={() => setActing({ project: p, action: "mark" })}>
+                <AdaptiveMenuItem icon="color-palette" shortcut="I" onSelect={() => setActing({ project: p, action: "mark" })}>
                   Icon and colour
                 </AdaptiveMenuItem>
                 <AdaptiveMenuItem icon="settings" shortcut="S" onSelect={() => navigate(projectSettingsPath(p.id))}>

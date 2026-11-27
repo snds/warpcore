@@ -92,10 +92,16 @@ const NO_PROJECT = "none";
 type Shown = typeof ALL | DocKind;
 
 /** The Library's filters (coverage canvas, Library): what kind, which project, and words in the title. */
-export function libraryFilter(items: LibraryItem[], { kind, project, words }: { kind: Shown; project: string; words: string }, of: DocKind): LibraryItem[] {
+export function libraryFilter(
+  items: LibraryItem[],
+  { kind, project, words, named }: { kind: Shown; project: string; words: string; named?: ReadonlyMap<string, string> },
+  of: DocKind,
+): LibraryItem[] {
   if (kind !== ALL && kind !== of) return [];
   const want = words.trim().toLowerCase();
-  return items.filter((item) => (project === ALL || (project === NO_PROJECT ? !item.projectId : item.projectId === project)) && (!want || item.title.toLowerCase().includes(want)));
+  // "No project" also holds docs of the project that keeps unsorted chats: it has no name to list, so its docs show no tag.
+  const loose = (item: LibraryItem) => !item.projectId || (named !== undefined && !named.has(item.projectId));
+  return items.filter((item) => (project === ALL || (project === NO_PROJECT ? loose(item) : item.projectId === project)) && (!want || item.title.toLowerCase().includes(want)));
 }
 
 /**
@@ -113,16 +119,12 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
   const [project, setProject] = useState(ALL);
   const [words, setWords] = useState("");
   const projectChoices = useMemo(() => [...projectNames].sort((a, b) => a[1].localeCompare(b[1])), [projectNames]);
-  const filtered = KINDS.map(({ kind: of }) => libraryFilter(lists[of].items ?? [], { kind, project, words }, of));
+  const filtered = KINDS.map(({ kind: of }) => libraryFilter(lists[of].items ?? [], { kind, project, words, named: projectNames }, of));
   const nothingMatches = filtered.every((items) => items.length === 0);
 
   // A phone pulls to fetch again; Check again is the same, without the gesture (decisions §8). A phone has no
   // sidebar to make a doc from, so New doc stands in the head beside it (Warpcore canvas, Phone).
-  const checkAgain = phone ? (
-    <Button variant="ghost" size="sm" loading={refresh.checking} onClick={() => void refresh.checkAgain()}>
-      Check again
-    </Button>
-  ) : undefined;
+  const checkAgain = phone ? <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} /> : undefined;
   const headActions = phone ? (
     <>
       {checkAgain}

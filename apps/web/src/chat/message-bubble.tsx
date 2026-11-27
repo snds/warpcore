@@ -1,9 +1,10 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { aliasLabel } from "./auto-alias";
-import { Button, COPIED_FOR_MS, ChatMessage, ChatMessageMetaButton, Icon, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
+import { Button, COPIED_FOR_MS, ChatMessage, Collapsible, CollapsibleContent, CollapsibleTrigger, ChatMessageMetaButton, Icon, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
 import { isLocalModel, type Message } from "@warpcore/contracts";
 import { meta } from "../shell/format";
 import { useLongPress } from "../shell/long-press";
+import { handoffParts } from "./handoff";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
 import { SourceChips } from "./source-chips";
@@ -171,6 +172,23 @@ function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; 
     </>
   ) : null;
   const state: ChatMessageState = error || retry ? "error" : "done";
+  const handoff = message.role === "user" ? handoffParts(message.content) : null;
+  if (handoff) {
+    // A moved conversation: Warpcore brought it in, so it's not the person's own words and has no Edit.
+    return (
+      <ChatMessage role="user" meta={meta("Brought in", clock(message.createdAt))} state={state} actions={<CopyMessage text={handoff.body} />}>
+        <div className="flex flex-col items-start gap-2">
+          {`From “${handoff.title}”`}
+          <Collapsible>
+            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>Show the conversation</CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="pt-2">{handoff.body}</div>
+            </CollapsibleContent>
+          </Collapsible>
+        </div>
+      </ChatMessage>
+    );
+  }
   if (message.role === "user") {
     return (
       <ChatMessage

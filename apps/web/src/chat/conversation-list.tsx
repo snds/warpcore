@@ -221,7 +221,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   const viewOptions = (size: "m" | "l") => <ListViewMenu view={view} projects={projects} hasWork={hasWork} onChange={setView} size={size} />;
   const refresh = useSectionRefresh(checkAgain);
 
-  const words = filterWords(view);
+  // On its own screen the Archived chip already says so: the line names only the other filters.
+  const words = filterWords(view).filter((w) => !(placement === "screen" && w === "Archived"));
   // When nothing matches, the empty state's own Clear is the one on screen.
   const noneMatch = sections.length === 0 && !(view.archived && archived === null);
   const filterLine = words.length > 0 && (
@@ -380,9 +381,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
             count={counted}
             actions={
               phone ? (
-                <Button variant="ghost" size="sm" loading={refresh.checking} onClick={() => void refresh.checkAgain()}>
-                  Check again
-                </Button>
+                <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />
               ) : (
                 viewOptions("m")
               )
