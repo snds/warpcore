@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { AppFrameColumn, AppFramePageHead, Button, EmptyState, FilterChip, FilterChipGroup, FloatButton, IconButton, ListRow, Skeleton, Switch, useAppFrame } from "@unicron/ui";
 import { NEEDS_APPROVAL, type Automation, type AutomationKind } from "@warpcore/contracts";
 import { api } from "../chat/api";
+import { sessionPath, taskPath } from "../chat/route";
 import { meta } from "../shell/format";
+import { navigate } from "../shell/navigation";
 import { ShellNotices } from "../shell/notices";
 import { wordsFor } from "../tasks/task-block";
 import { NewAutomation } from "./new-automation";
@@ -24,6 +26,15 @@ export function AutomationRow({ automation, onChange, onProblem }: { automation:
       setBusy(false);
     }
   };
+  // Run now opens what the run made (pi-desktop: Run now opens its history): the task, or the check-in's chat.
+  // A reminder's run is the notice itself, so the row stays.
+  const runNow = () =>
+    act(async () => {
+      const { automation: next, run } = await api.runAutomation(automation.id);
+      const place = run.taskId ? taskPath(run.taskId) : run.sessionId ? sessionPath(run.sessionId) : null;
+      if (place) navigate(place);
+      return next;
+    });
   // Runs that spend money or change a repo wait for the person's OK; Approve gives it and runs once now.
   const needsOk = NEEDS_APPROVAL.includes(automation.kind) && !automation.approved;
   return (
@@ -41,7 +52,7 @@ export function AutomationRow({ automation, onChange, onProblem }: { automation:
               Approve
             </Button>
           ) : (
-            <IconButton size="icon-sm" icon="play" label={`Run ${automation.title} now`} disabled={busy} onClick={() => void act(async () => (await api.runAutomation(automation.id)).automation)} />
+            <IconButton size="icon-sm" icon="play" label={`Run ${automation.title} now`} disabled={busy} onClick={() => void runNow()} />
           )}
           <Switch
             checked={automation.enabled}

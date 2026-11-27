@@ -55,8 +55,10 @@ const Words = (max: number) =>
 /**
  * What a run did. `reminded`: a reminder fired. `asked`: a check-in asked in a chat. `started`: a scheduled task started.
  * `needs_approval`: it waits for the person's OK before its first run. `failed`: it couldn't run; `message` says why.
+ * `skipped`: a repeating one missed its time by over an hour, or its last task is still going, so this run didn't
+ * happen; it's kept in its history, already seen (pi-desktop's no-backlog, no-overlap rules).
  */
-export const RunOutcome = z.enum(["reminded", "asked", "started", "needs_approval", "failed"]);
+export const RunOutcome = z.enum(["reminded", "asked", "started", "needs_approval", "failed", "skipped"]);
 export type RunOutcome = z.infer<typeof RunOutcome>;
 
 export const Automation = z.object({

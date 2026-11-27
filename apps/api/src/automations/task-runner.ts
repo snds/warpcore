@@ -10,8 +10,17 @@ import type { AutomationRow } from "./store";
  * the automation's repo and cap, through the same contract and the same per-task cap as New task. The run links to
  * both, and the task shows on the Board like any other. Only approved automations reach here (see `runAutomation`).
  */
-export function scheduledTaskRunner(parts: { sessions: SessionStore; store: TaskStore; runner: TaskRunner; taskCap?: () => Promise<number | null> }): NonNullable<AutomationRuntime["task"]> {
+/** A task made but never started doesn't count as going: it waits on the Board for its Start. */
+const ENDED: readonly string[] = ["done", "stopped", "failed"];
+
+export const STILL_GOING = "Its last task hasn't ended yet, so this run was skipped.";
+
+export function scheduledTaskRunner(parts: { sessions: SessionStore; store: TaskStore; runner: TaskRunner; taskCap?: () => Promise<number | null>; lastTaskId?: (automationId: string) => Promise<string | null> }): NonNullable<AutomationRuntime["task"]> {
   return async (row: AutomationRow): Promise<RunResult> => {
+    // It never overlaps itself: while the task its last run started is still open, this one is skipped.
+    const last = parts.lastTaskId ? await parts.lastTaskId(row.id) : null;
+    const open = last ? await parts.store.load(last) : null;
+    if (open && open.state !== "planned" && !ENDED.includes(open.state)) return { outcome: "skipped", message: STILL_GOING, seen: true };
     const instructions = row.instructions || row.title;
     const request = CreateTaskRequest.safeParse({
       instructions,

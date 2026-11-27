@@ -1,5 +1,5 @@
 {
-  "id": "3577f673-7f92-4029-a970-899240438c28",
+  "id": "32512a21-f15d-455a-a23e-e84bd68952dc",
   "prevId": "a45947fe-ad1a-4889-80cf-e1356200464d",
   "version": "7",
   "dialect": "postgresql",
@@ -3311,7 +3311,8 @@
         "asked",
         "started",
         "needs_approval",
-        "failed"
+        "failed",
+        "skipped"
       ]
     },
     "public.doc_kind": {

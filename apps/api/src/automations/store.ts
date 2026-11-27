@@ -148,7 +148,7 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
      * Records a run and plans the next one from now, in one step. A scheduled run claims its slot first:
      * `expected` is the `nextRunAt` it was picked for, and if another worker already moved it, nothing is recorded.
      */
-    async recordRun(row: AutomationRow, outcome: RunOutcome, message: string, expected?: Date | null, links: { sessionId?: string | null; taskId?: string | null } = {}): Promise<{ run: AutomationRunRow; automation: AutomationRow } | null> {
+    async recordRun(row: AutomationRow, outcome: RunOutcome, message: string, expected?: Date | null, links: { sessionId?: string | null; taskId?: string | null; seen?: boolean } = {}): Promise<{ run: AutomationRunRow; automation: AutomationRow } | null> {
       const now = clock();
       return db.transaction(async (tx) => {
         const slot = expected === undefined ? undefined : expected === null ? isNull(automations.nextRunAt) : eq(automations.nextRunAt, expected);
@@ -158,9 +158,23 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
           .where(and(eq(automations.id, row.id), slot))
           .returning();
         if (!automation) return null;
-        const [run] = await tx.insert(automationRuns).values({ automationId: row.id, ownerSub: row.ownerSub, outcome, message, at: now, sessionId: links.sessionId ?? null, taskId: links.taskId ?? null }).returning();
+        const [run] = await tx.insert(automationRuns).values({ automationId: row.id, ownerSub: row.ownerSub, outcome, message, at: now, sessionId: links.sessionId ?? null, taskId: links.taskId ?? null, seenAt: links.seen ? now : null }).returning();
         return { run: run!, automation };
       });
+    },
+
+    /** The store's clock, so the scheduler judges lateness by the same time it plans with. */
+    now: clock,
+
+    /** The task its newest run started, if any: a scheduled task never overlaps itself. */
+    async lastTaskId(automationId: string): Promise<string | null> {
+      const [run] = await db
+        .select({ taskId: automationRuns.taskId })
+        .from(automationRuns)
+        .where(and(eq(automationRuns.automationId, automationId), isNotNull(automationRuns.taskId)))
+        .orderBy(desc(automationRuns.at))
+        .limit(1);
+      return run?.taskId ?? null;
     },
 
     /** The person's runs, newest first, each with its automation's kind and title. */

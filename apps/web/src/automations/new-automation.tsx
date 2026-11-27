@@ -20,6 +20,30 @@ const two = (n: number) => String(n).padStart(2, "0");
 /** A `datetime-local` value for a moment, on this device's clock. */
 export const localInput = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
 
+/** The quick times of day (pi-desktop's period presets). Any other time is the person's own, and no chip is on. */
+export const PERIODS = [
+  { value: "morning", label: "Morning", hour: 9 },
+  { value: "afternoon", label: "Afternoon", hour: 14 },
+  { value: "evening", label: "Evening", hour: 18 },
+  { value: "night", label: "Night", hour: 21 },
+] as const;
+
+/** The period a "when" falls on, if it's one of the quick times. */
+export function periodOf(when: string): string | null {
+  const at = new Date(when);
+  if (!when || Number.isNaN(at.getTime()) || at.getMinutes() !== 0) return null;
+  return PERIODS.find((p) => p.hour === at.getHours())?.value ?? null;
+}
+
+/** "When" moved to a period's hour: the same day if that's still ahead, else the next day. */
+export function atPeriod(when: string, hour: number, now = new Date()): string {
+  const base = new Date(when);
+  const day = Number.isNaN(base.getTime()) ? now : base;
+  let at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, 0);
+  if (at.getTime() <= now.getTime()) at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (now.getHours() >= hour ? 1 : 0), hour, 0);
+  return localInput(at);
+}
+
 /** Tomorrow at 9:00 on this device: a sensible first answer to "when". */
 const tomorrowAtNine = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0);
 
@@ -168,6 +192,21 @@ export function NewAutomation({
         ) : (
           <TextField label="Remind me to" value={what} disabled={busy} autoComplete="off" onChange={(event) => setWhat(event.target.value)} />
         )}
+        <FilterChipGroup
+          type="single"
+          label="Time of day"
+          value={periodOf(when) ?? ""}
+          onValueChange={(value) => {
+            const period = PERIODS.find((p) => p.value === value);
+            if (period) setWhen(atPeriod(when, period.hour));
+          }}
+        >
+          {PERIODS.map((p) => (
+            <FilterChip key={p.value} value={p.value} disabled={busy}>
+              {p.label}
+            </FilterChip>
+          ))}
+        </FilterChipGroup>
         <div className="grid grid-cols-2 gap-4">
           <TextField label="When" type="datetime-local" value={when} disabled={busy} invalid={past} error={past ? "Pick a time that's still ahead." : undefined} onChange={(event) => setWhen(event.target.value)} />
           <div className="flex flex-col gap-2">

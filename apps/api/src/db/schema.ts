@@ -422,7 +422,7 @@ export const linearLinks = pgTable(
 );
 
 export const automationKind = pgEnum("automation_kind", ["reminder", "checkin", "task", "watch"]);
-export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "asked", "started", "needs_approval", "failed"]);
+export const automationRunOutcome = pgEnum("automation_run_outcome", ["reminded", "asked", "started", "needs_approval", "failed", "skipped"]);
 
 /**
  * TH.6: a saved instruction plus a schedule. `schedule` is the contract's `Schedule`; `nextRunAt` is worked out from

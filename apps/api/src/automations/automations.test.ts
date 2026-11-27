@@ -11,9 +11,9 @@ import { createProjectStore } from "../projects/store";
 import { nextRun, zonedInstant } from "./schedule";
 import { createSessionStore } from "../sessions/store";
 import { checkinRunner } from "./checkin";
-import { scheduledTaskRunner } from "./task-runner";
+import { scheduledTaskRunner, STILL_GOING } from "./task-runner";
 import { createTaskStore } from "../tasks/store";
-import { type AutomationRuntime, createScheduler } from "./scheduler";
+import { type AutomationRuntime, createScheduler, MISSED } from "./scheduler";
 import { setReminderTool } from "./chat-tool";
 import { createAutomationStore } from "./store";
 
@@ -171,6 +171,18 @@ describe("automations (TH.6)", { timeout: 30_000 }, () => {
     expect((await call("sean", "GET", `/${id}`)).json.automation.nextRunAt).toBe("2026-11-28T09:00:00.000Z");
   });
 
+  it("skips a repeating run it missed by over an hour, already seen, and plans the next one (no backlog)", async () => {
+    const { call, store, setNow } = await setup();
+    const id = (await call("sean", "POST", "/", { ...reminder, schedule: { repeat: "daily", time: "09:00", timeZone: "UTC" } })).json.automation.id;
+    setNow("2026-11-27T11:30:00Z");
+    await createScheduler({ store, log: () => {} }).tick();
+    const a = (await call("sean", "GET", `/${id}`)).json.automation as Automation;
+    expect(a.lastOutcome).toBe("skipped");
+    expect(a.nextRunAt).toBe("2026-11-28T09:00:00.000Z");
+    expect((await call("sean", "GET", "/runs?unseen=true")).json.runs).toHaveLength(0);
+    expect((await call("sean", "GET", "/runs")).json.runs[0]).toMatchObject({ outcome: "skipped", message: MISSED });
+  });
+
   it("two sweeps at once record a run only once", async () => {
     const { call, store, setNow } = await setup();
     await call("sean", "POST", "/", reminder);
@@ -303,7 +315,7 @@ describe("scheduled tasks (TH.6)", { timeout: 30_000 }, () => {
     const sessions = createSessionStore(db);
     const tasks = createTaskStore(db);
     const started: string[] = [];
-    const runtime: AutomationRuntime = { task: scheduledTaskRunner({ sessions, store: tasks, runner: { start: async (id: string) => void started.push(id) } as never }) };
+    const runtime: AutomationRuntime = { task: scheduledTaskRunner({ sessions, store: tasks, runner: { start: async (id: string) => void started.push(id) } as never, lastTaskId: (id) => store.lastTaskId(id) }) };
     const app = createApp({ verify: async (sub) => ({ email: `${sub}@example.com`, sub }) }, null as never, null, null, null, undefined, null, null, null, null, null, null, null, null, null, store, runtime);
     const call = async (method: string, path: string, body?: unknown) => {
       const res = await app.request(`/api/automations${path}`, { method, headers: { [ACCESS_HEADER]: "sean", "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -334,6 +346,20 @@ describe("scheduled tasks (TH.6)", { timeout: 30_000 }, () => {
     expect(started).toEqual([res.json.run.taskId]);
     const task = (await tasks.get("sean", res.json.run.taskId))?.task;
     expect(task).toMatchObject({ repoRemote: "https://github.com/snds/unicron", sessionId: res.json.run.sessionId });
+  });
+
+  it("never overlaps itself: while its last task is open, the next run is skipped", async () => {
+    const { call, store, runtime, tasks, setNow } = await setup();
+    const id = (await call("POST", "", weekly)).json.automation.id;
+    const first = (await call("POST", `/${id}/approve`)).json.run.taskId as string;
+    await tasks.transition(first, ["planned"], { state: "running" });
+    setNow("2026-11-30T09:00:10Z");
+    await createScheduler({ store, runtime, log: () => {} }).tick();
+    expect((await store.runs("sean"))[0]!.run).toMatchObject({ outcome: "skipped", message: STILL_GOING });
+    await tasks.transition(first, ["running"], { state: "done" });
+    setNow("2026-12-07T09:00:10Z");
+    await createScheduler({ store, runtime, log: () => {} }).tick();
+    expect((await store.runs("sean"))[0]!.run.outcome).toBe("started");
   });
 
   it("changing what it does asks again", async () => {
