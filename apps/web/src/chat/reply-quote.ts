@@ -32,3 +32,22 @@ export function withQuote(quote: Quote | null, content: string): string {
     .join("\n");
   return `${quoted}\n\n${content}`;
 }
+
+/**
+ * A sent reply, split back into its quote and the words typed under it, so the bubble shows the quote as a
+ * quote, not as Markdown. A `>` that came back escaped (`&gt;`) counts too. Null when it starts with no quote.
+ */
+export function quotedParts(content: string): { quote: string; body: string } | null {
+  const lines = content.split("\n");
+  const isQuote = (line: string) => /^(>|&gt;)( |$)/.test(line);
+  let at = 0;
+  while (at < lines.length && isQuote(lines[at]!)) at++;
+  if (at === 0 || lines[at]?.trim() !== "") return null;
+  const quote = lines
+    .slice(0, at)
+    .map((line) => line.replace(/^(>|&gt;) ?/, ""))
+    .join("\n")
+    .trim();
+  const body = lines.slice(at + 1).join("\n").trim();
+  return quote && body ? { quote, body } : null;
+}
