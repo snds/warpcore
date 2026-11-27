@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUOTE_CHARS, quoteLine, withQuote } from "./reply-quote";
+import { QUOTE_CHARS, quotedParts, quoteLine, withQuote } from "./reply-quote";
 
 describe("reply quotes (TH.8)", () => {
   it("sends the message alone when nothing is quoted", () => {
@@ -20,5 +20,12 @@ describe("reply quotes (TH.8)", () => {
 
   it("shows one plain line: no Markdown, no code, no line breaks", () => {
     expect(quoteLine("## Plan\n\n- **Add** [axe](https://x.test)\n```ts\nconst a = 1;\n```\nDone")).toBe("Plan - Add axe Done");
+  });
+
+  it("splits a sent reply back into its quote and its words, escaped or not", () => {
+    expect(quotedParts(withQuote({ who: "Claude", text: "Two lines\nof it" }, "Finish it"))).toEqual({ quote: "Two lines\nof it", body: "Finish it" });
+    expect(quotedParts("&gt; Here's a short answer\n\nHow much faster?")).toEqual({ quote: "Here's a short answer", body: "How much faster?" });
+    expect(quotedParts("> no blank line after\nstill quoted?")).toBeNull();
+    expect(quotedParts("Just words")).toBeNull();
   });
 });

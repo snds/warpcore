@@ -304,6 +304,13 @@ test.describe("laptop", () => {
     await expect(quote).toHaveCount(0);
   });
 
+  test("a sent reply shows its quote as a quote over the words, not as Markdown (TH.8)", async ({ page }) => {
+    await open(page, { messages: [...EARLIER, message(5, { role: "user", content: "> half a thou\n\nFinish it", alias: "coding" })] });
+    const mine = page.locator('[data-slot="chat-message"]').filter({ hasText: "Finish it" });
+    await expect(mine.locator("[data-sent-quote]")).toHaveText("half a thou");
+    await expect(mine).not.toContainText(">");
+  });
+
   test("sends a message and shows the reply with its provenance", async ({ page }) => {
     await open(page);
     await pickAlias(page, "Coding");
@@ -427,6 +434,18 @@ test.describe("laptop", () => {
 
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a long reply quote stays inside the message box, its × in reach", async ({ page }) => {
+    const long = message(4, { content: "word ".repeat(120).trim(), alias: "coding" });
+    await open(page, { messages: [...EARLIER.slice(0, 3), long] });
+    const answer = page.locator('[data-slot="chat-message"]').filter({ hasText: "word word" });
+    await answer.getByRole("button", { name: "Reply" }).click({ force: true });
+    const box = (await page.locator('[data-slot="composer-box"]').boundingBox())!;
+    const quote = (await page.locator("[data-reply-quote]").boundingBox())!;
+    const cancel = (await page.getByRole("button", { name: "Cancel reply" }).boundingBox())!;
+    expect(quote.x + quote.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(cancel.x + cancel.width).toBeLessThanOrEqual(box.x + box.width);
+  });
 
   test("a tap shows the physical model, since nothing hovers on touch", async ({ page }) => {
     await open(page, { messages: EARLIER });

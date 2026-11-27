@@ -5,6 +5,7 @@ import { isLocalModel, type Message } from "@warpcore/contracts";
 import { meta } from "../shell/format";
 import { useLongPress } from "../shell/long-press";
 import { handoffParts } from "./handoff";
+import { quoteLine, quotedParts } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
 import { SourceChips } from "./source-chips";
@@ -191,6 +192,8 @@ function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; 
     );
   }
   if (message.role === "user") {
+    // A reply (TH.8) shows what it answers as a quote over its words.
+    const replied = quotedParts(message.content);
     return (
       <ChatMessage
         role="user"
@@ -209,7 +212,16 @@ function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; 
           </>
         }
       >
-        {message.content}
+        {replied ? (
+          <div className="flex flex-col gap-2">
+            <blockquote data-sent-quote="" className="type-caption text-text-secondary rule-l line-clamp-3 ps-2">
+              {quoteLine(replied.quote)}
+            </blockquote>
+            {replied.body}
+          </div>
+        ) : (
+          message.content
+        )}
       </ChatMessage>
     );
   }
