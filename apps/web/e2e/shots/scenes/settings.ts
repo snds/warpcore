@@ -11,6 +11,7 @@ import { PROVIDERS_READ_ONLY, PROVIDERS_SIGN_IN, UPDATE_BLOCKED, UPDATE_READY } 
 /** Through the Settings button, as a person gets there, then on to a section's own address. */
 export async function openSettings(page: Page, address = "/settings") {
   await conversation(page, SESSION.opaque);
+  await page.goto("/");
   await page.getByRole("button", { name: /^Settings(, update ready)?$/ }).first().click();
   await expect(page).toHaveURL("/settings");
   if (address !== "/settings") await page.goto(address);
@@ -52,9 +53,7 @@ export const scenes: Scene[] = [
         await expect(sectionHead(page, "Models")).toBeVisible();
         await expect(providerRow(page, "openrouter")).toBeVisible();
       } else {
-        if (at.size.name === "phone") await expect(page.getByRole("button", { name: "Spend", exact: true })).toBeVisible();
-        await expect(page.getByText("$10.00", { exact: true })).toBeVisible();
-        await expect(page.getByRole("region", { name: "Models" }).getByRole("listitem").first()).toContainText("Connected");
+        await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Models/ })).toBeVisible();
       }
     },
   },

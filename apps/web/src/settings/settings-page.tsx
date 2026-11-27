@@ -2,33 +2,28 @@ import { useEffect, useState } from "react";
 import {
   AppFrameInset,
   AppFramePageHead,
-  FieldRow,
-  FieldRowAction,
+  Avatar,
+  AvatarFallback,
   ListRow,
-  SectionHeader,
   SettingsFrame,
   useAppFrame,
   type NavMarkProp,
   type SettingsSection as FrameSection,
 } from "@unicron/ui";
-import type { ProviderInfo, UpdateStatus } from "@warpcore/contracts";
+import type { UpdateStatus } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { useAppStatus } from "../chat/conversation-state";
 import { SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count, meta } from "../shell/format";
 import { goBack, navigate } from "../shell/navigation";
 import { useNewerBuild } from "../shell/new-version";
 import { ShellNotices } from "../shell/notices";
-import { CapsLayer } from "../spend/caps-layer";
 import type { Theme } from "../theme";
 import { AboutSettings } from "./about";
 import { AppearanceSettings } from "./appearance";
 import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/provider-settings";
 import { loadProviders, useProviders } from "./models/providers-store";
 import { TaskSettings } from "./source-settings";
-
-const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** The four sections (Warpcore U-21), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
@@ -37,6 +32,12 @@ const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["ico
   { value: "appearance", label: "Appearance", icon: "color-palette", description: "How Warpcore looks on this device." },
   { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
 ];
+
+/**
+ * Spending, in the phone's list (coverage canvas): its own page (/spend), reached from Settings as the canvas
+ * draws it. On a desktop the sidebar's spend line reaches it, so the section list there keeps the four.
+ */
+const SPENDING = { value: "spending", label: "Spending", icon: "money", description: "Today's spend and the caps." } as const;
 
 /** The server's own update status, for owners; null for anyone else (the API answers them 404) or until it answers. */
 function useServerStatus() {
@@ -54,7 +55,7 @@ function useServerStatus() {
   return status;
 }
 
-/** The connected providers, for the Models count and the phone's drawn rows: the section's own list, asked for once here. */
+/** The connected providers, for the Models count: the section's own list, asked for once here. */
 function useConnected() {
   const { data } = useProviders();
   useEffect(() => {
@@ -65,53 +66,31 @@ function useConnected() {
 }
 
 /**
- * The phone's first rows (Mobile 15, decisions §5 and §8): Spend, the whole-app place, first; then the
- * drawn groups with what is true. Models: one row per connected provider. Budget: the daily cap, which
- * opens the Caps layer, and what happens at it. Review: the fact that every change is reviewed.
+ * The phone's Settings list (coverage canvas, "Settings list"): who is signed in, then the frame's one list of
+ * sections, each a pushed screen. Nothing else stands here: what a section holds lives in that section, and the
+ * daily cap lives on Spending, so the list reads as one kind of row with one job.
  */
-function PhoneOverview({ connected, viewer, section }: { connected: ProviderInfo[] | null; viewer: string | null | undefined; section: SettingsSection | null }) {
-  const { spend } = useAppStatus();
-  // From 600 px the top bar holds the page's head and today's spend.
+function PhoneOverview({ viewer, section }: { viewer: string | null | undefined; section: SettingsSection | null }) {
   const { phone } = useAppFrame();
-  const [caps, setCaps] = useState(false);
   return (
     <>
       {/* The page's name for a screen reader; the top bar shows it, as drawn. */}
       {phone && <h1 className="sr-only">Settings</h1>}
       {!section && <ShellNotices />}
-      {phone && (
-        // A list row bleeds to the screen's edges and keeps its own 16 inside, so its words line up with the rows below.
-        <ul role="list">
-          <ListRow render={<li />} size="compact" title="Spend" status={spend ? `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}` : undefined} onClick={() => navigate(SPEND_PATH)} />
+      {viewer !== undefined && (
+        <ul role="list" aria-label="Account">
+          <ListRow
+            render={<li />}
+            leading={
+              <Avatar size="lg">
+                <AvatarFallback>{(viewer ?? "?").slice(0, 1).toUpperCase()}</AvatarFallback>
+              </Avatar>
+            }
+            title={viewer ?? "Not signed in"}
+            meta={viewer ? "Signed in" : undefined}
+          />
         </ul>
       )}
-      {connected && connected.length > 0 && (
-        // A provider is a row with its name as written, saying Connected, that opens its detail (Warpcore U-21).
-        <section aria-label="Models" className="flex flex-col">
-          <SectionHeader title="Models" count={connected.length} inset={phone} />
-          <ul role="list">
-            {connected.map((p) => (
-              <ListRow key={p.id} render={<li />} size="compact" title={p.label} status="Connected" onClick={() => navigate(settingsPath("models", p.id))} />
-            ))}
-          </ul>
-        </section>
-      )}
-      <AppFrameInset>
-        <SectionHeader title="Budget" />
-        <FieldRow size="stacked" label="Daily cap" action={<FieldRowAction onClick={() => setCaps(true)}>Change</FieldRowAction>}>
-          {spend ? usd(spend.capUsd) : "—"}
-        </FieldRow>
-        <FieldRow size="stacked" label="At the cap">
-          Paid models wait until 00:00 UTC.
-        </FieldRow>
-        <SectionHeader title="Review" />
-        <FieldRow size="stacked" label="Before anything lands">
-          You review every task's changes.
-        </FieldRow>
-        {viewer !== undefined && <p className="type-meta pt-6 pb-2 text-text-label">{viewer ? meta("Signed in", viewer) : "Not signed in"}</p>}
-        <SectionHeader title="All settings" count={SECTIONS.length} />
-      </AppFrameInset>
-      <CapsLayer open={caps} onOpenChange={setCaps} />
     </>
   );
 }
@@ -143,7 +122,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
 
   const offered = server?.enabled && server.state === "available" ? server.offered : null;
   const update: NavMarkProp | undefined = offered || newerBuild ? { square: true, label: "update ready" } : undefined;
-  const sections: FrameSection[] = SECTIONS.map((s) => ({
+  const sections: FrameSection[] = [...SECTIONS, ...(split ? [] : [SPENDING])].map((s) => ({
     value: s.value,
     label: s.label,
     icon: s.icon,
@@ -161,9 +140,9 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
       <SettingsFrame
         sections={sections}
         value={open}
-        onValueChange={(next) => (next ? navigate(settingsPath(next as SettingsSection)) : goBack(SETTINGS_PATH_ROOT))}
+        onValueChange={(next) => (next === SPENDING.value ? navigate(SPEND_PATH) : next ? navigate(settingsPath(next as SettingsSection)) : goBack(SETTINGS_PATH_ROOT))}
         head={phone ? undefined : <AppFramePageHead overline={viewer ? meta("Settings", viewer) : viewer === null ? meta("Settings", "Not signed in") : "Settings"} title="Settings" />}
-        overview={split ? undefined : <PhoneOverview connected={connected} viewer={viewer} section={section} />}
+        overview={split ? undefined : <PhoneOverview viewer={viewer} section={section} />}
       >
         <AppFrameInset>
           {(split || section) && <ShellNotices column="reading" />}
