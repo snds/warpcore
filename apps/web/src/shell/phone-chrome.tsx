@@ -1,10 +1,30 @@
 import type { MouseEvent } from "react";
-import { AppFrameBottomRow, AppFrameTopRow, AppLockup, FloatButton, TabBar, TabBarItem, TopBar, useViewport, type NavMarkProp } from "@unicron/ui";
-import { AUTOMATIONS_PATH, CHATS_PATH, PROJECTS_PATH, projectPath, SETTINGS_PATH_ROOT, type Route } from "../chat/route";
+import {
+  AppFrameBottomRow,
+  AppFrameTopRow,
+  AppLockup,
+  FloatButton,
+  IconTile,
+  TabBar,
+  TabBarItem,
+  TopBar,
+  useViewport,
+  type NavMarkProp,
+} from "@unicron/ui";
+import {
+  AUTOMATIONS_PATH,
+  CHATS_PATH,
+  PROJECTS_PATH,
+  projectPath,
+  projectSettingsPath,
+  SETTINGS_PATH_ROOT,
+  type Route,
+} from "../chat/route";
 import { useConversation } from "../chat/conversation-state";
 import { DetailChrome, useDetailChromeShown } from "./detail-chrome";
 import { goBack, navigate } from "./navigation";
 import { ShellStrip } from "./notices";
+import { projectMark, useProjects } from "./projects";
 import { useSwipeUp } from "./swipe-up";
 import { useRunReselect } from "./refresh";
 
@@ -13,10 +33,20 @@ import { useRunReselect } from "./refresh";
  * TH.2). Home holds the board (TH.4); Automations is TH.6's.
  */
 export type PhoneTab = "home" | "chats" | "automations" | "projects";
-const TABS: { tab: PhoneTab; label: string; icon: "home" | "folder" | "chat" | "timer"; path: string }[] = [
+const TABS: {
+  tab: PhoneTab;
+  label: string;
+  icon: "home" | "folder" | "chat" | "timer";
+  path: string;
+}[] = [
   { tab: "home", label: "Home", icon: "home", path: "/" },
   { tab: "chats", label: "Chats", icon: "chat", path: CHATS_PATH },
-  { tab: "automations", label: "Automations", icon: "timer", path: AUTOMATIONS_PATH },
+  {
+    tab: "automations",
+    label: "Automations",
+    icon: "timer",
+    path: AUTOMATIONS_PATH,
+  },
   { tab: "projects", label: "Projects", icon: "folder", path: PROJECTS_PATH },
 ];
 
@@ -57,7 +87,8 @@ export function phoneTab(route: Route, projectChat: boolean): PhoneTab | null {
  */
 export function phoneProject(route: Route): { id: string } | null {
   if (route.kind === "project") return { id: route.id };
-  if (route.kind === "notes" && route.project !== "me") return { id: route.project };
+  if (route.kind === "notes" && route.project !== "me")
+    return { id: route.project };
   return null;
 }
 
@@ -88,16 +119,28 @@ export type PhoneChromeProps = {
  *   nothing at the bottom (Mobile 14, Mobile 15).
  * - A pushed screen's own `DetailChrome` takes both rows while it's mounted.
  */
-export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeProps) {
+export function PhoneChrome({
+  route,
+  update,
+  waiting,
+  openSearch,
+}: PhoneChromeProps) {
   const { width } = useViewport();
   const detail = useDetailChromeShown();
   const onSearch = route.kind === "search";
   // A project's settings are pushed like the app's: a back button to its page, nothing at the bottom.
-  const inSettings = route.kind === "settings" || route.kind === "project-settings";
+  const inSettings =
+    route.kind === "settings" || route.kind === "project-settings";
   const searchSwipe = useSwipeUp(openSearch);
   const reselect = useRunReselect(route);
-  const { session } = useConversation();
-  const tab = phoneTab(route, route.kind === "session" && session?.id === route.id && Boolean(session.projectId));
+  const { session, sessions } = useConversation();
+  const projects = useProjects(sessions);
+  const tab = phoneTab(
+    route,
+    route.kind === "session" &&
+      session?.id === route.id &&
+      Boolean(session.projectId),
+  );
   const back = () => goBack("/");
   const project = phoneProject(route);
 
@@ -106,22 +149,66 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
   if (route.kind === "spend" || inSettings) {
     return (
       <>
-        <DetailChrome back={route.kind === "project-settings" ? () => goBack(projectPath(route.id)) : back} title={inSettings ? "Settings" : undefined} />
+        <DetailChrome
+          back={
+            route.kind === "project-settings"
+              ? () => goBack(projectPath(route.id))
+              : back
+          }
+          title={inSettings ? "Settings" : undefined}
+        />
         {strip}
       </>
     );
   }
 
-  const top = onSearch || project ? (
-    <AppFrameTopRow>
-      <TopBar onBack={project ? () => goBack(PROJECTS_PATH) : back} />
-    </AppFrameTopRow>
-  ) : (
-    <AppFrameTopRow
-      lockup={<AppLockup name="Warpcore" showName={width < WORDMARK_FROM ? false : undefined} />}
-      actions={<FloatButton size="l" label="Settings" icon="settings" current={inSettings ? "page" : undefined} mark={update} onClick={() => navigate(SETTINGS_PATH_ROOT)} />}
-    />
-  );
+  // A project's page has one top row (coverage canvas, Project on a phone): Back, its mark and name, its Settings.
+  const shown = project ? projects.find((p) => p.id === project.id) : undefined;
+  const projectTitle = shown ? (
+    <span className="flex min-w-0 items-center gap-2">
+      <IconTile {...projectMark(shown)} size="s" />
+      <span className="truncate">{shown.name}</span>
+    </span>
+  ) : undefined;
+  const top =
+    onSearch || project ? (
+      <AppFrameTopRow>
+        <TopBar
+          onBack={project ? () => goBack(PROJECTS_PATH) : back}
+          title={projectTitle}
+          titleAs={route.kind === "project" ? "h1" : undefined}
+          actions={
+            shown ? (
+              <FloatButton
+                size="l"
+                icon="settings"
+                label={`Settings for ${shown.name}`}
+                onClick={() => navigate(projectSettingsPath(shown.id))}
+              />
+            ) : undefined
+          }
+        />
+      </AppFrameTopRow>
+    ) : (
+      <AppFrameTopRow
+        lockup={
+          <AppLockup
+            name="Warpcore"
+            showName={width < WORDMARK_FROM ? false : undefined}
+          />
+        }
+        actions={
+          <FloatButton
+            size="l"
+            label="Settings"
+            icon="settings"
+            current={inSettings ? "page" : undefined}
+            mark={update}
+            onClick={() => navigate(SETTINGS_PATH_ROOT)}
+          />
+        }
+      />
+    );
 
   return (
     <>
@@ -129,10 +216,13 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
       {strip}
       {!detail && (
         <AppFrameBottomRow
-
           tabs={
             // Links: each section has an address. No tab is active on Search, Spend or Settings.
-            <TabBar label="Sections" navigation="links" value={tab ?? undefined}>
+            <TabBar
+              label="Sections"
+              navigation="links"
+              value={tab ?? undefined}
+            >
               {TABS.map((item) => (
                 <TabBarItem
                   key={item.tab}
@@ -153,7 +243,16 @@ export function PhoneChrome({ route, update, waiting, openSearch }: PhoneChromeP
               ))}
             </TabBar>
           }
-          end={<FloatButton size="l" label="Search" icon="search" current={onSearch ? "page" : undefined} onClick={openSearch} {...searchSwipe} />}
+          end={
+            <FloatButton
+              size="l"
+              label="Search"
+              icon="search"
+              current={onSearch ? "page" : undefined}
+              onClick={openSearch}
+              {...searchSwipe}
+            />
+          }
         />
       )}
     </>

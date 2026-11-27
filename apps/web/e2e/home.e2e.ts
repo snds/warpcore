@@ -211,6 +211,9 @@ test.describe("on a phone", () => {
     await page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /^Harbour/ }).tap();
     await expect(page).toHaveURL(`/projects/${HARBOUR}`);
     await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
+    // One top row names it, with its Settings; no larger head under it (coverage canvas).
+    await expect(page.locator('[data-slot="page-head"]')).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Settings for Harbour" })).toBeVisible();
     const views = page.getByRole("tablist", { name: "Project" });
     await expect(views.getByRole("tab", { name: /^Threads/ })).toHaveAttribute("aria-selected", "true");
     // Its threads by attention, under its name.

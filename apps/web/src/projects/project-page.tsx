@@ -1,8 +1,23 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
 import { api } from "../chat/api";
-import { AppFrameColumn, AppFrameInset, AppFramePageHead, IconButton, Skeleton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
+import {
+  AppFrameColumn,
+  AppFrameInset,
+  AppFramePageHead,
+  IconButton,
+  Skeleton,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  useAppFrame,
+} from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
-import { projectPath, projectSettingsPath, sessionPath, type ProjectView } from "../chat/route";
+import {
+  projectPath,
+  projectSettingsPath,
+  sessionPath,
+  type ProjectView,
+} from "../chat/route";
 import { projectState, tasksByProject } from "../home/project-rows";
 import { navigate, useRoute } from "../shell/navigation";
 import { projectHref, useProjects } from "../shell/projects";
@@ -11,7 +26,9 @@ import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { ProjectThreads } from "./project-threads";
 import { useProjectThreadCount } from "./thread-count";
 
-const ProjectOverview = lazy(() => import("./project-overview").then((m) => ({ default: m.ProjectOverview })));
+const ProjectOverview = lazy(() =>
+  import("./project-overview").then((m) => ({ default: m.ProjectOverview })),
+);
 
 /**
  * One project on a phone (coverage canvas, Project on a phone; decision 2): its name, what waits and
@@ -20,7 +37,13 @@ const ProjectOverview = lazy(() => import("./project-overview").then((m) => ({ d
  * Wider, a project with a chat opens on that chat with the panel beside it; one without stays here.
  * Chat is always there: a project with no chat yet gets one when it is picked.
  */
-export function ProjectPage({ id, view = "threads" }: { id: string; view?: ProjectView }) {
+export function ProjectPage({
+  id,
+  view = "threads",
+}: {
+  id: string;
+  view?: ProjectView;
+}) {
   const route = useRoute();
   const { phone } = useAppFrame();
   const { sessions, refreshSessions } = useConversation();
@@ -29,13 +52,19 @@ export function ProjectPage({ id, view = "threads" }: { id: string; view?: Proje
   const project = projects.find((p) => p.id === id);
   const { tasks: waiting } = useNeedsYou();
   const { tasks: all } = useAllTasks();
-  const counts = useMemo(() => tasksByProject(waiting, all).get(id) ?? { waiting: 0, running: 0 }, [all, id, waiting]);
+  const counts = useMemo(
+    () => tasksByProject(waiting, all).get(id) ?? { waiting: 0, running: 0 },
+    [all, id, waiting],
+  );
   const threads = useProjectThreadCount(id);
-  const projectChat = sessions.find((s) => s.kind === "project_chat" && s.projectId === id);
+  const projectChat = sessions.find(
+    (s) => s.kind === "project_chat" && s.projectId === id,
+  );
 
   // Wider, a project with a chat opens there, its panel beside it. One with no chat yet stays here.
   useEffect(() => {
-    if (!phone && project && projectChat) navigate(projectHref(project, sessions), { replace: true });
+    if (!phone && project && projectChat)
+      navigate(projectHref(project, sessions), { replace: true });
   }, [phone, project, projectChat, sessions]);
 
   const pick = (next: unknown) => {
@@ -50,19 +79,29 @@ export function ProjectPage({ id, view = "threads" }: { id: string; view?: Proje
         () => toast("The project's chat couldn't open. Try again."),
       );
     // Switching views replaces the address: Back still leaves the project, not the last view.
-    else if (next === "threads" || next === "context") navigate(projectPath(id, next), { replace: true });
+    else if (next === "threads" || next === "context")
+      navigate(projectPath(id, next), { replace: true });
   };
 
   const name = project?.name ?? "Project";
   return (
     <AppFrameColumn aria-label={name}>
       <div data-slot="project-page" className="flex flex-col gap-4 pb-6">
-        <AppFramePageHead
-          size="md"
-          overline={projectState(counts.waiting, counts.running)}
-          title={name}
-          actions={<IconButton icon="settings" label={`Settings for ${name}`} onClick={() => navigate(projectSettingsPath(id))} />}
-        />
+        {/* A phone names the project in its top row (./shell/phone-chrome.tsx); wider, the page has its head. */}
+        {!phone && (
+          <AppFramePageHead
+            size="md"
+            overline={projectState(counts.waiting, counts.running)}
+            title={name}
+            actions={
+              <IconButton
+                icon="settings"
+                label={`Settings for ${name}`}
+                onClick={() => navigate(projectSettingsPath(id))}
+              />
+            }
+          />
+        )}
         {/* The phone's 16 from the screen's edges, as the Projects list keeps them. */}
         <AppFrameInset>
           <div className="flex flex-col gap-4">

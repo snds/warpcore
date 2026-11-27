@@ -8,7 +8,7 @@ import type { Scene } from "../support/scene";
 const WARPCORE = "66666666-6666-4666-8666-000000000001";
 
 /** `ready` is a heading the screen shows once its data is in; `button` waits for a control too, where the heading is there before the data. */
-const place = (name: string, path: string, ready: string, button?: RegExp): Scene => ({
+const place = (name: string, path: string, ready: string, button?: RegExp, tab?: string): Scene => ({
   name,
   area: "projects",
   screen: name,
@@ -19,14 +19,15 @@ const place = (name: string, path: string, ready: string, button?: RegExp): Scen
     await page.goto(path);
     await expect(page.getByRole("heading", { name: ready }).first()).toBeAttached();
     if (button) await expect(page.getByRole("button", { name: button }).first()).toBeVisible();
+    if (tab) await expect(page.getByRole("tab", { name: new RegExp(`^${tab}`) })).toBeVisible();
   },
 });
 
 export const scenes: Scene[] = [
   place("home", "/", "Good afternoon, Viewer"),
   place("projects", "/projects", "Projects"),
-  place("project-page", `/projects/${WARPCORE}`, "warpcore"),
-  place("project-context", `/projects/${WARPCORE}?view=context`, "warpcore"),
+  place("project-page", `/projects/${WARPCORE}`, "warpcore", /^Settings for warpcore/, "Threads"),
+  place("project-context", `/projects/${WARPCORE}?view=context`, "warpcore", /^Settings for warpcore/, "Threads"),
   place("project-settings", `/projects/${WARPCORE}/settings`, "warpcore", /^General/),
   place("project-settings-general", `/projects/${WARPCORE}/settings/general`, "General"),
   place("automations", "/automations", "Automations"),
