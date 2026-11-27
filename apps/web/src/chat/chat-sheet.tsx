@@ -20,7 +20,8 @@ export const RECENT_CHATS = 5;
  * one, never an archived one. Pure, so the order is tested.
  */
 export function sheetChats(sessions: readonly Session[], openId: string | null, recent = RECENT_CHATS): Session[] {
-  const others = sessions.filter((s) => s.id !== openId && !s.archivedAt);
+  // As the Chats screen: a project's own chat that nothing was said in yet isn't a chat to list.
+  const others = sessions.filter((s) => s.id !== openId && !s.archivedAt && !(s.kind === "project_chat" && s.lastSeq === 0));
   const byUpdate = (a: Session, b: Session) => b.updatedAt.localeCompare(a.updatedAt);
   const pinned = others.filter((s) => s.pinnedAt).sort(byUpdate);
   const rest = others.filter((s) => !s.pinnedAt).sort(byUpdate).slice(0, recent);
