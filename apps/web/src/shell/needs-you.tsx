@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AccessoryProps } from "@unicron/ui";
-import type { TaskView } from "@warpcore/contracts";
+import type { ProjectNotify, TaskView } from "@warpcore/contracts";
 import { useAppStatus } from "../chat/conversation-state";
 import { useConversationPanel } from "../chat/panel-state";
 import { taskPath, type Route } from "../chat/route";
@@ -169,14 +169,13 @@ export function newlyWaiting(seen: ReadonlySet<string> | null, now: readonly Tas
  * and a task that begins to wait raises one corner toast with its action, which moves nothing. Not
  * for a task whose own page or chat is open: the screen already shows it.
  */
-export function NeedsYouToasts() {
+export function NeedsYouToasts({ notify }: { notify: ReadonlyMap<string, ProjectNotify> }) {
   // `sessions` is null until what waits has been read once: the empty list before that is no look at all.
   const { tasks: all, sessions } = useNeedsYou();
   const tasks = sessions === null ? null : all;
   const route = useRoute();
   const toast = useToast();
   const [seen, setSeen] = useState<Set<string> | null>(null);
-  const notify = useProjectNotify();
   const screenTask = screenTaskOf(route);
   const screenChat = route.kind === "session" ? route.id : null;
   useEffect(() => {
@@ -209,9 +208,8 @@ export function newlyDone(before: ReadonlyMap<string, string> | null, now: reado
  * A toast when a task finishes, for a project that asks for one (Project Settings, Notifications: Needs you and
  * done). Not for a task whose own page or chat is open.
  */
-export function DoneToasts() {
+export function DoneToasts({ notify }: { notify: ReadonlyMap<string, ProjectNotify> }) {
   const { tasks } = useAllTasks();
-  const notify = useProjectNotify();
   const route = useRoute();
   const toast = useToast();
   const [before, setBefore] = useState<Map<string, string> | null>(null);
@@ -229,6 +227,21 @@ export function DoneToasts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks]);
   return null;
+}
+
+/**
+ * The toasts off a phone: a task that starts to wait, and, while some project asks for it, a task that finishes
+ * (which reads every task, so it runs only then). Each project can turn them off (Project Settings, Notifications).
+ */
+export function DeskToasts() {
+  const notify = useProjectNotify();
+  const wantsDone = useMemo(() => [...notify.values()].includes("needs_you_and_done"), [notify]);
+  return (
+    <>
+      <NeedsYouToasts notify={notify} />
+      {wantsDone && <DoneToasts notify={notify} />}
+    </>
+  );
 }
 
 /**
