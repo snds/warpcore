@@ -228,13 +228,13 @@ export function ProjectSettingsPage({ id, section }: { id: string; section: Proj
               </FieldRow>
               <FieldRow size={phone ? "stacked" : "default"} label="Name" action={<FieldRowAction onClick={() => setActing("rename")}>Rename</FieldRowAction>}>
                 {/* A name is words, not a code: body type, wrapping between words on a narrow screen. */}
-                <FieldRowValue truncate="wrap" className="type-body">
-                  {project.name}
+                <FieldRowValue truncate="wrap">
+                  <span className="type-body">{project.name}</span>
                 </FieldRowValue>
               </FieldRow>
               <FieldRow size={phone ? "stacked" : "default"} label="Kind" description="Work projects only use models and connectors allowed for work. A project keeps its kind.">
-                <FieldRowValue truncate="wrap" className="type-body">
-                  {KIND[project.partition]}
+                <FieldRowValue truncate="wrap">
+                  <span className="type-body">{KIND[project.partition]}</span>
                 </FieldRowValue>
               </FieldRow>
             </>
