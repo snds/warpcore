@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Project } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { automations, docs, projects, sessions, tasks } from "../db/schema";
+import { automations, docs, downloadSources, projects, sessions, tasks } from "../db/schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 
@@ -149,6 +149,13 @@ export function createProjectStore(db: Db) {
       if (name && updated) {
         // A chat's tag is its project's name until the web app reads projects (T1.1, A4).
         await db.update(sessions).set({ projectTag: name }).where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.projectId, id)));
+        // Download sources name the projects they're for, so a renamed project stays on the ones it was on.
+        await db
+          .update(downloadSources)
+          .set({
+            projects: sql`(select coalesce(jsonb_agg(case when v = ${row.name} then ${name} else v end), '[]'::jsonb) from jsonb_array_elements_text(${downloadSources.projects}) as v)`,
+          })
+          .where(and(eq(downloadSources.ownerSub, ownerSub), sql`${downloadSources.projects} ? ${row.name}`));
       }
       return updated ?? null;
     },

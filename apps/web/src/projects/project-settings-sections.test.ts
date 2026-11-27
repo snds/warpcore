@@ -13,5 +13,7 @@ describe("Project Settings: repos and sources", () => {
     expect(sourceOn(some, "Garden")).toBe(false);
     expect(sourceProjects(some, "Garden", true, [])).toEqual(["Harbour", "Garden"]);
     expect(sourceProjects({ projects: ["Garden", "Harbour"] }, "Garden", false, [])).toEqual(["Harbour"]);
+    // Off and on again for one project comes back to every project, so ones made later get it too.
+    expect(sourceProjects({ projects: ["Harbour", "Tides"] }, "Garden", true, ["Garden", "Harbour", "Tides"])).toEqual([]);
   });
 });

@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import { Banner, Button, DropdownMenuItem, FieldRow, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, Skeleton, Switch, TextField } from "@unicron/ui";
+import { useEffect, useRef, useState } from "react";
+import { Banner, Button, DropdownMenuItem, FieldRow, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, Skeleton, TextField, ToggleRow } from "@unicron/ui";
 import { TaskRepo, type DownloadSourceView, type Project, type ProjectNotify, type UpdateProjectRequest } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { settingsPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { projectsChanged } from "../shell/projects";
-import { useToast } from "../shell/toasts";
+import { useToast, useUndoToast } from "../shell/toasts";
 import { wordsFor } from "../tasks/task-block";
 
 /** One change to the project, then every list that shows it reads it again. A failure says why. */
@@ -39,6 +39,7 @@ export const repoWords = (remote: string) => remote.replace(/^https:\/\//, "").r
 export function ProjectRepos({ project }: { project: Project }) {
   const repos = project.repos ?? [];
   const { busy, problem, change } = useProjectChange(project);
+  const undoToast = useUndoToast();
   const [address, setAddress] = useState("");
   const [branch, setBranch] = useState("main");
   const parsed = TaskRepo.safeParse({ remote: address.trim(), baseRef: branch.trim() || "main" });
@@ -77,7 +78,16 @@ export function ProjectRepos({ project }: { project: Project }) {
                           Make default
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem disabled={busy} onClick={() => void change({ repos: repos.filter((r) => r.remote !== repo.remote) })}>
+                      <DropdownMenuItem
+                        disabled={busy}
+                        onClick={() => {
+                          // Undo puts back the list and the default as they were.
+                          const before = { repos, defaultRepo: project.defaultRepo ?? null };
+                          void change({ repos: repos.filter((r) => r.remote !== repo.remote) }).then(
+                            (ok) => ok && undoToast({ what: `Removed ${repoWords(repo.remote)}`, undo: () => void change(before) }),
+                          );
+                        }}
+                      >
                         <Icon name="trash-can" />
                         Remove
                       </DropdownMenuItem>
@@ -101,6 +111,7 @@ export function ProjectRepos({ project }: { project: Project }) {
           <div className="min-w-0 flex-[3_1_16rem]">
             <TextField
               label="Repo address"
+              aria-label="Repo address"
               placeholder="https://github.com/…"
               autoComplete="off"
               value={address}
@@ -137,7 +148,12 @@ export const sourceOn = (source: Pick<DownloadSourceView, "projects">, name: str
  * leaves it for every other project the person has.
  */
 export function sourceProjects(source: Pick<DownloadSourceView, "projects">, name: string, on: boolean, everyName: readonly string[]): string[] {
-  if (on) return source.projects.length === 0 ? [] : [...new Set([...source.projects, name])];
+  if (on) {
+    if (source.projects.length === 0) return [];
+    const next = [...new Set([...source.projects, name])];
+    // On for every project again: say so as "every project", so ones made later get it too.
+    return everyName.length > 0 && everyName.every((n) => next.includes(n)) ? [] : next;
+  }
   const from = source.projects.length === 0 ? everyName : source.projects;
   return from.filter((n) => n !== name);
 }
@@ -179,13 +195,13 @@ export function ProjectConnectors({ project, everyName }: { project: Project; ev
       {(problem || sourceProblem) && <Banner tone="critical" size="compact" body={problem ?? sourceProblem!} />}
       <div className="flex flex-col gap-3">
         <SectionHeader title="Linear" />
-        <FieldRow
-          label="Linear"
-          description="New tasks here are filed in Linear, when this server sends tasks there. Ones already filed keep following."
-          action={<Switch checked={linear} disabled={busy} aria-label={`Linear: ${linear ? "on" : "off"}`} onCheckedChange={(on) => void change({ linear: on })} />}
-        >
-          {linear ? "On" : "Off"}
-        </FieldRow>
+        <ToggleRow
+          label="File new tasks in Linear"
+          description="When this server sends tasks there. Ones already filed keep following."
+          checked={linear}
+          disabled={busy}
+          onCheckedChange={(on) => void change({ linear: on })}
+        />
       </div>
       <div className="flex flex-col gap-3">
         <SectionHeader title="Download sources" />
@@ -195,14 +211,14 @@ export function ProjectConnectors({ project, everyName }: { project: Project; ev
           sources.map((source) => {
             const on = sourceOn(source, project.name);
             return (
-              <FieldRow
+              <ToggleRow
                 key={source.id}
                 label={source.name}
-                description={source.projects.length === 0 ? "Every project" : on ? "This project and others you picked" : "Off for this project"}
-                action={<Switch checked={on} disabled={saving === source.id} aria-label={`${source.name}: ${on ? "on" : "off"}`} onCheckedChange={(next) => void flip(source, next)} />}
-              >
-                {source.url}
-              </FieldRow>
+                description={`${source.projects.length === 0 ? "Every project" : on ? "This project and others you picked" : "Off for this project"} · ${repoWords(source.url)}`}
+                checked={on}
+                disabled={saving === source.id}
+                onCheckedChange={(next) => void flip(source, next)}
+              />
             );
           })
         ) : (
@@ -228,6 +244,8 @@ const NOTIFY: { value: ProjectNotify; label: string; says: string }[] = [
 export function ProjectNotifications({ project }: { project: Project }) {
   const { busy, problem, change } = useProjectChange(project);
   const toast = useToast();
+  // Quick changes say "saved" once, not once per press.
+  const lastSaid = useRef(0);
   const [value, setValue] = useState<ProjectNotify>(project.notify ?? "needs_you");
   useEffect(() => setValue(project.notify ?? "needs_you"), [project.notify]);
   const picked = NOTIFY.find((n) => n.value === value)!;
@@ -240,7 +258,11 @@ export function ProjectNotifications({ project }: { project: Project }) {
         onValueChange={(next) => {
           const before = value;
           setValue(next as ProjectNotify);
-          void change({ notify: next as ProjectNotify }).then((ok) => (ok ? toast("Notifications saved") : setValue(before)));
+          void change({ notify: next as ProjectNotify }).then((ok) => {
+            if (!ok) return setValue(before);
+            if (Date.now() - lastSaid.current > 4000) toast("Notifications saved");
+            lastSaid.current = Date.now();
+          });
         }}
       >
         {NOTIFY.map((n) => (
