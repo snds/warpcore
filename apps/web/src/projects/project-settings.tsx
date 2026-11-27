@@ -101,7 +101,7 @@ function ProjectInstructions({ project }: { project: Project }) {
 }
 
 /** This project's automations, each with Run now and its switch, as on the Automations page. */
-function ProjectAutomations({ projectId }: { projectId: string }) {
+function ProjectAutomations({ projectId, projectName }: { projectId: string; projectName: string }) {
   const [list, setList] = useState<Automation[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -138,7 +138,7 @@ function ProjectAutomations({ projectId }: { projectId: string }) {
           Open Automations
         </Button>
       </div>
-      <NewAutomation open={making} onOpenChange={setMaking} projectId={projectId} onMade={(made) => setList((rows) => [made, ...(rows ?? [])])} />
+      <NewAutomation open={making} onOpenChange={setMaking} projectId={projectId} projectName={projectName} onMade={(made) => setList((rows) => [made, ...(rows ?? [])])} />
     </div>
   );
 }
@@ -240,7 +240,7 @@ export function ProjectSettingsPage({ id, section }: { id: string; section: Proj
             </>
           )}
           {open === "instructions" && <ProjectInstructions project={project} />}
-          {open === "automations" && <ProjectAutomations projectId={project.id} />}
+          {open === "automations" && <ProjectAutomations projectId={project.id} projectName={project.name} />}
           {open === "danger" && (
             <>
               <FieldRow

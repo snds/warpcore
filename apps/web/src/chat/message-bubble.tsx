@@ -150,6 +150,7 @@ export const MessageBubble = memo(function MessageBubble(props: { message: Messa
 function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode }) {
   // TH.8: Reply, then Copy, on every message with words. Reply quotes it over the composer.
   const picked = useRef<string | null>(null);
+  const [open, setOpen] = useState(false);
   const copy = message.content ? (
     <>
       {onReply && (
@@ -179,8 +180,8 @@ function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; 
       <ChatMessage role="user" meta={meta("Brought in", clock(message.createdAt))} state={state} actions={<CopyMessage text={handoff.body} />}>
         <div className="flex flex-col items-start gap-2">
           {`From “${handoff.title}”`}
-          <Collapsible>
-            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>Show the conversation</CollapsibleTrigger>
+          <Collapsible open={open} onOpenChange={setOpen}>
+            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>{open ? "Hide the conversation" : "Show the conversation"}</CollapsibleTrigger>
             <CollapsibleContent>
               <div className="pt-2">{handoff.body}</div>
             </CollapsibleContent>
