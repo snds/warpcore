@@ -8,7 +8,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it } from "vitest";
 import { projectPath, UpdateProjectRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { projects, sessions, tasks } from "../db/schema";
+import { downloadSources, projects, sessions, tasks } from "../db/schema";
 import { createSessionStore } from "../sessions/store";
 import { createTaskStore } from "../tasks/store";
 import { createProjectStore, folderFor, toProject, type ProjectRow } from "./store";
@@ -156,6 +156,21 @@ describe("projects (T1.2)", { timeout: 30_000 }, () => {
     expect(toProject((await store.update("sean", id, { repos: [a] })) as ProjectRow)).toMatchObject({ repos: [a], defaultRepo: null });
     expect(UpdateProjectRequest.safeParse({ repos: [{ remote: "http://insecure.example/x" }] }).success).toBe(false);
     expect(UpdateProjectRequest.safeParse({ notify: "always" }).success).toBe(false);
+  });
+
+  it("keeps a renamed project on the download sources it was on", async () => {
+    const db = await freshDb();
+    const store = createProjectStore(db);
+    const chat = await createSessionStore(db).create("sean", { title: "x", projectTag: "Harbour", partition: "personal" });
+    const row = { ownerSub: "sean", scheme: "https", host: "npm.example", pathPrefix: "/" };
+    await db.insert(downloadSources).values([
+      { ...row, id: "00000000-0000-4000-8000-000000000001", name: "Picked", projects: ["Harbour", "Tides"] },
+      { ...row, id: "00000000-0000-4000-8000-000000000002", name: "Every", projects: [] },
+      { ...row, id: "00000000-0000-4000-8000-000000000003", name: "Other", projects: ["Tides"] },
+    ]);
+    await store.update("sean", chat.projectId!, { name: "Port" });
+    const lists = (await db.select().from(downloadSources)).sort((x, y) => x.id.localeCompare(y.id)).map((s) => s.projects);
+    expect(lists).toEqual([["Port", "Tides"], [], ["Tides"]]);
   });
 
   it("pins and marks unread without moving it in the list, and unpins and clears (TH.3)", async () => {
