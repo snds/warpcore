@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { markPendingSetting } from "./setting-rows";
 import {
   AppFrameInset,
   AppFramePageHead,
@@ -111,6 +112,8 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   const open = section ?? (split ? "models" : null);
 
   // A provider's detail takes focus itself, as a layer or a pushed screen.
+  // A row the command menu asked for: marked once this section has drawn it.
+  useEffect(() => markPendingSetting(), [section]);
   useEffect(() => {
     if (!section || provider) return;
     const heading = document.querySelector<HTMLElement>('[data-slot="settings-frame-head"] h2');
