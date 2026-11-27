@@ -164,9 +164,10 @@ export function PhoneChrome({
 
   // A project's page has one top row (coverage canvas, Project on a phone): Back, its mark and name, its Settings.
   const shown = project ? projects.find((p) => p.id === project.id) : undefined;
+  const mark = shown ? projectMark(shown) : undefined;
   const projectTitle = shown ? (
     <span className="flex min-w-0 items-center gap-2">
-      <IconTile {...projectMark(shown)} size="s" />
+      <IconTile icon={mark!.icon} swatch={mark!.swatch} size="s" />
       <span className="truncate">{shown.name}</span>
     </span>
   ) : undefined;
