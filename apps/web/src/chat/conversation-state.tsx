@@ -45,7 +45,11 @@ export type LiveReply = {
   route: Extract<ReplyEvent, { type: "routing" }> | null;
   /** What it has done and is doing, step by step (TH.9). */
   steps: ReplyStep[];
+  /** A quiet stretch the server named, and since when (pi-desktop: every wait has a name). Words or a tool end it. */
+  wait: { phase: ReplyWait; attempt: number | null; since: number } | null;
 };
+
+export type ReplyWait = Extract<ReplyEvent, { type: "phase" }>["phase"];
 
 export type ConversationState = {
   status: "loading" | "ready" | "signed-out" | "failed";
@@ -98,6 +102,11 @@ export type ConversationState = {
   putBack: number;
   /** The newest finished message is a person's, with nothing answering it. */
   canRetry: boolean;
+  /**
+   * The newest message is a reply that was cut off or stopped with words in it: Continue carries on from
+   * them, keeping that work, where Try again would write it all again (pi-desktop's single Continue).
+   */
+  canContinue: boolean;
   /** Whether there's more to read further back, and whether it's on its way. */
   earlier: "more" | "loading" | "none";
   loadEarlier: () => Promise<void>;
@@ -107,7 +116,12 @@ export type ConversationState = {
   setReplyTo: (quote: Quote | null) => void;
   setAlias: (alias: string) => void;
   send: () => Promise<void>;
-  retry: () => Promise<void>;
+  /** Answers the person's newest message again; with `resume`, continues the cut-off reply instead. */
+  retry: (how?: { resume?: boolean }) => Promise<void>;
+  /**
+   * Stops the reply. Stopped before a word or a step arrived, the message comes back into the box to
+   * change, as if it had never been sent (pi-desktop's smart Stop).
+   */
   stop: () => Promise<void>;
   open: (sessionId: string) => Promise<void>;
   startNew: () => void;
@@ -282,14 +296,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const follow = useCallback(
     (reply: Reply) => {
       stopFollowing();
-      setLive({ reply, text: "", route: null, steps: [] });
+      setLive({ reply, text: "", route: null, steps: [], wait: null });
       let pending = "";
       let paint: ReturnType<typeof setTimeout> | undefined;
       const flush = () => {
         paint = undefined;
         const text = pending;
         pending = "";
-        if (text) setLive((current) => (current?.reply.id === reply.id ? { ...current, text: current.text + text, steps: endOpen(current.steps, Date.now()) } : current));
+        if (text) setLive((current) => (current?.reply.id === reply.id ? { ...current, text: current.text + text, steps: endOpen(current.steps, Date.now()), wait: null } : current));
       };
       const finish = (message: Message | null) => {
         clearTimeout(paint);
@@ -313,8 +327,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
               pending += event.text;
               paint ??= setTimeout(flush, PAINT_MS);
               break;
+            case "phase":
+              setLive((current) => (current?.reply.id === reply.id ? { ...current, wait: { phase: event.phase, attempt: event.attempt ?? null, since: Date.now() } } : current));
+              break;
             case "tool_call":
-              setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepStarted(current.steps, event.call, Date.now()) } : current));
+              setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepStarted(current.steps, event.call, Date.now()), wait: null } : current));
               break;
             case "tool_result":
               setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepEnded(current.steps, event.toolCallId, Date.now()) } : current));
@@ -583,9 +600,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   }, [catchUp, fail, refreshSpend]);
 
   const startReply = useCallback(
-    async (sessionId: string, chosen: string) => {
+    async (sessionId: string, chosen: string, resume = false) => {
       setNotice(null);
-      follow(await api.startReply(sessionId, chosen));
+      follow(await api.startReply(sessionId, chosen, resume));
     },
     [follow, setNotice],
   );
@@ -693,17 +710,20 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     if (!draft.trim()) setWaitingToSend(false);
   }, [draft]);
 
-  const retry = useCallback(async () => {
+  const retry = useCallback(async (how: { resume?: boolean } = {}) => {
     if (!session || !alias || live) return;
     try {
-      await startReply(session.id, alias);
+      await startReply(session.id, alias, how.resume === true);
     } catch (err) {
       fail(err);
     }
   }, [alias, fail, live, session, startReply]);
 
+  const editLastNow = useRef<() => Promise<void>>(async () => {});
   const stop = useCallback(async () => {
     if (!live) return;
+    // Nothing came yet: the message goes back in the box. Taking it back stops the reply too.
+    if (live.text === "" && live.steps.length === 0) return editLastNow.current();
     try {
       await api.cancelReply(live.reply);
     } catch (err) {
@@ -734,6 +754,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setTakingBack(false);
     }
   }, [fail, remember, setDraft, setNotice, stopFollowing, takingBack]);
+
+  editLastNow.current = editLast;
 
   const startNew = useCallback(() => {
     showNew();
@@ -795,14 +817,16 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const dismissElsewhere = useCallback(() => setElsewhere(null), []);
 
   const canRetry = !live && messages.filter((m) => m.status === "complete").at(-1)?.role === "user";
+  const newest = messages.at(-1);
+  const canContinue = canRetry && newest?.role === "assistant" && newest.status !== "complete" && newest.content.trim() !== "";
   const earlier = loadingEarlier ? "loading" : reachedStart || !messages[0] || messages[0].seq <= 1 ? "none" : "more";
 
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

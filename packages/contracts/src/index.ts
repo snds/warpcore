@@ -209,7 +209,11 @@ export const MessagesQuery = z.object({
 export type MessagesQuery = z.infer<typeof MessagesQuery>;
 
 /** POST /api/sessions/:id/replies. Answers the session's newest message. */
-export const StartReplyRequest = z.object({ alias: storableText(100) });
+export const StartReplyRequest = z.object({
+  alias: storableText(100),
+  /** Continue: pick up a reply that was cut off, keeping what it had written, instead of answering again. */
+  resume: z.boolean().optional(),
+});
 export type StartReplyRequest = z.infer<typeof StartReplyRequest>;
 
 /** What can be asked for: a task, what normally answers it, and what answers when that can't. */
@@ -308,6 +312,11 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   /** The alias asked for, what's answering, and whether that's its fallback. Comes before any text. */
   z.object({ type: z.literal("routing"), alias: z.string(), model: z.string(), routing: z.enum(["primary", "fallback"]) }),
   z.object({ type: z.literal("token"), text: z.string() }),
+  /**
+   * A quiet stretch, named, so a wait never reads as stuck: starting, waiting for the model, retrying,
+   * compacting the chat, or preparing the next step after a tool. Words arriving end it.
+   */
+  z.object({ type: z.literal("phase"), phase: z.enum(["starting", "model", "retrying", "compacting", "next_step"]), attempt: z.number().int().positive().optional() }),
   z.object({ type: z.literal("tool_call"), call: ToolCall }),
   z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),
   /** `spend` is null if the gateway couldn't say, and can lag the newest reply by up to a minute. */

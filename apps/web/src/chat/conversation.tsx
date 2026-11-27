@@ -31,7 +31,7 @@ import { LoadingRows } from "../shell/focus-frame";
 import { useContextControls, useListPanel } from "./panel-state";
 import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
-import { useAppStatus, useConversation, type LiveReply } from "./conversation-state";
+import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { MessageMenu } from "./message-menu";
 import { useToast } from "../shell/toasts";
@@ -238,7 +238,7 @@ function ContextStrip() {
 }
 
 /**
- * A task of this chat that ended while the chat was open (U-04, chat workspace 04): `Finished 14:26
+ * A task of this chat that ended while the chat was open (U-04, chat workspace 04): `Ended 14:26
  * // $0.61` and its title. Gone once opened or put away, and when another chat opens.
  */
 function useFinishedHere(): AccessoryProps | null {
@@ -256,7 +256,8 @@ function useFinishedHere(): AccessoryProps | null {
     if (done.length) setEnded(done.at(-1)!);
   }, [chat, tasks]);
   if (!ended || ended.sessionId !== chat) return null;
-  const word = ended.state === "done" ? "Finished" : ended.state === "failed" ? "Failed" : "Stopped";
+  // "Ended", never "Done" or "Finished": a run ending is not proof it worked (pi-desktop). Review says whether it did.
+  const word = ended.state === "done" ? "Ended" : ended.state === "failed" ? "Failed" : "Stopped";
   const open = () => {
     setEnded(null);
     openBeside("task", ended.id);
@@ -341,9 +342,13 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
   // TH.9: a tool at work says what it's doing, in plain words, with its own time.
   const open = live.steps.find((s) => s.endedAt === null) ?? null;
   const now = useTicking(open !== null);
+  const wait = live.wait;
+  const waitNow = useTicking(wait !== null);
   const doing = open ? `${open.label} · ${stepTime(now - open.startedAt)}` : null;
-  const phase = stopping ? "stopping" : (doing ?? (!route ? "waiting" : live.text === "" ? "thinking" : "writing"));
-  const orb = phase === "waiting" ? "queued" : phase === "thinking" ? "thinking" : "working";
+  // pi-desktop: every quiet stretch is named, with its own time, so a wait never reads as stuck.
+  const waiting = !doing && wait ? `${waitWords(wait.phase, wait.attempt)} · ${stepTime(waitNow - wait.since)}` : null;
+  const phase = stopping ? "stopping" : (doing ?? waiting ?? (!route ? "waiting" : live.text === "" ? "thinking" : "writing"));
+  const orb = !route && !doing ? "queued" : phase === "thinking" ? "thinking" : "working";
   const provenance = route
     ? { alias: route.alias, model: route.model, routing: route.routing, inputTokens: null, outputTokens: null, costUsd: null }
     : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
@@ -352,6 +357,35 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
       <FoldedSteps steps={live.steps} />
     </LiveChatMessage>
   );
+}
+
+/** A named wait's words (pi-desktop's quiet phases). No percentages: only what it's doing. */
+export function waitWords(phase: ReplyWait, attempt: number | null): string {
+  switch (phase) {
+    case "starting":
+      return "Starting";
+    case "model":
+      return "Waiting for the model";
+    case "retrying":
+      return attempt ? `Retrying (attempt ${attempt})` : "Retrying";
+    case "compacting":
+      return "Compacting the chat";
+    case "next_step":
+      return "Preparing next step";
+  }
+}
+
+/**
+ * Continue: a reply cut off or stopped, followed by the reply that carried on from it, which holds all
+ * its words. The first is kept, but only the second is shown.
+ */
+export function supersededPartials(messages: readonly Message[]): Set<string> {
+  const hidden = new Set<string>();
+  messages.forEach((m, i) => {
+    const next = messages[i + 1];
+    if (m.role === "assistant" && m.status !== "complete" && m.content && next?.role === "assistant" && next.content.startsWith(m.content)) hidden.add(m.id);
+  });
+  return hidden;
 }
 
 /** Where unread starts (TH.9): a hairline with "New" at its end. */
@@ -428,7 +462,7 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter } = useConversation();
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
   const notice = signInNeeded ? null : said;
   // Reading back: the place to hold while older messages arrive above it.
@@ -444,14 +478,19 @@ function MessageList({ stopping }: { stopping: boolean }) {
   // Nothing finished answers the person's newest message: the line and Try again go under the newest
   // message, theirs or the reply that broke off (U-07).
   const unanswered = canRetry && !signInNeeded ? (messages.at(-1)?.id ?? null) : null;
+  // A reply cut off with words in it continues from them (pi-desktop): its work is kept. One action, never two.
   const retryButton = useMemo(
     () => (
-      <Button variant="secondary" size="sm" onClick={() => void retry()}>
-        Try again
+      <Button variant="secondary" size="sm" onClick={() => void retry({ resume: canContinue })}>
+        {canContinue ? "Continue" : "Try again"}
       </Button>
     ),
-    [retry],
+    [canContinue, retry],
   );
+  // The person stopped it: no error to show, only the way on.
+  const stoppedByThem = messages.at(-1)?.status === "cancelled";
+  // A cut-off reply that Continue carried on is inside the one that continued it, so it isn't shown twice.
+  const superseded = useMemo(() => supersededPartials(messages), [messages]);
   // This chat's tasks, each where it was made among the messages (chat workspace 01).
   const { tasks } = useChatTasks();
   const placed = useMemo(() => tasksAmongMessages(messages, tasks ?? []), [messages, tasks]);
@@ -573,14 +612,16 @@ function MessageList({ stopping }: { stopping: boolean }) {
         {messages.map((message) => (
           <Fragment key={message.id}>
             {message.id === firstNew && <NewDivider />}
-            <MessageBubble
-              message={message}
-              onEdit={message.id === lastMine ? edit : undefined}
-              onReply={reply}
-              onLongPress={longPress}
-              error={message.id === unanswered ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
-              retry={message.id === unanswered ? retryButton : undefined}
-            />
+            {!superseded.has(message.id) && (
+              <MessageBubble
+                message={message}
+                onEdit={message.id === lastMine ? edit : undefined}
+                onReply={reply}
+                onLongPress={longPress}
+                error={message.id === unanswered && (notice || !stoppedByThem) ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
+                retry={message.id === unanswered ? retryButton : undefined}
+              />
+            )}
             {placed.after.has(message.id) && <InlineTasks tasks={placed.after.get(message.id)!} />}
           </Fragment>
         ))}

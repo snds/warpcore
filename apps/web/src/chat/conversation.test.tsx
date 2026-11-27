@@ -329,7 +329,7 @@ describe("provenance", () => {
 });
 
 describe("when things go wrong", () => {
-  it("keeps what came, says why, and offers Try again", async () => {
+  it("keeps what came, says why, and offers Continue, which carries on from it", async () => {
     const { calls } = fakeApi();
     await startReplying();
     source().emit(ROUTING);
@@ -343,19 +343,48 @@ describe("when things go wrong", () => {
     expect(screen.getByText("half a thou")).toBeVisible();
     expect(screen.getByText("cut off")).toBeVisible();
 
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    // One action, never two: the words so far are kept and carried on from.
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(2));
-    expect(calls.filter((c) => c.path.endsWith("/replies") && c.method === "POST")).toHaveLength(2);
+    const starts = calls.filter((c) => c.path.endsWith("/replies") && c.method === "POST");
+    expect(starts).toHaveLength(2);
+    expect(starts[1]!.body).toEqual({ alias: "draft", resume: true });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
-  it("stops a reply on request", async () => {
+  it("names a quiet wait with its time", async () => {
+    fakeApi();
+    await startReplying();
+    source().emit({ type: "phase", phase: "starting" });
+    expect(await screen.findByText(/Starting · 0:0\d/)).toBeVisible();
+    source().emit({ type: "phase", phase: "retrying", attempt: 2 });
+    expect(await screen.findByText(/Retrying \(attempt 2\)/)).toBeVisible();
+  });
+
+  it("puts the message back in the box when Stop comes before any answer", async () => {
+    const { calls } = fakeApi({
+      [`DELETE /api/sessions/${SESSION_ID}/turns/last`]: { body: { message: message({ seq: 1, role: "user", content: "hello", alias: "draft" }) } },
+    });
+    await startReplying();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("hello"));
+    expect(calls.some((c) => c.method === "DELETE" && c.path === `/api/sessions/${SESSION_ID}/turns/last`)).toBe(true);
+    expect(calls.some((c) => c.path.endsWith("/cancel"))).toBe(false);
+  });
+
+  it("stops a reply on request, with no error for a stop", async () => {
     const { calls } = fakeApi();
     await startReplying();
+    source().emit(ROUTING);
+    source().emit({ type: "token", text: "so" });
+    await screen.findByText("so");
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/cancel"))).toBe(true));
     source().emit({ type: "done", message: message({ content: "some", status: "cancelled", alias: "draft" }) });
     expect(await screen.findByText("stopped")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeVisible();
   });
 
   it("tells the shell when signed out, or when nothing can load, and draws nothing itself", async () => {

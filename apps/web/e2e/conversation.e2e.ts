@@ -402,10 +402,10 @@ test.describe("laptop", () => {
     await expect(page.getByRole("table")).toBeVisible();
   });
 
-  test("offers Try again after a reply that was cut off", async ({ page }) => {
+  test("offers Continue after a reply that was cut off", async ({ page }) => {
     await open(page, { messages: EARLIER });
     await expect(page.locator('[data-slot="chat-message-end"]')).toHaveText("cut off");
-    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByText("the answer")).toBeVisible();
   });
 

@@ -10,7 +10,7 @@ import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { projects } from "../db/schema";
 import { GatewayError, type ChatMessage, type Gateway, type GatewayChunk } from "../gateway";
-import { contextFor, createReplies, projectInstructionsText, RULES, type ChatTool } from "./replies";
+import { CONTINUE_RULE, contextFor, createReplies, projectInstructionsText, RULES, type ChatTool } from "./replies";
 import { createSessionStore } from "./store";
 
 const client = new PGlite();
@@ -114,7 +114,10 @@ async function read(response: Response, count = Infinity): Promise<Frame[]> {
     for (const part of parts) {
       const id = /^id: ?(\d+)$/m.exec(part)?.[1];
       const data = /^data: ?(.*)$/m.exec(part)?.[1];
-      if (id && data) frames.push({ id: Number(id), event: ReplyEvent.parse(JSON.parse(data)) });
+      if (!id || !data) continue;
+      const event = ReplyEvent.parse(JSON.parse(data));
+      // Named waits (phase) come between the others; these tests are about what they say, so they skip them.
+      if (event.type !== "phase") frames.push({ id: Number(id), event });
     }
   }
   await reader.cancel();
@@ -148,7 +151,8 @@ describe("a reply", () => {
     const frames = await read(response);
 
     expect(frames.map((f) => f.event.type)).toEqual(["routing", "token", "token", "cost", "done"]);
-    expect(frames.map((f) => f.id)).toEqual([1, 2, 3, 4, 5]);
+    // Ids 1 and 2 are the named waits: starting, then waiting for the model.
+    expect(frames.map((f) => f.id)).toEqual([3, 4, 5, 6, 7]);
     expect(frames[0]!.event).toEqual({ type: "routing", alias: "draft", model: "ollama_chat/qwen3.6:35b", routing: "primary" });
     expect(frames[3]!.event).toEqual({ type: "cost", inputTokens: 5, outputTokens: 2, costUsd: "0.012346", spend: SPEND });
 
@@ -224,7 +228,7 @@ describe("reconnecting", () => {
 
     const after = await read(await call(ALICE, url, undefined, { "last-event-id": String(before.at(-1)!.id) }));
     expect(text([...before, ...after])).toBe("one two three four");
-    expect([...before, ...after].map((f) => f.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect([...before, ...after].map((f) => f.id)).toEqual([3, 4, 5, 6, 7, 8, 9]);
     expect(after.at(-1)!.event.type).toBe("done");
   });
 
@@ -234,8 +238,8 @@ describe("reconnecting", () => {
     const session = await newSession();
     const reply = await startReply(session.id);
     fake.feed(...COMPLETE);
-    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events?after=3`));
-    expect(frames.map((f) => f.id)).toEqual([4, 5]);
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events?after=5`));
+    expect(frames.map((f) => f.id)).toEqual([6, 7]);
   });
 
   it("lets a second device follow from the start while it runs", async () => {
@@ -267,6 +271,34 @@ describe("failure", () => {
     await expect.poll(() => fake.received.length).toBe(2);
     expect(fake.received[1]).toEqual([RULES, { role: "user", content: "hello" }]);
     fake.feed("end");
+  });
+
+  it("continues a cut-off reply from its own words, and keeps all of them in one message", async () => {
+    const fake = fakeGateway();
+    const { call, newSession } = setup(fake.gateway);
+    const session = await newSession();
+    await store.append(ALICE, session.id, { role: "assistant", content: "half a", status: "interrupted" });
+    const response = await call(ALICE, `/sessions/${session.id}/replies`, { alias: "draft", resume: true });
+    expect(response.status).toBe(202);
+    const reply = Reply.parse(((await response.json()) as { reply: unknown }).reply);
+    await expect.poll(() => fake.received.length).toBe(1);
+    expect(fake.received[0]).toEqual([RULES, { role: "user", content: "hello" }, { role: "assistant", content: "half a" }, { role: "system", content: CONTINUE_RULE }]);
+    fake.feed({ text: " thought" }, "end");
+    const frames = await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    expect(text(frames)).toBe("half a thought");
+    expect(frames.at(-1)!.event).toMatchObject({ type: "done", message: { content: "half a thought", status: "complete" } });
+  });
+
+  it("names its quiet stretches: starting, waiting for the model, and the step after a tool", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed(...COMPLETE);
+    const response = await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`);
+    const body = await response.text();
+    const phases = [...body.matchAll(/"phase":"(\w+)"/g)].map((m) => m[1]);
+    expect(phases).toEqual(["starting", "model"]);
   });
 
   it("lists the aliases there are", async () => {
