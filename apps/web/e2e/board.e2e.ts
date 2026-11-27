@@ -36,6 +36,8 @@ function task(n: number, over: Partial<TaskView>, unread = false): TaskView {
     alias: "coding",
     policy: "auto",
     urgent: false,
+    doneWhen: null,
+    autonomy: "ask",
     gaming: null,
     spendCapUsd: 2,
     spentUsd: null,

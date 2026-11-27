@@ -1,4 +1,4 @@
-import { type AnswerTaskRequest, Checkpoint, type EngineEvent, filesInDiff, isPermissionQuestion, QUESTION_WAIT_MS, TaskSpec, taskStateAfter } from "@warpcore/contracts";
+import { type AnswerTaskRequest, Checkpoint, type EngineEvent, filesInDiff, isPermissionQuestion, QUESTION_WAIT_MS, type TaskAutonomy, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { runTask, type TaskParts } from "../engines/run-task";
 import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
@@ -66,8 +66,11 @@ const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\
 export const NO_REPO_NOTE =
   "This task has no repo: the folder you start in is empty. Anything the person should get, such as a document or a file, goes in this folder, and it's what they review. If the answer is just words, say it in your last message and leave the folder empty.";
 
-export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { context?: TaskRow["context"]; repoRemote?: string | null }, allowed: string[]): string {
-  const parts = [task.instructions.trim(), `Plan:\n${task.plan.map((step, at) => `${at + 1}. ${step}`).join("\n")}`];
+export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null }, allowed: string[]): string {
+  const parts = [task.instructions.trim()];
+  // The person's own words too, so not quoted: the outcome they'll check the work against.
+  if (task.doneWhen?.trim()) parts.push(`Done when:\n${task.doneWhen.trim()}\nWork toward that, and say in your last message whether it is met.`);
+  parts.push(`Plan:\n${task.plan.map((step, at) => `${at + 1}. ${step}`).join("\n")}`);
   if (task.repoRemote === null) parts.push(NO_REPO_NOTE);
   if (allowed.length) {
     const asked = allowed.map((question) => `- ${question}`).join("\n");
@@ -346,6 +349,9 @@ export function createTaskRunner(options: RunnerOptions) {
     if (!waitingRow) return;
     if (isPermissionQuestion(question) && allowed.some((allowance) => sameQuestion(allowance, question))) {
       await answerQuestion(waitingRow, { how: "always" }, true);
+    } else if (isPermissionQuestion(question) && waitingRow.autonomy === "auto") {
+      // Started as "don't ask": yes, this once, and the trace says so. Review still gates what lands.
+      await answerQuestion(waitingRow, { how: "once" }, "auto");
     }
   }
 
@@ -371,7 +377,7 @@ export function createTaskRunner(options: RunnerOptions) {
     }
   }
 
-  async function answerQuestion(row: TaskRow & { projectTag?: string | null }, request: AnswerTaskRequest | { how: "timeout" }, remembered = false) {
+  async function answerQuestion(row: TaskRow & { projectTag?: string | null }, request: AnswerTaskRequest | { how: "timeout" }, remembered: boolean | "auto" = false) {
     if (row.state !== "needs_you" || row.waiting?.kind !== "question") throw new TaskConflict("There's no question waiting.");
     const question = row.waiting.question;
     const words = request.how === "reply" ? request.text : ANSWERS[request.how];
@@ -381,7 +387,7 @@ export function createTaskRunner(options: RunnerOptions) {
     const moved = await store.transition(row.id, ["needs_you"], { state: "queued", waiting: null, checkpoint: next, stopAskedAt: null });
     if (!moved) throw new TaskConflict("There's no question waiting.");
     if (request.how === "always" && !remembered) await store.allow(row.ownerSub, row.projectTag ?? null, question);
-    await store.append(row.id, { type: "answered", how: request.how, answer: remembered ? `${words} (allowed for this project earlier)` : words });
+    await store.append(row.id, { type: "answered", how: request.how, answer: remembered === "auto" ? `${words} (started without asking)` : remembered ? `${words} (allowed for this project earlier)` : words });
     enqueue(row.id);
   }
 
@@ -402,10 +408,10 @@ export function createTaskRunner(options: RunnerOptions) {
       if (!on) pump();
     },
 
-    async start(id: string) {
+    async start(id: string, autonomy: TaskAutonomy = "ask") {
       if (!parts) throw new TaskConflict("Tasks aren't set up on this server.");
       if (held) throw new TaskConflict("Warpcore is updating. Start it once it's back.");
-      const moved = await store.transition(id, ["planned"], { state: "queued" });
+      const moved = await store.transition(id, ["planned"], { state: "queued", autonomy });
       if (!moved) throw new TaskConflict("It has already started.");
       enqueue(id);
     },

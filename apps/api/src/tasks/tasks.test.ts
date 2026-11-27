@@ -340,6 +340,34 @@ describe("tasks", () => {
     expect(JSON.stringify(shown.body.trace)).toContain("allowed for this project earlier");
   });
 
+  it("started without asking: a permission question is answered yes, once, and the trace says so", async () => {
+    const { call, runner, store } = setup();
+    const sessionId = await newSession(call, "alice", "warpcore");
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Add tests", repo: REPO })).body.task.id;
+    expect((await call("alice", "POST", `/tasks/${id}/start`, { autonomy: "sometimes" })).status).toBe(400);
+    engine.scripts.push(asks("Can I install vitest?"), finishes);
+    const started = await call("alice", "POST", `/tasks/${id}/start`, { autonomy: "auto" });
+    expect(started.body.task.autonomy).toBe("auto");
+    await runner.settled();
+    const shown = await call("alice", "GET", `/tasks/${id}`);
+    expect(shown.body.task.waiting?.kind).not.toBe("question");
+    expect(JSON.stringify(shown.body.trace)).toContain("started without asking");
+    // Once is not always: nothing is remembered for the project.
+    expect(await store.allowances("alice", "warpcore")).toEqual([]);
+  });
+
+  it("carries Done when to the engine in the person's words, and it can be changed before Start", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call, "alice", "warpcore");
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Add tests", repo: REPO })).body.task.id;
+    const changed = await call("alice", "PATCH", `/tasks/${id}`, { doneWhen: "pnpm test passes" });
+    expect(changed.body.task.doneWhen).toBe("pnpm test passes");
+    engine.scripts.push(finishes);
+    await call("alice", "POST", `/tasks/${id}/start`);
+    await runner.settled();
+    expect(engine.calls.at(-1)!.task!.instructions).toContain("Done when:\npnpm test passes");
+  });
+
   it("takes the safe answer when nobody answers in time", async () => {
     const { call, runner } = setup();
     const sessionId = await newSession(call);

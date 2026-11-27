@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, type ApiError, ApproveTaskRequest, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { WorkspaceContext } from "../workspace/context";
@@ -109,7 +109,11 @@ export function taskRoutes(
     if (!(await store.markSeen(c.get("identity").sub, id.data))) return notFound(c);
     return c.body(null, 204);
   });
-  app.post("/tasks/:id/start", (c) => act(c, runner.start));
+  app.post("/tasks/:id/start", async (c) => {
+    const body = StartTaskRequest.safeParse((await readBody(c)) ?? {});
+    if (!body.success) return invalid(c, "Start asks before risky steps (ask) or doesn't (auto).");
+    return act(c, (id) => runner.start(id, body.data.autonomy));
+  });
   app.post("/tasks/:id/stop", (c) => act(c, runner.stop));
   app.post("/tasks/:id/approve", async (c) => {
     if (!canAccept(c.get("identity"))) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can accept changes." } }, 403);

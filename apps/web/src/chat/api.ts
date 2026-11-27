@@ -1,4 +1,4 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -202,6 +202,10 @@ export const api = {
   createTask: (sessionId: string, task: Omit<CreateTaskRequest, "alias" | "spendCapUsd"> & Partial<Pick<CreateTaskRequest, "alias" | "spendCapUsd">>) =>
     request(z.object({ task: TaskView }), `/sessions/${sessionId}/tasks`, task).then((r) => r.task),
   updateTaskPlan: (id: string, plan: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}`, { plan }, "PATCH").then((r) => r.task),
+  /** A planned task's steps and Done when, before Start. */
+  updateTask: (id: string, change: { plan?: string[]; doneWhen?: string | null }) => request(z.object({ task: TaskView }), `/tasks/${id}`, change, "PATCH").then((r) => r.task),
+  /** Start, asking before risky steps (`ask`) or not (`auto`). */
+  startTask: (id: string, autonomy: TaskAutonomy) => request(z.object({ task: TaskView }), `/tasks/${id}/start`, { autonomy }).then((r) => r.task),
   taskAction: (id: string, action: "start" | "stop" | "approve" | "reject" | "done") => request(z.object({ task: TaskView }), `/tasks/${id}/${action}`, {}).then((r) => r.task),
   /** Accept, without the files the person left out at review. */
   approveTask: (id: string, leaveOut: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}/approve`, { leaveOut }).then((r) => r.task),

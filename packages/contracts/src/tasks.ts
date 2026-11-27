@@ -58,6 +58,20 @@ export type TaskRepo = z.infer<typeof TaskRepo>;
 
 declare const URL: new (input: string) => { protocol: string; username: string; password: string; search: string; hash: string; hostname: string };
 
+/**
+ * How free a run is (pi-desktop's Approve split, adapted). `ask`: a question that asks permission waits on the
+ * person. `auto`: it's answered yes, once, and the run goes on. Nothing lands either way until Review.
+ */
+export const TaskAutonomy = z.enum(["ask", "auto"]);
+export type TaskAutonomy = z.infer<typeof TaskAutonomy>;
+
+/** Done when (Goal mode, adapted): the outcome the person will check, in their words. */
+export const DoneWhen = Text(2000);
+
+/** Start, with how free the run is. No body starts it as `ask`. */
+export const StartTaskRequest = z.object({ autonomy: TaskAutonomy.default("ask") }).strict();
+export type StartTaskRequest = z.infer<typeof StartTaskRequest>;
+
 export const PlanSteps = z.array(Text(500)).min(1).max(30);
 
 /** POST /api/sessions/:id/tasks. It's created `planned`, for the person to check before it starts. */
@@ -78,7 +92,7 @@ export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
 
 /** PATCH /api/tasks/:id. Only while it's planned. */
 export const UpdateTaskRequest = z
-  .object({ plan: PlanSteps.optional(), instructions: Text(100_000).optional() })
+  .object({ plan: PlanSteps.optional(), instructions: Text(100_000).optional(), doneWhen: DoneWhen.nullable().optional() })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");
 export type UpdateTaskRequest = z.infer<typeof UpdateTaskRequest>;
@@ -196,6 +210,9 @@ export const TaskView = z.object({
   alias: z.string(),
   policy: TaskPolicy.default("auto"),
   urgent: z.boolean().default(false),
+  /** The outcome the person will check, in their words, or null. */
+  doneWhen: z.string().nullable().default(null),
+  autonomy: TaskAutonomy.default("ask"),
   /**
    * What gaming did to it: held (`paused`, and the state says so too), or moved off the desktop's model to
    * `alias`, from `fromAlias`, where it stays until it ends. Null when gaming never touched it.

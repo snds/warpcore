@@ -239,6 +239,13 @@
       "when": 1795810700310,
       "tag": "0033_chat_extras",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795811997455,
+      "tag": "0034_task_autonomy",
+      "breakpoints": true
     }
   ]
 }

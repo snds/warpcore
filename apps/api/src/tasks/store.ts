@@ -47,6 +47,8 @@ function baseView(row: TaskRow, session: { sessionTitle: string | null; projectT
     alias: row.alias,
     policy: row.policy,
     urgent: row.urgent,
+    doneWhen: row.doneWhen ?? null,
+    autonomy: row.autonomy,
     gaming: row.gaming ?? null,
     spendCapUsd: Number(row.spendCapUsd),
     spentUsd: row.spentUsd === null ? null : Number(row.spentUsd),
@@ -171,10 +173,10 @@ export function createTaskStore(db: Db) {
     },
 
     /** Only while it's still planned. */
-    async updatePlan(ownerSub: string, id: string, change: { plan?: string[]; instructions?: string; context?: StoredContext | null }): Promise<TaskRow | null> {
+    async updatePlan(ownerSub: string, id: string, change: { plan?: string[]; instructions?: string; doneWhen?: string | null; context?: StoredContext | null }): Promise<TaskRow | null> {
       const [row] = await db
         .update(tasks)
-        .set({ ...(change.plan ? { plan: change.plan } : {}), ...(change.instructions ? { instructions: change.instructions, title: taskTitle(change.instructions) } : {}), ...(change.context !== undefined ? { context: change.context } : {}), updatedAt: sql`now()` })
+        .set({ ...(change.plan ? { plan: change.plan } : {}), ...(change.instructions ? { instructions: change.instructions, title: taskTitle(change.instructions) } : {}), ...(change.context !== undefined ? { context: change.context } : {}), ...(change.doneWhen !== undefined ? { doneWhen: change.doneWhen } : {}), updatedAt: sql`now()` })
         .where(and(owned(ownerSub, id), eq(tasks.state, "planned")))
         .returning();
       return row ?? null;

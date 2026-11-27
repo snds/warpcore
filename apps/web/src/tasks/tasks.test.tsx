@@ -54,6 +54,8 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   alias: "coding",
   policy: "auto",
   urgent: false,
+  doneWhen: null,
+  autonomy: "ask",
   gaming: null,
   spendCapUsd: 2,
   spentUsd: null,
@@ -924,32 +926,47 @@ describe("plan review (Warpcore U-12)", () => {
   });
 
   it("saves changed steps, empty ones dropped, then starts", async () => {
-    const save = vi.spyOn(api, "updateTaskPlan").mockResolvedValue(task());
-    const start = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "queued" }));
+    const save = vi.spyOn(api, "updateTask").mockResolvedValue(task());
+    const start = vi.spyOn(api, "startTask").mockResolvedValue(task({ state: "queued" }));
     const { onChange } = renderPlan();
     fireEvent.change(step(3), { target: { value: "  " } });
     fireEvent.change(step(2), { target: { value: "Fix it twice" } });
     fireEvent.keyDown(step(1), { key: "Enter", metaKey: true });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ state: "queued" })));
-    expect(save).toHaveBeenCalledWith(TASK, ["Find it", "Fix it twice"]);
-    expect(start).toHaveBeenCalledWith(TASK, "start");
+    expect(save).toHaveBeenCalledWith(TASK, { plan: ["Find it", "Fix it twice"] });
+    expect(start).toHaveBeenCalledWith(TASK, "ask");
     expect(save.mock.invocationCallOrder[0]).toBeLessThan(start.mock.invocationCallOrder[0]!);
   });
 
   it("starts without saving when nothing changed", async () => {
-    const save = vi.spyOn(api, "updateTaskPlan");
-    const start = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "queued" }));
+    const save = vi.spyOn(api, "updateTask");
+    const start = vi.spyOn(api, "startTask").mockResolvedValue(task({ state: "queued" }));
     renderPlan();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    await waitFor(() => expect(start).toHaveBeenCalledWith(TASK, "start"));
+    await waitFor(() => expect(start).toHaveBeenCalledWith(TASK, "ask"));
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("saves Done when, and starts without asking once that's picked, which this device keeps", async () => {
+    localStorage.removeItem("warpcore.taskAutonomy");
+    const save = vi.spyOn(api, "updateTask").mockResolvedValue(task());
+    const start = vi.spyOn(api, "startTask").mockResolvedValue(task({ state: "queued" }));
+    renderPlan();
+    fireEvent.change(screen.getByRole("textbox", { name: "Done when" }), { target: { value: "The tests pass" } });
+    fireEvent.click(screen.getByRole("button", { name: "How it runs" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Don't ask" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start, don't ask" }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith(TASK, "auto"));
+    expect(save).toHaveBeenCalledWith(TASK, { doneWhen: "The tests pass" });
+    expect(localStorage.getItem("warpcore.taskAutonomy")).toBe("auto");
+    localStorage.removeItem("warpcore.taskAutonomy");
   });
 
   it("holds Start, focusable, when every step is empty or the server can't run tasks", () => {
     renderPlan({ plan: ["", " "] });
     expect(screen.getByRole("button", { name: "Start" })).toHaveAccessibleDescription(EVERY_STEP_EMPTY);
     cleanup();
-    const start = vi.spyOn(api, "taskAction");
+    const start = vi.spyOn(api, "startTask");
     renderPlan({}, false);
     const off = screen.getByRole("button", { name: "Start" });
     expect(off).toHaveAttribute("aria-disabled", "true");
@@ -959,7 +976,7 @@ describe("plan review (Warpcore U-12)", () => {
   });
 
   it("says a failed start in the server's words, and keeps the steps", async () => {
-    vi.spyOn(api, "taskAction").mockRejectedValue(new (await import("../chat/api")).ApiFailure(409, "It has already started, so its plan is set."));
+    vi.spyOn(api, "startTask").mockRejectedValue(new (await import("../chat/api")).ApiFailure(409, "It has already started, so its plan is set."));
     renderPlan();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     expect((await screen.findByRole("alert")).textContent).toBe("It has already started, so its plan is set.");
