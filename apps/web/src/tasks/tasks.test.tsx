@@ -344,6 +344,19 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("says how far its branch moved since Start, and nothing when it hasn't", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
+    vi.spyOn(api, "taskBehind").mockResolvedValue(3);
+    render(<TaskReview taskId={TASK} layout="beside" />);
+    expect(await screen.findByText(/^main moved 3 commits since Start\./)).toBeInTheDocument();
+    cleanup();
+    vi.spyOn(api, "taskBehind").mockResolvedValue(0);
+    const { container } = render(<TaskReview taskId={TASK} layout="beside" />);
+    await screen.findByRole("button", { name: "Push to main" });
+    expect(container.querySelector('[data-part="behind"]')).toBeNull();
+  });
+
   it("leaves a file out of Accept and puts it back; one always stays in", async () => {
     const two = `${DIFF}diff --git a/README b/README\n--- a/README\n+++ b/README\n@@ -1 +1 @@\n-a\n+b\n`;
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });

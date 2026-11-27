@@ -207,6 +207,8 @@ export const api = {
   /** Start, asking before risky steps (`ask`) or not (`auto`). */
   startTask: (id: string, autonomy: TaskAutonomy) => request(z.object({ task: TaskView }), `/tasks/${id}/start`, { autonomy }).then((r) => r.task),
   taskAction: (id: string, action: "start" | "stop" | "approve" | "reject" | "done") => request(z.object({ task: TaskView }), `/tasks/${id}/${action}`, {}).then((r) => r.task),
+  /** ↓N: commits the task's base branch has gained since it started, or null when that can't be known. */
+  taskBehind: (id: string) => request(z.object({ behind: z.number().int().nonnegative().nullable() }), `/tasks/${id}/behind`).then((r) => r.behind),
   /** Accept, without the files the person left out at review. */
   approveTask: (id: string, leaveOut: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}/approve`, { leaveOut }).then((r) => r.task),
   /** T1.6: projects this conversation looks like, if any. */

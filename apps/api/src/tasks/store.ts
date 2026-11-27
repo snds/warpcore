@@ -173,6 +173,10 @@ export function createTaskStore(db: Db) {
     },
 
     /** Only while it's still planned. */
+    async setBaseSha(id: string, sha: string) {
+      await db.update(tasks).set({ baseSha: sha }).where(eq(tasks.id, id));
+    },
+
     async updatePlan(ownerSub: string, id: string, change: { plan?: string[]; instructions?: string; doneWhen?: string | null; context?: StoredContext | null }): Promise<TaskRow | null> {
       const [row] = await db
         .update(tasks)

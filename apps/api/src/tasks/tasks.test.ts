@@ -260,14 +260,20 @@ describe("tasks", () => {
     await call("alice", "POST", `/tasks/${id}/start`);
     await runner.settled();
     expect((await call("alice", "GET", `/tasks/${id}`)).body.task.waiting).toMatchObject({ applyBlocked: null, applyAs: "pull_request" });
+    // ↓N: where its base branch stood at Start, and how far it has moved since.
+    expect((await call("alice", "GET", `/tasks/${id}/behind`)).body.behind).toBe(0);
+    hub.commitElsewhere("master", "other.txt", "x\n");
+    hub.commitElsewhere("master", "other.txt", "y\n");
+    expect((await call("alice", "GET", `/tasks/${id}/behind`)).body.behind).toBe(2);
 
     const [first, second] = await Promise.all([call("alice", "POST", `/tasks/${id}/approve`), call("alice", "POST", `/tasks/${id}/approve`)]);
     expect([first.status, second.status].sort()).toEqual([200, 409]);
     const done = (await call("alice", "GET", `/tasks/${id}`)).body;
     expect(done.task).toMatchObject({ state: "done", resolution: "applied", outcome: "Opened a pull request.", resultUrl: "https://github.com/octocat/Hello-World/pull/1" });
     expect(hub.pulls).toHaveLength(1);
-    expect(hub.filesOn("master")).toEqual({ README: "Hello World!\n" });
-    expect(hub.filesOn("warpcore/task-" + id.slice(0, 8))).toEqual({ README: "Hello Warpcore\n", "hello.txt": "hi\n" });
+    expect(hub.filesOn("master")).toEqual({ README: "Hello World!\n", "other.txt": "y\n" });
+    // Accept lands on the branch as it is now, past the two commits made since Start.
+    expect(hub.filesOn("warpcore/task-" + id.slice(0, 8))).toEqual({ README: "Hello Warpcore\n", "hello.txt": "hi\n", "other.txt": "y\n" });
     expect(JSON.stringify(done)).not.toContain("ghp_test");
   });
 

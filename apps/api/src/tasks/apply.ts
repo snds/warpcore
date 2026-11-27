@@ -243,6 +243,10 @@ export function createGitHub(config: { token: string; apiUrl?: string }, fetchFn
       if (result.status >= 300) throw new GitHubError(result.status, `GitHub refused the change (${result.status}).`);
       return true;
     },
+    /** How many commits `branch` has gained since `sha`. */
+    async aheadOf(r: RepoRef, sha: string, branch: string): Promise<number> {
+      return z.object({ ahead_by: z.number().int().nonnegative() }).parse(await ok("GET", `${repoPath(r)}/compare/${sha}...${encodePath(branch)}`)).ahead_by;
+    },
     async pullRequest(r: RepoRef, input: { title: string; head: string; base: string; body: string }) {
       return PullBody.parse(await ok("POST", `${repoPath(r)}/pulls`, input)).html_url;
     },
@@ -282,6 +286,21 @@ export function createApplier(options: { github: GitHub | null; personalOwners: 
     },
 
     /** `leaveOut`: paths the person took out at review; the rest lands as one commit. */
+    /**
+     * Where the base branch is now, for a task that's starting, so its review can say how far the branch moved
+     * since (pi-desktop's ↓N). Null when it can't be known: no token, no repo, off GitHub, or GitHub didn't answer.
+     */
+    async baseHead(task: Pick<ApplyTask, "repoRemote" | "repoBaseRef">): Promise<string | null> {
+      const repo = task.repoRemote ? githubRepo(task.repoRemote) : null;
+      if (!github || !repo || !task.repoBaseRef) return null;
+      return github.headOf(repo, task.repoBaseRef).catch(() => null);
+    },
+    /** Commits on the base branch since `sha`, or null when that can't be known. */
+    async behind(task: Pick<ApplyTask, "repoRemote" | "repoBaseRef">, sha: string): Promise<number | null> {
+      const repo = task.repoRemote ? githubRepo(task.repoRemote) : null;
+      if (!github || !repo || !task.repoBaseRef) return null;
+      return github.aheadOf(repo, sha, task.repoBaseRef).catch(() => null);
+    },
     async apply(task: ApplyTask, diff: string, leaveOut: readonly string[] = []): Promise<Applied> {
       if (!task.repoRemote || !task.repoBaseRef) throw new PatchError(NO_REPO);
       const repo = githubRepo(task.repoRemote);

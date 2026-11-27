@@ -108,6 +108,8 @@ export function createTaskRunner(options: RunnerOptions) {
 
   const queue: string[] = [];
   const running = new Map<string, RunHandle>();
+  /** Base-branch reads still under way, so tests can wait for them. */
+  const baseReads = new Set<Promise<void>>();
   const gaming = options.gaming ?? null;
   /** What a game asks of this task now: nothing when there's no game, or no gaming signal at all. */
   const moveFor = (task: Pick<TaskRow, "alias" | "policy" | "urgent">): GamingMove => (gaming?.signal.gaming() ? gamingMove(task, gaming.lanes) : "none");
@@ -414,6 +416,12 @@ export function createTaskRunner(options: RunnerOptions) {
       const moved = await store.transition(id, ["planned"], { state: "queued", autonomy });
       if (!moved) throw new TaskConflict("It has already started.");
       enqueue(id);
+      // Where its base branch stands now, read beside the run: a slow or missing GitHub never holds Start up.
+      const reading = options.applier?.baseHead(moved).then((sha) => (sha ? store.setBaseSha(id, sha) : undefined), () => undefined);
+      if (reading) {
+        const read: Promise<void> = reading.finally(() => baseReads.delete(read));
+        baseReads.add(read);
+      }
     },
 
     async answer(id: string, request: AnswerTaskRequest) {
@@ -473,6 +481,13 @@ export function createTaskRunner(options: RunnerOptions) {
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || row.waiting?.kind !== "result") throw new TaskConflict("There's no result waiting.");
       if (!(await end(id, ["needs_you"], "done", row.waiting.summary))) throw new TaskConflict("There's no result waiting.");
+    },
+
+    /** How many commits its base branch has gained since it started (↓N), or null when that can't be known. */
+    async behind(id: string): Promise<number | null> {
+      const row = await store.load(id);
+      if (!row?.baseSha || !options.applier) return null;
+      return options.applier.behind(row, row.baseSha);
     },
 
     async approve(id: string, leaveOut: readonly string[] = []) {
@@ -536,8 +551,9 @@ export function createTaskRunner(options: RunnerOptions) {
     },
 
     /** For tests: resolves once nothing is running or queued. */
-    settled(): Promise<void> {
-      if (running.size === 0 && queue.length === 0) return Promise.resolve();
+    async settled(): Promise<void> {
+      await Promise.all(baseReads);
+      if (running.size === 0 && queue.length === 0) return;
       return new Promise((resolve) => {
         const done = () => {
           idle.delete(done);

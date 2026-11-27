@@ -109,6 +109,12 @@ export function taskRoutes(
     if (!(await store.markSeen(c.get("identity").sub, id.data))) return notFound(c);
     return c.body(null, 204);
   });
+  /** ↓N: commits its base branch has gained since it started. Null when that can't be known. */
+  app.get("/tasks/:id/behind", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success || !(await store.get(c.get("identity").sub, id.data))) return notFound(c);
+    return c.json({ behind: await runner.behind(id.data) });
+  });
   app.post("/tasks/:id/start", async (c) => {
     const body = StartTaskRequest.safeParse((await readBody(c)) ?? {});
     if (!body.success) return invalid(c, "Start asks before risky steps (ask) or doesn't (auto).");

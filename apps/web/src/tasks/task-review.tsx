@@ -34,6 +34,27 @@ export function changedFiles(diff: string | null, listed: FileChange[] | null): 
 /** `+212 −48`, with a true minus sign. */
 export const lineCounts = (additions: number, deletions: number) => `+${additions} −${deletions}`;
 
+/** `main moved 3 commits since Start.`, or null when it hasn't, or nobody knows. */
+export function behindLine(behind: number | null, baseRef: string): string | null {
+  if (!behind || !baseRef) return null;
+  return `${baseRef} moved ${behind === 1 ? "1 commit" : `${formatListCount(behind)} commits`} since Start. Accept lands on the newest, and stops if a file here changed there.`;
+}
+
+/** How far the base branch has moved since the task started, asked once the review is open. */
+function useBehind(taskId: string, asking: boolean): number | null {
+  const [behind, setBehind] = useState<number | null>(null);
+  useEffect(() => {
+    if (!asking) return;
+    let live = true;
+    // Quiet when it fails: the line just doesn't show.
+    api.taskBehind(taskId).then((n) => live && setBehind(n), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [taskId, asking]);
+  return behind;
+}
+
 /** The review's summary: `06 files · +212 −48`, the counts only once the diff has come. */
 export function changeSummary(files: ChangedFile[]): string {
   const counted = files.every((file) => file.additions !== null);
@@ -210,6 +231,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   };
 
   const blocked = proposal?.applyBlocked ?? null;
+  const moved = behindLine(useBehind(taskId, proposal !== null && !blocked), task?.repo?.baseRef ?? "");
   // Approve (or Open pull request) is the screen's one solid action.
   useClaimPrimary(proposal !== null);
   const approve = () => {
@@ -284,6 +306,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
         {summary && <p className="type-overline text-muted-foreground">{summary}</p>}
         {proposal?.summary && <p className="type-body wrap-anywhere">{proposal.summary}</p>}
         {proposal && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo?.baseRef ?? "")}</p>}
+        {moved && <p data-part="behind" className="type-caption text-text-secondary">{moved}</p>}
         {phoneReason}
       </div>
     ) : (
@@ -344,6 +367,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
           </Button>
         </div>
         {task && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo?.baseRef ?? "")}</p>}
+        {moved && <p data-part="behind" className="type-caption text-text-secondary">{moved}</p>}
       </div>
     ) : null;
 

@@ -300,6 +300,8 @@ export const tasks = pgTable(
     doneWhen: text("done_when"),
     /** `ask` or `auto`, chosen at Start: whether a permission question waits on the person. */
     autonomy: text("autonomy").$type<TaskAutonomy>().notNull().default("ask"),
+    /** The base branch's commit when it started, so its review can say how far the branch has moved since. */
+    baseSha: text("base_sha"),
     /** What gaming did to it, if anything. A migrated task stays on its new alias until it ends. */
     gaming: jsonb("gaming").$type<StoredGaming>(),
     spentUsd: numeric("spent_usd", { precision: 12, scale: 6 }),
