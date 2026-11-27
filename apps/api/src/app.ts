@@ -38,7 +38,8 @@ import { updateRoutes } from "./updates/routes";
 import type { Updates } from "./updates/service";
 import type { Identity } from "@warpcore/contracts";
 
-export const VERSION = "0.0.0";
+/** The version this build runs: the image's WARPCORE_VERSION (deploy/version.sh), or 0.0.0 for one built without it. */
+export const VERSION = process.env.WARPCORE_VERSION?.trim() || "0.0.0";
 
 const PROVIDER_FAILURE: Record<ProviderError["code"], { status: 400 | 404 | 409 | 422 | 502 | 503; code: ApiError["error"]["code"]; message: string }> = {
   key_rejected: { status: 422, code: "key_rejected", message: "The provider refused that key. Check it and try again." },

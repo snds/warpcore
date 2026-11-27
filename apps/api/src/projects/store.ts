@@ -107,12 +107,12 @@ export function createProjectStore(db: Db) {
       const [row] = await db.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
       if (!row) return null;
       if (row.unsorted && (change.name !== undefined || change.archived)) return "unsorted";
-      // One entry per address; the default is one of them, and goes when its repo does.
+      // One entry per address; the default is one of them. When its repo goes, the first one left takes over.
       const repos = change.repos ? [...new Map(change.repos.map((r) => [r.remote, r])).values()] : row.repos;
       let defaultRepo = change.defaultRepo !== undefined ? change.defaultRepo : row.defaultRepo;
       if (defaultRepo && !repos.some((r) => r.remote === defaultRepo)) {
         if (change.defaultRepo) return "no_repo";
-        defaultRepo = null;
+        defaultRepo = repos[0]?.remote ?? null;
       }
       const name = change.name?.trim();
       if (name && name !== row.name) {
