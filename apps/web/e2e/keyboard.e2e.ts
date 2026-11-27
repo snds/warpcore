@@ -93,6 +93,8 @@ test("send and stop by keyboard keep focus in the box", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   // Send went away under the keyboard. Focus didn't go to the top of the page.
   await expect(box).toBeFocused();
+  // Words first: Stop before any would take the message back into the box instead.
+  await expect(page.getByText("Still going")).toBeVisible();
   await page.getByRole("button", { name: "Stop" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();

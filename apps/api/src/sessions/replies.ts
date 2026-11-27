@@ -46,6 +46,8 @@ type Running = Reply & {
   localOnly: boolean;
   /** What this reply's model may call. */
   tools: ChatTool[];
+  /** Continue: the words a cut-off reply had written, which this one carries on from. */
+  resumeFrom: string | null;
   events: ReplyEvent[];
   waiting: Set<() => void>;
   abort: AbortController;
@@ -63,6 +65,9 @@ export type StartResult = { reply: Reply } | { refused: "not_found" | "conflict"
 export const RULES: ChatMessage = { role: "system", content: DATA_RULE };
 
 /** The person's instructions for a project, as a system message's words: theirs, so they are instructions, not data. */
+/** Continue: what the model is told after the words it had written before it was cut off. */
+export const CONTINUE_RULE = "Your previous answer was cut off after the text above. Continue from exactly where it stopped. Don't repeat any of it, and don't say that you're continuing.";
+
 export const projectInstructionsText = (instructions: string) => `The person's instructions for this project. Follow them in every reply in it:\n\n${instructions}`;
 
 const publicReply = ({ id, sessionId, alias, state }: Running): Reply => ({ id, sessionId, alias, state });
@@ -170,6 +175,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       summary = await store.latestSummary(reply.sessionId);
       const fill = fullness(messages, summary);
       if (gateway && fill >= SUMMARISE_BEFORE) {
+        emit(reply, { type: "phase", phase: "compacting" });
         const written = await writeSummary(gateway, stretchToSummarise(messages, summary), summary, reply.alias, reply.localOnly);
         if (written) summary = await store.saveSummary(reply.sessionId, written, reply.alias);
       } else if (gateway && fill >= SUMMARISE_AFTER) {
@@ -192,11 +198,16 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     if (reply.sources) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData(QUOTED_SOURCES.brainNote, sourcesBlock(reply.sources)) });
     // Project Settings: the person's own instructions for this project come right after Chat's rules.
     const instructions = reply.projectId ? await store.projectInstructions(reply.ownerSub, reply.projectId).catch(() => null) : null;
-    return instructions ? [RULES, { role: "system", content: projectInstructionsText(instructions) }, ...prompt] : [RULES, ...prompt];
+    const head: ChatMessage[] = instructions ? [RULES, { role: "system", content: projectInstructionsText(instructions) }] : [RULES];
+    // Continue: the cut-off words go back in as the model's own, with the rule to carry on after them.
+    const resumed: ChatMessage[] = reply.resumeFrom ? [{ role: "assistant", content: reply.resumeFrom }, { role: "system", content: CONTINUE_RULE }] : [];
+    return [...head, ...prompt, ...resumed];
   }
 
   async function run(reply: Running, history: ChatMessage[]) {
-    let content = "";
+    // Continue keeps what was written: the saved message holds all of it, and the reader sees it at once.
+    let content = reply.resumeFrom ?? "";
+    if (content) emit(reply, { type: "token", text: content });
     let usage: Usage | null = null;
     let route: { model: string; routing: string } | null = null;
 
@@ -227,12 +238,14 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         const offered = round < MAX_TOOL_ROUNDS ? tools : [];
         const options = { localOnly: reply.localOnly, ...(offered.length ? { tools: offered.map(({ name, description, parameters }) => ({ name, description, parameters })) } : {}) };
         let stream;
+        emit(reply, { type: "phase", phase: "model" });
         try {
           stream = await gateway!.stream(reply.alias, history, reply.abort.signal, options);
         } catch (err) {
           // A model that can't take tools refuses the whole request. It still answers, without them.
           if (!(offered.length && err instanceof GatewayError && err.code === "gateway_error")) throw err;
           tools = [];
+          emit(reply, { type: "phase", phase: "retrying", attempt: 2 });
           stream = await gateway!.stream(reply.alias, history, reply.abort.signal, { localOnly: reply.localOnly });
         }
         route = { model: stream.model, routing: stream.routing };
@@ -260,6 +273,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });
         }
+        emit(reply, { type: "phase", phase: "next_step" });
         // The words after a tool call start a new paragraph.
         if (content && !content.endsWith("\n")) {
           content += "\n\n";
@@ -307,7 +321,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
   return {
     available: () => gateway !== null,
 
-    async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null): Promise<StartResult> {
+    async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null, opts: { resume?: boolean } = {}): Promise<StartResult> {
       const known = gateway?.aliases().find((a) => a.alias === alias);
       if (!known) return { refused: "unknown_alias" };
       const session = await store.get(ownerSub, sessionId);
@@ -319,6 +333,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       if (messages?.filter((m) => m.status === "complete").at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
       // Nothing awaits between this check and registering the reply, so two devices can't both start.
       if (activeBySession.has(sessionId)) return { refused: "conflict" };
+      // Continue: only a reply that was cut off or stopped, after the person's newest message, has words to carry on.
+      const last = messages!.at(-1);
+      const resumeFrom = opts.resume && last?.role === "assistant" && last.status !== "complete" && last.content.trim() ? last.content : null;
 
       let settle = () => {};
       const settled = new Promise<void>((resolve) => (settle = resolve));
@@ -335,7 +352,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         sources: null,
         localOnly: session.partition === "work",
         tools: chatTools.filter((tool) => tool.allowed?.(session) ?? true),
-        events: [],
+        resumeFrom,
+        events: [{ type: "phase", phase: "starting" }],
         waiting: new Set(),
         abort: new AbortController(),
       };

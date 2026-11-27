@@ -99,7 +99,7 @@ function useRunningStrip(running: Running | null, route: Route): Strip | null {
 }
 
 /**
- * A task of the chat on screen ended while this device watched it run: `Finished 14:26 · $0.61`.
+ * A task of the chat on screen ended while this device watched it run: `Ended 14:26 · $0.61`.
  * It goes once opened or put away.
  */
 function useFinishedStrip(running: Running | null, route: Route): Strip | null {
@@ -123,7 +123,8 @@ function useFinishedStrip(running: Running | null, route: Route): Strip | null {
   // Another chat: what ended in the last one is no news here.
   useEffect(() => setEnded((task) => (task && task.sessionId === chat ? task : null)), [chat]);
   if (!ended || ended.sessionId !== chat) return null;
-  const word = ended.state === "done" ? "Finished" : ended.state === "failed" ? "Failed" : "Stopped";
+  // "Ended", never "Done" or "Finished": a run ending is not proof it worked (pi-desktop). Review says whether it did.
+  const word = ended.state === "done" ? "Ended" : ended.state === "failed" ? "Failed" : "Stopped";
   const at = new Date(ended.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const open = () => {
     setEnded(null);
