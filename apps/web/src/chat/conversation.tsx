@@ -85,7 +85,10 @@ const chatMenuButton = () => document.querySelector<HTMLElement>('[data-chat-hea
  */
 function PhoneChatHead({ fresh }: { fresh: boolean }) {
   const { session, messages, alias } = useConversation();
-  const { short } = useViewport();
+  // While the keyboard is up the room is the composer's and the last messages': the head stands collapsed, as on
+  // a short screen, so the large title doesn't take a third of what's left.
+  const { short, keyboardOpen } = useViewport();
+  const compact = short || keyboardOpen;
   const [menu, setMenu] = useState(false);
   const [menuUsed, setMenuUsed] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -100,9 +103,9 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
     if (!open) refocusSoon(chatMenuButton);
   };
   return (
-    <div data-chat-head="" className="shrink-0 px-3 pt-2 pb-3 short:pt-0 short:pb-1">
+    <div data-chat-head="" data-compact={compact ? "" : undefined} className={compact ? "shrink-0 px-3 pt-0 pb-1" : "shrink-0 px-3 pt-2 pb-3"}>
       {/* The large page-head title, as Tasks and Docs on a phone (Mobile 01, Mobile 02); one line on a short screen. */}
-      <PageHead size="md" overline={overline} title={session ? (session.title ?? UNTITLED_CHAT) : "New chat"} collapsed={short} switcher={{ label: "Chat menu", onClick: openMenu }} />
+      <PageHead size="md" overline={overline} title={session ? (session.title ?? UNTITLED_CHAT) : "New chat"} collapsed={compact} switcher={{ label: "Chat menu", onClick: openMenu }} />
       {menuUsed && (
         <Suspense fallback={null}>
           <ChatSheet
