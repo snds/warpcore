@@ -187,7 +187,7 @@ describe("a new conversation gets its name after the first answer (T1.3)", { tim
     expect((await call(`/sessions/${session.id}/replies`, { alias: "general" })).status).toBe(202);
     await expect.poll(async () => (await chats.get("sean", session.id))?.title, { timeout: 5000 }).toBe("Unraid networking");
     expect((await chats.get("sean", session.id))?.namedBy).toBe("auto");
-    // One call for the answer, one for the name.
-    expect(sent.length).toBe(2);
+    // One call for the answer, one for the name (the next-steps call is its own, and not counted here).
+    expect(sent.filter((call) => !call.messages.some((m) => m.content.startsWith("Suggest up to 3"))).length).toBe(2);
   });
 });

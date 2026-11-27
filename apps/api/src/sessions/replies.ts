@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { isLocalModel, type Citation, type Identity, type Message, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
+import { isLocalModel, type Citation, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import type { Brains } from "../brain/service";
 import { GatewayError, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
 import { DATA_RULE, QUOTED_SOURCES, quoteData } from "../prompt/quote";
-import { fullness, promptFor, SUMMARISE_AFTER, SUMMARISE_BEFORE, stretchToSummarise, writeSummary, type Summary } from "./compactor";
+import { fullness, promptFor, spoken, SUMMARISE_AFTER, SUMMARISE_BEFORE, stretchToSummarise, writeSummary, type Summary } from "./compactor";
 import { nameFor } from "./naming";
+import { writeNextSteps } from "./next-steps";
 import type { SessionStore } from "./store";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
@@ -70,6 +71,9 @@ export const CONTINUE_RULE = "Your previous answer was cut off after the text ab
 
 export const projectInstructionsText = (instructions: string) => `The person's instructions for this project. Follow them in every reply in it:\n\n${instructions}`;
 
+/** A queued message as the person's turn, its quote still a link. */
+const queuedTurn = (item: QueuedMessage) => ({ role: "user" as const, content: item.content, alias: item.alias, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null });
+
 const publicReply = ({ id, sessionId, alias, state }: Running): Reply => ({ id, sessionId, alias, state });
 
 /** What a model is given: finished turns only, newest first until the budget runs out, oldest first in the result. */
@@ -78,9 +82,10 @@ export function contextFor(messages: Message[]): ChatMessage[] {
   let chars = 0;
   for (const message of [...messages].reverse()) {
     if (message.status !== "complete" || message.role === "tool") continue;
-    chars += message.content.length;
+    const said = spoken(message);
+    chars += said.length;
     if (chars > CONTEXT_CHARS && context.length > 0) break;
-    context.unshift({ role: message.role, content: message.content });
+    context.unshift({ role: message.role, content: said });
   }
   return context;
 }
@@ -102,6 +107,8 @@ export function sourcesBlock(sources: Citation[]): string {
 export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = []) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
+  /** Suggested next steps still being written, by the reply's message id: asked for, they're waited on. */
+  const nextStepsWriting = new Map<string, Promise<string[]>>();
   /** Stopped before a word came, which leaves nothing stored to say it wasn't a failure. A restart forgets these. */
   const stoppedEarly = new Set<string>();
 
@@ -277,9 +284,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         emit(reply, { type: "phase", phase: "next_step" });
         // Steered while the tool ran: the person's words go in now, before the next step, and into the chat.
         for (const item of await store.takeQueued(reply.sessionId, { steeredOnly: true }).catch(() => [])) {
-          const said = await store.append(reply.ownerSub, reply.sessionId, { role: "user", content: item.content, alias: item.alias });
+          const said = await store.append(reply.ownerSub, reply.sessionId, queuedTurn(item));
           if (!said) continue;
-          history.push({ role: "user", content: item.content });
+          history.push({ role: "user", content: spoken(said) });
           emit(reply, { type: "queue", items: (await store.queue(reply.ownerSub, reply.sessionId)) ?? [], steered: said });
         }
         // The words after a tool call start a new paragraph.
@@ -305,6 +312,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       if (next) emit(reply, { type: "queue", items: next.items, next: next.started });
       finish(reply, "done", { type: "done", message });
       void nameIfUnnamed(reply);
+      // Nothing to suggest while the queue already says what's next.
+      if (message && content.trim() && !next) suggestAfter(reply, message);
     } catch (err) {
       try {
         if (reply.abort.signal.aborted) {
@@ -327,11 +336,25 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     }
   }
 
+  /** pi-desktop's suggested next steps: written after the reply, kept on its message, never sent by themselves. */
+  function suggestAfter(reply: Running, message: Message) {
+    const writing = (async () => {
+      const turns = (await store.messages(reply.ownerSub, reply.sessionId, { after: Math.max(0, message.seq - 20) })) ?? [];
+      const ask = [...turns].reverse().find((m) => m.role === "user" && m.status === "complete");
+      if (!ask) return [];
+      const steps = await writeNextSteps(gateway!, reply.alias, spoken(ask), message.content, reply.localOnly);
+      if (steps.length) await store.setSuggestions(reply.sessionId, message.id, steps);
+      return steps;
+    })().catch(() => [] as string[]);
+    nextStepsWriting.set(message.id, writing);
+    void writing.finally(() => setTimeout(() => nextStepsWriting.delete(message.id), KEEP_FINISHED_MS).unref());
+  }
+
   /** The next queued message, sent and answered. Null when the queue is empty. */
   async function startNext(reply: Running) {
     const [item] = await store.takeQueued(reply.sessionId);
     if (!item) return null;
-    const message = await store.append(reply.ownerSub, reply.sessionId, { role: "user", content: item.content, alias: item.alias });
+    const message = await store.append(reply.ownerSub, reply.sessionId, queuedTurn(item));
     if (!message) return null;
     if (activeBySession.get(reply.sessionId) === reply) activeBySession.delete(reply.sessionId);
     const result = await self.start(reply.ownerSub, reply.sessionId, item.alias, reply.identity);
@@ -345,7 +368,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     if (activeBySession.has(sessionId)) return null;
     const [item] = await store.takeQueued(sessionId);
     if (!item) return null;
-    const message = await store.append(ownerSub, sessionId, { role: "user", content: item.content, alias: item.alias });
+    const message = await store.append(ownerSub, sessionId, queuedTurn(item));
     if (!message) return null;
     const result = await self.start(ownerSub, sessionId, item.alias, identity);
     return "reply" in result ? { reply: result.reply, message } : null;
@@ -361,6 +384,30 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
 
     /** Nothing answering, and something queued: it goes now. */
     drainIdle,
+
+    /** A reply's suggested next steps, waiting a little for ones still being written. `null` when it isn't the owner's. */
+    async nextSteps(ownerSub: string, sessionId: string, messageId: string): Promise<string[] | null> {
+      if (!(await store.get(ownerSub, sessionId))) return null;
+      const writing = nextStepsWriting.get(messageId);
+      if (writing) return Promise.race([writing, new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 12_000).unref())]);
+      return store.suggestionsOf(sessionId, messageId);
+    },
+
+    /** pi-desktop's context meter: how full the prompt is (an estimate), and what the last reply used. */
+    async context(ownerSub: string, sessionId: string) {
+      const session = await store.get(ownerSub, sessionId);
+      if (!session) return null;
+      const messages = (await store.messages(ownerSub, sessionId, { after: Math.max(0, session.lastSeq - CONTEXT_TURNS) })) ?? [];
+      const summary = await store.latestSummary(sessionId).catch(() => null);
+      const last = [...messages].reverse().find((m) => m.role === "assistant" && m.status === "complete");
+      return {
+        fill: Math.round(fullness(messages, summary) * 10_000) / 10_000,
+        summarised: summary !== null,
+        summariseAt: SUMMARISE_AFTER,
+        turns: messages.filter((m) => m.status === "complete" && (m.role === "user" || m.role === "assistant")).length,
+        last: last ? { inputTokens: last.inputTokens, outputTokens: last.outputTokens, costUsd: last.costUsd, model: last.model } : null,
+      };
+    },
 
     async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null, opts: { resume?: boolean } = {}): Promise<StartResult> {
       const known = gateway?.aliases().find((a) => a.alias === alias);

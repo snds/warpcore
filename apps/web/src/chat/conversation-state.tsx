@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { isLocalModel, type AliasInfo, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
+import { isLocalModel, type AliasInfo, type ChecklistItem, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
@@ -8,7 +8,7 @@ import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
-import { withQuote, type Quote } from "./reply-quote";
+import { outgoing, type Quote } from "./reply-quote";
 import { endOpen, stepEnded, stepStarted, type ReplyStep } from "./reply-steps";
 import { currentRoute, forgetLastChat, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
 import { tasksChanged } from "../tasks/tasks-state";
@@ -116,6 +116,8 @@ export type ConversationState = {
   setReplyTo: (quote: Quote | null) => void;
   setAlias: (alias: string) => void;
   send: () => Promise<void>;
+  /** pi-desktop's agent checklist: the plan this chat's model keeps, newest first from a reply in progress. */
+  checklist: ChecklistItem[] | null;
   /** pi-desktop's follow-up queue: what was sent while a reply was written, in the order it runs. */
   queue: QueuedMessage[];
   /** Queues the box's words to send after this reply, or with `steer`, into it now. The box empties. */
@@ -159,6 +161,21 @@ const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : er
  * One conversation, kept above the layout: a rotation or a window resized across a breakpoint rebuilds
  * what's on screen, and neither should stop a reply or lose a draft.
  */
+/** An update_checklist call's items, as the model wrote them; null when they don't read as a list. */
+export function checklistFrom(args: string): ChecklistItem[] | null {
+  try {
+    const parsed = JSON.parse(args) as { items?: unknown };
+    if (!Array.isArray(parsed.items)) return null;
+    return parsed.items
+      .filter((i): i is { text: string; done?: boolean } => typeof i === "object" && i !== null && typeof (i as { text?: unknown }).text === "string")
+      .slice(0, 20)
+      .map((i) => ({ text: i.text.trim().slice(0, 200), done: i.done === true }))
+      .filter((i) => i.text);
+  } catch {
+    return null;
+  }
+}
+
 export function ConversationProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConversationState["status"]>("loading");
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -252,6 +269,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const [queue, setQueue] = useState<QueuedMessage[]>([]);
+  // The plan as the model last wrote it: from the chat, then from each update_checklist call as it happens.
+  const [liveChecklist, setLiveChecklist] = useState<{ chat: string; items: ChecklistItem[] | null } | null>(null);
   /** The reply the queue started as the followed one ended: followed once that one's `done` arrives. */
   const handedOn = useRef<{ reply: Reply; message: Message } | null>(null);
 
@@ -363,6 +382,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
               setLive((current) => (current?.reply.id === reply.id ? { ...current, wait: { phase: event.phase, attempt: event.attempt ?? null, since: Date.now() } } : current));
               break;
             case "tool_call":
+              if (event.call.name === "update_checklist") {
+                const items = checklistFrom(event.call.arguments);
+                if (items) setLiveChecklist({ chat: reply.sessionId, items: items.length ? items : null });
+              }
               setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepStarted(current.steps, event.call, Date.now()), wait: null } : current));
               break;
             case "tool_result":
@@ -684,7 +707,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const send = useCallback(async () => {
     const typed = draft;
-    const content = withQuote(replyTo, typed.trim());
+    const { content, replyTo: link } = outgoing(replyTo, typed.trim());
     if (!typed.trim() || !alias || live) return;
     // Nothing would arrive. The words stay in the box, where they can still be changed, until it would.
     if (!isOnline()) {
@@ -712,7 +735,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         saveDraft(current.id, typed);
         draftKey = current.id;
       }
-      const message = await api.send(current.id, content, alias);
+      const message = await api.send(current.id, content, alias, link);
       sent = true;
       clearDraftIfUnchanged(draftKey, typed);
       setMessages((list) => [...list, message]);
@@ -770,12 +793,12 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const queueDraft = useCallback(
     async (how: { steer?: boolean } = {}) => {
       const typed = draft;
-      const content = withQuote(replyTo, typed.trim());
+      const { content, replyTo: link } = outgoing(replyTo, typed.trim());
       if (!typed.trim() || !alias || !session) return;
       setDraftState("");
       setReply(null);
       try {
-        queued(await api.enqueue(session.id, { content, alias, steer: how.steer }));
+        queued(await api.enqueue(session.id, { content, alias, ...(how.steer && { steer: true }), ...(link && { replyTo: link }) }));
         clearDraftIfUnchanged(session.id, typed);
       } catch (err) {
         // Nothing was queued: the words go back in the box.
@@ -907,6 +930,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const dismissElsewhere = useCallback(() => setElsewhere(null), []);
 
+  const checklist = liveChecklist && liveChecklist.chat === session?.id ? liveChecklist.items : (session?.checklist ?? null);
   const canRetry = !live && messages.filter((m) => m.status === "complete").at(-1)?.role === "user";
   const newest = messages.at(-1);
   const canContinue = canRetry && newest?.role === "assistant" && newest.status !== "complete" && newest.content.trim() !== "";
@@ -916,8 +940,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

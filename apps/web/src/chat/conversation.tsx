@@ -32,6 +32,7 @@ import { useContextControls, useListPanel } from "./panel-state";
 import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
 import { QueueDock } from "./queue-dock";
+import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
 import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { MessageMenu } from "./message-menu";
@@ -488,6 +489,9 @@ function MessageList({ stopping }: { stopping: boolean }) {
     ),
     [canContinue, retry],
   );
+  // pi-desktop: next steps under the newest reply, if it's the newest message and finished well.
+  const newestMessage = messages.at(-1);
+  const suggestFor = newestMessage?.role === "assistant" && newestMessage.status === "complete" && !live ? newestMessage.id : null;
   // The person stopped it: no error to show, only the way on.
   const stoppedByThem = messages.at(-1)?.status === "cancelled";
   // A cut-off reply that Continue carried on is inside the one that continued it, so it isn't shown twice.
@@ -499,7 +503,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
   // TH.8: the quote goes over the composer, and the box takes focus, ready for the answer.
   const reply = useCallback(
     (message: Message, selected?: string) => {
-      setReplyTo({ who: message.role === "user" ? "You" : message.alias ? aliasLabel(message.alias) : "Reply", text: selected ?? message.content });
+      setReplyTo({ id: message.id, who: message.role === "user" ? "You" : message.alias ? aliasLabel(message.alias) : "Reply", text: selected ?? message.content });
       requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="composer-field"]')?.focus());
     },
     [setReplyTo],
@@ -623,6 +627,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
                 retry={message.id === unanswered ? retryButton : undefined}
               />
             )}
+            {message.id === suggestFor && <NextSteps messageId={message.id} stored={message.suggestions} />}
             {placed.after.has(message.id) && <InlineTasks tasks={placed.after.get(message.id)!} />}
           </Fragment>
         ))}
@@ -703,7 +708,7 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft } = useConversation();
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -750,9 +755,10 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
     </ComposerQuote>
   ) : null;
   const status =
-    (strip && !short) || waitingToSend || queue.length > 0 ? (
+    (strip && !short) || waitingToSend || queue.length > 0 || Boolean(checklist?.length) ? (
       <div className="flex flex-col gap-3">
         {strip && !short && <ChatStrip strip={strip} />}
+        <ChecklistDock />
         <QueueDock />
         {waitingToSend && <WaitingLine id={waitingId} />}
       </div>

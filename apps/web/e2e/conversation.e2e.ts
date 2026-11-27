@@ -278,10 +278,10 @@ test.describe("laptop", () => {
     await expect(folded.getByRole("list", { name: "Steps" })).toContainText(/Setting a reminder · \d:\d\d/);
   });
 
-  test("Reply quotes a message over the composer, × takes it back, and the quote goes ahead of what's sent (TH.8)", async ({ page }) => {
-    const sent: string[] = [];
+  test("Reply quotes a message over the composer, × takes it back, and the quote goes as a link with what's sent (TH.8)", async ({ page }) => {
+    const sent: { content: string; replyTo?: { id?: string; excerpt: string } }[] = [];
     page.on("request", (req) => {
-      if (req.method() === "POST" && req.url().endsWith(`/api/sessions/${SESSION_ID}/messages`)) sent.push(req.postDataJSON().content);
+      if (req.method() === "POST" && req.url().endsWith(`/api/sessions/${SESSION_ID}/messages`)) sent.push(req.postDataJSON());
     });
     await open(page, { messages: EARLIER });
     const answer = page.locator('[data-slot="chat-message"]').filter({ hasText: "half a thou" });
@@ -300,7 +300,9 @@ test.describe("laptop", () => {
     await page.getByRole("textbox", { name: "Message" }).fill("Finish it");
     await page.keyboard.press("Enter");
     await expect.poll(() => sent.length).toBe(1);
-    expect(sent[0]).toBe("> half a thou\n\nFinish it");
+    // The words are the person's own; the quote rides beside them as a link to what it answers.
+    expect(sent[0]!.content).toBe("Finish it");
+    expect(sent[0]!.replyTo?.excerpt).toContain("half a thou");
     await expect(quote).toHaveCount(0);
   });
 

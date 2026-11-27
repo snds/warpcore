@@ -232,6 +232,13 @@
       "when": 1795810354136,
       "tag": "0032_queued_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795810700310,
+      "tag": "0033_chat_extras",
+      "breakpoints": true
     }
   ]
 }

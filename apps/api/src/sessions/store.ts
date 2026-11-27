@@ -19,6 +19,8 @@ export type NewMessage = {
   outputTokens?: number | null;
   costUsd?: string | null;
   sources?: Citation[] | null;
+  replyToId?: string | null;
+  replyExcerpt?: string | null;
 };
 
 const toSession = (row: typeof sessions.$inferSelect): Session => ({
@@ -37,6 +39,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   archivedAt: row.archivedAt?.toISOString() ?? null,
   replyState: null,
   needsYou: false,
+  checklist: row.checklist ?? null,
 });
 
 const toMessage = (row: typeof messages.$inferSelect): Message => ({
@@ -55,10 +58,19 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
   outputTokens: row.outputTokens,
   costUsd: row.costUsd,
   sources: row.sources ?? null,
+  replyTo: row.replyExcerpt !== null ? { id: row.replyToId, excerpt: row.replyExcerpt } : null,
+  suggestions: row.suggestions ?? null,
   createdAt: row.createdAt.toISOString(),
 });
 
-const toQueued = (row: typeof queuedMessages.$inferSelect): QueuedMessage => ({ id: row.id, content: row.content, alias: row.alias, steer: row.steer, createdAt: row.createdAt.toISOString() });
+const toQueued = (row: typeof queuedMessages.$inferSelect): QueuedMessage => ({
+  id: row.id,
+  content: row.content,
+  alias: row.alias,
+  steer: row.steer,
+  replyTo: row.replyExcerpt !== null ? { id: row.replyToId, excerpt: row.replyExcerpt } : null,
+  createdAt: row.createdAt.toISOString(),
+});
 
 /** A chat holds at most this many waiting messages. */
 export const QUEUE_LIMIT = 20;
@@ -304,11 +316,11 @@ export function createSessionStore(db: Db) {
     },
 
     /** Adds to the queue. `"full"` past QUEUE_LIMIT. */
-    async enqueue(ownerSub: string, sessionId: string, item: { content: string; alias: string; steer?: boolean }): Promise<QueuedMessage[] | null | "full"> {
+    async enqueue(ownerSub: string, sessionId: string, item: { content: string; alias: string; steer?: boolean; replyTo?: { id: string | null; excerpt: string } }): Promise<QueuedMessage[] | null | "full"> {
       const now = await this.queue(ownerSub, sessionId);
       if (!now) return null;
       if (now.length >= QUEUE_LIMIT) return "full";
-      await db.insert(queuedMessages).values({ sessionId, content: item.content, alias: item.alias, steer: item.steer ?? false });
+      await db.insert(queuedMessages).values({ sessionId, content: item.content, alias: item.alias, steer: item.steer ?? false, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null });
       return this.queue(ownerSub, sessionId);
     },
 
@@ -338,6 +350,29 @@ export function createSessionStore(db: Db) {
         if (rows.length) await tx.delete(queuedMessages).where(inArray(queuedMessages.id, rows.map((r) => r.id)));
         return rows.map(toQueued);
       });
+    },
+
+    /** pi-desktop's agent checklist: the chat model's plan, replaced whole each time it's updated. */
+    async setChecklist(ownerSub: string, sessionId: string, items: { text: string; done: boolean }[] | null): Promise<boolean> {
+      const rows = await db.update(sessions).set({ checklist: items }).where(owned(ownerSub, sessionId)).returning({ id: sessions.id });
+      return rows.length > 0;
+    },
+
+    /** Suggested next steps, kept on the reply they follow. */
+    async setSuggestions(sessionId: string, messageId: string, suggestions: string[]): Promise<void> {
+      await db.update(messages).set({ suggestions }).where(and(eq(messages.sessionId, sessionId), eq(messages.id, messageId)));
+    },
+
+    /** A message's suggested next steps; `null` when the message isn't in this chat. */
+    async suggestionsOf(sessionId: string, messageId: string): Promise<string[] | null> {
+      const [row] = await db.select({ suggestions: messages.suggestions }).from(messages).where(and(eq(messages.sessionId, sessionId), eq(messages.id, messageId)));
+      return row ? (row.suggestions ?? []) : null;
+    },
+
+    /** A message the person may quote, by id, within this chat: its id if so. */
+    async messageIn(sessionId: string, messageId: string): Promise<string | null> {
+      const [row] = await db.select({ id: messages.id }).from(messages).where(and(eq(messages.sessionId, sessionId), eq(messages.id, messageId)));
+      return row?.id ?? null;
     },
 
     /**

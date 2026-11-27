@@ -10,6 +10,7 @@ import type { Gateway } from "./gateway";
 import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
+import { checklistTool } from "./sessions/checklist-tool";
 import { sessionRoutes } from "./sessions/routes";
 import { projectRoutes } from "./projects/routes";
 import { automationRoutes } from "./automations/routes";
@@ -103,6 +104,8 @@ export function createApp(
     ...(tasks ? [startTaskTool({ store: tasks.store, runner: tasks.runner, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null })] : []),
     // TH.7: a reminder is a Reminder automation, never a task.
     ...(automations ? [setReminderTool({ store: automations })] : []),
+    // pi-desktop's agent checklist: the model keeps its plan above the composer.
+    checklistTool(store),
   ];
   const replies = createReplies(store, gateway, brains, chatTools);
   app.route("/sessions", sessionRoutes(store, replies));

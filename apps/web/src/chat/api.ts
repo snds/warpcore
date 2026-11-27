@@ -1,4 +1,4 @@
-import { QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -122,8 +122,12 @@ export const api = {
   /** One message by its seq (a page beside the chat whose reply isn't loaded), or null when there's none. */
   messageAt: (sessionId: string, seq: number) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?after=${Math.max(0, seq - 1)}&limit=1`).then((r) => r.messages.find((m) => m.seq === seq) ?? null),
-  send: (sessionId: string, content: string, alias: string) =>
-    request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias }).then((r) => r.message),
+  send: (sessionId: string, content: string, alias: string, replyTo?: { id: string; excerpt: string }) =>
+    request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, replyTo ? { content, alias, replyTo } : { content, alias }).then((r) => r.message),
+  /** pi-desktop's context meter. */
+  chatContext: (sessionId: string) => request(z.object({ context: ChatContext }), `/sessions/${sessionId}/context`).then((r) => r.context),
+  /** pi-desktop's suggested next steps for a reply: waits a few seconds for ones still being written. */
+  nextSteps: (sessionId: string, messageId: string) => request(z.object({ suggestions: z.array(z.string()) }), `/sessions/${sessionId}/messages/${messageId}/next-steps`).then((r) => r.suggestions),
   /** Takes back the newest message of the person's and its reply, stopping one being written. */
   takeBackLastTurn: (sessionId: string) => request(z.object({ message: Message }), `/sessions/${sessionId}/turns/last`, undefined, "DELETE").then((r) => r.message),
   startReply: (sessionId: string, alias: string, resume = false) => request(z.object({ reply: Reply }), `/sessions/${sessionId}/replies`, resume ? { alias, resume } : { alias }).then((r) => r.reply),

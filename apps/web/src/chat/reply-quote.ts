@@ -2,7 +2,7 @@
  * Reply (TH.8): a quote of a message, or of the words selected in it, put over the composer as one
  * line with ×, and sent as a Markdown quote ahead of what's typed. A quote names who said it.
  */
-export type Quote = { who: string; text: string };
+export type Quote = { who: string; text: string; /** The quoted message: sent as a link, not pasted (pi-desktop's lesson). */ id?: string };
 
 /** The longest quote sent: enough to say which words are meant, never a whole long reply again. */
 export const QUOTE_CHARS = 280;
@@ -17,15 +17,28 @@ export function quoteLine(text: string): string {
     .trim();
 }
 
-/** What's sent: the quote, cut to `QUOTE_CHARS` at a word, as Markdown, then a blank line and the message. */
+/** The quoted words, cut to `QUOTE_CHARS` at a word. */
+export function excerptOf(quote: Quote): string {
+  const text = quote.text.trim();
+  if (text.length <= QUOTE_CHARS) return text;
+  const cut = text.slice(0, QUOTE_CHARS);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > QUOTE_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * What's sent, and how: a quote of a message goes as a link beside the words (`replyTo`), which the server
+ * keeps apart and gives the model as a quote. One with no message to link (older drafts) is pasted as Markdown.
+ */
+export function outgoing(quote: Quote | null, typed: string): { content: string; replyTo?: { id: string; excerpt: string } } {
+  if (quote?.id) return { content: typed, replyTo: { id: quote.id, excerpt: excerptOf(quote) } };
+  return { content: withQuote(quote, typed) };
+}
+
+/** The quote pasted ahead of the message as Markdown, then a blank line and the message. */
 export function withQuote(quote: Quote | null, content: string): string {
   if (!quote) return content;
-  let text = quote.text.trim();
-  if (text.length > QUOTE_CHARS) {
-    const cut = text.slice(0, QUOTE_CHARS);
-    const space = cut.lastIndexOf(" ");
-    text = `${(space > QUOTE_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
-  }
+  const text = excerptOf(quote);
   const quoted = text
     .split("\n")
     .map((line) => (line.trim() ? `> ${line}` : ">"))

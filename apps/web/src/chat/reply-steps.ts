@@ -8,6 +8,7 @@ export type ReplyStep = { id: string; label: string; startedAt: number; endedAt:
 const TOOL_WORDS: Record<string, string> = {
   start_task: "Starting a task",
   set_reminder: "Setting a reminder",
+  update_checklist: "Updating the plan",
   web_search: "Searching the web",
 };
 

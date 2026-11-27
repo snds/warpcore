@@ -449,12 +449,36 @@ describe("the queue (pi-desktop)", () => {
     fakeApi();
     await startReplying();
     source().emit(ROUTING);
-    const nextReply = { ...reply, id: "55555555-5555-4555-8555-555555555555" };
+    const nextReply = { ...reply, state: "running" as const, id: "55555555-5555-4555-8555-555555555555" };
     source().emit({ type: "queue", items: [], next: { reply: nextReply, message: message({ role: "user", content: "and then?", alias: "draft" }) } });
     source().emit({ type: "done", message: message({ content: "first answer", alias: "draft" }) });
     await waitFor(() => expect(FakeSource.opened).toHaveLength(2));
     expect(await screen.findByText("and then?")).toBeVisible();
     expect(screen.getByText("first answer")).toBeVisible();
+  });
+});
+
+describe("chat extras (pi-desktop)", () => {
+  it("docks the model's plan above the box as it writes it", async () => {
+    fakeApi();
+    await startReplying();
+    source().emit(ROUTING);
+    source().emit({ type: "tool_call", call: { id: "c1", name: "update_checklist", arguments: '{"items":[{"text":"Read the code","done":true},{"text":"Write the fix","done":false}]}' } });
+    expect(await screen.findByText("Plan · 1 of 2 · Write the fix")).toBeVisible();
+  });
+
+  it("offers next steps under the newest reply; a tap fills the box and sends nothing", async () => {
+    const { calls } = fakeApi({
+      "GET /api/sessions": { body: { sessions: [session({ lastSeq: 2 })] } },
+      [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: [message({ role: "user", content: "first" }), message({ content: "answer", suggestions: ["Add tests", "Ship it"] })] } },
+    });
+    window.history.replaceState(null, "", `/c/${SESSION_ID}`);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Add tests" }));
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Add tests");
+    expect(calls.filter((c) => c.method === "POST" && c.path.endsWith("/messages"))).toHaveLength(0);
+    // Typing puts them away.
+    expect(screen.queryByRole("group", { name: "Suggested next messages" })).toBeNull();
   });
 });
 

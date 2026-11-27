@@ -68,6 +68,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/sessions/:id/messages": viewer,
   "POST /api/sessions/:id/messages": viewer,
   "DELETE /api/sessions/:id/turns/last": viewer,
+  "GET /api/sessions/:id/context": viewer,
+  "GET /api/sessions/:id/messages/:messageId/next-steps": viewer,
   "GET /api/sessions/:id/queue": viewer,
   "POST /api/sessions/:id/queue": viewer,
   "DELETE /api/sessions/:id/queue/:itemId": viewer,
