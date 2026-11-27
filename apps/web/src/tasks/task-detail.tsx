@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, AppFramePageHead, Banner, Button, buttonVariants, EmptyState, FieldRow, FloatButton, Icon, ListRow, LogRow, SectionHeader, useAppFrame } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, AppFramePageHead, Banner, Button, buttonVariants, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger, EmptyState, FieldRow, FloatButton, Icon, ListRow, LogRow, SectionHeader, useAppFrame } from "@unicron/ui";
 import { isTaskActive, isTaskEnded, type TaskTraceEntry, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { sessionPath, TASKS_PATH } from "../chat/route";
@@ -15,7 +15,7 @@ import { TaskPlan } from "./task-plan";
 import { Changes, savePatch } from "./task-review";
 import { ORB_COPY, SpendBar, spendWords } from "./task-status";
 import { usePolling, useNeedsYou } from "./tasks-state";
-import { activityOf, traceOf, type TraceMark, type TraceStep } from "./trace";
+import { activityOf, TERMINAL_LINES, terminalOf, traceOf, type TraceMark, type TraceStep } from "./trace";
 
 // The form loads when "New task from this one" is first pressed.
 const NewTaskLayer = lazy(() => import("./new-task").then((m) => ({ default: m.NewTaskLayer })));
@@ -189,6 +189,26 @@ function ActivityPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolea
           </LogRow>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/** What the run's commands printed, folded: one quiet line that opens to the read-only log. */
+function TerminalPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolean }) {
+  const { text, cut } = useMemo(() => terminalOf(trace), [trace]);
+  if (!text) return null;
+  return (
+    <section aria-label="Terminal" data-part="terminal" className={`flex flex-col ${inset ? "px-4" : ""}`}>
+      <Collapsible>
+        <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+          <Icon name="terminal" data-icon="inline-start" />
+          Terminal
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          {cut > 0 && <p className="type-caption text-text-secondary">{`The newest ${TERMINAL_LINES} lines; ${cut.toLocaleString("en-US")} earlier ones are left out.`}</p>}
+          <CodeBlock code={text} label="Terminal" codeLabel="What the task's commands printed" />
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   );
 }
@@ -423,6 +443,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         ) : (
           pad(<p className="type-caption text-muted-foreground">No steps ran.</p>)
         )}
+        <TerminalPart trace={trace} inset={columnScrolls} />
         {!phone && buttons(renewable ? [<span key="renew">{renewButton}</span>, <span key="chat">{openChatButton}</span>] : <span>{openChatButton}</span>)}
         {problemLine && pad(problemLine)}
       </>
@@ -433,6 +454,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         <RunRow task={task} elapsed={elapsed} />
         <RunsWith task={task} asked inset={columnScrolls} />
         <ActivityPart trace={trace} inset={columnScrolls} />
+        <TerminalPart trace={trace} inset={columnScrolls} />
         {!phone && buttons([<span key="stop">{stopButton}</span>, <span key="chat">{openChatButton}</span>])}
         {problemLine && pad(problemLine)}
       </>

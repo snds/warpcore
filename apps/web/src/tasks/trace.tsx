@@ -140,6 +140,19 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
   return { steps, marks };
 }
 
+/** The terminal keeps this many of the newest lines: enough to see what ran, never the whole of a long build. */
+export const TERMINAL_LINES = 400;
+
+/**
+ * Everything the run's commands printed, oldest first, as one read-only log (pi-desktop's terminal pane, started
+ * read-only: the agent's own command tool runs things, and there's nothing here to type into or secure).
+ */
+export function terminalOf(entries: TaskTraceEntry[]): { text: string; cut: number } {
+  const lines = entries.flatMap(({ event }) => (event.type === "command_output" ? event.text.replace(/\n$/, "").split("\n") : []));
+  const cut = Math.max(0, lines.length - TERMINAL_LINES);
+  return { text: lines.slice(cut).join("\n"), cut };
+}
+
 /** One line of a run's activity log: when, and what happened, in a sentence. */
 export type ActivityLine = { id: string; at: number; text: string };
 

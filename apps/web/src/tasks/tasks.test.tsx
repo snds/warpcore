@@ -374,6 +374,19 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
   });
 });
 
+describe("the terminal log (pi-desktop, read-only)", () => {
+  it("joins what the commands printed, oldest first, and keeps only the newest lines", async () => {
+    const { terminalOf, TERMINAL_LINES } = await import("./trace");
+    const at = "2026-11-27T12:00:00.000Z";
+    const out = (seq: number, text: string) => ({ seq, at, event: { type: "command_output", step: 0, stream: "stdout", text } }) as never;
+    expect(terminalOf([out(1, "$ pnpm test\n"), out(2, "ok 3 passed\n")])).toEqual({ text: "$ pnpm test\nok 3 passed", cut: 0 });
+    const long = Array.from({ length: TERMINAL_LINES + 5 }, (_, n) => `line ${n}`).join("\n");
+    const { text, cut } = terminalOf([out(1, long)]);
+    expect(cut).toBe(5);
+    expect(text.startsWith("line 5\n")).toBe(true);
+  });
+});
+
 describe("task detail, ended (Warpcore U-15)", () => {
   const ENDED_TRACE = [
     entry(1, { type: "started" }),
