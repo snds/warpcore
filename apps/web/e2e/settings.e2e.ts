@@ -56,6 +56,8 @@ const reloadFromSettings = async (page: Page) => {
   await page.getByRole("button", { name: "Reload app" }).click();
 };
 const openSettings = async (page: Page) => {
+  // A phone's new chat is a pushed screen with no Settings button: Settings opens from Home there.
+  if ((await page.getByRole("button", { name: /^Settings/ }).count()) === 0) await page.goto("/");
   await page.getByRole("button", { name: /^Settings/ }).first().click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeAttached();
 };
