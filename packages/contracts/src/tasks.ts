@@ -131,8 +131,8 @@ export const TaskWaiting = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("question"),
     question: z.string(),
-    /** The answers the task offered, as one-click choices; a typed reply still works. Empty when it offered none. */
-    choices: z.array(AskChoice).max(ASK_CHOICES_MAX).default([]),
+    /** The answers the task offered, as one-click choices; a typed reply still works. Empty or absent when it offered none. */
+    choices: z.array(AskChoice).max(ASK_CHOICES_MAX).optional(),
     /** A yes-or-no question, which allow and deny answer. Anything else takes a reply. */
     permission: z.boolean(),
     /** From when the response left the server, so a device's clock doesn't matter. */
@@ -288,7 +288,7 @@ export function parseAsk(line: string): { question: string; choices: AskChoice[]
   const found = OPTIONS.exec(line);
   const question = found ? line.slice(0, found.index).trim() : line;
   if (!found || !question) return { question: line, choices: [] };
-  const parts = found[1].split("|").map((p) => p.trim()).filter(Boolean);
+  const parts = (found[1] ?? "").split("|").map((p) => p.trim()).filter(Boolean);
   let recommended = false;
   const choices = parts.map((p) => {
     const starred = p.endsWith("*") && !recommended;
