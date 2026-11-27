@@ -75,6 +75,8 @@ async function open(page: Page, providers = start(), options: { canEdit?: boolea
 }
 
 const settings = async (page: Page) => {
+  // A phone's new chat is a pushed screen with no Settings button: Settings opens from Home there.
+  if ((await page.getByRole("button", { name: /^Settings/ }).count()) === 0) await page.goto("/");
   await page.getByRole("button", { name: "Settings", exact: true }).first().click();
   // Models is a section of Settings (Warpcore U-21): beside the list on a desktop, pushed from it on a phone.
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Models/ }).click();

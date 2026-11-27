@@ -129,22 +129,18 @@ test("the composer rides up with the on-screen keyboard", async ({ page }) => {
   expect(await scrolls(page)).toMatchObject({ page: 0, window: 0, column: 0 });
 });
 
-test("with the keyboard up, the chat's head stands collapsed, so the messages keep the room", async ({ page }) => {
+test("a phone's chat has one top row: Back, its title as the Chat menu, Chat details; no large head under it", async ({ page }) => {
   await open(page, `/c/${SESSION.opaque}`, {});
-  const head = page.locator("[data-chat-head]");
-  const tall = (await head.boundingBox())!.height;
-  await page.getByRole("textbox", { name: "Message" }).focus();
-  await page.evaluate(() => {
-    const visual = window.visualViewport!;
-    Object.defineProperty(visual, "height", { configurable: true, get: () => window.innerHeight - 300 });
-    visual.dispatchEvent(new Event("resize"));
-  });
-  await expect(head).toHaveAttribute("data-compact", "");
-  const small = (await head.boundingBox())!.height;
-  // 88 to 52 at 390 × 844: the overline and the large title fold into the one small line.
-  expect(small).toBeLessThan(tall * 0.65);
-  // Still the way to the Chat sheet.
-  await expect(page.getByRole("button", { name: /Chat menu$/ })).toBeVisible();
+  const row = page.locator('[data-slot="top-bar"]');
+  const title = row.locator('[data-slot="top-bar-title"]');
+  await expect(title).toHaveText("OPAQUE login");
+  await expect(page.getByRole("heading", { level: 1, name: "OPAQUE login" })).toBeVisible();
+  // The row's 48 px is the whole head: nothing large stands between it and the first message.
+  await expect(page.locator('[data-slot="page-head"]')).toHaveCount(0);
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(48);
+  await expect(row.getByRole("button", { name: "Chat details" })).toBeVisible();
+  await row.getByRole("button", { name: /Chat menu$/ }).click();
+  await expect(page.locator("[data-chat-sheet]")).toBeVisible();
 });
 
 /** A finger that rests on `locator` past the long-press time, then lifts (decision 3). */

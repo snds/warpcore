@@ -23,7 +23,9 @@ export type DetailChromeProps = {
    * The small centred title. Leave it out while the screen's own page head shows the title: the
    * frame puts that head's title here once it has scrolled away.
    */
-  title?: string;
+  title?: ReactNode;
+  /** The title's element: `p` while a page head below is the `h1`, `h1` for a screen with no head of its own (a chat thread). */
+  titleAs?: "p" | "h1";
   /** The way back. A function, or one with its name ("Back to Tasks"). The default name is "Back". */
   back?: (() => void) | { onBack: () => void; label?: string };
   /** Something else in the back button's place: a close button on a full-screen form. */
@@ -66,7 +68,7 @@ export function useDetailChromeShown(): boolean {
   return (useContext(DetailChromeContext)?.ids.length ?? 0) > 0;
 }
 
-export function DetailChrome({ title, back, leading, actions, start, end }: DetailChromeProps) {
+export function DetailChrome({ title, titleAs, back, leading, actions, start, end }: DetailChromeProps) {
   const stack = useContext(DetailChromeContext);
   const id = useId();
   const push = stack?.push;
@@ -84,7 +86,7 @@ export function DetailChrome({ title, back, leading, actions, start, end }: Deta
   const rows = (
     <>
       <AppFrameTopRow>
-        <TopBar title={title} onBack={onBack} backLabel={backLabel} start={leading} actions={actions} />
+        <TopBar title={title} titleAs={titleAs} onBack={onBack} backLabel={backLabel} start={leading} actions={actions} />
       </AppFrameTopRow>
       {start || end ? <AppFrameBottomRow variant="detail" start={start} end={end} /> : null}
     </>

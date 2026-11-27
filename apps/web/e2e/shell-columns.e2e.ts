@@ -296,10 +296,17 @@ test.describe("a new conversation on a phone turned sideways", () => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("the sections stay along the foot, and the composer sits above them", async ({ page }) => {
-    await open(page);
+  test("on Home the sections stay along the foot, and the composer sits above them", async ({ page }) => {
+    await open(page, "/");
     const composer = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
     const capsule = (await sections(page).boundingBox())!;
     expect(composer.y + composer.height).toBeLessThanOrEqual(capsule.y);
+  });
+
+  test("a new chat is a pushed screen: one top row, Back to Chats, and the composer alone at the foot", async ({ page }) => {
+    await open(page);
+    await expect(page.getByRole("heading", { level: 1, name: "New chat" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to Chats" })).toBeVisible();
+    await expect(sections(page)).toHaveCount(0);
   });
 });
