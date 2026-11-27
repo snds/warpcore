@@ -54,7 +54,11 @@ const sections = (page: Page) => page.getByRole("navigation", { name: "Sections"
 const strip = (page: Page) => page.locator('[data-slot="accessory"]');
 /** A button in the page's own head, such as New task on Board. */
 const headButton = (page: Page, name: string) => page.locator('[data-slot="app-frame-page-head"]').getByRole("button", { name, exact: true });
-const box = async (l: Locator) => (await l.boundingBox())!;
+/** boundingBox doesn't wait, so wait for the thing to be drawn first: on a slow runner the top row's buttons land after the lockup. */
+const box = async (l: Locator) => {
+  await expect(l).toBeVisible();
+  return (await l.boundingBox())!;
+};
 
 /**
  * The bars stacked at the foot of the screen: the bottom row, a strip above it, and a composer
