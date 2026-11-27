@@ -303,7 +303,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     const reason = "Approving needs a GitHub token on the server. Save the patch to apply it yourself.";
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL({ applyBlocked: reason, applyAs: "pull_request" }), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
-    const act = vi.spyOn(api, "taskAction");
+    const act = vi.spyOn(api, "approveTask");
     render(<TaskReview taskId={TASK} layout="beside" />);
     const primary = await screen.findByRole("button", { name: "Open pull request" });
     expect(primary).toHaveAttribute("aria-disabled", "true");
@@ -335,11 +335,27 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
   it("approves in one press, since this screen is the review", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
-    const approve = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "applied" }));
+    const approve = vi.spyOn(api, "approveTask").mockResolvedValue(task({ state: "done", resolution: "applied" }));
     render(<TaskReview taskId={TASK} layout="beside" />);
     fireEvent.click(await screen.findByRole("button", { name: "Push to main" }));
-    await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, "approve"));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, []));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves a file out of Accept and puts it back; one always stays in", async () => {
+    const two = `${DIFF}diff --git a/README b/README\n--- a/README\n+++ b/README\n@@ -1 +1 @@\n-a\n+b\n`;
+    vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
+    vi.spyOn(api, "taskDiff").mockResolvedValue(two);
+    const approve = vi.spyOn(api, "approveTask").mockResolvedValue(task({ state: "done", resolution: "applied" }));
+    render(<TaskReview taskId={TASK} layout="beside" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Leave out README" }));
+    expect(await screen.findByText("Left out")).toBeInTheDocument();
+    // The other is the last one in, so it can't be left out too.
+    expect(screen.getByRole("button", { name: "Leave out hello.txt" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Put back README" }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave out hello.txt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Push to main" }));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, ["hello.txt"]));
   });
 });
 

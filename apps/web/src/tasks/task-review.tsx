@@ -85,7 +85,7 @@ export function useTaskDiff(taskId: string, wanted: boolean): string | null {
 }
 
 /** One file's row: the path cut in the middle, its counts, its state word. */
-function FileRow({ file, selected, onClick, expanded, controls }: { file: ChangedFile; selected?: boolean; onClick: () => void; expanded?: boolean; controls?: string }) {
+function FileRow({ file, selected, onClick, expanded, controls, leftOut, action }: { file: ChangedFile; selected?: boolean; onClick: () => void; expanded?: boolean; controls?: string; leftOut?: boolean; action?: ReactNode }) {
   return (
     <ListRow
       title={
@@ -95,9 +95,10 @@ function FileRow({ file, selected, onClick, expanded, controls }: { file: Change
         </TruncatedText>
       }
       meta={file.additions !== null ? lineCounts(file.additions, file.deletions ?? 0) : undefined}
-      status={CHANGE_WORD[file.state]}
+      status={leftOut ? "Left out" : CHANGE_WORD[file.state]}
       selected={selected}
       onClick={onClick}
+      action={action}
       mainRender={expanded === undefined ? undefined : <span aria-expanded={expanded} aria-controls={expanded ? controls : undefined} />}
     />
   );
@@ -174,6 +175,8 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(file ?? null);
+  // Files the person took out of this change before accepting it (pi-desktop's per-file undo, at review).
+  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const { refresh: refreshNeedsYou } = useNeedsYou();
   const { phone } = useAppFrame();
   const { width } = useViewport();
@@ -214,7 +217,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
     setApproving(true);
     setProblem(null);
     api
-      .taskAction(task.id, "approve")
+      .approveTask(task.id, [...leftOut].filter((path) => files.some((f) => f.path === path)))
       .then(decided, (err: unknown) => setProblem(wordsFor(err)))
       .finally(() => setApproving(false));
   };
@@ -255,7 +258,26 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
     </p>
   );
 
-  const summary = task && files.length > 0 ? changeSummary(files) : null;
+  const kept = files.filter((f) => !leftOut.has(f.path));
+  const summary = task && files.length > 0 ? meta(changeSummary(kept), kept.length < files.length && `${formatListCount(files.length - kept.length)} left out`) : null;
+  // A file can be left out while Accept can land the rest; one always stays in (Reject is for none).
+  const canLeaveOut = proposal !== null && !blocked && files.length > 1;
+  const toggle = (path: string) =>
+    setLeftOut((was) => {
+      const next = new Set(was);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  const leaveOutButton = (f: ChangedFile) => {
+    if (!canLeaveOut) return undefined;
+    const out = leftOut.has(f.path);
+    const last = !out && kept.length === 1;
+    return (
+      <Button variant="ghost" size="sm" aria-label={`${out ? "Put back" : "Leave out"} ${f.path}`} disabled={last} disabledReason={last ? "One file has to stay in. Reject to land none." : undefined} onClick={() => toggle(f.path)}>
+        {out ? "Put back" : "Leave out"}
+      </Button>
+    );
+  };
   const head = task ? (
     phonePage ? (
       <div data-part="summary" className="flex flex-col gap-1 px-4">
@@ -301,7 +323,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
       <ol className="flex flex-col">
         {files.map((f) => (
           <li key={f.path} data-file={f.path}>
-            <FileRow file={f} selected={shown?.path === f.path} onClick={() => choose(f.path)} />
+            <FileRow file={f} selected={shown?.path === f.path} onClick={() => choose(f.path)} leftOut={leftOut.has(f.path)} action={leaveOutButton(f)} />
           </li>
         ))}
       </ol>

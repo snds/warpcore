@@ -258,6 +258,7 @@ export type ApplyTask = { id: string; title: string; instructions: string; repoR
 
 export const NO_TOKEN = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
 export const NO_REPO = "This task has no repo, so its files stay with it. Save them, or mark it done.";
+export const ALL_LEFT_OUT = "Every file is left out, so nothing would land. Put one back, or reject the changes.";
 export const NOT_GITHUB = "Only GitHub repos can take changes from here yet. Save the patch to apply it yourself.";
 
 /**
@@ -280,13 +281,16 @@ export function createApplier(options: { github: GitHub | null; personalOwners: 
       return repo ? conductFor(profileFor(repo, options.personalOwners)) : null;
     },
 
-    async apply(task: ApplyTask, diff: string): Promise<Applied> {
+    /** `leaveOut`: paths the person took out at review; the rest lands as one commit. */
+    async apply(task: ApplyTask, diff: string, leaveOut: readonly string[] = []): Promise<Applied> {
       if (!task.repoRemote || !task.repoBaseRef) throw new PatchError(NO_REPO);
       const repo = githubRepo(task.repoRemote);
       if (!github) throw new PatchError(NO_TOKEN);
       if (!repo) throw new PatchError(NOT_GITHUB);
       const conduct = conductFor(profileFor(repo, options.personalOwners));
-      const files = parsePatch(diff);
+      const out = new Set(leaveOut);
+      const files = parsePatch(diff).filter((file) => !out.has(file.path) && !out.has(file.fromPath));
+      if (files.length === 0) throw new PatchError(ALL_LEFT_OUT);
 
       const head = await github.headOf(repo, task.repoBaseRef);
       const baseTree = await github.treeOf(repo, head);

@@ -219,6 +219,8 @@ describe("tasks", () => {
     const approve = await call("alice", "POST", `/tasks/${id}/approve`);
     expect(approve.status).toBe(409);
     expect(JSON.stringify(approve.body)).toContain(NO_TOKEN);
+    // Files left out are paths; anything else is refused before Accept is tried.
+    expect((await call("alice", "POST", `/tasks/${id}/approve`, { leaveOut: "README" })).status).toBe(400);
 
     const rejected = await call("alice", "POST", `/tasks/${id}/reject`);
     expect(rejected.body.task).toMatchObject({ state: "done", resolution: "rejected", waiting: null });

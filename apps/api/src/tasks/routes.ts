@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, type ApiError, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, type ApiError, ApproveTaskRequest, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { WorkspaceContext } from "../workspace/context";
@@ -111,11 +111,13 @@ export function taskRoutes(
   });
   app.post("/tasks/:id/start", (c) => act(c, runner.start));
   app.post("/tasks/:id/stop", (c) => act(c, runner.stop));
-  app.post("/tasks/:id/approve", (c) =>
-    canAccept(c.get("identity"))
-      ? act(c, runner.approve)
-      : c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can accept changes." } }, 403),
-  );
+  app.post("/tasks/:id/approve", async (c) => {
+    if (!canAccept(c.get("identity"))) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can accept changes." } }, 403);
+    // No body is Accept with every file, as before.
+    const body = ApproveTaskRequest.safeParse((await readBody(c)) ?? {});
+    if (!body.success) return invalid(c, "Leave out up to 500 files, by their paths.");
+    return act(c, (id) => runner.approve(id, body.data.leaveOut));
+  });
   app.post("/tasks/:id/reject", (c) => act(c, runner.reject));
   /** D13 (T1.7): a result with no changes is what they wanted. Their own task; it pushes nothing. */
   app.post("/tasks/:id/done", (c) => act(c, runner.markDone));

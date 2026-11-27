@@ -469,7 +469,7 @@ export function createTaskRunner(options: RunnerOptions) {
       if (!(await end(id, ["needs_you"], "done", row.waiting.summary))) throw new TaskConflict("There's no result waiting.");
     },
 
-    async approve(id: string) {
+    async approve(id: string, leaveOut: readonly string[] = []) {
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff) throw new TaskConflict("There are no changes waiting.");
       const applier = options.applier;
@@ -481,7 +481,7 @@ export function createTaskRunner(options: RunnerOptions) {
       try {
         let applied;
         try {
-          applied = await applier.apply(row, row.diff);
+          applied = await applier.apply(row, row.diff, leaveOut);
         } catch (error) {
           // Its own words for what went wrong. Nothing else from GitHub, which could quote the request.
           if (error instanceof PatchError || error instanceof GitHubError) throw new TaskConflict(error.message);
