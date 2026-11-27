@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { SIZES, type SizeName } from "../support/sizes";
 import { scenes as chat } from "./scenes/chat";
 import { scenes as docs } from "./scenes/docs";
+import { scenes as projects } from "./scenes/projects";
 import { scenes as search } from "./scenes/search";
 import { scenes as settings } from "./scenes/settings";
 import { scenes as shell } from "./scenes/shell";
@@ -29,7 +30,7 @@ const SEAN = process.env.SHOTS_SEAN === "1";
 const AFTER_MERGE = process.env.SHOTS_AFTER_MERGE === "1";
 const ONLY = process.env.SHOTS_SIZES ? (process.env.SHOTS_SIZES.split(",") as SizeName[]) : null;
 
-const SCENES: Scene[] = [...shell, ...chat, ...tasks, ...docs, ...search, ...spend, ...settings];
+const SCENES: Scene[] = [...shell, ...chat, ...tasks, ...docs, ...search, ...spend, ...settings, ...projects];
 
 for (const [label, keyOf] of [
   ["name", (scene: Scene) => scene.name],

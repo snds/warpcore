@@ -19,29 +19,75 @@ import {
 import type { Automation, Project } from "@warpcore/contracts";
 import { AutomationRow } from "../automations/automations-page";
 import { NewAutomation } from "../automations/new-automation";
-import { ProjectConnectors, ProjectNotifications, ProjectRepos } from "./project-settings-sections";
+import {
+  ProjectConnectors,
+  ProjectNotifications,
+  ProjectRepos,
+} from "./project-settings-sections";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
-import { AUTOMATIONS_PATH, PROJECT_SETTINGS_LABEL, PROJECT_SETTINGS_SECTIONS, projectSettingsPath, type ProjectSettingsSection } from "../chat/route";
+import {
+  AUTOMATIONS_PATH,
+  PROJECT_SETTINGS_LABEL,
+  PROJECT_SETTINGS_SECTIONS,
+  projectPath,
+  projectSettingsPath,
+  type ProjectSettingsSection,
+} from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { goBack, navigate } from "../shell/navigation";
-import { projectHref, projectMark, projectsChanged, useProjects } from "../shell/projects";
+import {
+  projectHref,
+  projectMark,
+  projectsChanged,
+  useProjects,
+} from "../shell/projects";
 import { useToast, useUndoToast } from "../shell/toasts";
 import { wordsFor } from "../tasks/task-block";
 
-const ProjectMarkDialog = lazy(() => import("./project-mark").then((m) => ({ default: m.ProjectMarkDialog })));
-const RenameProjectDialog = lazy(() => import("./project-mark").then((m) => ({ default: m.RenameProjectDialog })));
-const DeleteProjectQuestion = lazy(() => import("./project-mark").then((m) => ({ default: m.DeleteProjectQuestion })));
+const ProjectMarkDialog = lazy(() =>
+  import("./project-mark").then((m) => ({ default: m.ProjectMarkDialog })),
+);
+const RenameProjectDialog = lazy(() =>
+  import("./project-mark").then((m) => ({ default: m.RenameProjectDialog })),
+);
+const DeleteProjectQuestion = lazy(() =>
+  import("./project-mark").then((m) => ({ default: m.DeleteProjectQuestion })),
+);
 
 /** Each section's icon and its one line under the title (coverage canvas, Project Settings). */
-const ABOUT: Record<ProjectSettingsSection, { icon: FrameSection["icon"]; description: string }> = {
-  general: { icon: "settings", description: "Its name, its look and its kind." },
-  instructions: { icon: "text--long-paragraph", description: "Every chat in this project reads these first." },
-  repos: { icon: "git--repo", description: "Where its tasks work, and its folder." },
-  connectors: { icon: "plug", description: "Linear and the sources its tasks may download from." },
-  notifications: { icon: "notification", description: "What it tells you about." },
-  automations: { icon: "timer", description: "What runs on a schedule in this project." },
-  danger: { icon: "warning--alt", description: "Make it inactive, or delete it for good." },
+const ABOUT: Record<
+  ProjectSettingsSection,
+  { icon: FrameSection["icon"]; description: string }
+> = {
+  general: {
+    icon: "settings",
+    description: "Its name, its look and its kind.",
+  },
+  instructions: {
+    icon: "text--long-paragraph",
+    description: "Every chat in this project reads these first.",
+  },
+  repos: {
+    icon: "git--repo",
+    description: "Where its tasks work, and its folder.",
+  },
+  connectors: {
+    icon: "plug",
+    description: "Linear and the sources its tasks may download from.",
+  },
+  notifications: {
+    icon: "notification",
+    description: "What it tells you about.",
+  },
+  automations: {
+    icon: "timer",
+    description: "What runs on a schedule in this project.",
+  },
+  danger: {
+    icon: "warning--alt",
+    description: "Make it inactive, or delete it for good.",
+  },
 };
 
 const KIND = { personal: "Personal", work: "Work" } as const;
@@ -91,11 +137,23 @@ function ProjectInstructions({ project }: { project: Project }) {
         onChange={(e) => setWords(e.target.value)}
       />
       <div className="flex gap-2">
-        <Button loading={busy} disabled={!changed} focusableWhenDisabled disabledReason={changed ? undefined : "Change the instructions first."} onClick={() => void save()}>
+        <Button
+          loading={busy}
+          disabled={!changed}
+          focusableWhenDisabled
+          disabledReason={
+            changed ? undefined : "Change the instructions first."
+          }
+          onClick={() => void save()}
+        >
           Save
         </Button>
         {changed && (
-          <Button variant="ghost" disabled={busy} onClick={() => setWords(saved)}>
+          <Button
+            variant="ghost"
+            disabled={busy}
+            onClick={() => setWords(saved)}
+          >
             Discard
           </Button>
         )}
@@ -105,7 +163,13 @@ function ProjectInstructions({ project }: { project: Project }) {
 }
 
 /** This project's automations, each with Run now and its switch, as on the Automations page. */
-function ProjectAutomations({ projectId, projectName }: { projectId: string; projectName: string }) {
+function ProjectAutomations({
+  projectId,
+  projectName,
+}: {
+  projectId: string;
+  projectName: string;
+}) {
   const [list, setList] = useState<Automation[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -119,7 +183,10 @@ function ProjectAutomations({ projectId, projectName }: { projectId: string; pro
       live = false;
     };
   }, [projectId]);
-  const replace = (next: Automation) => setList((rows) => rows?.map((a) => (a.id === next.id ? next : a)) ?? [next]);
+  const replace = (next: Automation) =>
+    setList(
+      (rows) => rows?.map((a) => (a.id === next.id ? next : a)) ?? [next],
+    );
   return (
     <div className="flex flex-col gap-3">
       {problem && <Banner tone="critical" size="compact" body={problem} />}
@@ -128,21 +195,41 @@ function ProjectAutomations({ projectId, projectName }: { projectId: string; pro
       ) : list?.length ? (
         <ul role="list" aria-label="This project's automations">
           {list.map((a) => (
-            <AutomationRow key={a.id} automation={a} onChange={replace} onProblem={setProblem} />
+            <AutomationRow
+              key={a.id}
+              automation={a}
+              onChange={replace}
+              onProblem={setProblem}
+            />
           ))}
         </ul>
       ) : (
-        list && <EmptyState title="No automations here yet." body="One made here runs in this project." />
+        list && (
+          <EmptyState
+            title="No automations here yet."
+            body="One made here runs in this project."
+          />
+        )
       )}
       <div className="flex gap-2">
         <Button variant="secondary" size="sm" onClick={() => setMaking(true)}>
           New automation
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => navigate(AUTOMATIONS_PATH)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => navigate(AUTOMATIONS_PATH)}
+        >
           Open Automations
         </Button>
       </div>
-      <NewAutomation open={making} onOpenChange={setMaking} projectId={projectId} projectName={projectName} onMade={(made) => setList((rows) => [made, ...(rows ?? [])])} />
+      <NewAutomation
+        open={making}
+        onOpenChange={setMaking}
+        projectId={projectId}
+        projectName={projectName}
+        onMade={(made) => setList((rows) => [made, ...(rows ?? [])])}
+      />
     </div>
   );
 }
@@ -154,12 +241,20 @@ function ProjectAutomations({ projectId, projectName }: { projectId: string; pro
  * what runs in it; Danger zone makes it inactive (with Undo) or deletes it after its name is typed.
  * Each section has its own address, so Back and a link land on it. A phone shows the list, then pushes one.
  */
-export function ProjectSettingsPage({ id, section }: { id: string; section: ProjectSettingsSection | null }) {
+export function ProjectSettingsPage({
+  id,
+  section,
+}: {
+  id: string;
+  section: ProjectSettingsSection | null;
+}) {
   const { phone, split } = useAppFrame();
   const { sessions, refreshSessions } = useConversation();
   const projects = useProjects(sessions);
   const project = projects.find((p) => p.id === id);
-  const [acting, setActing] = useState<"rename" | "mark" | "delete" | null>(null);
+  const [acting, setActing] = useState<"rename" | "mark" | "delete" | null>(
+    null,
+  );
   const toast = useToast();
   const offerUndo = useUndoToast();
   const open = section ?? (split ? "general" : null);
@@ -177,7 +272,11 @@ export function ProjectSettingsPage({ id, section }: { id: string; section: Proj
   }
 
   const mark = projectMark(project);
-  const sections: FrameSection[] = PROJECT_SETTINGS_SECTIONS.map((value) => ({ value, label: PROJECT_SETTINGS_LABEL[value], ...ABOUT[value] }));
+  const sections: FrameSection[] = PROJECT_SETTINGS_SECTIONS.map((value) => ({
+    value,
+    label: PROJECT_SETTINGS_LABEL[value],
+    ...ABOUT[value],
+  }));
 
   // As from the sidebar: at once, with Undo. Its chats are archived with it, and the page goes Home.
   const deactivate = async () => {
@@ -205,38 +304,82 @@ export function ProjectSettingsPage({ id, section }: { id: string; section: Proj
 
   return (
     <>
-      {phone && section && <DetailChrome back={{ onBack: () => goBack(home), label: "Back to Settings" }} />}
+      {/* A phone has one top row (coverage canvas): the project's name over its list, Back to the project; a section's name over a section. */}
+      {phone &&
+        (section ? (
+          <DetailChrome
+            back={{ onBack: () => goBack(home), label: "Back to Settings" }}
+          />
+        ) : (
+          <DetailChrome
+            title={project.name}
+            back={{
+              onBack: () => goBack(projectPath(project.id)),
+              label: `Back to ${project.name}`,
+            }}
+          />
+        ))}
       <SettingsFrame
         label="Project settings"
         sections={sections}
         value={open}
-        onValueChange={(next) => (next ? navigate(projectSettingsPath(id, next as ProjectSettingsSection)) : goBack(home))}
+        onValueChange={(next) =>
+          next
+            ? navigate(projectSettingsPath(id, next as ProjectSettingsSection))
+            : goBack(home)
+        }
         head={
-          <AppFramePageHead
-            overline="Settings"
-            title={project.name}
-            actions={
-              <Button variant="ghost" size="sm" onClick={() => navigate(projectHref(project, sessions))}>
-                Open project
-              </Button>
-            }
-          />
+          phone ? undefined : (
+            <AppFramePageHead
+              overline="Settings"
+              title={project.name}
+              actions={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => navigate(projectHref(project, sessions))}
+                >
+                  Open project
+                </Button>
+              }
+            />
+          )
         }
       >
         <AppFrameInset>
           {open === "general" && (
             <>
               <SectionHeader title="Name and look" />
-              <FieldRow size={phone ? "stacked" : "default"} label="Icon and colour" action={<FieldRowAction onClick={() => setActing("mark")}>Change</FieldRowAction>}>
+              <FieldRow
+                size={phone ? "stacked" : "default"}
+                label="Icon and colour"
+                action={
+                  <FieldRowAction onClick={() => setActing("mark")}>
+                    Change
+                  </FieldRowAction>
+                }
+              >
                 <IconTile icon={mark.icon} swatch={mark.swatch} size="s" />
               </FieldRow>
-              <FieldRow size={phone ? "stacked" : "default"} label="Name" action={<FieldRowAction onClick={() => setActing("rename")}>Rename</FieldRowAction>}>
+              <FieldRow
+                size={phone ? "stacked" : "default"}
+                label="Name"
+                action={
+                  <FieldRowAction onClick={() => setActing("rename")}>
+                    Rename
+                  </FieldRowAction>
+                }
+              >
                 {/* A name is words, not a code: body type, wrapping between words on a narrow screen. */}
                 <FieldRowValue truncate="wrap">
                   <span className="type-body">{project.name}</span>
                 </FieldRowValue>
               </FieldRow>
-              <FieldRow size={phone ? "stacked" : "default"} label="Kind" description="Work projects only use models and connectors allowed for work. A project keeps its kind.">
+              <FieldRow
+                size={phone ? "stacked" : "default"}
+                label="Kind"
+                description="Work projects only use models and connectors allowed for work. A project keeps its kind."
+              >
                 <FieldRowValue truncate="wrap">
                   <span className="type-body">{KIND[project.partition]}</span>
                 </FieldRowValue>
@@ -245,22 +388,42 @@ export function ProjectSettingsPage({ id, section }: { id: string; section: Proj
           )}
           {open === "instructions" && <ProjectInstructions project={project} />}
           {open === "repos" && <ProjectRepos project={project} />}
-          {open === "connectors" && <ProjectConnectors project={project} everyName={projects.map((p) => p.name)} />}
-          {open === "notifications" && <ProjectNotifications project={project} />}
-          {open === "automations" && <ProjectAutomations projectId={project.id} projectName={project.name} />}
+          {open === "connectors" && (
+            <ProjectConnectors
+              project={project}
+              everyName={projects.map((p) => p.name)}
+            />
+          )}
+          {open === "notifications" && (
+            <ProjectNotifications project={project} />
+          )}
+          {open === "automations" && (
+            <ProjectAutomations
+              projectId={project.id}
+              projectName={project.name}
+            />
+          )}
           {open === "danger" && (
             <>
               <FieldRow
                 label="Make inactive"
                 description="Archives its chats and hides it. Its artifacts stay in the Library."
-                action={<FieldRowAction onClick={() => void deactivate()}>Make inactive</FieldRowAction>}
+                action={
+                  <FieldRowAction onClick={() => void deactivate()}>
+                    Make inactive
+                  </FieldRowAction>
+                }
               >
                 {" "}
               </FieldRow>
               <FieldRow
                 label="Delete project"
                 description="Removes its chats, tasks, docs, artifacts and automations for good."
-                action={<FieldRowAction onClick={() => setActing("delete")}>Delete</FieldRowAction>}
+                action={
+                  <FieldRowAction onClick={() => setActing("delete")}>
+                    Delete
+                  </FieldRowAction>
+                }
               >
                 {" "}
               </FieldRow>
@@ -271,9 +434,15 @@ export function ProjectSettingsPage({ id, section }: { id: string; section: Proj
       {acting && (
         <Suspense fallback={null}>
           {acting === "rename" ? (
-            <RenameProjectDialog project={project} onClose={() => setActing(null)} />
+            <RenameProjectDialog
+              project={project}
+              onClose={() => setActing(null)}
+            />
           ) : acting === "mark" ? (
-            <ProjectMarkDialog project={project} onClose={() => setActing(null)} />
+            <ProjectMarkDialog
+              project={project}
+              onClose={() => setActing(null)}
+            />
           ) : (
             <DeleteProjectQuestion
               project={project}

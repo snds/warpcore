@@ -211,6 +211,9 @@ test.describe("on a phone", () => {
     await page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /^Harbour/ }).tap();
     await expect(page).toHaveURL(`/projects/${HARBOUR}`);
     await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
+    // One top row names it, with its Settings; no larger head under it (coverage canvas).
+    await expect(page.locator('[data-slot="page-head"]')).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Settings for Harbour" })).toBeVisible();
     const views = page.getByRole("tablist", { name: "Project" });
     await expect(views.getByRole("tab", { name: /^Threads/ })).toHaveAttribute("aria-selected", "true");
     // Its threads by attention, under its name.
@@ -240,6 +243,10 @@ test.describe("on a phone", () => {
     await page.goto(`/projects/${HARBOUR}`);
     await page.getByRole("button", { name: "Settings for Harbour" }).tap();
     await expect(page).toHaveURL(`/projects/${HARBOUR}/settings`);
+    // One top row with the project's name, Back to the project; no second, larger head under it.
+    await expect(page.locator('[data-slot="top-bar-title"]')).toHaveText("Harbour");
+    await expect(page.getByRole("button", { name: "Back to Harbour" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open project" })).toHaveCount(0);
     await page.getByRole("navigation", { name: "Project settings" }).getByRole("button", { name: /^General/ }).tap();
     await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/general`);
     await expect(page.getByRole("button", { name: /^Rename/ })).toBeVisible();

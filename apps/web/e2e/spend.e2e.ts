@@ -69,13 +69,13 @@ async function open(page: Page, todayUsd: number): Promise<Opened> {
   return opened;
 }
 
-/** Spend opens from the sidebar's foot, the account row with today's spend. A phone has none: there it's the first thing in Settings. */
+/** Spend opens from the sidebar's foot, the account row with today's spend. A phone has none: there it's Spending, in Settings, from Home. */
 const openSpend = async (page: Page, phone: boolean) => {
   if (phone) {
     await page.goto("/");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Spend", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeAttached();
+    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Spending" }).click();
   } else {
     await page.locator('[data-slot="sidebar-foot"] a').click();
   }

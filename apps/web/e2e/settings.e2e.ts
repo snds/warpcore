@@ -396,24 +396,23 @@ test.describe("Settings", () => {
     await expect(anyBanner(page)).toHaveCount(0);
   });
 
-  test("on a phone, the drawn rows come first, then every section, each pushed", async ({ page }) => {
+  test("on a phone, Settings is one list: who is signed in, then every section, each pushed; Spending opens Spend", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/spend/caps", (r) => r.fulfill({ json: { caps: { dailyUsd: 10, taskUsd: 2 } } }));
     await open(page);
     await openSettings(page);
-    await expect(page.getByRole("button", { name: "Spend", exact: true })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Before anything lands" })).toContainText("You review every task's changes.");
-    await expect(page.getByText("Signed in · viewer@example.com")).toBeVisible();
-    // Budget's Change opens the caps, the same layer Spend has.
-    await page.getByRole("button", { name: /^Change/ }).click();
-    await expect(page.getByRole("dialog", { name: "Caps" })).toBeVisible();
-    await page.keyboard.press("Escape");
+    await expect(page.getByRole("list", { name: "Account" })).toContainText("viewer@example.com");
+    // One kind of row: no drawn Budget or Review rows, and no provider rows ahead of Models.
+    await expect(page.getByRole("group", { name: "Before anything lands" })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Daily cap" })).toHaveCount(0);
+    await expect(sections(page).getByRole("button")).toHaveText([/^Models/, /^Tasks/, /^Appearance/, /^About/, /^Spending/]);
     await sections(page).getByRole("button", { name: "Appearance" }).click();
     await expect(page).toHaveURL("/settings/appearance");
     await expect(sectionHeading(page, "Appearance")).toBeFocused();
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await expect(page).toHaveURL("/settings");
-    await expect(page.getByRole("button", { name: "Spend", exact: true })).toBeVisible();
+    await sections(page).getByRole("button", { name: "Spending" }).click();
+    await expect(page).toHaveURL("/spend");
   });
 
   for (const [name, width, height] of [
