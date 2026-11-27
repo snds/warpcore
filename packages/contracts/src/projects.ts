@@ -87,3 +87,7 @@ export type ContinueRequest = z.infer<typeof ContinueRequest>;
 /** Where it went: the project's chat and its "Brought in" message, and until when Undo works. */
 export const ContinueResponse = z.object({ chatId: z.string().uuid(), messageId: z.string().uuid(), projectId: z.string().uuid(), undoUntil: z.string().datetime() });
 export type ContinueResponse = z.infer<typeof ContinueResponse>;
+
+/** The project's own chat, made the first time it's asked for (POST /projects/:id/chat). */
+export const ProjectChatResponse = z.object({ chatId: z.string().uuid() });
+export type ProjectChatResponse = z.infer<typeof ProjectChatResponse>;

@@ -480,24 +480,18 @@ async function swipe(page: Page, name: string, to: number) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the list is a pushed screen: back, View options, Check again, Search on its Chats chip, New chat", async ({ page }) => {
+  test("the list is a tab: the tab bar stays, with Check again, View options and New chat in its head", async ({ page }) => {
     const state = await open(page, [make(1, "On the go")], `/c/${id(1)}`);
     await showChatsOnPhone(page);
     await expect(page.getByRole("heading", { name: /^Chats/ })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Chats" })).toBeVisible();
     await expect(viewMenu(page)).toBeVisible();
     // Check again asks for the list again.
     state.rows.push(make(3, "Arrived"));
     await page.getByRole("button", { name: "Check again" }).click();
     await expect(row(page, "Arrived")).toBeVisible();
-    await page.getByRole("button", { name: "Search", exact: true }).click();
-    await expect(page).toHaveURL("/search?in=chats");
-    await page.goBack();
-    await expect(page).toHaveURL("/chats");
     await page.getByRole("button", { name: "New chat" }).click();
     await expect(page).toHaveURL("/new");
-    await page.goBack();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(page).toHaveURL(`/c/${id(1)}`);
   });
 
   test("the chips show all, unread or archived chats (coverage canvas, Chats list)", async ({ page }) => {

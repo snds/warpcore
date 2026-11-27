@@ -113,4 +113,16 @@ describe("Continue in project (T1.6, TX7)", { timeout: 30_000 }, () => {
     const hers = await projects.ensure("ana", "Hers");
     expect((await call("POST", `/sessions/${chat.id}/continue`, { projectId: hers.id })).status).toBe(409);
   });
+
+  it("opens a project's own chat from its page: made the first time, the same one after, only the owner's", async () => {
+    const { call, warpcore, projects } = await setup();
+    const first = await call("POST", `/projects/${warpcore.id}/chat`, {});
+    expect(first.status).toBe(200);
+    expect((await call("POST", `/projects/${warpcore.id}/chat`, {})).body.chatId).toBe(first.body.chatId);
+    const listed = await call("GET", "/sessions");
+    expect((listed.body.sessions as { id: string; kind: string; projectId: string }[]).find((s) => s.id === first.body.chatId)).toMatchObject({ kind: "project_chat", projectId: warpcore.id });
+    const hers = await projects.ensure("ana", "Hers");
+    expect((await call("POST", `/projects/${hers.id}/chat`, {})).status).toBe(404);
+    expect((await call("POST", "/projects/nope/chat", {})).status).toBe(404);
+  });
 });

@@ -91,7 +91,14 @@ export function createContinue(db: Db, now: () => number = Date.now) {
       return rows.length > 0;
     },
 
-    /** The project's own chat, made the first time something is brought in. */
+    /** The project's own chat for the person, made now if it has none. Null: not theirs, inactive, or Unsorted. */
+    async openChat(ownerSub: string, projectId: string): Promise<string | null> {
+      const project = await projectStore.get(ownerSub, projectId);
+      if (!project || project.unsorted || project.archivedAt) return null;
+      return this.projectChat(ownerSub, project);
+    },
+
+    /** The project's own chat, made the first time something is brought in or it is opened. */
     async projectChat(ownerSub: string, project: ProjectRow): Promise<string> {
       const [found] = await db
         .select({ id: sessions.id })
