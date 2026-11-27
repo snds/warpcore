@@ -21,13 +21,11 @@ import type { Session, UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure, Offline } from "./api";
 import { useConversation } from "./conversation-state";
 import { ChatRow, ChatRowHostProvider, type ChatRowHost, type RowAction } from "./chat-row";
-import { SEARCH_PATH, sessionPath } from "./route";
+import { sessionPath } from "./route";
 import { arrange, CHATS_CAP, cleared, filterWords, isFiltered, projectsIn, readView, recentProjects, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
-import { DetailChrome } from "../shell/detail-chrome";
 import { cappedCount, meta } from "../shell/format";
 import { refocusSoon } from "../shell/focus";
-import { goBack, navigate } from "../shell/navigation";
 import { useSectionRefresh } from "../shell/refresh";
 import { ShellNotices } from "../shell/notices";
 import { useToast, useUndoToast } from "../shell/toasts";
@@ -363,17 +361,10 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   );
 
   if (placement === "screen") {
-    // A pushed screen: on a phone the top bar holds back and View options, the bottom row Search and New chat.
+    // On a phone, Chats is a tab: the shell keeps its top row and tab bar, and the head holds Check again,
+    // View options and New chat. At medium width it is a pushed screen over the open chat.
     return (
       <AppFrameColumn aria-label="Chats" reading={!phone} onRefresh={phone ? refresh.onRefresh : undefined}>
-        {phone && (
-          <DetailChrome
-            back={{ onBack: () => goBack("/"), label: "Back" }}
-            actions={viewOptions("l")}
-            start={<FloatButton size="l" icon="search" label="Search" onClick={() => navigate(`${SEARCH_PATH}?in=chats`)} />}
-            end={<FloatButton size="l" kind="primary" icon="add" label="New chat" onClick={startNew} />}
-          />
-        )}
         <ShellNotices />
         <div ref={start} className="contents">
           <AppFramePageHead
@@ -381,7 +372,11 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
             count={counted}
             actions={
               phone ? (
-                <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />
+                <>
+                  <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />
+                  {viewOptions("m")}
+                  <FloatButton size="m" icon="add" label="New chat" onClick={startNew} />
+                </>
               ) : (
                 viewOptions("m")
               )

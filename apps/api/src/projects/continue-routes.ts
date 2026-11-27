@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { type ApiError, ContinueRequest, type ContinueResponse, type SuggestionsResponse } from "@warpcore/contracts";
+import { type ApiError, ContinueRequest, type ContinueResponse, type ProjectChatResponse, type SuggestionsResponse } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { Continue } from "./continue";
 import { toProject } from "./store";
@@ -42,6 +42,14 @@ export function continueRoutes(service: Continue) {
     if (!result) return c.json(notFound, 404);
     if (result === "too_late") return c.json<ApiError>({ error: { code: "conflict", message: "It's too late to undo. Restore it from the archive instead." } }, 409);
     return c.body(null, 204);
+  });
+
+  // A project's own chat, to start talking in it from its page. Made the first time; the same one after.
+  app.post("/projects/:id/chat", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const chatId = id.success ? await service.openChat(c.get("identity").sub, id.data) : null;
+    if (!chatId) return c.json<ApiError>({ error: { code: "not_found", message: "No such project." } }, 404);
+    return c.json<ProjectChatResponse>({ chatId });
   });
 
   return app;

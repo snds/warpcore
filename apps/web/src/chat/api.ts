@@ -1,4 +1,4 @@
-import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
+import { type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -197,6 +197,7 @@ export const api = {
   deleteProject: (id: string) => request(z.undefined(), `/projects/${id}`, undefined, "DELETE"),
   keepHere: (sessionId: string, projectId: string) => request(z.unknown(), `/sessions/${sessionId}/suggestions/${projectId}/keep`, {}).then(() => undefined),
   continueIn: (sessionId: string, projectId: string) => request(ContinueResponse, `/sessions/${sessionId}/continue`, { projectId }),
+  projectChat: (projectId: string) => request(ProjectChatResponse, `/projects/${projectId}/chat`, {}),
   undoContinue: (sessionId: string) => request(z.unknown(), `/sessions/${sessionId}/continue/undo`, {}).then(() => undefined),
   /** T1.4: its owner opened it, so it's no longer unread. */
   taskSeen: (id: string) => request(z.unknown(), `/tasks/${id}/seen`, {}).then(() => undefined),

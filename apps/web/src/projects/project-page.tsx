@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
+import { api } from "../chat/api";
 import { AppFrameColumn, AppFrameInset, AppFramePageHead, IconButton, Skeleton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
 import { projectPath, projectSettingsPath, sessionPath, type ProjectView } from "../chat/route";
 import { projectState, tasksByProject } from "../home/project-rows";
 import { navigate, useRoute } from "../shell/navigation";
 import { projectHref, useProjects } from "../shell/projects";
+import { useToast } from "../shell/toasts";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { ProjectThreads } from "./project-threads";
 import { useProjectThreadCount } from "./thread-count";
@@ -16,11 +18,13 @@ const ProjectOverview = lazy(() => import("./project-overview").then((m) => ({ d
  * runs in it, then one segmented control, Chat · Threads · Context. Chat opens the project's own chat;
  * Threads is its threads by attention; Context is what it knows and holds. The app's tabs stay below.
  * Wider, a project with a chat opens on that chat with the panel beside it; one without stays here.
+ * Chat is always there: a project with no chat yet gets one when it is picked.
  */
 export function ProjectPage({ id, view = "threads" }: { id: string; view?: ProjectView }) {
   const route = useRoute();
   const { phone } = useAppFrame();
-  const { sessions } = useConversation();
+  const { sessions, refreshSessions } = useConversation();
+  const toast = useToast();
   const projects = useProjects(sessions);
   const project = projects.find((p) => p.id === id);
   const { tasks: waiting } = useNeedsYou();
@@ -36,6 +40,15 @@ export function ProjectPage({ id, view = "threads" }: { id: string; view?: Proje
 
   const pick = (next: unknown) => {
     if (next === "chat" && projectChat) navigate(sessionPath(projectChat.id));
+    // A project with no chat yet gets one now, and opens on it.
+    else if (next === "chat")
+      void api.projectChat(id).then(
+        ({ chatId }) => {
+          void refreshSessions();
+          navigate(sessionPath(chatId));
+        },
+        () => toast("The project's chat couldn't open. Try again."),
+      );
     // Switching views replaces the address: Back still leaves the project, not the last view.
     else if (next === "threads" || next === "context") navigate(projectPath(id, next), { replace: true });
   };
@@ -55,7 +68,7 @@ export function ProjectPage({ id, view = "threads" }: { id: string; view?: Proje
           <div className="flex flex-col gap-4">
             <Tabs value={view} onValueChange={pick}>
               <TabsList aria-label="Project" size="fill">
-                {projectChat && <TabsTrigger value="chat">Chat</TabsTrigger>}
+                <TabsTrigger value="chat">Chat</TabsTrigger>
                 <TabsTrigger value="threads" mark={threads ?? undefined}>
                   Threads
                 </TabsTrigger>

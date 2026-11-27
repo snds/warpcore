@@ -27,6 +27,8 @@ const BEANS = task(3, SEEDS, "Plant the beans", "Plant them", { state: "done", p
 let answers: unknown[] = [];
 
 let patched: unknown[] = [];
+const HARBOUR_CHAT = "cccccccc-cccc-4ccc-8ccc-000000000009";
+
 async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING, BEANS] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
   answers = [];
   patched = [];
@@ -43,6 +45,7 @@ async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUEST
       patched.push(r.request().postDataJSON());
       return json({ project: { ...project(HARBOUR, "Harbour"), ...r.request().postDataJSON() } });
     }
+    if (path === `/projects/${HARBOUR}/chat` && r.request().method() === "POST") return json({ chatId: HARBOUR_CHAT });
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
@@ -203,6 +206,13 @@ test.describe("on a phone", () => {
     await page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back" }).tap();
     await expect(page).toHaveURL(/\/projects$/);
     await expectNoBlockingViolations(page);
+  });
+
+  test("a project with no chat yet starts one from Chat", async ({ page }) => {
+    await serve(page);
+    await page.goto(`/projects/${HARBOUR}`);
+    await page.getByRole("tablist", { name: "Project" }).getByRole("tab", { name: "Chat" }).tap();
+    await expect(page).toHaveURL(`/c/${HARBOUR_CHAT}`);
   });
 
   test("a project's settings: the list, then one section pushed over it (decision 5)", async ({ page }) => {
