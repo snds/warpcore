@@ -75,6 +75,7 @@ test("Cmd or Ctrl + K opens the command menu, and its last row searches", async 
     "Spend",
     "Your notes",
     "Settings",
+    "Profile",
     "Models",
     "Tasks settings",
     "Appearance",

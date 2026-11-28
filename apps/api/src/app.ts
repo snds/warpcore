@@ -2,7 +2,7 @@ import { connectorRoutes } from "./connectors/routes";
 import type { LinearPort } from "./linear/port";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
+import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import { brainRoutes } from "./brain/routes";
 import type { Brains } from "./brain/service";
@@ -44,6 +44,7 @@ import type { WorkspaceContext } from "./workspace/context";
 import { updateRoutes } from "./updates/routes";
 import type { Updates } from "./updates/service";
 import type { Identity } from "@warpcore/contracts";
+import type { ProfileStore } from "./profiles";
 
 /** The version this build runs: the image's WARPCORE_VERSION (deploy/version.sh), or 0.0.0 for one built without it. */
 export const VERSION = process.env.WARPCORE_VERSION?.trim() || "0.0.0";
@@ -92,6 +93,8 @@ export function createApp(
   contexts: ContextFolders | null = null,
   /** Import canvas: bringing in work from other apps, Claude first. */
   importer: Imports | null = null,
+  /** Settings, Profile: each person's name and photo. */
+  profiles: ProfileStore | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -106,7 +109,16 @@ export function createApp(
    * with the server's GitHub token. The server's owners; local development's fake viewer is one. */
   const isOwner = providerAccess?.isOwner ?? updates?.isOwner ?? ("devNoAuth" in auth ? () => true : () => false);
 
-  app.get("/me", (c) => c.json<MeResponse>({ identity: c.get("identity") }));
+  app.get("/me", async (c) => {
+    const identity = c.get("identity");
+    return c.json<MeResponse>({ identity, ...(profiles ? { profile: await profiles.get(identity.sub) } : {}) });
+  });
+  app.put("/me/profile", async (c) => {
+    if (!profiles) return c.json<ApiError>({ error: { code: "not_found", message: "Profiles aren't kept on this server." } }, 404);
+    const body = Profile.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "A name up to 80 characters, and a PNG, JPEG or WebP photo." } }, 400);
+    return c.json({ profile: await profiles.put(c.get("identity").sub, body.data) });
+  });
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.

@@ -58,6 +58,7 @@ describe("the command menu", () => {
       "Spend",
       "Your notes",
       "SettingsCtrl ,",
+      "Profile",
       "Models",
       "Tasks settings",
       "Appearance",
@@ -90,7 +91,7 @@ describe("the command menu", () => {
   it("narrows as words are typed, and always keeps the search as its last row", () => {
     render(<CommandMenu {...props()} />);
     fireEvent.change(typing(), { target: { value: "set" } });
-    expect(rows()).toEqual(["SettingsCtrl ,", "Models", "Tasks settings", "Appearance", "About", 'Search everything for "set"']);
+    expect(rows()).toEqual(["SettingsCtrl ,", "Profile", "Models", "Tasks settings", "Appearance", "About", 'Search everything for "set"']);
     fireEvent.change(typing(), { target: { value: "theme" } });
     expect(rows()).toEqual(["Appearance", "Theme", "SystemCurrent", "Stone", "Graphite", 'Search everything for "theme"']);
     fireEvent.change(typing(), { target: { value: "tides at night" } });

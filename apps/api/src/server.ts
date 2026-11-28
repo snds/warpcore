@@ -4,6 +4,7 @@ import { createApp, VERSION } from "./app";
 import { createAccessVerifier } from "./access";
 import { loadConfig } from "./config";
 import { connect } from "./db/client";
+import { dbProfiles } from "./profiles";
 import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
 import { createGateway, tracedGateway } from "./gateway";
@@ -171,6 +172,7 @@ const app = createApp(
   linearPort,
   contextFolders,
   config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
+  dbProfiles(db),
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

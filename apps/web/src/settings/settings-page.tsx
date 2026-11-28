@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { markPendingSetting } from "./setting-rows";
 import {
+  AppFrameColumn,
   AppFrameInset,
   AppFramePageHead,
   Avatar,
   AvatarFallback,
-  ListRow,
+  AvatarImage,
+  Icon,
   SettingsFrame,
   Switch,
   useAppFrame,
@@ -28,9 +30,12 @@ import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/p
 import { loadProviders, useProviders } from "./models/providers-store";
 import { TaskSettings } from "./source-settings";
 import { ImportSettings } from "./import-settings";
+import { ProfileSettings } from "./profile-settings";
+import { displayName, initialsOf, useProfile } from "../shell/profile";
 
 /** The sections (Warpcore U-21; Imports from the import canvas, decision 18), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
+  { value: "profile", label: "Profile", icon: "user--avatar", description: "Your name and photo." },
   { value: "models", label: "Models", icon: "machine-learning-model", description: "Accounts that answer when your desktop can't." },
   { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
   { value: "appearance", label: "Appearance", icon: "color-palette", description: "How Warpcore looks on this device." },
@@ -76,6 +81,8 @@ function useConnected() {
  */
 function PhoneOverview({ viewer, section }: { viewer: string | null | undefined; section: SettingsSection | null }) {
   const { phone } = useAppFrame();
+  const profile = useProfile();
+  const name = displayName(profile, viewer);
   return (
     <>
       {/* The page's name for a screen reader; the top bar shows it, as drawn. */}
@@ -83,17 +90,25 @@ function PhoneOverview({ viewer, section }: { viewer: string | null | undefined;
       {!section && <ShellNotices />}
       {viewer !== undefined && (
         // A card as wide as the groups under it: 16 from the screen.
-        <ul role="list" aria-label="Account" className="mx-4 rounded-xl bg-surface-sunken p-1">
-          <ListRow
-            render={<li />}
-            leading={
+        // A card as wide as the groups under it; the avatar centred on its two lines, its left edge on the
+        // icon tiles below. A link to Profile, where the name and photo are set.
+        <ul role="list" aria-label="Account" className="mx-4 rounded-xl bg-surface-sunken">
+          <li>
+            <a
+              href={settingsPath("profile")}
+              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-text-body outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-(--line-focus)"
+            >
               <Avatar size="lg">
-                <AvatarFallback>{(viewer ?? "?").slice(0, 1).toUpperCase()}</AvatarFallback>
+                {profile?.image ? <AvatarImage src={profile.image} alt="" /> : null}
+                <AvatarFallback>{initialsOf(name)}</AvatarFallback>
               </Avatar>
-            }
-            title={viewer ?? "Not signed in"}
-            meta={viewer ? "Signed in" : undefined}
-          />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="type-body truncate">{profile?.name ?? viewer ?? "Not signed in"}</span>
+                {viewer ? <span className="type-caption truncate text-muted-foreground">{profile?.name ? viewer : "Add your name and photo"}</span> : null}
+              </span>
+              <Icon name="chevron--right" tone="muted" />
+            </a>
+          </li>
         </ul>
       )}
     </>
@@ -138,7 +153,8 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     about: offered || newerBuild ? "Update ready" : undefined,
   };
   const group: Record<string, string> = { models: "Agents", tasks: "Agents", spending: "Agents", imports: "Warpcore", appearance: "This device", about: "Warpcore" };
-  const sections: FrameSection[] = [...SECTIONS, ...(split ? [] : [SPENDING])].map((s) => ({
+  // A phone reaches Profile from the account card above the groups.
+  const sections: FrameSection[] = [...SECTIONS.filter((s) => split || s.value !== "profile"), ...(split ? [] : [SPENDING])].map((s) => ({
     value: s.value,
     label: s.label,
     icon: s.icon,
@@ -171,6 +187,26 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
 
   // A phone pushes a provider's detail as its own screen, in place of Settings (U-22).
   if (phone && provider) return <ProviderScreen id={provider} />;
+  // And Profile, which its landing reaches from the account card rather than a row: drawn as the frame draws a section.
+  if (phone && section === "profile")
+    return (
+      <>
+        <DetailChrome back={{ onBack: () => goBack(SETTINGS_PATH_ROOT), label: "Back to Settings" }} />
+        <AppFrameColumn aria-label="Profile">
+          <div data-slot="settings-frame-content" className="flex flex-col">
+            <AppFrameInset>
+              <div data-slot="settings-frame-head" className="flex flex-col gap-1 pb-8">
+                <h2 className="type-title text-text-body">Profile</h2>
+                <p className="type-body text-text-secondary">{SECTIONS[0]!.description}</p>
+              </div>
+            </AppFrameInset>
+            <AppFrameInset>
+              <ProfileSettings viewer={viewer} />
+            </AppFrameInset>
+          </div>
+        </AppFrameColumn>
+      </>
+    );
 
   return (
     <>
@@ -184,6 +220,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
       >
         <AppFrameInset>
           {(split || section) && <ShellNotices column="reading" />}
+          {open === "profile" && <ProfileSettings viewer={viewer} />}
           {open === "models" && <ProviderSettings />}
           {open === "tasks" && <TaskSettings />}
           {open === "imports" && <ImportSettings />}

@@ -23,6 +23,7 @@ const hidden = { who: "owner", nonOwner: 404 } as const;
 export const ROUTES: Record<string, RouteRule> = {
   "GET /api/health": { who: "open", test: "access.test.ts › keeps health open" },
   "GET /api/me": viewer,
+  "PUT /api/me/profile": viewer,
 
   "GET /api/connectors": viewer,
   "GET /api/pages": viewer,

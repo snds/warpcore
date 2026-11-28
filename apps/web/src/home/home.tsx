@@ -2,7 +2,8 @@ import { type ReactNode } from "react";
 import { isTaskActive } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { counted } from "../shell/format";
-import { greetingNameFrom, useProjects } from "../shell/projects";
+import { useProjects } from "../shell/projects";
+import { greetingName, useProfile } from "../shell/profile";
 import { useViewer } from "../shell/status";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { HomeBoard } from "./home-board";
@@ -43,7 +44,8 @@ export function Home({ composer }: { composer: ReactNode }) {
   const running = (all ?? []).filter((task) => isTaskActive(task.state) && !task.stopping).length;
   // Chats waiting on an ask form's answers count as needing the person (audit G4).
   const asking = sessions.filter((s) => s.asking && !s.archivedAt);
-  const name = greetingNameFrom(viewer);
+  const profile = useProfile();
+  const name = greetingName(profile, viewer);
 
   return (
     <div data-slot="home" className="flex min-h-0 flex-1 flex-col overflow-y-auto">

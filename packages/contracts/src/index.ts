@@ -22,8 +22,22 @@ export const Identity = z.object({
 });
 export type Identity = z.infer<typeof Identity>;
 
+/**
+ * What a person says about themselves (Settings, Profile): the name the app calls them by, and their photo as a
+ * small data URL the app made (256 px, under 200 KB). Either may be missing; the address stands in for both.
+ */
+export const Profile = z.object({
+  name: z.string().trim().max(80).optional(),
+  image: z
+    .string()
+    .max(200_000)
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/)
+    .optional(),
+});
+export type Profile = z.infer<typeof Profile>;
+
 /** GET /api/me */
-export const MeResponse = z.object({ identity: Identity });
+export const MeResponse = z.object({ identity: Identity, profile: Profile.optional() });
 export type MeResponse = z.infer<typeof MeResponse>;
 
 /** Every error the API returns has this shape, so the app can show one kind of message. */
