@@ -3,7 +3,7 @@ import type { IconName } from "@unicron/ui";
 import { ProjectsResponse, type Project, type ProjectNotify, type Session } from "@warpcore/contracts";
 import { projectPath, sessionPath } from "../chat/route";
 
-const PROJECTS_CHANGED = "warpcore:projects-changed";
+export const PROJECTS_CHANGED = "warpcore:projects-changed";
 
 /** A project was made or changed here: every list of projects reads them again. */
 export function projectsChanged() {

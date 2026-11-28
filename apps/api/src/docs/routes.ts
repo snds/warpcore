@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { CreateDocRequest, LibraryQuery, UpdateDocRequest, type ApiError } from "@warpcore/contracts";
+import { CreateDocRequest, LibraryQuery, PagesQuery, UpdateDocRequest, type ApiError } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { DocStore } from "./store";
 
@@ -18,6 +18,13 @@ export function docRoutes(docs: DocStore, onDeleted: (docId: string) => void = (
     const query = LibraryQuery.safeParse(c.req.query());
     if (!query.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "A search needs words, up to 200 characters." } }, 400);
     return c.json({ items: await docs.library(c.get("identity").sub, query.data) });
+  });
+
+  // G6: the pages chats made, for the Library.
+  app.get("/pages", async (c) => {
+    const query = PagesQuery.safeParse(c.req.query());
+    if (!query.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "That isn't a time." } }, 400);
+    return c.json(await docs.pages(c.get("identity").sub, query.data));
   });
 
   // One doc, so a doc has one address that works on its own: shared, bookmarked, on another device (Warpcore 13).

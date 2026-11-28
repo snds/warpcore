@@ -6,7 +6,8 @@
   "description": "Shared types and schemas between the Warpcore web app and its API.",
   "exports": {
     ".": "./src/index.ts",
-    "./ask-form": "./src/ask-form.ts"
+    "./ask-form": "./src/ask-form.ts",
+    "./html-blocks": "./src/html-blocks.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

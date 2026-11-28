@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from "react";
-import { AdaptiveDialog, Button, FilterChip, FilterChipGroup, Label, NativeSelect, NativeSelectOption, TextField } from "@unicron/ui";
-import { type Automation, type AutomationKind, RUNNABLE_KINDS, type Schedule } from "@warpcore/contracts";
+import { AdaptiveDialog, Button, ConfirmDialog, FilterChip, FilterChipGroup, Icon, Label, ListRow, NativeSelect, NativeSelectOption, SectionHeader, TextField } from "@unicron/ui";
+import { type Automation, type AutomationKind, type AutomationRun, type RunOutcome, RUNNABLE_KINDS, type Schedule } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { wordsFor } from "../tasks/task-block";
+import { When } from "../shell/when";
 import { KIND_WORDS, scheduleWords } from "./words";
 
 export type Repeat = "once" | "daily" | "weekdays" | "weekly" | "monthly";
@@ -68,6 +69,31 @@ export function scheduleFrom(when: string, repeat: Repeat, timeZone = Intl.DateT
   }
 }
 
+/** A schedule back as the form's "when": a one-time moment, or the next run of a repeating one (its time of day, weekday or day). */
+export function whenOf(automation: Pick<Automation, "schedule" | "nextRunAt">, now = new Date()): string {
+  const { schedule } = automation;
+  if (schedule.repeat === "once") return localInput(new Date(schedule.at));
+  if (automation.nextRunAt) return localInput(new Date(automation.nextRunAt));
+  const [h, m] = schedule.time.split(":").map(Number) as [number, number];
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
+  if (schedule.repeat === "weekly") at.setDate(at.getDate() + ((schedule.weekday - at.getDay() + 7) % 7));
+  if (schedule.repeat === "monthly") at.setDate(schedule.day);
+  return localInput(at);
+}
+
+/** What a run did, in a word or two, and its mark (audit G8: a failed run shows). */
+const RUN_WORDS: Record<RunOutcome, { words: string; icon: "checkmark" | "warning--alt" | "time" | "subtract" }> = {
+  reminded: { words: "Reminded you", icon: "checkmark" },
+  asked: { words: "Asked in a chat", icon: "checkmark" },
+  started: { words: "Started a task", icon: "checkmark" },
+  needs_approval: { words: "Waited for your OK", icon: "time" },
+  failed: { words: "Failed", icon: "warning--alt" },
+  skipped: { words: "Skipped", icon: "subtract" },
+};
+
+/** How many past runs an automation's dialog lists. */
+const RUNS_SHOWN = 10;
+
 /**
  * New automation (TH.6): pick a type, then only that type's fields, a summary of what will happen, and Create.
  * Reminders and check-ins for now; the other types show, switched off, so it's clear they're coming.
@@ -78,10 +104,15 @@ export function NewAutomation({
   onMade,
   projectId,
   projectName,
+  editing,
+  onDeleted,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onMade: (automation: Automation) => void;
+  /** Edit mode (coverage canvas, one automation; audit G8): this one's fields, its runs, Save and Delete. */
+  editing?: Automation | null;
+  onDeleted?: (id: string) => void;
   /** Made from a project's settings: it runs in that project. */
   projectId?: string;
   /** That project's name, said in the summary. */
@@ -97,19 +128,24 @@ export function NewAutomation({
   const [problem, setProblem] = useState<string | null>(null);
   const formId = useId();
   const repeatId = useId();
+  const [runs, setRuns] = useState<AutomationRun[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  // Each opening starts fresh.
+  // Each opening starts fresh, or from the automation being edited.
   useEffect(() => {
     if (!open) return;
-    setKind("reminder");
-    setWhat("");
-    setWhen(localInput(tomorrowAtNine()));
-    setRepeat("once");
-    setRepo("");
-    setCap("2.00");
+    setKind(editing?.kind ?? "reminder");
+    setWhat(editing ? (editing.kind === "reminder" ? editing.title : editing.instructions || editing.title) : "");
+    setWhen(editing ? whenOf(editing) : localInput(tomorrowAtNine()));
+    setRepeat(editing?.schedule.repeat ?? "once");
+    setRepo(editing?.repo ?? "");
+    setCap(editing?.spendCapUsd != null ? editing.spendCapUsd.toFixed(2) : "2.00");
     setBusy(false);
     setProblem(null);
-  }, [open]);
+    setRuns(null);
+    setDeleting(false);
+    if (editing) api.automationRuns().then((all) => setRuns(all.filter((r) => r.automationId === editing.id).slice(0, RUNS_SHOWN)), () => setRuns([]));
+  }, [open, editing]);
 
   const schedule = scheduleFrom(when, repeat);
   const past = repeat === "once" && schedule?.repeat === "once" && new Date(schedule.at).getTime() <= Date.now();
@@ -139,6 +175,15 @@ export function NewAutomation({
     try {
       // A check-in's or a task's title is its words, cut to fit the list; the whole text is what it asks or does.
       const title = text.length > 80 ? `${text.slice(0, 79)}…` : text;
+      if (editing) {
+        const saved = await api.updateAutomation(
+          editing.id,
+          asking ? { title, instructions: text, schedule } : working ? { title, instructions: text, schedule, repo: repo.trim() || null, spendCapUsd: capUsd } : { title: text, schedule },
+        );
+        onMade(saved);
+        onOpenChange(false);
+        return;
+      }
       const where = projectId ? { projectId } : {};
       const made = await api.createAutomation(
         asking
@@ -158,20 +203,26 @@ export function NewAutomation({
 
   const footer = (
     <>
+      {editing && (
+        <Button type="button" variant="ghost" className="mr-auto" disabled={busy} onClick={() => setDeleting(true)}>
+          <Icon name="trash-can" />
+          Delete
+        </Button>
+      )}
       <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
         Cancel
       </Button>
       <Button type="submit" form={formId} loading={busy} disabled={!ready}>
-        Create
+        {editing ? "Save" : "Create"}
       </Button>
     </>
   );
 
   return (
-    <AdaptiveDialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)} size="form" title="New automation" footer={footer}>
+    <AdaptiveDialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)} size="form" title={editing ? editing.title : "New automation"} footer={footer}>
       <form
         id={formId}
-        aria-label="New automation"
+        aria-label={editing ? "Edit automation" : "New automation"}
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault();
@@ -180,7 +231,7 @@ export function NewAutomation({
       >
         <FilterChipGroup label="Type" value={kind} onValueChange={(value) => setKind(value as AutomationKind)}>
           {(Object.keys(KIND_WORDS) as AutomationKind[]).map((k) => (
-            <FilterChip key={k} value={k} disabled={!RUNNABLE_KINDS.includes(k)}>
+            <FilterChip key={k} value={k} disabled={!RUNNABLE_KINDS.includes(k) || (Boolean(editing) && k !== editing!.kind)}>
               {KIND_WORDS[k]}
             </FilterChip>
           ))}
@@ -229,7 +280,7 @@ export function NewAutomation({
         <p aria-live="polite" className="type-body text-muted-foreground">
           {summary}
           {projectName && <span className="block type-caption">{`It runs in ${projectName}.`}</span>}
-          {working && <span className="block type-caption">The first run waits for your OK, since it spends money and may change a repo.</span>}
+          {working && !editing && <span className="block type-caption">The first run waits for your OK, since it spends money and may change a repo.</span>}
         </p>
         {problem && (
           <p role="alert" className="type-caption text-critical-text">
@@ -237,6 +288,46 @@ export function NewAutomation({
           </p>
         )}
       </form>
+      {editing && (
+        <section aria-label="Runs" className="flex flex-col pt-6">
+          <SectionHeader title="Runs" level={3} />
+          {runs === null ? null : runs.length === 0 ? (
+            <p className="type-body text-muted-foreground">No runs yet.</p>
+          ) : (
+            <div role="list" aria-label="Runs">
+              {runs.map((run) => (
+                <ListRow
+                  key={run.id}
+                  role="listitem"
+                  size="compact"
+                  metaStyle="plain"
+                  statusMark={{ icon: RUN_WORDS[run.outcome].icon, label: RUN_WORDS[run.outcome].words, tone: run.outcome === "failed" ? "critical" : "neutral" }}
+                  title={RUN_WORDS[run.outcome].words}
+                  meta={run.outcome === "failed" ? run.message : undefined}
+                  status={<When at={run.at} />}
+                  href={run.taskId ? `/tasks/${run.taskId}` : run.sessionId ? `/c/${run.sessionId}` : undefined}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {editing && (
+        <ConfirmDialog
+          open={deleting}
+          onOpenChange={setDeleting}
+          title={`Delete ${editing.title}?`}
+          description="It stops running. What its runs made stays."
+          confirmLabel="Delete"
+          confirmIcon="trash-can"
+          tone="destructive"
+          onConfirm={async () => {
+            await api.deleteAutomation(editing.id);
+            onDeleted?.(editing.id);
+            onOpenChange(false);
+          }}
+        />
+      )}
     </AdaptiveDialog>
   );
 }

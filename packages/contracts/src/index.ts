@@ -68,6 +68,8 @@ export const Session = z.object({
   replyState: z.enum(["running", "failed"]).nullable().default(null),
   /** One of its tasks waits on a person, with a question or changes to review. Server state, so it's the same on every device. */
   needsYou: z.boolean().default(false),
+  /** Only the list reports this: its newest message is an ask form still waiting for the person's answers (audit G4). */
+  asking: z.boolean().optional(),
   /** pi-desktop's agent checklist: the plan this chat's model keeps (its `update_checklist` tool). Null when none. */
   checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).nullable().optional(),
 });
@@ -150,7 +152,29 @@ export type DocResponse = z.infer<typeof DocResponse>;
 export const LibraryQuery = z.object({
   q: storableText(200).optional(),
   kind: DocKind.optional(),
+  /** G6: the next 100, older than the last one shown. */
+  before: z.string().datetime({ offset: true }).optional(),
 });
+
+/**
+ * G6: an HTML page a chat's reply made, as the Library lists it. It opens beside its chat at
+ * `/c/<sessionId>?beside=page:<seq>.<n>`; `n` counts the reply's html blocks from 1.
+ */
+export const LibraryPage = z.object({
+  sessionId: z.string(),
+  sessionTitle: z.string().nullable(),
+  projectId: z.string().nullable(),
+  seq: z.number().int(),
+  n: z.number().int(),
+  title: z.string(),
+  lines: z.number().int(),
+  createdAt: z.string(),
+});
+export type LibraryPage = z.infer<typeof LibraryPage>;
+
+/** GET /api/pages: `more` when there may be older ones, read with `before` the last one's time. */
+export const PagesResponse = z.object({ items: z.array(LibraryPage), more: z.boolean() });
+export const PagesQuery = z.object({ before: z.string().datetime({ offset: true }).optional() });
 
 /** POST /api/sessions/:id/docs */
 export const CreateDocRequest = z.object({ title: storableText(200), kind: DocKind.default("canvas") });

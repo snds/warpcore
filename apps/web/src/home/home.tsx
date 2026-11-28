@@ -6,6 +6,7 @@ import { greetingNameFrom, useProjects } from "../shell/projects";
 import { useViewer } from "../shell/status";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { HomeBoard } from "./home-board";
+import { SetupList } from "./setup-list";
 import { useReminders } from "./reminders";
 
 /** "Good morning", "Good afternoon" or "Good evening", by the device's clock. */
@@ -40,6 +41,8 @@ export function Home({ composer }: { composer: ReactNode }) {
   const reminders = useReminders();
 
   const running = (all ?? []).filter((task) => isTaskActive(task.state) && !task.stopping).length;
+  // Chats waiting on an ask form's answers count as needing the person (audit G4).
+  const asking = sessions.filter((s) => s.asking && !s.archivedAt);
   const name = greetingNameFrom(viewer);
 
   return (
@@ -47,12 +50,15 @@ export function Home({ composer }: { composer: ReactNode }) {
       <div className="flex w-full flex-col gap-8 px-3 pt-10 pb-8">
         <div className="flex flex-col gap-1.5">
           <h1 className="type-page-title text-text-body">{name === undefined ? greeting() : `${greeting()}, ${name}`}</h1>
-          <p className="type-body text-text-secondary">{summaryLine(waiting.length + reminders.runs.length, running)}</p>
+          <p className="type-body text-text-secondary">{summaryLine(waiting.length + reminders.runs.length + asking.length, running)}</p>
         </div>
 
         <div data-slot="home-composer">{composer}</div>
 
-        {all && <HomeBoard tasks={all} projects={projects} reminders={reminders.runs} onReminderDone={reminders.dismiss} />}
+        {/* G10: what's left to set up, until it's done or hidden. */}
+        <SetupList />
+
+        {all && <HomeBoard tasks={all} projects={projects} reminders={reminders.runs} onReminderDone={reminders.dismiss} asking={asking} />}
       </div>
     </div>
   );
