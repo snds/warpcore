@@ -7,7 +7,8 @@ import { z } from "zod";
 /** As `Partition` in index.ts, kept here so this file needs nothing from it. */
 const Partition = z.enum(["personal", "work"]);
 
-export const ImportSource = z.enum(["claude"]);
+/** Where an import comes from: a claude.ai export, or the agent apps on a Mac (Claude Code, Codex) through Synapse. */
+export const ImportSource = z.enum(["claude", "agents"]);
 export type ImportSource = z.infer<typeof ImportSource>;
 
 /** The work check (decision 3): a work project never joins personal ones. `unclear` asks once, with Skip first. */

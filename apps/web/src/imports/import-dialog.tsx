@@ -94,7 +94,7 @@ const counts = (p: { chats: number; artifacts: number; files?: number }) =>
   [p.chats && plural(p.chats, "chat"), p.artifacts && plural(p.artifacts, "artifact"), p.files && plural(p.files, "file")].filter(Boolean).join(" · ") || "Nothing in it yet";
 
 /**
- * Import from Claude (import canvas, Start, Preview, Running): add the claude.ai export, pick where each project
+ * Import (import canvas, Start, Preview, Running): add the claude.ai export, or read the agent apps on the Mac, pick where each project
  * goes, then it runs on the server, so the dialog can close. Artifacts land in each project's context folder at their
  * latest version; chats come in resumable; chats in no project land in Chats. Claude's copy is never changed.
  */
@@ -129,12 +129,12 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     return () => clearInterval(timer);
   }, [run]);
 
-  const pick = async (file: File | undefined) => {
-    if (!file) return;
+  /** A source read: its preview, with Suggest projects asked for when it has loose chats. */
+  const read = async (get: () => Promise<ImportPreview>) => {
     setBusy(true);
     setProblem(null);
     try {
-      const next = await upload(file, file.size > ONE_REQUEST_BYTES ? setSent : undefined);
+      const next = await get();
       setPreview(next);
       setChoices(Object.fromEntries(next.projects.map((p) => [p.sourceId, firstChoice(p)])));
       if (next.loose.chats > 0) {
@@ -152,6 +152,9 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       if (picker.current) picker.current.value = "";
     }
   };
+  const pick = (file: File | undefined) => (file ? read(() => upload(file, file.size > ONE_REQUEST_BYTES ? setSent : undefined)) : Promise.resolve());
+  // Agent apps on the Mac (Claude Code, Codex), read through Synapse there; only personal repositories' chats come.
+  const readAgents = () => read(() => apiRequest(ImportPreview, "/imports/agents", {}));
 
   const start = async () => {
     if (!preview) return;
@@ -188,7 +191,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <AdaptiveDialog open size="review" title="Import from Claude" description="A snapshot you can refresh later. Claude's copy isn't changed." onOpenChange={(open) => !open && !busy && onClose()} footer={footer}>
+    <AdaptiveDialog open size="review" title="Import" description="A snapshot you can refresh later. The source's copy isn't changed." onOpenChange={(open) => !open && !busy && onClose()} footer={footer}>
       <div className="flex flex-col gap-4">
         {problem && <Banner tone="critical" size="compact" body={problem} />}
         {!preview && !run && (
@@ -198,6 +201,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
             <Button type="button" loading={busy} onClick={() => picker.current?.click()}>
               <Icon name="ZIP" />
               Add the export
+            </Button>
+            <p className="type-body text-text-secondary">Or read Claude Code and Codex on your Mac, through Synapse. Only chats in your own repositories come.</p>
+            <Button type="button" variant="secondary" loading={busy} onClick={() => void readAgents()}>
+              <Icon name="laptop" />
+              Read agent apps
             </Button>
             {sent !== null && (
               <div className="w-full">

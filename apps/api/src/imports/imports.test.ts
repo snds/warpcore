@@ -1,4 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import type { TranscriptsPort } from "./agent-apps";
+import { syTranscriptsRemote } from "./agent-apps";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { deflateRawSync } from "node:zlib";
@@ -119,14 +121,14 @@ function fakeGateway(reply: (system: string) => string) {
 const BRIEF = "Where it stands\nThe screens are drawn.\nDecided\nTitle says v2.\nOpen\nPhone layout.\nFiles and links\nEvery screen";
 
 let clockAt = new Date("2026-11-28T10:00:00Z");
-async function setup(gateway: Gateway | null = null) {
+async function setup(gateway: Gateway | null = null, agents: TranscriptsPort | null = null) {
   const client = new PGlite();
   await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
   const db = drizzle(client) as unknown as Db;
   const root = mkdtempSync(join(tmpdir(), "wc-imports-"));
   const projects = createProjectStore(db);
   const contexts = createContextFolders({ root, workspaceDir: null });
-  const importer = createImports({ db, projects, contexts, root, workMarkers: ["acme"], gateway, clock: () => clockAt });
+  const importer = createImports({ db, projects, contexts, root, workMarkers: ["acme"], gateway, agents, clock: () => clockAt });
   const sessions = createSessionStore(db);
   const verify = async (token: string) => ({ email: `${token}@example.com`, sub: token });
   const app = createApp({ verify }, sessions, null, null, null, undefined, null, null, null, null, null, null, projects, null, null, null, null, {}, null, contexts, importer);
@@ -177,6 +179,43 @@ describe("the Claude import (import canvas)", { timeout: 60_000 }, () => {
     const { call } = await setup();
     expect((await call("sean", "POST", "/imports/claude", Buffer.from("not a zip"))).status).toBe(400);
     expect((await call("sean", "POST", "/imports/claude", zip({ "notes.txt": "hi" }))).status).toBe(400);
+  });
+
+  it("reads Claude Code and Codex chats through Synapse, one project per repository, and resumes them here", async () => {
+    const turns = (who: string) => [
+      { role: "user" as const, text: `Fix the export (${who})`, at: "2026-11-27T09:00:00Z" },
+      { role: "assistant" as const, text: "Fixed.", at: "2026-11-27T09:01:00Z" },
+    ];
+    const listed = [
+      { app: "claude-code" as const, id: "aaaa-1111", cwd: "/Users/s/Projects/warpcore", repo: "warpcore", title: "Fix the export", updated: 1795000000, messages: 2 },
+      { app: "codex" as const, id: "bbbb-2222", cwd: "/Users/s/Projects/warpcore/apps", repo: "warpcore", title: "Add a queue test", updated: 1795000100, messages: 2 },
+      { app: "claude-code" as const, id: "cccc-3333", cwd: "/Users/s/Projects/synapse", repo: "synapse", title: "Gone since", updated: 1795000200, messages: 2 },
+    ];
+    const port: TranscriptsPort = {
+      list: async () => listed,
+      read: async (app, id) => (id === "cccc-3333" ? null : { session: listed.find((l) => l.id === id)!, turns: turns(app), cut: false }),
+    };
+    const { call, sessions, importer } = await setup(null, port);
+    const preview = await call("sean", "POST", "/imports/agents");
+    expect(preview.status).toBe(201);
+    expect(preview.body.source).toBe("agents");
+    expect(preview.body.projects.map((p: any) => [p.name, p.chats])).toEqual([["warpcore", 2]]);
+    expect(preview.body.skipped).toEqual(["Gone since: couldn't be read"]);
+    const ran = await call("sean", "POST", `/imports/${preview.body.id}/run`, { projects: [{ sourceId: "repo:warpcore", to: "new", partition: "personal" }], briefs: "off" });
+    expect(ran.status).toBe(202);
+    await importer.settle(preview.body.id);
+    const list = await sessions.list("sean");
+    const imported = list.filter((s) => s.imported);
+    expect(imported.map((s) => s.imported?.source).sort()).toEqual(["claude-code", "codex"]);
+  });
+
+  it("says why agent apps can't be read: no Synapse here, or Synapse's door is off", async () => {
+    const none = await setup();
+    const off = await none.call("sean", "POST", "/imports/agents");
+    expect([off.status, off.body.error.message]).toEqual([503, "Connect Synapse on your Mac to read its agent apps."]);
+    const closed = await setup(null, syTranscriptsRemote({ url: "http://voyager:7414", token: "t".repeat(32), fetchFn: async () => new Response("", { status: 404 }) }));
+    const said = await closed.call("sean", "POST", "/imports/agents");
+    expect([said.status, said.body.error.message]).toEqual([503, "Turn on agent apps in Synapse on your Mac."]);
   });
 
   it("takes a big export in pieces, refuses one out of order, and previews it once every piece is in", async () => {

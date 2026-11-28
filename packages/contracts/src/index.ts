@@ -73,7 +73,7 @@ export const Session = z.object({
   /** pi-desktop's agent checklist: the plan this chat's model keeps (its `update_checklist` tool). Null when none. */
   checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).nullable().optional(),
   /** Brought in from another app (import canvas, decision 2): where it came from and where it opens there. Resumable here. */
-  imported: z.object({ source: z.enum(["claude"]), url: z.string().nullable() }).nullable().optional(),
+  imported: z.object({ source: z.enum(["claude", "claude-code", "codex"]), url: z.string().nullable() }).nullable().optional(),
   /** It carries a resume brief, which its replies read first (decision 20). */
   hasBrief: z.boolean().optional(),
 });
