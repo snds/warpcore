@@ -309,7 +309,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
             if (!items.length) return null;
             return (
               <section key={kind} aria-label={heading} className="flex flex-col">
-                <SectionHeader title={heading} count={lists[kind].more ? `${count(items.length)}+` : count(items.length)} level={2} inset={phone} />
+                <SectionHeader title={heading} level={2} inset={phone} />
                 <div role="list" aria-label={heading}>
                   {items.map((item) => (
                     <DocRow key={item.id} doc={item} project={item.projectId ? projectNames.get(item.projectId) : null} selected={split && item.id === openId} href={docPath(item.id)} />
@@ -321,7 +321,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
           })}
           {pages.length > 0 && (
             <section aria-label="Pages" className="flex flex-col">
-              <SectionHeader title="Pages" count={lists.pages.more ? `${count(pages.length)}+` : count(pages.length)} level={2} inset={phone} />
+              <SectionHeader title="Pages" level={2} inset={phone} />
               <div role="list" aria-label="Pages">
                 {pages.map((page) => (
                   <ListRow
@@ -340,7 +340,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
           )}
           {changes.length > 0 && (
             <section aria-label="Changes" className="flex flex-col">
-              <SectionHeader title="Changes" count={cappedCount(changes.length, TASKS_CAP)} level={2} inset={phone} />
+              <SectionHeader title="Changes" level={2} inset={phone} />
               <div role="list" aria-label="Changes">
                 {changes.map((task) => (
                   <ListRow

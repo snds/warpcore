@@ -165,7 +165,7 @@ export function CanvasComments({ editor, store, viewer, layout, onReport }: { ed
       {open.length > 0 ? <ul className="flex flex-col">{open.map(row)}</ul> : <p className="type-caption text-muted-foreground">Select some text, then Add comment.</p>}
       {resolved.length > 0 && (
         <div className="flex flex-col gap-2">
-          <SectionHeader title="Resolved" count={resolved.length} level={3} />
+          <SectionHeader title="Resolved" level={3} />
           <ul className="flex flex-col">{resolved.map(row)}</ul>
         </div>
       )}
@@ -189,7 +189,7 @@ export function CanvasComments({ editor, store, viewer, layout, onReport }: { ed
     if (!layout.shown) return asking;
     return (
       <section aria-label="Comments" data-part="comments-column" className="ml-4 box-content flex w-(--c-comments-column) min-h-0 shrink-0 flex-col gap-4 overflow-y-auto pt-2 pb-6 pl-4 rule-l">
-        <SectionHeader title="Comments" count={open.length} />
+        <SectionHeader title="Comments" />
         {view}
         {asking}
       </section>

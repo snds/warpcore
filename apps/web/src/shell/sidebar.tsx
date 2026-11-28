@@ -266,7 +266,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           />
         ))}
         <NavItem label="New project" icon="add" onClick={() => setMaking(true)} />
-        {inactive.length > 0 && <NavItem label="Inactive projects" icon="archive" count={inactive.length} onClick={() => setShowingInactive(true)} />}
+        {inactive.length > 0 && <NavItem label="Inactive projects" icon="archive" onClick={() => setShowingInactive(true)} />}
       </NavSection>
       <NavSection title="Recents" open={recentsOpen} onOpenChange={setRecentsOpen}>
         {recent.map((s) => (

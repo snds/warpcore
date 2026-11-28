@@ -107,7 +107,7 @@ test.describe("on a laptop", () => {
     // A row says its chat and when it was edited. Its kind is the section it's under, with its count.
     await expect(rows(page).first()).toContainText("Where the plan lives · edited");
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("link", { name: "The plan" })).toBeVisible();
-    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*1/);
+    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/^Canvases$/);
     await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("link", { name: "A reminder" })).toBeVisible();
   });
 
@@ -314,7 +314,7 @@ test.describe("on a laptop", () => {
   test("a section at the server's cap says so, and the counts take a plus", async ({ page }) => {
     const many = Array.from({ length: 100 }, (_, n) => ({ ...doc(`aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`, FIRST, `Sketch ${n + 1}`, "canvas"), sessionTitle: "Newest chat", snippet: null }));
     await open(page, "/docs", [...many, ITEMS[1]!]);
-    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*100\+/);
+    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/^Canvases$/);
     // G6: past the newest 100, Load more reads the next lot.
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("button", { name: "Load more canvases" })).toBeVisible();
     await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: /Load more/ })).toHaveCount(0);

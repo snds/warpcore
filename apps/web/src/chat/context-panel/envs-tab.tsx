@@ -119,7 +119,6 @@ export function EnvsTab({ session }: { session: Session }) {
 
       <Section
         title="Download sources"
-        count={shownSources?.length}
         action={
           <Button variant="ghost" size="sm" onClick={() => navigate(settingsPath("tasks"))}>
             Manage

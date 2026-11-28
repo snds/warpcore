@@ -148,7 +148,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
         {ended.length > 0 && (
           // Ended tasks fold away, like resolved threads (Sean, 2026-11-25).
           <section aria-label="Ended" className="flex flex-col gap-2">
-            <SectionHeader collapsible title="Ended" count={ended.length} open={endedOpen} onOpenChange={setEndedOpen} level={3}>
+            <SectionHeader collapsible title="Ended" open={endedOpen} onOpenChange={setEndedOpen} level={3}>
               <Rows label="Ended">
                 {ended.map((task) => (
                   <TaskRow key={task.id} task={task} href={taskPath(task.id)} />

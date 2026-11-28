@@ -301,7 +301,7 @@ test.describe("on a laptop", () => {
     await expect(body(page)).toContainText("No files yet.");
   });
 
-  test("a tab's count is what it lists: tasks not ended; canvases, notes and diffs but not pages; each file once", async ({ page }) => {
+  test("a tab carries no count (page review issue 3); each lists tasks not ended, then canvases, notes and diffs but not pages", async ({ page }) => {
     const context = { state: "attached", skills: ["readme"], files: [{ path: "docs/a.md", tokens: 2400 }, { path: "src/b.ts", tokens: 300 }], tokens: 2700, left: ["docs/c.md", "docs/d.md"] };
     await open(page, {
       kept: { state: "open" },
@@ -316,11 +316,11 @@ test.describe("on a laptop", () => {
         diffs: { "aaaaaaaa-aaaa-4aaa-8aaa-000000000004": "diff --git a/old.ts b/old.ts\ndeleted file mode 100644\n" },
       },
     });
-    // Three not ended; the page in the reply isn't an artifact that counts. The ended one is folded away under Ended.
-    await expect(tab(page, "Tasks")).toHaveText("Tasks 3");
+    // No counts on the tabs. The ended task is folded away under Ended.
+    await expect(tab(page, "Tasks")).toHaveText("Tasks");
     await expect(body(page).locator("[data-task]")).toHaveCount(2);
     await expect(endedToggle(page)).toHaveText(/Ended/);
-    await expect(tab(page, "Artifacts")).toHaveText("Artifacts 4");
+    await expect(tab(page, "Artifacts")).toHaveText("Artifacts");
     await tab(page, "Artifacts").click();
     await expect(body(page).getByRole("region", { name: "Canvases" })).toContainText("The plan");
     await expect(body(page).getByRole("region", { name: "Canvases" })).toContainText("Canvas · edited");
@@ -338,7 +338,7 @@ test.describe("on a laptop", () => {
 
     // Files: read a.md and b.ts, changed b.ts, e.ts and old.ts: four paths, b.ts once.
     await tab(page, "Files").click();
-    await expect(tab(page, "Files")).toHaveText("Files 4");
+    await expect(tab(page, "Files")).toHaveText("Files");
     await expect(body(page).getByRole("region", { name: "Read by tasks" }).locator("[data-path]")).toHaveCount(2);
     await expect(body(page).getByRole("region", { name: "Read by tasks" })).toContainText("~2k");
     await expect(body(page).getByRole("region", { name: "Read by tasks" })).toContainText("readme");
@@ -671,7 +671,7 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(besidePane(page, "Untitled canvas")).toContainText("Canvas · edited");
     await expect(editor(page)).toBeVisible();
     await page.goBack();
-    await expect(tab(page, "Artifacts")).toHaveText("Artifacts 1");
+    await expect(tab(page, "Artifacts")).toHaveText("Artifacts");
     await expect(body(page).getByRole("list", { name: "Canvases" })).toContainText("Untitled canvas");
     await body(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: "New note" }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=note:55555555-5555-4555-8555-555555555555$`));
@@ -766,7 +766,7 @@ test.describe("this chat's tasks and canvases", () => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the head is the Chat menu: who answers, this chat's tabs with counts, then the other chats", async ({ page }) => {
+  test("the head is the Chat menu: who answers, this chat's tabs with no counts, then the other chats", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } }), taskOf(3, { state: "planned" })], docs: [plan] } });
     // One top row: the title is the menu, and the sheet says who answers.
     await expect(page.locator("[data-chat-head]")).toHaveText("On the desktop");
@@ -777,8 +777,8 @@ test.describe("on a phone", () => {
     const here = menu.getByRole("list", { name: "This chat" });
     await expect(here.getByRole("listitem")).toHaveCount(5);
     await expect(here.locator('[data-row="who-answers"]')).toContainText("Auto");
-    await expect(here.locator('[data-row="tasks"]')).toContainText("2");
-    await expect(here.locator('[data-row="artifacts"]')).toContainText("1");
+    await expect(here.locator('[data-row="tasks"]')).not.toContainText(/\d/);
+    await expect(here.locator('[data-row="artifacts"]')).not.toContainText(/\d/);
     await expect(here.locator('[data-row="envs"]')).not.toContainText(/\d/);
     const chats = menu.getByRole("list", { name: "Chats" });
     await expect(chats.getByRole("link", { name: /In the cloud/ })).toBeVisible();

@@ -44,7 +44,7 @@ function ResultSection<T>({ title, found, onRetry, foot, children }: { title: st
   if (found.state === "idle" || (found.state === "done" && found.items.length === 0)) return null;
   return (
     <section aria-label={title} aria-busy={found.state === "searching" || undefined} className="flex flex-col">
-      <SectionHeader title={title} level={2} inset={phone} count={found.state === "done" ? shown({ n: found.items.length, more: found.more }) : undefined} />
+      <SectionHeader title={title} level={2} inset={phone} />
       {found.state === "searching" ? (
         <div className={`flex flex-col gap-5 py-5 ${pad}`}>
           <Skeleton variant="row" />
@@ -175,7 +175,7 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
           <SearchField id={SEARCH_FIELD_ID} ref={field} label="Search tasks, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
           <FilterChipGroup label="Show" scroll={phone} value={scope} onValueChange={(next) => write(text, scopeOf(next))}>
             {CHIPS.map((chip) => (
-              <FilterChip key={chip.scope} value={chip.scope} count={shown(tallies[chip.scope])}>
+              <FilterChip key={chip.scope} value={chip.scope}>
                 {chip.label}
               </FilterChip>
             ))}

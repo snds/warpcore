@@ -60,7 +60,7 @@ describe("Search", () => {
     expect(asked.tasks).not.toHaveBeenCalled();
   });
 
-  it("searches the words in the address at once, in four sections with their counts", async () => {
+  it("searches the words in the address at once, in four sections, with no counts on the chips (page review issue 3)", async () => {
     const asked = serve();
     show("/search?q=tides");
     expect(field()).toHaveValue("tides");
@@ -71,8 +71,9 @@ describe("Search", () => {
     expect(asked.search).toHaveBeenCalledWith("tides");
     expect(asked.library).toHaveBeenCalledWith({ q: "tides", kind: "canvas" });
     expect(asked.library).toHaveBeenCalledWith({ q: "tides", kind: "note" });
-    expect(chipText(/^All/)).toBe("All 3");
-    expect(chipText(/^Library/)).toBe("Library 1");
+    expect(chipText(/^All/)).toBe("All");
+    expect(chipText(/^Library/)).toBe("Library");
+    // A screen reader still hears how many.
     expect(screen.getByRole("status")).toHaveTextContent("3 results");
     // What matched in a message or a doc's text is marked.
     expect([...document.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual(["tides", "tides"]);
@@ -116,15 +117,13 @@ describe("Search", () => {
     expect(failed).toHaveTextContent("Chats couldn't be searched. Check your connection and try again.");
     expect(titles("Tasks")).toEqual(["Chart the harbour"]);
     expect(titles("Canvases")).toEqual(["The plan"]);
-    // What isn't known isn't counted, and nothing says "Nothing matches."
-    expect(chipText(/^All/)).toBe("All");
-    expect(chipText(/^Tasks/)).toBe("Tasks 1");
+    // Nothing says "Nothing matches."
+    expect(chipText(/^Tasks/)).toBe("Tasks");
     expect(screen.queryByText("Nothing matches.")).toBeNull();
 
     fireEvent.click(within(section("Chats")!).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(titles("Chats")).toEqual(["Ocean notes"]));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(chipText(/^All/)).toBe("All 3");
   });
 
   it("shows one kind under its chip, keeps the choice in the address, and says an archived chat is archived", async () => {
@@ -145,9 +144,8 @@ describe("Search", () => {
     serve({ chats: Array.from({ length: 30 }, (_, n) => found(chat(1, `Harbour ${n}`, { id: `11111111-1111-4111-8111-0000000001${String(n).padStart(2, "0")}` }))), canvases: [], tasks: [] });
     show("/search?q=harbour");
     await waitFor(() => expect(titles("Chats")).toHaveLength(30));
-    expect(within(section("Chats")!).getByRole("heading")).toHaveTextContent(/Chats\s*30\+/);
+    expect(within(section("Chats")!).getByRole("heading")).toHaveTextContent(/^Chats$/);
     expect(section("Chats")).toHaveTextContent("Showing the first 30. Add words to narrow it.");
-    expect(chipText(/^All/)).toBe("All 30+");
     expect(screen.getByRole("status")).toHaveTextContent("30+ results");
   });
 
