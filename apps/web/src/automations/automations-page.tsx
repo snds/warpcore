@@ -10,6 +10,7 @@ import { ShellNotices } from "../shell/notices";
 import { wordsFor } from "../tasks/task-block";
 import { NewAutomation } from "./new-automation";
 import { KIND_WORDS, nextWords, scheduleWords } from "./words";
+import { PageAction } from "../shell/page-action";
 
 type Filter = "all" | AutomationKind | "paused";
 
@@ -101,12 +102,13 @@ export function AutomationsPage() {
 
   const head = (
     <AppFramePageHead
+      bar
       // A phone draws "md" at its tab-title size, New automation on the same line. The title names the page,
       // so the overline only counts (phone QA, 2026-11-27: the word stood three times on an empty page).
       size={phone ? "md" : "lg"}
       overline={list && list.length > 0 ? `${list.length} ${list.length === 1 ? "automation" : "automations"}` : undefined}
       title="Automations"
-      actions={<FloatButton size="m" icon="add" label="New automation" onClick={() => setMaking(true)} />}
+      actions={<PageAction phone={phone} icon="add" label="New automation" primary onClick={() => setMaking(true)} />}
     />
   );
 
