@@ -138,8 +138,8 @@ describe("project routes (T1.3)", { timeout: 30_000 }, () => {
     const made = await call("sean", "POST", "/projects", { name: "Warpcore" });
     expect(made.status).toBe(201);
     expect(made.body.project).toMatchObject({ name: "Warpcore", folder: "warpcore", unsorted: false, archived: false });
-    // Asking again for the same name returns the same project.
-    expect((await call("sean", "POST", "/projects", { name: "Warpcore" })).body.project.id).toBe(made.body.project.id);
+    // Asking again for the same name says it's taken (G7), instead of opening the old one without saying so.
+    expect((await call("sean", "POST", "/projects", { name: "Warpcore" })).status).toBe(409);
     const id = made.body.project.id as string;
 
     const renamed = await call("sean", "PATCH", `/projects/${id}`, { name: "Warpcore app" });
