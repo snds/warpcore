@@ -1,5 +1,21 @@
 {
   "$notice": "inf-14. Free tiers and data terms checked on each provider's own pages on 2026-11-09; FreeLLMAPI (MIT, github.com/tashfeenahmed/freellmapi) was a cross-check only. Limits here keep us under each free tier; ones marked unverified in docs/help/providers.md are conservative guesses. Order is routing order within a group.",
+  "anthropic": {
+    "label": "Claude",
+    "keysUrl": "https://console.anthropic.com/settings/keys",
+    "verifyUrl": "https://api.anthropic.com/v1/models",
+    "verifyAuth": "anthropic",
+    "plans": {
+      "paid": {
+        "trains": false,
+        "deployments": [
+          { "alias": "general", "group": "general-fallback", "model": "anthropic/claude-haiku-5-5", "priceMap": true },
+          { "alias": "coding", "group": "coding-fallback", "model": "anthropic/claude-sonnet-5-5", "priceMap": true },
+          { "alias": "strongest", "group": "strongest", "model": "anthropic/claude-opus-5-5", "priceMap": true }
+        ]
+      }
+    }
+  },
   "groq": {
     "label": "Groq",
     "keysUrl": "https://console.groq.com/keys",

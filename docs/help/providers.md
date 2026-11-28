@@ -13,6 +13,9 @@ one has its own address, `/settings/models/<id>`. On a phone it opens as its own
 
 - **OpenRouter:** open it and press **Sign in with OpenRouter**. You approve on OpenRouter's site and
   come straight back to Models, connected. No key to copy. **Paste a key** shows a key box instead.
+- **Claude:** open it, paste a key from console.anthropic.com › API keys and press **Connect**. Claude
+  answers last for General and Coding (Haiku and Sonnet), and first for Strongest (Opus), on the paid
+  plan, priced from the gateway's own price list. Disconnect it and nothing goes to Claude at all.
 - **Everything else:** open it, paste the key from the provider's key page (**Get a key from …**, under
   the box) and press **Connect**. Cloudflare also needs your account ID (32 characters, from the
   dashboard's sidebar). If the provider refuses the key, it stays in the box with the reason, to fix.
@@ -68,6 +71,7 @@ each account's console, so theirs are conservative guesses; check your console a
 | OpenRouter | Paid | Spend caps | No, by OpenRouter; turn on its training opt-out to keep providers in line | openrouter.ai/privacy |
 | Google AI Studio | Free | 10 requests/min, 250,000 tokens/min (unverified) | Yes, and people may read prompts | aistudio.google.com/docs/terms |
 | DeepInfra | Paid | Spend caps | No | docs.deepinfra.com/account/data-privacy |
+| Claude | Paid | Spend caps | No (API data isn't used for training) | anthropic.com/legal/commercial-terms |
 
 Gemini's free tier can't serve people in the EEA, Switzerland or the UK.
 

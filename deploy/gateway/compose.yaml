@@ -19,8 +19,6 @@ services:
       STORE_MODEL_IN_DB: "True"
       DATABASE_URL: postgres://litellm:${GATEWAY_POSTGRES_PASSWORD}@gateway-db:5432/litellm
       OLLAMA_API_BASE: http://ollama-repair:11500
-      # Set by hand on the server, and never anywhere else.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       LITELLM_LOG: ERROR
       # Stops a start-up download of the price map: the pinned image's own copy is used.
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
@@ -46,9 +44,14 @@ services:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in deploy/gateway/.env}
       PROVIDER_ADMIN_TOKEN: ${PROVIDER_ADMIN_TOKEN:?set PROVIDER_ADMIN_TOKEN in deploy/gateway/.env}
       PROVIDERS_FILE: /app/providers.json
+      ALIASES_FILE: /app/aliases.json
+      # Claude's key from before it moved into Settings: connected once on start if Claude isn't, then
+      # never read again. Remove it from .env once Settings shows Claude connected.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - ../../apps/provider-admin/server.mjs:/app/server.mjs:ro
       - ./providers.json:/app/providers.json:ro
+      - ./aliases.json:/app/aliases.json:ro
     depends_on:
       gateway: { condition: service_started }
     networks: [default, warpcore]

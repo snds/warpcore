@@ -15,16 +15,6 @@
       }
     },
     {
-      "model_name": "general-fallback",
-      "litellm_params": {
-        "model": "anthropic/claude-haiku-5-5",
-        "api_key": "os.environ/ANTHROPIC_API_KEY"
-      },
-      "model_info": {
-        "physical_model": "claude/haiku"
-      }
-    },
-    {
       "model_name": "coding",
       "litellm_params": {
         "model": "ollama_chat/qwen3-coder:30b",
@@ -40,26 +30,6 @@
       },
       "model_info": {
         "physical_model": "local/qwen3-coder"
-      }
-    },
-    {
-      "model_name": "coding-fallback",
-      "litellm_params": {
-        "model": "anthropic/claude-sonnet-5-5",
-        "api_key": "os.environ/ANTHROPIC_API_KEY"
-      },
-      "model_info": {
-        "physical_model": "claude/sonnet"
-      }
-    },
-    {
-      "model_name": "strongest",
-      "litellm_params": {
-        "model": "anthropic/claude-opus-5-5",
-        "api_key": "os.environ/ANTHROPIC_API_KEY"
-      },
-      "model_info": {
-        "physical_model": "claude/opus"
       }
     }
   ],
