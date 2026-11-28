@@ -8,6 +8,7 @@ import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
 import { type GamingMove, type GamingSignal, gamingMove, type Lanes } from "./gaming";
 import type { TaskRow, TaskStore } from "./store";
+import { errorType, type Span, tracer } from "../telemetry";
 
 export { filesInDiff };
 
@@ -233,13 +234,24 @@ export function createTaskRunner(options: RunnerOptions) {
     const askAgain = setInterval(() => {
       if (handle.stopAsked) void parts.adapter.cancel(id).catch(() => undefined);
     }, cancelRetryMs);
+    // Pick 1: one trace per run, a span per step inside it. Names, counts and outcomes only.
+    const t = tracer();
+    const runSpan = t.start("task run", { "session.id": row.sessionId, "warpcore.task_id": id, "gen_ai.request.model": row.alias, "warpcore.engine": spec.engine, "warpcore.resumed": Boolean(resumeFrom), "warpcore.sources": sources.length });
+    let stepSpan: Span | null = null;
     try {
       if (handle.stopAsked) throw new StoppedFirst();
       for await (const event of runTask(spec, parts, { ...(options.limits ? { limits: options.limits } : {}), ...(resumeFrom ? { resumeFrom } : {}), sources, onSpend: (value) => (spent = value) })) {
         events.push(event);
         await store.append(id, event);
-        if (event.type === "step_started") await store.set(id, { openStep: event.step });
-        else if (event.type === "step_done") await store.set(id, { openStep: null, stepsDone: ++stepsDone });
+        if (event.type === "step_started") {
+          stepSpan?.end();
+          stepSpan = t.within(runSpan, () => t.start("task step", { "warpcore.task_id": id, "warpcore.step": stepsDone + 1 }));
+          await store.set(id, { openStep: event.step });
+        } else if (event.type === "step_done") {
+          stepSpan?.end();
+          stepSpan = null;
+          await store.set(id, { openStep: null, stepsDone: ++stepsDone });
+        }
         if (handle.stopAsked) void parts.adapter.cancel(id).catch(() => undefined);
         // A game that began as this run was starting, before the engine could be asked.
         else if (!handle.hold) askToHold(id, handle);
@@ -248,6 +260,9 @@ export function createTaskRunner(options: RunnerOptions) {
       if (!(caught instanceof StoppedFirst)) error = caught;
     } finally {
       clearInterval(askAgain);
+      stepSpan?.end(error ? errorType(error) : undefined);
+      runSpan.set({ "warpcore.steps_done": stepsDone, "warpcore.events": events.length, "warpcore.spent_usd": spent, "warpcore.outcome": error ? "error" : taskStateAfter(events, { cancel: handle.stopAsked }), "warpcore.stop_asked": handle.stopAsked });
+      runSpan.end(error ? errorType(error) : undefined);
     }
 
     const ranMs = row.ranMs + Math.max(0, now() - runStart);

@@ -8,6 +8,7 @@ import { nameFor } from "./naming";
 import { writeNextSteps } from "./next-steps";
 import { rewriteDraft } from "./rewrite";
 import type { SessionStore } from "./store";
+import { tracer } from "../telemetry";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
 const KEEP_FINISHED_MS = 10 * 60 * 1000;
@@ -278,7 +279,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           const id = call.id || randomUUID();
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
           const tool = offered.find((t) => t.name === call.name);
-          const result = tool ? await tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity }) : JSON.stringify({ error: `There's no tool called ${call.name}.` });
+          const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
+            tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
+          );
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });
         }
@@ -459,7 +462,22 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       replies.set(reply.id, reply);
       activeBySession.set(sessionId, reply);
       stoppedEarly.delete(sessionId);
-      void prepare(reply, messages!).then((history) => run(reply, history));
+      // Pick 1: one trace per reply, its model and tool calls inside. Names and counts only.
+      const t = tracer();
+      const span = t.start("reply", {
+        "session.id": sessionId,
+        "warpcore.reply_id": reply.id,
+        "gen_ai.request.model": alias,
+        "warpcore.tools_offered": reply.tools.length,
+        "warpcore.continued": resumeFrom !== null,
+      });
+      void t
+        .within(span, () => prepare(reply, messages!).then((history) => run(reply, history)))
+        .finally(() => {
+          const failed = [...reply.events].reverse().find((event) => event.type === "error");
+          span.set({ "warpcore.state": reply.state, "warpcore.sources": reply.sources?.length ?? 0 });
+          span.end(reply.state === "failed" ? (failed?.type === "error" ? failed.code : "failed") : undefined);
+        });
       return { reply: publicReply(reply) };
     },
 
