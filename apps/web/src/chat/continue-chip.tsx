@@ -14,7 +14,7 @@ import { sessionPath } from "./route";
  * says where it went instead.
  */
 export function ContinueChip() {
-  const { session, messages, live } = useConversation();
+  const { session, messages, live, refreshSessions } = useConversation();
   const [suggestions, setSuggestions] = useState<ProjectSuggestion[]>([]);
   const [busy, setBusy] = useState(false);
   const undoToast = useUndoToast();
@@ -76,11 +76,33 @@ export function ContinueChip() {
         icon="workspace--import"
         title="Imported from Claude. Its copy there isn't changed."
         action={
-          session.imported.url ? (
-            <Button variant="ghost" size="sm" nativeButton={false} render={<a href={session.imported.url} target="_blank" rel="noreferrer" />}>
-              Open in Claude
-            </Button>
-          ) : undefined
+          <span className="flex flex-wrap gap-2">
+            {session.hasBrief && (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={busy}
+                onClick={() => {
+                  // Start again from the brief (decision 20): a new chat that starts from where this one stood.
+                  setBusy(true);
+                  api.restartFromBrief(session.id).then(
+                    (made) => {
+                      void refreshSessions();
+                      navigate(sessionPath(made.id));
+                    },
+                    () => setBusy(false),
+                  );
+                }}
+              >
+                Start again from the brief
+              </Button>
+            )}
+            {session.imported.url && (
+              <Button variant="ghost" size="sm" nativeButton={false} render={<a href={session.imported.url} target="_blank" rel="noreferrer" />}>
+                Open in Claude
+              </Button>
+            )}
+          </span>
         }
       />
     );

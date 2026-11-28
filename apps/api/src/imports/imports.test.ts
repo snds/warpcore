@@ -17,6 +17,9 @@ import { extensionFor } from "./claude-export";
 import { createImports } from "./service";
 import { workCheck } from "./work-check";
 import { openZip } from "./zip";
+import type { Gateway } from "../gateway";
+import { parseBrief } from "./briefs";
+import { parseSuggestions } from "./suggest";
 
 const MIGRATIONS = resolve(import.meta.dirname, "../../drizzle");
 
@@ -97,14 +100,32 @@ function claudeExport(more: { extraMessage?: boolean; canvasEdit?: boolean } = {
   return zip({ "data-export/projects.json": JSON.stringify(projects), "data-export/conversations.json": JSON.stringify(conversations), "data-export/users.json": "[]" });
 }
 
-async function setup() {
+/** A gateway that answers with `reply(system prompt)`, and keeps what it was asked and how. */
+function fakeGateway(reply: (system: string) => string) {
+  const asked: { alias: string; system: string; localOnly: boolean }[] = [];
+  const gateway: Gateway = {
+    aliases: () => [{ alias: "general", description: "", model: "local", fallback: "cloud" }],
+    spend: async () => null,
+    stream: async (alias, messages, _signal, options) => {
+      const system = messages[0]?.role === "system" ? messages[0].content : "";
+      asked.push({ alias, system, localOnly: options?.localOnly === true });
+      const text = reply(system);
+      return { model: "local", routing: "primary", chunks: (async function* () { yield { text }; })() };
+    },
+  };
+  return { gateway, asked };
+}
+
+const BRIEF = "Where it stands\nThe screens are drawn.\nDecided\nTitle says v2.\nOpen\nPhone layout.\nFiles and links\nEvery screen";
+
+async function setup(gateway: Gateway | null = null) {
   const client = new PGlite();
   await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
   const db = drizzle(client) as unknown as Db;
   const root = mkdtempSync(join(tmpdir(), "wc-imports-"));
   const projects = createProjectStore(db);
   const contexts = createContextFolders({ root, workspaceDir: null });
-  const importer = createImports({ db, projects, contexts, root, workMarkers: ["acme"] });
+  const importer = createImports({ db, projects, contexts, root, workMarkers: ["acme"], gateway });
   const sessions = createSessionStore(db);
   const verify = async (token: string) => ({ email: `${token}@example.com`, sub: token });
   const app = createApp({ verify }, sessions, null, null, null, undefined, null, null, null, null, null, null, projects, null, null, null, null, {}, null, contexts, importer);
@@ -261,5 +282,63 @@ describe("the work check (decision 3)", () => {
     expect(extensionFor("text/html")).toBe("html");
     expect(extensionFor("application/vnd.ant.code", "Python")).toBe("py");
     expect(extensionFor("application/vnd.ant.react")).toBe("jsx");
+  });
+});
+
+describe("resume briefs and Suggest projects (decisions 9 and 20)", { timeout: 60_000 }, () => {
+  it("writes each imported chat a brief on the local model, kept in briefs/ and read by its replies", async () => {
+    const { gateway, asked } = fakeGateway(() => BRIEF);
+    const { call, importer, sessions, ctx } = await setup(gateway);
+    const preview = (await call("sean", "POST", "/imports/claude", claudeExport())).body;
+    await call("sean", "POST", `/imports/${preview.id}/run`, { projects: [{ sourceId: "p-apps", to: "new" }], loose: "skip" });
+    await importer.settle(preview.id);
+    expect(asked.length).toBe(2);
+    expect(asked.every((a) => a.localOnly && a.alias === "general")).toBe(true);
+    const briefs = readdirSync(join(ctx("snds-apps"), "briefs"));
+    expect(briefs).toHaveLength(2);
+    const chat = (await sessions.list("sean")).find((s: any) => s.title === "Design every screen")!;
+    expect(chat).toMatchObject({ hasBrief: true });
+    const brief = await sessions.importBrief("sean", chat.id);
+    expect(brief).toContain("## Decided\n\nTitle says v2.");
+    expect(brief).toContain("written_by: local model");
+
+    // Start again from the brief: a new chat in the same project, holding only the brief.
+    const again = await call("sean", "POST", `/sessions/${chat.id}/restart-from-brief`, {});
+    expect(again.status).toBe(201);
+    expect(again.body.session).toMatchObject({ projectId: chat.projectId, lastSeq: 0, hasBrief: true });
+    expect(await sessions.importBrief("sean", again.body.session.id)).toBe(brief);
+    expect((await call("ana", "POST", `/sessions/${chat.id}/restart-from-brief`, {})).status).toBe(404);
+  });
+
+  it("writes a plain brief when the model can't, and none is lost", async () => {
+    const { gateway } = fakeGateway(() => "I can't help with that.");
+    const { call, importer, sessions } = await setup(gateway);
+    const preview = (await call("sean", "POST", "/imports/claude", claudeExport())).body;
+    await call("sean", "POST", `/imports/${preview.id}/run`, { projects: [{ sourceId: "p-apps", to: "new" }], loose: "skip" });
+    await importer.settle(preview.id);
+    const chat = (await sessions.list("sean")).find((s: any) => s.title === "Design every screen")!;
+    expect(await sessions.importBrief("sean", chat.id)).toContain("written_by: no model");
+  });
+
+  it("suggests projects for loose chats, and brings in the groups the person approves", async () => {
+    const { gateway } = fakeGateway((system) => (system.includes("group chats") ? '```json\n[{"name": "Cooking", "chats": [1], "project": null}]\n```' : BRIEF));
+    const { call, importer, sessions } = await setup(gateway);
+    const preview = (await call("sean", "POST", "/imports/claude", claudeExport())).body;
+    const suggested = await call("sean", "POST", `/imports/${preview.id}/suggest`, {});
+    expect(suggested.body.suggestions).toEqual([{ name: "Cooking", chats: ["c-loose"], into: null }]);
+    await call("sean", "POST", `/imports/${preview.id}/run`, { projects: [], groups: [{ name: "Cooking", chats: ["c-loose"], to: "new" }], loose: "chats" });
+    await importer.settle(preview.id);
+    const cooking = (await call("sean", "GET", "/projects")).body.projects.find((p: any) => p.name === "Cooking");
+    expect(cooking).toBeTruthy();
+    const pasta = (await sessions.list("sean")).find((s: any) => s.title === "Pasta recipe")!;
+    expect(pasta.projectId).toBe(cooking.id);
+  });
+
+  it("reads the model's answers loosely, dropping what doesn't fit", () => {
+    const chats = [{ sourceId: "a" }, { sourceId: "b" }] as never[];
+    expect(parseSuggestions('Here: [{"name":"X","chats":[1,2,9]},{"name":"Y","chats":[2]},{"chats":[1],"project":"warpcore"}]', chats, ["Warpcore"])).toEqual([{ name: "X", chats: ["a", "b"], into: null }]);
+    expect(parseSuggestions("no json", chats, [])).toEqual([]);
+    expect(parseBrief("**Where it stands:** Done.\n**Decided:** A.\n**Open:** B.\n**Files and links:** none")).toMatchObject({ "Where it stands": "Done.", Open: "B." });
+    expect(parseBrief("nothing useful")).toBeNull();
   });
 });

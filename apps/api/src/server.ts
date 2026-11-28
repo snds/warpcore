@@ -169,7 +169,7 @@ const app = createApp(
   { askForms: config.askForms },
   linearPort,
   contextFolders,
-  config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers }) : null,
+  config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway }) : null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

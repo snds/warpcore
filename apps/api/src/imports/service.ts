@@ -11,6 +11,9 @@ import { type ProjectRow, type ProjectStore } from "../projects/store";
 import type { ImportArtifact, ImportBundle, ImportChat, ImportProject } from "./bundle";
 import { readClaudeExport, slug } from "./claude-export";
 import { workCheck } from "./work-check";
+import { writeBrief } from "./briefs";
+import { type Suggestion, suggestProjects } from "./suggest";
+import type { Gateway } from "../gateway";
 import { openZip } from "./zip";
 
 /**
@@ -32,6 +35,8 @@ export type ImportOptions = {
   /** WARPCORE_WORK_MARKERS. */
   workMarkers: readonly string[];
   clock?: () => Date;
+  /** The model gateway, for resume briefs and Suggest projects on the local model. Null: briefs are plain, no suggestions. */
+  gateway?: Gateway | null;
 };
 
 const hashOf = (value: unknown) => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex").slice(0, 32);
@@ -203,9 +208,35 @@ export function createImports(opts: ImportOptions) {
       return bundle.artifacts.filter((a) => ids.has(a.chatSourceId));
     };
 
+    // Suggested projects the person approved (decision 9) come in as projects of their own, made of loose chats.
+    const grouped = new Set<string>();
+    const targets: { pick: { sourceId: string; to: "new" | "skip" | { projectId: string }; partition: "personal" | "work" }; source: ImportProject; chats: ImportChat[] }[] = [];
     for (const pick of plan.projects) {
       const source = bundle.projects.find((p) => p.sourceId === pick.sourceId);
-      if (!source || pick.to === "skip") continue;
+      if (source) targets.push({ pick: { partition: "personal", ...pick }, source, chats: chatsOf.get(source.sourceId) ?? [] });
+    }
+    for (const g of plan.groups ?? []) {
+      const chats = g.chats.map((c) => chatById.get(c)).filter((c): c is ImportChat => !!c && !grouped.has(c.sourceId));
+      if (!chats.length || g.to === "skip") continue;
+      chats.forEach((c) => grouped.add(c.sourceId));
+      const source: ImportProject = { sourceId: `group:${hashOf(g.name.toLowerCase())}`, name: g.name, description: "", instructions: "", files: [], createdAt: null, updatedAt: null };
+      targets.push({ pick: { sourceId: source.sourceId, to: g.to, partition: g.partition ?? "personal" }, source, chats });
+    }
+    /** Chats that came in or changed, for their briefs once everything else is in. */
+    const toBrief: { chat: ImportChat; dir: string; sessionId: string }[] = [];
+    const bring = async (chat: ImportChat, project: ProjectRow | null, dir: string | null) => {
+      let sessionId: string | null = null;
+      const r = await item(ownerSub, id, "chat", chat.sourceId, hashOf(chat.messages.length + ":" + chat.updatedAt), async (before) => {
+        const done = await bringChat(ownerSub, chat, project, before);
+        sessionId = done.sessionId;
+        return done;
+      });
+      tally("chats", r);
+      if (sessionId && dir && (r === "made" || r === "changed")) toBrief.push({ chat, dir, sessionId });
+    };
+
+    for (const { pick, source, chats } of targets) {
+      if (pick.to === "skip") continue;
       // The project it went into last time, so importing again lands in the same place.
       const [prior] = await db.select({ projectId: importItems.projectId }).from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.source, "claude"), eq(importItems.kind, "project"), eq(importItems.sourceId, source.sourceId)));
       let target: ProjectRow | null = prior?.projectId ? await opts.projects.get(ownerSub, prior.projectId) : null;
@@ -240,8 +271,7 @@ export function createImports(opts: ImportOptions) {
           }));
         }
       }
-      const chats = chatsOf.get(source.sourceId) ?? [];
-      for (const chat of chats) tally("chats", await item(ownerSub, id, "chat", chat.sourceId, hashOf(chat.messages.length + ":" + chat.updatedAt), (before) => bringChat(ownerSub, chat, project, before)));
+      for (const chat of chats) await bring(chat, project, dir);
       if (dir) {
         for (const a of artifactsOf(chats)) {
           tally("artifacts", await item(ownerSub, id, "artifact", a.sourceId, `${hashOf(a.updatedAt ?? "")}:${hashOf(a.file.text)}`, async (before) => ({ projectId: project.id, ...(await bringArtifact(dir, a, chatById.get(a.chatSourceId), before)) })));
@@ -252,15 +282,23 @@ export function createImports(opts: ImportOptions) {
     // Chats in no project (and ones whose project was skipped, if asked) land in the regular Chats list (decision 21).
     if (plan.loose === "chats") {
       const kept = new Set(plan.projects.filter((p) => p.to !== "skip").map((p) => p.sourceId));
-      const loose = bundle.chats.filter((c) => c.projectSourceId === null || !bundle.projects.some((p) => p.sourceId === c.projectSourceId) || (!kept.has(c.projectSourceId) && plan.skippedChats === "chats"));
-      for (const chat of loose) tally("chats", await item(ownerSub, id, "chat", chat.sourceId, hashOf(chat.messages.length + ":" + chat.updatedAt), (before) => bringChat(ownerSub, chat, null, before)));
-      // Their artifacts wait in the person's own workspace folder, with no project to file them in (decision 5).
+      const loose = bundle.chats.filter((c) => !grouped.has(c.sourceId) && (c.projectSourceId === null || !bundle.projects.some((p) => p.sourceId === c.projectSourceId) || (!kept.has(c.projectSourceId) && plan.skippedChats === "chats")));
+      // Their artifacts and briefs wait in the person's own workspace folder, with no project to file them in (decision 5).
       const own = join(opts.root, personFolder(ownerSub), "workspace");
+      for (const chat of loose) await bring(chat, null, own);
       for (const a of artifactsOf(loose)) {
         tally("artifacts", await item(ownerSub, id, "artifact", a.sourceId, `${hashOf(a.updatedAt ?? "")}:${hashOf(a.file.text)}`, async (before) => bringArtifact(own, a, chatById.get(a.chatSourceId), before)));
       }
     }
     await db.update(imports).set({ state: "done", counts, finishedAt: now() }).where(eq(imports.id, id));
+
+    // Resume briefs (decision 20), after the rest is in, since a local model takes a while over each one. A brief
+    // that can't be written is the chat's own last words instead; it never undoes the import.
+    const model = plan.briefs ?? "local";
+    for (const { chat, dir, sessionId } of toBrief) {
+      const brief = await writeBrief(dir, chat, bundle.artifacts.filter((a) => a.chatSourceId === chat.sourceId), opts.gateway ?? null, model).catch(() => null);
+      if (brief) await db.update(sessions).set({ importBrief: brief.text }).where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.id, sessionId)));
+    }
   }
 
   return {
@@ -332,6 +370,20 @@ export function createImports(opts: ImportOptions) {
         .finally(() => running.delete(id));
       running.set(id, work);
       return (await view(ownerSub, id))!;
+    },
+
+    /**
+     * Suggest projects (decision 9) for the loose chats in an import: groups to make, or to add to a project already
+     * here or coming in the same run. Local model only; nothing is made until the person approves each.
+     */
+    async suggest(ownerSub: string, id: string): Promise<Suggestion[] | null> {
+      const bundle = await bundleOf(ownerSub, id);
+      if (!bundle) return null;
+      if (!opts.gateway) return [];
+      const loose = bundle.chats.filter((c) => c.projectSourceId === null || !bundle.projects.some((p) => p.sourceId === c.projectSourceId));
+      const here = (await opts.projects.list(ownerSub)).filter((p) => !p.unsorted);
+      const names = [...new Set([...here.map((p) => p.name), ...bundle.projects.map((p) => p.name)])];
+      return suggestProjects(opts.gateway, loose, names);
     },
 
     /** Waits for a run, for tests. */

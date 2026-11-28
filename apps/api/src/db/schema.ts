@@ -123,6 +123,8 @@ export const sessions = pgTable(
     importSource: text("import_source").$type<"claude">(),
     importSourceId: text("import_source_id"),
     importUrl: text("import_url"),
+    /** Its resume brief (decision 20): where it stands, decided, open, files. Replies here read it first, as quoted data. */
+    importBrief: text("import_brief"),
   },
   (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("sessions_project").on(t.projectId)],
 );

@@ -74,6 +74,8 @@ export const Session = z.object({
   checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).nullable().optional(),
   /** Brought in from another app (import canvas, decision 2): where it came from and where it opens there. Resumable here. */
   imported: z.object({ source: z.enum(["claude"]), url: z.string().nullable() }).nullable().optional(),
+  /** It carries a resume brief, which its replies read first (decision 20). */
+  hasBrief: z.boolean().optional(),
 });
 export type Session = z.infer<typeof Session>;
 

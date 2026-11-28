@@ -121,6 +121,7 @@ export const QUOTED_SOURCES = {
   linear: "Linear text",
   linkedRequest: "linked project request",
   brainNote: "brain note",
+  resumeBrief: "resume brief",
 } as const;
 export type QuotedSource = keyof typeof QUOTED_SOURCES;
 

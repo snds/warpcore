@@ -6,7 +6,7 @@ import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
-import { type ApiError, type ImportPreview, ImportPlan, type ImportResponse, type ImportsResponse } from "@warpcore/contracts";
+import { type ApiError, type ImportPreview, ImportPlan, type ImportResponse, type ImportsResponse, type ImportSuggestionsResponse } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { Imports } from "./service";
 
@@ -60,6 +60,13 @@ export function importRoutes(imports: Imports) {
     const id = Id.safeParse(c.req.param("id"));
     const preview = id.success ? await imports.previewAgain(c.get("identity").sub, id.data) : null;
     return preview ? c.json<ImportPreview>(preview) : c.json(notFound(), 404);
+  });
+
+  // Suggest projects for its loose chats (decision 9), on the local model. Slow, so asked for on its own.
+  app.post("/:id/suggest", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const found = id.success ? await imports.suggest(c.get("identity").sub, id.data) : null;
+    return found ? c.json<ImportSuggestionsResponse>({ suggestions: found }) : c.json(notFound(), 404);
   });
 
   app.post("/:id/run", async (c) => {
