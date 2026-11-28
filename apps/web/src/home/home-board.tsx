@@ -141,7 +141,7 @@ export function HomeBoard({
         <FilterChipGroup type="single" label="Show" value={show} onValueChange={(v) => setShow((v as BoardShow) || "all")}>
           <FilterChip value="all">All</FilterChip>
           {BOARD_GROUPS.map(({ group, title }) => (
-            <FilterChip key={group} value={group} count={group !== "done" && sizeOf(group) > 0 ? sizeOf(group) : undefined}>
+            <FilterChip key={group} value={group} count={group === "needs" && sizeOf(group) > 0 ? sizeOf(group) : undefined}>
               {title}
             </FilterChip>
           ))}
@@ -211,7 +211,7 @@ export function HomeBoard({
         if (group === "done" && show === "all") {
           return (
             <section key={group} aria-label={title}>
-              <SectionHeader collapsible title={title} count={rows.length} open={doneOpen} onOpenChange={setDoneOpen} level={2}>
+              <SectionHeader collapsible title={title} open={doneOpen} onOpenChange={setDoneOpen} level={2}>
                 {list}
               </SectionHeader>
             </section>

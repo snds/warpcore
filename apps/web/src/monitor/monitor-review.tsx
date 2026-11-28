@@ -116,13 +116,13 @@ export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAtten
         <div className="flex flex-col gap-6" data-monitor-review="">
           {seen.paused.length > 0 && (
             <section aria-label="Paused" className="flex flex-col">
-              <SectionHeader title="Paused" count={seen.paused.length} level={3} />
+              <SectionHeader title="Paused" level={3} />
               <ul aria-label="Paused">{seen.paused.map(pausedRow)}</ul>
             </section>
           )}
           {seen.flagged.length > 0 && (
             <section aria-label="Flagged" className="flex flex-col">
-              <SectionHeader title="Flagged" count={seen.flagged.length} level={3} />
+              <SectionHeader title="Flagged" level={3} />
               <ul aria-label="Flagged">{seen.flagged.map(flaggedRow)}</ul>
             </section>
           )}

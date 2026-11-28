@@ -150,7 +150,6 @@ export function Changes({ task, inset }: { task: TaskView; inset: boolean }) {
     <section aria-label="Changes" data-part="changes" className="flex flex-col">
       <SectionHeader
         title="Changes"
-        count={files.length}
         level={3}
         inset={inset}
         action={

@@ -171,7 +171,6 @@ function ActivityPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolea
     <section aria-label="Activity" data-part="activity" className="flex flex-col">
       <SectionHeader
         title="Activity"
-        count={lines.length}
         level={3}
         inset={inset}
         action={

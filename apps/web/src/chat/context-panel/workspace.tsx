@@ -121,12 +121,12 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
   const place = chatPlace(session);
   const threads = useProjectThreadCount(place === "project" ? projectId : null);
   const words: Record<ContextTab, ContextPanelTab> = {
-    threads: { value: "threads", ...TAB_WORDS.threads, count: threads === null ? undefined : shownCount(threads) },
+    threads: { value: "threads", ...TAB_WORDS.threads },
     overview: { value: "overview", ...TAB_WORDS.overview },
-    tasks: { value: "tasks", ...TAB_WORDS.tasks, count: tasks ? shownCount(tasksCount(list)) : undefined, live: tasksLive(list), liveLabel: "running" },
-    artifacts: { value: "artifacts", ...TAB_WORDS.artifacts, count: tasks ? shownCount(artifactsCount(docs, list)) : undefined },
+    tasks: { value: "tasks", ...TAB_WORDS.tasks, live: tasksLive(list), liveLabel: "running" },
+    artifacts: { value: "artifacts", ...TAB_WORDS.artifacts },
     envs: { value: "envs", ...TAB_WORDS.envs },
-    files: { value: "files", ...TAB_WORDS.files, count: tasks ? shownCount(filesCount(list, diffs)) : undefined },
+    files: { value: "files", ...TAB_WORDS.files },
   };
   const tabs = tabsFor(place).map((value) => words[value]);
   // A sheet steps aside when a card takes the person somewhere else.

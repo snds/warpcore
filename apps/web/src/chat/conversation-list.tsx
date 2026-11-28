@@ -419,7 +419,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div ref={start} className="flex shrink-0 items-center justify-between gap-2">
         {/* In a sheet the sheet's own title says Chats; the count still belongs to the list. */}
-        <h2 className="type-overline text-muted-foreground">{meta("Chats", counted)}</h2>
+        <h2 className="type-overline text-muted-foreground">{"Chats"}</h2>
         <div className="flex items-center gap-2">
           {viewOptions("m")}
           {onCollapse && <FloatButton size="m" icon="chat" label="Hide chats" aria-expanded onClick={onCollapse} />}

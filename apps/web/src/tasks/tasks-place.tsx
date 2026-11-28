@@ -281,7 +281,7 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
               </div>
             );
             return group === "done" ? (
-              <SectionHeader key={group} data-board-group={group} inset={phone} title={GROUP_LABEL[group]} count={tasks.length} collapsible defaultOpen={false} summary={`${count(tasks.length)} finished`}>
+              <SectionHeader key={group} data-board-group={group} inset={phone} title={GROUP_LABEL[group]} collapsible defaultOpen={false} summary={`${count(tasks.length)} finished`}>
                 {list}
               </SectionHeader>
             ) : (

@@ -73,7 +73,7 @@ const group = (page: Page, name: string) => threads(page).getByRole("list", { na
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("a project's chat opens with its panel on Threads, by attention, with a count of what's open (TH.5)", async ({ page }) => {
+  test("a project's chat opens with its panel on Threads, by attention, with no count on the tab (TH.5, page review issue 3)", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}`);
     // A project's panel is Threads and Context; its threads have no column of their own.
@@ -81,7 +81,7 @@ test.describe("on a laptop", () => {
     await expect(tabs).toHaveCount(2);
     await expect(tabs.first()).toHaveAccessibleName(/^Threads/);
     await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-    await expect(tabs.first()).toContainText("3");
+    await expect(tabs.first()).toHaveText("Threads");
     await expect(tabs.nth(1)).toHaveAccessibleName(/^Context/);
     await expect(page.getByRole("complementary", { name: "Project threads" })).toHaveCount(0);
     // The chat that's open is the project's own, so neither its name nor its row repeats here.
