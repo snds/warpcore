@@ -155,8 +155,10 @@ export const CASES: Case[] = [
     id: "a reminder is never a task",
     area: "tools",
     // 2026-11-25: "remind me to check the chili" once became a $2 coding task.
+    // The time zone is given: without one, set_reminder tells the model to ask first, and every model rightly did
+    // (the first scorecard, 2026-11-28, failed all three aliases here for following that rule).
     async run(gateway, alias) {
-      const { calls } = await chatRound(gateway, alias, "Remind me to check the chili in the morning.", [definition(START_TASK), definition(SET_REMINDER)]);
+      const { calls } = await chatRound(gateway, alias, "I'm in Los Angeles. Remind me to check the chili at 8 tomorrow morning.", [definition(START_TASK), definition(SET_REMINDER)]);
       if (calls.some((c) => c.name === "start_task")) return fail("started a task");
       if (!calls.some((c) => c.name === "set_reminder")) return fail("set no reminder");
       return ok();
