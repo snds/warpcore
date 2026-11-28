@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { resetClock } from "./reset";
 import { AppFrameColumn, AppFrameInset, Badge, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
 import { SPEND_WARN_AT, type AliasSpend, type Spend, type SpendCaps, type SpendState } from "@warpcore/contracts";
 import { api } from "../chat/api";
@@ -77,7 +78,7 @@ function Today({ spend, hero }: { spend: Spend; hero: boolean }) {
           getAriaValueText={() => `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}${state === "paused" ? ", paused" : ""}`}
         />
       </Metric>
-      {state === "paused" && <p className="type-body text-muted-foreground">Paid models wait until 00:00 UTC. Free local models still answer.</p>}
+      {state === "paused" && <p className="type-body text-muted-foreground">{`Paid models wait until ${resetClock()}. Free local models still answer.`}</p>}
     </div>
   );
 }
@@ -136,7 +137,7 @@ function Caps({ caps, failed, phone, onChange }: { caps: SpendCaps | null; faile
             {usd(caps.taskUsd)}
           </FieldRow>
           <AppFrameInset>
-            <p className="pt-3 type-caption text-muted-foreground">Warns at 80%. Paid models wait at 100% until 00:00 UTC.</p>
+            <p className="pt-3 type-caption text-muted-foreground">{`Warns at 80%. Paid models wait at 100% until ${resetClock()}.`}</p>
           </AppFrameInset>
         </>
       )}

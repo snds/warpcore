@@ -97,6 +97,9 @@ type Connection = { document: Y.Doc; provider: HocuspocusProvider };
 export type DocHandle = { toMarkdown: () => Promise<string>; focus: () => void };
 
 /** Where the connection to the sync server is: opening, open, lost for now, or refused (the doc is gone). */
+/** How long a doc may take to open before it says so and offers Try again (audit G14). */
+const OPEN_LIMIT_MS = 10_000;
+
 export type SyncState = "connecting" | "live" | "away" | "refused";
 
 /** How a holder shows the editor. Leave it out for the panel's own look. */
@@ -228,6 +231,9 @@ export default function CanvasEditor({
 }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [state, setState] = useState<SyncState>("connecting");
+  // An open that never hears back gives up after OPEN_LIMIT_MS and offers Try again (audit G14).
+  const [stuck, setStuck] = useState(false);
+  const [tries, setTries] = useState(0);
   const onState = mount?.onState;
   useEffect(() => onState?.(state), [onState, state]);
 
@@ -247,15 +253,28 @@ export default function CanvasEditor({
       },
     });
     setState("connecting");
+    setStuck(false);
     setConnection({ document, provider });
+    const giveUp = setTimeout(() => setStuck(true), OPEN_LIMIT_MS);
     return () => {
+      clearTimeout(giveUp);
       provider.destroy();
       document.destroy();
       setConnection(null);
     };
-  }, [docId]);
+  }, [docId, tries]);
 
   if (state === "refused") return <EmptyState title="This doc isn't here any more." />;
+  if (stuck && state === "connecting")
+    return (
+      <EmptyState
+        tone="critical"
+        title="This doc can't open right now."
+        body="Check your connection and try again."
+        actionLabel="Try again"
+        onAction={() => setTries((n) => n + 1)}
+      />
+    );
 
   return (
     <div className={mount?.scroll === "column" ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
@@ -263,7 +282,7 @@ export default function CanvasEditor({
       {state === "away" && (
         <AppFrameInset>
           <p role="status" className="shrink-0 type-meta text-muted-foreground pb-2">
-            Reconnecting · edits sync when it's back
+            Reconnecting. Edits sync when it's back.
           </p>
         </AppFrameInset>
       )}

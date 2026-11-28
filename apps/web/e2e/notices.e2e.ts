@@ -250,7 +250,7 @@ test.describe("the phone's one strip", () => {
     await expect(strip(page)).toHaveCount(0);
     const paused = page.locator('[data-shell-notices] [data-slot="banner"]');
     await expect(paused).toHaveAttribute("data-tone", "critical");
-    await expect(paused).toContainText("Paid models wait until 00:00 UTC.");
+    await expect(paused).toContainText(/Paid models wait until \d{1,2}(:\d\d)? [AP]M\./);
     await expect(paused.getByRole("button", { name: /Dismiss|Close/ })).toHaveCount(0);
     await paused.getByRole("button", { name: "Open Spend" }).click();
     await expect(page).toHaveURL("/spend");

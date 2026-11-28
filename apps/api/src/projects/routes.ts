@@ -21,8 +21,15 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
   app.post("/", async (c) => {
     const body = CreateProjectRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json(invalid("A project needs a name of up to 120 characters."), 400);
-    const row = await store.ensure(c.get("identity").sub, body.data.name, undefined, body.data.partition);
-    return c.json<ProjectResponse>({ project: toProject(row) }, 201);
+    const made = await store.create(c.get("identity").sub, body.data.name, body.data.partition);
+    if ("taken" in made) {
+      const { taken } = made;
+      const message = taken.archivedAt !== null
+        ? `You already have an inactive project called ${taken.name}. Make it active from Inactive projects.`
+        : `You already have a project called ${taken.name}.`;
+      return c.json<ApiError>({ error: { code: "conflict", message } }, 409);
+    }
+    return c.json<ProjectResponse>({ project: toProject(made) }, 201);
   });
 
   app.get("/:id", async (c) => {

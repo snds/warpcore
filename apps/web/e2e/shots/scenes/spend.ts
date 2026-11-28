@@ -63,7 +63,7 @@ export const scenes: Scene[] = [
     "paused",
     async (page) => {
       await spendPage(page);
-      await expect(page$(page).getByText("Paid models wait until 00:00 UTC. Free local models still answer.")).toBeVisible();
+      await expect(page$(page).getByText(/^Paid models wait until \d{1,2}(:\d\d)? [AP]M\. Free local models still answer\.$/)).toBeVisible();
     },
     { spend: SPEND_PAUSED },
   ),

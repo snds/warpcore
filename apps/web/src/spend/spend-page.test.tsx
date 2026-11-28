@@ -80,7 +80,7 @@ describe("Spend (Warpcore U-20)", () => {
     cleanup();
     open(spendAt(10, "paused"));
     expect(await screen.findByText("Paused")).toBeInTheDocument();
-    expect(screen.getByText("Paid models wait until 00:00 UTC. Free local models still answer.")).toBeInTheDocument();
+    expect(screen.getByText(/^Paid models wait until \d{1,2}(:\d\d)? [AP]M\. Free local models still answer\.$/)).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Today" })).toHaveAttribute("aria-valuetext", "$10.00 of $10.00, paused");
   });
 

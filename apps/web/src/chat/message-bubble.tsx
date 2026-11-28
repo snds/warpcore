@@ -139,7 +139,7 @@ function selectedIn(from: Element): string | null {
 }
 
 /** An ask form in a reply can be answered while it's the chat's last word: `onAnswer` is given then. */
-type AskProps = { onAnswer?: (words: string) => Promise<void> | void };
+type AskProps = { onAnswer?: (words: string) => Promise<void> | void; askFollowedBy?: string };
 
 export const MessageBubble = memo(function MessageBubble(props: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; onLongPress?: (message: Message) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
   // Decision 3: on a phone, a long press opens the message's menu as a sheet.
@@ -155,7 +155,7 @@ export const MessageBubble = memo(function MessageBubble(props: { message: Messa
   );
 });
 
-function Bubble({ message, onEdit, onReply, error, retry, onAnswer }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
+function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedBy }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
   // TH.8: Reply, then Copy, on every message with words. Reply quotes it over the composer.
   const picked = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -247,7 +247,7 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer }: { message:
       </ReplyBlocks.Provider>
       {askFormsOf(message).map((call) => (
         <Suspense key={call.id} fallback={null}>
-          <AskFormCall call={call} open={Boolean(onAnswer)} onAnswer={onAnswer} />
+          <AskFormCall call={call} open={Boolean(onAnswer)} onAnswer={onAnswer} followedBy={askFollowedBy} />
         </Suspense>
       ))}
       <SourceChips messageId={message.id} sources={message.sources} />

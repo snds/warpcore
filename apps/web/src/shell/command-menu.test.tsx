@@ -50,10 +50,11 @@ describe("the command menu", () => {
     expect(typing()).toBeInTheDocument();
     expect(groups()).toEqual(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
     expect(rows()).toEqual([
-      "Home",
-      "Library",
-      "Board",
       "Search/",
+      "Home",
+      "Chats",
+      "Automations",
+      "Library",
       "Spend",
       "Your notes",
       "SettingsCtrl ,",
