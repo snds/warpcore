@@ -113,7 +113,7 @@ export function AutomationsPage() {
   );
 
   return (
-    <AppFrameColumn aria-label="Automations" reading={!phone} onRefresh={refresh.onRefresh}>
+    <AppFrameColumn aria-label="Automations" list={!phone} onRefresh={refresh.onRefresh}>
       <ShellNotices />
       {head}
       {list === null && failed ? (

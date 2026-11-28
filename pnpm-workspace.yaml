@@ -8,7 +8,7 @@ packages:
 # on the npm registry. apps/web/package.json names the same two files.
 # Swap to the @unicron/ui and @unicron/tokens release URLs when Unicron 2.0 is published to a registry, and delete vendor/unicron/.
 overrides:
-  "@unicron/tokens": file:./vendor/unicron/unicron-tokens-2.3.0.tgz
+  "@unicron/tokens": file:./vendor/unicron/unicron-tokens-2.4.0.tgz
 
 # esbuild (used by Vite and tsup) needs its install script to fetch its native binary.
 onlyBuiltDependencies:

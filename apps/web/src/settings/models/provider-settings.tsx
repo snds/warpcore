@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppFrameColumn, AppFrameInset, Badge, Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, StatusLabel, Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
 import type { ProviderInfo } from "@warpcore/contracts";
 import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
@@ -44,7 +44,7 @@ function ProviderRow({ provider, canEdit }: { provider: ProviderInfo; canEdit: b
       title={provider.label}
       meta={providerMeta(provider)}
       detail={provider.trains ? TRAINS : undefined}
-      badge={<Badge tone={provider.connected ? "success" : "neutral"}>{provider.connected ? "Connected" : "Not connected"}</Badge>}
+      status={<StatusLabel state={provider.connected ? "done" : "idle"}>{provider.connected ? "Connected" : "Not connected"}</StatusLabel>}
       onClick={() => navigate(settingsPath("models", provider.id))}
       mainRender={<span id={rowId(provider.id)} aria-label={rowName(provider, canEdit)} />}
     />

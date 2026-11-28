@@ -167,7 +167,7 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
 
   return (
     <AppFrameColumn aria-label="Search">
-      <div onKeyDown={onKeyDown} className="flex w-full max-w-(--c-search-column) flex-col gap-4 pb-6">
+      <div onKeyDown={onKeyDown} className="mx-auto flex w-full max-w-(--c-app-frame-list-column) flex-col gap-4 pb-6">
         {/* The field, the chips and the notices keep 16 in on a phone; the result rows reach the edges. */}
         <div className={`flex flex-col gap-4 ${phone ? "px-4" : ""}`}>
           <ShellNotices />

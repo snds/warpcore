@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AdaptiveDialog, Badge, Button, DropdownMenuItem, EmptyState, Icon, ListRow, SectionHeader, useAdaptiveSheet } from "@unicron/ui";
+import { AdaptiveDialog, StatusLabel, Button, DropdownMenuItem, EmptyState, Icon, ListRow, SectionHeader, useAdaptiveSheet } from "@unicron/ui";
 import type { MonitorAttention, MonitorFlag, MonitorPaused } from "@warpcore/contracts";
 import { taskPath } from "../chat/route";
 import { count, meta } from "../shell/format";
@@ -93,7 +93,7 @@ export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAtten
         data-severity={flag.severity}
         title={flag.title}
         meta={metaLine(flag.code, sheet && severityWord(flag).toLowerCase(), sessionsWords(flag.sessions), <When at={flag.lastSeen} />)}
-        badge={sheet ? undefined : <Badge tone={urgent ? "critical" : "neutral"}>{severityWord(flag)}</Badge>}
+        status={sheet ? undefined : <StatusLabel state={urgent ? "failed" : "idle"}>{severityWord(flag)}</StatusLabel>}
         action={sheet ? undefined : triageButton(flag.code, done, () => triage(flag.issueId, flag.triage))}
         menu={
           sheet ? (
