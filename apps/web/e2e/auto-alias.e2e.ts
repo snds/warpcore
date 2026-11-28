@@ -58,20 +58,23 @@ async function open(page: Page, path: string, existing: object[] = []) {
   return sent;
 }
 
-/** In a new chat, Auto and each alias are chips (four choices or fewer); in a chat, the model chip opens the picker. */
-const auto = (page: Page) => page.getByRole("radio", { name: /^Auto/ });
-const chip = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
+/** Who answers is one menu in the composer, beside Send, in a new chat and in a chat alike (page review issue 4). */
 const modelChip = (page: Page) => page.locator("[data-model-picker]");
+const rows = (page: Page) => page.getByRole("list", { name: "Who answers" });
+const pick = async (page: Page, name: string) => {
+  await modelChip(page).click();
+  await rows(page).getByRole("button", { name, exact: true }).click();
+  await expect(rows(page)).toHaveCount(0);
+};
 const box = (page: Page) => page.getByRole("textbox", { name: "Message" });
 
 test("starts on Auto, and says what it would pick as you type", async ({ page }) => {
   await open(page, "/new");
-  await expect(auto(page)).toBeChecked();
-  await expect(auto(page)).toHaveText("Auto · General");
+  await expect(modelChip(page)).toHaveText("Auto · General");
   await box(page).fill("Why does shell.tsx crash?");
-  await expect(auto(page)).toHaveText("Auto · Coding");
+  await expect(modelChip(page)).toHaveText("Auto · Coding");
   await box(page).fill("How do tides work?");
-  await expect(auto(page)).toHaveText("Auto · General");
+  await expect(modelChip(page)).toHaveText("Auto · General");
 });
 
 test("sends with the alias it picked", async ({ page }) => {
@@ -100,18 +103,17 @@ test("a conversation from before the rename keeps its place under the new name",
 
 test("one tap overrules it, and that's remembered", async ({ page }) => {
   const sent = await open(page, "/new");
-  await chip(page, "Strongest").click();
-  await expect(chip(page, "Strongest")).toBeChecked();
+  await pick(page, "Strongest");
+  await expect(modelChip(page)).toHaveText("Strongest");
   await box(page).fill("Why does shell.tsx crash?");
-  await expect(chip(page, "Strongest")).toBeChecked();
+  await expect(modelChip(page)).toHaveText("Strongest");
   await page.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => sent.replies).toEqual(["strongest"]);
 
   await page.goto("/new");
-  await expect(chip(page, "Strongest")).toBeChecked();
-  await auto(page).click();
-  await expect(auto(page)).toBeChecked();
-  await expect(auto(page)).toHaveText("Auto · General");
+  await expect(modelChip(page)).toHaveText("Strongest");
+  await pick(page, "Auto");
+  await expect(modelChip(page)).toHaveText("Auto · General");
 });
 
 test("a choice left over from the old names goes back to Auto", async ({ page }) => {
@@ -120,31 +122,29 @@ test("a choice left over from the old names goes back to Auto", async ({ page })
     localStorage.setItem("warpcore.aliasChoice", "retired");
   });
   await open(page, "/new");
-  await expect(auto(page)).toBeChecked();
-  await expect(auto(page)).toHaveText("Auto · General");
+  await expect(modelChip(page)).toHaveText("Auto · General");
 });
 
 test("Auto never starts on the billed model", async ({ page }) => {
   await open(page, "/new");
   await box(page).fill("The hardest problem you can imagine, with no code in it.");
-  await expect(auto(page)).not.toHaveText(/Strongest/);
+  await expect(modelChip(page)).toHaveText(/^Auto/);
+  await expect(modelChip(page)).not.toHaveText(/Strongest/);
 });
 
-test("four choices are chips; a fifth makes one chip that opens the picker", async ({ page }) => {
+test("the menu sits in the composer, beside Send, and lists every choice", async ({ page }) => {
   await open(page, "/new");
-  await expect(page.getByRole("radiogroup", { name: "Who answers" }).getByRole("radio")).toHaveCount(4);
-  await expect(modelChip(page)).toHaveCount(0);
+  const composer = page.locator('[data-slot="composer-trailing"]');
+  await expect(composer.locator("[data-model-picker]")).toHaveText("Auto · General");
+  await expect(modelChip(page)).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(page.getByRole("radio")).toHaveCount(0);
 
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [...ALIASES, { alias: "vision", description: "Pictures", model: "ollama_chat/qwen3-vl:8b", fallback: "anthropic/claude-haiku-5-5" }] } }));
   await page.reload();
   await expect(modelChip(page)).toHaveText("Auto · General");
-  await expect(modelChip(page)).toHaveAttribute("aria-haspopup", "dialog");
-  await expect(modelChip(page)).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("radio")).toHaveCount(0);
   await modelChip(page).click();
-  const rows = page.getByRole("list", { name: "Who answers" });
-  await expect(rows.getByRole("button")).toHaveCount(5);
-  await rows.getByRole("button", { name: "Vision" }).click();
+  await expect(rows(page).getByRole("button")).toHaveCount(5);
+  await rows(page).getByRole("button", { name: "Vision" }).click();
   await expect(modelChip(page)).toHaveText("Vision");
 });
 
@@ -158,12 +158,12 @@ test("Work is a toggle with the active look", async ({ page }) => {
   await expect(work).toHaveAttribute("aria-pressed", "true");
   // Off the chip, so no hover wash sits on the look being compared.
   await page.mouse.move(0, 0);
-  // On is the chosen chip's look: inverted ink, the same as the checked Auto.
+  // On is the chosen chip's look: a fill the off chip doesn't have.
   await expect.poll(() => work.evaluate(fill)).not.toBe(off);
-  const chosen = await auto(page).evaluate(fill);
-  await expect.poll(() => work.evaluate(fill)).toBe(chosen);
   // A work chat answers only from local models: Strongest leaves the choices.
-  await expect(chip(page, "Strongest")).toHaveCount(0);
+  await modelChip(page).click();
+  await expect(rows(page).getByRole("button", { name: "General", exact: true })).toBeVisible();
+  await expect(rows(page).getByRole("button", { name: "Strongest", exact: true })).toHaveCount(0);
 });
 
 test("the picker, by keyboard", async ({ page }) => {

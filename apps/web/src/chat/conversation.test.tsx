@@ -7,6 +7,11 @@ import { StreamingText } from "./streaming-text";
 import { reportDown, reportUp, resetConnection } from "./connection";
 import { offline, resetOfflineStore } from "./offline-store";
 
+/** The model menu inside the composer, beside Send. */
+const modelMenu = () => document.querySelector<HTMLElement>("[data-model-picker]")!;
+/** The aliases have come: the model menu is there and on. */
+const modelsReady = () => waitFor(() => expect(modelMenu()).toBeEnabled());
+
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const REPLY_ID = "22222222-2222-4222-8222-222222222222";
 const NOW = new Date(0).toISOString();
@@ -146,7 +151,7 @@ const source = () => FakeSource.opened.at(-1)!;
 
 async function startReplying() {
   show();
-  await screen.findByRole("radio", { name: /^Auto/ });
+  await modelsReady();
   type("hello");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
@@ -209,7 +214,7 @@ describe("sending", () => {
   it("sends with Enter, and leaves Shift+Enter for a new line", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
     type("hello");
     const box = screen.getByRole("textbox", { name: "Message" });
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
@@ -221,7 +226,7 @@ describe("sending", () => {
   it("does nothing with an empty message", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
     type("   ");
     // Unicron's Send with nothing to send: drawn at full strength, but it can't send.
     expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
@@ -233,7 +238,7 @@ describe("sending", () => {
   it("puts the words back when the message never reached the server", async () => {
     fakeApi({ "POST /api/sessions": { status: 500, body: { error: { message: "Something went wrong on the server." } } } });
     show();
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
     type("keep me");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByRole("alert");
@@ -277,7 +282,7 @@ describe("provenance", () => {
     );
     expect(screen.getByLabelText("Today")).toHaveTextContent("not known yet");
     await waitFor(() => expect(screen.getByLabelText("Today")).toHaveTextContent("1 of 10, ok"));
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
@@ -307,25 +312,30 @@ describe("provenance", () => {
     expect(calls.filter((c) => c.path === "/api/spend").length).toBe(before + 1);
   });
 
-  it("offers Auto and each alias as chips in a new chat, and remembers the choice", async () => {
+  it("offers Auto and each alias from one model menu inside the box, beside Send, and remembers the choice", async () => {
     fakeApi();
     show();
-    expect(await screen.findByRole("radio", { name: "Auto · General" })).toBeChecked();
-    expect(screen.getByRole("radiogroup", { name: "Who answers" })).toBeVisible();
-    fireEvent.click(screen.getByRole("radio", { name: "Strongest" }));
-    expect(screen.getByRole("radio", { name: "Strongest" })).toBeChecked();
+    await modelsReady();
+    const menu = modelMenu();
+    expect(menu).toHaveTextContent("Auto · General");
+    // Inside the box, just before Send (page review, 2026-11-28): no row of model chips.
+    expect(menu.closest('[data-slot="composer-trailing"]')).not.toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Who answers" })).toBeNull();
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole("button", { name: /^Strongest/ }));
+    await waitFor(() => expect(modelMenu()).toHaveTextContent("Strongest"));
     expect(localStorage.getItem("warpcore.aliasChoice")).toBe("frontier");
     cleanup();
     fakeApi();
     show();
-    expect(await screen.findByRole("radio", { name: "Strongest" })).toBeChecked();
+    await waitFor(() => expect(modelMenu()).toHaveTextContent("Strongest"));
   });
 
   it("forgets a remembered alias that no longer exists", async () => {
     localStorage.setItem("warpcore.aliasChoice", "retired");
     fakeApi();
     show();
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
   });
 });
 
@@ -519,7 +529,7 @@ describe("the conversation slot", () => {
       return <p>{useConversation().live?.text ?? "nothing"}</p>;
     }
     const { rerender } = render(<Slots showing />);
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
@@ -609,7 +619,7 @@ describe("connection", () => {
   it("holds a message sent offline, says why, and sends what the box says once back", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
     act(() => reportDown());
     type("hello");
     // Under load the box can take a moment to turn Send on; a press before that sends nothing.
@@ -632,7 +642,7 @@ describe("connection", () => {
   it("lets a waiting send be called off", async () => {
     const { calls } = fakeApi();
     show();
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
     act(() => reportDown());
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -647,7 +657,7 @@ describe("connection", () => {
   it("waits, rather than failing, when a send is lost on the way", async () => {
     const { routes } = fakeApi();
     show();
-    await screen.findByRole("radio", { name: /^Auto/ });
+    await modelsReady();
     const working = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, init) => {
       if (String(url) === "/api/sessions" && init?.method === "POST") throw new TypeError("Failed to fetch");

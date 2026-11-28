@@ -1,7 +1,7 @@
 import { ContextMeter } from "./chat-docks";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AliasInfo, TaskView } from "@warpcore/contracts";
-import { AdaptivePopover, FilterChip, FilterChipGroup, Icon, ListRow, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
+import { AdaptivePopover, FilterChip, Icon, ListRow, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
 import { meta } from "../shell/format";
 import { aliasLabel, AUTO } from "./auto-alias";
 import { useConversation } from "./conversation-state";
@@ -16,8 +16,6 @@ import { useContextControls, useConversationPanel } from "./panel-state";
  * on a phone (Mobile 03).
  */
 
-/** Up to four choices (Auto and three aliases) show as chips; more open the picker (cross-app decisions §5). */
-export const MOST_CHIPS = 4;
 
 /** Auto's one line. */
 export const AUTO_DETAIL = "Coding for code, files or errors. General otherwise.";
@@ -125,7 +123,7 @@ export function ModelPicker() {
       onOpenChange={setOpen}
       title="Who answers"
       side="top"
-      align="start"
+      align="end"
       trigger={
         // A plain chip with the trigger's chevron, not `kind="trigger"`: that one keeps the pressed wash while its
         // layer is open, and on stone its label then reads at 3.9:1 (a Unicron gap, in the B3 hand-off). The layer's
@@ -186,33 +184,13 @@ function WorkToggle() {
 }
 
 /**
- * A new chat's choices, under its words (Mobile 02, Desktop 08): Auto and each alias as single-choice
- * chips while there are four choices or fewer, else one trigger chip that opens the picker; then Work.
+ * A new chat's choices, under its words (Mobile 02, Desktop 08): Work. Who answers is the model menu
+ * inside the box, beside Send.
  */
 export function NewChatChoices() {
-  const { aliases, aliasChoice, alias, setAlias } = useConversation();
-  if (aliases.length + 1 > MOST_CHIPS) {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <ModelPicker />
-        <WorkToggle />
-      </div>
-    );
-  }
-  // The chips wrap, and Work follows them: scrolled on one line, a phone cut "Strongest" to "Str" right
-  // against Work, which read as broken (phone QA, 2026-11-27). There are few enough to show them all.
+  // Who answers is the menu inside the box, beside Send (page review, 2026-11-28): only Work stays under it.
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <div className="contents">
-        <FilterChipGroup type="single" label="Who answers" value={aliasChoice} onValueChange={setAlias}>
-          <FilterChip value={AUTO}>{choiceLabel(AUTO, aliasChoice === AUTO ? alias : null)}</FilterChip>
-          {aliases.map((a) => (
-            <FilterChip key={a.alias} value={a.alias}>
-              {aliasLabel(a.alias)}
-            </FilterChip>
-          ))}
-        </FilterChipGroup>
-      </div>
       <WorkToggle />
     </div>
   );
@@ -234,8 +212,9 @@ function useLatestRepo(): TaskView["repo"] | null {
 }
 
 /**
- * The drawn row above a chat's composer on desktop and medium (chat workspace 03 and 07): the model
- * chip, then the repository of the chat's newest task, which opens the context panel on Envs.
+ * The drawn row above a chat's composer on desktop and medium (chat workspace 03 and 07): how full the
+ * context is, then the repository of the chat's newest task, which opens the context panel on Envs. The model
+ * menu is inside the box, beside Send (page review, 2026-11-28).
  */
 export function ChatFacts() {
   const repo = useLatestRepo();
@@ -249,7 +228,6 @@ export function ChatFacts() {
   };
   return (
     <>
-      <ModelPicker />
       <ContextMeter />
       {repo && (
         <FilterChip kind="button" onClick={openEnvs}>

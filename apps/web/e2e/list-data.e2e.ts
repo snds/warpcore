@@ -352,16 +352,20 @@ test("starts with everything read, then marks what's new until it's opened", asy
 
 test("a new work chat is created as work, with cloud aliases off the choices", async ({ page }) => {
   const state = await open(page, [make(1, "Earlier")], "/new");
-  await page.getByRole("radio", { name: "Strongest", exact: true }).click();
-  await expect(page.getByRole("radio", { name: "Strongest", exact: true })).toBeChecked();
+  const menu = page.locator("[data-model-picker]");
+  const rows = page.getByRole("list", { name: "Who answers" });
+  await menu.click();
+  await rows.getByRole("button", { name: "Strongest", exact: true }).click();
+  await expect(menu).toHaveText("Strongest");
 
   const work = page.getByRole("button", { name: "Work", exact: true });
   await work.click();
   await expect(work).toHaveAttribute("aria-pressed", "true");
   // Strongest is a cloud model: it leaves the choices, and Auto takes its place.
-  await expect(page.getByRole("radio", { name: "Strongest", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: /^Auto/ })).toBeChecked();
-  await expect(page.getByRole("radio", { name: /^Auto/ })).toHaveText("Auto · General");
+  await expect(menu).toHaveText("Auto · General");
+  await menu.click();
+  await expect(rows.getByRole("button", { name: "Strongest", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("textbox", { name: "Message" }).fill("Something for the office");
   await page.getByRole("button", { name: "Send" }).click();
