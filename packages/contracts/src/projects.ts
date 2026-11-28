@@ -188,5 +188,9 @@ export const ProjectContextResponse = z.object({
 export type ProjectContextResponse = z.infer<typeof ProjectContextResponse>;
 
 /** GET /api/projects/context/folders: the project folders in the server's copy of the workspace. */
+/** POST /api/projects/:id/context/move: the context now, and what the move copied (decision 19). */
+export const ContextMoveResponse = ProjectContextResponse.extend({ moved: z.object({ copied: z.number().int(), keptBoth: z.array(z.string()) }) });
+export type ContextMoveResponse = z.infer<typeof ContextMoveResponse>;
+
 export const WorkspaceFoldersResponse = z.object({ folders: z.array(z.string()), workspace: z.boolean() });
 export type WorkspaceFoldersResponse = z.infer<typeof WorkspaceFoldersResponse>;

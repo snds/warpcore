@@ -46,7 +46,7 @@ async function appWith(opts: { root?: string | null; workspaceDir?: string | nul
     const res = await app.request(`/api${path}`, { method, headers: { [ACCESS_HEADER]: who, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: res.status, body: (await res.json().catch(() => null)) as Record<string, any> };
   };
-  return { call, root };
+  return { call, root, workspaceDir: opts.workspaceDir ?? null };
 }
 
 describe("context folders (import canvas, decisions 4 and 19)", { timeout: 30_000 }, () => {
@@ -135,5 +135,36 @@ describe("context folders (import canvas, decisions 4 and 19)", { timeout: 30_00
     const { call } = await appWith();
     const id = (await call("sean", "POST", "/projects", { name: "Mine" })).body.project.id;
     expect((await call("ana", "GET", `/projects/${id}/context`)).status).toBe(404);
+  });
+
+  it("moves Warpcore's default folder into a workspace project folder, keeping both copies of a file that differs", async () => {
+    const ws = workspace();
+    const { call, root } = await appWith({ workspaceDir: ws });
+    const made = await call("sean", "POST", "/projects", { name: "Warpcore" });
+    const id = made.body.project.id;
+    await call("sean", "GET", `/projects/${id}/context`);
+    const dir = join(root!, personFolder("sean"), "warpcore");
+    mkdirSync(join(dir, "artifacts/plan"), { recursive: true });
+    writeFileSync(join(dir, "artifacts/plan/plan.md"), "# Plan");
+    // The workspace already has a handoff of its own, with other words.
+    writeFileSync(join(ws, "07-projects/32-warpcore/handoff.md"), "Theirs.");
+
+    const moved = await call("sean", "POST", `/projects/${id}/context/move`, { path: "07-projects/32-warpcore" });
+    expect(moved.status).toBe(200);
+    expect(moved.body.context).toEqual({ kind: "workspace", path: "07-projects/32-warpcore", confirmed: true });
+    expect(moved.body.moved.keptBoth).toEqual(["handoff.from-warpcore.md"]);
+    expect(readFileSync(join(ws, "07-projects/32-warpcore/artifacts/plan/plan.md"), "utf8")).toBe("# Plan");
+    expect(readFileSync(join(ws, "07-projects/32-warpcore/handoff.md"), "utf8")).toBe("Theirs.");
+    // Synapse's own files aren't touched, and the default folder stays as it was.
+    expect(readFileSync(join(ws, "07-projects/32-warpcore/AGENTS.md"), "utf8")).toContain("snds/warpcore");
+    expect(readFileSync(join(dir, "artifacts/plan/plan.md"), "utf8")).toBe("# Plan");
+
+    // Only from the default folder, into the workspace, and only a folder inside it.
+    expect((await call("sean", "POST", `/projects/${id}/context/move`, { path: "07-projects/other" })).status).toBe(409);
+    const other = (await call("sean", "POST", "/projects", { name: "Notes" })).body.project.id;
+    expect((await call("sean", "POST", `/projects/${other}/context/move`, { path: "../outside" })).status).toBe(400);
+    const none = await appWith();
+    const lone = (await none.call("sean", "POST", "/projects", { name: "Lone" })).body.project.id;
+    expect((await none.call("sean", "POST", `/projects/${lone}/context/move`, { path: "07-projects/lone" })).status).toBe(409);
   });
 });
