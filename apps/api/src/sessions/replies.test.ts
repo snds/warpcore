@@ -212,6 +212,22 @@ describe("a reply", () => {
   });
 });
 
+describe("the AG-UI view (landscape pick 5)", () => {
+  it("streams the same reply as AG-UI events, and refuses another format", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed(...COMPLETE);
+    expect((await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events?format=xml`)).status).toBe(400);
+    const body = await (await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events?format=ag-ui`)).text();
+    const types = [...body.matchAll(/^data: ?(.*)$/gm)].map((m) => (JSON.parse(m[1]!) as { type: string }).type);
+    expect(types[0]).toBe("RUN_STARTED");
+    expect(types.filter((t) => t === "TEXT_MESSAGE_CONTENT")).toHaveLength(2);
+    expect(types.at(-1)).toBe("RUN_FINISHED");
+  });
+});
+
 describe("a restart (landscape pick 6)", () => {
   it("keeps a streaming reply's words, which recovery turns into an interrupted message", async () => {
     const fake = fakeGateway();

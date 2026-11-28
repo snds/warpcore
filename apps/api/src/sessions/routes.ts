@@ -1,3 +1,4 @@
+import { agUiTranslator } from "./ag-ui";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -233,16 +234,26 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     const lastSeen = EventId.safeParse(c.req.header("last-event-id") ?? 0);
     const after = EventId.safeParse(c.req.query("after") ?? 0);
     if (!lastSeen.success || !after.success) return invalid(c, "`after` must be a whole number.");
+    // Pick 5: `format=ag-ui` gives the same reply as AG-UI events, for anything that speaks it.
+    const format = c.req.query("format");
+    if (format !== undefined && format !== "ag-ui") return invalid(c, "`format` can only be ag-ui.");
+    const translate = format === "ag-ui" ? agUiTranslator(c.req.param("id"), c.req.param("replyId")) : null;
 
     const response = streamSSE(c, async (stream) => {
       let wait: { stop: () => void } | null = null;
       stream.onAbort(() => wait?.stop());
 
       let sent = Math.max(lastSeen.data, after.data);
+      // Resuming in AG-UI: the earlier events set the translator's state, and what they'd say was already sent.
+      if (translate) for (const event of reply.eventsAfter(0).slice(0, sent)) translate(event);
       while (!stream.aborted) {
         for (const event of reply.eventsAfter(sent)) {
           sent += 1;
-          await stream.writeSSE({ id: String(sent), data: JSON.stringify(event) });
+          if (translate) {
+            for (const out of translate(event)) await stream.writeSSE({ id: String(sent), data: JSON.stringify(out) });
+          } else {
+            await stream.writeSSE({ id: String(sent), data: JSON.stringify(event) });
+          }
         }
         // More may have come while those were being written. Nothing would wake a wait for those.
         if (reply.eventsAfter(sent).length > 0) continue;
