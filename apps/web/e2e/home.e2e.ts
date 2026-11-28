@@ -46,6 +46,21 @@ async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUEST
       return json({ project: { ...project(HARBOUR, "Harbour"), ...r.request().postDataJSON() } });
     }
     if (path === `/projects/${HARBOUR}/chat` && r.request().method() === "POST") return json({ chatId: HARBOUR_CHAT });
+    if (path === `/projects/${HARBOUR}/context`)
+      return json({
+        context: { kind: "default", path: null, confirmed: false },
+        shown: "Warpcore / projects/harbour",
+        reach: "here",
+        inside: [
+          { role: "context", name: "context.md", present: true },
+          { role: "handoff", name: "handoff.md", present: true },
+          { role: "artifacts", name: "artifacts", present: true },
+          { role: "briefs", name: "briefs", present: true },
+        ],
+        workspace: false,
+        found: null,
+      });
+    if (path === "/projects/context/folders") return json({ folders: [], workspace: false });
     if (path === "/sources") return json({ sources: [{ id: "eeeeeeee-eeee-4eee-8eee-000000000001", name: "npm", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: "2026-11-20T10:00:00.000Z" }], keysAllowed: false });
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
@@ -133,7 +148,7 @@ test("a project's settings are a page with its own sections (decision 5)", async
   await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
   // General opens first on a desktop, with its name, its look and its kind.
   const sections = page.getByRole("navigation", { name: "Project settings" });
-  await expect(sections.getByRole("button")).toHaveCount(7);
+  await expect(sections.getByRole("button")).toHaveCount(8);
   await expect(page.getByText("Personal", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Rename/ })).toBeVisible();
   // Each section has its own address.
@@ -142,6 +157,16 @@ test("a project's settings are a page with its own sections (decision 5)", async
   await page.getByRole("textbox", { name: "Instructions" }).fill("Answer in one line.");
   await page.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => patched.at(-1)).toEqual({ instructions: "Answer in one line." });
+  // Context (import canvas): Warpcore's default folder until Synapse is connected, and what's in it.
+  await sections.getByRole("button", { name: /^Context/ }).click();
+  await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/context`);
+  await expect(page.getByRole("radio", { name: /Warpcore default/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Workspace project/ })).toBeDisabled();
+  await expect(page.getByText("Warpcore / projects/harbour")).toBeVisible();
+  await page.getByRole("radio", { name: /^Folder/ }).click();
+  await page.getByRole("textbox", { name: "Folder path" }).fill("/Users/dana/Projects/harbour-notes");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => patched.at(-1)).toEqual({ context: { kind: "folder", path: "/Users/dana/Projects/harbour-notes" } });
   await sections.getByRole("button", { name: /^Danger zone/ }).click();
   await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/danger`);
   await page.getByRole("button", { name: /^Delete/ }).click();

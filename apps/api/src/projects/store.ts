@@ -38,6 +38,7 @@ export function toProject(row: ProjectRow): Project {
     defaultRepo: row.defaultRepo,
     linear: row.linear,
     notify: row.notify,
+    context: { kind: row.contextKind, path: row.contextKind === "default" ? null : row.contextPath, confirmed: row.contextConfirmedAt !== null },
   };
 }
 
@@ -113,6 +114,8 @@ export function createProjectStore(db: Db) {
         defaultRepo?: string | null;
         linear?: boolean;
         notify?: "needs_you" | "needs_you_and_done" | "nothing";
+        context?: { kind: "default" } | { kind: "workspace" | "folder"; path: string };
+        contextConfirmed?: true;
       },
     ): Promise<ProjectRow | "taken" | "unsorted" | "no_repo" | null> {
       const [row] = await db.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
@@ -143,6 +146,9 @@ export function createProjectStore(db: Db) {
           ...(change.repos !== undefined || change.defaultRepo !== undefined ? { repos, defaultRepo } : {}),
           ...(change.linear !== undefined ? { linear: change.linear } : {}),
           ...(change.notify !== undefined ? { notify: change.notify } : {}),
+          // Picking a folder is an answer too, so a found folder isn't offered after the person chose one.
+          ...(change.context ? { contextKind: change.context.kind, contextPath: "path" in change.context ? change.context.path : null } : {}),
+          ...(change.context || change.contextConfirmed ? { contextConfirmedAt: row.contextConfirmedAt ?? now } : {}),
           ...(change.pinned !== undefined ? { pinnedAt: change.pinned ? (row.pinnedAt ?? sql`now()`) : null } : {}),
           ...(change.unread !== undefined ? { unreadAt: change.unread ? (row.unreadAt ?? sql`now()`) : null } : {}),
           // Pinning and marking unread leave it alone, so they don't reorder the list.

@@ -9,6 +9,7 @@ import { counted, meta } from "../shell/format";
 import { useProjects } from "../shell/projects";
 import { When } from "../shell/when";
 import { useAllTasks } from "../tasks/tasks-state";
+import { ContextAsk } from "./context-ask";
 
 /** `snds/lockdown`, from a repository's address. */
 export const repoName = (remote: string) => remote.replace(/^[a-z]+:\/\/[^/]+\//i, "").replace(/\.git$/, "");
@@ -107,6 +108,11 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
 
   return (
     <div data-slot="project-overview" className="flex flex-col gap-6 pb-6">
+      {project && !project.unsorted && (
+        <div className="px-3">
+          <ContextAsk projectId={projectId} confirmed={project.context?.confirmed ?? true} />
+        </div>
+      )}
       <div className="flex flex-col gap-3 px-3 pt-1">
         <div className="flex flex-col gap-1">
           <h3 className="type-section-title text-text-body">{project?.name ?? "Project"}</h3>

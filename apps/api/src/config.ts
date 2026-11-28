@@ -94,6 +94,8 @@ const Env = z
     /** The ask form (docs/a2ui-catalog.md), while it's tried. */
     WARPCORE_ASK_FORMS: z.enum(["0", "1"]).default("0"),
     WARPCORE_BRAIN_DIR: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
+    /** Import canvas, decision 4: the server's own copy of the person's Synapse workspace, for workspace context folders. Unset: none. */
+    WARPCORE_WORKSPACE_DIR: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
     /** T2.5 (D20): "your own" brain, a web service answering the brain calls (docs/brain/your-own.md). Both or neither. */
     WARPCORE_OWN_BRAIN_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
     WARPCORE_OWN_BRAIN_TOKEN: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32).optional()),
@@ -149,6 +151,8 @@ export type Config = {
   };
   /** T2.3. Null: no notes on this server. */
   brainDir: string | null;
+  /** The server's copy of the Synapse workspace, or null. */
+  workspaceDir: string | null;
   /** Chat may send an ask form (docs/a2ui-catalog.md). Off until it has been tried. */
   askForms: boolean;
   /** T2.5. Set: everyone's brain is this service instead of the lite one. */
@@ -223,6 +227,7 @@ export function loadConfig(
       serviceApp: env.SERVICE_APP_URL && env.SERVICE_APP_TOKEN ? { url: env.SERVICE_APP_URL, token: env.SERVICE_APP_TOKEN, internalPort: env.INTERNAL_PORT } : null,
     },
     brainDir: env.WARPCORE_BRAIN_DIR ?? null,
+    workspaceDir: env.WARPCORE_WORKSPACE_DIR ?? null,
     askForms: env.WARPCORE_ASK_FORMS === "1",
     ownBrain: env.WARPCORE_OWN_BRAIN_URL && env.WARPCORE_OWN_BRAIN_TOKEN ? { url: env.WARPCORE_OWN_BRAIN_URL, token: env.WARPCORE_OWN_BRAIN_TOKEN } : null,
     access:

@@ -38,6 +38,7 @@ import { createHelperClient } from "./updates/helper";
 import { backupsIn, createUpdates, dbMemory } from "./updates/service";
 import { createServiceAppClient, createServiceAppUpdates, internalUpdateRoutes } from "./updates/service-app";
 import { createProjectStore } from "./projects/store";
+import { createContextFolders } from "./projects/context-folder";
 import { createAutomationStore } from "./automations/store";
 import { type AutomationRuntime, createScheduler } from "./automations/scheduler";
 import { createBrains } from "./brain/service";
@@ -165,6 +166,7 @@ const app = createApp(
   automationRuntime,
   { askForms: config.askForms },
   linearPort,
+  createContextFolders({ root: config.brainDir, workspaceDir: config.workspaceDir }),
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

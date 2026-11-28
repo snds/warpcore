@@ -19,6 +19,42 @@ export const ProjectSwatch = z.number().int().min(0).max(12);
 export const ProjectNotify = z.enum(["needs_you", "needs_you_and_done", "nothing"]);
 export type ProjectNotify = z.infer<typeof ProjectNotify>;
 
+/**
+ * Where a project's context lives (import canvas, decisions 4 and 19): its memory, handoff, artifacts and resume
+ * briefs. Separate from its repos. `default` is Warpcore's own folder on the server, for when there's no Synapse;
+ * `workspace` is a project folder in the person's Synapse workspace, kept relative to the workspace so each computer
+ * finds it in its own copy; `folder` is any folder on a paired computer, as that computer names it.
+ */
+export const ContextKind = z.enum(["default", "workspace", "folder"]);
+export type ContextKind = z.infer<typeof ContextKind>;
+
+/** A workspace-relative folder: `07-projects/32-warpcore`. Never absolute, never climbing out. */
+export const WorkspaceFolder = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .refine((v) => !v.startsWith("/") && !/^[a-zA-Z]:/.test(v) && !v.includes("\\") && !v.includes("\0") && v.split("/").every((p) => p !== "" && p !== "." && p !== ".."), "A folder inside the workspace, like 07-projects/warpcore.");
+
+/** A folder as a computer names it: `/Users/snds/Projects/notes` or `C:\\Users\\SNDS\\Projects\\notes`. */
+export const DeviceFolder = z
+  .string()
+  .trim()
+  .min(2)
+  .max(500)
+  .refine((v) => (v.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(v)) && !v.includes("\0") && !v.split(/[\\/]/).includes(".."), "A full folder path on that computer.");
+
+export const ProjectContextSetting = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("default") }).strict(),
+  z.object({ kind: z.literal("workspace"), path: WorkspaceFolder }).strict(),
+  z.object({ kind: z.literal("folder"), path: DeviceFolder }).strict(),
+]);
+export type ProjectContextSetting = z.infer<typeof ProjectContextSetting>;
+
+/** The setting as a project carries it, and whether the person confirmed it (a found folder is asked about once). */
+export const ProjectContext = z.object({ kind: ContextKind, path: z.string().nullable(), confirmed: z.boolean() });
+export type ProjectContext = z.infer<typeof ProjectContext>;
+
 export const Project = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -43,6 +79,8 @@ export const Project = z.object({
   linear: z.boolean().optional(),
   /** What it tells the person about (Project Settings, Notifications). */
   notify: ProjectNotify.optional(),
+  /** Where its context lives (Project Settings, Context). */
+  context: ProjectContext.optional(),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -87,6 +125,9 @@ export const UpdateProjectRequest = z
     defaultRepo: z.string().max(2048).nullable().optional(),
     linear: z.boolean().optional(),
     notify: ProjectNotify.optional(),
+    context: ProjectContextSetting.optional(),
+    /** The person answered the "use this context folder?" ask, whichever way: it isn't asked again. */
+    contextConfirmed: z.literal(true).optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");
@@ -115,3 +156,37 @@ export type ContinueResponse = z.infer<typeof ContinueResponse>;
 /** The project's own chat, made the first time it's asked for (POST /projects/:id/chat). */
 export const ProjectChatResponse = z.object({ chatId: z.string().uuid() });
 export type ProjectChatResponse = z.infer<typeof ProjectChatResponse>;
+
+/** What a context folder holds, by role. `present` is whether it's there now, where the server can look. */
+export const ContextItem = z.object({ role: z.enum(["context", "handoff", "artifacts", "briefs", "agents"]), name: z.string(), present: z.boolean() });
+export type ContextItem = z.infer<typeof ContextItem>;
+
+/**
+ * Whether the server can reach the folder: `here` it's on the server (the default folder, or the server's copy of
+ * the workspace); `elsewhere` it's on a paired computer the server can't read; `missing` it should be here and isn't;
+ * `no_workspace` it's a workspace folder and the server has no copy of the workspace.
+ */
+export const ContextReach = z.enum(["here", "elsewhere", "missing", "no_workspace"]);
+export type ContextReach = z.infer<typeof ContextReach>;
+
+/** A workspace folder that looks like this project's, and the reasons it does. */
+export const ContextFound = z.object({ path: z.string(), why: z.array(z.string()) });
+export type ContextFound = z.infer<typeof ContextFound>;
+
+/** GET /api/projects/:id/context */
+export const ProjectContextResponse = z.object({
+  context: ProjectContext,
+  /** How to say where it is: "Warpcore / projects/snds-apps", "workspace / 07-projects/32-warpcore". */
+  shown: z.string(),
+  reach: ContextReach,
+  inside: z.array(ContextItem),
+  /** Whether the server has a copy of the Synapse workspace to pick a project folder from. */
+  workspace: z.boolean(),
+  /** A workspace folder that looks like this project's, until the person answers once. */
+  found: ContextFound.nullable(),
+});
+export type ProjectContextResponse = z.infer<typeof ProjectContextResponse>;
+
+/** GET /api/projects/context/folders: the project folders in the server's copy of the workspace. */
+export const WorkspaceFoldersResponse = z.object({ folders: z.array(z.string()), workspace: z.boolean() });
+export type WorkspaceFoldersResponse = z.infer<typeof WorkspaceFoldersResponse>;

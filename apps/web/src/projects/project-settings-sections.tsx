@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Banner, Button, DropdownMenuItem, FieldRow, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, Skeleton, TextField, ToggleRow } from "@unicron/ui";
-import { TaskRepo, type DownloadSourceView, type Project, type ProjectNotify, type UpdateProjectRequest } from "@warpcore/contracts";
+import { Banner, Button, DropdownMenuItem, FieldRow, FieldRowValue, FilterChip, FilterChipGroup, Icon, type IconName, ListRow, NativeSelect, NativeSelectOption, RadioGroup, RadioRow, SectionHeader, Skeleton, TextField, ToggleRow } from "@unicron/ui";
+import {
+  DeviceFolder,
+  TaskRepo,
+  type ContextItem,
+  type ContextKind,
+  type ContextReach,
+  type DownloadSourceView,
+  type Project,
+  type ProjectContextResponse,
+  type ProjectContextSetting,
+  type ProjectNotify,
+  type UpdateProjectRequest,
+} from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { settingsPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
@@ -274,6 +286,169 @@ export function ProjectNotifications({ project }: { project: Project }) {
       <p aria-live="polite" className="type-body text-muted-foreground">
         {picked.says}
       </p>
+    </div>
+  );
+}
+
+/** What each part of a context folder is, in a few words, with its glyph. */
+const INSIDE: Record<ContextItem["role"], { icon: IconName; what: string }> = {
+  context: { icon: "idea", what: "Instructions and memory" },
+  handoff: { icon: "history", what: "Handoff" },
+  agents: { icon: "document", what: "Agent instructions" },
+  artifacts: { icon: "gui", what: "Artifacts" },
+  briefs: { icon: "document", what: "Resume briefs" },
+};
+
+/** The one line under the folder that says where it can be read from, when that isn't simply here. */
+const REACH: Partial<Record<ContextReach, { tone: "info" | "warning"; body: string }>> = {
+  elsewhere: { tone: "info", body: "This folder is on one of your computers. The server reads it when that computer is on." },
+  missing: { tone: "warning", body: "This folder was moved or renamed in the workspace. Pick it again." },
+  no_workspace: { tone: "info", body: "The server has no copy of your workspace yet, so it can't show what's inside." },
+};
+
+/**
+ * Context (import canvas, decisions 4, 17 and 19): where this project's memory, handoff and artifacts live,
+ * separate from its repos. A workspace project folder in Synapse, any folder on a paired computer, or Warpcore's
+ * default folder on the server, which is where every project starts.
+ */
+export function ProjectContextSection({ project }: { project: Project }) {
+  const { busy, problem, change } = useProjectChange(project);
+  const [view, setView] = useState<ProjectContextResponse | null>(null);
+  const [folders, setFolders] = useState<string[]>([]);
+  const [loadProblem, setLoadProblem] = useState<string | null>(null);
+  const current = project.context ?? { kind: "default" as const, path: null, confirmed: false };
+  const [kind, setKind] = useState<ContextKind>(current.kind);
+  const [path, setPath] = useState(current.kind === "folder" ? (current.path ?? "") : "");
+  const [picked, setPicked] = useState(current.kind === "workspace" ? (current.path ?? "") : "");
+  useEffect(() => {
+    setKind(current.kind);
+    if (current.kind === "folder") setPath(current.path ?? "");
+    if (current.kind === "workspace") setPicked(current.path ?? "");
+  }, [current.kind, current.path]);
+  useEffect(() => {
+    let live = true;
+    Promise.all([api.projectContext(project.id), api.workspaceFolders()]).then(
+      ([v, f]) => {
+        if (!live) return;
+        setView(v);
+        setFolders(f.folders);
+      },
+      (err) => live && setLoadProblem(wordsFor(err)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [project.id, current.kind, current.path]);
+
+  const typedFolder = DeviceFolder.safeParse(path);
+  const save = (next: ProjectContextSetting) => void change({ context: next });
+  const pickKind = (next: ContextKind) => {
+    setKind(next);
+    // The default needs nothing more, so it's saved at once; the others save when their folder is picked.
+    if (next === "default" && current.kind !== "default") save({ kind: "default" });
+    if (next === "workspace" && picked) save({ kind: "workspace", path: picked });
+  };
+  const workspace = view?.workspace ?? false;
+  const reach = view && REACH[view.reach];
+
+  return (
+    <div className="flex flex-col gap-6">
+      {(problem || loadProblem) && <Banner tone="critical" size="compact" body={problem ?? loadProblem!} />}
+      <div className="flex flex-col gap-3">
+        <SectionHeader title="Context folder" />
+        <p className="type-body text-muted-foreground">Where this project's memory, handoff and artifacts live. Separate from its repos.</p>
+        <RadioGroup aria-label="Context folder" value={kind} onValueChange={(v) => pickKind(v as ContextKind)}>
+          <RadioRow
+            value="workspace"
+            disabled={busy || (!workspace && current.kind !== "workspace")}
+            label="Workspace project"
+            description={workspace ? "A project folder in your Synapse workspace" : "Connect Synapse to use it"}
+          />
+          <RadioRow value="folder" disabled={busy} label="Folder" description="Any folder on a computer you paired" />
+          <RadioRow value="default" disabled={busy} label="Warpcore default" description="Warpcore keeps it on the server until Synapse is connected" />
+        </RadioGroup>
+        {kind === "workspace" && workspace && (
+          <div className="flex flex-col gap-1">
+            <label className="type-caption text-muted-foreground" htmlFor="context-workspace-folder">
+              Project folder
+            </label>
+            <NativeSelect
+              id="context-workspace-folder"
+              value={picked}
+              disabled={busy}
+              onChange={(e) => {
+                setPicked(e.target.value);
+                if (e.target.value) save({ kind: "workspace", path: e.target.value });
+              }}
+            >
+              <NativeSelectOption value="">Pick a folder</NativeSelectOption>
+              {folders.map((f) => (
+                <NativeSelectOption key={f} value={f}>
+                  {f}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
+        {kind === "folder" && (
+          <form
+            aria-label="Context folder path"
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (typedFolder.success) save({ kind: "folder", path: typedFolder.data });
+            }}
+          >
+            <div className="min-w-0 flex-[3_1_16rem]">
+              <TextField
+                label="Folder path"
+                placeholder="/Users/you/Projects/notes"
+                autoComplete="off"
+                value={path}
+                disabled={busy}
+                invalid={path.trim() !== "" && !typedFolder.success}
+                error={path.trim() !== "" && !typedFolder.success ? "A full path on that computer." : undefined}
+                onChange={(e) => setPath(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="secondary" loading={busy} disabled={!typedFolder.success || (current.kind === "folder" && current.path === typedFolder.data)}>
+              Save
+            </Button>
+          </form>
+        )}
+        {view && kind === current.kind && (
+          <FieldRow label="Saved in" description={current.confirmed && view.context.kind !== "default" ? "You picked this folder." : undefined}>
+            <FieldRowValue truncate="wrap">
+              <span className="type-code-inline">{view.shown}</span>
+            </FieldRowValue>
+          </FieldRow>
+        )}
+        {reach && kind === current.kind && <Banner tone={reach.tone} size="compact" body={reach.body} />}
+      </div>
+      <div className="flex flex-col gap-3">
+        <SectionHeader title="What's in it" />
+        {view === null && !loadProblem ? (
+          <Skeleton variant="row" />
+        ) : (
+          view && (
+            <ul role="list" aria-label="What's in the context folder">
+              {view.inside.map((item) => (
+                <ListRow
+                  key={item.name}
+                  role="listitem"
+                  metaStyle="plain"
+                  leading={<Icon name={INSIDE[item.role].icon} />}
+                  title={INSIDE[item.role].what}
+                  meta={item.present ? item.name : `${item.name} · not yet`}
+                />
+              ))}
+            </ul>
+          )
+        )}
+        <p className="type-caption text-muted-foreground">
+          {current.kind === "workspace" ? "Synapse owns this folder. Warpcore reads it and saves artifacts into it." : "Warpcore reads this folder before each chat here and saves artifacts into it."}
+        </p>
+      </div>
     </div>
   );
 }
