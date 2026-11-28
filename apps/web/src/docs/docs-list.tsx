@@ -9,7 +9,6 @@ import { TASKS_CAP, useAllTasks } from "../tasks/tasks-state";
 import { metaLine, When } from "../shell/when";
 import { useOpenCreate } from "../shell/create";
 import { cappedCount, count, counted } from "../shell/format";
-import type { SectionRefresh } from "../shell/refresh";
 import { useProjectNames } from "../shell/projects";
 import { DocRow } from "./doc-row";
 
@@ -190,7 +189,7 @@ export function libraryFilter(
  * its own address, `/docs/<id>` (Warpcore 13); `openId` is the one open beside the list. Finding a doc
  * by its words is Search's job.
  */
-export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId: string | null; refresh: SectionRefresh }) {
+export function DocsList({ lists, openId }: { lists: DocsLists; openId: string | null }) {
   const { phone, split } = useAppFrame();
   const openCreate = useOpenCreate();
   const projectNames = useProjectNames();
@@ -214,22 +213,16 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
     </div>
   );
 
-  // A phone pulls to fetch again; Check again is the same, without the gesture (decisions §8). A phone has no
-  // sidebar to make a doc from, so New doc stands in the head beside it (Warpcore canvas, Phone).
-  const checkAgain = phone ? <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} /> : undefined;
-  const headActions = phone ? (
-    <>
-      {checkAgain}
-      <FloatButton size="m" icon="add" label="New doc" onClick={() => openCreate("doc")} />
-    </>
-  ) : undefined;
+  // A phone pulls to fetch again (decisions §8), so its head holds only New doc: a phone has no sidebar to make
+  // a doc from (Warpcore canvas, Phone; page review, 2026-11-28: at most two icons in a phone head).
+  const headActions = phone ? <FloatButton size="m" icon="add" label="New doc" onClick={() => openCreate("doc")} /> : undefined;
 
   // Empty, the page still has its head (Warpcore 27): every section shows one, so it says where you are.
   // Its New doc is the empty state's own, so the head doesn't repeat it.
   if (shape.empty)
     return (
       <section aria-label="Library" className="flex flex-col pb-6">
-        <AppFramePageHead bar title="Library" actions={checkAgain} />
+        <AppFramePageHead bar title="Library" />
         {/* EmptyState keeps 16 in from the column's edge. On a phone the head is 16 in too; on a wider
             screen the head starts at the edge, so the empty state is drawn out to it: one left edge. */}
         <div className={phone ? undefined : "-mx-4"}>

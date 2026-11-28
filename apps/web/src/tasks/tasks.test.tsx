@@ -618,10 +618,9 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
     task({ id: n(7), title: "Waited less", state: "needs_you", waiting: { kind: "question", question: "Can I?", permission: true, expiresInMs: 60_000 }, updatedAt: at(10) }),
     task({ id: n(8), title: "Queued", state: "queued", updatedAt: at(6) }),
   ];
-  const refresh = () => ({ onRefresh: vi.fn(() => Promise.resolve()), checkAgain: vi.fn(() => Promise.resolve()), checking: false });
   const place = (tasks: TaskView[] | null, over: { project?: string; failed?: boolean } = {}) => {
     const read = { tasks, failed: over.failed ?? false, load: vi.fn(() => Promise.resolve()), put: vi.fn() };
-    render(<TasksPlace read={read} project={over.project ?? ALL_PROJECTS} onProject={() => {}} selectedId={null} refresh={refresh()} />);
+    render(<TasksPlace read={read} project={over.project ?? ALL_PROJECTS} onProject={() => {}} selectedId={null} />);
     return read;
   };
   const NOW = new Date(0).toISOString();

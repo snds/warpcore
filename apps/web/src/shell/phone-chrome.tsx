@@ -3,6 +3,9 @@ import {
   AppFrameBottomRow,
   AppFrameTopRow,
   AppLockup,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   FloatButton,
   IconTile,
   TabBar,
@@ -24,6 +27,7 @@ import { useConversation } from "../chat/conversation-state";
 import { DetailChrome, useDetailChromeKeepsTabs, useDetailChromeShown } from "./detail-chrome";
 import { goBack, navigate } from "./navigation";
 import { ShellStrip } from "./notices";
+import { displayName, initialsOf, useProfile } from "./profile";
 import { projectMark, useProjects } from "./projects";
 import { useSwipeUp } from "./swipe-up";
 import { useRunReselect } from "./refresh";
@@ -97,6 +101,8 @@ const WORDMARK_FROM = 360;
 
 export type PhoneChromeProps = {
   route: Route;
+  /** The signed-in person: their photo or initials stand for Settings. */
+  viewer?: string | null;
   /** The mark on Settings while an update is on offer. */
   update?: NavMarkProp;
   /** The needs-you mark on Board. */
@@ -109,7 +115,7 @@ export type PhoneChromeProps = {
  * on Unicron's frame parts, which place it by themselves: the rows on a phone, the trailing column
  * on a short screen, nothing from 600 px.
  *
- * - Top row: the lockup (its mark only under 360 px) and Settings, with the update mark.
+ * - Top row: the lockup (its mark only under 360 px) and Settings as the person's avatar, with the update mark.
  * - Bottom row: the tab bar (Home, Board, Projects, Chats; the needs-you mark on Board), then Search,
  *   which a swipe up opens too. No create button: Home's box starts a chat, and Board and Docs have
  *   New task and New doc in their heads (Warpcore canvas, Phone).
@@ -121,6 +127,7 @@ export type PhoneChromeProps = {
  */
 export function PhoneChrome({
   route,
+  viewer,
   update,
   waiting,
   openSearch,
@@ -145,6 +152,8 @@ export function PhoneChrome({
   );
   const back = () => goBack("/");
   const project = phoneProject(route);
+  const profile = useProfile();
+  const name = displayName(profile, viewer);
 
   const strip = <ShellStrip />;
 
@@ -201,14 +210,19 @@ export function PhoneChrome({
           />
         }
         actions={
+          // Settings from the avatar (Warpcore page review, 2026-11-28): the person's photo, not one more icon.
           <FloatButton
             size="l"
             label="Settings"
-            icon="settings"
             current={inSettings ? "page" : undefined}
             mark={update}
             onClick={() => navigate(SETTINGS_PATH_ROOT)}
-          />
+          >
+            <Avatar>
+              {profile?.image ? <AvatarImage src={profile.image} alt="" /> : null}
+              <AvatarFallback>{initialsOf(name)}</AvatarFallback>
+            </Avatar>
+          </FloatButton>
         }
       />
     );

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { pullToRefresh } from "./support/pull";
 import { settled } from "./support/axe";
 
 /** Docs: the list, a doc open at its own address, and the New doc form. Runs in CI, never on Windows. */
@@ -457,11 +458,12 @@ test.describe("on a phone", () => {
     await expect(page.locator(".bn-editor")).toHaveAttribute("contenteditable", "true");
   });
 
-  test("Check again reads the list again", async ({ page }) => {
+  test("a pull reads the list again; the head holds New doc alone", async ({ page }) => {
     const asked = await open(page);
     await expect(rows(page)).toHaveCount(2);
+    await expect(docs(page).getByRole("button", { name: "Check again" })).toHaveCount(0);
     const before = asked.length;
-    await docs(page).getByRole("button", { name: "Check again" }).click();
+    await pullToRefresh(page);
     await expect.poll(() => asked.length).toBeGreaterThanOrEqual(before + 2);
   });
 });
