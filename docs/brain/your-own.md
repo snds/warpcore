@@ -2,6 +2,8 @@
 
 Warpcore gets its context (notes, memory, decisions) from a "brain". It ships with a lightweight one, works with Synapse, and can use your own system instead ([D20](../../DECISIONS.md#d20)). Your system plugs in as a small web service that Warpcore's server calls.
 
+The calls are also an OpenAPI 3.1 document, [`openapi.json`](openapi.json), generated from the same schemas Warpcore checks every answer against. Most languages can make a server stub from it.
+
 Start from the example: [`examples/brain-folder/`](../../examples/brain-folder/) serves a folder of Markdown notes, such as an Obsidian vault. Copy it and change its four storage helpers to put another system behind the same calls.
 
 ## Turn it on
