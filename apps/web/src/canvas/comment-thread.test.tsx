@@ -107,7 +107,7 @@ describe("CommentThread", () => {
   it("shows each comment's author, day and clock as a meta line", () => {
     render(<CommentThread quote="The text" comments={comments} resolved={false} {...handlers()} />);
     expect(screen.getByText(commentMeta(comments[0]!))).toBeTruthy();
-    expect(commentMeta(comments[0]!)).toMatch(/^You · .+ · \d\d:\d\d$/);
+    expect(commentMeta(comments[0]!)).toMatch(/^You · .+ · \d{1,2}:\d\d(\s[AP]M)?$/);
   });
 });
 

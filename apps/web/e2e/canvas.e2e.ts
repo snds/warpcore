@@ -436,7 +436,7 @@ test("a comment sits beside the text at 1440 × 900, reaches the other device, t
   await row.click();
   await expect(column.locator("blockquote")).toHaveText("Words to discuss");
   // Each comment as its author ("You" for the reader), day and clock.
-  await expect(column.getByText(/^You · .+ · \d\d:\d\d$/)).toHaveCount(1);
+  await expect(column.getByText(/^You · .+ · \d{1,2}:\d\d(\s[AP]M)?$/)).toHaveCount(1);
 
   // A reply, sent with Ctrl+Enter.
   await column.getByRole("textbox", { name: "Reply" }).fill("It is");

@@ -115,7 +115,7 @@ for (const viewport of [
       // 64 segments where the hero has room, 32 on a phone, as drawn.
       await expect(today.locator('[data-slot="progress-segment"]')).toHaveCount(phone ? 32 : 64);
       await expect(spend.getByText("of $10.00 today")).toBeVisible();
-      await expect(spend.getByText(/^Spend · \w+day \d\d\.\d\d UTC$/)).toBeVisible();
+      await expect(spend.getByText("Spend · Today")).toBeVisible();
       const aliases = spend.getByRole("list", { name: "By alias" });
       await expect(aliases.getByRole("listitem")).toHaveCount(2);
       await expect(aliases.locator('[data-alias="general"]')).toContainText("$0.50");

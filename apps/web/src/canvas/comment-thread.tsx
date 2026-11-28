@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
 import { Button, Icon, TextField } from "@unicron/ui";
-import { meta } from "../shell/format";
+import { clockTime, meta } from "../shell/format";
 
 /**
  * The parts of a comment thread (Warpcore U-18), knowing nothing about the editor or where comments
@@ -10,11 +10,10 @@ import { meta } from "../shell/format";
 export type ThreadComment = { id: string; author: string; at: Date; text: string };
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-/** When a comment was written, as a meta line says it: its author, the day, the clock (`YOU · NOV 12 · 14:06`). */
+/** When a comment was written, as a meta line says it: its author, the day, the clock (`You · Nov 12 · 2:06 PM`). */
 export function commentMeta(comment: Pick<ThreadComment, "author" | "at">): string {
-  return meta(comment.author, DAY.format(comment.at), CLOCK.format(comment.at));
+  return meta(comment.author, DAY.format(comment.at), clockTime(comment.at));
 }
 
 /** Nothing to send yet: said in the box, once the person tries. */

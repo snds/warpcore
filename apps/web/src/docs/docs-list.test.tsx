@@ -32,7 +32,7 @@ describe("the Docs list's shape", () => {
 describe("when a doc was edited, in the reader's overline", () => {
   it("is the clock today, else the day", () => {
     const now = new Date(2026, 10, 12, 14, 26);
-    expect(editedAt(new Date(2026, 10, 12, 13, 40).toISOString(), now)).toBe("13:40");
+    expect(editedAt(new Date(2026, 10, 12, 13, 40).toISOString(), now)).toMatch(/^1:40\sPM$|^13:40$/);
     expect(editedAt(new Date(2026, 10, 9, 9, 5).toISOString(), now)).toMatch(/Nov 9|9 Nov/);
   });
 });

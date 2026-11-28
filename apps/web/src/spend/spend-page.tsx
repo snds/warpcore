@@ -5,7 +5,7 @@ import { SPEND_WARN_AT, type AliasSpend, type Spend, type SpendCaps, type SpendS
 import { api } from "../chat/api";
 import { aliasLabel } from "../chat/auto-alias";
 import { useAppStatus } from "../chat/conversation-state";
-import { meta } from "../shell/format";
+import { clockTime, meta } from "../shell/format";
 import { ShellNotices } from "../shell/notices";
 import { CAPS_UNAVAILABLE, CapsLayer, type CapsField } from "./caps-layer";
 
@@ -20,20 +20,15 @@ const ROW_TONE: Record<SpendState, ProgressTone> = { ok: "neutral", warning: "wa
 export const stateOf = (spend: Spend): SpendState => (spend.state !== "ok" ? spend.state : spend.warning ? "warning" : "ok");
 
 /**
- * `Thursday 11.12 UTC`: the day the cap counts, which ends at 00:00 UTC. It says UTC (Warpcore 25): in the evening
- * here an unlabelled date would already read as tomorrow's.
+ * The day the cap counts, in plain words: `Today` (page review issue 9: no Swiss dates, no UTC). The
+ * cap's day ends at 00:00 UTC, so the reset time beside it says when "today" ends on this device.
  */
-export function dayWords(now = new Date()): string {
-  const weekday = now.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${weekday} ${two(now.getUTCMonth() + 1)}.${two(now.getUTCDate())} UTC`;
-}
+export const dayWords = (): string => "Today";
 
-/** When the cap resets, on this device's clock: `Resets at 19:00 your time` (the next 00:00 UTC). */
+/** When the cap resets, on this device's clock: `Resets at 4:00 PM` (the next 00:00 UTC). */
 export function resetWords(now = new Date()): string {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `Resets at ${two(next.getHours())}:${two(next.getMinutes())} your time`;
+  return `Resets at ${clockTime(next)}`;
 }
 
 /** The day's overline, with when it resets as its tooltip, which a screen reader hears as its description. */

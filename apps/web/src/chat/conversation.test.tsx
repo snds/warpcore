@@ -200,8 +200,9 @@ describe("sending", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
     expect(screen.getByRole("button", { name: /Answered by General/ })).toBeVisible();
     expect(screen.queryByText(/fallback/)).toBeNull();
-    // A local model: the words never left this machine, so no `· cloud`.
+    // Replies carry no label (page review issue 5): no alias, time or route in the meta.
     expect(screen.queryByText(/cloud/)).toBeNull();
+    expect(document.querySelector('[data-role="agent"] [data-slot="chat-message-meta"]')).toBeNull();
     expect(source().readyState).toBe(2);
   });
 
@@ -251,8 +252,8 @@ describe("provenance", () => {
     });
     showChat();
     const trigger = await screen.findByRole("button", { name: /Answered by Coding/ });
-    // `· cloud · fallback` after the time: the words left this machine, by the fallback.
-    expect(screen.getByText(/ · cloud · fallback$/)).toBeVisible();
+    // The one quiet note a reply can carry: the fallback answered. Where the words went is in the details.
+    expect(screen.getByText("Answered by the fallback")).toBeVisible();
     fireEvent.click(trigger);
     expect(await screen.findByText("claude-sonnet-5-5")).toBeVisible();
     expect(screen.getByText("3 in, 4 out")).toBeVisible();

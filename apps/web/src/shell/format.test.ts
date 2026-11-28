@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sourceRisk } from "@warpcore/contracts";
-import { ageWords, cappedCount, count, countdown, markCount, meta, riskWord, rowTime, runClock } from "./format";
+import { ageWords, cappedCount, clockTime, count, countdown, markCount, meta, riskWord, rowTime, runClock } from "./format";
 
 describe("counts", () => {
   it("are plain digits, with a comma from 1,000 (Unicron 2.0)", () => {
@@ -32,8 +32,9 @@ describe("a row's time (Warpcore 32: the rule the four apps share)", () => {
   const at = (...parts: [number, number, number, number?, number?]) => new Date(...parts).toISOString();
 
   it("is the clock time today, the weekday this week, and the date before that", () => {
-    expect(rowTime(at(2026, 10, 12, 9, 5), now)).toBe("09:05");
-    expect(rowTime(at(2026, 10, 12, 0, 1), now)).toBe("00:01");
+    // Today, on the person's own clock (page review issue 9): `9:05 AM` on an en-US device.
+    expect(rowTime(at(2026, 10, 12, 9, 5), now)).toBe(clockTime(new Date(2026, 10, 12, 9, 5)));
+    expect(rowTime(at(2026, 10, 12, 0, 1), now)).toMatch(/^12:01\sAM$|^0?0:01$/);
     expect(rowTime(at(2026, 10, 11, 23, 59), now)).toBe("Wed");
     expect(rowTime(at(2026, 10, 6, 12), now)).toBe("Fri");
     expect(rowTime(at(2026, 10, 5, 12), now)).toBe("Nov 5");

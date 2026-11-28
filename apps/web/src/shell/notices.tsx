@@ -10,7 +10,7 @@ import { SPEND_PATH, taskPath, type Route, type Section } from "../chat/route";
 import { UNTITLED } from "../chat/title";
 import { MonitorNotice, useMonitorShowing } from "../monitor/monitor-banner";
 import { reload } from "./focus-frame";
-import { count, meta, runClock } from "./format";
+import { clockTime, count, meta, runClock } from "./format";
 import { DeskToasts, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
 import { usePagePrimaryClaimed } from "./primary";
 import { navigate, useRoute, useSection } from "./navigation";
@@ -127,7 +127,7 @@ function useFinishedStrip(running: Running | null, route: Route): Strip | null {
   if (!ended || ended.sessionId !== chat) return null;
   // "Ended", never "Done" or "Finished": a run ending is not proof it worked (pi-desktop). Review says whether it did.
   const word = ended.state === "done" ? "Ended" : ended.state === "failed" ? "Failed" : "Stopped";
-  const at = new Date(ended.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const at = clockTime(ended.updatedAt);
   const open = () => {
     setEnded(null);
     navigate(taskPath(ended.id));
