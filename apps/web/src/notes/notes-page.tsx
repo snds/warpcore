@@ -22,6 +22,7 @@ import type { Route } from "../chat/route";
 import { StreamingText } from "../chat/streaming-text";
 import { meta } from "../shell/format";
 import { useUndoToast } from "../shell/toasts";
+import { PageAction } from "../shell/page-action";
 
 type NotesRoute = Extract<Route, { kind: "notes" }>;
 
@@ -130,10 +131,11 @@ export function NotesPage({ route }: { route: NotesRoute }) {
 
   const head = (
     <AppFramePageHead
+      bar
       size={phone ? "md" : "lg"}
       overline={meta(waiting.length > 0 && `${waiting.length} waiting`) || undefined}
       title={title}
-      actions={<FloatButton size="m" icon="add" label="New note" onClick={startNew} />}
+      actions={<PageAction phone={phone} icon="add" label="New note" primary onClick={startNew} />}
     />
   );
 

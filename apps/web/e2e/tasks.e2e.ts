@@ -1037,11 +1037,12 @@ const chip = (page: Page, name: string) => place(page).getByRole("radiogroup", {
 test.describe("the list, on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the Board heads with its counts and New task, puts what needs you first, and each row names its project", async ({ page }) => {
+  test("the Board starts with its list, New task in the title row, what needs you first, and each row names its project", async ({ page }) => {
     await openList(page, "/tasks", LIST);
     await expect(row(page)).toHaveCount(6);
-    await expect(place(page).getByText("2 running · 2 waiting on you · 1 planned", { exact: true })).toBeVisible();
-    await expect(place(page).getByRole("button", { name: "New task" })).toBeVisible();
+    // Page review (2026-11-28): no counts line and no second title on a laptop; New task stands in the title row.
+    await expect(place(page).getByText("2 running · 2 waiting on you · 1 planned", { exact: true })).toHaveCount(0);
+    await expect(page.locator('[data-slot="title-row"]').getByRole("button", { name: "New task" })).toBeVisible();
     // What waits first, the one waiting longest at the top; then the newest change.
     expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
     await expect(row(page).first()).toContainText("Hello · Repo work");

@@ -238,7 +238,7 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
 
   return (
     <section aria-label="Board" aria-busy={loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? undefined : tasksOverline(counts, capped, phone)} title="Board" actions={actions} below={chips} />
+      <AppFramePageHead bar size={phone ? "md" : "lg"} overline={loading ? undefined : tasksOverline(counts, capped, phone)} title="Board" actions={actions} below={chips} />
       {(read.failed || problem) && (
         <AppFrameInset>
           <div className="flex flex-col gap-4 pb-4">

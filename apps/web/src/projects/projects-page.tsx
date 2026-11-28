@@ -7,6 +7,7 @@ import { ProjectRows } from "../home/project-rows";
 import { projectsChanged, useInactiveProjects, useProjects } from "../shell/projects";
 import { useSectionRefresh } from "../shell/refresh";
 import { useProjectActions } from "./project-actions";
+import { PageAction } from "../shell/page-action";
 
 const InactiveProjectsDialog = lazy(() => import("./project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
 const ImportDialog = lazy(() => import("../imports/import-dialog").then((m) => ({ default: m.ImportDialog })));
@@ -40,9 +41,10 @@ export function ProjectsPage() {
     <AppFrameColumn aria-label="Projects" onRefresh={refresh.onRefresh}>
       <div data-slot="projects" className="flex flex-col gap-6 pb-6">
         <AppFramePageHead
+          bar
           size={phone ? "md" : "lg"}
           title="Projects"
-          actions={<FloatButton size="m" icon="add" label="New project" onClick={() => setMaking(true)} />}
+          actions={<PageAction phone={phone} icon="add" label="New project" primary onClick={() => setMaking(true)} />}
         />
         <AppFrameInset>
           <div className="flex flex-col gap-8">
