@@ -613,6 +613,9 @@ describe("connection", () => {
     type("hello");
     // Under load the box can take a moment to turn Send on; a press before that sends nothing.
     await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).not.toHaveAttribute("aria-disabled", "true"));
+    // Any answer from the fake API counts as being back online, and on a slow runner one of the page's own
+    // loads can land during that wait: go offline again right before the press, so the press is offline.
+    act(() => reportDown());
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
     expect(screen.getByText("Sends when you're back online.")).toBeVisible();

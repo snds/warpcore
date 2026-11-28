@@ -179,6 +179,27 @@ describe("the Claude import (import canvas)", { timeout: 60_000 }, () => {
     expect((await call("sean", "POST", "/imports/claude", zip({ "notes.txt": "hi" }))).status).toBe(400);
   });
 
+  it("takes a big export in pieces, refuses one out of order, and previews it once every piece is in", async () => {
+    const { call } = await setup();
+    const file = claudeExport();
+    const started = await call("sean", "POST", "/imports/claude/uploads", { size: file.length });
+    expect(started.status).toBe(201);
+    const { upload } = started.body;
+    const half = Math.ceil(file.length / 2);
+    expect((await call("sean", "PUT", `/imports/claude/uploads/${upload}?offset=0`, file.subarray(0, half))).body.received).toBe(half);
+    // Sent again from the start, after a dropped connection: refused, with where to carry on from.
+    const again = await call("sean", "PUT", `/imports/claude/uploads/${upload}?offset=0`, file.subarray(0, half));
+    expect([again.status, again.body.received]).toEqual([409, half]);
+    expect((await call("sean", "GET", `/imports/claude/uploads/${upload}`)).body.received).toBe(half);
+    expect((await call("sean", "PUT", `/imports/claude/uploads/${upload}?offset=${half}`, file.subarray(half))).body.received).toBe(file.length);
+    const preview = await call("sean", "POST", `/imports/claude/uploads/${upload}/done`);
+    expect(preview.status).toBe(201);
+    expect(preview.body.projects.map((p: any) => p.name)).toEqual(["SNDS Apps", "Client portal"]);
+    // Someone else's upload id is no one's.
+    expect((await call("other", "GET", `/imports/claude/uploads/${upload}`)).status).toBe(404);
+    expect((await call("sean", "POST", "/imports/claude/uploads", { size: 5 * 1024 ** 3 })).status).toBe(413);
+  });
+
   it("brings in projects, chats and artifacts: a work project into the Work space, loose chats into Chats", async () => {
     const { call, importer, sessions, ctx } = await setup();
     const preview = (await call("sean", "POST", "/imports/claude", claudeExport())).body;
