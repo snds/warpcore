@@ -73,14 +73,16 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Planning the shell");
   });
 
-  test("All chats is the list's own screen: Chats with View options, and no New or search of its own", async ({ page }) => {
+  test("All chats is the list's own screen: the title row names it and holds View options and New chat; no search of its own", async ({ page }) => {
     await open(page, `/c/${ID}`);
     await places(page).getByRole("link", { name: "All chats" }).click();
     await expect(page).toHaveURL("/chats");
     const screen = page.getByRole("region", { name: "Chats" });
-    await expect(screen.getByRole("heading", { name: "Chats" })).toBeVisible();
-    await expect(screen.getByRole("button", { name: /^View options/ })).toBeVisible();
-    await expect(screen.getByRole("button", { name: /New/ })).toHaveCount(0);
+    // Page review (2026-11-28): no second, giant title; the page's actions stand in the title row.
+    await expect(screen.getByRole("heading", { name: "Chats", level: 1 })).toHaveClass(/sr-only/);
+    const titleRow = page.locator('[data-slot="title-row"]');
+    await expect(titleRow.getByRole("button", { name: /^View options/ })).toBeVisible();
+    await expect(titleRow.getByRole("button", { name: "New chat" })).toBeVisible();
     await expect(screen.getByRole("searchbox")).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
     await row(page).click();

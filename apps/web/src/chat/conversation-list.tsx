@@ -30,6 +30,7 @@ import { useSectionRefresh } from "../shell/refresh";
 import { ShellNotices } from "../shell/notices";
 import { useToast, useUndoToast } from "../shell/toasts";
 import { UNTITLED_CHAT } from "./title";
+import { PageAction } from "../shell/page-action";
 
 // The three layers load on first use: most visits never rename, tag or delete a chat, and the list is in the first load.
 const RenameDialog = lazy(() => import("./list-dialogs").then((m) => ({ default: m.RenameDialog })));
@@ -370,6 +371,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
         <ShellNotices />
         <div ref={start} className="contents">
           <AppFramePageHead
+            bar
             title="Chats"
             actions={
               phone ? (
@@ -379,7 +381,10 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
                   <FloatButton size="m" icon="add" label="New chat" onClick={startNew} />
                 </>
               ) : (
-                viewOptions("m")
+                <>
+                  {viewOptions("m")}
+                  <PageAction phone={false} icon="add" label="New chat" primary onClick={startNew} />
+                </>
               )
             }
           />

@@ -229,7 +229,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
   if (shape.empty)
     return (
       <section aria-label="Library" className="flex flex-col pb-6">
-        <AppFramePageHead title="Library" actions={checkAgain} />
+        <AppFramePageHead bar title="Library" actions={checkAgain} />
         {/* EmptyState keeps 16 in from the column's edge. On a phone the head is 16 in too; on a wider
             screen the head starts at the edge, so the empty state is drawn out to it: one left edge. */}
         <div className={phone ? undefined : "-mx-4"}>
@@ -255,7 +255,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
 
   return (
     <section aria-label="Library" aria-busy={shape.loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead title="Library" actions={headActions} />
+      <AppFramePageHead bar title="Library" actions={headActions} />
       {!shape.loading && (
         <div data-library-filters="" className={`flex flex-wrap items-center gap-3 pb-4 ${phone ? "px-4" : ""}`}>
           <div className="w-full max-w-72">

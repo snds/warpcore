@@ -118,7 +118,8 @@ test.describe("laptop", () => {
     await open(page, "/tasks");
     await page.locator("[data-monitor-banner]").getByRole("button", { name: "Not now" }).click();
     await expect(page.locator("[data-monitor-banner]")).toHaveCount(0);
-    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "Monitor · 3" }).click();
+    // On a desktop the Board's head actions stand in the title row (page review, 2026-11-28).
+    await page.locator('[data-slot="title-row"]').getByRole("button", { name: "Monitor · 3" }).click();
     const layer = review(page);
     await layer.getByRole("list", { name: "Paused" }).getByRole("button", { name: "A secret written to a log" }).click();
     await expect(layer).toHaveCount(0);
