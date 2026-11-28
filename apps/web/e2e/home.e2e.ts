@@ -148,7 +148,7 @@ test("a project's settings are a page with its own sections (decision 5)", async
   await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
   // General opens first on a desktop, with its name, its look and its kind.
   const sections = page.getByRole("navigation", { name: "Project settings" });
-  await expect(sections.getByRole("button")).toHaveCount(8);
+  await expect(sections.getByRole("button")).toHaveCount(9);
   await expect(page.getByText("Personal", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Rename/ })).toBeVisible();
   // Each section has its own address.

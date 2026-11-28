@@ -41,6 +41,11 @@ function fullApp() {
     stub("continuing"),
     stub("brains"),
     stub("automations"),
+    null,
+    {},
+    null,
+    null,
+    stub("imports"),
   );
 }
 

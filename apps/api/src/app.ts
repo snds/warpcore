@@ -17,6 +17,8 @@ import { askFormTool } from "./sessions/ask-form-tool";
 import { sessionRoutes } from "./sessions/routes";
 import { projectRoutes } from "./projects/routes";
 import type { ContextFolders } from "./projects/context-folder";
+import { importRoutes } from "./imports/routes";
+import type { Imports } from "./imports/service";
 import { automationRoutes } from "./automations/routes";
 import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
@@ -88,6 +90,8 @@ export function createApp(
   linear: LinearPort | null = null,
   /** Import canvas, decisions 4 and 19: each project's context folder. */
   contexts: ContextFolders | null = null,
+  /** Import canvas: bringing in work from other apps, Claude first. */
+  importer: Imports | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -133,6 +137,7 @@ export function createApp(
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   app.route("/connectors", connectorRoutes(linear));
+  if (importer) app.route("/imports", importRoutes(importer));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));

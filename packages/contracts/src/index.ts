@@ -72,6 +72,8 @@ export const Session = z.object({
   asking: z.boolean().optional(),
   /** pi-desktop's agent checklist: the plan this chat's model keeps (its `update_checklist` tool). Null when none. */
   checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).nullable().optional(),
+  /** Brought in from another app (import canvas, decision 2): where it came from and where it opens there. Resumable here. */
+  imported: z.object({ source: z.enum(["claude"]), url: z.string().nullable() }).nullable().optional(),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -448,3 +450,4 @@ export { brainOpenApi } from "./brain-openapi";
 export * from "./projects";
 export * from "./automations";
 export * from "./states";
+export * from "./imports";

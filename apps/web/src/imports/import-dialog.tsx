@@ -1,0 +1,194 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { AdaptiveDialog, Banner, Button, FilterChip, FilterChipGroup, Icon, Spinner } from "@unicron/ui";
+import { ImportPreview, ImportResponse, type ImportPick, type ImportPreviewProject, type ImportView } from "@warpcore/contracts";
+import { ApiFailure, apiRequest } from "../chat/api";
+import { projectsChanged } from "../shell/projects";
+import { wordsFor } from "../tasks/task-block";
+
+/** Where each Claude project goes: a new personal project, the Work space, one already here, or nowhere. */
+type Choice = "skip" | "personal" | "work" | "into";
+
+/**
+ * The first pick for a project (decision 3): work goes to the Work space, personal to a project, and an unclear
+ * one starts on Skip, so nothing from work joins personal projects unless the person says so. One imported before
+ * goes back where it went.
+ */
+export function firstChoice(p: Pick<ImportPreviewProject, "work" | "match">): Choice {
+  if (p.match?.imported) return "into";
+  if (p.work.guess === "work") return "work";
+  if (p.work.guess === "personal") return p.match && p.match.partition === "personal" ? "into" : "personal";
+  return "skip";
+}
+
+/** The plan a set of choices makes. An "into" whose project is work stays work, and the other way round. */
+export function planFor(projects: readonly ImportPreviewProject[], choices: Record<string, Choice>): ImportPick[] {
+  return projects.map((p) => {
+    const choice = choices[p.sourceId] ?? "skip";
+    if (choice === "skip") return { sourceId: p.sourceId, to: "skip", partition: "personal" };
+    if (choice === "into" && p.match) return { sourceId: p.sourceId, to: { projectId: p.match.projectId }, partition: p.match.partition };
+    return { sourceId: p.sourceId, to: "new", partition: choice === "work" ? "work" : "personal" };
+  });
+}
+
+/** The export's bytes, as the request's body: it can be big, so it isn't read into the page first. */
+async function upload(file: File): Promise<ImportPreview> {
+  const res = await fetch("/api/imports/claude", { method: "POST", headers: { "content-type": "application/zip" }, body: file });
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  if (!res.ok) throw new ApiFailure(res.status, body?.error?.message ?? "That didn't go through. Try again.");
+  return ImportPreview.parse(body);
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const counts = (p: { chats: number; artifacts: number; files?: number }) =>
+  [p.chats && plural(p.chats, "chat"), p.artifacts && plural(p.artifacts, "artifact"), p.files && plural(p.files, "file")].filter(Boolean).join(" · ") || "Nothing in it yet";
+
+/**
+ * Import from Claude (import canvas, Start, Preview, Running): add the claude.ai export, pick where each project
+ * goes, then it runs on the server, so the dialog can close. Artifacts land in each project's context folder at their
+ * latest version; chats come in resumable; chats in no project land in Chats. Claude's copy is never changed.
+ */
+export function ImportDialog({ onClose }: { onClose: () => void }) {
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [run, setRun] = useState<ImportView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const listLabel = useId();
+
+  // While it runs, look again every two seconds; it carries on on the server if the dialog closes.
+  useEffect(() => {
+    if (!run || run.state !== "running") return;
+    const timer = setInterval(() => {
+      apiRequest(ImportResponse, `/imports/${run.id}`).then(
+        (r) => {
+          setRun(r.import);
+          if (r.import.state !== "running") projectsChanged();
+        },
+        () => {},
+      );
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [run]);
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const next = await upload(file);
+      setPreview(next);
+      setChoices(Object.fromEntries(next.projects.map((p) => [p.sourceId, firstChoice(p)])));
+    } catch (err) {
+      setProblem(wordsFor(err));
+    } finally {
+      setBusy(false);
+      if (picker.current) picker.current.value = "";
+    }
+  };
+
+  const start = async () => {
+    if (!preview) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const r = await apiRequest(ImportResponse, `/imports/${preview.id}/run`, { projects: planFor(preview.projects, choices), loose: "chats" });
+      setRun(r.import);
+    } catch (err) {
+      setProblem(wordsFor(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const going = preview ? preview.projects.filter((p) => (choices[p.sourceId] ?? "skip") !== "skip").length : 0;
+  const footer = run ? (
+    <Button type="button" variant={run.state === "running" ? "secondary" : "default"} onClick={onClose}>
+      {run.state === "running" ? "Keep going in the background" : "Done"}
+    </Button>
+  ) : preview ? (
+    <>
+      <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+        Cancel
+      </Button>
+      <Button type="button" loading={busy} disabled={going === 0 && preview.loose.chats === 0} onClick={() => void start()}>
+        Import
+      </Button>
+    </>
+  ) : (
+    <Button type="button" variant="ghost" onClick={onClose}>
+      Cancel
+    </Button>
+  );
+
+  return (
+    <AdaptiveDialog open size="review" title="Import from Claude" description="A snapshot you can refresh later. Claude's copy isn't changed." onOpenChange={(open) => !open && !busy && onClose()} footer={footer}>
+      <div className="flex flex-col gap-4">
+        {problem && <Banner tone="critical" size="compact" body={problem} />}
+        {!preview && !run && (
+          <div className="flex flex-col items-start gap-3">
+            <p className="type-body text-text-secondary">Add your claude.ai export. Get it in Claude: Settings, Privacy, Export data.</p>
+            <input ref={picker} type="file" accept=".zip,application/zip" className="sr-only" aria-label="Claude export" onChange={(e) => void pick(e.target.files?.[0])} />
+            <Button type="button" loading={busy} onClick={() => picker.current?.click()}>
+              <Icon name="ZIP" />
+              Add the export
+            </Button>
+          </div>
+        )}
+        {preview && !run && (
+          <>
+            <p id={listLabel} className="type-body text-text-secondary">
+              Pick where each project goes. Work projects only go to the Work space.
+            </p>
+            <ul role="list" aria-labelledby={listLabel} className="flex flex-col">
+              {preview.projects.map((p) => {
+                const choice = choices[p.sourceId] ?? "skip";
+                return (
+                  <li key={p.sourceId} className="flex flex-col gap-2 py-3">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 text-text-secondary">
+                        <Icon name={p.work.guess === "work" ? "portfolio" : "folder"} />
+                      </span>
+                      <div className="flex min-w-0 flex-col">
+                        <span className="type-ui text-text-body">{p.name}</span>
+                        <span className="type-caption text-text-secondary">{p.match?.imported ? `${counts({ ...p, chats: p.newChats })} new` : counts(p)}</span>
+                        {p.work.guess !== "personal" && <span className="type-caption text-text-secondary">{p.work.why}</span>}
+                      </div>
+                    </div>
+                    <FilterChipGroup label={`Where ${p.name} goes`} value={choice} onValueChange={(v) => setChoices((c) => ({ ...c, [p.sourceId]: v as Choice }))}>
+                      <FilterChip value="skip">Skip</FilterChip>
+                      {p.match && (p.work.guess !== "work" || p.match.partition === "work") && <FilterChip value="into">{`Add to ${p.match.name}`}</FilterChip>}
+                      {p.work.guess !== "work" && <FilterChip value="personal">New project</FilterChip>}
+                      <FilterChip value="work">Work space</FilterChip>
+                    </FilterChipGroup>
+                  </li>
+                );
+              })}
+            </ul>
+            {preview.loose.chats > 0 && (
+              <p className="type-caption text-text-secondary">{`${plural(preview.loose.chats, "chat")} in no project will land in Chats.`}</p>
+            )}
+            {preview.skipped.length > 0 && <Banner tone="warning" size="compact" body={`Couldn't read: ${preview.skipped.join(", ")}.`} />}
+          </>
+        )}
+        {run && (
+          <div className="flex flex-col gap-3" aria-live="polite">
+            <div className="flex items-center gap-2">
+              {run.state === "running" ? <Spinner /> : <Icon name={run.state === "done" ? "checkmark--outline" : "error"} />}
+              <span className="type-body">
+                {run.state === "running" ? "Importing from Claude" : run.state === "done" ? "Imported" : (run.error ?? "The import stopped.")}
+              </span>
+            </div>
+            {run.state !== "running" && (
+              <p className="type-body text-text-secondary">
+                {[run.counts.projects && plural(run.counts.projects, "project"), run.counts.chats && plural(run.counts.chats, "chat"), run.counts.artifacts && plural(run.counts.artifacts, "artifact"), run.counts.files && plural(run.counts.files, "file")].filter(Boolean).join(" · ") || "Nothing new."}
+              </p>
+            )}
+            {run.failures.length > 0 && <Banner tone="warning" size="compact" body={`${plural(run.failures.length, "item")} didn't come in. The rest did.`} />}
+            {run.state === "running" && <p className="type-caption text-text-secondary">This keeps going if you close it.</p>}
+          </div>
+        )}
+      </div>
+    </AdaptiveDialog>
+  );
+}

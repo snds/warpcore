@@ -1,0 +1,89 @@
+import { z } from "zod";
+
+/**
+ * Importing work from other apps (import canvas, decisions 1-21): one importer, a small adapter per source.
+ * A one-way, re-runnable snapshot. Claude comes first, from its export.
+ */
+/** As `Partition` in index.ts, kept here so this file needs nothing from it. */
+const Partition = z.enum(["personal", "work"]);
+
+export const ImportSource = z.enum(["claude"]);
+export type ImportSource = z.infer<typeof ImportSource>;
+
+/** The work check (decision 3): a work project never joins personal ones. `unclear` asks once, with Skip first. */
+export const WorkGuess = z.object({ guess: z.enum(["personal", "work", "unclear"]), why: z.string() });
+export type WorkGuess = z.infer<typeof WorkGuess>;
+
+/** One source project as the preview shows it. */
+export const ImportPreviewProject = z.object({
+  sourceId: z.string(),
+  name: z.string(),
+  description: z.string(),
+  chats: z.number().int(),
+  /** Chats not imported before: everything on a first import, what's new on a later one. */
+  newChats: z.number().int(),
+  artifacts: z.number().int(),
+  files: z.number().int(),
+  hasInstructions: z.boolean(),
+  updatedAt: z.string().nullable(),
+  work: WorkGuess,
+  /** The Warpcore project it goes into by default: the one it went into before, or one with its name. */
+  match: z.object({ projectId: z.string().uuid(), name: z.string(), partition: Partition, imported: z.boolean() }).nullable(),
+});
+export type ImportPreviewProject = z.infer<typeof ImportPreviewProject>;
+
+/** POST /api/imports/claude (the export's bytes): what would come in. */
+export const ImportPreview = z.object({
+  id: z.string().uuid(),
+  source: ImportSource,
+  projects: z.array(ImportPreviewProject),
+  /** Chats in no project: they land in the regular Chats list (decision 21). */
+  loose: z.object({ chats: z.number().int(), newChats: z.number().int(), artifacts: z.number().int() }),
+  /** What couldn't be read. */
+  skipped: z.array(z.string()),
+});
+export type ImportPreview = z.infer<typeof ImportPreview>;
+
+/** Where one source project goes: a new project (personal, or in the Work space), one already here, or nowhere. */
+export const ImportPick = z
+  .object({
+    sourceId: z.string().min(1).max(200),
+    to: z.union([z.literal("new"), z.literal("skip"), z.object({ projectId: z.string().uuid() }).strict()]),
+    partition: Partition.default("personal"),
+  })
+  .strict();
+export type ImportPick = z.infer<typeof ImportPick>;
+
+/** POST /api/imports/:id/run */
+export const ImportPlan = z
+  .object({
+    projects: z.array(ImportPick).max(500),
+    /** Chats in no project: into the Chats list, or left out. */
+    loose: z.enum(["chats", "skip"]).default("chats"),
+    /** Chats of a skipped project: left out (the default), or into the Chats list too. */
+    skippedChats: z.enum(["chats", "skip"]).default("skip"),
+  })
+  .strict();
+export type ImportPlan = z.input<typeof ImportPlan>;
+
+export const ImportState = z.enum(["preview", "running", "done", "failed", "removed"]);
+export type ImportState = z.infer<typeof ImportState>;
+
+/** An import as Warpcore keeps it. */
+export const ImportView = z.object({
+  id: z.string().uuid(),
+  source: ImportSource,
+  state: ImportState,
+  counts: z.object({ projects: z.number().int(), chats: z.number().int(), artifacts: z.number().int(), files: z.number().int(), failed: z.number().int() }),
+  error: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  finishedAt: z.string().datetime().nullable(),
+  /** What didn't come in, each with why. The rest did (decision 12). */
+  failures: z.array(z.object({ kind: z.enum(["project", "chat", "artifact", "file"]), sourceId: z.string(), error: z.string() })),
+});
+export type ImportView = z.infer<typeof ImportView>;
+
+export const ImportResponse = z.object({ import: ImportView });
+export type ImportResponse = z.infer<typeof ImportResponse>;
+export const ImportsResponse = z.object({ imports: z.array(ImportView) });
+export type ImportsResponse = z.infer<typeof ImportsResponse>;

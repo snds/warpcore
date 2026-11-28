@@ -46,6 +46,7 @@ import {
 import { useToast, useUndoToast } from "../shell/toasts";
 import { wordsFor } from "../tasks/task-block";
 
+const ImportDialog = lazy(() => import("../imports/import-dialog").then((m) => ({ default: m.ImportDialog })));
 const ProjectMarkDialog = lazy(() =>
   import("./project-mark").then((m) => ({ default: m.ProjectMarkDialog })),
 );
@@ -84,6 +85,10 @@ const ABOUT: Record<
   notifications: {
     icon: "notification",
     description: "What it tells you about.",
+  },
+  import: {
+    icon: "workspace--import",
+    description: "Bring in a Claude project, or refresh it.",
   },
   automations: {
     icon: "timer",
@@ -266,7 +271,7 @@ export function ProjectSettingsPage({
   const { sessions, refreshSessions } = useConversation();
   const projects = useProjects(sessions);
   const project = projects.find((p) => p.id === id);
-  const [acting, setActing] = useState<"rename" | "mark" | "delete" | null>(
+  const [acting, setActing] = useState<"rename" | "mark" | "delete" | "import" | null>(
     null,
   );
   const toast = useToast();
@@ -412,6 +417,17 @@ export function ProjectSettingsPage({
           {open === "notifications" && (
             <ProjectNotifications project={project} />
           )}
+          {open === "import" && (
+            <>
+              <FieldRow
+                label="Import from Claude"
+                description="Brings in a Claude project's chats, artifacts and instructions, or what's new since the last time. Claude's copy isn't changed."
+                action={<FieldRowAction onClick={() => setActing("import")}>Import</FieldRowAction>}
+              >
+                {" "}
+              </FieldRow>
+            </>
+          )}
           {open === "automations" && (
             <ProjectAutomations
               projectId={project.id}
@@ -448,7 +464,9 @@ export function ProjectSettingsPage({
       </SettingsFrame>
       {acting && (
         <Suspense fallback={null}>
-          {acting === "rename" ? (
+          {acting === "import" ? (
+            <ImportDialog onClose={() => setActing(null)} />
+          ) : acting === "rename" ? (
             <RenameProjectDialog
               project={project}
               onClose={() => setActing(null)}

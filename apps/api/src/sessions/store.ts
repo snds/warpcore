@@ -42,6 +42,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   needsYou: false,
   asking: false,
   checklist: row.checklist ?? null,
+  imported: row.importSource ? { source: row.importSource, url: row.importUrl } : null,
 });
 
 const toMessage = (row: typeof messages.$inferSelect): Message => ({
