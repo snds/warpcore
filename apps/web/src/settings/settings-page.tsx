@@ -27,12 +27,14 @@ import { readAutoUpdate, saveAutoUpdate } from "../shell/new-version";
 import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/provider-settings";
 import { loadProviders, useProviders } from "./models/providers-store";
 import { TaskSettings } from "./source-settings";
+import { ImportSettings } from "./import-settings";
 
-/** The four sections (Warpcore U-21), in order, with the one line under each title. */
+/** The sections (Warpcore U-21; Imports from the import canvas, decision 18), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
   { value: "models", label: "Models", icon: "machine-learning-model", description: "Accounts that answer when your desktop can't." },
   { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
   { value: "appearance", label: "Appearance", icon: "color-palette", description: "How Warpcore looks on this device." },
+  { value: "imports", label: "Imports", icon: "download", description: "What you brought in from Claude." },
   { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
 ];
 
@@ -100,7 +102,7 @@ function PhoneOverview({ viewer, section }: { viewer: string | null | undefined;
 
 /**
  * Settings, as a page of its own (Warpcore U-21, Desktop 12, Mobile 15), in Unicron's `SettingsFrame`
- * (decisions §5): four sections, each at its own address. From 1024 px the section list stands beside
+ * (decisions §5): its sections, each at its own address. From 1024 px the section list stands beside
  * the open section; narrower, the list is the screen and a section is pushed over it. `/settings` opens
  * Models on a desktop. Opening a section moves focus to its heading, so a screen reader starts where
  * the eye does. Spend is its own page; a phone reaches it from the first row here.
@@ -135,7 +137,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     appearance: THEME_CHOICES.find((c) => c.value === theme)?.label,
     about: offered || newerBuild ? "Update ready" : undefined,
   };
-  const group: Record<string, string> = { models: "Agents", tasks: "Agents", spending: "Agents", appearance: "This device", about: "Warpcore" };
+  const group: Record<string, string> = { models: "Agents", tasks: "Agents", spending: "Agents", imports: "Warpcore", appearance: "This device", about: "Warpcore" };
   const sections: FrameSection[] = [...SECTIONS, ...(split ? [] : [SPENDING])].map((s) => ({
     value: s.value,
     label: s.label,
@@ -184,6 +186,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
           {(split || section) && <ShellNotices column="reading" />}
           {open === "models" && <ProviderSettings />}
           {open === "tasks" && <TaskSettings />}
+          {open === "imports" && <ImportSettings />}
           {open === "appearance" && <AppearanceSettings theme={theme} onTheme={onTheme} />}
           {open === "about" && <AboutSettings newerBuild={newerBuild} />}
         </AppFrameInset>
