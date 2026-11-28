@@ -83,6 +83,8 @@ export const ROUTES: Record<string, RouteRule> = {
 
   "GET /api/projects": viewer,
   "POST /api/projects": viewer,
+  "GET /api/projects/context/folders": viewer,
+  "GET /api/projects/:id/context": viewer,
   "GET /api/projects/:id": viewer,
   "PATCH /api/projects/:id": viewer,
   "POST /api/projects/:id/chat": viewer,

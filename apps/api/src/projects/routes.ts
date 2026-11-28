@@ -1,13 +1,14 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { type ApiError, CreateProjectRequest, type ProjectResponse, type ProjectsResponse, UpdateProjectRequest } from "@warpcore/contracts";
+import { type ApiError, CreateProjectRequest, type ProjectContextResponse, type ProjectResponse, type ProjectsResponse, UpdateProjectRequest, type WorkspaceFoldersResponse } from "@warpcore/contracts";
+import { type ContextFolders, createContextFolders } from "./context-folder";
 import type { AccessVariables } from "../access";
 import { type ProjectStore, toProject } from "./store";
 
 const Id = z.string().uuid();
 
 /** A person's projects (T1.3, D17). Every route is the viewer's own: someone else's project is "not found". */
-export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string) => void = () => {}) {
+export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string) => void = () => {}, contexts: ContextFolders = createContextFolders({ root: null, workspaceDir: null })) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const notFound = () => ({ error: { code: "not_found", message: "No such project." } }) satisfies ApiError;
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
@@ -23,6 +24,19 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
     if (!body.success) return c.json(invalid("A project needs a name of up to 120 characters."), 400);
     const row = await store.ensure(c.get("identity").sub, body.data.name, undefined, body.data.partition);
     return c.json<ProjectResponse>({ project: toProject(row) }, 201);
+  });
+
+  // Before "/:id", which would read "context" as an id.
+  app.get("/context/folders", async (c) => {
+    return c.json<WorkspaceFoldersResponse>({ folders: await contexts.workspaceFolders(), workspace: contexts.hasWorkspace });
+  });
+
+  // Where its context lives, what's in it, and a workspace folder that looks like its own until it's answered.
+  app.get("/:id/context", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const row = id.success ? await store.get(c.get("identity").sub, id.data) : null;
+    if (!row) return c.json(notFound(), 404);
+    return c.json<ProjectContextResponse>(await contexts.view(row));
   });
 
   app.get("/:id", async (c) => {

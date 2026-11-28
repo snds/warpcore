@@ -5,6 +5,9 @@ import type { ProjectStore } from "../projects/store";
 import { createLiteBrain } from "./lite";
 import { createRemoteBrain } from "./remote";
 
+/** A person's folder name on the server: a hash of their Access subject, so it says nothing about who they are. */
+export const personFolder = (sub: string) => createHash("sha256").update(sub).digest("hex").slice(0, 32);
+
 export type Brains = {
   /** The person's own brain: their notes and their projects' notes, never anyone else's. */
   for: (identity: Identity) => BrainProvider;
@@ -24,7 +27,7 @@ export function createBrains(dir: string | null, projects: ProjectStore, own: { 
     for(identity) {
       const found = cache.get(identity.sub);
       if (found) return found;
-      const folder = createHash("sha256").update(identity.sub).digest("hex").slice(0, 32);
+      const folder = personFolder(identity.sub);
       const theirProjects = async () => (await projects.list(identity.sub, { archived: true })).map((p) => ({ id: p.id, folder: p.folder }));
       if (own) {
         const remote = createRemoteBrain({ ...own, person: folder, projects: theirProjects });

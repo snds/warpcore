@@ -46,6 +46,14 @@ export const projects = pgTable(
     linear: boolean("linear").notNull().default(true),
     /** What it tells the person about, as a toast (Project Settings, Notifications). */
     notify: text("notify").$type<"needs_you" | "needs_you_and_done" | "nothing">().notNull().default("needs_you"),
+    /**
+     * Where its context lives (import canvas, decisions 4 and 19): Warpcore's default folder on the server, a
+     * workspace folder (relative to the workspace, so each computer finds it in its own copy), or a folder on a
+     * paired computer. `contextConfirmedAt`: the person answered the "use this folder?" ask, so it isn't asked again.
+     */
+    contextKind: text("context_kind").$type<"default" | "workspace" | "folder">().notNull().default("default"),
+    contextPath: text("context_path"),
+    contextConfirmedAt: timestamp("context_confirmed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),

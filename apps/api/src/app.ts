@@ -14,6 +14,7 @@ import { checklistTool } from "./sessions/checklist-tool";
 import { askFormTool } from "./sessions/ask-form-tool";
 import { sessionRoutes } from "./sessions/routes";
 import { projectRoutes } from "./projects/routes";
+import type { ContextFolders } from "./projects/context-folder";
 import { automationRoutes } from "./automations/routes";
 import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
@@ -81,6 +82,8 @@ export function createApp(
   automationRuntime: AutomationRuntime | null = null,
   /** Features still being tried, off unless the server turns them on. */
   trying: { askForms?: boolean } = {},
+  /** Import canvas, decisions 4 and 19: each project's context folder. */
+  contexts: ContextFolders | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -124,7 +127,7 @@ export function createApp(
   if (automationRuntime && tasks) {
     automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
-  if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted));
+  if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));

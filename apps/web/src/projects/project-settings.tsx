@@ -21,6 +21,7 @@ import { AutomationRow } from "../automations/automations-page";
 import { NewAutomation } from "../automations/new-automation";
 import {
   ProjectConnectors,
+  ProjectContextSection,
   ProjectNotifications,
   ProjectRepos,
 } from "./project-settings-sections";
@@ -71,6 +72,10 @@ const ABOUT: Record<
   repos: {
     icon: "git--repo",
     description: "Where its tasks work, and its folder.",
+  },
+  context: {
+    icon: "folder--open",
+    description: "Where its memory, handoff and artifacts live.",
   },
   connectors: {
     icon: "plug",
@@ -388,6 +393,7 @@ export function ProjectSettingsPage({
           )}
           {open === "instructions" && <ProjectInstructions project={project} />}
           {open === "repos" && <ProjectRepos project={project} />}
+          {open === "context" && <ProjectContextSection project={project} />}
           {open === "connectors" && (
             <ProjectConnectors
               project={project}
