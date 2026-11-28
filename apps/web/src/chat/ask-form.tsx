@@ -31,10 +31,13 @@ export function AskFormCall({
   call,
   open,
   onAnswer,
+  followedBy,
 }: {
   call: ToolCall;
   open: boolean;
   onAnswer?: (text: string) => Promise<void> | void;
+  /** The person's next message, once there is one: the form's own answers, or something else (Skipped). */
+  followedBy?: string;
 }) {
   const form = useMemo(
     () =>
@@ -42,7 +45,7 @@ export function AskFormCall({
     [call],
   );
   return form ? (
-    <AskFormCard form={form} open={open} onAnswer={onAnswer} />
+    <AskFormCard form={form} open={open} onAnswer={onAnswer} followedBy={followedBy} />
   ) : null;
 }
 
@@ -55,10 +58,12 @@ export function AskFormCard({
   form,
   open,
   onAnswer,
+  followedBy,
 }: {
   form: Form;
   open: boolean;
   onAnswer?: (text: string) => Promise<void> | void;
+  followedBy?: string;
 }) {
   const [answers, setAnswers] = useState<Record<string, AskAnswer>>(() =>
     Object.fromEntries(form.fields.map((f) => [f.id, startingAnswer(f)])),
@@ -71,16 +76,18 @@ export function AskFormCard({
     setAnswers((now) => ({ ...now, [id]: value }));
 
   if (!open || !onAnswer) {
+    // Answered only when the next message is this form's own answers (askFormAnswerText's first line).
+    const skipped = followedBy !== undefined && !followedBy.startsWith(`Answers to “${form.title}”`);
     return (
       <section
         aria-labelledby={titleId}
-        data-ask-form="answered"
+        data-ask-form={skipped ? "skipped" : "answered"}
         className="rule-box flex items-center justify-between gap-2 rounded-lg px-3 py-2"
       >
         <span id={titleId} className="type-ui min-w-0 truncate">
           {form.title}
         </span>
-        <Badge tone="neutral">Answered</Badge>
+        <Badge tone="neutral">{skipped ? "Skipped" : "Answered"}</Badge>
       </section>
     );
   }
