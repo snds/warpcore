@@ -204,10 +204,13 @@ export function NewAutomation({
   const footer = (
     <>
       {editing && (
-        <Button type="button" variant="ghost" className="mr-auto" disabled={busy} onClick={() => setDeleting(true)}>
-          <Icon name="trash-can" />
-          Delete
-        </Button>
+        // The layout wrapper takes the space, so the Unicron button keeps its own classes.
+        <div className="mr-auto">
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setDeleting(true)}>
+            <Icon name="trash-can" />
+            Delete
+          </Button>
+        </div>
       )}
       <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
         Cancel
