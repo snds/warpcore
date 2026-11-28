@@ -626,7 +626,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
       >
 
         {placed.before.length > 0 && <InlineTasks tasks={placed.before} />}
-        {messages.map((message) => (
+        {messages.map((message, at) => (
           <Fragment key={message.id}>
             {message.id === firstNew && <NewDivider />}
             {!superseded.has(message.id) && (
@@ -639,6 +639,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
                 retry={message.id === unanswered ? retryButton : undefined}
                 // An ask form answers while it's the chat's last word and nothing is being written.
                 onAnswer={message.id === newestMessage?.id && message.role === "assistant" && !live ? answer : undefined}
+                // What the person said next, so a closed form can say Answered or Skipped (audit G19).
+                askFollowedBy={message.role === "assistant" ? messages.slice(at + 1).find((m) => m.role === "user")?.content : undefined}
               />
             )}
             {message.id === suggestFor && <NextSteps messageId={message.id} stored={message.suggestions} />}

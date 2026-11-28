@@ -73,6 +73,17 @@ export function createProjectStore(db: Db) {
      * The person's project with this name, made if it isn't there yet. Its folder is the name slugged; a folder
      * already taken gets "-2", "-3" and so on. Safe when two requests race: the unique keys decide.
      */
+    /**
+     * New project (audit G7): makes one, or says the name is taken and whether that project is inactive, so
+     * New project never quietly opens an old one. `ensure` stays the find-or-make that chat moves use.
+     */
+    async create(ownerSub: string, name: string, partition: "personal" | "work" = "personal"): Promise<ProjectRow | { taken: ProjectRow }> {
+      const clean = name.trim().slice(0, 120);
+      const [found] = await db.select().from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.name, clean)));
+      if (found) return { taken: found };
+      return this.ensure(ownerSub, clean, undefined, partition);
+    },
+
     async ensure(ownerSub: string, name: string, tx?: Tx, partition: "personal" | "work" = "personal"): Promise<ProjectRow> {
       const clean = name.trim().slice(0, 120);
       const base = folderFor(clean);

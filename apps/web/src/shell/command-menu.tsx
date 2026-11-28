@@ -2,23 +2,26 @@ import { useMemo, useState } from "react";
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, Icon, type IconName } from "@unicron/ui";
 import { searchWords, type Session } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
-import { DOCS_PATH, NOTES_PATH, pathFor, sessionPath, settingsPath, SETTINGS_PATH_ROOT, SPEND_PATH, TASKS_PATH } from "../chat/route";
+import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, NOTES_PATH, pathFor, sessionPath, settingsPath, SETTINGS_PATH_ROOT, SPEND_PATH } from "../chat/route";
 import { UNTITLED } from "../chat/title";
 import { holdsWords } from "../search/words";
 import type { Theme } from "../theme";
 import { CREATE_LABEL, useOpenCreate, type CreateKind } from "./create";
 import { modKey } from "./keys";
 import { navigate } from "./navigation";
+import { projectHref, projectMark, useProjects } from "./projects";
 import { highlightSetting, SETTING_ROWS } from "../settings/setting-rows";
 
 /** With nothing typed, the pinned chats and this many of the newest. Typing looks through every loaded chat. */
 const RECENT_CHATS = 5;
 
+/** The sidebar's places in its order (audit G12), then the ones reached from its foot. The board is Home. */
 const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?: string }[] = [
-  { label: "Home", icon: "home", path: "/" },
-  { label: "Library", icon: "book", path: DOCS_PATH, also: "docs canvases notes artifacts" },
-  { label: "Board", icon: "dashboard", path: TASKS_PATH, also: "tasks" },
   { label: "Search", icon: "search", path: pathFor({ kind: "search", q: "", in: null }), also: "find", keys: "/" },
+  { label: "Home", icon: "home", path: "/", also: "board tasks needs you" },
+  { label: "Chats", icon: "chat", path: CHATS_PATH, also: "conversations all chats" },
+  { label: "Automations", icon: "timer", path: AUTOMATIONS_PATH, also: "reminders schedule check-ins" },
+  { label: "Library", icon: "book", path: DOCS_PATH, also: "docs canvases notes artifacts" },
   { label: "Spend", icon: "currency", path: SPEND_PATH, also: "cost caps money" },
   { label: "Your notes", icon: "notebook", path: NOTES_PATH, also: "workspace memory brain knows" },
   { label: "Settings", icon: "settings", path: SETTINGS_PATH_ROOT, keys: "mod ," },
@@ -83,6 +86,9 @@ export function CommandMenu({
   }, [sessions, typed]);
 
   const goTo = GO_TO.filter((row) => has(row.label, row.also, "go to"));
+  // Every active project by name, as in the sidebar; only once something is typed, so the places lead.
+  const allProjects = useProjects(sessions);
+  const projectRows = words.length === 0 ? [] : allProjects.filter((p) => has(p.name, "project"));
   // Settings rows only once something is typed: with nothing typed they'd crowd out the places.
   const settingRows = words.length === 0 ? [] : SETTING_ROWS.filter((row) => has(row.label, row.also));
   const make = NEW.filter((kind) => has(CREATE_LABEL[kind], "create"));
@@ -104,6 +110,16 @@ export function CommandMenu({
                   <Icon name={row.icon} />
                   {row.label}
                   {row.keys && <CommandShortcut>{row.keys.replace("mod", modKey())}</CommandShortcut>}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {projectRows.length > 0 && (
+            <CommandGroup heading="Projects">
+              {projectRows.map((p) => (
+                <CommandItem key={p.id} value={`project ${p.id}`} onSelect={run(() => navigate(projectHref(p, sessions)))}>
+                  <Icon name={projectMark(p).icon} />
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

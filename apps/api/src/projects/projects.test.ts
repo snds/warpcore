@@ -117,6 +117,19 @@ describe("projects (T1.2)", { timeout: 30_000 }, () => {
     expect(await store.ensure("ana", "My App")).toMatchObject({ folder: "my-app" });
   });
 
+  it("makes a new project, or says the name is taken and whether it's inactive (audit G7)", async () => {
+    const store = createProjectStore(await freshDb());
+    const made = await store.create("sean", "Warpcore", "work");
+    expect("taken" in made).toBe(false);
+    expect((made as ProjectRow).partition).toBe("work");
+    const again = await store.create("sean", " Warpcore ");
+    expect(again).toEqual({ taken: expect.objectContaining({ id: (made as ProjectRow).id }) });
+    await store.update("sean", (made as ProjectRow).id, { archived: true });
+    const inactive = await store.create("sean", "Warpcore");
+    expect("taken" in inactive && inactive.taken.archivedAt).not.toBeNull();
+    expect("taken" in (await store.create("ana", "Warpcore"))).toBe(false);
+  });
+
   it("keeps the person's icon and colour, and goes back to the defaults on null (TH.3)", async () => {
     const store = createProjectStore(await freshDb());
     const made = await store.ensure("sean", "Warpcore");

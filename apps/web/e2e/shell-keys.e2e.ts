@@ -67,10 +67,11 @@ test("Cmd or Ctrl + K opens the command menu, and its last row searches", async 
   // Every group, in order, and the last row is always the search.
   await expect(menu(page).locator("[cmdk-group-heading]")).toHaveText(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
   expect((await options(page)).map((text) => text.split("\n")[0])).toEqual([
-    "Home",
-    "Library",
-    "Board",
     "Search",
+    "Home",
+    "Chats",
+    "Automations",
+    "Library",
     "Spend",
     "Your notes",
     "Settings",
