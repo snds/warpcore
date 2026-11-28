@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppFrameColumn, AppFrameFocus, AppFrameInset, AppFramePageHead, AppLockup, Button, EmptyState, PageHead, Skeleton, useViewport } from "@unicron/ui";
-import { api } from "../chat/api";
+import { api, probeServer } from "../chat/api";
 import { useAppStatus } from "../chat/conversation-state";
 import { settingsPath, type Route } from "../chat/route";
 import { navigate } from "./navigation";
@@ -68,16 +68,49 @@ export function SignedOut() {
   );
 }
 
-/** Nothing could load: the server didn't answer, or answered with an error. */
+/** How long the screen waits between looks at the server: soon at first, then less often. */
+const PROBE_MS = [3000, 5000, 10000, 15000];
+
+/**
+ * Nothing could load: the server didn't answer, or answered with an error. It keeps looking, so a
+ * server that restarts (a deploy) brings the app back by itself, and a sign-in that ran out says so
+ * and offers Sign in, which an iPhone otherwise never showed (phone QA, 2026-11-28).
+ */
 export function CantReach() {
   const { short } = useViewport();
+  const [signedOut, setSignedOut] = useState(false);
+  useEffect(() => {
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    // Only a server that was down and came back reloads the app: one that answers while the app
+    // still couldn't load is a different fault, and reloading into it would loop.
+    let sawDown = false;
+    const look = async () => {
+      const state = await probeServer();
+      if (stopped) return;
+      if (state === "signed-out") return setSignedOut(true);
+      if (state === "up") {
+        if (sawDown) reload();
+        return;
+      }
+      sawDown = true;
+      timer = setTimeout(() => void look(), PROBE_MS[Math.min(tries++, PROBE_MS.length - 1)]);
+    };
+    void look();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, []);
+  if (signedOut) return <SignedOut />;
   return (
     <Frame label="Can't reach Warpcore">
       <EmptyState
         tone="critical"
         overline="Connection"
         title="Can't reach Warpcore."
-        body={short ? undefined : "Check your connection. You may need to sign in again."}
+        body={short ? undefined : "Trying again on its own. Check your connection if this stays."}
         action={<Button onClick={reload}>Try again</Button>}
       />
     </Frame>

@@ -196,3 +196,27 @@ test("offers sign-in when the API says so", async ({ page }) => {
   await expect(frame.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(page.locator('[data-slot="title-row"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
 });
+
+test("comes back by itself once a restarting server answers again (a deploy)", async ({ page }) => {
+  await signedIn(page);
+  // The API is down: every call fails, /api/me too.
+  await page.route("**/api/sessions", (r) => r.fulfill({ status: 502, body: "Bad gateway" }));
+  await page.route("**/api/me", (r) => r.fulfill({ status: 502, body: "Bad gateway" }));
+  await page.goto("/");
+  await expect(page.getByRole("main", { name: "Can't reach Warpcore" })).toBeVisible();
+  // It comes back: no press needed.
+  await page.unroute("**/api/sessions");
+  await page.unroute("**/api/me");
+  await signedIn(page);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible({ timeout: 15_000 });
+});
+
+test("says to sign in when the screen finds the sign-in ran out", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/sessions", (r) => r.abort());
+  await page.route("**/api/aliases", (r) => r.abort());
+  // Cloudflare Access answers the API with a redirect to its sign-in page once the session ends.
+  await page.route("**/api/me", (r) => r.fulfill({ status: 302, headers: { location: "https://snds.cloudflareaccess.com/cdn-cgi/access/login" } }));
+  await page.goto("/");
+  await expect(page.getByRole("main", { name: "Sign in" }).getByRole("button", { name: "Sign in" })).toBeVisible();
+});

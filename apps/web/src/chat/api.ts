@@ -39,6 +39,20 @@ async function signInExpired(): Promise<boolean> {
 }
 
 /**
+ * One look at the server, for a screen that waits on it: `up` (it answers), `signed-out` (Cloudflare
+ * Access wants a sign-in first) or `down` (no answer, or an error while it restarts).
+ */
+export async function probeServer(): Promise<"up" | "signed-out" | "down"> {
+  try {
+    const response = await fetch("/api/me", { redirect: "manual", cache: "no-store" });
+    if (response.type === "opaqueredirect" || response.status === 401) return "signed-out";
+    return response.ok ? "up" : "down";
+  } catch {
+    return "down";
+  }
+}
+
+/**
  * What every answer can tell the shell about the app as a whole (Warpcore U-04): the sign-in ran out
  * (any 401), or the server sent something this copy can't read (a schema failed), which with a newer
  * build on offer means this copy is too old. Said to whoever listens; nothing changes here.
