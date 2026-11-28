@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { resetClock } from "./reset";
-import { AppFrameColumn, AppFrameInset, Badge, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, StatusLabel, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
 import { SPEND_WARN_AT, type AliasSpend, type Spend, type SpendCaps, type SpendState } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { aliasLabel } from "../chat/auto-alias";
@@ -46,8 +46,9 @@ function DayLabel() {
 const bar = (todayUsd: number, capUsd: number) => (capUsd > 0 ? { value: Math.min(todayUsd, capUsd), max: capUsd } : { value: 1, max: 1 });
 
 function stateBadge(state: SpendState): ReactNode {
-  if (state === "paused") return <Badge tone="critical">Paused</Badge>;
-  if (state === "warning") return <Badge tone="warning">Near cap</Badge>;
+  // One style for status: the mark and a word (page review, 2026-11-28). Amber stays for Needs you.
+  if (state === "paused") return <StatusLabel state="paused">Paused</StatusLabel>;
+  if (state === "warning") return <StatusLabel state="idle">Near cap</StatusLabel>;
   return null;
 }
 

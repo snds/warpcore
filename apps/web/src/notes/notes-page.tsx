@@ -141,7 +141,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
 
   if (read === null && failed) {
     return (
-      <AppFrameColumn aria-label="Notes">
+      <AppFrameColumn aria-label="Notes" list={!phone}>
         {head}
         <EmptyState tone="critical" title={FAILED} body="Check your connection and try again." actionLabel="Try again" onAction={() => void load()} />
       </AppFrameColumn>
@@ -149,7 +149,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
   }
 
   return (
-    <AppFrameColumn aria-label="Notes">
+    <AppFrameColumn aria-label="Notes" list={!phone}>
       {head}
       <div className="flex flex-col gap-6 pb-6">
         {(problem || (failed && read)) && (

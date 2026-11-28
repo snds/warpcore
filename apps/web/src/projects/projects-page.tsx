@@ -38,7 +38,7 @@ export function ProjectsPage() {
   const [importing, setImporting] = useState(false);
 
   return (
-    <AppFrameColumn aria-label="Projects" onRefresh={refresh.onRefresh}>
+    <AppFrameColumn aria-label="Projects" list={!phone} onRefresh={refresh.onRefresh}>
       <div data-slot="projects" className="flex flex-col gap-6 pb-6">
         <AppFramePageHead
           bar
