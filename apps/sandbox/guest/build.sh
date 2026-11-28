@@ -34,6 +34,15 @@ python3 -m pip --python /opt/openhands/bin/python install --quiet --no-cache-dir
   --no-build-isolation --ignore-installed --only-binary=:all: --no-binary=psutil,func-timeout,pyperclip \
   -r "$SRC/openhands-requirements.txt"
 cp -a /opt/openhands "$R/opt/openhands"
+# Landscape pick 4: a browser for the task to look at its own work, through Playwright's MCP server. Alpine's
+# Chromium, since Playwright's own builds need glibc. Pinned; no install scripts, so it downloads no browser.
+apk add --no-cache --root "$R" chromium font-noto
+npm install -g --silent --ignore-scripts --prefix "$R/usr/local" @playwright/mcp@0.0.85
+CHROMIUM=$(cd "$R" && ls usr/bin/chromium usr/bin/chromium-browser 2>/dev/null | head -n 1)
+[ -n "$CHROMIUM" ] || { echo "no chromium in the guest" >&2; exit 1; }
+sed "s#@CHROMIUM@#/$CHROMIUM#" "$SRC/browser-mcp.json" > "$R/opt/browser-mcp.json"
+chmod 644 "$R/opt/browser-mcp.json"
+
 # Repos that use pnpm. It switches itself to a repo's own packageManager version, through the npm mirror.
 npm install -g --silent --prefix "$R/usr/local" pnpm@10.28.0
 

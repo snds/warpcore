@@ -91,6 +91,12 @@ jobs:
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       REGISTRY: ghcr.io/snds
     steps:
+      # The runner's own toolchains (Android, .NET, Haskell, CodeQL) fill most of its disk, and the sandbox image,
+      # with a browser in its guest, needs the room. None of them are used here.
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@v4
         # The history back to the published build, for what changed since.
         with: { fetch-depth: 0 }

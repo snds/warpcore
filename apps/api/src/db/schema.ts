@@ -231,6 +231,24 @@ export const queuedMessages = pgTable(
   (t) => [index("queued_messages_session").on(t.sessionId, t.createdAt)],
 );
 
+/**
+ * Landscape pick 6: a reply's words so far, written every couple of seconds while it streams. A finished reply
+ * removes its row. One still here at start-up was cut off by a restart, and becomes an interrupted message the
+ * person can Continue, so a restart loses at most the last couple of seconds of a reply instead of all of it.
+ */
+export const replyDrafts = pgTable("reply_drafts", {
+  replyId: uuid("reply_id").primaryKey(),
+  sessionId: uuid("session_id")
+    .notNull()
+    .references(() => sessions.id, { onDelete: "cascade" }),
+  ownerSub: text("owner_sub").notNull(),
+  alias: text("alias").notNull(),
+  model: text("model"),
+  routing: text("routing"),
+  content: text("content").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const messages = pgTable(
   "messages",
   {
