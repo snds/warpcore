@@ -356,7 +356,6 @@ test.describe("the states that close the whole app", () => {
         await serve(page, world);
         await page.goto("/tasks");
         const signIn = page.getByRole("main", { name: "Sign in" });
-        await expect(signIn.getByText("Sign-in · Cloudflare Access")).toBeVisible();
         await expect(signIn.getByText("Sign in to Warpcore.")).toBeVisible();
         await expect(signIn.getByText("Your drafts are kept on this device.")).toBeVisible();
         await expect(signIn.locator('[data-slot="app-lockup"]')).toBeVisible();
@@ -368,7 +367,6 @@ test.describe("the states that close the whole app", () => {
         world.start = "down";
         await page.reload();
         const cantReach = page.getByRole("main", { name: "Can't reach Warpcore" });
-        await expect(cantReach.getByText("Connection", { exact: true })).toBeVisible();
         await expect(cantReach.getByText("Can't reach Warpcore.")).toBeVisible();
         await expect(cantReach.getByRole("button")).toHaveText(["Try again"]);
         await expectNoBlockingViolations(page);
@@ -409,7 +407,6 @@ test.describe("the states that close the whole app", () => {
     const asked = await serve(page, world);
     await page.goto("/tasks");
     await expect(page.getByRole("heading", { name: "Board", level: 1 })).toBeVisible();
-    await expect(page.getByText("Board · Loading")).toBeVisible();
     await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(5);
     await expect(page.locator('[data-slot="status-orb"]')).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Sections" }).or(page.getByRole("navigation", { name: "Places", exact: true }))).toBeVisible();

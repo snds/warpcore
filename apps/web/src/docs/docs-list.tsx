@@ -84,9 +84,6 @@ export function docsShape(lists: Pick<DocsLists, DocKind>) {
   };
 }
 
-/** `Library · 41`, with a plus when either read came back at its cap. */
-export const docsOverline = (total: number, capped: boolean) => `Library · ${count(total)}${capped ? "+" : ""}`;
-
 const ALL = "all";
 const NO_PROJECT = "none";
 type Shown = typeof ALL | DocKind;
@@ -137,7 +134,7 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
   if (shape.empty)
     return (
       <section aria-label="Library" className="flex flex-col pb-6">
-        <AppFramePageHead overline={docsOverline(0, false)} title="Library" actions={checkAgain} />
+        <AppFramePageHead title="Library" actions={checkAgain} />
         {/* EmptyState keeps 16 in from the column's edge. On a phone the head is 16 in too; on a wider
             screen the head starts at the edge, so the empty state is drawn out to it: one left edge. */}
         <div className={phone ? undefined : "-mx-4"}>
@@ -157,13 +154,13 @@ export function DocsList({ lists, openId, refresh }: { lists: DocsLists; openId:
   if (shape.unreadable)
     return (
       <section aria-label="Library">
-        <EmptyState tone="critical" overline="Library" title="The Library couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+        <EmptyState tone="critical" title="The Library couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
       </section>
     );
 
   return (
     <section aria-label="Library" aria-busy={shape.loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead overline={shape.loading ? "Library · Loading" : docsOverline(shape.total, shape.capped)} title="Library" actions={headActions} />
+      <AppFramePageHead title="Library" actions={headActions} />
       {!shape.loading && (
         <div data-library-filters="" className={`flex flex-wrap items-center gap-3 pb-4 ${phone ? "px-4" : ""}`}>
           <div className="w-full max-w-72">

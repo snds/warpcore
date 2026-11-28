@@ -124,13 +124,13 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
     );
   }
   if (docs === null) {
-    return <EmptyState tone="critical" overline="Artifacts" title="Artifacts couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={again} />;
+    return <EmptyState tone="critical" title="Artifacts couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={again} />;
   }
 
   if (docs.length === 0 && withDiff.length === 0 && pages.length === 0) {
     return (
       <div data-tab="artifacts" className="flex flex-col gap-2">
-        <EmptyState overline="Artifacts · 0" title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
+        <EmptyState title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
         {problemLine("canvas")}
       </div>
     );
@@ -141,7 +141,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
     const words = KINDS[kind];
     return (
       <section aria-label={words.section} className="flex flex-col gap-2">
-        <SectionHeader title={words.section} count={list.length} level={3} action={newButton(kind)} />
+        <SectionHeader title={words.section} level={3} action={newButton(kind)} />
         {problemLine(kind)}
         {list.length > 0 && (
           <ul aria-label={words.section} className="flex flex-col gap-2">
@@ -179,7 +179,7 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
       {docSection("note")}
       {withDiff.length > 0 && (
         <section aria-label="Diffs" className="flex flex-col gap-2">
-          <SectionHeader title="Diffs" count={withDiff.length} level={3} />
+          <SectionHeader title="Diffs" level={3} />
           <ul aria-label="Diffs" className="flex flex-col gap-2">
             {withDiff.map((task) => (
               <li key={task.id} data-diff={task.id}>

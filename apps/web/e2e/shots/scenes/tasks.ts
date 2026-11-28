@@ -466,7 +466,7 @@ export const scenes: Scene[] = [
       // The list's read never answers; everything else does.
       await page.route(/\/api\/tasks$/, () => undefined);
       await page.goto("/tasks");
-      await expect(tasksPlace(page)).toContainText("Tasks · Loading");
+      await expect(tasksPlace(page).locator('[data-slot="skeleton"]').first()).toBeVisible();
     },
   },
   {
@@ -513,7 +513,6 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/tasks");
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(200);
-      await expect(tasksPlace(page)).toContainText("/200+");
     },
   },
   {

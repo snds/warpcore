@@ -905,7 +905,6 @@ export function Conversation() {
     return (
       <div className="flex min-h-0 flex-1 flex-col p-3">
         <EmptyState
-          overline="Chat"
           title="This chat isn't here."
           body="It may have been deleted on another device."
           action={

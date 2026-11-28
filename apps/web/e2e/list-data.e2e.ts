@@ -384,16 +384,15 @@ test("offers the work filter only once there's a work chat", async ({ page }) =>
   await expect.poll(() => titles(page)).toEqual(["Job"]);
 });
 
-test("the head counts the chats, and says so at the server's cap with a foot line", async ({ page }) => {
+test("the head carries no count; at the server's cap a foot line says so", async ({ page }) => {
   await open(page, [make(1, "One"), make(2, "Two")]);
   const column = page.getByRole("region", { name: "Chats" });
   await expect(column.getByRole("heading", { name: "Chats" })).toBeVisible();
-  await expect(column.locator('[data-slot="page-head-count"]')).toHaveText("2");
+  await expect(column.locator('[data-slot="page-head-count"]')).toHaveCount(0);
   await expect(column).not.toContainText("Showing the newest");
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await open(page, Array.from({ length: 100 }, (_, n) => make(n + 1, `Chat ${n + 1}`)));
-  await expect(column.locator('[data-slot="page-head-count"]')).toHaveText("100+");
   await expect(column.getByText("Showing the newest 100. Search finds older ones.")).toBeAttached();
 });
 
@@ -414,7 +413,6 @@ test("says what a filter narrows to, marks View options, and Clear takes it off"
 
 test("with no chats, says so, with no action of its own", async ({ page }) => {
   await open(page, []);
-  await expect(page.getByRole("region", { name: "Chats" }).locator('[data-slot="page-head-count"]')).toHaveText("0");
   await expect(list(page)).toContainText("No chats yet.");
   await expect(list(page).getByRole("button")).toHaveCount(0);
 });

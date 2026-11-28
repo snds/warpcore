@@ -132,7 +132,6 @@ test.describe("laptop", () => {
     fake.attention = { paused: [], flagged: [] };
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(review(page).getByText("Nothing held.")).toBeVisible();
-    await expect(review(page).getByText("Monitor · 0")).toBeVisible();
   });
 });
 

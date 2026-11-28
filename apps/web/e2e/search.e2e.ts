@@ -44,7 +44,6 @@ test("finds chats by title and by message text, marks the match, and opens the r
 test("says when nothing matches", async ({ page }) => {
   await serve(page);
   await page.goto("/search?q=zzz");
-  await expect(search(page).getByText("Search · 0")).toBeVisible();
   await expect(search(page).getByText("Nothing matches.")).toBeVisible();
   await expect(search(page).getByText("Try fewer or different words.")).toBeVisible();
   await expect(said(page)).toHaveText("No results");

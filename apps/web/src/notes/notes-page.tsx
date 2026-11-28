@@ -131,7 +131,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
   const head = (
     <AppFramePageHead
       size={phone ? "md" : "lg"}
-      overline={meta("Notes", read && `${notes.length} ${notes.length === 1 ? "note" : "notes"}`, waiting.length > 0 && `${waiting.length} waiting`)}
+      overline={meta(waiting.length > 0 && `${waiting.length} waiting`) || undefined}
       title={title}
       actions={<FloatButton size="m" icon="add" label="New note" onClick={startNew} />}
     />
@@ -141,7 +141,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
     return (
       <AppFrameColumn aria-label="Notes">
         {head}
-        <EmptyState tone="critical" overline="Notes" title={FAILED} body="Check your connection and try again." actionLabel="Try again" onAction={() => void load()} />
+        <EmptyState tone="critical" title={FAILED} body="Check your connection and try again." actionLabel="Try again" onAction={() => void load()} />
       </AppFrameColumn>
     );
   }
@@ -170,7 +170,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
           <>
             {waiting.length > 0 && (
               <section aria-label="Waiting on you" className="flex flex-col gap-3">
-                <SectionHeader title="Waiting on you" count={waiting.length} level={2} inset={phone} />
+                <SectionHeader title="Waiting on you" level={2} inset={phone} />
                 <AppFrameInset>
                   <ul className="flex flex-col gap-4">
                     {waiting.map((proposal) => {
@@ -210,7 +210,6 @@ export function NotesPage({ route }: { route: NotesRoute }) {
 
             {notes.length === 0 && !editing ? (
               <EmptyState
-                overline="Notes"
                 title="No notes yet."
                 body="What you and your agents keep about this work shows here."
                 actionLabel="New note"
@@ -219,7 +218,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
             ) : (
               notes.length > 0 && (
                 <section aria-label="Notes" className="flex flex-col">
-                  <SectionHeader title="Notes" count={notes.length} level={2} inset={phone} />
+                  <SectionHeader title="Notes" level={2} inset={phone} />
                   <ul aria-label="Notes">
                     {notes.map((note) => (
                       <ListRow
@@ -243,7 +242,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
 
             {recent.length > 0 && (
               <section aria-label="Changed lately" className="flex flex-col">
-                <SectionHeader title="Changed lately" count={recent.length} level={2} inset={phone} />
+                <SectionHeader title="Changed lately" level={2} inset={phone} />
                 <ul aria-label="Changed lately">
                   {recent.map((proposal) => (
                     <ListRow

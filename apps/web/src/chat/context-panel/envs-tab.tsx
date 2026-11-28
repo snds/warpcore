@@ -50,7 +50,7 @@ function useSources() {
 function Section({ title, count: shown, action, children }: { title: string; count?: number; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
-      <SectionHeader title={title} count={shown} level={3} action={action} />
+      <SectionHeader title={title} level={3} action={action} />
       <div className="flex flex-col">{children}</div>
     </section>
   );
@@ -103,7 +103,7 @@ export function EnvsTab({ session }: { session: Session }) {
       </Section>
 
       {latest?.repo && (
-        <Section title="Repository" count={1}>
+        <Section title="Repository">
           <div role="list" aria-label="Repository">
             <ListRow role="listitem" metaStyle="plain" title={repoName(latest.repo.remote)} meta={latest.repo.baseRef} />
           </div>

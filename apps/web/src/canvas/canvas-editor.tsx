@@ -255,7 +255,7 @@ export default function CanvasEditor({
     };
   }, [docId]);
 
-  if (state === "refused") return <EmptyState overline="Library" title="This doc isn't here any more." />;
+  if (state === "refused") return <EmptyState title="This doc isn't here any more." />;
 
   return (
     <div className={mount?.scroll === "column" ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
@@ -263,7 +263,7 @@ export default function CanvasEditor({
       {state === "away" && (
         <AppFrameInset>
           <p role="status" className="shrink-0 type-meta text-muted-foreground pb-2">
-            Reconnecting // edits sync when it's back
+            Reconnecting · edits sync when it's back
           </p>
         </AppFrameInset>
       )}

@@ -101,7 +101,7 @@ function AliasRow({ alias }: { alias: AliasSpend }) {
 function ByAlias({ aliases, inset }: { aliases: AliasSpend[]; inset: boolean }) {
   return (
     <section aria-label="By alias" className="flex flex-col">
-      <SectionHeader title="By alias" count={aliases.length} level={2} inset={inset} />
+      <SectionHeader title="By alias" level={2} inset={inset} />
       <ul aria-label="By alias">
         {aliases.map((alias) => (
           <AliasRow key={alias.alias} alias={alias} />
@@ -216,7 +216,7 @@ export function SpendPage() {
       <h1 className="sr-only">Spend</h1>
       <div className="flex flex-col gap-6 pb-6">
         {spend === null && failed ? (
-          <EmptyState tone="critical" overline="Spend" title="Spend couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={() => void readSpend()} />
+          <EmptyState tone="critical" title="Spend couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={() => void readSpend()} />
         ) : (
           <AppFrameInset>
             <div className="flex flex-col gap-4">
