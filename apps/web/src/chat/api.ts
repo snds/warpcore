@@ -234,6 +234,8 @@ export const api = {
   suggestions: (sessionId: string) => request(SuggestionsResponse, `/sessions/${sessionId}/suggestions`).then((r) => r.suggestions),
   /** TH.3: rename a project, archive it, or set its icon and colour (null goes back to the defaults). */
   updateProject: (id: string, change: UpdateProjectRequest) => request(ProjectResponse, `/projects/${id}`, change, "PATCH").then((r) => r.project),
+  /** Import canvas, decision 20: a new chat holding only an imported chat's resume brief. */
+  restartFromBrief: (id: string) => request(z.object({ session: Session }), `/sessions/${id}/restart-from-brief`, {}).then((r) => r.session),
   /** Import canvas, decision 4: where a project's context lives, what's in it, and a folder that looks like its own. */
   projectContext: (id: string) => request(ProjectContextResponse, `/projects/${id}/context`),
   /** The project folders in the server's copy of the workspace. */

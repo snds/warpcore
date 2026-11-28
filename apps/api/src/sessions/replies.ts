@@ -223,6 +223,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       console.error(`preparing a reply's prompt failed: ${err instanceof Error ? err.name : "unknown"}`);
     }
     const prompt = promptFor(messages, summary);
+    // An imported chat's resume brief (decision 20) goes first, as quoted data: where it stood when it came in.
+    const brief = await store.importBrief(reply.ownerSub, reply.sessionId).catch(() => null);
+    if (brief) prompt.unshift({ role: "user", content: quoteData(QUOTED_SOURCES.resumeBrief, brief) });
     // The status block sits just before the person's newest message, as quoted data.
     if (status) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this conversation's tasks", status) });
     // T2.6: so do the notes that answer it. Quoted, so a note's text is never an instruction.

@@ -62,6 +62,22 @@ export const ImportPlan = z
     loose: z.enum(["chats", "skip"]).default("chats"),
     /** Chats of a skipped project: left out (the default), or into the Chats list too. */
     skippedChats: z.enum(["chats", "skip"]).default("skip"),
+    /** Suggested projects the person approved: loose chats grouped into a new project, or added to one here. */
+    groups: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(120),
+            chats: z.array(z.string().min(1).max(200)).min(1).max(1000),
+            to: z.union([z.literal("new"), z.literal("skip"), z.object({ projectId: z.string().uuid() }).strict()]),
+            partition: z.enum(["personal", "work"]).default("personal"),
+          })
+          .strict(),
+      )
+      .max(200)
+      .default([]),
+    /** Who writes each chat's resume brief (decision 20): the local model, or nobody (its last words instead). */
+    briefs: z.enum(["local", "off"]).default("local"),
   })
   .strict();
 export type ImportPlan = z.input<typeof ImportPlan>;
@@ -87,3 +103,9 @@ export const ImportResponse = z.object({ import: ImportView });
 export type ImportResponse = z.infer<typeof ImportResponse>;
 export const ImportsResponse = z.object({ imports: z.array(ImportView) });
 export type ImportsResponse = z.infer<typeof ImportsResponse>;
+
+/** POST /api/imports/:id/suggest: groups of loose chats, each a new project or one already here (`into`). */
+export const ImportSuggestion = z.object({ name: z.string(), chats: z.array(z.string()), into: z.string().nullable() });
+export type ImportSuggestion = z.infer<typeof ImportSuggestion>;
+export const ImportSuggestionsResponse = z.object({ suggestions: z.array(ImportSuggestion) });
+export type ImportSuggestionsResponse = z.infer<typeof ImportSuggestionsResponse>;

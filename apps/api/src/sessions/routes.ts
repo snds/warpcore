@@ -200,6 +200,14 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     return steps ? c.json({ suggestions: steps }) : notFound(c);
   });
 
+  /** Start again from the brief (decision 20): a new chat holding only an imported chat's brief. */
+  app.post("/:id/restart-from-brief", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const made = await store.restartFromBrief(c.get("identity").sub, id.data);
+    return made ? c.json({ session: made }, 201) : notFound(c);
+  });
+
   /** pi-desktop's rewrite-my-prompt: a clearer draft, to show as one the person can undo. Nothing is sent. */
   app.post("/:id/rewrite", async (c) => {
     const id = SessionId.safeParse(c.req.param("id"));

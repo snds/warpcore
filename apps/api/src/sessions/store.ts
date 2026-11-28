@@ -43,6 +43,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   asking: false,
   checklist: row.checklist ?? null,
   imported: row.importSource ? { source: row.importSource, url: row.importUrl } : null,
+  hasBrief: Boolean(row.importBrief),
 });
 
 const toMessage = (row: typeof messages.$inferSelect): Message => ({
@@ -249,6 +250,26 @@ export function createSessionStore(db: Db) {
     },
 
     /** A project's instructions (Project Settings), as the person wrote them; null when it has none or isn't theirs. */
+    /** An imported chat's resume brief (decision 20), or null. */
+    async importBrief(ownerSub: string, sessionId: string): Promise<string | null> {
+      const [row] = await db.select({ brief: sessions.importBrief }).from(sessions).where(owned(ownerSub, sessionId));
+      return row?.brief?.trim() ? row.brief : null;
+    },
+
+    /**
+     * Start again from the brief (decision 20): a new chat in the same project that holds only the brief, so its
+     * first reply starts from where the imported chat stood, without its whole history. Null: no such chat or brief.
+     */
+    async restartFromBrief(ownerSub: string, sessionId: string): Promise<Session | null> {
+      const [row] = await db.select().from(sessions).where(owned(ownerSub, sessionId));
+      if (!row?.importBrief) return null;
+      const [made] = await db
+        .insert(sessions)
+        .values({ ownerSub, title: row.title, namedBy: row.title ? "person" : null, projectId: row.projectId, projectTag: row.projectTag, partition: row.partition, importBrief: row.importBrief })
+        .returning();
+      return toSession(made!);
+    },
+
     async projectInstructions(ownerSub: string, projectId: string): Promise<string | null> {
       const [row] = await db.select({ instructions: projects.instructions }).from(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, projectId)));
       return row?.instructions.trim() ? row.instructions.trim() : null;

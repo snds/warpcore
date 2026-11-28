@@ -24,3 +24,22 @@ describe("where an imported project goes first (decision 3)", () => {
     ]);
   });
 });
+
+describe("suggested projects the person approves (decision 9)", () => {
+  it("brings in only approved groups, into the project they named when it's here", async () => {
+    const { groupsFor } = await import("./import-dialog");
+    const id = "22222222-2222-4222-8222-222222222222";
+    const suggestions = [
+      { name: "Cooking", chats: ["a"], into: null },
+      { name: "Warpcore bits", chats: ["b"], into: "Warpcore" },
+      { name: "Gone", chats: ["c"], into: "Nowhere" },
+      { name: "Unasked", chats: ["d"], into: null },
+    ];
+    const idOf = (n: string) => (n === "Warpcore" ? id : null);
+    expect(groupsFor(suggestions, { Cooking: "new", "Warpcore bits": "into", Gone: "into" }, idOf)).toEqual([
+      { name: "Cooking", chats: ["a"], to: "new" },
+      { name: "Warpcore bits", chats: ["b"], to: { projectId: id } },
+      { name: "Gone", chats: ["c"], to: "new" },
+    ]);
+  });
+});

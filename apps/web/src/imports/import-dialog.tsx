@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AdaptiveDialog, Banner, Button, FilterChip, FilterChipGroup, Icon, Spinner } from "@unicron/ui";
-import { ImportPreview, ImportResponse, type ImportPick, type ImportPreviewProject, type ImportView } from "@warpcore/contracts";
+import { ImportPreview, ImportResponse, ImportSuggestionsResponse, type ImportPick, type ImportPlan, type ImportPreviewProject, type ImportSuggestion, type ImportView } from "@warpcore/contracts";
 import { ApiFailure, apiRequest } from "../chat/api";
-import { projectsChanged } from "../shell/projects";
+import { projectsChanged, useProjectNames } from "../shell/projects";
 import { wordsFor } from "../tasks/task-block";
 
 /** Where each Claude project goes: a new personal project, the Work space, one already here, or nowhere. */
@@ -30,6 +30,20 @@ export function planFor(projects: readonly ImportPreviewProject[], choices: Reco
   });
 }
 
+/** Where a suggested group goes: nowhere until approved, a new project, or the project it named. */
+type GroupChoice = "skip" | "new" | "into";
+
+/** The approved suggestions as the plan's groups. `into` needs the project's id, from its name. */
+export function groupsFor(suggestions: readonly ImportSuggestion[], choices: Record<string, GroupChoice>, idOf: (name: string) => string | null): NonNullable<ImportPlan["groups"]> {
+  return suggestions.flatMap((g): NonNullable<ImportPlan["groups"]> => {
+    const choice = choices[g.name] ?? "skip";
+    const id = g.into ? idOf(g.into) : null;
+    if (choice === "skip") return [];
+    if (choice === "into" && id) return [{ name: g.name, chats: g.chats, to: { projectId: id } }];
+    return [{ name: g.name, chats: g.chats, to: "new" as const }];
+  });
+}
+
 /** The export's bytes, as the request's body: it can be big, so it isn't read into the page first. */
 async function upload(file: File): Promise<ImportPreview> {
   const res = await fetch("/api/imports/claude", { method: "POST", headers: { "content-type": "application/zip" }, body: file });
@@ -50,6 +64,11 @@ const counts = (p: { chats: number; artifacts: number; files?: number }) =>
 export function ImportDialog({ onClose }: { onClose: () => void }) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
+  // Suggest projects (decision 9): asked once the preview is in, on the local model; null while it thinks.
+  const [suggestions, setSuggestions] = useState<ImportSuggestion[] | null>(null);
+  const [groupChoices, setGroupChoices] = useState<Record<string, GroupChoice>>({});
+  const names = useProjectNames();
+  const idOf = (name: string) => [...names].find(([, n]) => n.toLowerCase() === name.toLowerCase())?.[0] ?? null;
   const [run, setRun] = useState<ImportView | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -79,6 +98,13 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       const next = await upload(file);
       setPreview(next);
       setChoices(Object.fromEntries(next.projects.map((p) => [p.sourceId, firstChoice(p)])));
+      if (next.loose.chats > 0) {
+        setSuggestions(null);
+        apiRequest(ImportSuggestionsResponse, `/imports/${next.id}/suggest`, {}).then(
+          (r) => setSuggestions(r.suggestions),
+          () => setSuggestions([]),
+        );
+      } else setSuggestions([]);
     } catch (err) {
       setProblem(wordsFor(err));
     } finally {
@@ -92,7 +118,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setProblem(null);
     try {
-      const r = await apiRequest(ImportResponse, `/imports/${preview.id}/run`, { projects: planFor(preview.projects, choices), loose: "chats" });
+      const r = await apiRequest(ImportResponse, `/imports/${preview.id}/run`, { projects: planFor(preview.projects, choices), groups: groupsFor(suggestions ?? [], groupChoices, idOf), loose: "chats" });
       setRun(r.import);
     } catch (err) {
       setProblem(wordsFor(err));
@@ -165,8 +191,34 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 );
               })}
             </ul>
+            {preview.loose.chats > 0 && suggestions === null && (
+              <p className="flex items-center gap-2 type-caption text-text-secondary">
+                <Spinner />
+                Suggesting projects for chats in no project, on the local model
+              </p>
+            )}
+            {suggestions && suggestions.length > 0 && (
+              <ul role="list" aria-label="Suggested projects" className="flex flex-col">
+                {suggestions.map((g) => {
+                  const into = g.into && idOf(g.into) ? g.into : null;
+                  return (
+                    <li key={g.name} className="flex flex-col gap-2 py-3">
+                      <div className="flex min-w-0 flex-col">
+                        <span className="type-ui text-text-body">{into ? `Add to ${into}` : g.name}</span>
+                        <span className="type-caption text-text-secondary">{`Suggested · ${plural(g.chats.length, "chat")}`}</span>
+                      </div>
+                      <FilterChipGroup label={`Where ${g.name} goes`} value={groupChoices[g.name] ?? "skip"} onValueChange={(v) => setGroupChoices((c) => ({ ...c, [g.name]: v as GroupChoice }))}>
+                        <FilterChip value="skip">Skip</FilterChip>
+                        {into && <FilterChip value="into">{`Add to ${into}`}</FilterChip>}
+                        <FilterChip value="new">New project</FilterChip>
+                      </FilterChipGroup>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             {preview.loose.chats > 0 && (
-              <p className="type-caption text-text-secondary">{`${plural(preview.loose.chats, "chat")} in no project will land in Chats.`}</p>
+              <p className="type-caption text-text-secondary">{`Chats in no project, or skipped above, land in Chats.`}</p>
             )}
             {preview.skipped.length > 0 && <Banner tone="warning" size="compact" body={`Couldn't read: ${preview.skipped.join(", ")}.`} />}
           </>
