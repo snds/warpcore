@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { AdaptiveDialog, Banner, Button, FilterChip, FilterChipGroup, Icon, Spinner } from "@unicron/ui";
+import { AdaptiveDialog, Banner, Button, FilterChip, FilterChipGroup, Icon, Progress, Spinner } from "@unicron/ui";
 import { ImportPreview, ImportResponse, ImportSuggestionsResponse, type ImportPick, type ImportPlan, type ImportPreviewProject, type ImportSuggestion, type ImportView } from "@warpcore/contracts";
 import { ApiFailure, apiRequest } from "../chat/api";
 import { projectsChanged, useProjectNames } from "../shell/projects";
@@ -44,12 +44,49 @@ export function groupsFor(suggestions: readonly ImportSuggestion[], choices: Rec
   });
 }
 
-/** The export's bytes, as the request's body: it can be big, so it isn't read into the page first. */
-async function upload(file: File): Promise<ImportPreview> {
-  const res = await fetch("/api/imports/claude", { method: "POST", headers: { "content-type": "application/zip" }, body: file });
+/** Past this, the export goes in pieces: Cloudflare's free plan refuses one request over 100 MB. */
+export const ONE_REQUEST_BYTES = 90 * 1024 * 1024;
+const TRIES = 4;
+
+async function answer<T>(res: Response, parse: (body: unknown) => T): Promise<T> {
   const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
   if (!res.ok) throw new ApiFailure(res.status, body?.error?.message ?? "That didn't go through. Try again.");
-  return ImportPreview.parse(body);
+  return parse(body);
+}
+
+/**
+ * The export's bytes. A small one is the request's body; a big one goes in pieces, each sent again if the
+ * connection drops, carrying on from what the server says it has. Neither is read into the page first.
+ */
+export async function upload(file: File, onProgress: (fraction: number) => void = () => {}): Promise<ImportPreview> {
+  if (file.size <= ONE_REQUEST_BYTES) {
+    const res = await fetch("/api/imports/claude", { method: "POST", headers: { "content-type": "application/zip" }, body: file });
+    return answer(res, (b) => ImportPreview.parse(b));
+  }
+  const json = { "content-type": "application/json" };
+  const started = await answer(await fetch("/api/imports/claude/uploads", { method: "POST", headers: json, body: JSON.stringify({ size: file.size }) }), (b) => b as { upload: string; chunkBytes: number; received: number });
+  const at = `/api/imports/claude/uploads/${started.upload}`;
+  let received = started.received;
+  let failures = 0;
+  while (received < file.size) {
+    onProgress(received / file.size);
+    try {
+      const res = await fetch(`${at}?offset=${received}`, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: file.slice(received, received + started.chunkBytes) });
+      const body = (await res.json().catch(() => null)) as { received?: number } | null;
+      if (res.status === 409 && typeof body?.received === "number") received = body.received;
+      else if (res.ok && typeof body?.received === "number") {
+        received = body.received;
+        failures = 0;
+      } else throw new ApiFailure(res.status, "That didn't go through. Try again.");
+    } catch (err) {
+      if (++failures >= TRIES) throw err;
+      // Ask what arrived, then carry on from there.
+      const status = await fetch(at).then((r) => (r.ok ? (r.json() as Promise<{ received: number }>) : null), () => null);
+      if (status) received = status.received;
+    }
+  }
+  onProgress(1);
+  return answer(await fetch(`${at}/done`, { method: "POST", headers: json, body: "{}" }), (b) => ImportPreview.parse(b));
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -71,6 +108,8 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const idOf = (name: string) => [...names].find(([, n]) => n.toLowerCase() === name.toLowerCase())?.[0] ?? null;
   const [run, setRun] = useState<ImportView | null>(null);
   const [busy, setBusy] = useState(false);
+  // How much of a big export has gone up, 0 to 1; null for a small one, which goes in one request.
+  const [sent, setSent] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const listLabel = useId();
@@ -95,7 +134,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setProblem(null);
     try {
-      const next = await upload(file);
+      const next = await upload(file, file.size > ONE_REQUEST_BYTES ? setSent : undefined);
       setPreview(next);
       setChoices(Object.fromEntries(next.projects.map((p) => [p.sourceId, firstChoice(p)])));
       if (next.loose.chats > 0) {
@@ -109,6 +148,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       setProblem(wordsFor(err));
     } finally {
       setBusy(false);
+      setSent(null);
       if (picker.current) picker.current.value = "";
     }
   };
@@ -159,6 +199,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
               <Icon name="ZIP" />
               Add the export
             </Button>
+            {sent !== null && (
+              <div className="w-full">
+                <Progress value={Math.round(sent * 100)} aria-label={`Uploading, ${Math.round(sent * 100)}%`} />
+              </div>
+            )}
           </div>
         )}
         {preview && !run && (
