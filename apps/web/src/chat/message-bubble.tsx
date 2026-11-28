@@ -1,8 +1,8 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { aliasLabel } from "./auto-alias";
-import { Button, COPIED_FOR_MS, ChatMessage, Collapsible, CollapsibleContent, CollapsibleTrigger, ChatMessageMetaButton, Icon, IconButton, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
+import { Button, COPIED_FOR_MS, ChatMessage, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, IconButton, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
 import { isLocalModel, type Message } from "@warpcore/contracts";
-import { meta } from "../shell/format";
+import { clockTime, meta } from "../shell/format";
 import { useLongPress } from "../shell/long-press";
 import { handoffParts } from "./handoff";
 import { quoteLine, quotedParts } from "./reply-quote";
@@ -23,8 +23,8 @@ const ENDED: Partial<Record<Message["status"], string>> = {
 
 type Provenance = Pick<Message, "alias" | "model" | "routing" | "inputTokens" | "outputTokens" | "costUsd">;
 
-/** A message's time, as the frames draw it: `14:03`. */
-export const clock = (at: string) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** A message's time, in the person's own clock: `7:14 AM` (page review issue 9: plain local times). */
+export const clock = (at: string) => clockTime(at);
 
 /** Where the reply's words went: this machine, or a cloud account, and whether as the fallback. */
 function routeWords({ model, routing }: Pick<Provenance, "model" | "routing">) {
@@ -33,10 +33,11 @@ function routeWords({ model, routing }: Pick<Provenance, "model" | "routing">) {
   return routing === "fallback" ? `${where}, as a fallback` : where;
 }
 
-/** `· cloud` when the words left this machine, `· fallback` when the alias fell back. Today's "left your desktop", where the eye is. */
-export function routeMarks({ model, routing }: Pick<Provenance, "model" | "routing">) {
-  return [model && !isLocalModel(model) && "cloud", routing === "fallback" && "fallback"];
-}
+/**
+ * The one quiet note a reply can carry (page review issue 5): replies have no label, unless the
+ * fallback answered. Where the words went, the model, tokens and cost live behind the details button.
+ */
+export const FALLBACK_NOTE = "Answered by the fallback";
 
 const NUMBER = new Intl.NumberFormat("en-US");
 
@@ -48,7 +49,9 @@ export function AnsweredBy({ alias, model, routing, inputTokens, outputTokens, c
   const name = aliasLabel(alias);
   return (
     <Popover>
-      <PopoverTrigger openOnHover render={<ChatMessageMetaButton aria-label={`Answered by ${name}. Show details.`} />}>{name}</PopoverTrigger>
+      <PopoverTrigger openOnHover render={<Button variant="ghost" size="icon-sm" aria-label={`Answered by ${name}. Show details.`} />}>
+        <Icon name="information" />
+      </PopoverTrigger>
       <PopoverContent align="start">
         <MetaList>
           <MetaItem label="Model">
@@ -63,22 +66,13 @@ export function AnsweredBy({ alias, model, routing, inputTokens, outputTokens, c
   );
 }
 
-/** The meta of an agent's message: `General · 14:03 · cloud`, the alias a button. Facts that aren't known are left out. */
-export function agentMeta(provenance: Provenance, at: string | null, ...more: (string | false | null | undefined)[]): ReactNode {
-  const rest = meta(at && clock(at), ...more);
-  if (!provenance.alias) return rest || undefined;
-  return (
-    <>
-      <AnsweredBy {...provenance} alias={provenance.alias} />
-      {rest && ` · ${rest}`}
-    </>
-  );
-}
+/** The meta of an agent's message: nothing, or the fallback note when the fallback answered. */
+export const agentMeta = ({ routing }: Pick<Provenance, "routing">) => (routing === "fallback" ? FALLBACK_NOTE : undefined);
 
 /** A reply being written (U-07): the phases, in the meta after the orb. */
 export function LiveChatMessage({ provenance, name, phase, orb, text, writingSeq = null, children }: { provenance: Provenance; name: string; phase: string; orb: StatusOrbState; text: string; /** The seq the reply will be kept at, for its pages' addresses. */ writingSeq?: number | null; children?: ReactNode }) {
   return (
-    <ChatMessage role="agent" state="streaming" meta={provenance.alias ? agentMeta(provenance, null) : name} phase={meta(phase, ...routeMarks(provenance).filter((m) => m === "fallback"))} orb={orb}>
+    <ChatMessage role="agent" state="streaming" meta={provenance.alias ? agentMeta(provenance) : name} phase={phase} orb={orb}>
       {text !== "" && (
         <ReplyBlocks.Provider value={{ seq: writingSeq, writing: true }}>
           <StreamingText text={text} />
@@ -124,7 +118,7 @@ function CopyMessage({ text }: { text: string }) {
 /**
  * One message, on Unicron's ChatMessage (U-07): the person's in a bubble on its side, with
  * `You · 14:02`; a model's across the slot in the response role, because replies hold code and
- * tables, with `General · 14:03 · cloud`. Reply and Copy on every message with words; Edit on the person's
+ * tables, with no label (only a quiet note when the fallback answered) and a details button beside Copy. Reply and Copy on every message with words; Edit on the person's
  * last. `error` is the line under the newest message when nothing answered it, with `retry` beside it.
  */
 /** The words selected inside the message holding `from`, if any: Reply quotes just those (TH.8). */
@@ -241,7 +235,20 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
   }
   const ended = ENDED[message.status];
   return (
-    <ChatMessage data-message-id={message.id} role="agent" meta={agentMeta(message, message.createdAt, ...routeMarks(message))} endMarks={ended ? [ended] : undefined} state={state} error={error ?? undefined} retry={retry} actions={copy ?? undefined}>
+    <ChatMessage data-message-id={message.id} role="agent" meta={agentMeta(message)}
+      endMarks={ended ? [ended] : undefined}
+      state={state}
+      error={error ?? undefined}
+      retry={retry}
+      actions={
+        copy || message.alias ? (
+          <>
+            {copy}
+            {message.alias && <AnsweredBy {...message} alias={message.alias} />}
+          </>
+        ) : undefined
+      }
+    >
       <ReplyBlocks.Provider value={{ seq: message.seq, writing: false }}>
         <StreamingText text={message.content} />
       </ReplyBlocks.Provider>

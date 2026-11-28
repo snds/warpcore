@@ -10,7 +10,7 @@ import { readDraft } from "../chat/drafts";
 import { DOCS_PATH, sessionPath } from "../chat/route";
 import { UNTITLED } from "../chat/title";
 import { DetailChrome } from "../shell/detail-chrome";
-import { markCount, meta } from "../shell/format";
+import { clockTime, markCount, meta } from "../shell/format";
 import { goBack, navigate, useRoute } from "../shell/navigation";
 import { useViewer } from "../shell/status";
 import { useToast } from "../shell/toasts";
@@ -63,10 +63,10 @@ async function findDoc(docId: string, chat: string | null): Promise<Found> {
 /** A Library row as the doc it describes. */
 const asDoc = (item: LibraryItem): Doc => ({ id: item.id, sessionId: item.sessionId, projectId: item.projectId, kind: item.kind, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt });
 
-/** When it was last edited, as the reader's overline says it: the clock today (`13:40`), else the day (`Nov 9`). */
+/** When it was last edited, as the reader's overline says it: the clock today (`1:40 PM`), else the day (`Nov 9`). */
 export function editedAt(at: string, now = new Date()): string {
   const when = new Date(at);
-  if (when.toDateString() === now.toDateString()) return `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
+  if (when.toDateString() === now.toDateString()) return clockTime(when);
   return when.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 

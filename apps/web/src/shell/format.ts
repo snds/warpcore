@@ -31,10 +31,19 @@ export function cappedCount(n: number, cap: number): string {
 }
 
 const two = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * A time of day on the person's own clock: `7:14 AM` where clocks have a.m. and p.m., `07:14` where they
+ * don't. Plain text, never a 24-hour or mono clock by rule (page review issue 9). Every time the app shows
+ * goes through here.
+ */
+const CLOCK = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+export const clockTime = (at: Date | string | number): string => CLOCK.format(new Date(at));
+
 const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /**
- * When, in a row, by the rule the four apps share (Warpcore 32): the clock time today (`14:26`), the weekday this
+ * When, in a row, by the rule the four apps share (Warpcore 32): the clock time today (`2:26 PM`), the weekday this
  * week (`Mon`), the date before that (`Nov 9`), with the year once it isn't this one (`Nov 9, 2025`). Local time.
  * How long ago goes in the row's tooltip (`ageWords`).
  */
@@ -42,7 +51,7 @@ export function rowTime(at: string, now = Date.now()): string {
   const when = new Date(at);
   const today = new Date(now);
   const days = Math.round((dayStart(today) - dayStart(when)) / DAY);
-  if (days <= 0) return `${two(when.getHours())}:${two(when.getMinutes())}`;
+  if (days <= 0) return clockTime(when);
   if (days < 7) return when.toLocaleDateString("en-US", { weekday: "short" });
   if (when.getFullYear() === today.getFullYear()) return when.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   return when.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

@@ -322,8 +322,8 @@ test.describe("laptop", () => {
     await expect(page.getByText("A question")).toBeVisible();
     await expect(page.getByText("the answer")).toHaveJSProperty("tagName", "STRONG");
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
-    // The meta says the words left this machine, by the alias's fallback (U-07).
-    await expect(page.locator('[data-slot="chat-message-meta"]').last()).toContainText("· cloud · fallback");
+    // The one quiet note a reply carries: the fallback answered (page review issue 5).
+    await expect(page.locator('[data-slot="chat-message-meta"]').last()).toHaveText("Answered by the fallback");
   });
 
   test("shows the physical model on hover", async ({ page }) => {
@@ -377,13 +377,12 @@ test.describe("laptop", () => {
     await expect(page.getByRole("tab", { name: /^Envs/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  test("a reply that left this machine says `// cloud`; one from the desktop doesn't", async ({ page }) => {
+  test("a reply carries no label; where its words went is in its details", async ({ page }) => {
     await open(page, { messages: [...EARLIER, message(5, { role: "user", content: "One more", alias: "strongest" }), message(6, { content: "From the cloud.", alias: "strongest", model: "anthropic/claude-opus-5-5", routing: "primary", inputTokens: 1204, outputTokens: 380, costUsd: "0.041000" })] });
-    const metas = page.locator('[data-slot="chat-message"][data-role="agent"] [data-slot="chat-message-meta"]');
-    await expect(metas.nth(0)).not.toContainText("cloud");
-    await expect(metas.nth(2)).toContainText(/ · cloud$/);
-    await expect(metas.nth(2)).not.toContainText("fallback");
-    // The alias opens the reply's details: model, route, tokens with thousands, cost.
+    // Page review issue 5: no alias, time or `cloud` over a reply; only a fallback gets a quiet note.
+    const last = page.locator('[data-slot="chat-message"][data-role="agent"]').last();
+    await expect(last.locator('[data-slot="chat-message-meta"]')).toHaveCount(0);
+    // The details button opens the reply's details: model, route, tokens with thousands, cost.
     await page.getByRole("button", { name: "Answered by Strongest. Show details." }).click();
     const details = page.locator('[data-slot="popover-content"]');
     await expect(details).toContainText("claude-opus-5-5");
