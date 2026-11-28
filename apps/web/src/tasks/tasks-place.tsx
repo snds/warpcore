@@ -160,11 +160,15 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
   // The head's actions: the way into the monitor while it holds anything, New task, and on a phone the plain twin of pull to refresh.
   const actions = (
       <>
-        {monitor && (
-          <Button variant="ghost" size="sm" onClick={monitor.review}>
-            {`Monitor · ${count(monitor.count)}`}
-          </Button>
-        )}
+        {monitor &&
+          (phone ? (
+            // On a phone the words left "Board" two letters (phone QA, 2026-11-28): the monitor's icon, its count as the mark.
+            <FloatButton size="m" icon="security" label="Monitor" mark={{ count: monitor.count, label: `${count(monitor.count)} to review` }} onClick={monitor.review} />
+          ) : (
+            <Button variant="ghost" size="sm" onClick={monitor.review}>
+              {`Monitor · ${count(monitor.count)}`}
+            </Button>
+          ))}
         {/* Beside the title, so the chips stand right under it (Mobile 06). */}
         {phone ? (
           // A phone has no create button at its foot (Warpcore canvas, Phone): New task stands here.

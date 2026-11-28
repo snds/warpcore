@@ -141,7 +141,7 @@ test.describe("phone", () => {
 
   test("a full-height sheet, with Triage and Open task in each row's menu", async ({ page }) => {
     const fake = await open(page, "/tasks");
-    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "Monitor · 3" }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: /^Monitor/ }).click();
     const layer = review(page);
     await expect(layer).toBeVisible();
     const box = (await layer.boundingBox())!;
@@ -164,12 +164,23 @@ test.describe("phone", () => {
 
   test("Open task, from a paused row's menu", async ({ page }) => {
     await open(page, "/tasks");
-    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "Monitor · 3" }).click();
+    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: /^Monitor/ }).click();
     const row = review(page).getByRole("list", { name: "Paused" }).getByRole("listitem").first();
     // A mouse shows the row's menu button on hover; a finger always sees it.
     await row.hover();
     await row.getByRole("button", { name: /^More actions/ }).click();
     await page.getByRole("menuitem", { name: "Open task" }).click();
     await expect(page).toHaveURL(`/tasks/${HELD}`);
+  });
+});
+
+test.describe("phone, Board's head", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("the monitor is an icon with its count, so the title keeps its whole word (phone QA, 2026-11-28)", async ({ page }) => {
+    await open(page, "/tasks");
+    const board = page.getByRole("region", { name: "Board" });
+    await expect(board.getByRole("button", { name: /^Monitor/ })).toBeVisible();
+    const title = board.locator('[data-slot="page-head-title"]');
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 });
