@@ -408,6 +408,7 @@ export * from "./glossary";
 export * from "./brain";
 export * from "./brain-wire";
 export { brainOpenApi } from "./brain-openapi";
+// The ask form is its own entry, "@warpcore/contracts/ask-form", so the app loads it only with a form.
 export * from "./projects";
 export * from "./automations";
 export * from "./states";

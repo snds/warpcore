@@ -91,6 +91,8 @@ const Env = z
      * Without all three, Settings shows the command instead.
      */
     /** T2.3 (D19): the server's copy of each person's notes, one folder each. Unset: the notes routes are off. */
+    /** The ask form (docs/a2ui-catalog.md), while it's tried. */
+    WARPCORE_ASK_FORMS: z.enum(["0", "1"]).default("0"),
     WARPCORE_BRAIN_DIR: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
     /** T2.5 (D20): "your own" brain, a web service answering the brain calls (docs/brain/your-own.md). Both or neither. */
     WARPCORE_OWN_BRAIN_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
@@ -147,6 +149,8 @@ export type Config = {
   };
   /** T2.3. Null: no notes on this server. */
   brainDir: string | null;
+  /** Chat may send an ask form (docs/a2ui-catalog.md). Off until it has been tried. */
+  askForms: boolean;
   /** T2.5. Set: everyone's brain is this service instead of the lite one. */
   ownBrain: { url: string; token: string } | null;
 };
@@ -219,6 +223,7 @@ export function loadConfig(
       serviceApp: env.SERVICE_APP_URL && env.SERVICE_APP_TOKEN ? { url: env.SERVICE_APP_URL, token: env.SERVICE_APP_TOKEN, internalPort: env.INTERNAL_PORT } : null,
     },
     brainDir: env.WARPCORE_BRAIN_DIR ?? null,
+    askForms: env.WARPCORE_ASK_FORMS === "1",
     ownBrain: env.WARPCORE_OWN_BRAIN_URL && env.WARPCORE_OWN_BRAIN_TOKEN ? { url: env.WARPCORE_OWN_BRAIN_URL, token: env.WARPCORE_OWN_BRAIN_TOKEN } : null,
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"

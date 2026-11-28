@@ -86,6 +86,8 @@ services:
       # T2.5 (D20): "your own" brain, a web service (docs/brain/your-own.md). Both set: it replaces the lite brain.
       WARPCORE_OWN_BRAIN_URL: ${WARPCORE_OWN_BRAIN_URL:-}
       WARPCORE_OWN_BRAIN_TOKEN: ${WARPCORE_OWN_BRAIN_TOKEN:-}
+      # The ask form in chat (docs/a2ui-catalog.md): 1 to try it. Off by default.
+      WARPCORE_ASK_FORMS: ${WARPCORE_ASK_FORMS:-0}
       # Traces (landscape pick 1): http://traces:6006 with the traces profile on. Empty: no traces, no cost.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     # The backups, read-only, so Settings can name the one taken before each update.

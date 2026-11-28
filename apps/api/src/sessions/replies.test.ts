@@ -10,6 +10,7 @@ import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { projects, replyDrafts } from "../db/schema";
 import { GatewayError, type ChatMessage, type Gateway, type GatewayChunk } from "../gateway";
+import { askFormTool } from "./ask-form-tool";
 import { checklistTool } from "./checklist-tool";
 import { CONTINUE_RULE, contextFor, createReplies, projectInstructionsText, RULES, type ChatTool } from "./replies";
 import { createSessionStore } from "./store";
@@ -828,6 +829,29 @@ describe("tools", () => {
     fake.feed({ toolCalls: [{ id: "c1", name: "update_checklist", arguments: '{"items":[{"text":"Read","done":true},{"text":"Write","done":false}]}' }] }, "end", { text: "On it." }, "end");
     await answered(session.id);
     expect((await store.get(ALICE, session.id))!.checklist).toEqual([{ text: "Read", done: true }, { text: "Write", done: false }]);
+  });
+
+  it("keeps an ask form on the message, and drops one the catalog can't read", async () => {
+    const fake = fakeGateway();
+    const replies = createReplies(store, fake.gateway, null, [askFormTool()]);
+    const session = await store.create(ALICE, { title: "x", partition: "work" });
+    await store.append(ALICE, session.id, { role: "user", content: "Start a task on my repo" });
+    await replies.start(ALICE, session.id, "draft");
+    const form = JSON.stringify({ title: "Task details", fields: [{ kind: "text", id: "repo", label: "Repo", required: true }, { kind: "slider", id: "x", label: "Nope" }] });
+    fake.feed(
+      { toolCalls: [{ id: "f1", name: "ask_form", arguments: form }, { id: "f2", name: "ask_form", arguments: '{"title":"Empty","fields":[]}' }] },
+      "end",
+      { text: "Fill this in." },
+      "end",
+    );
+    const [message] = await answered(session.id);
+    expect(message!.content).toBe("Fill this in.");
+    expect(message!.toolCalls).toEqual([{ id: "f1", name: "ask_form", arguments: form }]);
+    // The model is told it showed, and to stop.
+    expect(JSON.parse((fake.received[1]!.at(-2) as { content: string }).content)).toMatchObject({ shown: true, fields: 1 });
+    expect(JSON.parse((fake.received[1]!.at(-1) as { content: string }).content)).toMatchObject({ shown: false });
+    // The next turn's model sees the words, never the call.
+    expect(contextFor([message!])).toEqual([{ role: "assistant", content: "Fill this in." }]);
   });
 
   it("offers no tools to a work conversation", async () => {

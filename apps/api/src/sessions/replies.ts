@@ -33,6 +33,8 @@ const FAILURE_TEXT = {
 export type ChatTool = ToolDefinition & {
   /** Whether this conversation may use it at all. */
   allowed?: (session: Session) => boolean;
+  /** Whether this call is kept on the saved message, for the app to draw from (the ask form). Default: not kept. */
+  keepCall?: (args: string) => boolean;
   run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null }): Promise<string>;
 };
 
@@ -240,6 +242,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     if (content) emit(reply, { type: "token", text: content });
     let usage: Usage | null = null;
     let route: { model: string; routing: string } | null = null;
+    /** Calls the app draws from, kept on the message (the ask form). */
+    const kept: { id: string; name: string; arguments: string }[] = [];
 
     const save = async (status: Message["status"]) => {
       const saved = await saveMessage(status);
@@ -254,6 +258,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         alias: reply.alias,
         model: route?.model ?? null,
         routing: route?.routing ?? null,
+        toolCalls: kept.length ? kept : null,
         inputTokens: usage?.inputTokens ?? null,
         outputTokens: usage?.outputTokens ?? null,
         // Local models report no cost because they have none.
@@ -305,6 +310,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           const id = call.id || randomUUID();
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
           const tool = offered.find((t) => t.name === call.name);
+          if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: call.arguments });
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
             tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
           );

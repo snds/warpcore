@@ -163,6 +163,7 @@ const app = createApp(
   config.brainDir || config.ownBrain ? createBrains(config.brainDir, projectStore, config.ownBrain) : null,
   automationStore,
   automationRuntime,
+  { askForms: config.askForms },
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
