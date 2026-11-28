@@ -303,10 +303,13 @@ test.describe("on a phone", () => {
     expect(composer.y + composer.height).toBeLessThanOrEqual(capsule.y);
   });
 
-  test("a new chat is a pushed screen: one top row, Back to Chats, and the composer alone at the foot", async ({ page }) => {
+  test("a new chat is a pushed screen: one top row, Back to Chats, and the composer over the tab bar", async ({ page }) => {
     await open(page);
     await expect(page.getByRole("heading", { level: 1, name: "New chat" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to Chats" })).toBeVisible();
-    await expect(sections(page)).toHaveCount(0);
+    // As Claude's phone app (Sean, 2026-11-27): the tabs stay at the foot, under the composer.
+    const composer = (await page.getByRole("button", { name: "Send" }).boundingBox())!;
+    const capsule = (await sections(page).boundingBox())!;
+    expect(composer.y + composer.height).toBeLessThanOrEqual(capsule.y);
   });
 });

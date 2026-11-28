@@ -36,19 +36,31 @@ export type DetailChromeProps = {
   start?: ReactNode;
   /** One primary `FloatButton` (size `l`) at the bottom row's end; `extended` for a word. */
   end?: ReactNode;
+  /**
+   * Keep the shell's tab bar at the foot (a chat thread, as Claude's phone app does: the composer
+   * stands just above the tabs, and both step aside for the keyboard). No bottom row of its own then.
+   */
+  keepTabs?: boolean;
 };
 
-type Stack = { ids: string[]; push: (id: string) => void; pop: (id: string) => void; host: HTMLElement | null; setHost: (el: HTMLElement | null) => void };
+type Stack = { ids: string[]; tabs: string[]; push: (id: string, keepTabs?: boolean) => void; pop: (id: string) => void; host: HTMLElement | null; setHost: (el: HTMLElement | null) => void };
 
 const DetailChromeContext = createContext<Stack | null>(null);
 
 /** In the shell, above every section. */
 export function DetailChromeProvider({ children }: { children: ReactNode }) {
   const [ids, setIds] = useState<string[]>([]);
+  const [tabs, setTabs] = useState<string[]>([]);
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const push = useCallback((id: string) => setIds((now) => [...now.filter((x) => x !== id), id]), []);
-  const pop = useCallback((id: string) => setIds((now) => now.filter((x) => x !== id)), []);
-  const value = useMemo(() => ({ ids, push, pop, host, setHost }), [host, ids, pop, push]);
+  const push = useCallback((id: string, keepTabs?: boolean) => {
+    setIds((now) => [...now.filter((x) => x !== id), id]);
+    setTabs((now) => (keepTabs ? [...now.filter((x) => x !== id), id] : now.filter((x) => x !== id)));
+  }, []);
+  const pop = useCallback((id: string) => {
+    setIds((now) => now.filter((x) => x !== id));
+    setTabs((now) => now.filter((x) => x !== id));
+  }, []);
+  const value = useMemo(() => ({ ids, tabs, push, pop, host, setHost }), [host, ids, tabs, pop, push]);
   return <DetailChromeContext.Provider value={value}>{children}</DetailChromeContext.Provider>;
 }
 
@@ -68,16 +80,23 @@ export function useDetailChromeShown(): boolean {
   return (useContext(DetailChromeContext)?.ids.length ?? 0) > 0;
 }
 
-export function DetailChrome({ title, titleAs, back, leading, actions, start, end }: DetailChromeProps) {
+/** Whether the pushed screen showing now keeps the shell's tab bar at the foot (a chat thread). */
+export function useDetailChromeKeepsTabs(): boolean {
+  const stack = useContext(DetailChromeContext);
+  const top = stack?.ids.at(-1);
+  return top !== undefined && (stack?.tabs.includes(top) ?? false);
+}
+
+export function DetailChrome({ title, titleAs, back, leading, actions, start, end, keepTabs = false }: DetailChromeProps) {
   const stack = useContext(DetailChromeContext);
   const id = useId();
   const push = stack?.push;
   const pop = stack?.pop;
   useLayoutEffect(() => {
     if (!push || !pop) return;
-    push(id);
+    push(id, keepTabs);
     return () => pop(id);
-  }, [id, pop, push]);
+  }, [id, keepTabs, pop, push]);
   // Outside the shell (a test of one screen) it draws as it is.
   if (stack && stack.ids.at(-1) !== id) return null;
 
@@ -88,7 +107,7 @@ export function DetailChrome({ title, titleAs, back, leading, actions, start, en
       <AppFrameTopRow>
         <TopBar title={title} titleAs={titleAs} onBack={onBack} backLabel={backLabel} start={leading} actions={actions} />
       </AppFrameTopRow>
-      {start || end ? <AppFrameBottomRow variant="detail" start={start} end={end} /> : null}
+      {!keepTabs && (start || end) ? <AppFrameBottomRow variant="detail" start={start} end={end} /> : null}
     </>
   );
   return stack?.host ? createPortal(rows, stack.host) : rows;

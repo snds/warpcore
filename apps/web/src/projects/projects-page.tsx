@@ -36,7 +36,7 @@ export function ProjectsPage() {
             {projects.length > 0 ? (
               <ProjectRows projects={projects} />
             ) : (
-              <EmptyState overline="Projects" title="No projects yet." body="Make one with New project, or move a chat into one." />
+              <EmptyState size="sm" title="No projects yet." body="Make one with New project, or move a chat into one." />
             )}
           </div>
         </AppFrameInset>

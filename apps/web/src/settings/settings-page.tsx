@@ -79,7 +79,8 @@ function PhoneOverview({ viewer, section }: { viewer: string | null | undefined;
       {phone && <h1 className="sr-only">Settings</h1>}
       {!section && <ShellNotices />}
       {viewer !== undefined && (
-        <ul role="list" aria-label="Account">
+        // The row's own 10 in, plus 6, puts the avatar on Back's edge, 16 from the screen (phone QA, 2026-11-27).
+        <ul role="list" aria-label="Account" className="px-1.5">
           <ListRow
             render={<li />}
             leading={

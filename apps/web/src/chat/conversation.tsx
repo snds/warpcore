@@ -59,7 +59,6 @@ import { TaskRow } from "../tasks/task-row";
 import { ContinueChip } from "./continue-chip";
 import { MAY_REPEAT_WORDS, mayRepeat } from "./may-repeat";
 import { CHATS_PATH, projectPath, taskPath } from "./route";
-import { AppsMenu } from "../shell/apps-menu";
 import { DetailChrome } from "../shell/detail-chrome";
 import { useNeedsYou } from "../tasks/tasks-state";
 
@@ -136,7 +135,7 @@ function PhoneChatHead({ fresh }: { fresh: boolean }) {
  * chat's context, the other chats); and the info button, which lists this chat's panes (decision 4),
  * with the needs-you mark when a task here waits. A new chat has the same row, titled "New chat". No
  * large head stands under it: on a 390 px screen a two-line display title took a third of the room.
- * The tab bar folds into the apps button beside the composer, so the foot holds one bar.
+ * The tab bar stays at the foot, under the composer, as in Claude's phone app (Sean, 2026-11-27).
  */
 function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
   const { session } = useConversation();
@@ -156,6 +155,7 @@ function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
   return (
     <>
       <DetailChrome
+        keepTabs
         back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: inProject ? "Back to the project" : "Back to Chats" }}
         titleAs="h1"
         title={
@@ -605,7 +605,9 @@ function MessageList({ stopping }: { stopping: boolean }) {
         // The one scroller in the chat. `relative` makes it the box of every screen-reader-only label in the
         // messages: positioned against the wrapper instead, they hung below the list, outside its clip, and gave
         // the phone's column something to scroll. `overscroll-contain` keeps iOS's bounce from carrying on to the page.
-        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-3 outline-none"
+        // `overflow-x-hidden`: a row's hit area reached 4 px past the edge, and iOS let the whole thread be dragged
+        // sideways (phone QA, 2026-11-27). Code blocks and tables scroll inside their own boxes.
+        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-3 outline-none"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
         onWheel={stopSkipping}
@@ -887,7 +889,6 @@ export function Conversation() {
   const { phone, layout } = useAppFrame();
   const list = useListPanel();
   const fresh = !session && messages.length === 0 && !live && !notice;
-  // An open chat on a phone is a thread screen: its own top row, and the apps button beside the composer.
   // A phone's chat, open or new, is a pushed screen with one top row (coverage canvas, ChatThread).
   const thread = layout === "phone" && ((Boolean(session) && route.kind === "session") || (fresh && route.kind === "new"));
   const canConnect = useCanConnect(status === "ready" && modelCount === 0);
@@ -962,16 +963,8 @@ export function Conversation() {
           {/* The composer and its room below: where the chat's foot stands on a phone's bottom row. */}
           <div data-chat-composer="" className="flex w-full flex-col gap-2 px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
             {!fresh && <ContinueChip />}
-            {thread ? (
-              <div className="flex items-end gap-2">
-                <AppsMenu />
-                <div className="min-w-0 flex-1">
-                  <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={false} />
-                </div>
-              </div>
-            ) : (
-              <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} />
-            )}
+            {/* In a phone thread the tab bar stays under the composer (Sean, 2026-11-27), so no apps button. */}
+            <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} />
           </div>
         </div>
       </FoldPanes>

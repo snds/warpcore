@@ -21,7 +21,7 @@ import {
   type Route,
 } from "../chat/route";
 import { useConversation } from "../chat/conversation-state";
-import { DetailChrome, useDetailChromeShown } from "./detail-chrome";
+import { DetailChrome, useDetailChromeKeepsTabs, useDetailChromeShown } from "./detail-chrome";
 import { goBack, navigate } from "./navigation";
 import { ShellStrip } from "./notices";
 import { projectMark, useProjects } from "./projects";
@@ -127,6 +127,8 @@ export function PhoneChrome({
 }: PhoneChromeProps) {
   const { width } = useViewport();
   const detail = useDetailChromeShown();
+  // A chat thread keeps the tabs under its composer (Sean, 2026-11-27: as Claude's phone app does).
+  const keepsTabs = useDetailChromeKeepsTabs();
   const onSearch = route.kind === "search";
   // A project's settings are pushed like the app's: a back button to its page, nothing at the bottom.
   const inSettings =
@@ -215,7 +217,7 @@ export function PhoneChrome({
     <>
       {!detail && top}
       {strip}
-      {!detail && (
+      {(!detail || keepsTabs) && (
         <AppFrameBottomRow
           tabs={
             // Links: each section has an address. No tab is active on Search, Spend or Settings.

@@ -2,12 +2,20 @@ import { describe, expect, it } from "vitest";
 import { greeting, summaryLine } from "./home";
 import { boardGroupOf, inBoardProject, NO_PROJECT } from "./home-board";
 import { projectState } from "./project-rows";
+import { greetingNameFrom } from "../shell/projects";
 
 describe("Home's words", () => {
   it("greets by the device's hour", () => {
     expect(greeting(new Date(2026, 10, 24, 8))).toBe("Good morning");
     expect(greeting(new Date(2026, 10, 24, 13))).toBe("Good afternoon");
     expect(greeting(new Date(2026, 10, 24, 19))).toBe("Good evening");
+  });
+
+  it("greets by a first name only when the address holds one", () => {
+    expect(greetingNameFrom("dana.lee@example.com")).toBe("Dana");
+    expect(greetingNameFrom("hello@example.com")).toBeUndefined();
+    expect(greetingNameFrom("info@example.com")).toBeUndefined();
+    expect(greetingNameFrom(null)).toBeUndefined();
   });
 
   it("says what needs the person and what runs, leaving out what's none", () => {

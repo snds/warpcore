@@ -208,11 +208,12 @@ export function NewChatChoices() {
       </div>
     );
   }
-  // One line: on a narrow screen the alias chips scroll and Work stays in view after them.
+  // The chips wrap, and Work follows them: scrolled on one line, a phone cut "Strongest" to "Str" right
+  // against Work, which read as broken (phone QA, 2026-11-27). There are few enough to show them all.
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <div className="min-w-0">
-        <FilterChipGroup type="single" label="Who answers" scroll value={aliasChoice} onValueChange={setAlias}>
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="contents">
+        <FilterChipGroup type="single" label="Who answers" value={aliasChoice} onValueChange={setAlias}>
           <FilterChip value={AUTO}>{choiceLabel(AUTO, aliasChoice === AUTO ? alias : null)}</FilterChip>
           {aliases.map((a) => (
             <FilterChip key={a.alias} value={a.alias}>

@@ -520,10 +520,9 @@ for (const theme of ["light", "dark"] as const) {
         await expect(chatSheet(page)).toBeVisible();
         await expectNoBlockingViolations(page);
       });
-      test("a thread's rows and its apps menu", async ({ page }) => {
+      test("a thread's rows and its tab bar", async ({ page }) => {
         await open(page, { theme, has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } })] } });
-        await page.getByRole("button", { name: "Tabs: Home, Chats, Automations, Projects" }).click();
-        await expect(page.getByRole("menu")).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
         await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
         await expectNoBlockingViolations(page);
       });
@@ -824,16 +823,15 @@ test.describe("on a phone", () => {
     }
   });
 
-  test("a thread: Back and Chat details on top, the apps button beside the composer, and one bar at the foot", async ({ page }) => {
+  test("a thread: Back and Chat details on top, the composer over the tab bar at the foot", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, title: "Full test suite" }), taskOf(1, { state: "done" })] } });
     const top = page.locator('[data-slot="app-frame-top-row"]');
     await expect(top.getByRole("button", { name: /^Back to (Chats|the project)$/ })).toBeVisible();
-    // Warpcore canvas, Phone (in a thread): the tab bar folds into the apps button, so the foot is the composer alone.
-    await expect(page.locator('[data-slot="app-frame-bottom-row"]')).toHaveCount(0);
+    // As Claude's phone app (Sean, 2026-11-27): the composer stands just above the tab bar.
     await expect(strip(page)).toHaveCount(0);
-    const apps = (await page.getByRole("button", { name: "Tabs: Home, Chats, Automations, Projects" }).boundingBox())!;
+    const tabs = (await page.getByRole("navigation", { name: "Sections" }).boundingBox())!;
     const composer = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
-    expect(apps.x + apps.width).toBeLessThan(composer.x);
+    expect(composer.y + composer.height).toBeLessThanOrEqual(tabs.y);
     // Decision 4: the info button lists the panes; one opens full screen.
     await top.getByRole("button", { name: "Chat details" }).click();
     const panes = page.getByRole("list", { name: "Panes" });
@@ -844,11 +842,9 @@ test.describe("on a phone", () => {
     expect(box.height).toBeGreaterThan(page.viewportSize()!.height * 0.9);
   });
 
-  test("the apps button opens the sections and Search", async ({ page }) => {
+  test("the tab bar under the composer goes to a section", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: "Tabs: Home, Chats, Automations, Projects" }).click();
-    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Home", "Chats", "Automations", "Projects", "Search"]);
-    await page.getByRole("menuitem", { name: "Home" }).click();
+    await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: /^Home/ }).click();
     await expect(page).toHaveURL(/\/$/);
   });
 });
