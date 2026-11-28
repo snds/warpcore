@@ -94,7 +94,6 @@ async function serve(page: Page, world: World = {}) {
     if (path === "/sessions/search") return json({ results: [] });
     // The one-doc read (Warpcore 13).
     if (path === `/docs/${DOC}`) return json({ doc: { ...CANVAS, sessionTitle: "An older chat", snippet: null } });
-    if (path === "/pages") return json({ items: [], more: false });
     if (path === "/docs") return json({ items: url.searchParams.get("kind") === "note" ? [] : [{ ...CANVAS, sessionTitle: "An older chat", snippet: null }] });
     if (path === "/tasks") {
       const sessionId = url.searchParams.get("sessionId");
@@ -174,7 +173,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: `/c/${OLDER}?beside=task:${TASK}`, lands: `/c/${OLDER}?beside=task:${TASK}`, section: "Chat", there: (page) => expect(medium ? page.getByRole("complementary", { name: "Say hello" }) : page.getByText("Inside An older chat")).toBeVisible() },
       // Every conversation, as a screen of its own at every width; the sidebar lists the newest few.
       { address: "/chats", lands: "/chats", section: "Chat", there: (page) => expect(chatList(page).getByRole("link", { name: /An older chat/ })).toBeVisible() },
-      { address: "/docs", lands: "/docs", section: "Library", there: (page) => expect(docsList(page).locator("[data-doc]")).toHaveCount(1) },
+      { address: "/docs", lands: "/docs", section: "Library", there: (page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1) },
       // A doc's address is its own (Warpcore 13); an old link's ?chat= still opens it.
       { address: `/docs/${DOC}`, lands: `/docs/${DOC}`, section: "Library", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Library", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
@@ -242,7 +241,7 @@ for (const size of [DESKTOP, MEDIUM]) {
     });
 
     for (const [old, now, there] of [
-      ["/library", "/docs", (page: Page) => expect(docsList(page).locator("[data-doc]")).toHaveCount(1)],
+      ["/library", "/docs", (page: Page) => expect(docsList(page).getByRole("listitem")).toHaveCount(1)],
       ["/settings/updates", "/settings/about", (page: Page) => focused(page.getByRole("heading", { name: "About", exact: true }))],
       // Back from a provider's sign-in page, as the server still sends the browser.
       ["/new?settings=providers&signin=connected", "/settings/models", (page: Page) => expect(page.locator("[data-sonner-toast]").filter({ hasText: "Connected OpenRouter" })).toBeVisible()],

@@ -1,14 +1,10 @@
 import { lazy, Suspense, useState } from "react";
-import type { Project } from "@warpcore/contracts";
-import { AdaptiveMenu, AppFrameColumn, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Icon, ListRow, useAppFrame } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Icon, ListRow, useAppFrame } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
 import { DOCS_PATH } from "../chat/route";
 import { ProjectRows } from "../home/project-rows";
-import { projectsChanged, useInactiveProjects, useProjects } from "../shell/projects";
-import { useSectionRefresh } from "../shell/refresh";
-import { useProjectActions } from "./project-actions";
+import { useProjects } from "../shell/projects";
 
-const InactiveProjectsDialog = lazy(() => import("./project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
 const NewProjectDialog = lazy(() => import("../shell/new-project").then((m) => ({ default: m.NewProjectDialog })));
 
 /**
@@ -17,23 +13,13 @@ const NewProjectDialog = lazy(() => import("../shell/new-project").then((m) => (
  * sidebar to reach them from, and New project sits in the head for the same reason.
  */
 export function ProjectsPage() {
-  const { sessions, refreshSessions } = useConversation();
+  const { sessions } = useConversation();
   const projects = useProjects(sessions);
   const { phone } = useAppFrame();
   const [making, setMaking] = useState(false);
-  // Pull to refresh (audit G13): the projects and the chats that say what's in them.
-  const refresh = useSectionRefresh(() => {
-    projectsChanged();
-    return refreshSessions();
-  });
-  // The project menu, from a long press (audit G9), and the inactive projects, which a phone had no way to reach.
-  const actions = useProjectActions(null);
-  const [pressed, setPressed] = useState<Project | null>(null);
-  const inactive = useInactiveProjects();
-  const [showingInactive, setShowingInactive] = useState(false);
 
   return (
-    <AppFrameColumn aria-label="Projects" onRefresh={refresh.onRefresh}>
+    <AppFrameColumn aria-label="Projects">
       <div data-slot="projects" className="flex flex-col gap-6 pb-6">
         <AppFramePageHead
           size={phone ? "md" : "lg"}
@@ -48,41 +34,13 @@ export function ProjectsPage() {
               <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="book" />} title="Library" meta="What your chats made, from every project" />
             </div>
             {projects.length > 0 ? (
-              <ProjectRows projects={projects} onLongPress={setPressed} />
+              <ProjectRows projects={projects} />
             ) : (
               <EmptyState size="sm" title="No projects yet." body="Make one with New project, or move a chat into one." />
-            )}
-            {inactive.length > 0 && (
-              <div role="list" aria-label="Inactive projects">
-                <ListRow
-                  role="listitem"
-                  metaStyle="plain"
-                  render={<button type="button" onClick={() => setShowingInactive(true)} />}
-                  leading={<Icon name="archive" />}
-                  title="Inactive projects"
-                  meta={inactive.length === 1 ? "1 project" : `${inactive.length} projects`}
-                />
-              </div>
             )}
           </div>
         </AppFrameInset>
       </div>
-      <AdaptiveMenu
-        presentation="sheet"
-        open={pressed !== null}
-        onOpenChange={(next) => !next && setPressed(null)}
-        overline="Project"
-        title={pressed?.name ?? "Project"}
-        trigger={<button type="button" hidden tabIndex={-1} aria-hidden="true" />}
-      >
-        {pressed && actions.items(pressed)}
-      </AdaptiveMenu>
-      {actions.layers}
-      {showingInactive && (
-        <Suspense fallback={null}>
-          <InactiveProjectsDialog onClose={() => setShowingInactive(false)} onReactivated={() => void refreshSessions()} />
-        </Suspense>
-      )}
       {making && (
         <Suspense fallback={null}>
           <NewProjectDialog onClose={() => setMaking(false)} />

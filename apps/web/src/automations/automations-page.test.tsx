@@ -117,22 +117,4 @@ describe("Automations page: scheduled tasks (TH.6)", () => {
     await waitFor(() => expect(approve).toHaveBeenCalledWith(task.id));
     expect(await screen.findByRole("button", { name: "Run Weekly dependency check now" })).toBeTruthy();
   });
-
-  it("opens one to edit it, lists its runs, saves the change, and marks a failed last run (audit G8)", async () => {
-    const one = reminder({ lastOutcome: "failed" });
-    vi.spyOn(api, "automations").mockResolvedValue([one]);
-    vi.spyOn(api, "automationRuns").mockResolvedValue([
-      { id: "00000000-0000-4000-8000-0000000000a1", automationId: one.id, kind: "reminder", title: one.title, outcome: "failed", message: "The server was asleep.", at: "2026-11-27T17:00:00.000Z", sessionId: null, taskId: null, seenAt: null },
-    ]);
-    const update = vi.spyOn(api, "updateAutomation").mockImplementation(async (_id, change) => ({ ...one, ...change }) as Automation);
-    render(<AutomationsPage />);
-    expect(await screen.findByText("Last run failed")).toBeTruthy();
-    fireEvent.click((await screen.findAllByRole("button", { name: /^Re-sign the Linear app/ }))[0]!);
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("textbox", { name: "Remind me to" })).toHaveValue("Re-sign the Linear app");
-    expect(await within(dialog).findByText("The server was asleep.")).toBeTruthy();
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Remind me to" }), { target: { value: "Re-sign Linear" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith(one.id, expect.objectContaining({ title: "Re-sign Linear" })));
-  });
 });

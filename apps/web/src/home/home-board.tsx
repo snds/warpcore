@@ -1,11 +1,10 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Button, buttonVariants, FilterChip, FilterChipGroup, ListRow, NativeSelect, NativeSelectOption, SectionHeader } from "@unicron/ui";
-import { isTaskEnded, type AutomationRun, type Project, type Session, type TaskView } from "@warpcore/contracts";
+import { isTaskEnded, type AutomationRun, type Project, type TaskView } from "@warpcore/contracts";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
 import { api } from "../chat/api";
 import { sessionPath, taskPath, taskReviewPath } from "../chat/route";
-import { UNTITLED_CHAT } from "../chat/title";
 import { TaskRow } from "../tasks/task-row";
 
 /** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
@@ -104,15 +103,12 @@ export function HomeBoard({
   projects,
   reminders = [],
   onReminderDone = () => {},
-  asking = [],
 }: {
   tasks: readonly TaskView[];
   projects: readonly Project[];
   /** Reminders that went off and haven't been seen. They belong to no project, so a project filter hides them. */
   reminders?: readonly AutomationRun[];
   onReminderDone?: (id: string) => void;
-  /** Chats whose newest word is an ask form waiting on the person (audit G4). They sit in Needs you, by their project. */
-  asking?: readonly Session[];
 }) {
   const [show, setShow] = useState<BoardShow>("all");
   const [project, setProject] = useState(ALL);
@@ -130,8 +126,7 @@ export function HomeBoard({
   }, [shown]);
   const nameOf = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name : undefined);
   const shownReminders = project === ALL || project === NO_PROJECT ? reminders : [];
-  const shownAsking = asking.filter((s) => project === ALL || (project === NO_PROJECT ? !s.projectId || !listed.has(s.projectId) : s.projectId === project));
-  const sizeOf = (group: BoardGroup) => grouped[group].length + (group === "needs" ? shownReminders.length + shownAsking.length : 0);
+  const sizeOf = (group: BoardGroup) => grouped[group].length + (group === "needs" ? shownReminders.length : 0);
 
   const groups = BOARD_GROUPS.filter(({ group }) => (show === "all" ? sizeOf(group) > 0 : group === show));
 
@@ -164,22 +159,6 @@ export function HomeBoard({
         const list = (
           <div role="list" aria-label={title}>
             {group === "needs" && shownReminders.map((run) => <ReminderRow key={run.id} run={run} onDone={onReminderDone} />)}
-            {group === "needs" &&
-              shownAsking.map((chat) => (
-                <ListRow
-                  key={chat.id}
-                  role="listitem"
-                  data-asking={chat.id}
-                  title={chat.title?.trim() || UNTITLED_CHAT}
-                  meta={meta(nameOf(chat.projectId), "has a question for you")}
-                  statusMark={{ icon: "warning--alt", label: "Needs you", tone: "needs-you" }}
-                  action={
-                    <a href={sessionPath(chat.id)} aria-label={`Answer: ${chat.title?.trim() || UNTITLED_CHAT}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                      Answer
-                    </a>
-                  }
-                />
-              ))}
             {rows.map((task) => {
               const project = nameOf(task.projectId);
               const action = actionFor(task, group);

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppFrameColumn, AppFramePageHead, Button, EmptyState, FilterChip, FilterChipGroup, FloatButton, IconButton, ListRow, Skeleton, Switch, useAppFrame } from "@unicron/ui";
-import { useSectionRefresh } from "../shell/refresh";
 import { NEEDS_APPROVAL, type Automation, type AutomationKind } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { sessionPath, taskPath } from "../chat/route";
@@ -15,7 +14,7 @@ type Filter = "all" | AutomationKind | "paused";
 
 const FAILED = "Automations couldn't be loaded.";
 
-export function AutomationRow({ automation, onChange, onProblem, onOpen }: { automation: Automation; onChange: (next: Automation) => void; onProblem: (words: string) => void; onOpen?: () => void }) {
+export function AutomationRow({ automation, onChange, onProblem }: { automation: Automation; onChange: (next: Automation) => void; onProblem: (words: string) => void }) {
   const [busy, setBusy] = useState(false);
   const act = async (work: () => Promise<Automation>) => {
     setBusy(true);
@@ -44,11 +43,7 @@ export function AutomationRow({ automation, onChange, onProblem, onOpen }: { aut
       data-automation={automation.id}
       data-enabled={automation.enabled}
       title={automation.title}
-      // Opening one edits it, with its runs and Delete (audit G8).
-      onClick={onOpen}
       meta={meta(KIND_WORDS[automation.kind], scheduleWords(automation.schedule))}
-      // A failed last run shows on the row, so it isn't lost (audit G8).
-      statusMark={automation.lastOutcome === "failed" ? { icon: "warning--alt", label: "Last run failed", tone: "critical" } : undefined}
       status={needsOk ? "Needs your OK" : nextWords(automation)}
       action={
         <span className="flex items-center gap-3">
@@ -81,7 +76,6 @@ export function AutomationsPage() {
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [making, setMaking] = useState(false);
-  const [editing, setEditing] = useState<Automation | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -92,8 +86,6 @@ export function AutomationsPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  // Pull to refresh on a phone, as every list has (audit G13).
-  const refresh = useSectionRefresh(load);
 
   const replace = (next: Automation) => setList((rows) => rows?.map((a) => (a.id === next.id ? next : a)) ?? [next]);
   const shown = (list ?? []).filter((a) => (filter === "all" ? true : filter === "paused" ? !a.enabled : a.kind === filter));
@@ -111,7 +103,7 @@ export function AutomationsPage() {
   );
 
   return (
-    <AppFrameColumn aria-label="Automations" reading={!phone} onRefresh={refresh.onRefresh}>
+    <AppFrameColumn aria-label="Automations" reading={!phone}>
       <ShellNotices />
       {head}
       {list === null && failed ? (
@@ -151,20 +143,12 @@ export function AutomationsPage() {
                   replace(next);
                 }}
                 onProblem={setProblem}
-                onOpen={() => setEditing(a)}
               />
             ))}
           </ul>
         </div>
       )}
       <NewAutomation open={making} onOpenChange={setMaking} onMade={(made) => setList((rows) => [...(rows ?? []), made])} />
-      <NewAutomation
-        open={editing !== null}
-        editing={editing}
-        onOpenChange={(open) => !open && setEditing(null)}
-        onMade={replace}
-        onDeleted={(id) => setList((rows) => rows?.filter((a) => a.id !== id) ?? rows)}
-      />
     </AppFrameColumn>
   );
 }

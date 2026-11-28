@@ -9,11 +9,10 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
-import { Doc, DocResponse, LibraryItem, LibraryPage } from "@warpcore/contracts";
+import { Doc, DocResponse, LibraryItem } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
-import { messages } from "../db/schema";
 import { createSessionStore } from "../sessions/store";
 import { createDocStore } from "./store";
 import { FRAGMENT, textOfState } from "./text";
@@ -239,35 +238,6 @@ describe("the Library", () => {
     expect((await library(ALICE, "?q=secret")).map((i) => i.title)).toEqual(["Secret plan"]);
     expect(await library(BOB)).toEqual([]);
     expect(await library(BOB, "?q=secret")).toEqual([]);
-  });
-
-  it("G6: lists the pages replies made, numbered as the chat draws them, and pages past 100", async () => {
-    const chat = await sessions.create(ALICE, { title: "Site chat", partition: "personal" });
-    const page = (title: string) => "```html\n<title>" + title + "</title>\n<p>hi</p>\n```";
-    await db.insert(messages).values([
-      { sessionId: chat.id, seq: 1, role: "user", content: page("Not a reply"), createdAt: new Date("2026-11-01T10:00:00Z") },
-      { sessionId: chat.id, seq: 2, role: "assistant", content: `Two pages:\n\n${page("Home")}\n\n${page("About")}`, createdAt: new Date("2026-11-01T10:01:00Z") },
-      { sessionId: chat.id, seq: 3, role: "assistant", content: "```js\nconst html = 1;\n```", createdAt: new Date("2026-11-01T10:02:00Z") },
-      { sessionId: chat.id, seq: 4, role: "assistant", content: page("Later"), createdAt: new Date("2026-11-01T10:03:00Z") },
-    ]);
-    const pages = async (viewer: string, query = "") => ((await (await call(viewer, `/pages${query}`)).json()) as { items: LibraryPage[]; more: boolean }).items;
-    const mine = await pages(ALICE);
-    expect(mine.map((p) => [p.title, p.seq, p.n, p.sessionTitle])).toEqual([
-      ["Later", 4, 1, "Site chat"],
-      ["Home", 2, 1, "Site chat"],
-      ["About", 2, 2, "Site chat"],
-    ]);
-    LibraryPage.parse(mine[0]);
-    expect((await pages(ALICE, `?before=${encodeURIComponent(mine[0]!.createdAt)}`)).map((p) => p.title)).toEqual(["Home", "About"]);
-    expect(await pages(BOB)).toEqual([]);
-    expect((await call(ALICE, "/pages?before=soon")).status).toBe(400);
-  });
-
-  it("G6: the next 100 docs come from before the last one shown", async () => {
-    const { session, doc } = await newDoc(ALICE, "Older");
-    await db.execute(sql`update docs set updated_at = '2026-01-01T00:00:00Z' where id = ${doc.id}`);
-    await docs.create(ALICE, session.id, "Newer");
-    expect((await library(ALICE, `?before=${encodeURIComponent("2026-06-01T00:00:00Z")}`)).map((i) => i.title)).toEqual(["Older"]);
   });
 
   it("fills in the text of docs saved before it was kept, once", async () => {

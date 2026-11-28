@@ -54,9 +54,6 @@ async function open(page: Page, docs: AnyDoc[] = [doc], at: AnyDoc | null = docs
   await page.addInitScript(() => localStorage.setItem("warpcore.sidebarCollapsed", "1"));
   await page.routeWebSocket("**/api/docs/sync", pipe);
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
-  // G6: the Library's pages and changes; none here.
-  await page.route(/\/api\/pages(\?.*)?$/, (r) => r.fulfill({ json: { items: [], more: false } }));
-  await page.route(/\/api\/tasks(\?.*)?$/, (r) => r.fulfill({ json: { tasks: [], available: true } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
   await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: [session] } }));

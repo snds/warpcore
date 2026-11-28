@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AppFrameColumn, Banner, Button, EmptyState, FilterChip, FilterChipGroup, Highlight, Icon, IconTile, ListRow, SearchField, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
-import { searchWords, type Automation, type Project } from "@warpcore/contracts";
-import { api } from "../chat/api";
-import { useConversation } from "../chat/conversation-state";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { AppFrameColumn, Banner, Button, EmptyState, FilterChip, FilterChipGroup, Highlight, SearchField, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
+import { searchWords } from "@warpcore/contracts";
 import { ChatRow, ChatRowHostProvider } from "../chat/chat-row";
-import { AUTOMATIONS_PATH, docPath, pathFor, projectPath, projectSettingsPath, sessionPath, taskPath, type Route } from "../chat/route";
+import { docPath, pathFor, sessionPath, taskPath, type Route } from "../chat/route";
 import { DocRow } from "../docs/doc-row";
 import { count } from "../shell/format";
 import { goBack, navigate } from "../shell/navigation";
 import { ShellNotices } from "../shell/notices";
-import { projectHref, projectMark, useInactiveProjects, useProjects } from "../shell/projects";
 import { TaskRow } from "../tasks/task-row";
 import { useChatActions } from "./chat-actions";
 import { useSearch, type Found } from "./use-search";
-import { holdsWords, scopeOf, SECTION_LIMIT, TASK_CAP, type Scope } from "./words";
+import { scopeOf, SECTION_LIMIT, TASK_CAP, type Scope } from "./words";
 
 /** The field's id, so `/` can put the caret in it from anywhere (shell/shell.tsx names the same one). */
 export const SEARCH_FIELD_ID = "search-words";
@@ -77,33 +74,6 @@ function ResultSection<T>({ title, found, onRetry, foot, children }: { title: st
 }
 
 /**
- * Projects and automations by name (audit G12), found here on the device: the app already holds the
- * projects, and the automations are one short read. Idle until there are words.
- */
-function useNamed(query: string | null): { projects: Found<Project>; automations: Found<Automation> } {
-  const { sessions } = useConversation();
-  const active = useProjects(sessions);
-  const inactive = useInactiveProjects();
-  const [automations, setAutomations] = useState<Automation[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const words = searchWords(query ?? "");
-  const wanted = words.length > 0;
-  useEffect(() => {
-    if (!wanted || automations || failed) return;
-    api.automations().then(setAutomations, () => setFailed(true));
-  }, [wanted, automations, failed]);
-  return useMemo(() => {
-    if (!wanted) return { projects: { state: "idle" }, automations: { state: "idle" } };
-    const projects = [...active, ...inactive].filter((p) => holdsWords(p.name, words));
-    // Automations are a side read: one that fails finds none, and never holds up the counts.
-    const found: Found<Automation> = failed ? { state: "done", items: [], more: false } : automations ? { state: "done", items: automations.filter((a) => holdsWords(`${a.title} ${a.instructions}`, words)), more: false } : { state: "searching" };
-    return { projects: { state: "done", items: projects, more: false }, automations: found };
-    // The words are a new array each time; the query they come from is what changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, active, inactive, automations, failed]);
-}
-
-/**
  * Search, for everything: tasks, canvases, notes and chats, by their words. One field, a chip for
  * each kind with how many it found, and the results in sections. The words and the chip are in the
  * address (`/search?q=opaque&in=docs`), so a result's way back is the same results.
@@ -130,10 +100,8 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
   };
 
   const { tasks, canvases, notes, chats } = search;
-  const named = useNamed(search.query);
-  const { sessions } = useConversation();
   const tallies: Record<Scope, Tally | null> = {
-    all: tallyOf(tasks, canvases, notes, chats, named.projects, named.automations),
+    all: tallyOf(tasks, canvases, notes, chats),
     tasks: tallyOf(tasks),
     docs: tallyOf(canvases, notes),
     chats: tallyOf(chats),
@@ -193,26 +161,6 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
             </div>
           ) : (
             <>
-              {scope === "all" && (
-                <>
-                  <ResultSection title="Projects" found={named.projects} onRetry={() => undefined}>
-                    {(p) => (
-                      <ListRow
-                        key={p.id}
-                        role="listitem"
-                        metaStyle="plain"
-                        href={p.archived ? projectSettingsPath(p.id) : phone ? projectPath(p.id) : projectHref(p, sessions)}
-                        leading={<IconTile {...projectMark(p)} size="s" />}
-                        title={p.name}
-                        meta={p.archived ? "Inactive" : undefined}
-                      />
-                    )}
-                  </ResultSection>
-                  <ResultSection title="Automations" found={named.automations} onRetry={() => undefined}>
-                    {(a) => <ListRow key={a.id} role="listitem" metaStyle="plain" href={AUTOMATIONS_PATH} leading={<Icon name="timer" />} title={a.title} />}
-                  </ResultSection>
-                </>
-              )}
               {(scope === "all" || scope === "tasks") && (
                 <ResultSection
                   title="Tasks"

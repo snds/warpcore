@@ -25,9 +25,6 @@ async function open(page: Page, path = "/docs", items: object[] = ITEMS) {
   made.length = 0;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
-  // G6: the Library's pages and changes; none here.
-  await page.route(/\/api\/pages(\?.*)?$/, (r) => r.fulfill({ json: { items: [], more: false } }));
-  await page.route(/\/api\/tasks(\?.*)?$/, (r) => r.fulfill({ json: { tasks: [], available: true } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
   await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: SESSIONS } }));
@@ -315,29 +312,9 @@ test.describe("on a laptop", () => {
     const many = Array.from({ length: 100 }, (_, n) => ({ ...doc(`aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`, FIRST, `Sketch ${n + 1}`, "canvas"), sessionTitle: "Newest chat", snippet: null }));
     await open(page, "/docs", [...many, ITEMS[1]!]);
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("heading")).toHaveText(/Canvases\s*100\+/);
-    // G6: past the newest 100, Load more reads the next lot.
-    await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("button", { name: "Load more canvases" })).toBeVisible();
-    await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: /Load more/ })).toHaveCount(0);
+    await expect(docs(page).getByRole("region", { name: "Canvases" })).toContainText("Showing the newest 100. Search finds older ones.");
+    await expect(docs(page).getByRole("region", { name: "Notes" })).not.toContainText("Showing the newest");
     await expect(docs(page)).toContainText("Library · 101+");
-  });
-
-  test("G6: lists the pages chats made, tagged with their chat, opening beside it", async ({ page }) => {
-    await open(page);
-    // Routes added later are asked first.
-    await page.route(/\/api\/pages(\?.*)?$/, (r) =>
-      r.fulfill({ json: { items: [{ sessionId: FIRST, sessionTitle: "Newest chat", projectId: null, seq: 4, n: 1, title: "Pricing page", lines: 42, createdAt: "2026-11-12T10:00:00.000Z" }], more: false } }),
-    );
-    await page.reload();
-    const pages = docs(page).getByRole("region", { name: "Pages" });
-    await expect(pages.getByRole("listitem")).toHaveCount(1);
-    await expect(pages).toContainText("Pricing page");
-    await expect(pages).toContainText("Newest chat");
-    await expect(pages.getByRole("link")).toHaveAttribute("href", `/c/${FIRST}?beside=page:4.1`);
-    await docs(page).getByRole("radio", { name: "Notes" }).click();
-    await expect(pages).toHaveCount(0);
-    await docs(page).getByRole("radio", { name: "Pages" }).click();
-    await expect(docs(page).getByRole("region", { name: "Pages" })).toBeVisible();
-    await expect(docs(page).getByRole("region", { name: "Canvases" })).toHaveCount(0);
   });
 
   test("a list that can't be read says so, and Try again reads it", async ({ page }) => {

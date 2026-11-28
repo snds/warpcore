@@ -1,8 +1,7 @@
-import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { searchWords, type Doc, type DocKind, type LibraryItem, type LibraryPage } from "@warpcore/contracts";
-import { htmlBlocksIn } from "@warpcore/contracts/html-blocks";
+import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { searchWords, type Doc, type DocKind, type LibraryItem } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { docs, messages, searchVector, sessions } from "../db/schema";
+import { docs, searchVector, sessions } from "../db/schema";
 import { createProjectStore } from "../projects/store";
 import { snippetFor } from "../sessions/store";
 import { textOfState } from "./text";
@@ -78,7 +77,7 @@ export function createDocStore(db: Db) {
     },
 
     /** Across every conversation, newest first. A search matches a title or what's written, every word of it. */
-    async library(ownerSub: string, opts: { q?: string; kind?: DocKind; before?: string } = {}): Promise<LibraryItem[]> {
+    async library(ownerSub: string, opts: { q?: string; kind?: DocKind } = {}): Promise<LibraryItem[]> {
       const words = opts.q === undefined ? [] : searchWords(opts.q);
       // Only punctuation was typed. That's a search for nothing, not a list of everything.
       if (opts.q !== undefined && words.length === 0) return [];
@@ -92,7 +91,6 @@ export function createDocStore(db: Db) {
           and(
             eq(docs.ownerSub, ownerSub),
             opts.kind ? eq(docs.kind, opts.kind) : undefined,
-            opts.before ? lt(docs.updatedAt, new Date(opts.before)) : undefined,
             words.length ? or(sql`${searchVector(docs.title)} @@ ${query}`, sql`${searchVector(docs.text)} @@ ${query}`) : undefined,
           ),
         )
@@ -103,46 +101,6 @@ export function createDocStore(db: Db) {
         const matched = text && words.some((w) => lower.includes(w));
         return { ...toDoc(row), sessionTitle, snippet: matched ? snippetFor(text, words) : null };
       });
-    },
-
-    /**
-     * G6: the HTML pages chats made, newest first, the Library's third kind. A page is a fenced `html`
-     * block in a finished reply, read the way the chat draws it, so its `n` matches the chat's.
-     * A reply can hold several, so a page of replies can give a few more than 100.
-     */
-    async pages(ownerSub: string, opts: { before?: string } = {}): Promise<{ items: LibraryPage[]; more: boolean }> {
-      const rows = await db
-        .select({ sessionId: messages.sessionId, seq: messages.seq, content: messages.content, createdAt: messages.createdAt, sessionTitle: sessions.title, projectId: sessions.projectId })
-        .from(messages)
-        .innerJoin(sessions, eq(sessions.id, messages.sessionId))
-        .where(
-          and(
-            eq(sessions.ownerSub, ownerSub),
-            eq(messages.role, "assistant"),
-            eq(messages.status, "complete"),
-            // Cheap first pass in the database; the parser decides.
-            sql`${messages.content} ilike '%html%'`,
-            opts.before ? lt(messages.createdAt, new Date(opts.before)) : undefined,
-          ),
-        )
-        .orderBy(desc(messages.createdAt), desc(messages.seq))
-        .limit(LIBRARY_PAGE);
-      const items = rows.flatMap((row) =>
-        htmlBlocksIn(row.content)
-          .filter((block) => block.closed)
-          .map((block, at) => ({
-            sessionId: row.sessionId,
-            sessionTitle: row.sessionTitle,
-            projectId: row.projectId,
-            seq: row.seq,
-            n: at + 1,
-            title: block.title,
-            lines: block.lines,
-            createdAt: row.createdAt.toISOString(),
-          })),
-      );
-      // A full page of replies means there may be older ones; the next read starts before the last.
-      return { items, more: rows.length === LIBRARY_PAGE };
     },
 
     /** Docs saved before their text was kept. Once this has run, every save keeps it current. */
