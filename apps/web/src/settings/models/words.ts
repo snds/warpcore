@@ -41,10 +41,13 @@ export function providerMeta(provider: ProviderInfo): string {
 /** A row's name says what opening it does. Someone who isn't an owner only looks. */
 export const rowName = (provider: ProviderInfo, canEdit: boolean) => (canEdit ? `${provider.connected ? "Manage" : "Connect"} ${provider.label}` : provider.label);
 
+/** Claude's catalog id. Its models are each alias's own last answer (and all of Strongest), not stand-ins another endpoint could also be. */
+export const CLAUDE = "anthropic";
+
 /** Every alias a new endpoint could back: the usual two first, then any other a provider serves. */
 export function aliasesOf(state: ProvidersResponse | null): string[] {
   if (!state) return DEFAULT_ALIASES;
-  const served = state.providers.flatMap((p) => p.aliases.map((a) => a.alias));
+  const served = state.providers.filter((p) => p.id !== CLAUDE).flatMap((p) => p.aliases.map((a) => a.alias));
   return [...new Set([...DEFAULT_ALIASES.filter((a) => served.includes(a)), ...served])];
 }
 

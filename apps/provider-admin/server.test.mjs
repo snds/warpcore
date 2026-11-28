@@ -44,6 +44,21 @@ const PROVIDERS = {
     needsAccountId: true,
     plans: { free: { trains: false, deployments: [{ alias: "draft", model: "openai/@cf/small" }] } },
   },
+  anthropic: {
+    label: "Claude",
+    keysUrl: "https://claude.test/keys",
+    verifyUrl: "https://claude.test/v1/models",
+    verifyAuth: "anthropic",
+    plans: {
+      paid: {
+        trains: false,
+        deployments: [
+          { alias: "draft", group: "draft-fallback", model: "anthropic/haiku", priceMap: true },
+          { alias: "best", group: "best", model: "anthropic/opus", priceMap: true },
+        ],
+      },
+    },
+  },
   openrouter: {
     label: "OpenRouter",
     signIn: "openrouter",
@@ -55,6 +70,7 @@ const PROVIDERS = {
 
 let models;
 let team;
+let aliases;
 let calls;
 let verifyStatus;
 let failNewAfter;
@@ -112,6 +128,11 @@ before(async () => {
     masterKey: "master",
     adminToken: TOKEN,
     providers: PROVIDERS,
+    // Read on each call, so a test can change it.
+    get aliases() {
+      return aliases;
+    },
+    seedKeys: { anthropic: "sk-ant-from-the-env" },
     fetchFn: fakeFetch,
     lookupFn: async (host) => addresses[host] ?? ["203.0.113.10"],
   });
@@ -123,7 +144,9 @@ after(() => server.close());
 
 beforeEach(() => {
   // The generated config's own models. They must never be listed, changed or removed.
-  models = ["draft", "draft-fallback", "code", "code-fallback", "best"].map((name, i) => ({ model_name: name, model_info: { id: `yaml-${i}` } }));
+  // Claude's groups (draft-fallback, best) aren't here any more: they fill when Claude is connected.
+  models = ["draft", "code"].map((name, i) => ({ model_name: name, litellm_params: { model: `ollama_chat/${name}` }, model_info: { id: `yaml-${i}` } }));
+  aliases = { draft: { model: "ollama_chat/draft", fallback: "anthropic/haiku" }, code: { model: "ollama_chat/code", fallback: "anthropic/sonnet" }, best: { model: "anthropic/opus", fallback: "anthropic/opus" } };
   team = { team_alias: "warpcore", team_id: "t1", models: ["draft", "code", "best"], metadata: { warpcore_caps: { dailyUsd: 10, taskUsd: 2 } } };
   calls = [];
   verifyStatus = 200;
@@ -197,7 +220,7 @@ describe("what it can reach", () => {
 describe("the catalog", () => {
   it("lists every provider before anything's connected, wired to its aliases, and calls none of them", async () => {
     const body = await listed();
-    assert.deepEqual(body.providers.map((p) => p.id), ["acme", "freeco", "trainy", "cf", "openrouter"]);
+    assert.deepEqual(body.providers.map((p) => p.id), ["acme", "freeco", "trainy", "cf", "anthropic", "openrouter"]);
     const freeco = body.providers.find((p) => p.id === "freeco");
     assert.equal(freeco.connected, false);
     assert.equal(freeco.plan, "free");
@@ -268,7 +291,7 @@ describe("connecting", () => {
   });
 
   it("never connects an alias without a fallback after it", async () => {
-    models = models.filter((m) => m.model_name !== "code-fallback");
+    aliases.code.fallback = aliases.code.model;
     await connect();
     assert.deepEqual(ours().map((m) => m.model_name), ["draft-hosted"]);
   });
@@ -361,6 +384,53 @@ describe("editing", () => {
   });
 });
 
+describe("Claude", () => {
+  it("is checked with its own header, and fills its own groups rather than the hosted ones", async () => {
+    assert.equal((await connect("anthropic")).status, 200);
+    const check = calls.find((c) => new URL(c.url).hostname === "claude.test");
+    assert.equal(check.init.headers["x-api-key"], KEY);
+    assert.equal(check.init.headers.authorization, undefined);
+    assert.deepEqual(ours().map((m) => m.model_name), ["draft-fallback", "best"]);
+    // Priced by LiteLLM's own map, not as $0.
+    assert.equal(ours()[0].litellm_params.input_cost_per_token, undefined);
+    assert.equal(ours()[0].litellm_params.api_key, KEY);
+    const claude = await providerOf("anthropic");
+    assert.equal(claude.connected, true);
+    assert.equal(claude.trains, false);
+  });
+
+  it("disconnects, which empties its groups, and the generated models stay", async () => {
+    await connect("anthropic");
+    await call("DELETE", "/providers/anthropic/key");
+    assert.equal(ours().length, 0);
+    assert.deepEqual(models.map((m) => m.model_name), ["draft", "code"]);
+  });
+
+  it("re-maps one of its models in place", async () => {
+    await connect("anthropic");
+    assert.equal((await call("PATCH", "/providers/anthropic", { models: { best: "anthropic/opus-next" } })).status, 200);
+    assert.equal(ours().find((m) => m.model_name === "best").litellm_params.model, "anthropic/opus-next");
+    assert.equal((await call("PATCH", "/providers/anthropic", { models: { best: "openai/elsewhere" } })).status, 400);
+  });
+
+  it("takes the key the .env still holds, once, when Claude isn't connected", async () => {
+    await server.seed({ attempts: 1 });
+    assert.deepEqual(ours().map((m) => m.litellm_params.api_key), ["sk-ant-from-the-env", "sk-ant-from-the-env"]);
+    await server.seed({ attempts: 1 });
+    assert.equal(gatewayCalls("/model/new").length, 2);
+  });
+
+  it("leaves a connected Claude alone, and a rejected .env key out", async () => {
+    await connect("anthropic");
+    await server.seed({ attempts: 1 });
+    assert.ok(ours().every((m) => m.litellm_params.api_key === KEY));
+    await call("DELETE", "/providers/anthropic/key");
+    verifyStatus = 401;
+    await server.seed({ attempts: 3, delayMs: 0 });
+    assert.equal(ours().length, 0);
+  });
+});
+
 describe("removing and restoring", () => {
   it("takes a provider off the list and out of the gateway, and Restore brings it back", async () => {
     await connect();
@@ -369,7 +439,7 @@ describe("removing and restoring", () => {
     assert.ok(!body.providers.some((p) => p.id === "acme"));
     assert.deepEqual(body.hidden, [{ id: "acme", label: "Acme" }]);
     assert.equal(ours().length, 0);
-    assert.equal(models.length, 5, "the generated config's models stay");
+    assert.equal(models.length, 2, "the generated config's models stay");
 
     await call("PATCH", "/providers/freeco", { label: "Renamed" });
     const restored = await (await call("POST", "/providers/restore", {})).json();

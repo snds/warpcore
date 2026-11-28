@@ -99,7 +99,17 @@ function readBody(req) {
   });
 }
 
-export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetchFn = fetch, lookupFn = lookupAll }) {
+/** The alias a group serves: `general` for general, general-hosted, general-hosted-trains or general-fallback. */
+const aliasOf = (group) => group.replace(/-(hosted(-trains)?|fallback)$/, "");
+
+/**
+ * `aliases` is the generated aliases.json. Without it, which aliases can take a hosted model is read
+ * from the gateway's own groups, as it was before Claude's models moved out of the generated config.
+ * `seedKeys` are keys the server's .env still holds from before they moved into Settings: each is
+ * connected once, on start, if its provider isn't connected yet, and is never read again.
+ */
+export function createAdmin(options) {
+  const { gatewayUrl, masterKey, adminToken, providers, seedKeys = {}, fetchFn = fetch, lookupFn = lookupAll } = options;
   const gateway = async (path, body, method) => {
     const response = await fetchFn(`${gatewayUrl}${path}`, {
       method: method ?? (body === undefined ? "GET" : "POST"),
@@ -127,11 +137,13 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     const { data = [] } = await gateway("/model/info");
     return data
       .filter((m) => m.model_info?.[PROVIDER_FIELD] && m.model_info?.id)
-      .map((m) => ({ id: m.model_info.id, provider: m.model_info[PROVIDER_FIELD], plan: m.model_info[PLAN_FIELD] ?? null, group: m.model_name }));
+      .map((m) => ({ id: m.model_info.id, provider: m.model_info[PROVIDER_FIELD], plan: m.model_info[PLAN_FIELD] ?? null, group: m.model_name, alias: aliasOf(m.model_name) }));
   };
 
   /** Aliases a hosted model can stand in for: those whose local model has a cloud fallback after it. */
   const hostableAliases = async () => {
+    const aliases = options.aliases;
+    if (aliases) return Object.entries(aliases).filter(([, a]) => a && a.fallback !== a.model).map(([name]) => name);
     const { data = [] } = await gateway("/model/info");
     const names = new Set(data.map((m) => m.model_name));
     return [...names].filter((n) => typeof n === "string" && n.endsWith("-fallback")).map((n) => n.slice(0, -"-fallback".length)).filter((a) => names.has(a));
@@ -177,7 +189,7 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
           .filter(Boolean),
       };
     }
-    return { id, label: o.label ?? p.label, custom: false, keysUrl: p.keysUrl, verifyUrl: p.verifyUrl, apiBase: p.apiBase ?? null, needsAccountId: p.needsAccountId === true, signIn: p.signIn ?? null, plans, preferredPlan: o.plan ?? null };
+    return { id, label: o.label ?? p.label, custom: false, keysUrl: p.keysUrl, verifyUrl: p.verifyUrl, verifyAuth: p.verifyAuth ?? "bearer", apiBase: p.apiBase ?? null, needsAccountId: p.needsAccountId === true, signIn: p.signIn ?? null, plans, preferredPlan: o.plan ?? null };
   };
 
   /** Free unless chosen otherwise; a deployment from before plans existed was a paid one. */
@@ -232,10 +244,13 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     };
   };
 
-  const verify = async (url, apiKey) => {
+  /** Anthropic takes its key in its own header, with the API version it should answer in. */
+  const verifyHeaders = (auth, apiKey) => (auth === "anthropic" ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" } : { authorization: `Bearer ${apiKey}` });
+
+  const verify = async (url, apiKey, auth = "bearer") => {
     let response;
     try {
-      response = await fetchFn(url, { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      response = await fetchFn(url, { headers: verifyHeaders(auth, apiKey), signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
       throw new Refusal(502, "provider_unreachable");
     }
@@ -247,17 +262,24 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     for (const id of ids) await gateway("/model/delete", { id });
   };
 
-  /** One deployment's settings. Free plans cost nothing and carry the provider's limits. */
+  /**
+   * One deployment's settings. Free plans cost nothing and carry the provider's limits. A deployment
+   * with a `group` (Claude's) is that group's own model, such as general-fallback or strongest, rather
+   * than one of the hosted stand-ins for a local model.
+   */
   const paramsFor = (def, plan, d, extra) => {
     const p = def.plans[plan];
+    // LiteLLM's own price map has these, and is kept current with the provider's prices.
+    const priced = d.priceMap === true && plan !== "free";
     return {
-      model_name: `${d.alias}-hosted${p.trains ? "-trains" : ""}`,
+      model_name: d.group ?? `${d.alias}-hosted${p.trains ? "-trains" : ""}`,
       litellm_params: {
         model: d.model,
         ...extra,
         // Set here because a model missing from LiteLLM's price map costs $0, which caps can't see.
-        input_cost_per_token: plan === "free" ? 0 : d.inputCostPerToken ?? 0,
-        output_cost_per_token: plan === "free" ? 0 : d.outputCostPerToken ?? 0,
+        ...(priced
+          ? {}
+          : { input_cost_per_token: plan === "free" ? 0 : d.inputCostPerToken ?? 0, output_cost_per_token: plan === "free" ? 0 : d.outputCostPerToken ?? 0 }),
         ...(p.limits?.rpm ? { rpm: p.limits.rpm } : {}),
         ...(p.limits?.tpm ? { tpm: p.limits.tpm } : {}),
         // Free first, then paid; a 429 cools a deployment for a minute rather than being retried at it.
@@ -294,14 +316,14 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
       apiBase = def.baseUrl;
     }
     // A custom endpoint isn't called here: the address check is all it gets before the gateway uses it.
-    if (!def.custom) await verify(def.verifyUrl.replace("{accountId}", accountId ?? ""), apiKey);
+    if (!def.custom) await verify(def.verifyUrl.replace("{accountId}", accountId ?? ""), apiKey, def.verifyAuth);
     const hostable = await hostableAliases();
     const before = (await deployments()).filter((d) => d.provider === id);
     const plan = planOf(def, before);
     const added = [];
     try {
       for (const d of def.plans[plan].deployments) {
-        if (!hostable.includes(d.alias)) continue;
+        if (!d.group && !hostable.includes(d.alias)) continue;
         const created = await gateway("/model/new", paramsFor(def, plan, d, { api_key: apiKey, ...(apiBase ? { api_base: apiBase } : {}) }));
         const createdId = created?.model_id ?? created?.model_info?.id;
         if (createdId) added.push(createdId);
@@ -338,8 +360,9 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     if (models !== undefined) {
       if (!models || typeof models !== "object" || Array.isArray(models)) throw new Refusal(400, "invalid");
       const hostable = await hostableAliases();
+      const own = new Set(Object.values(def.plans).flatMap((p) => p.deployments.filter((d) => d.group).map((d) => d.alias)));
       for (const [alias, model] of Object.entries(models)) {
-        if (!hostable.includes(alias)) throw new Refusal(400, "invalid");
+        if (!hostable.includes(alias) && !own.has(alias)) throw new Refusal(400, "invalid");
         if (model !== null && (typeof model !== "string" || !MODEL.test(model) || (prefix && !model.startsWith(prefix)))) throw new Refusal(400, "invalid");
       }
     }
@@ -357,7 +380,7 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     const next = definition(state, id);
     if (connected.length > 0) {
       const wanted = next.plans[targetPlan].deployments;
-      const byAlias = new Map(connected.map((d) => [d.group.replace(/-hosted(-trains)?$/, ""), d]));
+      const byAlias = new Map(connected.map((d) => [d.alias, d]));
       if (wanted.some((d) => !byAlias.has(d.alias))) throw new Refusal(409, "needs_key");
       for (const d of wanted) {
         const live = byAlias.get(d.alias);
@@ -633,7 +656,25 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
     throw new Refusal(405, "method_not_allowed");
   };
 
-  return createServer((req, res) => {
+  /** Each key the .env still holds goes in once, if its provider isn't connected yet. Retried while the gateway starts. */
+  const seed = async ({ attempts = 10, delayMs = 3000 } = {}) => {
+    for (const [id, apiKey] of Object.entries(seedKeys)) {
+      if (!apiKey || !Object.hasOwn(providers, id)) continue;
+      for (let attempt = 1; attempt <= attempts; attempt++) {
+        try {
+          if (!(await deployments()).some((d) => d.provider === id)) await connect(id, { apiKey });
+          break;
+        } catch (err) {
+          // A rejected key stays out, and Settings says it isn't connected. Anything else may be the gateway starting.
+          if (err instanceof Refusal && err.code === "key_rejected") break;
+          if (attempt === attempts) console.error(`provider-admin: couldn't connect ${id} from the .env`);
+          else await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+      }
+    }
+  };
+
+  const server = createServer((req, res) => {
     handle(req)
       .catch((err) => {
         if (err instanceof Refusal) return { status: err.status, body: { error: err.code } };
@@ -646,6 +687,8 @@ export function createAdmin({ gatewayUrl, masterKey, adminToken, providers, fetc
         res.end(JSON.stringify(body));
       });
   });
+  server.seed = seed;
+  return server;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -654,10 +697,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     if (!value) throw new Error(`${name} is required`);
     return value;
   };
-  createAdmin({
+  const admin = createAdmin({
     gatewayUrl: required("GATEWAY_URL"),
     masterKey: required("LITELLM_MASTER_KEY"),
     adminToken: required("PROVIDER_ADMIN_TOKEN"),
     providers: JSON.parse(readFileSync(required("PROVIDERS_FILE"), "utf8")),
-  }).listen(Number(process.env.PORT ?? 4100), "0.0.0.0");
+    aliases: process.env.ALIASES_FILE ? JSON.parse(readFileSync(process.env.ALIASES_FILE, "utf8")) : null,
+    seedKeys: { anthropic: process.env.ANTHROPIC_API_KEY ?? "" },
+  });
+  admin.listen(Number(process.env.PORT ?? 4100), "0.0.0.0", () => void admin.seed());
 }
