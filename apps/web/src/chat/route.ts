@@ -9,7 +9,7 @@ export type Beside =
   | { kind: "canvas" | "note"; id: string }
   | { kind: "diff" | "task"; id: string };
 
-export const SETTINGS_SECTIONS = ["models", "tasks", "appearance", "about"] as const;
+export const SETTINGS_SECTIONS = ["models", "tasks", "appearance", "imports", "about"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** A project's settings sections, in order. */
