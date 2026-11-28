@@ -21,6 +21,7 @@ import { FramePinProvider, PagePrimaryProvider, useFramePinned } from "./primary
 import { RefreshProvider } from "./refresh";
 import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
 import { ShellSidebar, useSidebarCollapsed } from "./sidebar";
+import { OPEN_HELP } from "./help";
 import { placeTitle } from "./place-title";
 import { useProjectNames } from "./projects";
 import { ToastsProvider } from "./toasts";
@@ -43,6 +44,7 @@ const loadCommandMenu = () => loadAgain(() => import("./command-menu"));
 const loadKeysList = () => loadAgain(() => import("./keys-list"));
 const CommandMenu = lazy(() => loadCommandMenu().then((m) => ({ default: m.CommandMenu })));
 const KeysList = lazy(() => loadKeysList().then((m) => ({ default: m.KeysList })));
+const HelpPages = lazy(() => loadAgain(() => import("./help-pages")).then((m) => ({ default: m.HelpPages })));
 
 /** The Search field's id (search/search-page.tsx), so `/` can put the caret in it when Search is already open. */
 const SEARCH_FIELD_ID = "search-words";
@@ -80,8 +82,9 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const list = useListPanel();
   const contextPanel = useConversationPanel();
   const { layout, back } = useAppFrame();
-  const { count: waiting, sessions: waitingSessions, refresh: refreshNeedsYou } = useNeedsYou();
-  const { spend, refreshSpend, online, status, session } = useAppStatusAndSession();
+  const { count: waitingTasks, sessions: waitingSessions, refresh: refreshNeedsYou } = useNeedsYou();
+  const { spend, refreshSpend, online, status, session, asking } = useAppStatusAndSession();
+  const waiting = waitingTasks + asking;
   const [theme, setTheme] = useTheme();
   const newerBuild = useNewerBuild();
   const create = createKindFor(section);
@@ -109,6 +112,16 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const closeLayer = (which: "commands" | "keys") => (open: boolean) => {
     if (!open) setLayer((now) => (now === which ? null : now));
   };
+  // Help (audit G22) has a phone form, so it stands apart from the two keyboard layers. Null until first opened.
+  const [help, setHelp] = useState<{ open: boolean; page?: string } | null>(null);
+  useEffect(() => {
+    const show = (event: Event) => {
+      setLayer(null);
+      setHelp({ open: true, page: (event as CustomEvent<string | undefined>).detail });
+    };
+    window.addEventListener(OPEN_HELP, show);
+    return () => window.removeEventListener(OPEN_HELP, show);
+  }, []);
   // Once the app has started: on a slow link, fetching them sooner held up the open chat's own reads.
   const started = status === "ready";
   const serverUpdate = useServerUpdateOffer(started);
@@ -243,6 +256,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
         {used.commands && <CommandMenu open={layer === "commands"} onOpenChange={closeLayer("commands")} theme={theme} onTheme={setTheme} onKeys={() => openLayer("keys")} />}
       </Suspense>
       <Suspense fallback={null}>{used.keys && <KeysList open={layer === "keys"} onOpenChange={closeLayer("keys")} />}</Suspense>
+      <Suspense fallback={null}>{help && <HelpPages key={help.page ?? ""} open={help.open} page={help.page} onOpenChange={(open) => setHelp((now) => (now ? { ...now, open } : now))} />}</Suspense>
     </RefreshProvider>
   );
 }
@@ -250,8 +264,10 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
 /** The app's status and the open chat, read together for the frame. */
 function useAppStatusAndSession() {
   const status = useAppStatus();
-  const { session } = useConversation();
-  return { ...status, session };
+  const { session, sessions } = useConversation();
+  // Chats waiting on an ask form's answers join the needs-you count (audit G4).
+  const asking = sessions.filter((s) => s.asking && !s.archivedAt).length;
+  return { ...status, session, asking };
 }
 
 /**

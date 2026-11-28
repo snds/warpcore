@@ -58,8 +58,8 @@ describe("the phone's one strip", () => {
 });
 
 describe("the one banner", () => {
-  it("is sign-in, then paid models paused, then the Monitor, then a copy too old", () => {
-    expect(BANNER_ORDER).toEqual(["sign-in", "spend-paused", "monitor", "too-old"]);
+  it("is sign-in, then paid models paused, then the Monitor, then a copy too old, then a connector sign-in running out (G1)", () => {
+    expect(BANNER_ORDER).toEqual(["sign-in", "spend-paused", "monitor", "too-old", "connector"]);
     expect(pickBanner({ "sign-in": true, "spend-paused": true, monitor: true, "too-old": true })).toBe("sign-in");
     expect(pickBanner({ "spend-paused": true, monitor: true, "too-old": true })).toBe("spend-paused");
     expect(pickBanner({ monitor: true, "too-old": true })).toBe("monitor");

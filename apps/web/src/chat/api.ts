@@ -1,4 +1,4 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -191,13 +191,16 @@ export const api = {
   createSource: (source: CreateSourceRequest) => request(z.object({ source: DownloadSourceView }), "/sources", source).then((r) => r.source),
   updateSource: (id: string, change: UpdateSourceRequest) => request(z.object({ source: DownloadSourceView }), `/sources/${encodeURIComponent(id)}`, change, "PATCH").then((r) => r.source),
   removeSource: (id: string) => request(z.undefined(), `/sources/${encodeURIComponent(id)}`, undefined, "DELETE"),
-  library: (opts: { q?: string; kind?: DocKind }) => {
+  library: (opts: { q?: string; kind?: DocKind; before?: string }) => {
     const query = new URLSearchParams();
     if (opts.q) query.set("q", opts.q);
     if (opts.kind) query.set("kind", opts.kind);
+    if (opts.before) query.set("before", opts.before);
     const search = query.toString();
     return request(z.object({ items: z.array(LibraryItem) }), `/docs${search ? `?${search}` : ""}`).then((r) => r.items);
   },
+  /** G6: the pages chats made, newest first; `before` reads the next lot. */
+  pages: (before?: string) => request(PagesResponse, `/pages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   /** One doc by its id, with its chat's title (Warpcore 13): what `/docs/<id>` opens on. */
   doc: (id: string) => request(DocResponse, `/docs/${id}`).then((r) => r.doc),
   docs: (sessionId: string) => request(z.object({ docs: z.array(Doc) }), `/sessions/${sessionId}/docs`).then((r) => r.docs),

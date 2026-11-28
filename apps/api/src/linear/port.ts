@@ -14,6 +14,8 @@ export type LinearPort = {
   activity(input: { agentSessionId: string; kind: ActivityKind; body: string; ephemeral: boolean }): Promise<void>;
   plan(input: { agentSessionId: string; steps: PlanStep[] }): Promise<void>;
   status(input: { issueId: string; status: AgentStatus }): Promise<void>;
+  /** Audit G1: whether the app is signed in and when that runs out, read from Synapse's own record. Optional: an older Synapse lacks it. */
+  signin?(): Promise<{ signedIn: boolean; expiresAt: string | null }>;
 };
 
 /** Team SEA's Agent statuses (T3.4). Synapse maps each to its workflow state by name. */
