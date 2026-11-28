@@ -403,7 +403,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
       {problem}
     </p>
   );
-  // On a phone the task's own screen says a proposal waits with its bottom row's primary, Review diff, and its
+  // On a phone the task's own screen says a proposal waits with its bottom row's primary, Review changes, and its
   // Stop: no yellow block over the content as well (decisions §1.3, Mobile 07). Questions and holds keep theirs:
   // they are where the person answers.
   const block = task && waiting && !(phone && page && proposal) ? <TaskNeedsYouBlock task={task} /> : null;
@@ -509,7 +509,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         }
         end={
           proposal ? (
-            <FloatButton size="l" kind="primary" icon="arrow--right" label="Review diff" onClick={() => openBeside("diff", task.id)} />
+            <FloatButton size="l" kind="primary" icon="arrow--right" label="Review changes" onClick={() => openBeside("diff", task.id)} />
           ) : renewable ? (
             <FloatButton size="l" kind="primary" icon="renew" label="New task from this one" onClick={renew} />
           ) : undefined

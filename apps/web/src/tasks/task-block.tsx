@@ -22,8 +22,12 @@ const TaskBlockHostContext = createContext<TaskBlockHost>({ onChange: () => {}, 
 export const TaskBlockHostProvider = TaskBlockHostContext.Provider;
 export const useTaskBlockHost = () => useContext(TaskBlockHostContext);
 
-/** The proposal's title: `Awaiting your review · 06 files`. */
-export const reviewTitle = (files: number) => meta("Awaiting your review", `${count(files)} ${files === 1 ? "file" : "files"}`);
+/** The proposal card's title. Its files and summary are the line under it. */
+export const REVIEW_TITLE = "Waiting for your review";
+
+/** The line under the proposal card's title: `6 files · Adds the retry.` */
+export const reviewLine = (files: number, summary: string | null | undefined) =>
+  meta(`${count(files)} ${files === 1 ? "file" : "files"}`, leadSentence(summary) || null);
 
 /**
  * What a task waits on a person for, as the screen's one needs-you (Warpcore U-13, U-14, U-15): its
@@ -35,7 +39,7 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
   const { onChange, listen } = useTaskBlockHost();
   // This block is the screen's one needs-you while it shows: the shell's top block and strip stand down (Warpcore U-04).
   const own = useOwnNeedsYou(task.waiting ? task.id : null);
-  // Its solid action (Review diff, a prompt's safe answer, Go on) is the screen's one.
+  // Its solid action (Review changes, a prompt's safe answer, Go on) is the screen's one.
   useClaimPrimary(Boolean(task.waiting));
   const more = given ?? own.more;
   const [busy, setBusy] = useState<string | null>(null);
@@ -83,20 +87,19 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
       )}
 
       {waiting.kind === "proposal" && (
+        // A card in the task's panel, not the yellow block: the page already says a review waits, and the Needs you
+        // row is where it is loud (Warpcore page review, 2026-11-28, issue 10).
         <NeedsYou
           data-proposal
-          title={reviewTitle(waiting.files.length)}
+          look="card"
+          title={REVIEW_TITLE}
           more={more || undefined}
-          body={leadSentence(waiting.summary) || `${waiting.files.length} ${waiting.files.length === 1 ? "file" : "files"} changed.`}
+          body={reviewLine(waiting.files.length, waiting.summary)}
           // It opens the review. It approves nothing.
-          action={
-            <Button variant="needs-you" onClick={() => openBeside("diff", task.id)}>
-              Review diff
-            </Button>
-          }
+          action={<Button onClick={() => openBeside("diff", task.id)}>Review changes</Button>}
           // Stop in place of the drawn "Pause task": the server has no pause (Warpcore U-15).
           secondaryAction={
-            <Button variant="needs-you-text" loading={busy === "stop" || task.stopping} onClick={() => !task.stopping && act("stop", () => api.taskAction(task.id, "stop"))}>
+            <Button variant="secondary" loading={busy === "stop" || task.stopping} onClick={() => !task.stopping && act("stop", () => api.taskAction(task.id, "stop"))}>
               Stop task
             </Button>
           }
@@ -107,11 +110,12 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
         // D13 (T1.7): it stopped on words alone, with no changes and no question. Mark done once it's what you wanted.
         <NeedsYou
           data-result
+          look="card"
           title="Check the result"
           more={more || undefined}
           body={waiting.summary}
           action={
-            <Button variant="needs-you" loading={busy === "done"} onClick={() => act("done", () => api.taskAction(task.id, "done"))}>
+            <Button loading={busy === "done"} onClick={() => act("done", () => api.taskAction(task.id, "done"))}>
               Mark done
             </Button>
           }

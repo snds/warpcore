@@ -216,9 +216,9 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page, at) => {
       await openTask(page, TASK.opaque);
-      // On a phone the bottom row's Review diff says it (Mobile 07): no block.
-      if (at.size.name === "phone") await expect(page.getByRole("button", { name: "Review diff" })).toBeVisible();
-      else await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
+      // On a phone the bottom row's Review changes says it (Mobile 07): no block.
+      if (at.size.name === "phone") await expect(page.getByRole("button", { name: "Review changes" })).toBeVisible();
+      else await expect(page.getByRole("region", { name: /^Waiting for your review/ })).toBeVisible();
       await expect(page.getByRole("region", { name: "Steps" })).toContainText(/run the full test suite/i);
     },
   },
@@ -387,7 +387,7 @@ export const scenes: Scene[] = [
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(7);
       await expect(page.getByRole("radio", { name: /^All/ })).toBeVisible();
       // Desktop 01: the first row is chosen, and the task that waits stands beside the list.
-      if (!at.narrow) await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
+      if (!at.narrow) await expect(page.getByRole("region", { name: /^Waiting for your review/ })).toBeVisible();
     },
   },
   {
@@ -403,7 +403,7 @@ export const scenes: Scene[] = [
       await page.goto("/tasks");
       await page.getByRole("radio", { name: /^Waiting/ }).click();
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(2);
-      if (!at.narrow) await expect(page.getByRole("region", { name: /^Awaiting your review/ })).toBeVisible();
+      if (!at.narrow) await expect(page.getByRole("region", { name: /^Waiting for your review/ })).toBeVisible();
     },
   },
   {
