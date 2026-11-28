@@ -18,7 +18,7 @@ import type { UpdateStatus } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
-import { count, meta } from "../shell/format";
+import { count } from "../shell/format";
 import { goBack, navigate } from "../shell/navigation";
 import { useNewerBuild } from "../shell/new-version";
 import { ShellNotices } from "../shell/notices";
@@ -44,8 +44,8 @@ const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["ico
 ];
 
 /**
- * Spending, in the phone's list (coverage canvas): its own page (/spend), reached from Settings as the canvas
- * draws it. On a desktop the sidebar's spend line reaches it, so the section list there keeps the four.
+ * Spending, in the list (coverage canvas; desktop shell board): its own page (/spend), so Settings lists
+ * everything there is to set, on a phone and a desktop.
  */
 const SPENDING = { value: "spending", label: "Spending", icon: "money", description: "Today's spend and the caps." } as const;
 
@@ -116,6 +116,34 @@ function PhoneOverview({ viewer, section }: { viewer: string | null | undefined;
 }
 
 /**
+ * Who is signed in, at the top of a desktop's section list (page review: "as on the phone"), in place of the
+ * old email overline. A link to Profile, current while Profile is open.
+ */
+function DesktopAccount({ viewer, current }: { viewer: string | null | undefined; current: boolean }) {
+  const profile = useProfile();
+  if (viewer === undefined) return null;
+  const name = displayName(profile, viewer);
+  return (
+    <AppFrameInset>
+      <a
+        href={settingsPath("profile")}
+        aria-current={current ? "page" : undefined}
+        className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-text-body outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-(--line-focus) aria-[current=page]:bg-surface-selected"
+      >
+        <Avatar>
+          {profile?.image ? <AvatarImage src={profile.image} alt="" /> : null}
+          <AvatarFallback>{initialsOf(name)}</AvatarFallback>
+        </Avatar>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="type-label truncate">{profile?.name ?? viewer ?? "Not signed in"}</span>
+          {viewer ? <span className="type-caption truncate text-muted-foreground">{profile?.name ? viewer : "Add your name and photo"}</span> : null}
+        </span>
+      </a>
+    </AppFrameInset>
+  );
+}
+
+/**
  * Settings, as a page of its own (Warpcore U-21, Desktop 12, Mobile 15), in Unicron's `SettingsFrame`
  * (decisions §5): its sections, each at its own address. From 1024 px the section list stands beside
  * the open section; narrower, the list is the screen and a section is pushed over it. `/settings` opens
@@ -153,15 +181,17 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     about: offered || newerBuild ? "Update ready" : undefined,
   };
   const group: Record<string, string> = { models: "Agents", tasks: "Agents", spending: "Agents", imports: "Warpcore", appearance: "This device", about: "Warpcore" };
-  // A phone reaches Profile from the account card above the groups.
-  const sections: FrameSection[] = [...SECTIONS.filter((s) => split || s.value !== "profile"), ...(split ? [] : [SPENDING])].map((s) => ({
+  // Grouped the same on a phone and a desktop. Profile has no row: the account row above the list opens it.
+  // No counts on rows (page review issue 3): only About's update mark, which needs the person.
+  const sections: FrameSection[] = [...SECTIONS, SPENDING].map((s) => ({
     value: s.value,
     label: s.label,
     icon: s.icon,
     description: s.description,
-    group: split ? undefined : group[s.value],
+    listed: s.value !== "profile",
+    group: group[s.value],
     detail: split ? undefined : detail[s.value],
-    mark: split && s.value === "models" && connected?.length ? { count: connected.length, label: `${count(connected.length)} connected` } : s.value === "about" ? update : undefined,
+    mark: s.value === "about" ? update : undefined,
   }));
   if (!split) {
     // Flipped in place on a phone's landing; on a desktop it lives in About.
@@ -215,7 +245,8 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
         sections={sections}
         value={open}
         onValueChange={(next) => (next === SPENDING.value ? navigate(SPEND_PATH) : next ? navigate(settingsPath(next as SettingsSection)) : goBack(SETTINGS_PATH_ROOT))}
-        head={phone ? undefined : <AppFramePageHead overline={viewer ? meta("Settings", viewer) : viewer === null ? meta("Settings", "Not signed in") : "Settings"} title="Settings" />}
+        // The title row names the page (Settings | Models); the list starts with who is signed in.
+        head={phone ? undefined : split ? <AppFramePageHead bar title="Settings" below={<DesktopAccount viewer={viewer} current={open === "profile"} />} /> : <AppFramePageHead title="Settings" />}
         overview={split ? undefined : <PhoneOverview viewer={viewer} section={section} />}
       >
         <AppFrameInset>

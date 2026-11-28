@@ -314,8 +314,14 @@ test.describe("Settings", () => {
     await openSettings(page);
     await expect(page).toHaveURL("/settings");
     await expect(sectionHeading(page, "Models")).toBeVisible();
-    // The page head names who's signed in, in place of the drawn workspace.
-    await expect(page.getByText("Settings · viewer@example.com")).toBeVisible();
+    // No page title: the title row names Settings, and the list starts with who is signed in, a link to Profile.
+    const account = page.getByRole("link", { name: /viewer@example\.com/ });
+    await expect(account).toBeVisible();
+    await expect(page.locator('[data-slot="app-frame-page-head"] h1')).toHaveClass(/sr-only/);
+    await account.click();
+    await expect(page).toHaveURL("/settings/profile");
+    await expect(account).toHaveAttribute("aria-current", "page");
+    await expect(sections(page).getByRole("button", { name: "Profile" })).toHaveCount(0);
     for (const [name, address] of [
       ["Tasks", "/settings/tasks"],
       ["Appearance", "/settings/appearance"],
