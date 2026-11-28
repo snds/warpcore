@@ -3,12 +3,12 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Message, Reply, ReplyEvent, Session, Spend } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
-import { projects } from "../db/schema";
+import { projects, replyDrafts } from "../db/schema";
 import { GatewayError, type ChatMessage, type Gateway, type GatewayChunk } from "../gateway";
 import { checklistTool } from "./checklist-tool";
 import { CONTINUE_RULE, contextFor, createReplies, projectInstructionsText, RULES, type ChatTool } from "./replies";
@@ -209,6 +209,43 @@ describe("a reply", () => {
     await expect.poll(() => fake.received.length).toBe(1);
     expect(fake.received[0]).toEqual([RULES, { role: "system", content: projectInstructionsText("Answer in one line.") }, { role: "user", content: "hello" }]);
     fake.feed("end");
+  });
+});
+
+describe("a restart (landscape pick 6)", () => {
+  it("keeps a streaming reply's words, which recovery turns into an interrupted message", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    await startReply(session.id);
+    fake.feed({ text: "half of " }, { text: "an answer" });
+    // The first words are written at once; the API "dies" here, with the reply still open.
+    await vi.waitFor(async () => expect((await db.select().from(replyDrafts))[0]?.content).toBe("half of "), { timeout: 2_000 });
+
+    expect(await store.recoverDrafts()).toBe(1);
+    expect(await db.select().from(replyDrafts)).toEqual([]);
+    const stored = (((await (await call(ALICE, `/sessions/${session.id}/messages?after=1`)).json()) as { messages: unknown[] }).messages).map((m) => Message.parse(m));
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ role: "assistant", content: "half of ", status: "interrupted", alias: "draft", model: "ollama_chat/qwen3.6:35b" });
+    fake.feed("end");
+  });
+
+  it("leaves no draft once a reply is a message, so nothing is recovered twice", async () => {
+    const fake = fakeGateway();
+    const { call, newSession, startReply } = setup(fake.gateway);
+    const session = await newSession();
+    const reply = await startReply(session.id);
+    fake.feed(...COMPLETE);
+    await read(await call(ALICE, `/sessions/${session.id}/replies/${reply.id}/events`));
+    await vi.waitFor(async () => expect(await db.select().from(replyDrafts)).toEqual([]), { timeout: 2_000 });
+    expect(await store.recoverDrafts()).toBe(0);
+  });
+
+  it("drops a draft with no words, and one whose conversation is gone", async () => {
+    const session = await store.create(ALICE, { partition: "personal" });
+    await store.saveDraft({ replyId: crypto.randomUUID(), sessionId: session.id, ownerSub: ALICE, alias: "draft", model: null, routing: null, content: "   " });
+    expect(await store.recoverDrafts()).toBe(0);
+    expect(await db.select().from(replyDrafts)).toEqual([]);
   });
 });
 

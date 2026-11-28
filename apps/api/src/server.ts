@@ -141,9 +141,13 @@ const internal = serviceApp
 const projectStore = createProjectStore(db);
 const automationStore = createAutomationStore(db);
 const automationRuntime: AutomationRuntime = {};
+const sessionStore = createSessionStore(db);
+// Pick 6: replies a restart cut off become interrupted messages, which Continue carries on.
+const recovered = await sessionStore.recoverDrafts().catch(() => 0);
+if (recovered) console.log(`kept ${recovered} reply${recovered === 1 ? "" : "s"} a restart cut off`);
 const app = createApp(
   auth,
-  createSessionStore(db),
+  sessionStore,
   chatGateway,
   config.providerAdmin && createProviders(config.providerAdmin),
   docs,

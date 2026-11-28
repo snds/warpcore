@@ -12,6 +12,8 @@ import { tracer } from "../telemetry";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
 const KEEP_FINISHED_MS = 10 * 60 * 1000;
+/** Pick 6: how often a streaming reply's words so far are written down, for a restart to recover. */
+const DRAFT_EVERY_MS = 2_000;
 /** Newest turns that fit. The model's own limit is lower for local models, which drop the oldest text quietly. */
 const CONTEXT_CHARS = 100_000;
 const CONTEXT_TURNS = 200;
@@ -52,6 +54,9 @@ type Running = Reply & {
   /** Continue: the words a cut-off reply had written, which this one carries on from. */
   resumeFrom: string | null;
   events: ReplyEvent[];
+  /** Pick 6: this reply's draft writes, one after another, so a removal never lands before a write. */
+  drafts: Promise<void>;
+  draftedAt: number;
   waiting: Set<() => void>;
   abort: AbortController;
   /** Settles once the reply has stopped and anything it had to save is saved. */
@@ -94,8 +99,8 @@ export function contextFor(messages: Message[]): ChatMessage[] {
 
 /**
  * Replies in progress. Each runs on its own, so a device that drops changes nothing: the events keep
- * collecting and it picks them up when it's back. They're held in memory, so restarting the API loses
- * a reply in progress, though never a finished message; the person's turn stays and they can retry.
+ * collecting and it picks them up when it's back. They're held in memory, but their words so far are written
+ * down every couple of seconds (pick 6): a restart turns them into an interrupted message the person can Continue.
  */
 /** How many notes a reply is given at most, and how much of the question looks for them. */
 const SOURCES = 3;
@@ -113,6 +118,21 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
   const nextStepsWriting = new Map<string, Promise<string[]>>();
   /** Stopped before a word came, which leaves nothing stored to say it wasn't a failure. A restart forgets these. */
   const stoppedEarly = new Set<string>();
+
+  /** Pick 6: the words so far, at most every DRAFT_EVERY_MS, so a restart can't lose a whole reply. */
+  const saveDraft = (reply: Running, content: string, route: { model: string; routing: string } | null) => {
+    if (Date.now() - reply.draftedAt < DRAFT_EVERY_MS) return;
+    reply.draftedAt = Date.now();
+    reply.drafts = reply.drafts
+      .then(() => store.saveDraft({ replyId: reply.id, sessionId: reply.sessionId, ownerSub: reply.ownerSub, alias: reply.alias, model: route?.model ?? null, routing: route?.routing ?? null, content }))
+      .catch(() => undefined);
+  };
+  /** Once the reply is a message (or nothing at all), its draft goes. */
+  const dropDraft = (reply: Running) => {
+    reply.draftedAt = Number.POSITIVE_INFINITY;
+    reply.drafts = reply.drafts.then(() => store.dropDraft(reply.id)).catch(() => undefined);
+    return reply.drafts;
+  };
 
   const emit = (reply: Running, event: ReplyEvent) => {
     reply.events.push(event);
@@ -221,7 +241,12 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     let usage: Usage | null = null;
     let route: { model: string; routing: string } | null = null;
 
-    const save = (status: Message["status"]) =>
+    const save = async (status: Message["status"]) => {
+      const saved = await saveMessage(status);
+      await dropDraft(reply);
+      return saved;
+    };
+    const saveMessage = (status: Message["status"]) =>
       store.append(reply.ownerSub, reply.sessionId, {
         role: "assistant",
         content,
@@ -267,6 +292,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
             said += chunk.text;
             content += chunk.text;
             emit(reply, { type: "token", text: chunk.text });
+            saveDraft(reply, content, route);
           } else if ("usage" in chunk) {
             add(chunk.usage);
           } else if (offered.length) {
@@ -456,6 +482,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         tools: chatTools.filter((tool) => tool.allowed?.(session) ?? true),
         resumeFrom,
         events: [{ type: "phase", phase: "starting" }],
+        drafts: Promise.resolve(),
+        draftedAt: 0,
         waiting: new Set(),
         abort: new AbortController(),
       };
@@ -473,6 +501,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       });
       void t
         .within(span, () => prepare(reply, messages!).then((history) => run(reply, history)))
+        // Whatever happened, the reply is a message now, or nothing: no draft stays to be recovered twice.
+        .finally(() => dropDraft(reply))
         .finally(() => {
           const failed = [...reply.events].reverse().find((event) => event.type === "error");
           span.set({ "warpcore.state": reply.state, "warpcore.sources": reply.sources?.length ?? 0 });

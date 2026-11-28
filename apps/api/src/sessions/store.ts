@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type Citation, type CreateSessionRequest, type Message, type QueuedMessage, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { docs, messages, messageSummaries, projects, queuedMessages, searchVector, sessions, tasks } from "../db/schema";
+import { docs, messages, messageSummaries, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Summary } from "./compactor";
 import { createProjectStore } from "../projects/store";
 
@@ -379,6 +379,35 @@ export function createSessionStore(db: Db) {
      * Adds a turn. Incrementing `last_seq` locks the session's row until the insert commits, so two
      * devices writing at once get consecutive numbers rather than a collision.
      */
+    /** Pick 6: a streaming reply's words so far. */
+    async saveDraft(draft: { replyId: string; sessionId: string; ownerSub: string; alias: string; model: string | null; routing: string | null; content: string }): Promise<void> {
+      await db
+        .insert(replyDrafts)
+        .values(draft)
+        .onConflictDoUpdate({ target: replyDrafts.replyId, set: { content: draft.content, model: draft.model, routing: draft.routing, updatedAt: sql`now()` } });
+    },
+
+    async dropDraft(replyId: string): Promise<void> {
+      await db.delete(replyDrafts).where(eq(replyDrafts.replyId, replyId));
+    },
+
+    /**
+     * At start-up: every draft left is a reply a restart cut off. Each with words becomes an interrupted message, so
+     * the person sees what was written and can Continue it. Returns how many were kept.
+     */
+    async recoverDrafts(): Promise<number> {
+      const left = await db.select().from(replyDrafts);
+      let kept = 0;
+      for (const draft of left) {
+        if (draft.content.trim()) {
+          const saved = await this.append(draft.ownerSub, draft.sessionId, { role: "assistant", content: draft.content, status: "interrupted", alias: draft.alias, model: draft.model, routing: draft.routing }).catch(() => null);
+          if (saved) kept++;
+        }
+        await db.delete(replyDrafts).where(eq(replyDrafts.replyId, draft.replyId));
+      }
+      return kept;
+    },
+
     async append(ownerSub: string, sessionId: string, message: NewMessage): Promise<Message | null> {
       return db.transaction(async (tx) => {
         const [session] = await tx
