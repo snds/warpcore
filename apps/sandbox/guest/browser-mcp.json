@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "browser": {
+      "command": "playwright-mcp",
+      "args": ["--headless", "--browser", "chromium", "--executable-path", "@CHROMIUM@", "--no-sandbox", "--isolated", "--output-dir", "/tmp/browser"]
+    }
+  }
+}
