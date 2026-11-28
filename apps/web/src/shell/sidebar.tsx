@@ -12,7 +12,8 @@ import { useRunningTasks } from "./running";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
 import { useProjectActions } from "../projects/project-actions";
-import { lastActive, nameFrom, projectHref, projectMark, projectsChanged, useInactiveProjects, useProjects } from "./projects";
+import { lastActive, projectHref, projectMark, projectsChanged, useInactiveProjects, useProjects } from "./projects";
+import { displayName, initialsOf, useProfile } from "./profile";
 
 /** How many chats Recents lists before "All chats", and how many projects. */
 const RECENT_CHATS = 8;
@@ -163,7 +164,8 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
     if (openedUnread) api.updateProject(openedUnread, { unread: false }).then(projectsChanged, () => undefined);
   }, [openedUnread]);
 
-  const name = nameFrom(viewer);
+  const profile = useProfile();
+  const name = displayName(profile, viewer);
   const today = spend ? `${usd(spend.todayUsd)} today` : undefined;
   const paused = spend?.state === "paused";
 
@@ -188,7 +190,8 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           }
           account={{
             name,
-            initials: name.charAt(0),
+            initials: initialsOf(name),
+            src: profile?.image,
             meta: today,
             // Named by what it shows (axe: label in name); the title row says Spend once it's open.
             href: SPEND_PATH,

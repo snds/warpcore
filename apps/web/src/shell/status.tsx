@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { MeResponse } from "@warpcore/contracts";
 import { api } from "../chat/api";
+import { setProfile } from "./profile";
 
 /** Not asked yet, as against "asked, and nobody is signed in" (null). */
 const NOT_PROVIDED = Symbol("no viewer provided");
@@ -22,7 +23,13 @@ export function useViewer() {
     if (!ask) return;
     fetch("/api/me")
       .then((r) => (r.ok ? r.json() : null))
-      .then((body) => setViewer(body ? MeResponse.parse(body).identity.email : null))
+      .then((body) => {
+        const me = body ? MeResponse.parse(body) : null;
+        // The name and photo come with the answer, for everything that shows the person. With neither, the
+        // address stands in, as it does before the answer: nothing to tell.
+        if (me?.profile?.name || me?.profile?.image) setProfile(me.profile);
+        setViewer(me ? me.identity.email : null);
+      })
       .catch(() => setViewer(null));
   }, [ask]);
   return provided === NOT_PROVIDED ? viewer : provided;

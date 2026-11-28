@@ -417,6 +417,30 @@ test.describe("Settings", () => {
     await expect(page).toHaveURL("/spend");
   });
 
+  test("on a phone, the account card opens Profile, where a name is kept and shown on the card", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let saved: unknown = null;
+    await page.route("**/api/me/profile", async (r) => {
+      saved = r.request().postDataJSON();
+      await r.fulfill({ json: { profile: { name: "Dana Lee" } } });
+    });
+    await open(page);
+    await openSettings(page);
+    const card = page.getByRole("list", { name: "Account" }).getByRole("link");
+    await expect(card).toContainText("Add your name and photo");
+    // The avatar sits in the middle of the card, not on the text's first line.
+    const [cardBox, avatarBox] = await Promise.all([card.boundingBox(), card.locator('[data-slot="avatar"]').boundingBox()]);
+    expect(Math.abs(avatarBox!.y + avatarBox!.height / 2 - (cardBox!.y + cardBox!.height / 2))).toBeLessThan(2);
+    await card.click();
+    await expect(page).toHaveURL("/settings/profile");
+    await page.getByRole("textbox", { name: "Name" }).fill("Dana Lee");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+    expect(saved).toEqual({ name: "Dana Lee" });
+    await page.getByRole("button", { name: "Back to Settings" }).click();
+    await expect(page.getByRole("list", { name: "Account" })).toContainText("Dana Lee");
+  });
+
   for (const [name, width, height] of [
     ["iPhone", 390, 844],
     ["iPhone sideways", 844, 390],
