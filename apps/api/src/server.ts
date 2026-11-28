@@ -164,6 +164,7 @@ const app = createApp(
   automationStore,
   automationRuntime,
   { askForms: config.askForms },
+  linearPort,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

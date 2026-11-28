@@ -23,6 +23,7 @@ function serve({ chats = [found(chat(1, "Ocean notes"), "how do tides work?")], 
     search: vi.spyOn(api, "search").mockResolvedValue(chats),
     library: vi.spyOn(api, "library").mockImplementation(({ kind }) => Promise.resolve(kind === "note" ? notes : canvases)),
     tasks: vi.spyOn(api, "tasks").mockResolvedValue({ tasks, available: true }),
+    automations: vi.spyOn(api, "automations").mockResolvedValue([]),
   };
 }
 

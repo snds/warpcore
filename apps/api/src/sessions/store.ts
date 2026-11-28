@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type Citation, type CreateSessionRequest, type Message, type QueuedMessage, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import type { Db } from "../db/client";
 import { docs, messages, messageSummaries, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Summary } from "./compactor";
@@ -39,6 +40,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   archivedAt: row.archivedAt?.toISOString() ?? null,
   replyState: null,
   needsYou: false,
+  asking: false,
   checklist: row.checklist ?? null,
 });
 
@@ -110,6 +112,7 @@ export function createSessionStore(db: Db) {
           session: sessions,
           role: messages.role,
           status: messages.status,
+          toolCalls: messages.toolCalls,
           needsYou: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} = 'needs_you')`,
         })
         .from(sessions)
@@ -117,7 +120,13 @@ export function createSessionStore(db: Db) {
         .where(and(eq(sessions.ownerSub, ownerSub), opts.archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt)))
         .orderBy(desc(sessions.updatedAt), desc(sessions.id))
         .limit(SESSION_PAGE);
-      return rows.map(({ session, role, status, needsYou }) => ({ ...toSession(session), replyState: role === "user" || status === "interrupted" ? "failed" : null, needsYou: Boolean(needsYou) }));
+      return rows.map(({ session, role, status, toolCalls, needsYou }) => ({
+        ...toSession(session),
+        replyState: role === "user" || status === "interrupted" ? "failed" : null,
+        needsYou: Boolean(needsYou),
+        // The newest word is the model's ask form: the chat waits on the person (audit G4).
+        asking: role === "assistant" && (toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL),
+      }));
     },
 
     /** Conversations with these words in their title or a message, newest first, archived ones included. */

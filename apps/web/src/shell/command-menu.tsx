@@ -11,6 +11,7 @@ import { modKey } from "./keys";
 import { navigate } from "./navigation";
 import { projectHref, projectMark, useProjects } from "./projects";
 import { highlightSetting, SETTING_ROWS } from "../settings/setting-rows";
+import { openHelp } from "./help";
 
 /** With nothing typed, the pinned chats and this many of the newest. Typing looks through every loaded chat. */
 const RECENT_CHATS = 5;
@@ -94,6 +95,7 @@ export function CommandMenu({
   const make = NEW.filter((kind) => has(CREATE_LABEL[kind], "create"));
   const themes = THEMES.filter((row) => has(row.label, row.also));
   const help = has("Keyboard shortcuts", "help keys");
+  const helpPages = has("Help", "how to docs guide");
   const everything = typed.trim();
 
   return (
@@ -172,13 +174,21 @@ export function CommandMenu({
               ))}
             </CommandGroup>
           )}
-          {help && (
+          {(help || helpPages) && (
             <CommandGroup heading="Help">
-              <CommandItem value="help keys" onSelect={run(onKeys)}>
-                <Icon name="keyboard" />
-                Keyboard shortcuts
-                <CommandShortcut>?</CommandShortcut>
-              </CommandItem>
+              {helpPages && (
+                <CommandItem value="help pages" onSelect={run(() => openHelp())}>
+                  <Icon name="help" />
+                  Help
+                </CommandItem>
+              )}
+              {help && (
+                <CommandItem value="help keys" onSelect={run(onKeys)}>
+                  <Icon name="keyboard" />
+                  Keyboard shortcuts
+                  <CommandShortcut>?</CommandShortcut>
+                </CommandItem>
+              )}
             </CommandGroup>
           )}
           <CommandGroup heading="Search">

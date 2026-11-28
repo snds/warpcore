@@ -1,17 +1,17 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { AdaptiveMenuItem, AdaptiveMenuSeparator, AppFrameSidebar, AppLockup, Button, HoverCardTitle, Icon, NavItem, NavSection, OverflowMenu, SidebarFoot, type NavMarkProp } from "@unicron/ui";
+import { AppFrameSidebar, AppLockup, Button, HoverCardTitle, Icon, NavItem, NavSection, OverflowMenu, SidebarFoot, type NavMarkProp } from "@unicron/ui";
 import type { Project, Session, Spend } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
-import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, projectSettingsPath, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
+import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { ageWords, counted, meta } from "./format";
 import { useRunningTasks } from "./running";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
-import { useToast, useUndoToast } from "./toasts";
+import { useProjectActions } from "../projects/project-actions";
 import { lastActive, nameFrom, projectHref, projectMark, projectsChanged, useInactiveProjects, useProjects } from "./projects";
 
 /** How many chats Recents lists before "All chats", and how many projects. */
@@ -20,13 +20,8 @@ const PROJECTS_SHOWN = 8;
 
 // Loaded on first use: its dialog parts stay out of the first load.
 const NewProjectDialog = lazy(() => import("./new-project").then((m) => ({ default: m.NewProjectDialog })));
-const ProjectMarkDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.ProjectMarkDialog })));
-const RenameProjectDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.RenameProjectDialog })));
 const InactiveProjectsDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
-const DeleteProjectQuestion = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.DeleteProjectQuestion })));
 
-/** A project row's menu (TH.3; TH-start, the menu's project-row variant). Settings comes with the project panel (TH.5). */
-type ProjectAction = "rename" | "mark" | "delete";
 
 const SIDEBAR_KEY = "warpcore.sidebarCollapsed";
 const RECENTS_KEY = "warpcore.recentsOpen";
@@ -158,46 +153,15 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const [making, setMaking] = useState(false);
   const [showingInactive, setShowingInactive] = useState(false);
   const inactive = useInactiveProjects();
-  const [acting, setActing] = useState<{ project: Project; action: ProjectAction } | null>(null);
-  const toast = useToast();
-  const offerUndo = useUndoToast();
   const openChat = route.kind === "session" ? route.id : null;
   const openProject = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind === "project_chat")?.projectId : route.kind === "notes" ? route.project : route.kind === "project-settings" ? route.id : null;
+  const actions = useProjectActions(openProject);
 
   // Opening a project reads it: a mark the person left clears. A failure only leaves the dot until next time.
   const openedUnread = projects.find((p) => p.id === openProject && p.unread)?.id;
   useEffect(() => {
     if (openedUnread) api.updateProject(openedUnread, { unread: false }).then(projectsChanged, () => undefined);
   }, [openedUnread]);
-
-  // Pin and Mark as unread change only the row, so a failure says so and nothing else moves.
-  const mark = (project: Project, change: { pinned?: boolean; unread?: boolean }) =>
-    void api.updateProject(project.id, change).then(projectsChanged, () => toast(`${project.name} couldn't be changed. Try again.`));
-
-  // Make inactive at once, with Undo (TH.3): its chats are archived with it, still tagged to it, and it
-  // leaves the sidebar. Its page goes Home.
-  const deactivate = async (project: Project) => {
-    try {
-      await api.updateProject(project.id, { archived: true });
-    } catch {
-      toast(`${project.name} couldn't be made inactive. Try again.`);
-      return;
-    }
-    projectsChanged();
-    void refreshSessions();
-    if (openProject === project.id) navigate("/");
-    offerUndo({
-      what: `${project.name} is inactive`,
-      undo: () =>
-        void api.updateProject(project.id, { archived: false }).then(
-          () => {
-            projectsChanged();
-            void refreshSessions();
-          },
-          () => toast(`${project.name} couldn't be made active. Try again.`),
-        ),
-    });
-  };
 
   const name = nameFrom(viewer);
   const today = spend ? `${usd(spend.todayUsd)} today` : undefined;
@@ -293,30 +257,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             hoverCard={<RowCard title={p.name} tally={tally.get(p.id) ?? { running: 0, waiting: 0 }} at={latest.get(p.id) ?? p.updatedAt} />}
             action={
               <OverflowMenu label={`More actions for ${p.name}`}>
-                <AdaptiveMenuItem icon={p.pinned ? "pin--filled" : "pin"} shortcut="P" onSelect={() => mark(p, { pinned: !p.pinned })}>
-                  {p.pinned ? "Unpin" : "Pin"}
-                </AdaptiveMenuItem>
-                {!p.unread && openProject !== p.id && (
-                  <AdaptiveMenuItem icon="email--new" shortcut="U" onSelect={() => mark(p, { unread: true })}>
-                    Mark as unread
-                  </AdaptiveMenuItem>
-                )}
-                <AdaptiveMenuItem icon="edit" shortcut="R" onSelect={() => setActing({ project: p, action: "rename" })}>
-                  Rename
-                </AdaptiveMenuItem>
-                <AdaptiveMenuItem icon="color-palette" shortcut="I" onSelect={() => setActing({ project: p, action: "mark" })}>
-                  Icon and colour
-                </AdaptiveMenuItem>
-                <AdaptiveMenuItem icon="settings" shortcut="S" onSelect={() => navigate(projectSettingsPath(p.id))}>
-                  Settings
-                </AdaptiveMenuItem>
-                <AdaptiveMenuSeparator />
-                <AdaptiveMenuItem icon="archive" shortcut="A" onSelect={() => void deactivate(p)}>
-                  Make inactive
-                </AdaptiveMenuItem>
-                <AdaptiveMenuItem icon="trash-can" shortcut="D" onSelect={() => setActing({ project: p, action: "delete" })}>
-                  Delete
-                </AdaptiveMenuItem>
+                {actions.items(p)}
               </OverflowMenu>
             }
           />
@@ -343,26 +284,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           }}
         />
       </NavSection>
-      {acting && (
-        <Suspense fallback={null}>
-          {acting.action === "rename" ? (
-            <RenameProjectDialog project={acting.project} onClose={() => setActing(null)} />
-          ) : acting.action === "mark" ? (
-            <ProjectMarkDialog project={acting.project} onClose={() => setActing(null)} />
-          ) : (
-            <DeleteProjectQuestion
-              project={acting.project}
-              onClose={() => setActing(null)}
-              onDeleted={() => {
-                // Its chats left the project: the lists read them again, and an open page goes Home.
-                void refreshSessions();
-                if (openProject === acting.project.id) navigate("/");
-                setActing(null);
-              }}
-            />
-          )}
-        </Suspense>
-      )}
+      {actions.layers}
       {showingInactive && (
         <Suspense fallback={null}>
           <InactiveProjectsDialog onClose={() => setShowingInactive(false)} onReactivated={() => void refreshSessions()} />

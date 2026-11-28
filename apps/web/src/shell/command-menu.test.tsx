@@ -72,6 +72,7 @@ describe("the command menu", () => {
       "SystemCurrent",
       "Stone",
       "Graphite",
+      "Help",
       "Keyboard shortcuts?",
       "Search everything for …",
     ]);
@@ -165,5 +166,16 @@ describe("the command menu", () => {
     render(<CommandMenu {...given} />);
     pick(/^Keyboard shortcuts/);
     expect(given.onKeys).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("G22: Help", () => {
+  it("opens the help pages", () => {
+    const heard = vi.fn();
+    window.addEventListener("warpcore:open-help", heard);
+    render(<CommandMenu {...props()} />);
+    fireEvent.click(screen.getByRole("option", { name: "Help" }));
+    expect(heard).toHaveBeenCalledTimes(1);
+    window.removeEventListener("warpcore:open-help", heard);
   });
 });

@@ -38,6 +38,11 @@ function portOver(call: Call): LinearPort {
     async status({ issueId, status }) {
       await call("status", { issue_id: issueId, status });
     },
+    async signin() {
+      const answer = record(await call("signin", {}));
+      const at = typeof answer.expires_at === "number" ? new Date(answer.expires_at * 1000).toISOString() : null;
+      return { signedIn: answer.signed_in === true, expiresAt: at };
+    },
   };
 }
 
