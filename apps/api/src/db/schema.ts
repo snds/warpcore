@@ -528,6 +528,9 @@ export const imports = pgTable("imports", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
   removedAt: timestamp("removed_at", { withTimezone: true }),
+  /** What it was before Remove, for Undo; and whether Remove takes its artifact files too. */
+  previousState: text("previous_state").$type<"preview" | "done" | "failed">(),
+  removeFiles: boolean("remove_files").notNull().default(false),
 });
 
 export const importItems = pgTable(

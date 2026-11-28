@@ -9,12 +9,14 @@ import { useSectionRefresh } from "../shell/refresh";
 import { useProjectActions } from "./project-actions";
 
 const InactiveProjectsDialog = lazy(() => import("./project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
+const ImportDialog = lazy(() => import("../imports/import-dialog").then((m) => ({ default: m.ImportDialog })));
 const NewProjectDialog = lazy(() => import("../shell/new-project").then((m) => ({ default: m.NewProjectDialog })));
 
 /**
  * Every project, most active first: the phone's Projects tab (Warpcore canvas, Phone). Each row says
  * what waits and runs in it and opens the project. The Library stands above them, since a phone has no
- * sidebar to reach them from, and New project sits in the head for the same reason.
+ * sidebar to reach them from, and New project sits in the head for the same reason. Import from Claude sits
+ * beside the Library.
  */
 export function ProjectsPage() {
   const { sessions, refreshSessions } = useConversation();
@@ -31,6 +33,8 @@ export function ProjectsPage() {
   const [pressed, setPressed] = useState<Project | null>(null);
   const inactive = useInactiveProjects();
   const [showingInactive, setShowingInactive] = useState(false);
+  // Import canvas, Entry: bringing work in from Claude starts beside New project, not only in a project's settings.
+  const [importing, setImporting] = useState(false);
 
   return (
     <AppFrameColumn aria-label="Projects" onRefresh={refresh.onRefresh}>
@@ -45,6 +49,14 @@ export function ProjectsPage() {
             {/* The Library first (coverage canvas, decision 1): what every chat made, then each project. */}
             <div role="list" aria-label="Library">
               <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="book" />} title="Library" meta="What your chats made, from every project" />
+              <ListRow
+                role="listitem"
+                metaStyle="plain"
+                render={<button type="button" onClick={() => setImporting(true)} />}
+                leading={<Icon name="download" />}
+                title="Import from Claude"
+                meta="Projects, chats, and artifacts"
+              />
             </div>
             {projects.length > 0 ? (
               <ProjectRows projects={projects} onLongPress={setPressed} />
@@ -80,6 +92,11 @@ export function ProjectsPage() {
       {showingInactive && (
         <Suspense fallback={null}>
           <InactiveProjectsDialog onClose={() => setShowingInactive(false)} onReactivated={() => void refreshSessions()} />
+        </Suspense>
+      )}
+      {importing && (
+        <Suspense fallback={null}>
+          <ImportDialog onClose={() => setImporting(false)} />
         </Suspense>
       )}
       {making && (

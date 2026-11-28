@@ -69,6 +69,23 @@ export function importRoutes(imports: Imports) {
     return found ? c.json<ImportSuggestionsResponse>({ suggestions: found }) : c.json(notFound(), 404);
   });
 
+  // Remove (decision 13): its chats and the projects it made, with Undo for ten minutes. Files stay unless asked.
+  app.post("/:id/remove", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return c.json(notFound(), 404);
+    const body = z.object({ files: z.boolean().default(false) }).safeParse((await c.req.json().catch(() => ({}))) ?? {});
+    const done = await imports.remove(c.get("identity").sub, id.data, body.success ? body.data.files : false);
+    if (done === "not_found") return c.json(notFound(), 404);
+    if (done === "busy") return c.json<ApiError>({ error: { code: "conflict", message: "This import is still running." } }, 409);
+    return c.json(done);
+  });
+
+  app.post("/:id/undo-remove", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const done = id.success && (await imports.undoRemove(c.get("identity").sub, id.data));
+    return done ? c.body(null, 204) : c.json<ApiError>({ error: { code: "conflict", message: "It's too late to undo that." } }, 409);
+  });
+
   app.post("/:id/run", async (c) => {
     const id = Id.safeParse(c.req.param("id"));
     if (!id.success) return c.json(notFound(), 404);

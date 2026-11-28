@@ -301,7 +301,68 @@ export function createImports(opts: ImportOptions) {
     }
   }
 
+  /** How long Undo works after Remove (decision 13). After it, what was removed is deleted for good. */
+  const UNDO_MS = 10 * 60 * 1000;
+
+  /** Deletes for good what imports removed longer ago than Undo allows. */
+  async function purge(ownerSub: string): Promise<void> {
+    const gone = await db.select().from(imports).where(and(eq(imports.ownerSub, ownerSub), eq(imports.state, "removed")));
+    for (const row of gone) {
+      if (!row.removedAt || now().getTime() - row.removedAt.getTime() < UNDO_MS) continue;
+      const items = await db.select().from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.importId, row.id)));
+      const chatIds = items.filter((i) => i.kind === "chat" && i.sessionId).map((i) => i.sessionId!);
+      if (chatIds.length) await db.delete(sessions).where(and(eq(sessions.ownerSub, ownerSub), inArray(sessions.id, chatIds)));
+      // A project the import made, and nobody has used since, goes too. One with anything else in it stays.
+      for (const p of items.filter((i) => i.kind === "project" && i.madeProject && i.projectId)) {
+        const [other] = await db.select({ id: sessions.id }).from(sessions).where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.projectId, p.projectId!))).limit(1);
+        if (!other) await opts.projects.remove(ownerSub, p.projectId!).catch(() => null);
+        else await opts.projects.update(ownerSub, p.projectId!, { archived: false }).catch(() => null);
+      }
+      if (row.removeFiles) {
+        for (const a of items.filter((i) => (i.kind === "artifact" || i.kind === "file") && i.path && i.projectId)) {
+          const project = await opts.projects.get(ownerSub, a.projectId!);
+          const dir = project && (opts.contexts.serverDir(project) ?? opts.contexts.defaultDir(project));
+          // Only inside the project's own folder: a recorded path never climbs out.
+          if (dir && !a.path!.split("/").includes("..")) await rm(join(dir, a.path!), { recursive: true, force: true });
+        }
+      }
+      await db.delete(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.importId, row.id)));
+      await db.update(imports).set({ removedAt: null }).where(eq(imports.id, row.id));
+    }
+  }
+
   return {
+    /**
+     * Remove an import (decision 13): its chats and the projects it made, at once, with Undo for ten minutes.
+     * Artifact files stay in the context folder unless `files` says to take them too.
+     */
+    async remove(ownerSub: string, id: string, files: boolean): Promise<{ undoUntil: string } | "not_found" | "busy"> {
+      const [row] = await db.select().from(imports).where(and(eq(imports.ownerSub, ownerSub), eq(imports.id, id)));
+      if (!row || row.state === "removed") return "not_found";
+      if (row.state === "running" || running.has(id)) return "busy";
+      const at = now();
+      const items = await db.select().from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.importId, id)));
+      const chatIds = items.filter((i) => i.kind === "chat" && i.sessionId).map((i) => i.sessionId!);
+      // Archived with the removal's own time, so Undo brings back just these.
+      if (chatIds.length) await db.update(sessions).set({ archivedAt: at }).where(and(eq(sessions.ownerSub, ownerSub), inArray(sessions.id, chatIds)));
+      for (const p of items.filter((i) => i.kind === "project" && i.madeProject && i.projectId)) await opts.projects.update(ownerSub, p.projectId!, { archived: true }).catch(() => null);
+      await db.update(imports).set({ state: "removed", removedAt: at, previousState: row.state, removeFiles: files }).where(eq(imports.id, id));
+      return { undoUntil: new Date(at.getTime() + UNDO_MS).toISOString() };
+    },
+
+    /** Undo a Remove, while it still can (decision 13). */
+    async undoRemove(ownerSub: string, id: string): Promise<boolean> {
+      const [row] = await db.select().from(imports).where(and(eq(imports.ownerSub, ownerSub), eq(imports.id, id)));
+      if (!row || row.state !== "removed" || !row.removedAt || now().getTime() - row.removedAt.getTime() >= UNDO_MS) return false;
+      const items = await db.select().from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.importId, id)));
+      const chatIds = items.filter((i) => i.kind === "chat" && i.sessionId).map((i) => i.sessionId!);
+      if (chatIds.length) await db.update(sessions).set({ archivedAt: null }).where(and(eq(sessions.ownerSub, ownerSub), inArray(sessions.id, chatIds), eq(sessions.archivedAt, row.removedAt)));
+      for (const p of items.filter((i) => i.kind === "project" && i.madeProject && i.projectId)) await opts.projects.update(ownerSub, p.projectId!, { archived: false }).catch(() => null);
+      await db.update(imports).set({ state: row.previousState ?? "done", removedAt: null, removeFiles: false }).where(eq(imports.id, id));
+      return true;
+    },
+
+    purge,
     dirFor,
     /** Reads an uploaded export and says what would come in. The upload is removed once it's read. */
     async preview(ownerSub: string, zipPath: string): Promise<ImportPreview | "not_export"> {
@@ -392,6 +453,7 @@ export function createImports(opts: ImportOptions) {
     view,
 
     async list(ownerSub: string): Promise<ImportView[]> {
+      await purge(ownerSub).catch(() => null);
       const rows = await db.select({ id: imports.id }).from(imports).where(eq(imports.ownerSub, ownerSub)).orderBy(desc(imports.createdAt)).limit(50);
       return (await Promise.all(rows.map((r) => view(ownerSub, r.id)))).filter((v): v is ImportView => v !== null);
     },
