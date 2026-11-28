@@ -98,7 +98,8 @@ function ManualUpdate({ command, reason }: { command: string; reason: UpdateComm
 /** When an update started, as a log writes it: `Nov 9 03:15`. */
 const when = (at: string) => {
   const d = new Date(at);
-  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} ${d.toISOString().slice(11, 16)}`;
+  // This device's clock, not UTC (audit G20).
+  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 };
 
 /** Each recent update, how it ended, and the backup to restore to go back past it. */

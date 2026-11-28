@@ -82,4 +82,11 @@ describe("ask form", () => {
     expect(screen.getByText("Answered")).toBeTruthy();
     expect(screen.getByText("Task details")).toBeTruthy();
   });
+
+  it("says Skipped when the person answered with something else (audit G19)", () => {
+    const { rerender } = render(<AskFormCard form={form} open={false} followedBy={`Answers to “${form.title}”:\n- x: y`} />);
+    expect(screen.getByText("Answered")).toBeTruthy();
+    rerender(<AskFormCard form={form} open={false} followedBy="Never mind, do it later" />);
+    expect(screen.getByText("Skipped")).toBeTruthy();
+  });
 });

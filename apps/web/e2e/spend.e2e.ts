@@ -121,7 +121,7 @@ for (const viewport of [
       await expect(aliases.locator('[data-alias="general"]')).toContainText("$0.50");
       await expect(spend.getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
       await expect(spend.getByRole("group", { name: "Per task" })).toContainText("$2.00");
-      await expect(spend.getByText("Warns at 80%. Paid models wait at 100% until 00:00 UTC.")).toBeVisible();
+      await expect(spend.getByText(/^Warns at 80%\. Paid models wait at 100% until \d{1,2}(:\d\d)? [AP]M\.$/)).toBeVisible();
       // No section is marked here; on a desktop the sidebar's foot says where the person is.
       await expect(page.locator('[aria-current="page"]').filter({ hasText: /Chat|Docs|Tasks/ })).toHaveCount(0);
       if (!phone) await expect(page.locator('[data-slot="sidebar-foot"] a')).toHaveAttribute("aria-current", "page");
@@ -138,7 +138,7 @@ for (const viewport of [
       await expect(spend.getByRole("progressbar", { name: "Today" })).toHaveAttribute("data-tone", "warning");
       await expect(spend.getByText("Near cap", { exact: true })).toBeVisible();
       await expect(spend.locator('[data-alias="strongest"]')).toContainText("of $10.00 · near cap");
-      await expect(spend.getByText("Paid models wait until 00:00 UTC. Free local models still answer.")).toHaveCount(0);
+      await expect(spend.getByText(/^Paid models wait until \d{1,2}(:\d\d)? [AP]M\. Free local models still answer\.$/)).toHaveCount(0);
 
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await open(page, 10);
@@ -149,7 +149,7 @@ for (const viewport of [
       await expect(today).toHaveAttribute("aria-valuetext", "$10.00 of $10.00, paused");
       await expect(paused.getByText("Paused", { exact: true })).toBeVisible();
       await expect(paused.locator('[data-alias="strongest"]')).toContainText("of $10.00 · paused");
-      await expect(paused.getByText("Paid models wait until 00:00 UTC. Free local models still answer.")).toBeVisible();
+      await expect(paused.getByText(/^Paid models wait until \d{1,2}(:\d\d)? [AP]M\. Free local models still answer\.$/)).toBeVisible();
       await expectNoBlockingViolations(page);
     });
 

@@ -173,7 +173,10 @@ test("a project's settings are a page with its own sections (decision 5)", async
   const question = page.getByRole("dialog", { name: "Delete Harbour?" });
   await expect(question.getByRole("button", { name: "Delete" })).toBeDisabled();
   await question.getByRole("textbox").fill("Harbour");
-  await expect(question.getByRole("button", { name: "Delete" })).toBeEnabled();
+  // Harbour has a task running: the question names it and stays off until it stops (audit G18).
+  await expect(question.locator("[data-delete-running]")).toBeVisible();
+  await expect(question.getByRole("button", { name: /^Stop (it|all)$/ })).toBeVisible();
+  await expect(question.getByRole("button", { name: "Delete" })).toBeDisabled();
   await question.getByRole("button", { name: "Cancel" }).click();
   await expectNoBlockingViolations(page);
 });

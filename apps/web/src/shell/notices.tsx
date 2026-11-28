@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { resetClock } from "../spend/reset";
 import { createPortal } from "react-dom";
 import { Accessory, AppFrameAccessory, AppFrameInset, Banner, Button, useAppFrame, useViewport, type AccessoryProps } from "@unicron/ui";
 import { isTaskEnded, type TaskView } from "@warpcore/contracts";
@@ -255,7 +256,7 @@ function SpendPaused({ compact }: { compact: boolean }) {
       tone="critical"
       size={compact ? "compact" : "default"}
       title="Today's spend cap is reached."
-      body="Paid models wait until 00:00 UTC."
+      body={`Paid models wait until ${resetClock()}.`}
       action={
         <Button variant="secondary" size="sm" onClick={() => navigate(SPEND_PATH)}>
           Open Spend

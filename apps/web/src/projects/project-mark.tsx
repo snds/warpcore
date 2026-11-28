@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { AdaptiveDialog, AdaptiveMenuItem, Banner, Button, ConfirmDialog, EmptyState, ICON_TILE_SWATCHES, Icon, IconTile, ListRow, SearchField, TextField, iconNames, type IconName } from "@unicron/ui";
-import type { Project } from "@warpcore/contracts";
+import { isTaskActive, type Project } from "@warpcore/contracts";
+import { useAllTasks } from "../tasks/tasks-state";
 import { api } from "../chat/api";
 import { OneFieldLayer, useAttempt, wordsFor } from "../chat/list-dialogs";
 import { DEFAULT_PROJECT_ICON, defaultSwatch, projectMark, projectsChanged, useInactiveProjects } from "../shell/projects";
@@ -161,6 +162,22 @@ export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project
   const [problem, setProblem] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const armed = typed.trim() === project.name;
+  // A running task holds a sandbox, so the server won't delete under it (audit G18): name them, and stop them here.
+  const { tasks, load, put } = useAllTasks();
+  const running = (tasks ?? []).filter((t) => t.projectId === project.id && (isTaskActive(t.state) || t.stopping));
+  const [stopping, setStopping] = useState(false);
+  const stopAll = async () => {
+    setStopping(true);
+    setProblem(null);
+    try {
+      for (const t of running.filter((t) => !t.stopping)) put(await api.taskAction(t.id, "stop"));
+    } catch (err) {
+      setProblem(wordsFor(err));
+    } finally {
+      setStopping(false);
+      void load();
+    }
+  };
   return (
     <ConfirmDialog
       open
@@ -170,8 +187,8 @@ export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project
       confirmLabel="Delete"
       confirmIcon="trash-can"
       tone="destructive"
-      confirmDisabled={!armed}
-      disabledReason={armed ? undefined : "Type the project's name to turn this on."}
+      confirmDisabled={!armed || running.length > 0}
+      disabledReason={running.length > 0 ? "Stop its running tasks first." : armed ? undefined : "Type the project's name to turn this on."}
       error={problem}
       onConfirm={async () => {
         setProblem(null);
@@ -185,6 +202,19 @@ export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project
         onDeleted();
       }}
     >
+      {running.length > 0 && (
+        <Banner
+          tone="warning"
+          size="compact"
+          data-delete-running=""
+          body={running.length === 1 ? `${running[0]!.title} is still running.` : `${running.length} tasks are still running.`}
+          action={
+            <Button size="sm" variant="secondary" loading={stopping || running.every((t) => t.stopping)} onClick={() => void stopAll()}>
+              {running.length === 1 ? "Stop it" : "Stop all"}
+            </Button>
+          }
+        />
+      )}
       <TextField label={`Type ${project.name} to confirm`} autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
     </ConfirmDialog>
   );
