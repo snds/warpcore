@@ -118,6 +118,7 @@ function fakeGateway(reply: (system: string) => string) {
 
 const BRIEF = "Where it stands\nThe screens are drawn.\nDecided\nTitle says v2.\nOpen\nPhone layout.\nFiles and links\nEvery screen";
 
+let clockAt = new Date("2026-11-28T10:00:00Z");
 async function setup(gateway: Gateway | null = null) {
   const client = new PGlite();
   await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
@@ -125,7 +126,7 @@ async function setup(gateway: Gateway | null = null) {
   const root = mkdtempSync(join(tmpdir(), "wc-imports-"));
   const projects = createProjectStore(db);
   const contexts = createContextFolders({ root, workspaceDir: null });
-  const importer = createImports({ db, projects, contexts, root, workMarkers: ["acme"], gateway });
+  const importer = createImports({ db, projects, contexts, root, workMarkers: ["acme"], gateway, clock: () => clockAt });
   const sessions = createSessionStore(db);
   const verify = async (token: string) => ({ email: `${token}@example.com`, sub: token });
   const app = createApp({ verify }, sessions, null, null, null, undefined, null, null, null, null, null, null, projects, null, null, null, null, {}, null, contexts, importer);
@@ -340,5 +341,36 @@ describe("resume briefs and Suggest projects (decisions 9 and 20)", { timeout: 6
     expect(parseSuggestions("no json", chats, [])).toEqual([]);
     expect(parseBrief("**Where it stands:** Done.\n**Decided:** A.\n**Open:** B.\n**Files and links:** none")).toMatchObject({ "Where it stands": "Done.", Open: "B." });
     expect(parseBrief("nothing useful")).toBeNull();
+  });
+});
+
+describe("Remove an import, with Undo (decision 13)", { timeout: 60_000 }, () => {
+  it("takes out its chats and the project it made, brings them back on Undo, and deletes them once Undo has passed", async () => {
+    clockAt = new Date("2026-11-28T10:00:00Z");
+    const { call, importer, sessions, ctx } = await setup();
+    const preview = (await call("sean", "POST", "/imports/claude", claudeExport())).body;
+    await call("sean", "POST", `/imports/${preview.id}/run`, { projects: [{ sourceId: "p-apps", to: "new" }], loose: "chats" });
+    await importer.settle(preview.id);
+    const active = async () => (await sessions.list("sean")).map((s: any) => s.title).sort();
+    expect(await active()).toEqual(["Design every screen", "Pasta recipe", "Plan the import"]);
+
+    const removed = await call("sean", "POST", `/imports/${preview.id}/remove`, {});
+    expect(removed.body.undoUntil).toBe("2026-11-28T10:10:00.000Z");
+    expect(await active()).toEqual([]);
+    expect((await call("sean", "GET", "/projects")).body.projects).toEqual([]);
+
+    expect((await call("sean", "POST", `/imports/${preview.id}/undo-remove`, {})).status).toBe(204);
+    expect(await active()).toEqual(["Design every screen", "Pasta recipe", "Plan the import"]);
+    expect((await call("sean", "GET", "/projects")).body.projects.map((p: any) => p.name)).toEqual(["SNDS Apps"]);
+    expect((await call("sean", "GET", `/imports/${preview.id}`)).body.import.state).toBe("done");
+
+    // Removed again, and Undo's ten minutes pass: gone for good. Artifact files stay, since files wasn't asked.
+    await call("sean", "POST", `/imports/${preview.id}/remove`, {});
+    clockAt = new Date("2026-11-28T10:11:00Z");
+    expect((await call("sean", "POST", `/imports/${preview.id}/undo-remove`, {})).status).toBe(409);
+    await call("sean", "GET", "/imports");
+    expect(await sessions.list("sean", { archived: true })).toEqual([]);
+    expect((await call("sean", "GET", "/projects?archived=true")).body.projects).toEqual([]);
+    expect(readdirSync(join(ctx("snds-apps"), "artifacts"))).toHaveLength(1);
   });
 });

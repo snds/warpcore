@@ -91,6 +91,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/imports/:id/preview": viewer,
   "POST /api/imports/:id/run": viewer,
   "POST /api/imports/:id/suggest": viewer,
+  "POST /api/imports/:id/remove": viewer,
+  "POST /api/imports/:id/undo-remove": viewer,
 
   "GET /api/projects": viewer,
   "POST /api/projects": viewer,
