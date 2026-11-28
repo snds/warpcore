@@ -157,14 +157,15 @@ async function expectNoBlockingViolations(page: Page) {
 }
 
 /** In a new chat, who answers is a row of chips (four choices or fewer). */
-const pickAlias = async (page: Page, alias: string) => {
-  await page.getByRole("radio", { name: alias, exact: true }).click();
-  await expect(page.getByRole("radio", { name: alias, exact: true })).toBeChecked();
-};
-
-/** In a chat, the model chip opens the picker: a popover above it, or a sheet on a phone. */
+/** The model menu sits in the composer, beside Send: a popover above it, or a sheet on a phone. */
 const modelChip = (page: Page) => page.locator("[data-model-picker]");
 const pickerRows = (page: Page) => page.getByRole("list", { name: "Who answers" });
+
+const pickAlias = async (page: Page, alias: string) => {
+  await modelChip(page).click();
+  await pickerRows(page).getByRole("button", { name: alias, exact: true }).click();
+  await expect(modelChip(page)).toHaveText(alias);
+};
 
 for (const viewport of VIEWPORTS) {
   for (const theme of THEMES) {
@@ -199,7 +200,7 @@ for (const viewport of VIEWPORTS) {
 
       test("a new chat and its chips have no blocking violations", async ({ page }) => {
         await open(page, { theme });
-        await expect(page.getByRole("radiogroup", { name: "Who answers" })).toBeVisible();
+        await expect(modelChip(page)).toBeEnabled();
         await expect(page.getByText("What's next?")).toBeVisible();
         await expectNoBlockingViolations(page);
       });
@@ -419,6 +420,21 @@ test.describe("laptop", () => {
     await expect(page.getByText("What's next?")).toBeVisible();
     await page.getByRole("navigation", { name: "Places", exact: true }).getByRole("link", { name: /Earlier conversation/ }).click();
     await expect(page.getByText("half a thou")).toBeVisible();
+  });
+
+  test("the chat's name is said once, in the title row, and is its menu: rename, pin, delete", async ({ page }) => {
+    await open(page, { messages: EARLIER });
+    const name = page.getByRole("button", { name: "Earlier conversation, menu" });
+    await expect(name).toBeVisible();
+    // Not again as a drawn heading or an overline under it (page review, 2026-11-28).
+    // The page's h1 stays for a screen reader, visually hidden.
+    await expect(page.getByRole("heading", { level: 1, name: "Earlier conversation" })).toHaveClass(/\bsr-only\b/);
+    await expect(page.getByText(/^Chat · /)).toHaveCount(0);
+    await name.click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveText(["Rename", "Pin", "Delete"]);
+    await menu.getByRole("menuitem", { name: "Rename" }).click();
+    await expect(page.getByRole("dialog", { name: /Rename/ })).toBeVisible();
   });
 
   test("uses Unicron's warning mark near the cap", async ({ page }) => {

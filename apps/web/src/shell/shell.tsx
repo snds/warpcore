@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type MouseEvent, type ReactNode } 
 import { AppFrame, AppFrameMain, TitleRow, useAppFrame, useViewport, type NavMarkProp } from "@unicron/ui";
 import { ChatSection } from "../chat/chat-section";
 import { ConversationProvider, useAppStatus, useConversation } from "../chat/conversation-state";
+import { useChatTitleMenu } from "../chat/chat-title-menu";
 import { ChatPanelsProvider, useConversationPanel, useListPanel } from "../chat/panel-state";
 import { SEARCH_PATH, SETTINGS_PATH_ROOT } from "../chat/route";
 import { MonitorProvider } from "../monitor/monitor-banner";
@@ -164,6 +165,9 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const waitingMark: NavMarkProp | undefined = waiting ? { square: true, tone: "needs-you", label: needYou(waiting) } : undefined;
   const projectNames = useProjectNames();
   const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined);
+  // An open chat's name is its menu (rename, pin, delete), once, in the title row (page review, 2026-11-28).
+  const chatMenu = useChatTitleMenu();
+  const titleMenu = route.kind === "session" && session?.id === route.id ? chatMenu : null;
   // A pushed screen (a task over its list at medium width) goes up the way it came: the parent pops it, as Back does.
   const parent = title.parent && back ? { label: title.parent.label, onClick: back.onBack } : title.parent;
 
@@ -189,6 +193,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             kind={route.kind === "settings" || route.kind === "project-settings" ? "settings" : "breadcrumb"}
             parent={parent}
             current={title.current}
+            currentMenu={titleMenu?.items}
             sidebarToggle={
               layout === "expanded" && sidebarCollapsed ? { label: "Show sidebar", onClick: () => setSidebarCollapsed(false), pressed: false } : undefined
             }
@@ -206,6 +211,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
           />
         </>
       )}
+
+      {titleMenu?.layers}
 
       {/* A pushed screen's own rows: first in the tab order, as they were, but outside its scrolling column (./detail-chrome.tsx). */}
       <DetailChromeHost />

@@ -129,7 +129,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/new");
       await expect(composer(page)).toBeVisible();
-      await expect(page.getByRole("radiogroup", { name: "Who answers" })).toBeVisible();
+      await expect(page.locator("[data-model-picker]")).toBeEnabled();
     },
   },
   {
@@ -163,7 +163,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/new");
       await composer(page).fill("Why does vault/login.ts still send a password hash?");
-      await expect(page.getByRole("radio", { name: "Auto · Coding" })).toBeChecked();
+      await expect(page.locator("[data-model-picker]")).toHaveText("Auto · Coding");
     },
   },
   {

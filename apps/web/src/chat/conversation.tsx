@@ -29,7 +29,7 @@ import { openSettings } from "../settings/open-settings";
 import { refocusIfLost, refocusSoon } from "../shell/focus";
 import { LoadingRows } from "../shell/focus-frame";
 import { useContextControls, useListPanel } from "./panel-state";
-import { ChatFacts, NewChatChoices, WhoAnswersSheet } from "./model-picker";
+import { ChatFacts, ModelPicker, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api } from "./api";
 import { QueueDock } from "./queue-dock";
 import { MessageMinimap } from "./message-minimap";
@@ -802,6 +802,8 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
       status={status}
       quote={quote}
       attach={<RewriteButton />}
+      // One model menu inside the box, beside Send, as in Claude (page review, 2026-11-28): no row of model chips.
+      trailing={<ModelPicker />}
       chips={facts && !short ? <ChatFacts /> : undefined}
       fieldRef={box}
     />
