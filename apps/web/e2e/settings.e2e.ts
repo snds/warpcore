@@ -396,7 +396,7 @@ test.describe("Settings", () => {
     await expect(anyBanner(page)).toHaveCount(0);
   });
 
-  test("on a phone, Settings is one list: who is signed in, then every section, each pushed; Spending opens Spend", async ({ page }) => {
+  test("on a phone, Settings is group cards: who is signed in, then every section with its state, each pushed; Spending opens Spend", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/spend/caps", (r) => r.fulfill({ json: { caps: { dailyUsd: 10, taskUsd: 2 } } }));
     await open(page);
@@ -405,13 +405,15 @@ test.describe("Settings", () => {
     // One kind of row: no drawn Budget or Review rows, and no provider rows ahead of Models.
     await expect(page.getByRole("group", { name: "Before anything lands" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "Daily cap" })).toHaveCount(0);
-    await expect(sections(page).getByRole("button")).toHaveText([/^Models/, /^Tasks/, /^Appearance/, /^About/, /^Spending/]);
-    await sections(page).getByRole("button", { name: "Appearance" }).click();
+    await expect(sections(page).getByRole("button")).toHaveText([/^Models/, /^Tasks/, /^Spending/, /^Appearance/, /^About/]);
+    await expect(sections(page).getByRole("heading")).toHaveText(["Agents", "This device", "Warpcore"]);
+    await expect(sections(page).getByRole("switch", { name: "Update automatically" })).toBeVisible();
+    await sections(page).getByRole("button", { name: /^Appearance/ }).click();
     await expect(page).toHaveURL("/settings/appearance");
     await expect(sectionHeading(page, "Appearance")).toBeFocused();
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await expect(page).toHaveURL("/settings");
-    await sections(page).getByRole("button", { name: "Spending" }).click();
+    await sections(page).getByRole("button", { name: /^Spending/ }).click();
     await expect(page).toHaveURL("/spend");
   });
 

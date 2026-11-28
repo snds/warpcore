@@ -155,8 +155,8 @@ importers:
         specifier: file:../../vendor/unicron/unicron-tokens-2.3.0.tgz
         version: file:vendor/unicron/unicron-tokens-2.3.0.tgz
       '@unicron/ui':
-        specifier: file:../../vendor/unicron/unicron-ui-2.9.0.tgz
-        version: file:vendor/unicron/unicron-ui-2.9.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/unicron/unicron-ui-2.10.1.tgz
+        version: file:vendor/unicron/unicron-ui-2.10.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@warpcore/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1942,9 +1942,9 @@ packages:
     version: 2.3.0
     hasBin: true
 
-  '@unicron/ui@file:vendor/unicron/unicron-ui-2.9.0.tgz':
-    resolution: {integrity: sha512-Wd+1h42BLgdrxPwUkRdDBNbd/76yrOVfVh5pSJMK8rv8bQSGDfzslxmzhYsfgkzCsgg6IS/QNxrnHHglY+4uaA==, tarball: file:vendor/unicron/unicron-ui-2.9.0.tgz}
-    version: 2.9.0
+  '@unicron/ui@file:vendor/unicron/unicron-ui-2.10.1.tgz':
+    resolution: {integrity: sha512-abHCGFRoN3M3xoSvScTKRlViM0FoSvgfq7v8cFH81yHN7xp9K/J2CqGlV5HQLEita1qBIMLPd+PraVWYzF4slQ==, tarball: file:vendor/unicron/unicron-ui-2.10.1.tgz}
+    version: 2.10.1
     hasBin: true
     peerDependencies:
       react: ^19.0.0
@@ -5070,7 +5070,7 @@ snapshots:
     dependencies:
       apca-w3: 0.1.9
 
-  '@unicron/ui@file:vendor/unicron/unicron-ui-2.9.0.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@unicron/ui@file:vendor/unicron/unicron-ui-2.10.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@fontsource-variable/geist': 5.3.0
