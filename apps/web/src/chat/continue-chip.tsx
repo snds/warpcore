@@ -67,6 +67,24 @@ export function ContinueChip() {
       />
     );
   }
+  // Imported (import canvas, decision 2): a chat like any other, so a reply resumes it here. Claude's copy stays as it was.
+  if (session?.imported && suggestions.length === 0) {
+    return (
+      <Banner
+        tone="info"
+        size="compact"
+        icon="workspace--import"
+        title="Imported from Claude. Its copy there isn't changed."
+        action={
+          session.imported.url ? (
+            <Button variant="ghost" size="sm" nativeButton={false} render={<a href={session.imported.url} target="_blank" rel="noreferrer" />}>
+              Open in Claude
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
   if (!sessionId || suggestions.length === 0) return null;
 
   const go = async (projectId: string, name: string) => {

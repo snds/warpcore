@@ -39,6 +39,7 @@ import { backupsIn, createUpdates, dbMemory } from "./updates/service";
 import { createServiceAppClient, createServiceAppUpdates, internalUpdateRoutes } from "./updates/service-app";
 import { createProjectStore } from "./projects/store";
 import { createContextFolders } from "./projects/context-folder";
+import { createImports } from "./imports/service";
 import { createAutomationStore } from "./automations/store";
 import { type AutomationRuntime, createScheduler } from "./automations/scheduler";
 import { createBrains } from "./brain/service";
@@ -140,6 +141,7 @@ const internal = serviceApp
     )
   : null;
 const projectStore = createProjectStore(db);
+const contextFolders = createContextFolders({ root: config.brainDir, workspaceDir: config.workspaceDir });
 const automationStore = createAutomationStore(db);
 const automationRuntime: AutomationRuntime = {};
 const sessionStore = createSessionStore(db);
@@ -166,7 +168,8 @@ const app = createApp(
   automationRuntime,
   { askForms: config.askForms },
   linearPort,
-  createContextFolders({ root: config.brainDir, workspaceDir: config.workspaceDir }),
+  contextFolders,
+  config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers }) : null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

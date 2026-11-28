@@ -13,7 +13,7 @@ export const SETTINGS_SECTIONS = ["models", "tasks", "appearance", "about"] as c
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** A project's settings sections, in order. */
-export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "connectors", "notifications", "automations", "danger"] as const;
+export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "connectors", "notifications", "import", "automations", "danger"] as const;
 export type ProjectSettingsSection = (typeof PROJECT_SETTINGS_SECTIONS)[number];
 export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   general: "General",
@@ -22,6 +22,7 @@ export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   context: "Context",
   connectors: "Connectors",
   notifications: "Notifications",
+  import: "Import",
   automations: "Automations",
   danger: "Danger zone",
 };

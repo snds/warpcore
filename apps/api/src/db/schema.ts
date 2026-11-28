@@ -116,6 +116,13 @@ export const sessions = pgTable(
     /** The "Brought in" message the move left in the project's chat, which Undo takes back. */
     movedMessageId: uuid("moved_message_id"),
     movedAt: timestamp("moved_at", { withTimezone: true }),
+    /**
+     * Brought in by an import (import canvas, decision 2): the source app, its id for the chat there, and where it
+     * opens. It's a chat like any other here and can be resumed; the source's copy is never changed.
+     */
+    importSource: text("import_source").$type<"claude">(),
+    importSourceId: text("import_source_id"),
+    importUrl: text("import_url"),
   },
   (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("sessions_project").on(t.projectId)],
 );
@@ -288,6 +295,8 @@ export const messages = pgTable(
     replyExcerpt: text("reply_excerpt"),
     /** Up to three short next messages the person might send, after a reply. */
     suggestions: jsonb("suggestions").$type<string[]>(),
+    /** An imported message's source app: importing again counts these to bring only what's new. */
+    importedFrom: text("imported_from").$type<"claude">(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],
@@ -498,4 +507,48 @@ export const automationRuns = pgTable(
     seenAt: timestamp("seen_at", { withTimezone: true }),
   },
   (t) => [index("automation_runs_owner").on(t.ownerSub, t.at)],
+);
+
+/**
+ * An import (import canvas, decisions 8, 10-13): one run of one source into Warpcore. Its preview is kept as a file
+ * beside the upload until it's run; its items say what each source thing became, so importing again shows only what
+ * changed and Remove takes out exactly what it brought.
+ */
+export const imports = pgTable("imports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerSub: text("owner_sub").notNull(),
+  source: text("source").$type<"claude">().notNull(),
+  /** `preview` until it's run; `running`, then `done` (some items may have failed) or `failed`; `removed` after Remove. */
+  state: text("state").$type<"preview" | "running" | "done" | "failed" | "removed">().notNull().default("preview"),
+  /** What it brought in, by kind, and what failed. */
+  counts: jsonb("counts").$type<{ projects: number; chats: number; artifacts: number; files: number; failed: number }>().notNull().default({ projects: 0, chats: 0, artifacts: 0, files: 0, failed: 0 }),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
+});
+
+export const importItems = pgTable(
+  "import_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    importId: uuid("import_id").notNull().references(() => imports.id, { onDelete: "cascade" }),
+    source: text("source").$type<"claude">().notNull(),
+    kind: text("kind").$type<"project" | "chat" | "artifact" | "file">().notNull(),
+    sourceId: text("source_id").notNull(),
+    /** What it became: a project's or chat's id. */
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** An artifact's or file's place in the project's context folder. */
+    path: text("path"),
+    /** The source's version as imported, so importing again can tell changed from unchanged. */
+    hash: text("hash").notNull(),
+    /** Whether the project existed before this import (Remove leaves those). */
+    madeProject: boolean("made_project").notNull().default(false),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("import_items_source").on(t.ownerSub, t.source, t.kind, t.sourceId)],
 );
