@@ -92,7 +92,7 @@ test.describe("laptop", () => {
     await expect(paused.getByRole("button", { name: "Triage BND-001" })).toBeVisible();
     const flagged = layer.getByRole("list", { name: "Flagged" });
     await expect(flagged.getByRole("listitem")).toHaveCount(2);
-    await expect(flagged.locator('[data-flag="MON-0009"]')).toContainText(/PATH-002 · 3 sessions · (\d\d:\d\d|[A-Z][a-z]{2})/);
+    await expect(flagged.locator('[data-flag="MON-0009"]')).toContainText(/PATH-002 · 3 sessions · (\d{1,2}:\d\d\s[AP]M|[A-Z][a-z]{2})/);
     await expect(flagged.locator('[data-flag="MON-0009"]').getByText("Urgent", { exact: true })).toBeVisible();
     await expect(flagged.locator('[data-flag="MON-0010"]').getByText("Next review", { exact: true })).toBeVisible();
     // A triage session already opened says so, with its check.
@@ -148,7 +148,7 @@ test.describe("phone", () => {
     expect(box.height).toBeGreaterThan(844 * 0.8);
     // The status word joins the meta; no Triage button on the row itself.
     const flagged = layer.getByRole("list", { name: "Flagged" });
-    await expect(flagged.locator('[data-flag="MON-0009"]')).toContainText(/PATH-002 · urgent · 3 sessions · (\d\d:\d\d|[A-Z][a-z]{2})/);
+    await expect(flagged.locator('[data-flag="MON-0009"]')).toContainText(/PATH-002 · urgent · 3 sessions · (\d{1,2}:\d\d\s[AP]M|[A-Z][a-z]{2})/);
     await expect(layer.getByRole("button", { name: /^Triage / })).toHaveCount(0);
     await expectNoBlockingViolations(page);
 
