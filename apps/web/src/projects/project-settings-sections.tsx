@@ -313,6 +313,8 @@ const REACH: Partial<Record<ContextReach, { tone: "info" | "warning"; body: stri
  */
 export function ProjectContextSection({ project }: { project: Project }) {
   const { busy, problem, change } = useProjectChange(project);
+  const toast = useToast();
+  const [moving, setMoving] = useState(false);
   const [view, setView] = useState<ProjectContextResponse | null>(null);
   const [folders, setFolders] = useState<string[]>([]);
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
@@ -342,11 +344,25 @@ export function ProjectContextSection({ project }: { project: Project }) {
 
   const typedFolder = DeviceFolder.safeParse(path);
   const save = (next: ProjectContextSetting) => void change({ context: next });
+  // Leaving the Warpcore default for a workspace folder brings what's already here along (copied, nothing overwritten).
+  const toWorkspace = (folder: string) => {
+    if (current.kind !== "default") return save({ kind: "workspace", path: folder });
+    setMoving(true);
+    api.moveContext(project.id, folder).then(
+      (r) => {
+        setView(r);
+        projectsChanged();
+        const kept = r.moved.keptBoth ? `, ${r.moved.keptBoth} kept both` : "";
+        toast(`Moved ${r.moved.copied} ${r.moved.copied === 1 ? "file" : "files"} to ${folder}${kept}`);
+      },
+      (err) => setLoadProblem(wordsFor(err)),
+    ).finally(() => setMoving(false));
+  };
   const pickKind = (next: ContextKind) => {
     setKind(next);
     // The default needs nothing more, so it's saved at once; the others save when their folder is picked.
     if (next === "default" && current.kind !== "default") save({ kind: "default" });
-    if (next === "workspace" && picked) save({ kind: "workspace", path: picked });
+    if (next === "workspace" && picked) toWorkspace(picked);
   };
   const workspace = view?.workspace ?? false;
   const reach = view && REACH[view.reach];
@@ -375,10 +391,10 @@ export function ProjectContextSection({ project }: { project: Project }) {
             <NativeSelect
               id="context-workspace-folder"
               value={picked}
-              disabled={busy}
+              disabled={busy || moving}
               onChange={(e) => {
                 setPicked(e.target.value);
-                if (e.target.value) save({ kind: "workspace", path: e.target.value });
+                if (e.target.value) toWorkspace(e.target.value);
               }}
             >
               <NativeSelectOption value="">Pick a folder</NativeSelectOption>

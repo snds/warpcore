@@ -1,5 +1,5 @@
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { copyFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { extname, join } from "node:path";
 import type { ContextFound, ContextItem, ContextReach, ProjectContextResponse } from "@warpcore/contracts";
 import { personFolder } from "../brain/service";
 import type { ProjectRow } from "./store";
@@ -139,6 +139,45 @@ export function createContextFolders(opts: ContextFolderOptions) {
     return best && { path: best.path, why: best.why };
   }
 
+  /**
+   * Copies everything in the default folder into `to`, a folder in the server's copy of the workspace (decision 19).
+   * Nothing there is overwritten: a file with the same name and other words is kept beside it as
+   * `<name>.from-warpcore.<ext>`, the way an import keeps both (decision 10). The default folder stays as it was.
+   */
+  async function copyInto(row: Row, to: string): Promise<{ copied: number; keptBoth: string[] } | "no_workspace"> {
+    if (!opts.workspaceDir) return "no_workspace";
+    const from = defaultDir(row);
+    const dest = join(opts.workspaceDir, to);
+    await mkdir(dest, { recursive: true });
+    const result = { copied: 0, keptBoth: [] as string[] };
+    if (!from || !(await exists(from))) return result;
+    const walk = async (rel: string): Promise<void> => {
+      const entries = await readdir(join(from, rel), { withFileTypes: true });
+      for (const e of entries) {
+        if (e.isSymbolicLink()) continue;
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) {
+          await mkdir(join(dest, r), { recursive: true });
+          await walk(r);
+          continue;
+        }
+        if (!e.isFile()) continue;
+        const target = join(dest, r);
+        if (await exists(target)) {
+          const [a, b] = await Promise.all([readFile(join(from, r)), readFile(target)]);
+          if (a.equals(b)) continue;
+          const ext = extname(r);
+          const beside = `${r.slice(0, r.length - ext.length)}.from-warpcore${ext}`;
+          await copyFile(join(from, r), join(dest, beside));
+          result.keptBoth.push(beside);
+        } else await copyFile(join(from, r), target);
+        result.copied += 1;
+      }
+    };
+    await walk("");
+    return result;
+  }
+
   function shown(row: Row): string {
     if (row.contextKind === "workspace") return `workspace / ${row.contextPath ?? ""}`;
     if (row.contextKind === "folder") return row.contextPath ?? "";
@@ -159,6 +198,7 @@ export function createContextFolders(opts: ContextFolderOptions) {
     },
     defaultDir,
     serverDir,
+    copyInto,
     ensureDefault,
     async view(row: Row): Promise<ProjectContextResponse> {
       // The default folder is made the first time it's looked at, so "What's in it" shows real files.

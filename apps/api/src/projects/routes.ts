@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { type ApiError, CreateProjectRequest, type ProjectContextResponse, type ProjectResponse, type ProjectsResponse, UpdateProjectRequest, type WorkspaceFoldersResponse } from "@warpcore/contracts";
+import { type ApiError, type ContextMoveResponse, CreateProjectRequest, type ProjectContextResponse, type ProjectResponse, type ProjectsResponse, UpdateProjectRequest, WorkspaceFolder, type WorkspaceFoldersResponse } from "@warpcore/contracts";
 import { type ContextFolders, createContextFolders } from "./context-folder";
 import type { AccessVariables } from "../access";
 import { type ProjectStore, toProject } from "./store";
@@ -44,6 +44,23 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
     const row = id.success ? await store.get(c.get("identity").sub, id.data) : null;
     if (!row) return c.json(notFound(), 404);
     return c.json<ProjectContextResponse>(await contexts.view(row));
+  });
+
+  // Into the workspace (decision 19): Warpcore's default folder copied into a workspace project folder, then the
+  // project points there. Nothing in the workspace is overwritten; the default folder stays as it was.
+  app.post("/:id/context/move", async (c) => {
+    const sub = c.get("identity").sub;
+    const id = Id.safeParse(c.req.param("id"));
+    const row = id.success ? await store.get(sub, id.data) : null;
+    if (!row) return c.json(notFound(), 404);
+    const body = z.object({ path: WorkspaceFolder }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "A folder inside the workspace, like 07-projects/warpcore." } }, 400);
+    if (row.contextKind !== "default") return c.json<ApiError>({ error: { code: "conflict", message: "Only Warpcore's default folder moves into the workspace." } }, 409);
+    const moved = await contexts.copyInto(row, body.data.path);
+    if (moved === "no_workspace") return c.json<ApiError>({ error: { code: "conflict", message: "Connect Synapse to move it into your workspace." } }, 409);
+    await store.update(sub, row.id, { context: { kind: "workspace", path: body.data.path }, contextConfirmed: true });
+    const next = await store.get(sub, row.id);
+    return c.json<ContextMoveResponse>({ ...(await contexts.view(next!)), moved });
   });
 
   app.get("/:id", async (c) => {
