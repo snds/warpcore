@@ -311,7 +311,7 @@ The plan's rules are in [Security implementation](#security-implementation) (eac
 - First engine (`dec-05`): Claude Code, then Codex, then OpenHands ([D7](../../DECISIONS.md#d7)). Codex, OpenHands and nanocoder adapters are built but not wired; the runner always uses Claude Code.
 - Sandboxes: the per-task QEMU microVM is built (`apps/sandbox`, w4-04).
 - The "direct" engine mode for subscription work: built as the gateway/direct profile switch (`apps/profiles`, inf-08).
-- Offline: read-only ([D10](../../DECISIONS.md#d10), `dec-07`).
+- Offline: reads stay, and sends queue until the connection is back ([D10](../../DECISIONS.md#d10), retired 2026-11-28).
 - Slots: replaced by a detail panel on 2026-11-06 ([note](#chg-3)).
 
 ## Where the chat-root rule came from

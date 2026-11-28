@@ -20,7 +20,7 @@ Rejected column. Ids like `dec-05` refer to the tracker's decision rows from 202
 - **D7 (2026-11-03):** engine order Claude Code, then Codex, then OpenHands (`dec-05`). <a name="d7"></a>
 - **D8 (2026-11-03):** job policy default is auto: Urgent jobs migrate during gaming, everything else pauses (`dec-03`). <a name="d8"></a>
 - **D9 (2026-11-03):** frontier spend cap is a setting, $0–$50/day (default $10), per task $0–$10 (default $2) (`dec-02`). <a name="d9"></a>
-- **D10 (2026-11-03):** phone offline is read-only (`dec-07`). <a name="d10"></a>
+- **D10 (2026-11-03), retired 2026-11-28:** ~~phone offline is read-only (`dec-07`).~~ Sean (audit G21): the phone keeps queueing sends while offline, as built, and they go once it's back. <a name="d10"></a>
 - **D11 (2026-11-03):** hosted open-model fallback is a bring-your-own-account setting; none connected means Claude; work sessions always Claude (`dec-08`). <a name="d11"></a>
 - **D12 (2026-11-08):** one-click updates as [update-form-proposal_2026-11-08](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/notes/update-form-proposal_2026-11-08.md) lays out, with these answers and changes: <a name="d12"></a>
   1. **Private images:** a read-only ghcr.io token (packages:read), held only in the helper's Docker login on Unraid: never in git, `deploy/.env` or the browser. Revisit at v1 if Warpcore ships to others.
