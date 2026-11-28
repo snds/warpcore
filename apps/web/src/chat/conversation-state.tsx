@@ -116,6 +116,8 @@ export type ConversationState = {
   setReplyTo: (quote: Quote | null) => void;
   setAlias: (alias: string) => void;
   send: () => Promise<void>;
+  /** Sends these words as the person's message, whatever is in the box: an ask form's answers. */
+  answer: (words: string) => Promise<void>;
   /** pi-desktop's agent checklist: the plan this chat's model keeps, newest first from a reply in progress. */
   checklist: ChecklistItem[] | null;
   /** pi-desktop's follow-up queue: what was sent while a reply was written, in the order it runs. */
@@ -705,18 +707,18 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     return autoAlias(draft, available);
   }, [draft, messages, offered, shownChoice]);
 
-  const send = useCallback(async () => {
-    const typed = draft;
-    const { content, replyTo: link } = outgoing(replyTo, typed.trim());
+  const sendWords = useCallback(async (typed: string, fromBox: boolean) => {
+    const { content, replyTo: link } = outgoing(fromBox ? replyTo : null, typed.trim());
     if (!typed.trim() || !alias || live) return;
     // Nothing would arrive. The words stay in the box, where they can still be changed, until it would.
     if (!isOnline()) {
-      setWaitingToSend(true);
+      if (fromBox) setWaitingToSend(true);
+      else setNotice("You're offline. Send the form again once you're back.");
       return;
     }
     setWaitingToSend(false);
     // The box empties now, but what's saved stays until the server has it: a reload mid-send loses nothing.
-    setDraftState("");
+    if (fromBox) setDraftState("");
     setReply(null);
     setNewMark(null);
     setNotice(null);
@@ -731,24 +733,29 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         setSession(current);
         setMessages([]);
         // It has a home now, so its draft moves there.
-        clearDraftIfUnchanged(NEW_DRAFT, typed);
-        saveDraft(current.id, typed);
+        if (fromBox) {
+          clearDraftIfUnchanged(NEW_DRAFT, typed);
+          saveDraft(current.id, typed);
+        }
         draftKey = current.id;
       }
       const message = await api.send(current.id, content, alias, link);
       sent = true;
-      clearDraftIfUnchanged(draftKey, typed);
+      if (fromBox) clearDraftIfUnchanged(draftKey, typed);
       setMessages((list) => [...list, message]);
       await startReply(current.id, alias);
       remember(await api.sessions());
     } catch (err) {
       // A message that never reached the server goes back in the box. One that did is on screen, with Try again.
-      if (!sent) setDraftState((now) => now || readDraft(draftKey) || typed);
+      if (!sent && fromBox) setDraftState((now) => now || readDraft(draftKey) || typed);
       // Lost on the way: it waits for the connection instead of failing.
-      if (!sent && err instanceof Offline) setWaitingToSend(true);
+      if (!sent && fromBox && err instanceof Offline) setWaitingToSend(true);
       else fail(err);
     }
-  }, [alias, draft, fail, live, partition, remember, replyTo, session, setNotice, startReply]);
+  }, [alias, fail, live, partition, remember, replyTo, session, setNotice, startReply]);
+  const send = useCallback(() => sendWords(draft, true), [draft, sendWords]);
+  // An ask form's answers: the box keeps whatever the person was typing.
+  const answer = useCallback((words: string) => sendWords(words, false), [sendWords]);
 
   // Back online with a send waiting: send it, as it reads now.
   const sendNow = useRef(send);
@@ -940,8 +947,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, answer, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, answer, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

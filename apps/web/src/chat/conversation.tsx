@@ -467,7 +467,7 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer } = useConversation();
   // The minimap is a desktop aid: a phone has the whole width for the words and a thumb for scrolling.
   const phoneFrame = useAppFrame().phone;
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
@@ -637,6 +637,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
                 onLongPress={longPress}
                 error={message.id === unanswered && (notice || !stoppedByThem) ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
                 retry={message.id === unanswered ? retryButton : undefined}
+                // An ask form answers while it's the chat's last word and nothing is being written.
+                onAnswer={message.id === newestMessage?.id && message.role === "assistant" && !live ? answer : undefined}
               />
             )}
             {message.id === suggestFor && <NextSteps messageId={message.id} stored={message.suggestions} />}

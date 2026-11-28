@@ -1,6 +1,6 @@
 # A2UI catalog: which Unicron parts an agent may use
 
-Status: **proposal, for Sean's OK.** It's landscape review pick 5. Nothing renders A2UI yet.
+Status: **approved by Sean, 2026-11-28.** It's landscape review pick 5. The first surface, the ask form, is built and off until `WARPCORE_ASK_FORMS=1`.
 
 ## What this is
 
@@ -47,8 +47,29 @@ sends a small A2UI form, drawn as Text Fields, a Select and an Ask Row inside th
 presses the primary Button, and the answers go back to the model as the tool's result. It's off behind a setting
 until it has been tried.
 
-## Questions for Sean
+## What's built: the ask form
 
-1. Is the catalog right? Add or remove parts. The smaller it is, the more a local model gets right.
-2. Should the same catalog serve Synapse's ask cards? The rule says yes, since the apps align on one set of parts.
-3. Does a surface get a frame of its own (a List Card style edge), or sit flush in the message like text?
+- **The parts:** the catalog's form slice. Text Field (one line, or several), Select, Radio Group, Checkbox,
+  Toggle Row and Ask Row, with one primary Button to send. The shape and its checks are in
+  `packages/contracts/src/ask-form.ts`. Unknown keys are stripped. A field the catalog doesn't know is dropped.
+  So is a default that isn't one of its options.
+- **The tool:** `ask_form` (`apps/api/src/sessions/ask-form-tool.ts`). Chat offers it only when the server sets
+  `WARPCORE_ASK_FORMS=1`. The form is kept on the reply's message, so it is drawn again after a reload or restart.
+- **The answer:** the person's next message, in plain words ("Answers to “Task details”:" and one line per
+  field). Nothing waits on the server, so a reply never hangs on a person. Every model can read it, and so can
+  anything that reads the chat later. The proposal had the answers go back as the tool's result. This is the
+  simpler version of the same idea.
+- **The look:** a framed card in the reply (answer 3 below). While it's the chat's last word, it's open. Once
+  anything follows, it shrinks to its title and an Answered badge, and the answers are the message under it.
+- **The wire format:** a flat list of fields, not A2UI's adjacency-list messages. Local models write a flat
+  list right far more often. A translation to A2UI messages can be added when something outside Warpcore
+  needs it.
+
+## The three questions
+
+Sean approved the proposal on 2026-11-28 ("Proposal looks good") without answering these one by one. These are the answers taken, and he can change any of them.
+
+1. **The catalog:** as proposed.
+2. **Synapse:** yes, Synapse's ask cards use the same catalog. That's not built there yet.
+3. **Frame:** a surface gets a frame of its own (the List Card edge). It holds controls, so it reads as
+   something to act on rather than as text.

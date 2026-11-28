@@ -11,6 +11,7 @@ import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { checklistTool } from "./sessions/checklist-tool";
+import { askFormTool } from "./sessions/ask-form-tool";
 import { sessionRoutes } from "./sessions/routes";
 import { projectRoutes } from "./projects/routes";
 import { automationRoutes } from "./automations/routes";
@@ -78,6 +79,8 @@ export function createApp(
   automations: AutomationStore | null = null,
   /** TH.6: what runs check-ins. Filled in here, once the chat's replies exist; the scheduler shares it. */
   automationRuntime: AutomationRuntime | null = null,
+  /** Features still being tried, off unless the server turns them on. */
+  trying: { askForms?: boolean } = {},
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -106,6 +109,8 @@ export function createApp(
     ...(automations ? [setReminderTool({ store: automations })] : []),
     // pi-desktop's agent checklist: the model keeps its plan above the composer.
     checklistTool(store),
+    // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
+    ...(trying.askForms ? [askFormTool()] : []),
   ];
   const replies = createReplies(store, gateway, brains, chatTools);
   app.route("/sessions", sessionRoutes(store, replies));

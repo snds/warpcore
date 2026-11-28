@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { aliasLabel } from "./auto-alias";
 import { Button, COPIED_FOR_MS, ChatMessage, Collapsible, CollapsibleContent, CollapsibleTrigger, ChatMessageMetaButton, Icon, IconButton, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
 import { isLocalModel, type Message } from "@warpcore/contracts";
@@ -8,8 +8,12 @@ import { handoffParts } from "./handoff";
 import { quoteLine, quotedParts } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
+import { askFormsOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
 import { StreamingText } from "./streaming-text";
+
+// The ask form's parts load the first time a reply has one.
+const AskFormCall = lazy(() => import("./ask-form").then((m) => ({ default: m.AskFormCall })));
 
 /** How a reply ended, after its text (Warpcore U-07). */
 const ENDED: Partial<Record<Message["status"], string>> = {
@@ -134,7 +138,10 @@ function selectedIn(from: Element): string | null {
   return text || null;
 }
 
-export const MessageBubble = memo(function MessageBubble(props: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; onLongPress?: (message: Message) => void; error?: ReactNode; retry?: ReactNode }) {
+/** An ask form in a reply can be answered while it's the chat's last word: `onAnswer` is given then. */
+type AskProps = { onAnswer?: (words: string) => Promise<void> | void };
+
+export const MessageBubble = memo(function MessageBubble(props: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; onLongPress?: (message: Message) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
   // Decision 3: on a phone, a long press opens the message's menu as a sheet.
   const { message, onLongPress } = props;
   const press = useLongPress(onLongPress && message.content ? () => onLongPress(message) : undefined);
@@ -148,7 +155,7 @@ export const MessageBubble = memo(function MessageBubble(props: { message: Messa
   );
 });
 
-function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode }) {
+function Bubble({ message, onEdit, onReply, error, retry, onAnswer }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
   // TH.8: Reply, then Copy, on every message with words. Reply quotes it over the composer.
   const picked = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -238,6 +245,11 @@ function Bubble({ message, onEdit, onReply, error, retry }: { message: Message; 
       <ReplyBlocks.Provider value={{ seq: message.seq, writing: false }}>
         <StreamingText text={message.content} />
       </ReplyBlocks.Provider>
+      {askFormsOf(message).map((call) => (
+        <Suspense key={call.id} fallback={null}>
+          <AskFormCall call={call} open={Boolean(onAnswer)} onAnswer={onAnswer} />
+        </Suspense>
+      ))}
       <SourceChips messageId={message.id} sources={message.sources} />
     </ChatMessage>
   );
