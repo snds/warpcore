@@ -151,7 +151,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
       <>
         {chrome()}
         <Column phone={phonePage}>
-          <EmptyState tone="critical" overline="Library" title="This doc couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={look} />
+          <EmptyState tone="critical" title="This doc couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={look} />
         </Column>
       </>
     );
@@ -162,7 +162,6 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
         <Column phone={phonePage}>
           <EmptyState
             data-part="gone"
-            overline="Library"
             title="This doc isn't here any more."
             body="It may have been deleted, on this device or another."
             actionLabel="All docs"

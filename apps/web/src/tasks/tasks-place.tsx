@@ -72,11 +72,8 @@ const shown = (n: number, capped: boolean) => `${count(n)}${capped ? "+" : ""}`;
  */
 export function tasksOverline(counts: Record<Show, number>, capped = false, short = false): string {
   if (short) return meta(counts.running > 0 && `${shown(counts.running, capped)} running`, counts.waiting > 0 && `${shown(counts.waiting, capped)} needs you`) || "Quiet";
-  return meta("Board", `${shown(counts.running, capped)} running`, `${shown(counts.waiting, capped)} waiting on you`, counts.planned > 0 && `${shown(counts.planned, capped)} planned`);
+  return meta(`${shown(counts.running, capped)} running`, `${shown(counts.waiting, capped)} waiting on you`, counts.planned > 0 && `${shown(counts.planned, capped)} planned`);
 }
-
-/** The title's count: `/12`, and `/200+` at the cap. */
-export const tasksCount = (n: number) => (n >= TASKS_CAP ? `/${count(TASKS_CAP)}+` : `/${count(n)}`);
 
 /** Stop works on anything that hasn't ended or isn't merely planned. */
 const stoppable = (task: TaskView) => !isTaskEnded(task.state) && task.state !== "planned";
@@ -138,7 +135,6 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
     return (
       <section aria-label="Board">
         <EmptyState
-          overline="Board · 0"
           title="No tasks yet."
           body="Give an agent coding work. You check the plan, then review the changes."
           action={
@@ -153,18 +149,22 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
   if (all === null && read.failed)
     return (
       <section aria-label="Board">
-        <EmptyState tone="critical" overline="Board" title="Tasks couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+        <EmptyState tone="critical" title="Tasks couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
       </section>
     );
 
   // The head's actions: the way into the monitor while it holds anything, New task, and on a phone the plain twin of pull to refresh.
   const actions = (
       <>
-        {monitor && (
-          <Button variant="ghost" size="sm" onClick={monitor.review}>
-            {`Monitor · ${count(monitor.count)}`}
-          </Button>
-        )}
+        {monitor &&
+          (phone ? (
+            // On a phone the words left "Board" two letters (phone QA, 2026-11-28): the monitor's icon, its count as the mark.
+            <FloatButton size="m" icon="security" label="Monitor" mark={{ count: monitor.count, label: `${count(monitor.count)} to review` }} onClick={monitor.review} />
+          ) : (
+            <Button variant="ghost" size="sm" onClick={monitor.review}>
+              {`Monitor · ${count(monitor.count)}`}
+            </Button>
+          ))}
         {/* Beside the title, so the chips stand right under it (Mobile 06). */}
         {phone ? (
           // A phone has no create button at its foot (Warpcore canvas, Phone): New task stands here.
@@ -234,11 +234,11 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
   };
 
   // A project with nothing in it, of the ones its chip picks.
-  const empty = <EmptyState overline={`${nameOf(project) ?? "Project"} · 0`} title="Nothing here yet." body="Tasks you start in this project show here." />;
+  const empty = <EmptyState title="Nothing here yet." body="Tasks you start in this project show here." />;
 
   return (
     <section aria-label="Board" aria-busy={loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? "Board · Loading" : tasksOverline(counts, capped, phone)} title="Board" count={loading ? undefined : tasksCount(counts.all)} actions={actions} below={chips} />
+      <AppFramePageHead size={phone ? "md" : "lg"} overline={loading ? undefined : tasksOverline(counts, capped, phone)} title="Board" actions={actions} below={chips} />
       {(read.failed || problem) && (
         <AppFrameInset>
           <div className="flex flex-col gap-4 pb-4">
@@ -286,7 +286,7 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
               </SectionHeader>
             ) : (
               <div key={group} data-board-group={group}>
-                <SectionHeader inset={phone} title={GROUP_LABEL[group]} count={tasks.length} />
+                <SectionHeader inset={phone} title={GROUP_LABEL[group]} />
                 {list}
               </div>
             );

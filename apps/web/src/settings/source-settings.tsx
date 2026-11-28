@@ -341,7 +341,7 @@ export function SourceSettings() {
       />
       <p className="type-caption pb-2 text-text-secondary">Where tasks can download from. Nothing else is reachable.</p>
       {problem && state && <Banner tone="critical" title={problem} action={<Button variant="secondary" size="sm" onClick={() => void load()}>Try again</Button>} />}
-      {!state && failed && <EmptyState tone="critical" overline="Download sources" title="Couldn't load the sources." body={failed} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />}
+      {!state && failed && <EmptyState tone="critical" title="Couldn't load the sources." body={failed} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />}
       {!state && !failed && (
         <div aria-label="Loading sources" className="flex flex-col gap-5 pt-4">
           <Skeleton />

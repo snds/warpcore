@@ -53,7 +53,7 @@ async function pickChat(page: Page, form: Locator, title: string) {
 /** The Monitor's review, from the Tasks page head's way in, which stays after the banner is put away. */
 async function monitorReview(page: Page) {
   await page.goto("/tasks");
-  await tasksPlace(page).getByRole("button", { name: "Monitor · 004" }).click();
+  await tasksPlace(page).getByRole("button", { name: /^Monitor( · 004|, 4 to review)?$/ }).click();
   const review = page.getByRole("dialog", { name: "Monitor" });
   await expect(review.getByRole("list", { name: "Flagged" })).toBeVisible();
   return review;
@@ -466,7 +466,7 @@ export const scenes: Scene[] = [
       // The list's read never answers; everything else does.
       await page.route(/\/api\/tasks$/, () => undefined);
       await page.goto("/tasks");
-      await expect(tasksPlace(page)).toContainText("Tasks · Loading");
+      await expect(tasksPlace(page).locator('[data-slot="skeleton"]').first()).toBeVisible();
     },
   },
   {
@@ -513,7 +513,6 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/tasks");
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(200);
-      await expect(tasksPlace(page)).toContainText("/200+");
     },
   },
   {
@@ -556,7 +555,7 @@ export const scenes: Scene[] = [
     world: { tasks: TASKS_NOT_WAITING, attention: MONITOR_REVIEW },
     draw: async (page) => {
       const review = await monitorReview(page);
-      await expect(review.getByText("Monitor · 002 paused · 002 flagged")).toBeVisible();
+      await expect(review.getByText("Monitor · 2 paused · 2 flagged")).toBeVisible();
     },
   },
   {

@@ -126,7 +126,7 @@ function StepsPart({ task, steps, marks, inset }: { task: TaskView; steps: Trace
   const statuses = stepStatuses(task.plan, steps, task);
   return (
     <section aria-label="Steps" data-part="steps" className="flex flex-col">
-      <SectionHeader title="Steps" count={task.plan.length} level={3} inset={inset} />
+      <SectionHeader title="Steps" level={3} inset={inset} />
       <ol className="flex flex-col">
         {task.plan.map((planned, at) => {
           const status = statuses[at]!;
@@ -137,7 +137,7 @@ function StepsPart({ task, steps, marks, inset }: { task: TaskView; steps: Trace
           return (
             <li key={at} data-step={at + 1}>
               <ListRow
-                index={String(at + 1).padStart(2, "0")}
+                index={String(at + 1)}
                 title={title}
                 status={status.word}
                 tone={status.live ? "live" : "neutral"}
@@ -522,7 +522,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
 
   const content =
     missing && !task ? (
-      <EmptyState data-part="gone" overline="Tasks" title="That task isn't here any more." />
+      <EmptyState data-part="gone" title="That task isn't here any more." />
     ) : task ? (
       <TaskBlockHostProvider value={host}>
         <div className="flex flex-col gap-8">

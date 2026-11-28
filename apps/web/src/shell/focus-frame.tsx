@@ -59,7 +59,6 @@ export function SignedOut() {
   return (
     <Frame label="Sign in">
       <EmptyState
-        overline="Sign-in · Cloudflare Access"
         title="Sign in to Warpcore."
         body={short ? undefined : "Your drafts are kept on this device."}
         action={<Button onClick={reload}>Sign in</Button>}
@@ -108,7 +107,6 @@ export function CantReach() {
     <Frame label="Can't reach Warpcore">
       <EmptyState
         tone="critical"
-        overline="Connection"
         title="Can't reach Warpcore."
         body={short ? undefined : "Trying again on its own. Check your connection if this stays."}
         action={<Button onClick={reload}>Try again</Button>}
@@ -126,7 +124,6 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
   return (
     <Frame label="Welcome">
       <EmptyState
-        overline="Welcome"
         title="Connect a model."
         body={short ? undefined : "Your desktop's, or a provider's. Nothing answers until one is connected."}
         action={
@@ -207,7 +204,7 @@ export function LoadingRows({ place }: { place: string }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-4 pt-6">
       <AppFrameInset>
-        <PageHead overline={`${title} · Loading`} title={title} />
+        <PageHead title={title} />
       </AppFrameInset>
       <Rows title={title} />
     </div>
@@ -224,7 +221,7 @@ export function AppLoading({ place }: { place: string }) {
   const title = PLACE[place] ?? "Warpcore";
   return (
     <AppFrameColumn aria-label={title} aria-busy="true">
-      <AppFramePageHead overline={`${title} · Loading`} title={title} />
+      <AppFramePageHead title={title} />
       <Rows title={title} />
     </AppFrameColumn>
   );

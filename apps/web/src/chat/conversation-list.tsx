@@ -271,7 +271,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
       </div>
     );
   } else if (view.archived && archived === null) {
-    body = <EmptyState size={narrow} tone="critical" overline="Archived" title="Archived chats couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
+    body = <EmptyState size={narrow} tone="critical" title="Archived chats couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
   } else if (sections.length === 0 && onlyUnread && !view.archived) {
     body = <EmptyState size={narrow} title="Nothing unread." actionLabel="Show all" onAction={() => setOnlyUnread(false)} />;
   } else if (sections.length === 0 && isFiltered(view)) {
@@ -285,7 +285,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
       <div className="flex flex-col gap-6">
         {sections.map((section) => (
           <div key={section.label ?? "all"} role="group" aria-label={section.label ?? "Chats"} className="flex flex-col gap-2">
-            {section.label && <SectionHeader title={section.label} count={section.sessions.length} level={3} />}
+            {section.label && <SectionHeader title={section.label} level={3} />}
             <div role="list">
               {section.sessions.map((s) => (
                 <ChatRow key={s.id} session={s} selected={s.id === session?.id} href={sessionPath(s.id)} />
@@ -371,7 +371,6 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
         <div ref={start} className="contents">
           <AppFramePageHead
             title="Chats"
-            count={counted}
             actions={
               phone ? (
                 <>

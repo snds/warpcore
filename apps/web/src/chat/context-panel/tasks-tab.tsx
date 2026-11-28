@@ -91,7 +91,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
 
   let body: ReactNode;
   if (tasks === null && failed) {
-    body = <EmptyState tone="critical" overline="Tasks" title="Tasks couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={reload} />;
+    body = <EmptyState tone="critical" title="Tasks couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={reload} />;
   } else if (tasks === null) {
     body = (
       <div role="group" aria-busy="true" aria-label="Loading tasks" className="flex flex-col gap-5">
@@ -115,7 +115,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
         )}
         {waitingRows.length > 0 && (
           <section aria-label="Waiting on you" className="flex flex-col gap-2">
-            <SectionHeader title="Waiting on you" count={waitingRows.length} level={3} />
+            <SectionHeader title="Waiting on you" level={3} />
             <Rows label="Waiting on you">
               {waitingRows.map((task) => (
                 <WaitingRow key={task.id} task={task} />
@@ -125,7 +125,6 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
         )}
         {empty ? (
           <EmptyState
-            overline="Tasks · 0"
             title="No tasks in this chat."
             body="Coding work, in a sandbox. You check the plan, then review the changes."
             action={
@@ -136,7 +135,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
           />
         ) : (
           <section aria-label="This chat" className="flex flex-col gap-2">
-            <SectionHeader title="This chat" count={open.length} level={3} action={startButton} />
+            <SectionHeader title="This chat" level={3} action={startButton} />
             {open.length > 0 && (
               <Rows label="This chat">
                 {open.map((task) => (
@@ -160,7 +159,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
         )}
         {rows.elsewhere.length > 0 && (
           <section aria-label="Elsewhere" className="flex flex-col gap-2">
-            <SectionHeader title="Elsewhere" count={rows.elsewhere.length} level={3} />
+            <SectionHeader title="Elsewhere" level={3} />
             <Rows label="Elsewhere" beside={false}>
               {rows.elsewhere.map((task) => (
                 <TaskRow key={task.id} task={task} href={taskPath(task.id)} />

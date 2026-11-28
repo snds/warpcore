@@ -98,7 +98,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
         {groups.length === 0 && <p className={`type-body text-text-secondary ${headless || inPanel ? "" : "px-3"}`}>{show === "done" ? "Nothing done yet." : "Nothing open."}</p>}
         {groups.map((group) => (
           <div key={group.key} data-thread-group={group.key}>
-            <SectionHeader title={group.title} count={(group.tasks?.length ?? 0) + (group.chats?.length ?? 0)} level={3} />
+            <SectionHeader title={group.title} level={3} />
             <div role="list" aria-label={group.title}>
               {group.tasks?.map((task) => <TaskRow key={task.id} task={task} selected={besideTask === task.id} href={threadHref(task)} />)}
               {group.chats?.map((s) => (

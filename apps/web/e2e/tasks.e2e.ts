@@ -1040,7 +1040,7 @@ test.describe("the list, on a laptop", () => {
   test("the Board heads with its counts and New task, puts what needs you first, and each row names its project", async ({ page }) => {
     await openList(page, "/tasks", LIST);
     await expect(row(page)).toHaveCount(6);
-    await expect(place(page).getByText("Board · 2 running · 2 waiting on you · 1 planned")).toBeVisible();
+    await expect(place(page).getByText("2 running · 2 waiting on you · 1 planned", { exact: true })).toBeVisible();
     await expect(place(page).getByRole("button", { name: "New task" })).toBeVisible();
     // What waits first, the one waiting longest at the top; then the newest change.
     expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
@@ -1096,11 +1096,10 @@ test.describe("the list, on a laptop", () => {
     await expect(page.getByText("Cancelled Planned thing")).toBeVisible();
   });
 
-  test("a list at the server's cap says 200+ and ends with the newest 200", async ({ page }) => {
+  test("a list at the server's cap ends with the newest 200", async ({ page }) => {
     const many = Array.from({ length: 200 }, (_, i) => baseTask({ id: listId(100 + i), title: `Check ${i + 1}`, state: "done", updatedAt: ago(i + 1) }));
     await openList(page, "/tasks", many);
     await expect(row(page)).toHaveCount(200);
-    await expect(place(page).getByText("/200+")).toBeVisible();
     await expect(place(page).getByText("Showing the newest 200.")).toBeVisible();
   });
 
