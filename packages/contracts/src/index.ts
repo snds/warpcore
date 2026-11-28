@@ -407,6 +407,7 @@ export * from "./updates";
 export * from "./glossary";
 export * from "./brain";
 export * from "./brain-wire";
+export { brainOpenApi } from "./brain-openapi";
 export * from "./projects";
 export * from "./automations";
 export * from "./states";
