@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { pullToRefresh } from "./support/pull";
 import { settled } from "./support/axe";
 
 /** The chats list (Warpcore U-06) against a small stand-in for the API that remembers what's changed. */
@@ -478,15 +479,16 @@ async function swipe(page: Page, name: string, to: number) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the list is a tab: the tab bar stays, with Check again, View options and New chat in its head", async ({ page }) => {
+  test("the list is a tab: the tab bar stays, with View options and New chat in its head, and a pull checks again", async ({ page }) => {
     const state = await open(page, [make(1, "On the go")], `/c/${id(1)}`);
     await showChatsOnPhone(page);
     await expect(page.getByRole("heading", { name: /^Chats/ })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Chats" })).toBeVisible();
     await expect(viewMenu(page)).toBeVisible();
-    // Check again asks for the list again.
+    // At most two icons in a phone head (page review, 2026-11-28): pulling the list asks for it again.
+    await expect(page.getByRole("button", { name: "Check again" })).toHaveCount(0);
     state.rows.push(make(3, "Arrived"));
-    await page.getByRole("button", { name: "Check again" }).click();
+    await pullToRefresh(page);
     await expect(row(page, "Arrived")).toBeVisible();
     await page.getByRole("button", { name: "New chat" }).click();
     await expect(page).toHaveURL("/new");

@@ -23,7 +23,6 @@ import { useOpenCreate } from "../shell/create";
 import { count, meta } from "../shell/format";
 import { navigate } from "../shell/navigation";
 import { useProjects } from "../shell/projects";
-import type { SectionRefresh } from "../shell/refresh";
 import { ALL_PROJECTS, ProjectChips } from "./project-chips";
 import { wordsFor } from "./task-block";
 import { CancelTaskAsk } from "./task-cancel";
@@ -99,7 +98,7 @@ export type TasksRead = { tasks: TaskView[] | null; failed: boolean; load: () =>
  * row naming its project. A row opens the task at its own address. Each row has its menu (Open, Open
  * chat, and Stop or Cancel task), and on a phone its swipes, which run nothing on a full swipe.
  */
-export function TasksPlace({ read, project, onProject, selectedId, refresh }: { read: TasksRead; project: string; onProject: (project: string) => void; selectedId: string | null; refresh: SectionRefresh }) {
+export function TasksPlace({ read, project, onProject, selectedId }: { read: TasksRead; project: string; onProject: (project: string) => void; selectedId: string | null }) {
   const { sessions } = useConversation();
   const projects = useProjects(sessions);
   const nameOf = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name : undefined);
@@ -153,7 +152,7 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
       </section>
     );
 
-  // The head's actions: the way into the monitor while it holds anything, New task, and on a phone the plain twin of pull to refresh.
+  // The head's actions: the way into the monitor while it holds anything, and New task. A phone pulls to check again, or presses its tab a second time (decisions §8).
   const actions = (
       <>
         {monitor &&
@@ -169,7 +168,6 @@ export function TasksPlace({ read, project, onProject, selectedId, refresh }: { 
         {phone ? (
           // A phone has no create button at its foot (Warpcore canvas, Phone): New task stands here.
           <>
-            <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />
             <FloatButton size="m" icon="add" label="New task" onClick={() => openCreate("task")} />
           </>
         ) : (

@@ -1,14 +1,13 @@
 import { ContextMeter } from "./chat-docks";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AliasInfo, TaskView } from "@warpcore/contracts";
-import { AdaptivePopover, FilterChip, FilterChipGroup, Icon, ListRow, Sheet, SheetBody, SheetContent, SheetHeader, SheetOverline, SheetTitle } from "@unicron/ui";
+import { AdaptivePopover, FilterChip, FilterChipGroup, Icon, ListRow, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
 import { meta } from "../shell/format";
 import { aliasLabel, AUTO } from "./auto-alias";
 import { useConversation } from "./conversation-state";
 import { useChatTasks } from "./context-panel/data";
 import { FOCUS } from "./context-panel/workspace";
 import { useContextControls, useConversationPanel } from "./panel-state";
-import { modelName, usd } from "./provenance";
 
 /**
  * Who answers, said where the message is typed (Warpcore U-08): the model chips of a new chat, the
@@ -29,16 +28,13 @@ export function choiceLabel(choice: string, alias: string | null) {
   return alias ? meta("Auto", aliasLabel(alias)) : "Auto";
 }
 
-/** The alias's description, then where it goes when its own model can't answer: "Then gpt-oss-120b, claude-haiku-5-5." */
+/**
+ * A picker row's one line: what the job group is for, in plain words, with one full stop. Model IDs, prices and
+ * where it falls back stay in Settings › Providers (Warpcore page review, 2026-11-28: "Plain names and one line each").
+ */
 export function aliasDetail(alias: AliasInfo) {
   const said = alias.description.trim().replace(/\.$/, "");
-  const then = alias.model === alias.fallback ? [] : [...(alias.hosted ?? []), alias.fallback].map(modelName);
-  return [said && `${said}.`, then.length > 0 && `Then ${then.join(", ")}.`].filter(Boolean).join(" ");
-}
-
-/** The model, and what the alias has cost today when the server's spend lists it: `qwen3.6:35b · $0.42 today`. */
-function aliasMeta(alias: AliasInfo, todayUsd: number | undefined) {
-  return meta(modelName(alias.model), todayUsd !== undefined && `${usd(todayUsd)} today`);
+  return said ? `${said}.` : "";
 }
 
 const MAIN = '[data-slot="list-row-main"]';
@@ -48,7 +44,7 @@ const MAIN = '[data-slot="list-row-main"]';
  * row that starts with it; Enter picks (the row is a button) and closes; Escape closes (the layer's own).
  */
 function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: string) => void }) {
-  const { aliases, spend } = useConversation();
+  const { aliases } = useConversation();
   const list = useRef<HTMLUListElement>(null);
   const moved = useRef(false);
   // After the layer has put focus on its first control: the chosen row is where the person is.
@@ -88,8 +84,7 @@ function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: strin
     rows[next]?.focus();
   };
 
-  const spentToday = (alias: string) => spend?.aliases.find((a) => a.alias === alias)?.todayUsd;
-  const row = (value: string, title: string, rowMeta: string | undefined, detail: string) => {
+  const row = (value: string, title: string, detail: string) => {
     const selected = value === choice;
     return (
       <ListRow
@@ -98,8 +93,6 @@ function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: strin
         size="compact"
         selected={selected}
         title={title}
-        meta={rowMeta}
-        metaStyle="plain"
         detail={detail}
         status={selected ? "Selected" : undefined}
         onClick={() => onPick(value)}
@@ -109,8 +102,8 @@ function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: strin
 
   return (
     <ul ref={list} aria-label="Who answers" className="flex flex-col" onKeyDown={onKeyDown}>
-      {row(AUTO, "Auto", undefined, AUTO_DETAIL)}
-      {aliases.map((alias) => row(alias.alias, aliasLabel(alias.alias), aliasMeta(alias, spentToday(alias.alias)), aliasDetail(alias)))}
+      {row(AUTO, "Auto", AUTO_DETAIL)}
+      {aliases.map((alias) => row(alias.alias, aliasLabel(alias.alias), aliasDetail(alias)))}
     </ul>
   );
 }
@@ -130,7 +123,6 @@ export function ModelPicker() {
     <AdaptivePopover
       open={open}
       onOpenChange={setOpen}
-      overline={meta("Chat", "alias")}
       title="Who answers"
       side="top"
       align="start"
@@ -161,7 +153,6 @@ export function WhoAnswersSheet({ open, onOpenChange }: { open: boolean; onOpenC
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" aria-label="Who answers">
         <SheetHeader>
-          <SheetOverline>{meta("Chat", "alias")}</SheetOverline>
           <SheetTitle>Who answers</SheetTitle>
         </SheetHeader>
         <SheetBody>

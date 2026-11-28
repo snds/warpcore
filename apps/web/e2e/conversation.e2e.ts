@@ -345,8 +345,9 @@ test.describe("laptop", () => {
     const popover = page.locator('[data-slot="popover-content"]');
     await expect(popover.getByText("Who answers", { exact: true })).toBeVisible();
     await expect(popover.getByText("Coding for code, files or errors. General otherwise.")).toBeVisible();
-    await expect(popover.getByText("claude-opus-5-5 · $0.42 today")).toBeVisible();
-    await expect(popover.getByText("Everyday questions and first drafts. Then claude-haiku-5-5.")).toBeVisible();
+    // Plain names and one line each: model IDs and prices stay in Settings › Providers (page review, 2026-11-28).
+    await expect(popover.getByText("Everyday questions and first drafts.", { exact: true })).toBeVisible();
+    await expect(popover.getByText(/claude-opus-5-5|\$0\.42/)).toHaveCount(0);
     // Above the chip, 420 at most, and the one row chosen. Measured once it has finished sliding in.
     await popover.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     const anchor = (await modelChip(page).boundingBox())!;

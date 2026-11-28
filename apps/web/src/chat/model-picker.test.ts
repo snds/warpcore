@@ -11,13 +11,11 @@ describe("the model chip's words", () => {
 });
 
 describe("a picker row's detail line", () => {
-  it("is the description, then where it falls back, in order", () => {
-    expect(aliasDetail({ alias: "general", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted: ["openrouter/gpt-oss-120b"] })).toBe(
-      "Everyday questions. Then gpt-oss-120b, claude-haiku-5-5.",
-    );
+  it("is the description alone, in plain words: no model IDs or fallback chain (they stay in Settings › Providers)", () => {
+    expect(aliasDetail({ alias: "general", description: "Everyday questions", model: "ollama_chat/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted: ["openrouter/gpt-oss-120b"] })).toBe("Everyday questions.");
   });
 
-  it("says no fallback for an alias that is its own fallback, and keeps one full stop", () => {
+  it("keeps one full stop", () => {
     expect(aliasDetail({ alias: "strongest", description: "The strongest model.", model: "anthropic/claude-opus-5-5", fallback: "anthropic/claude-opus-5-5" })).toBe("The strongest model.");
   });
 });

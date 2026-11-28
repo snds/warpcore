@@ -364,8 +364,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   );
 
   if (placement === "screen") {
-    // On a phone, Chats is a tab: the shell keeps its top row and tab bar, and the head holds Check again,
-    // View options and New chat. At medium width it is a pushed screen over the open chat.
+    // On a phone, Chats is a tab: the shell keeps its top row and tab bar, and the head holds View options and New chat;
+    // pulling the list down checks again (page review, 2026-11-28: at most two icons in a phone head). At medium width it is a pushed screen over the open chat.
     return (
       <AppFrameColumn aria-label="Chats" reading={!phone} onRefresh={phone ? refresh.onRefresh : undefined}>
         <ShellNotices />
@@ -376,7 +376,6 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
             actions={
               phone ? (
                 <>
-                  <FloatButton size="m" icon="renew" label="Check again" aria-busy={refresh.checking || undefined} onClick={() => void refresh.checkAgain()} />
                   {viewOptions("m")}
                   <FloatButton size="m" icon="add" label="New chat" onClick={startNew} />
                 </>

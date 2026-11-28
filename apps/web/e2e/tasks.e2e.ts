@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { pullToRefresh } from "./support/pull";
 import { expectNoBlockingViolations, settled } from "./support/axe";
 
 /**
@@ -1169,11 +1170,12 @@ test.describe("the list, on a phone", () => {
     expect(fake.sent).toEqual([]);
   });
 
-  test("Check again reads the list again, as a pull does", async ({ page }) => {
+  test("a pull reads the list again; the head has no Check again", async ({ page }) => {
     const fake = await openList(page, "/tasks", LIST);
     await expect(row(page)).toHaveCount(6);
+    await expect(place(page).getByRole("button", { name: "Check again" })).toHaveCount(0);
     const before = fake.reads;
-    await place(page).getByRole("button", { name: "Check again" }).click();
+    await pullToRefresh(page);
     await expect.poll(() => fake.reads).toBeGreaterThan(before);
   });
 });

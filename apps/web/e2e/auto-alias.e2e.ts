@@ -255,10 +255,11 @@ test.describe("with model providers", () => {
   };
   const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);
 
-  test("the picker tells the truth about where a fallback goes", async ({ page }) => {
+  test("the picker stays plain words as providers change: where a fallback goes lives in Settings", async ({ page }) => {
     await open(page);
     await page.locator("[data-model-picker]").click();
-    await expect(page.getByText("Everyday questions. Then claude-haiku-5-5.")).toBeVisible();
+    await expect(page.getByText("Everyday questions.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/claude-haiku-5-5/)).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     await settings(page);
@@ -273,6 +274,7 @@ test.describe("with model providers", () => {
     await page.goBack();
 
     await page.locator("[data-model-picker]").click();
-    await expect(page.getByText("Everyday questions. Then qwen/qwen3.6-35b-a3b, claude-haiku-5-5.")).toBeVisible();
+    await expect(page.getByText("Everyday questions.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/qwen3\.6|claude-haiku-5-5/)).toHaveCount(0);
   });
 });

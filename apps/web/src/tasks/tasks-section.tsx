@@ -74,7 +74,7 @@ export function TasksSection({ route }: { route: Route }) {
     <>
       <AppFrameList size="fill" onRefresh={refresh.onRefresh}>
         {!pushed && !phoneForm && <ShellNotices />}
-        <TasksPlace read={read} project={project} onProject={setProject} selectedId={selectedId} refresh={refresh} />
+        <TasksPlace read={read} project={project} onProject={setProject} selectedId={selectedId} />
       </AppFrameList>
       {!id && split && ordered !== null && ordered.length > 0 && (
         <AppFrameDetail open={first !== null} size="narrow" aria-label="Task">
