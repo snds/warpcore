@@ -5,6 +5,7 @@ import { useConversation } from "../chat/conversation-state";
 import { projectPath } from "../chat/route";
 import { meta } from "../shell/format";
 import { lastActive, projectHref, projectMark } from "../shell/projects";
+import { useLongPress } from "../shell/long-press";
 import { When } from "../shell/when";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 
@@ -32,7 +33,7 @@ export function tasksByProject(waiting: readonly TaskView[], all: readonly TaskV
  * the needs-you mark when something waits, and when it last moved. Home shows the first few; the
  * phone's Projects screen shows them all.
  */
-export function ProjectRows({ projects, label = "Projects" }: { projects: readonly Project[]; label?: string }) {
+export function ProjectRows({ projects, label = "Projects", onLongPress }: { projects: readonly Project[]; label?: string; onLongPress?: (project: Project) => void }) {
   const { sessions } = useConversation();
   const { tasks: waiting } = useNeedsYou();
   const { tasks: all } = useAllTasks();
@@ -46,8 +47,8 @@ export function ProjectRows({ projects, label = "Projects" }: { projects: readon
         const counts = byProject.get(project.id) ?? { waiting: 0, running: 0 };
         const at = active.get(project.id) ?? project.updatedAt;
         return (
+          <PressRow key={project.id} onLongPress={onLongPress && (() => onLongPress(project))}>
           <ListRow
-            key={project.id}
             role="listitem"
             data-project={project.id}
             metaStyle="plain"
@@ -59,8 +60,15 @@ export function ProjectRows({ projects, label = "Projects" }: { projects: readon
             statusMark={counts.waiting > 0 ? { icon: "warning--alt", label: "Needs you", tone: "needs-you" } : undefined}
             status={<When at={at} />}
           />
+          </PressRow>
         );
       })}
     </div>
   );
+}
+
+/** A row's long press (decision 3; audit G9): its menu as a sheet on a touch screen. Without one, the row as it is. */
+function PressRow({ onLongPress, children }: { onLongPress?: () => void; children: React.ReactNode }) {
+  const press = useLongPress(onLongPress);
+  return onLongPress ? <div {...press}>{children}</div> : <>{children}</>;
 }

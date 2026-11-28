@@ -165,6 +165,7 @@ const app = createApp(
   automationStore,
   automationRuntime,
   { askForms: config.askForms },
+  linearPort,
   createContextFolders({ root: config.brainDir, workspaceDir: config.workspaceDir }),
 );
 // After createApp, which fills in what runs check-ins.

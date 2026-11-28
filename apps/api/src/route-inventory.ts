@@ -24,6 +24,9 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/health": { who: "open", test: "access.test.ts › keeps health open" },
   "GET /api/me": viewer,
 
+  "GET /api/connectors": viewer,
+  "GET /api/pages": viewer,
+
   "GET /api/automations": viewer,
   "POST /api/automations": viewer,
   "GET /api/automations/runs": viewer,

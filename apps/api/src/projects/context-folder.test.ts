@@ -41,7 +41,7 @@ async function appWith(opts: { root?: string | null; workspaceDir?: string | nul
   const root = opts.root === undefined ? mkdtempSync(join(tmpdir(), "wc-brain-")) : opts.root;
   const contexts = createContextFolders({ root, workspaceDir: opts.workspaceDir ?? null });
   const verify = async (token: string) => ({ email: `${token}@example.com`, sub: token });
-  const app = createApp({ verify }, createSessionStore(db), null, null, null, undefined, null, null, null, null, null, null, createProjectStore(db), null, null, null, null, {}, contexts);
+  const app = createApp({ verify }, createSessionStore(db), null, null, null, undefined, null, null, null, null, null, null, createProjectStore(db), null, null, null, null, {}, null, contexts);
   const call = async (who: string, method: string, path: string, body?: unknown) => {
     const res = await app.request(`/api${path}`, { method, headers: { [ACCESS_HEADER]: who, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: res.status, body: (await res.json().catch(() => null)) as Record<string, any> };

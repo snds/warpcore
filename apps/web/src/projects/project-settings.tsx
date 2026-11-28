@@ -178,6 +178,7 @@ function ProjectAutomations({
   const [list, setList] = useState<Automation[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
+  const [editing, setEditing] = useState<Automation | null>(null);
   useEffect(() => {
     let live = true;
     api.automations().then(
@@ -205,6 +206,7 @@ function ProjectAutomations({
               automation={a}
               onChange={replace}
               onProblem={setProblem}
+              onOpen={() => setEditing(a)}
             />
           ))}
         </ul>
@@ -234,6 +236,13 @@ function ProjectAutomations({
         projectId={projectId}
         projectName={projectName}
         onMade={(made) => setList((rows) => [made, ...(rows ?? [])])}
+      />
+      <NewAutomation
+        open={editing !== null}
+        editing={editing}
+        onOpenChange={(open) => !open && setEditing(null)}
+        onMade={replace}
+        onDeleted={(id) => setList((rows) => rows?.filter((a) => a.id !== id) ?? rows)}
       />
     </div>
   );

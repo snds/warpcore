@@ -272,6 +272,17 @@ describe("changing a conversation", () => {
     const state = Object.fromEntries((await listed()).map((s) => [s.title, s.replyState]));
     expect(state).toEqual({ answered: null, unanswered: "failed", "cut off": "failed", stopped: null });
   });
+
+  it("reports a chat whose newest word is an ask form as asking, until the person answers (audit G4)", async () => {
+    const asking = await newSession(ALICE, { title: "asking" });
+    await store.append(ALICE, asking.id, { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "ask_form", arguments: "{}" }] });
+    const plain = await newSession(ALICE, { title: "plain" });
+    await store.append(ALICE, plain.id, { role: "assistant", content: "a" });
+    const state = () => listed().then((all) => Object.fromEntries(all.map((s) => [s.title, s.asking])));
+    expect(await state()).toEqual({ asking: true, plain: false });
+    await store.append(ALICE, asking.id, { role: "user", content: "Answers to “x”:" });
+    expect((await state()).asking).toBe(false);
+  });
 });
 
 describe("search", () => {

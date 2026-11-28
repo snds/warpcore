@@ -68,7 +68,8 @@ export function ChatRow({
   // What the tasks say now, once known, since an answer here clears it before the list is next fetched.
   const waiting = useNeedsYou().sessions;
   const host = useContext(ChatRowHostContext);
-  const needsYou = waiting ? waiting.has(session.id) : session.needsYou;
+  // A task waiting on the person, or the chat's own ask form (audit G4).
+  const needsYou = (waiting ? waiting.has(session.id) : session.needsYou) || session.asking;
   // A reply this window follows is known here before the list next says so.
   const running = live?.reply.sessionId === session.id || session.replyState === "running";
   const status: Status | undefined = needsYou ? "Needs you" : running ? "Running" : session.replyState === "failed" ? "Failed" : undefined;

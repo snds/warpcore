@@ -1,3 +1,5 @@
+import { connectorRoutes } from "./connectors/routes";
+import type { LinearPort } from "./linear/port";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
@@ -82,6 +84,8 @@ export function createApp(
   automationRuntime: AutomationRuntime | null = null,
   /** Features still being tried, off unless the server turns them on. */
   trying: { askForms?: boolean } = {},
+  /** Audit G1: what the server's connectors answer about their sign-ins. */
+  linear: LinearPort | null = null,
   /** Import canvas, decisions 4 and 19: each project's context folder. */
   contexts: ContextFolders | null = null,
 ) {
@@ -128,6 +132,7 @@ export function createApp(
     automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
+  app.route("/connectors", connectorRoutes(linear));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
