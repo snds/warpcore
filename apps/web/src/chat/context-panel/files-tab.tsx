@@ -132,14 +132,14 @@ export function FilesTab({ tasks, diffs }: { tasks: TaskView[] | null; diffs: Re
   const stillComing = changing.some((c) => c.files === null);
 
   if (read.length === 0 && changing.length === 0) {
-    return <EmptyState overline="Files · 0" title="No files yet." body="Files appear when a task reads your workspace or changes a repo." />;
+    return <EmptyState title="No files yet." body="Files appear when a task reads your workspace or changes a repo." />;
   }
 
   return (
     <div data-tab="files" className="flex flex-col gap-6">
       {read.length > 0 && (
         <section aria-label="Read by tasks" className="flex flex-col gap-4">
-          <SectionHeader title="Read by tasks" count={readCount} level={3} />
+          <SectionHeader title="Read by tasks" level={3} />
           {read.map((task) => (
             <ReadGroup key={task.id} task={task} />
           ))}
@@ -147,7 +147,7 @@ export function FilesTab({ tasks, diffs }: { tasks: TaskView[] | null; diffs: Re
       )}
       {changing.length > 0 && (
         <section aria-label="Changed by tasks" aria-busy={stillComing || undefined} className="flex flex-col gap-4">
-          <SectionHeader title="Changed by tasks" count={stillComing ? "…" : changedCount} level={3} />
+          <SectionHeader title="Changed by tasks" level={3} />
           {changing.map(({ task, files }) =>
             files === null ? (
               <TaskGroup key={task.id} task={task}>

@@ -264,7 +264,7 @@ export default function CanvasEditor({
     };
   }, [docId, tries]);
 
-  if (state === "refused") return <EmptyState overline="Library" title="This doc isn't here any more." />;
+  if (state === "refused") return <EmptyState title="This doc isn't here any more." />;
   if (stuck && state === "connecting")
     return (
       <EmptyState

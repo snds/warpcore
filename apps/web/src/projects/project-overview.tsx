@@ -127,7 +127,7 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
 
       {waiting.length > 0 && (
         <section aria-labelledby="overview-proposals" className="flex flex-col">
-          <SectionHeader id="overview-proposals" title="Proposed changes to Knowledge" count={waiting.length} level={3} />
+          <SectionHeader id="overview-proposals" title="Proposed changes to Knowledge" level={3} />
           {waiting.map((p) => (
             <Proposal key={p.id} proposal={p} onDone={reload} />
           ))}
@@ -150,7 +150,7 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
 
       {facts.prs.length > 0 && (
         <section aria-labelledby="overview-prs" className="flex flex-col">
-          <SectionHeader id="overview-prs" title="Pull requests" count={facts.prs.length} level={3} />
+          <SectionHeader id="overview-prs" title="Pull requests" level={3} />
           <div role="list" aria-label="Pull requests">
             {facts.prs.map(({ task, name, url }) => (
               <ListRow key={task.id} role="listitem" size="compact" metaStyle="plain" href={url} title={task.title} meta={name} status={<When at={task.updatedAt} />} />

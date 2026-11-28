@@ -9,7 +9,7 @@ import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
 import { activityOf, runOf, traceOf } from "./trace";
 import { CancelTaskAsk } from "./task-cancel";
-import { countsOf, inProject, leadingFor, orderTasks, tasksCount, tasksOverline, TasksPlace } from "./tasks-place";
+import { countsOf, inProject, leadingFor, orderTasks, tasksOverline, TasksPlace } from "./tasks-place";
 import { ALL_PROJECTS, chipOrder, openByProject, openWords, ProjectChips } from "./project-chips";
 import { CANT_RUN, EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
 
@@ -675,25 +675,23 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
   });
 
   it("heads the list with its counts, and planned only when there is one", () => {
-    expect(tasksOverline(countsOf(MIX))).toBe("Board · 3 running · 2 waiting on you · 1 planned");
-    expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("Board · 3 running · 2 waiting on you");
+    expect(tasksOverline(countsOf(MIX))).toBe("3 running · 2 waiting on you · 1 planned");
+    expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("3 running · 2 waiting on you");
     // A phone leaves planned out, so the line fits.
     expect(tasksOverline(countsOf(MIX), false, true)).toBe("3 running · 2 needs you");
     expect(tasksOverline(countsOf([]), false, true)).toBe("Quiet");
-    expect(tasksCount(12)).toBe("/12");
   });
 
-  it("says 200+ at the server's cap, on the count, and ends with the newest 200", { timeout: 30_000 }, () => {
+  it("at the server's cap, the title carries no count and the list ends with the newest 200", { timeout: 30_000 }, () => {
     const many = Array.from({ length: 200 }, (_, i) => task({ id: n(100 + i), title: `T${i}`, state: "done" }));
-    expect(tasksCount(200)).toBe("/200+");
     place(many);
-    expect(screen.getByText("/200+")).toBeTruthy();
+    expect(screen.queryByText("/200+")).toBeNull();
     expect(screen.getByText("Showing the newest 200.")).toBeTruthy();
   });
 
   it("has an empty state for no tasks at all, and one for a project with nothing in it", () => {
     place([]);
-    expect(screen.getByText("Board · 0")).toBeTruthy();
+    expect(screen.queryByText("Board · 0")).toBeNull();
     expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
     cleanup();
     place(MIX, { project: P[4] });
@@ -714,7 +712,7 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
 
   it("loads as skeleton rows, under the real head", () => {
     place(null);
-    expect(screen.getByText("Board · Loading")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Board" })).toBeTruthy();
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 

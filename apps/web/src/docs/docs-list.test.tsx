@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryItem } from "@warpcore/contracts";
-import { DOCS_CAP, docsOverline, docsShape, libraryFilter } from "./docs-list";
+import { DOCS_CAP, docsShape, libraryFilter } from "./docs-list";
 import { editedAt } from "./doc-reader";
 
 const item = (n: number): LibraryItem =>
@@ -26,14 +26,6 @@ describe("the Docs list's shape", () => {
   it("is unreadable only when nothing was ever read, and keeps a last good list after a failed read", () => {
     expect(docsShape({ canvas: read(null, true), note: read(null, true) })).toMatchObject({ unreadable: true });
     expect(docsShape({ canvas: read(some(2), true), note: read(null, true) })).toMatchObject({ unreadable: false, failed: true, total: 2 });
-  });
-});
-
-describe("the Docs overline", () => {
-  it("says how many, three digits, with a plus at the cap", () => {
-    expect(docsOverline(6, false)).toBe("Library · 6");
-    expect(docsOverline(41, false)).toBe("Library · 41");
-    expect(docsOverline(137, true)).toBe("Library · 137+");
   });
 });
 
