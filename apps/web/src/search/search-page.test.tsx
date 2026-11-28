@@ -102,7 +102,7 @@ describe("Search", () => {
     serve({ chats: [], canvases: [], tasks: [] });
     show("/search?q=zzz");
     expect(await screen.findByText("Nothing matches.")).toBeInTheDocument();
-    expect(screen.getByText("Search · 0")).toBeInTheDocument();
+    expect(screen.queryByText("Search · 0")).toBeNull();
     expect(screen.getByText("Try fewer or different words.")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("No results");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();

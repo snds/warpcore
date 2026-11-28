@@ -38,7 +38,6 @@ export function ProjectsPage() {
         <AppFramePageHead
           size={phone ? "md" : "lg"}
           title="Projects"
-          count={projects.length > 0 ? String(projects.length) : undefined}
           actions={<FloatButton size="m" icon="add" label="New project" onClick={() => setMaking(true)} />}
         />
         <AppFrameInset>

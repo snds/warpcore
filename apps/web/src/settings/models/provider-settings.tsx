@@ -141,7 +141,7 @@ export function ProviderSettings() {
         />
       )}
       {failed && data && <Banner tone="critical" title={failed} action={tryAgain} />}
-      {failed && !data && <EmptyState tone="critical" overline="Providers" title="Couldn't load the providers." body={failed} action={tryAgain} />}
+      {failed && !data && <EmptyState tone="critical" title="Couldn't load the providers." body={failed} action={tryAgain} />}
       {!data && !failed && (
         <div aria-label="Loading providers" className="flex flex-col gap-5 pt-4">
           <Skeleton />
@@ -231,7 +231,6 @@ export function ProviderScreen({ id }: { id: string }) {
             {back}
             <EmptyState
               tone="critical"
-              overline="Providers"
               title="Couldn't load the providers."
               body={failed}
               action={

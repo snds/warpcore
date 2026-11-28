@@ -215,7 +215,7 @@ export function TaskPlan({
       )}
 
       <div data-part="steps" className="flex flex-col gap-4">
-        <SectionHeader title="Plan" count={steps.length} level={3} inset={inset} />
+        <SectionHeader title="Plan" level={3} inset={inset} />
         <ol aria-label="Plan" className={pad("flex flex-col gap-2")}>
           {steps.map((step, at) => {
             const n = at + 1;
@@ -238,7 +238,7 @@ export function TaskPlan({
                   }}
                   leading={
                     <span aria-hidden className="type-meta text-muted-foreground tabular-nums">
-                      {String(n).padStart(2, "0")}
+                      {n}
                     </span>
                   }
                   trailing={

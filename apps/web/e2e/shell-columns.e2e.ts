@@ -73,13 +73,12 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Planning the shell");
   });
 
-  test("All chats is the list's own screen: Chats with its count and View options, and no New or search of its own", async ({ page }) => {
+  test("All chats is the list's own screen: Chats with View options, and no New or search of its own", async ({ page }) => {
     await open(page, `/c/${ID}`);
     await places(page).getByRole("link", { name: "All chats" }).click();
     await expect(page).toHaveURL("/chats");
     const screen = page.getByRole("region", { name: "Chats" });
     await expect(screen.getByRole("heading", { name: "Chats" })).toBeVisible();
-    await expect(screen.locator('[data-slot="page-head-count"]')).toHaveText("1");
     await expect(screen.getByRole("button", { name: /^View options/ })).toBeVisible();
     await expect(screen.getByRole("button", { name: /New/ })).toHaveCount(0);
     await expect(screen.getByRole("searchbox")).toHaveCount(0);
@@ -277,7 +276,7 @@ test.describe("a new conversation", () => {
     await expect(page.getByText("What's next?")).toBeVisible();
     await expect(places(page).getByRole("group", { name: "Recents" }).getByRole("link")).toHaveText(["All chats"]);
     await places(page).getByRole("link", { name: "All chats" }).click();
-    await expect(page.getByRole("region", { name: "Chats" }).locator('[data-slot="page-head-count"]')).toHaveText("0");
+    await expect(page.getByRole("region", { name: "Chats" })).toContainText("No chats yet.");
   });
 });
 

@@ -83,7 +83,7 @@ export function TasksSection({ route }: { route: Route }) {
               <TaskDetail key={first} taskId={first} layout="page" auto />
             </div>
           ) : (
-            <EmptyState overline="Board" title="Nothing open." body="Pick a task to see it here." />
+            <EmptyState title="Nothing open." body="Pick a task to see it here." />
           )}
         </AppFrameDetail>
       )}

@@ -120,8 +120,8 @@ test.describe("on a laptop", () => {
     await expect(reader).toContainText("Pick a doc to see it here.");
     await expect(page.locator(".bn-editor")).toHaveCount(0);
     await expect(docs(page).locator("[data-selected]")).toHaveCount(0);
-    // The head counts both kinds.
-    await expect(docs(page)).toContainText("Library · 2");
+    // The head carries no count: the list shows them.
+    await expect(docs(page)).not.toContainText("Library · 2");
   });
 
   test("goes there from the sidebar and back, and the address follows", async ({ page }) => {
@@ -318,7 +318,6 @@ test.describe("on a laptop", () => {
     // G6: past the newest 100, Load more reads the next lot.
     await expect(docs(page).getByRole("region", { name: "Canvases" }).getByRole("button", { name: "Load more canvases" })).toBeVisible();
     await expect(docs(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: /Load more/ })).toHaveCount(0);
-    await expect(docs(page)).toContainText("Library · 101+");
   });
 
   test("G6: lists the pages chats made, tagged with their chat, opening beside it", async ({ page }) => {
@@ -357,7 +356,6 @@ test.describe("on a laptop", () => {
     await open(page, "/docs", []);
     // The page keeps its head (Warpcore 27), and nothing open beside it.
     await expect(docs(page).getByRole("heading", { name: "Library", exact: true })).toBeVisible();
-    await expect(docs(page)).toContainText("Library · 0");
     await expect(page.getByText("Nothing open.")).toHaveCount(0);
     await expect(docs(page)).toContainText("No docs yet.");
     await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");

@@ -115,7 +115,7 @@ export function AutomationsPage() {
       <ShellNotices />
       {head}
       {list === null && failed ? (
-        <EmptyState tone="critical" overline="Automations" title={FAILED} body="Check your connection and try again." actionLabel="Try again" onAction={() => void load()} />
+        <EmptyState tone="critical" title={FAILED} body="Check your connection and try again." actionLabel="Try again" onAction={() => void load()} />
       ) : list === null ? (
         <div className="flex flex-col" aria-busy aria-label="Loading automations">
           <Skeleton variant="row" />

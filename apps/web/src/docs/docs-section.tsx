@@ -37,7 +37,7 @@ export function DocsSection({ route }: { route: Route }) {
           {id ? (
             <DocReader key={id} docId={id} layout="page" />
           ) : (
-            <EmptyState overline="Library" title="Nothing open." body="Pick a doc to see it here." />
+            <EmptyState title="Nothing open." body="Pick a doc to see it here." />
           )}
         </AppFrameDetail>
       )}

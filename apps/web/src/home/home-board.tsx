@@ -219,7 +219,7 @@ export function HomeBoard({
         }
         return (
           <section key={group} aria-label={title} className="flex flex-col gap-1">
-            <SectionHeader title={title} count={sizeOf(group)} level={2} />
+            <SectionHeader title={title} level={2} />
             {list}
           </section>
         );
