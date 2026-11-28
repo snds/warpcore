@@ -86,6 +86,8 @@ services:
       # T2.5 (D20): "your own" brain, a web service (docs/brain/your-own.md). Both set: it replaces the lite brain.
       WARPCORE_OWN_BRAIN_URL: ${WARPCORE_OWN_BRAIN_URL:-}
       WARPCORE_OWN_BRAIN_TOKEN: ${WARPCORE_OWN_BRAIN_TOKEN:-}
+      # Traces (landscape pick 1): http://traces:6006 with the traces profile on. Empty: no traces, no cost.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     # The backups, read-only, so Settings can name the one taken before each update.
     volumes: ["${WARPCORE_GATEWAY_ALIASES:-./gateway/aliases.json}:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro", "brain:/var/lib/warpcore-brain"]
     depends_on:
@@ -173,6 +175,22 @@ services:
     pids_limit: 512
     networks: [router-trial]
     restart: "no"
+
+  # Traces (landscape pick 1, docs/traces.md): Phoenix, which shows each reply and task step by step. Runs only
+  # when COMPOSE_PROFILES includes traces. Spans hold names, counts and timings, never anyone's words, so it
+  # needs no backup. Its console is on this machine's loopback only.
+  traces:
+    # No default tag: set TRACES_IMAGE to a version tag or digest. The placeholder below never pulls.
+    image: ${TRACES_IMAGE:-arizephoenix/phoenix:set-TRACES_IMAGE}
+    profiles: [traces]
+    environment:
+      PHOENIX_WORKING_DIR: /data
+    volumes: ["${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/traces:/data"]
+    ports:
+      - "127.0.0.1:${TRACES_PORT:-8094}:6006"
+    mem_limit: 2g
+    networks: [default]
+    restart: always
 
   # The API brings the schema up to date each time it starts.
   db:

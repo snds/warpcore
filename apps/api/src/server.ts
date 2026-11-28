@@ -1,12 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import { createApp } from "./app";
+import { createApp, VERSION } from "./app";
 import { createAccessVerifier } from "./access";
 import { loadConfig } from "./config";
 import { connect } from "./db/client";
 import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
-import { createGateway } from "./gateway";
+import { createGateway, tracedGateway } from "./gateway";
+import { tracer, tracerFromEnv, useTracer } from "./telemetry";
 import { createProviders } from "./providers";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
@@ -76,7 +77,9 @@ const workspace = workspaceSource ? createWorkspaceContext(workspaceSource) : nu
 const gamingSignal = config.gaming ? homeAssistantSignal({ url: config.gaming.haUrl, token: () => config.gaming?.haToken, sensor: config.gaming.sensor }) : null;
 await gamingSignal?.poll();
 const gaming = gamingSignal && config.gateway ? { signal: gamingSignal, lanes: lanesFrom(config.gateway.aliases, config.gaming!.migrateAliases) } : null;
-const chatGateway = config.gateway ? createGateway(config.gateway) : null;
+// Pick 1: traces go to OTEL_EXPORTER_OTLP_ENDPOINT (Phoenix) when it is set, and nowhere when it isn't.
+useTracer(tracerFromEnv(process.env, VERSION));
+const chatGateway = config.gateway ? tracedGateway(createGateway(config.gateway)) : null;
 // T1.8: queued tasks wait while the model gateway can't be reached.
 const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: chatGateway?.reachable ?? null });
 await runner.recover();
@@ -179,5 +182,6 @@ process.on("SIGTERM", () => {
   stopUpdates();
   stopAutomations();
   internal?.close();
+  void tracer().flush();
   setTimeout(() => process.exit(0), 500);
 });

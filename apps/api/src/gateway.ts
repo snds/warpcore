@@ -1,4 +1,5 @@
 import { spendState, type AliasInfo, type AliasSpend, type Spend } from "@warpcore/contracts";
+import { errorType, SpanKind, tracer, type Tracer } from "./telemetry";
 
 /** A call the model asked for: its name and its arguments, as the JSON text it wrote. */
 export type ModelToolCall = { id: string; name: string; arguments: string };
@@ -207,6 +208,66 @@ export function createGateway(
       } catch {
         return null;
       }
+    },
+  };
+}
+
+/**
+ * The gateway with a span for every model call: chat replies, summaries, titles and next steps alike (landscape
+ * review pick 1). The span ends when the stream does, so it times the whole answer. Counts only, never words.
+ */
+export function tracedGateway(gateway: Gateway, tracing: () => Tracer = tracer): Gateway {
+  return {
+    ...gateway,
+    async stream(alias, messages, signal, options) {
+      const t = tracing();
+      if (!t.enabled) return gateway.stream(alias, messages, signal, options);
+      const span = t.start(
+        `chat ${alias}`,
+        {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": alias,
+          "gen_ai.request.message_count": messages.length,
+          "gen_ai.request.tool_count": options?.tools?.length ?? 0,
+          "warpcore.local_only": options?.localOnly ?? false,
+          "warpcore.thinking": options?.thinking === false ? "off" : "default",
+        },
+        SpanKind.client,
+      );
+      let opened: GatewayStream;
+      try {
+        opened = await gateway.stream(alias, messages, signal, options);
+      } catch (err) {
+        span.end(errorType(err));
+        throw err;
+      }
+      span.set({ "gen_ai.response.model": opened.model, "warpcore.routing": opened.routing });
+      async function* chunks() {
+        let toolCalls = 0;
+        let failure: string | undefined;
+        try {
+          for await (const chunk of opened.chunks) {
+            if ("usage" in chunk) {
+              span.set({
+                "gen_ai.usage.input_tokens": chunk.usage.inputTokens,
+                "gen_ai.usage.output_tokens": chunk.usage.outputTokens,
+                "warpcore.cost_usd": chunk.usage.costUsd,
+              });
+            } else if ("toolCalls" in chunk) {
+              toolCalls += chunk.toolCalls.length;
+            }
+            yield chunk;
+          }
+        } catch (err) {
+          failure = signal.aborted ? "cancelled" : errorType(err);
+          throw err;
+        } finally {
+          span.set({ "warpcore.tool_calls": toolCalls });
+          // A reader that stopped early (Stop) ends here too, through the generator's return.
+          span.end(failure ?? (signal.aborted ? "cancelled" : undefined));
+        }
+      }
+      return { ...opened, chunks: chunks() };
     },
   };
 }
