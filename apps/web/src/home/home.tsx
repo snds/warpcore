@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { isTaskActive } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { counted } from "../shell/format";
-import { nameFrom, useProjects } from "../shell/projects";
+import { greetingNameFrom, useProjects } from "../shell/projects";
 import { useViewer } from "../shell/status";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { HomeBoard } from "./home-board";
@@ -40,13 +40,13 @@ export function Home({ composer }: { composer: ReactNode }) {
   const reminders = useReminders();
 
   const running = (all ?? []).filter((task) => isTaskActive(task.state) && !task.stopping).length;
-  const name = nameFrom(viewer);
+  const name = greetingNameFrom(viewer);
 
   return (
     <div data-slot="home" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="flex w-full flex-col gap-8 px-3 pt-10 pb-8">
         <div className="flex flex-col gap-1.5">
-          <h1 className="type-page-title text-text-body">{viewer === undefined ? greeting() : `${greeting()}, ${name}`}</h1>
+          <h1 className="type-page-title text-text-body">{name === undefined ? greeting() : `${greeting()}, ${name}`}</h1>
           <p className="type-body text-text-secondary">{summaryLine(waiting.length + reminders.runs.length, running)}</p>
         </div>
 

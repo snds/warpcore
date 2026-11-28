@@ -35,7 +35,7 @@ async function open(page: Page, path: string, world: object) {
 async function footings(page: Page) {
   return page.evaluate(() => {
     const form = document.querySelector('[data-chat-composer]')!.getBoundingClientRect();
-    // In a thread the tab bar folds into the apps button (Warpcore canvas, Phone), so there's no row: the composer stands on the screen's foot.
+    // In a thread the tab bar stays under the composer; with the keyboard up it steps aside and the composer stands on the screen's foot.
     const edge = document.querySelector('[data-slot="app-frame-bottom-row"] [data-slot="app-frame-scroll-edge"]');
     return { composer: form.bottom, row: edge ? edge.getBoundingClientRect().top : window.innerHeight };
   });
@@ -155,7 +155,10 @@ async function longPress(page: Page, target: ReturnType<Page["locator"]>) {
 
 test("a long press on a message opens its menu as a sheet: Reply, Copy (decision 3)", async ({ page }) => {
   await open(page, `/c/${SESSION.drift}`, {});
-  await longPress(page, messages(page).locator('[data-slot="chat-message"]').first());
+  // The tab bar under the composer leaves less room, so the first message may sit above the fold.
+  const first = messages(page).locator('[data-slot="chat-message"]').first();
+  await first.scrollIntoViewIfNeeded();
+  await longPress(page, first);
   // A phone's menu is a sheet: a dialog of buttons, titled by who wrote it.
   const menu = page.getByRole("dialog", { name: "You" });
   await expect(menu.getByRole("button", { name: "Copy" })).toBeVisible();
@@ -174,3 +177,17 @@ test("a long press on a chat row opens its whole menu; the tap that ends it open
   await expect(menu.getByRole("button", { name: "Delete" })).toBeVisible();
   await expect(page).toHaveURL(/\/chats$/);
 });
+
+// Reported from an iPhone (2026-11-27): the chat could be dragged left and right while scrolling. Nothing in a
+// thread scrolls sideways but a code block or a table, inside its own box.
+for (const thread of THREADS) {
+  test(`${thread.name} doesn't scroll sideways`, async ({ page }) => {
+    await open(page, thread.path, thread.world);
+    const wide = await page.evaluate(() =>
+      [document.scrollingElement!, ...document.querySelectorAll<HTMLElement>('[data-slot="app-frame-column"], [role="group"][aria-label="Messages"], [data-chat-composer]')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "hidden" && getComputedStyle(el).overflowX !== "clip")
+        .map((el) => `${el.getAttribute("data-slot") ?? el.getAttribute("aria-label") ?? el.tagName} ${el.scrollWidth}/${el.clientWidth}`),
+    );
+    expect(wide).toEqual([]);
+  });
+}

@@ -77,11 +77,11 @@ async function barsAtTheBottom(page: Page) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("a tab screen with a page head has no lockup row: its title is at sm, with Settings on its row (Sean, 2026-11-27)", async ({ page }) => {
+  test("a tab screen with a page head has no lockup row: its title is large-title (28), with Settings on its row (Sean, 2026-11-27)", async ({ page }) => {
     await open(page, "/chats");
     const head = page.locator('[data-slot="page-head"]');
     await expect(head.getByRole("heading", { level: 1, name: "Chats" })).toBeVisible();
-    await expect(head).toHaveAttribute("data-size", "sm");
+    await expect(head).toHaveAttribute("data-size", "phone");
     await expect(page.locator('[data-slot="app-lockup"]')).toHaveCount(0);
     const settings = head.getByRole("button", { name: "Settings" });
     const [s, title] = [await box(settings), await box(head.getByRole("heading", { level: 1 }))];

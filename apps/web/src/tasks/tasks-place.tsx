@@ -66,11 +66,13 @@ export function orderTasks(tasks: TaskView[]): TaskView[] {
 const shown = (n: number, capped: boolean) => `${count(n)}${capped ? "+" : ""}`;
 
 /**
- * `Board · 03 running · 01 waiting on you`, then `· 01 planned` when any. `short` (a phone) leaves the
- * planned count out, so the line fits one line at 390 px.
+ * `Board · 03 running · 01 waiting on you`, then `· 01 planned` when any. `short` (a phone, where the
+ * title beside its buttons leaves the line little room) drops what the title already says and what's
+ * none: `2 running · 1 needs you`, or `Quiet`.
  */
 export function tasksOverline(counts: Record<Show, number>, capped = false, short = false): string {
-  return meta("Board", `${shown(counts.running, capped)} running`, `${shown(counts.waiting, capped)} waiting on you`, !short && counts.planned > 0 && `${shown(counts.planned, capped)} planned`);
+  if (short) return meta(counts.running > 0 && `${shown(counts.running, capped)} running`, counts.waiting > 0 && `${shown(counts.waiting, capped)} needs you`) || "Quiet";
+  return meta("Board", `${shown(counts.running, capped)} running`, `${shown(counts.waiting, capped)} waiting on you`, counts.planned > 0 && `${shown(counts.planned, capped)} planned`);
 }
 
 /** The title's count: `/12`, and `/200+` at the cap. */

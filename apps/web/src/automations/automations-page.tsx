@@ -93,9 +93,10 @@ export function AutomationsPage() {
 
   const head = (
     <AppFramePageHead
-      // A phone's "sm", as a doc's head: "Automations" at "md" leaves New automation no room on its line.
-      size={phone ? "sm" : "lg"}
-      overline={meta("Automations", list && list.length > 0 && `${list.length} ${list.length === 1 ? "automation" : "automations"}`)}
+      // A phone draws "md" at its tab-title size, New automation on the same line. The title names the page,
+      // so the overline only counts (phone QA, 2026-11-27: the word stood three times on an empty page).
+      size={phone ? "md" : "lg"}
+      overline={list && list.length > 0 ? `${list.length} ${list.length === 1 ? "automation" : "automations"}` : undefined}
       title="Automations"
       actions={<FloatButton size="m" icon="add" label="New automation" onClick={() => setMaking(true)} />}
     />
@@ -113,7 +114,7 @@ export function AutomationsPage() {
           <Skeleton variant="row" />
         </div>
       ) : list.length === 0 ? (
-        <EmptyState overline="Automations" title="Nothing scheduled yet." body="Reminders and other small jobs that run on a schedule show here." actionLabel="New automation" onAction={() => setMaking(true)} />
+        <EmptyState size="sm" title="Nothing scheduled yet." body="Reminders and other small jobs that run on a schedule show here." actionLabel="New automation" onAction={() => setMaking(true)} />
       ) : (
         <div className="flex flex-col gap-4 pb-6">
           <FilterChipGroup label="Filter automations" value={filter} onValueChange={(value) => setFilter(value as Filter)}>

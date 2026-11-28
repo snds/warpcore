@@ -107,6 +107,16 @@ export function projectHref(project: Project, sessions: Session[]): string {
 }
 
 /** "sean@example.com" → "Sean": the part before the @, its first letter capital. */
+/** Mailbox names that say what an address is for, not who reads it ("hello@", "info@"). */
+const ROLE_MAILBOXES = new Set(["hello", "hi", "hey", "info", "contact", "mail", "me", "admin", "team", "office", "support", "inbox"]);
+
+/** A first name for a greeting, or nothing when the address doesn't hold one ("hello@" isn't a name). */
+export function greetingNameFrom(viewer: string | null | undefined): string | undefined {
+  const local = viewer?.split("@")[0]?.split(/[._-]/)[0]?.toLowerCase() ?? "";
+  if (!local || ROLE_MAILBOXES.has(local) || /\d/.test(local)) return undefined;
+  return local.charAt(0).toUpperCase() + local.slice(1);
+}
+
 export function nameFrom(viewer: string | null | undefined): string {
   const local = viewer?.split("@")[0]?.split(/[._-]/)[0] ?? "";
   return local ? local.charAt(0).toUpperCase() + local.slice(1) : "You";

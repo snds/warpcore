@@ -678,7 +678,8 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
     expect(tasksOverline(countsOf(MIX))).toBe("Board · 3 running · 2 waiting on you · 1 planned");
     expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("Board · 3 running · 2 waiting on you");
     // A phone leaves planned out, so the line fits.
-    expect(tasksOverline(countsOf(MIX), false, true)).toBe("Board · 3 running · 2 waiting on you");
+    expect(tasksOverline(countsOf(MIX), false, true)).toBe("3 running · 2 needs you");
+    expect(tasksOverline(countsOf([]), false, true)).toBe("Quiet");
     expect(tasksCount(12)).toBe("/12");
   });
 
