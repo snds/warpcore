@@ -2,7 +2,11 @@
  * What any source hands the importer (import canvas, decision 8): one importer, a small adapter per source. Every
  * adapter turns its source into this, and the importer only ever reads this.
  */
-export type ImportSourceKind = "claude";
+export type ImportSourceKind = "claude" | "agents";
+/** The app a chat was in: an agent-apps import (Claude Code, Codex on the Mac, through Synapse) holds more than one. */
+export type ChatSource = "claude" | "claude-code" | "codex";
+/** What to call each source to a person. */
+export const SOURCE_NAME: Record<ImportSourceKind | ChatSource, string> = { claude: "Claude", agents: "agent apps", "claude-code": "Claude Code", codex: "Codex" };
 
 export type ImportMessage = { role: "user" | "assistant"; text: string; at: string | null };
 
@@ -29,6 +33,8 @@ export type ImportChat = {
   messages: ImportMessage[];
   /** Where it opens in the source app, if it has an address. */
   url: string | null;
+  /** The app it was in, when the import holds more than one; the import's own source otherwise. */
+  app?: ChatSource;
 };
 
 export type ImportProject = {

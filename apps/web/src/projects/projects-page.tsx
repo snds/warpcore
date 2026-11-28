@@ -15,7 +15,7 @@ const NewProjectDialog = lazy(() => import("../shell/new-project").then((m) => (
 /**
  * Every project, most active first: the phone's Projects tab (Warpcore canvas, Phone). Each row says
  * what waits and runs in it and opens the project. The Library stands above them, since a phone has no
- * sidebar to reach them from, and New project sits in the head for the same reason. Import from Claude sits
+ * sidebar to reach them from, and New project sits in the head for the same reason. Import sits
  * beside the Library.
  */
 export function ProjectsPage() {
@@ -54,8 +54,8 @@ export function ProjectsPage() {
                 metaStyle="plain"
                 render={<button type="button" onClick={() => setImporting(true)} />}
                 leading={<Icon name="download" />}
-                title="Import from Claude"
-                meta="Projects, chats, and artifacts"
+                title="Import"
+                meta="From Claude, Claude Code, or Codex"
               />
             </div>
             {projects.length > 0 ? (

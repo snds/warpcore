@@ -34,7 +34,7 @@ const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["ico
   { value: "models", label: "Models", icon: "machine-learning-model", description: "Accounts that answer when your desktop can't." },
   { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
   { value: "appearance", label: "Appearance", icon: "color-palette", description: "How Warpcore looks on this device." },
-  { value: "imports", label: "Imports", icon: "download", description: "What you brought in from Claude." },
+  { value: "imports", label: "Imports", icon: "download", description: "What you brought in from other apps." },
   { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
 ];
 

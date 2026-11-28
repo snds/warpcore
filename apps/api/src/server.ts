@@ -39,6 +39,7 @@ import { backupsIn, createUpdates, dbMemory } from "./updates/service";
 import { createServiceAppClient, createServiceAppUpdates, internalUpdateRoutes } from "./updates/service-app";
 import { createProjectStore } from "./projects/store";
 import { createContextFolders } from "./projects/context-folder";
+import { syTranscriptsRemote } from "./imports/agent-apps";
 import { createImports } from "./imports/service";
 import { createAutomationStore } from "./automations/store";
 import { type AutomationRuntime, createScheduler } from "./automations/scheduler";
@@ -169,7 +170,7 @@ const app = createApp(
   { askForms: config.askForms },
   linearPort,
   contextFolders,
-  config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway }) : null,
+  config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

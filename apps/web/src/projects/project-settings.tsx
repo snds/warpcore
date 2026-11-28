@@ -425,8 +425,8 @@ export function ProjectSettingsPage({
                 <ImportsList refresh={acting === null ? 1 : 0} />
               </Suspense>
               <FieldRow
-                label="Import from Claude"
-                description="Brings in a Claude project's chats, artifacts and instructions, or what's new since the last time. Claude's copy isn't changed."
+                label="Import"
+                description="Brings in Claude projects, or Claude Code and Codex chats from your Mac, or what's new since last time. The source's copy isn't changed."
                 action={<FieldRowAction onClick={() => setActing("import")}>Import</FieldRowAction>}
               >
                 {" "}

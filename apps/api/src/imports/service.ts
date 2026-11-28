@@ -8,13 +8,14 @@ import type { Db } from "../db/client";
 import { importItems, imports, messages, sessions } from "../db/schema";
 import type { ContextFolders } from "../projects/context-folder";
 import { type ProjectRow, type ProjectStore } from "../projects/store";
-import type { ImportArtifact, ImportBundle, ImportChat, ImportProject } from "./bundle";
+import { type ChatSource, type ImportArtifact, type ImportBundle, type ImportChat, type ImportProject, type ImportSourceKind, SOURCE_NAME } from "./bundle";
 import { readClaudeExport, slug } from "./claude-export";
 import { workCheck } from "./work-check";
 import { writeBrief } from "./briefs";
 import { type Suggestion, suggestProjects } from "./suggest";
 import type { Gateway } from "../gateway";
 import { openZip } from "./zip";
+import { readAgentApps, type TranscriptsPort } from "./agent-apps";
 
 /**
  * The importer (import canvas, decisions 1-14, 21): a one-way, re-runnable snapshot of a source into Warpcore.
@@ -37,6 +38,8 @@ export type ImportOptions = {
   clock?: () => Date;
   /** The model gateway, for resume briefs and Suggest projects on the local model. Null: briefs are plain, no suggestions. */
   gateway?: Gateway | null;
+  /** Agent apps on the Mac, through Synapse (SY_REMOTE_URL). Null: that source isn't offered. */
+  agents?: TranscriptsPort | null;
 };
 
 const hashOf = (value: unknown) => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex").slice(0, 32);
@@ -102,36 +105,39 @@ export function createImports(opts: ImportOptions) {
   async function item(
     ownerSub: string,
     importId: string,
+    source: ImportSourceKind,
     kind: "project" | "chat" | "artifact" | "file",
     sourceId: string,
     hash: string,
     work: (before: { hash: string; sessionId: string | null; path: string | null } | null) => Promise<{ projectId?: string | null; sessionId?: string | null; path?: string | null; madeProject?: boolean } | "same">,
   ): Promise<"made" | "changed" | "same" | "failed"> {
-    const [before] = await db.select().from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.source, "claude"), eq(importItems.kind, kind), eq(importItems.sourceId, sourceId)));
+    const [before] = await db.select().from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.source, source), eq(importItems.kind, kind), eq(importItems.sourceId, sourceId)));
     if (before && before.hash === hash && !before.error) return "same";
     try {
       const done = await work(before ? { hash: before.hash, sessionId: before.sessionId, path: before.path } : null);
       if (done === "same") return "same";
-      const values = { ownerSub, importId, source: "claude" as const, kind, sourceId, hash, error: null, updatedAt: now(), ...done };
+      const values = { ownerSub, importId, source, kind, sourceId, hash, error: null, updatedAt: now(), ...done };
       await db.insert(importItems).values(values).onConflictDoUpdate({ target: [importItems.ownerSub, importItems.source, importItems.kind, importItems.sourceId], set: values });
       return before ? "changed" : "made";
     } catch (err) {
       const error = err instanceof Error ? err.message.slice(0, 300) : "couldn't be imported";
-      const values = { ownerSub, importId, source: "claude" as const, kind, sourceId, hash: before?.hash ?? "", error, updatedAt: now() };
+      const values = { ownerSub, importId, source, kind, sourceId, hash: before?.hash ?? "", error, updatedAt: now() };
       await db.insert(importItems).values(values).onConflictDoUpdate({ target: [importItems.ownerSub, importItems.source, importItems.kind, importItems.sourceId], set: { importId, error, updatedAt: now() } });
       return "failed";
     }
   }
 
   /** A chat: new, or the messages it gained since it was last imported. Its copy in the source is never changed. */
-  async function bringChat(ownerSub: string, chat: ImportChat, project: ProjectRow | null, before: { sessionId: string | null } | null): Promise<{ sessionId: string; projectId: string | null }> {
+  async function bringChat(ownerSub: string, source: ImportSourceKind, chat: ImportChat, project: ProjectRow | null, before: { sessionId: string | null } | null): Promise<{ sessionId: string; projectId: string | null }> {
+    // The app the chat was in: an agent-apps import holds more than one.
+    const from = chat.app ?? (source as ChatSource);
     return db.transaction(async (tx) => {
       let sessionId = before?.sessionId ?? null;
       let have = 0;
       if (sessionId) {
         const [s] = await tx.select({ lastSeq: sessions.lastSeq }).from(sessions).where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.id, sessionId)));
         if (!s) sessionId = null;
-        else have = (await tx.select({ id: messages.id }).from(messages).where(and(eq(messages.sessionId, sessionId), eq(messages.importedFrom, "claude")))).length;
+        else have = (await tx.select({ id: messages.id }).from(messages).where(and(eq(messages.sessionId, sessionId), eq(messages.importedFrom, from)))).length;
       }
       if (!sessionId) {
         const [made] = await tx
@@ -143,7 +149,7 @@ export function createImports(opts: ImportOptions) {
             projectId: project?.id ?? null,
             projectTag: project?.name ?? null,
             partition: project?.partition ?? "personal",
-            importSource: "claude",
+            importSource: from,
             importSourceId: chat.sourceId,
             importUrl: chat.url,
             createdAt: chat.createdAt ? new Date(chat.createdAt) : now(),
@@ -157,7 +163,7 @@ export function createImports(opts: ImportOptions) {
         const [s] = await tx.select({ lastSeq: sessions.lastSeq }).from(sessions).where(eq(sessions.id, sessionId));
         const start = s!.lastSeq;
         await tx.insert(messages).values(
-          fresh.map((m, i) => ({ sessionId: sessionId!, seq: start + i + 1, role: m.role, content: m.text, importedFrom: "claude" as const, ...(m.at ? { createdAt: new Date(m.at) } : {}) })),
+          fresh.map((m, i) => ({ sessionId: sessionId!, seq: start + i + 1, role: m.role, content: m.text, importedFrom: from, ...(m.at ? { createdAt: new Date(m.at) } : {}) })),
         );
         await tx.update(sessions).set({ lastSeq: start + fresh.length, ...(chat.updatedAt ? { updatedAt: new Date(chat.updatedAt) } : {}) }).where(eq(sessions.id, sessionId));
       }
@@ -226,8 +232,8 @@ export function createImports(opts: ImportOptions) {
     const toBrief: { chat: ImportChat; dir: string; sessionId: string }[] = [];
     const bring = async (chat: ImportChat, project: ProjectRow | null, dir: string | null) => {
       let sessionId: string | null = null;
-      const r = await item(ownerSub, id, "chat", chat.sourceId, hashOf(chat.messages.length + ":" + chat.updatedAt), async (before) => {
-        const done = await bringChat(ownerSub, chat, project, before);
+      const r = await item(ownerSub, id, bundle.source, "chat", chat.sourceId, hashOf(chat.messages.length + ":" + chat.updatedAt), async (before) => {
+        const done = await bringChat(ownerSub, bundle.source, chat, project, before);
         sessionId = done.sessionId;
         return done;
       });
@@ -238,14 +244,14 @@ export function createImports(opts: ImportOptions) {
     for (const { pick, source, chats } of targets) {
       if (pick.to === "skip") continue;
       // The project it went into last time, so importing again lands in the same place.
-      const [prior] = await db.select({ projectId: importItems.projectId }).from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.source, "claude"), eq(importItems.kind, "project"), eq(importItems.sourceId, source.sourceId)));
+      const [prior] = await db.select({ projectId: importItems.projectId }).from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.source, bundle.source), eq(importItems.kind, "project"), eq(importItems.sourceId, source.sourceId)));
       let target: ProjectRow | null = prior?.projectId ? await opts.projects.get(ownerSub, prior.projectId) : null;
-      const r = await item(ownerSub, id, "project", source.sourceId, hashOf({ n: source.name, i: source.instructions }), async () => {
+      const r = await item(ownerSub, id, bundle.source, "project", source.sourceId, hashOf({ n: source.name, i: source.instructions }), async () => {
         let made = false;
         if (!target && typeof pick.to === "object") target = await opts.projects.get(ownerSub, pick.to.projectId);
         if (!target) {
           const taken = (await opts.projects.list(ownerSub, { archived: true })).some((p) => p.name === source.name);
-          target = await opts.projects.ensure(ownerSub, taken ? `${source.name} (from Claude)` : source.name, undefined, pick.partition);
+          target = await opts.projects.ensure(ownerSub, taken ? `${source.name} (from ${SOURCE_NAME[bundle.source]})` : source.name, undefined, pick.partition);
           made = true;
         }
         // Its instructions become the project's (decision 7), unless the project already has some of its own.
@@ -263,7 +269,7 @@ export function createImports(opts: ImportOptions) {
         // Claude's instructions are kept as a file too when the project had its own.
         const files = [...source.files, ...(source.instructions.trim() && project.instructions.trim() !== source.instructions.trim() ? [{ name: "claude-instructions.md", text: source.instructions }] : [])];
         for (const f of files) {
-          tally("files", await item(ownerSub, id, "file", `${source.sourceId}/${f.name}`, hashOf(f.text), async () => {
+          tally("files", await item(ownerSub, id, bundle.source, "file", `${source.sourceId}/${f.name}`, hashOf(f.text), async () => {
             const rel = `files/${f.name.replace(/[\\/]/g, "-").replace(/^\.+/, "")}`;
             await mkdir(dirname(join(dir, rel)), { recursive: true });
             await writeFile(join(dir, rel), f.text);
@@ -274,7 +280,7 @@ export function createImports(opts: ImportOptions) {
       for (const chat of chats) await bring(chat, project, dir);
       if (dir) {
         for (const a of artifactsOf(chats)) {
-          tally("artifacts", await item(ownerSub, id, "artifact", a.sourceId, `${hashOf(a.updatedAt ?? "")}:${hashOf(a.file.text)}`, async (before) => ({ projectId: project.id, ...(await bringArtifact(dir, a, chatById.get(a.chatSourceId), before)) })));
+          tally("artifacts", await item(ownerSub, id, bundle.source, "artifact", a.sourceId, `${hashOf(a.updatedAt ?? "")}:${hashOf(a.file.text)}`, async (before) => ({ projectId: project.id, ...(await bringArtifact(dir, a, chatById.get(a.chatSourceId), before)) })));
         }
       }
     }
@@ -287,7 +293,7 @@ export function createImports(opts: ImportOptions) {
       const own = join(opts.root, personFolder(ownerSub), "workspace");
       for (const chat of loose) await bring(chat, null, own);
       for (const a of artifactsOf(loose)) {
-        tally("artifacts", await item(ownerSub, id, "artifact", a.sourceId, `${hashOf(a.updatedAt ?? "")}:${hashOf(a.file.text)}`, async (before) => bringArtifact(own, a, chatById.get(a.chatSourceId), before)));
+        tally("artifacts", await item(ownerSub, id, bundle.source, "artifact", a.sourceId, `${hashOf(a.updatedAt ?? "")}:${hashOf(a.file.text)}`, async (before) => bringArtifact(own, a, chatById.get(a.chatSourceId), before)));
       }
     }
     await db.update(imports).set({ state: "done", counts, finishedAt: now() }).where(eq(imports.id, id));
@@ -377,7 +383,21 @@ export function createImports(opts: ImportOptions) {
         await zip.close();
         await rm(zipPath, { force: true });
       }
-      const [row] = await db.insert(imports).values({ ownerSub, source: "claude" }).returning({ id: imports.id, createdAt: imports.createdAt });
+      return this.previewBundle(ownerSub, bundle);
+    },
+
+    /** Whether agent apps can be read: Synapse on the Mac is set up for this server. */
+    hasAgents: () => Boolean(opts.agents),
+
+    /** Reads the agent apps' chats through Synapse and says what would come in. Throws AgentAppsUnavailable with words for the person. */
+    async previewAgents(ownerSub: string): Promise<ImportPreview | null> {
+      if (!opts.agents) return null;
+      return this.previewBundle(ownerSub, await readAgentApps(opts.agents));
+    },
+
+    /** Keeps a bundle any source made (decision 8) and says what would come in. */
+    async previewBundle(ownerSub: string, bundle: ImportBundle): Promise<ImportPreview> {
+      const [row] = await db.insert(imports).values({ ownerSub, source: bundle.source }).returning({ id: imports.id, createdAt: imports.createdAt });
       await mkdir(dirFor(ownerSub), { recursive: true });
       await writeFile(join(dirFor(ownerSub), `${row!.id}.json`), JSON.stringify(bundle));
       return this.describe(ownerSub, row!.id, bundle);
@@ -386,14 +406,14 @@ export function createImports(opts: ImportOptions) {
     async describe(ownerSub: string, id: string, bundle: ImportBundle): Promise<ImportPreview> {
       const mine = await opts.projects.list(ownerSub, { archived: true });
       const ownRepos = [...new Set(mine.filter((p) => p.partition === "personal").flatMap((p) => p.repos.map((r) => repoName(r.remote))))];
-      const seen = await db.select({ kind: importItems.kind, sourceId: importItems.sourceId, hash: importItems.hash, projectId: importItems.projectId }).from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.source, "claude")));
+      const seen = await db.select({ kind: importItems.kind, sourceId: importItems.sourceId, hash: importItems.hash, projectId: importItems.projectId }).from(importItems).where(and(eq(importItems.ownerSub, ownerSub), eq(importItems.source, bundle.source)));
       const imported = new Map(seen.map((s) => [`${s.kind}:${s.sourceId}`, s]));
       const chatsOf = (p: ImportProject | null) => bundle.chats.filter((c) => c.projectSourceId === (p?.sourceId ?? null));
       const loose = bundle.chats.filter((c) => c.projectSourceId === null || !bundle.projects.some((p) => p.sourceId === c.projectSourceId));
       const artifactsFor = (chats: ImportChat[]) => bundle.artifacts.filter((a) => chats.some((c) => c.sourceId === a.chatSourceId)).length;
       return {
         id,
-        source: "claude",
+        source: bundle.source,
         projects: bundle.projects.map((p) => {
           const chats = chatsOf(p);
           const before = imported.get(`project:${p.sourceId}`);

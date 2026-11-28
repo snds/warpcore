@@ -7,6 +7,9 @@ import { api } from "./api";
 import { useConversation } from "./conversation-state";
 import { sessionPath } from "./route";
 
+/** The app an imported chat came from, as the banner names it. */
+const IMPORTED_FROM = { claude: "Claude", "claude-code": "Claude Code", codex: "Codex" } as const;
+
 /**
  * "Looks like Warpcore. Continue there?" (T1.6; teardown B.3, K32). One quiet line under the answer of a
  * conversation in no project, when the server finds a strong enough match. It never moves anything on its own:
@@ -69,12 +72,13 @@ export function ContinueChip() {
   }
   // Imported (import canvas, decision 2): a chat like any other, so a reply resumes it here. Claude's copy stays as it was.
   if (session?.imported && suggestions.length === 0) {
+    const from = IMPORTED_FROM[session.imported.source];
     return (
       <Banner
         tone="info"
         size="compact"
         icon="workspace--import"
-        title="Imported from Claude. Its copy there isn't changed."
+        title={`Imported from ${from}. Its copy there isn't changed.`}
         action={
           <span className="flex flex-wrap gap-2">
             {session.hasBrief && (
@@ -99,7 +103,7 @@ export function ContinueChip() {
             )}
             {session.imported.url && (
               <Button variant="ghost" size="sm" nativeButton={false} render={<a href={session.imported.url} target="_blank" rel="noreferrer" />}>
-                Open in Claude
+                Open in {from}
               </Button>
             )}
           </span>

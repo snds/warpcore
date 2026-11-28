@@ -120,7 +120,7 @@ export const sessions = pgTable(
      * Brought in by an import (import canvas, decision 2): the source app, its id for the chat there, and where it
      * opens. It's a chat like any other here and can be resumed; the source's copy is never changed.
      */
-    importSource: text("import_source").$type<"claude">(),
+    importSource: text("import_source").$type<"claude" | "claude-code" | "codex">(),
     importSourceId: text("import_source_id"),
     importUrl: text("import_url"),
     /** Its resume brief (decision 20): where it stands, decided, open, files. Replies here read it first, as quoted data. */
@@ -298,7 +298,7 @@ export const messages = pgTable(
     /** Up to three short next messages the person might send, after a reply. */
     suggestions: jsonb("suggestions").$type<string[]>(),
     /** An imported message's source app: importing again counts these to bring only what's new. */
-    importedFrom: text("imported_from").$type<"claude">(),
+    importedFrom: text("imported_from").$type<"claude" | "claude-code" | "codex">(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],
@@ -519,7 +519,7 @@ export const automationRuns = pgTable(
 export const imports = pgTable("imports", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerSub: text("owner_sub").notNull(),
-  source: text("source").$type<"claude">().notNull(),
+  source: text("source").$type<"claude" | "agents">().notNull(),
   /** `preview` until it's run; `running`, then `done` (some items may have failed) or `failed`; `removed` after Remove. */
   state: text("state").$type<"preview" | "running" | "done" | "failed" | "removed">().notNull().default("preview"),
   /** What it brought in, by kind, and what failed. */
@@ -539,7 +539,7 @@ export const importItems = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     ownerSub: text("owner_sub").notNull(),
     importId: uuid("import_id").notNull().references(() => imports.id, { onDelete: "cascade" }),
-    source: text("source").$type<"claude">().notNull(),
+    source: text("source").$type<"claude" | "agents">().notNull(),
     kind: text("kind").$type<"project" | "chat" | "artifact" | "file">().notNull(),
     sourceId: text("source_id").notNull(),
     /** What it became: a project's or chat's id. */

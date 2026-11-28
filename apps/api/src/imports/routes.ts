@@ -9,6 +9,7 @@ import { z } from "zod";
 import { type ApiError, type ImportPreview, ImportPlan, type ImportResponse, type ImportsResponse, type ImportSuggestionsResponse } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { Imports } from "./service";
+import { AgentAppsUnavailable } from "./agent-apps";
 
 const Id = z.string().uuid();
 /** The biggest export taken: claude.ai's grow with history, and a few GB is a lot of chats. */
@@ -26,6 +27,18 @@ export function importRoutes(imports: Imports) {
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
 
   app.get("/", async (c) => c.json<ImportsResponse>({ imports: await imports.list(c.get("identity").sub) }));
+
+  // Agent apps on the Mac (Claude Code, Codex), read through Synapse there: only personal repositories' chats answer.
+  app.post("/agents", async (c) => {
+    try {
+      const preview = await imports.previewAgents(c.get("identity").sub);
+      if (!preview) return c.json<ApiError>({ error: { code: "gateway_unavailable", message: "Connect Synapse on your Mac to read its agent apps." } }, 503);
+      return c.json<ImportPreview>(preview, 201);
+    } catch (err) {
+      if (err instanceof AgentAppsUnavailable) return c.json<ApiError>({ error: { code: "gateway_unavailable", message: err.message } }, 503);
+      throw err;
+    }
+  });
 
   // A chunked upload of the claude.ai export, for one past Cloudflare's 100 MB limit: start, send pieces, finish.
   const partOf = (sub: string, upload: string) => join(imports.dirFor(sub), `${upload}.part`);

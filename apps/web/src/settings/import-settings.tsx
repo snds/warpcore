@@ -21,8 +21,8 @@ export function ImportSettings() {
         </Suspense>
       </div>
       <FieldRow
-        label="Import from Claude"
-        description="Brings in Claude projects, chats, and artifacts, or what's new since last time. Claude's copy isn't changed."
+        label="Import"
+        description="Brings in Claude projects, chats, and artifacts, or Claude Code and Codex chats from your Mac, or what's new since last time. The source's copy isn't changed."
         action={<FieldRowAction onClick={() => setImporting(true)}>Import</FieldRowAction>}
       >
         {" "}
