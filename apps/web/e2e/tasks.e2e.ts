@@ -212,7 +212,7 @@ test.describe("on a laptop", () => {
     await expect(attention(page)).toHaveCount(0);
 
     propose(fake);
-    await detail(page).getByRole("button", { name: "Review diff" }).click({ timeout: 10_000 });
+    await detail(page).getByRole("button", { name: "Review changes" }).click({ timeout: 10_000 });
     await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}/review$`));
 
     // The review: the files, the chosen file's diff, and the decision. Approving can't apply here, and says why in plain sight.
@@ -463,13 +463,13 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
     async (page) => {
       if ((page.viewportSize()?.width ?? 0) < 600) {
         // A phone (Mobile 7, decisions §1.3): no yellow block; the bottom row's one primary opens the review, and one Stop.
-        await expect(page.getByRole("button", { name: "Review diff" })).toHaveCount(1);
-        await expect(page.getByRole("button", { name: "Review diff" })).toHaveAttribute("data-kind", "primary");
+        await expect(page.getByRole("button", { name: "Review changes" })).toHaveCount(1);
+        await expect(page.getByRole("button", { name: "Review changes" })).toHaveAttribute("data-kind", "primary");
         await expect(page.getByRole("button", { name: "Stop task" })).toHaveCount(0);
         await expect(page.locator("[data-slot=needs-you]")).toHaveCount(0);
         return;
       }
-      await expect(detail(page).getByRole("region", { name: "Awaiting your review · 1 file" })).toBeVisible();
+      await expect(detail(page).getByRole("region", { name: "Waiting for your review" })).toBeVisible();
     },
   ],
 ];

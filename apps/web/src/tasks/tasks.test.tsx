@@ -528,15 +528,16 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
     expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
   });
 
-  it("puts a waiting proposal's block at the foot: Review diff solid, Stop task quiet, Open chat above it", async () => {
+  it("puts a waiting proposal's card at the foot: Review changes primary, Stop task secondary, Open chat above it", async () => {
     vi.spyOn(api, "task").mockResolvedValue({
       task: task({ state: "needs_you", plan: ["Write it", "Test it"], spentUsd: 1.6, waiting: { kind: "proposal", summary: "Added hello.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } }),
       trace: [entry(1, { type: "step_started", step: 0, title: "Write it" }), entry(2, { type: "step_done", step: 0, summary: "Wrote it." })],
     });
     render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
-    const block = await screen.findByRole("region", { name: "Awaiting your review · 1 file" });
-    expect(within(block).getByRole("button", { name: "Review diff" })).toHaveAttribute("data-variant", "needs-you");
-    expect(within(block).getByRole("button", { name: "Stop task" })).toHaveAttribute("data-variant", "needs-you-text");
+    const block = await screen.findByRole("region", { name: "Waiting for your review" });
+    expect(within(block).getByRole("button", { name: "Review changes" })).toHaveAttribute("data-variant", "default");
+    expect(block).toHaveAttribute("data-look", "card");
+    expect(within(block).getByRole("button", { name: "Stop task" })).toHaveAttribute("data-variant", "secondary");
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
     expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
