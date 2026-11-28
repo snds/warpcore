@@ -7,6 +7,7 @@ import {
   AvatarFallback,
   ListRow,
   SettingsFrame,
+  Switch,
   useAppFrame,
   type NavMarkProp,
   type SettingsSection as FrameSection,
@@ -21,7 +22,8 @@ import { useNewerBuild } from "../shell/new-version";
 import { ShellNotices } from "../shell/notices";
 import type { Theme } from "../theme";
 import { AboutSettings } from "./about";
-import { AppearanceSettings } from "./appearance";
+import { AppearanceSettings, THEME_CHOICES } from "./appearance";
+import { readAutoUpdate, saveAutoUpdate } from "../shell/new-version";
 import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/provider-settings";
 import { loadProviders, useProviders } from "./models/providers-store";
 import { TaskSettings } from "./source-settings";
@@ -67,9 +69,8 @@ function useConnected() {
 }
 
 /**
- * The phone's Settings list (coverage canvas, "Settings list"): who is signed in, then the frame's one list of
- * sections, each a pushed screen. Nothing else stands here: what a section holds lives in that section, and the
- * daily cap lives on Spending, so the list reads as one kind of row with one job.
+ * The top of a phone's Settings landing (Sean's option A, 2026-11-28): who is signed in, on its own card; the
+ * frame's group cards follow, each row saying what its section holds now.
  */
 function PhoneOverview({ viewer, section }: { viewer: string | null | undefined; section: SettingsSection | null }) {
   const { phone } = useAppFrame();
@@ -79,8 +80,8 @@ function PhoneOverview({ viewer, section }: { viewer: string | null | undefined;
       {phone && <h1 className="sr-only">Settings</h1>}
       {!section && <ShellNotices />}
       {viewer !== undefined && (
-        // The row's own 10 in, plus 6, puts the avatar on Back's edge, 16 from the screen (phone QA, 2026-11-27).
-        <ul role="list" aria-label="Account" className="px-1.5">
+        // A card as wide as the groups under it: 16 from the screen.
+        <ul role="list" aria-label="Account" className="mx-4 rounded-xl bg-surface-sunken p-1">
           <ListRow
             render={<li />}
             leading={
@@ -110,6 +111,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   const newerBuild = useNewerBuild();
   const connected = useConnected();
   const provider = useProviderAddress();
+  const [auto, setAuto] = useState(readAutoUpdate);
   const open = section ?? (split ? "models" : null);
 
   // A provider's detail takes focus itself, as a layer or a pushed screen.
@@ -126,13 +128,43 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
 
   const offered = server?.enabled && server.state === "available" ? server.offered : null;
   const update: NavMarkProp | undefined = offered || newerBuild ? { square: true, label: "update ready" } : undefined;
+  // A phone's landing (Unicron 2.10, Sean's option A): group cards, each row saying what it holds now.
+  const detail: Partial<Record<string, string>> = {
+    models: connected ? (connected.length ? `${count(connected.length)} connected` : "None connected") : undefined,
+    tasks: "You review changes",
+    appearance: THEME_CHOICES.find((c) => c.value === theme)?.label,
+    about: offered || newerBuild ? "Update ready" : undefined,
+  };
+  const group: Record<string, string> = { models: "Agents", tasks: "Agents", spending: "Agents", appearance: "This device", about: "Warpcore" };
   const sections: FrameSection[] = [...SECTIONS, ...(split ? [] : [SPENDING])].map((s) => ({
     value: s.value,
     label: s.label,
     icon: s.icon,
     description: s.description,
-    mark: s.value === "models" && connected?.length ? { count: connected.length, label: `${count(connected.length)} connected` } : s.value === "about" ? update : undefined,
+    group: split ? undefined : group[s.value],
+    detail: split ? undefined : detail[s.value],
+    mark: split && s.value === "models" && connected?.length ? { count: connected.length, label: `${count(connected.length)} connected` } : s.value === "about" ? update : undefined,
   }));
+  if (!split) {
+    // Flipped in place on a phone's landing; on a desktop it lives in About.
+    const at = sections.findIndex((s) => s.value === "appearance") + 1;
+    sections.splice(at, 0, {
+      value: "auto-update",
+      label: "Update automatically",
+      icon: "renew",
+      group: "This device",
+      control: (
+        <Switch
+          aria-label="Update automatically"
+          checked={auto}
+          onCheckedChange={(on: boolean) => {
+            setAuto(on);
+            saveAutoUpdate(on);
+          }}
+        />
+      ),
+    });
+  }
   const current = SECTIONS.find((s) => s.value === open);
 
   // A phone pushes a provider's detail as its own screen, in place of Settings (U-22).
