@@ -391,6 +391,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
         <AppFrameInset>
           <div className="flex flex-col gap-4 pb-6">
             <FilterChipGroup
+              overflow
               label="Show"
               value={view.archived ? "archived" : onlyUnread ? "unread" : "all"}
               onValueChange={(next) => {
@@ -430,7 +431,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
           {notices}
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto pointer-fine:fade-y">{list}</div>
       {layers}
     </div>
   );

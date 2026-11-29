@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aliasLabel, autoAlias, currentAlias, looksLikeCode } from "./auto-alias";
+import { aliasLabel, autoAlias, currentAlias, looksLikeCode, nextGroup } from "./auto-alias";
 
 const ALL = ["general", "coding", "strongest"];
 
@@ -57,5 +57,16 @@ describe("old names", () => {
   ])("%s is %s", (old, now, label) => {
     expect(currentAlias(old)).toBe(now);
     expect(aliasLabel(old)).toBe(label);
+  });
+});
+
+describe("nextGroup", () => {
+  it("goes General, Coding, Strongest and around, skipping what this chat can't use", () => {
+    expect(nextGroup("general", ["strongest", "coding", "general"])).toBe("coding");
+    expect(nextGroup("coding", ["general", "coding", "strongest"])).toBe("strongest");
+    expect(nextGroup("strongest", ["general", "coding", "strongest"])).toBe("general");
+    expect(nextGroup("general", ["general", "strongest"])).toBe("strongest");
+    expect(nextGroup("general", ["general"])).toBeNull();
+    expect(nextGroup(null, ["general"])).toBeNull();
   });
 });

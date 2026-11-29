@@ -15,6 +15,7 @@ import type { ChatContext, ChecklistItem } from "@warpcore/contracts";
 import { usd } from "./provenance";
 import { api } from "./api";
 import { useConversation } from "./conversation-state";
+import { expiryWords, useConnectorExpiry } from "../shell/connector-expiry";
 
 const NUMBER = new Intl.NumberFormat();
 
@@ -206,6 +207,34 @@ export function ContextMeter() {
           )}
         </MetaList>
       </div>
+    </AdaptivePopover>
+  );
+}
+
+/**
+ * Failover (2026-11-28): a connector whose sign-in has run out, said where the chat uses it, as one chip
+ * above the composer. Its popover says how to reconnect: the sign-in runs again on the Synapse computer.
+ */
+export function ConnectorDown() {
+  const { connector } = useConnectorExpiry(true);
+  if (connector?.state !== "needs_signin") return null;
+  return (
+    <AdaptivePopover
+      overline="Connector"
+      title={`${connector.name} unavailable`}
+      side="top"
+      align="start"
+      trigger={
+        <FilterChip kind="button" data-connector-down="" aria-label={`${connector.name} unavailable. How to reconnect`}>
+          <span className="inline-flex items-center gap-1">
+            <Icon name="warning" size="sm" />
+            {`${connector.name} unavailable`}
+          </span>
+        </FilterChip>
+      }
+    >
+      <p className="type-body">{expiryWords(connector)}</p>
+      <p className="type-caption text-muted-foreground">To reconnect, run its sign-in again on the Synapse computer.</p>
     </AdaptivePopover>
   );
 }

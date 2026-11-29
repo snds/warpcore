@@ -14,10 +14,11 @@ describe("aliasesOf", () => {
 });
 
 describe("groupOf", () => {
-  it("puts an endpoint you added at a home address under your computers, and the rest by plan", () => {
+  it("puts an endpoint you added on this computer or the home network in its group, and the rest by plan", () => {
     const custom = (baseUrl: string) => ({ ...provider("pc", ["general"]), custom: true, plan: "free", baseUrl }) as ProviderInfo;
-    expect(groupOf(custom("http://10.42.1.20:11434/v1"))).toBe("computers");
-    expect(groupOf(custom("http://host.docker.internal:1234/v1"))).toBe("computers");
+    expect(groupOf(custom("http://10.42.1.20:11434/v1"))).toBe("network");
+    expect(groupOf(custom("http://host.docker.internal:1234/v1"))).toBe("this");
+    expect(groupOf(custom("http://localhost:11434/v1"))).toBe("this");
     expect(groupOf(custom("https://api.example.com/v1"))).toBe("free");
     expect(groupOf(provider(CLAUDE, ["strongest"]))).toBe("accounts");
     expect(groupOf({ ...provider("groq", ["general"]), plan: "free" } as ProviderInfo)).toBe("free");

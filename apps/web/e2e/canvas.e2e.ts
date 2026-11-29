@@ -378,7 +378,7 @@ test("in a doc, Cmd or Ctrl + K opens the command menu, and makes a link only of
   await page.keyboard.type("Link me");
   // Nothing selected: the command menu, as everywhere.
   await page.keyboard.press("ControlOrMeta+k");
-  const menu = page.getByRole("dialog", { name: "Commands" });
+  const menu = page.getByRole("dialog", { name: "Search" });
   await expect(menu).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -621,7 +621,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.screenshot({ path: `test-results/shots/comments-${theme}.png` });
     await page.evaluate(async () => {
       await document.fonts.ready;
-      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+      await Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).map((a) => a.finished.catch(() => {})));
     });
     await settled(page);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -640,7 +640,7 @@ for (const theme of ["light", "dark"] as const) {
       const check = async () => {
         await page.evaluate(async () => {
           await document.fonts.ready;
-          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          await Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).map((a) => a.finished.catch(() => {})));
         });
         await settled(page);
         const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

@@ -127,7 +127,7 @@ export function AutomationsPage() {
         <EmptyState size="sm" title="Nothing scheduled yet." body="Reminders and other small jobs that run on a schedule show here." actionLabel="New automation" onAction={() => setMaking(true)} />
       ) : (
         <div className="flex flex-col gap-4 pb-6">
-          <FilterChipGroup label="Filter automations" value={filter} onValueChange={(value) => setFilter(value as Filter)}>
+          <FilterChipGroup overflow label="Filter automations" value={filter} onValueChange={(value) => setFilter(value as Filter)}>
             <FilterChip value="all" count={list.length}>
               All
             </FilterChip>

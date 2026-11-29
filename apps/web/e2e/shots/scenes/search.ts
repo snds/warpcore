@@ -82,7 +82,7 @@ export const scenes: Scene[] = [
       await page.goto(`/tasks/${TASK.opaque}`);
       await expect(page.getByRole("region", { name: "Task" }).getByRole("heading").first()).toBeVisible();
       await page.keyboard.press("ControlOrMeta+k");
-      await expect(page.getByRole("dialog", { name: "Commands" }).getByRole("option", { name: /^Search everything for/ })).toBeAttached();
+      await expect(page.getByRole("dialog", { name: "Search" }).getByRole("option", { name: /^Search everything for/ })).toBeAttached();
     },
   },
   {

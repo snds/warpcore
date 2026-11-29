@@ -254,7 +254,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
           <div className="w-full max-w-72">
             <SearchField aria-label="Search the Library" placeholder="Search the Library" value={words} onValueChange={setWords} />
           </div>
-          <FilterChipGroup type="single" label="Kind" value={kind} onValueChange={(v) => setKind((v as Shown) || ALL)}>
+          <FilterChipGroup overflow type="single" label="Kind" value={kind} onValueChange={(v) => setKind((v as Shown) || ALL)}>
             <FilterChip value={ALL}>All</FilterChip>
             {[...KINDS, ...OTHER_KINDS].map(({ kind: of, heading }) => (
               <FilterChip key={of} value={of}>

@@ -14,6 +14,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { networkInterfaces } from "node:os";
 import { BlockList, isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 
@@ -50,6 +51,72 @@ export function isPrivateAddress(address) {
   const family = isIP(address);
   if (family === 0) return true;
   return LOCAL.check(address, family === 4 ? "ipv4" : "ipv6");
+}
+
+// ── Look for computers (Settings review) ─────────────────────────────────────────────────────
+//
+// A GET to two fixed paths on two fixed ports, Ollama's and LM Studio's, on private addresses only:
+// the /24 around each address this stack already knows on the home network (the desktop's model
+// server, the computers added before, this machine's own), plus LAN_SCAN if the owner set one. It
+// sends no key and no body, and answers only what it found and the models' names.
+const SCAN_PORTS = [
+  { port: 11434, kind: "ollama", path: "/api/tags", names: (body) => (Array.isArray(body?.models) ? body.models.map((m) => m?.name) : []) },
+  { port: 1234, kind: "lmstudio", path: "/v1/models", names: (body) => (Array.isArray(body?.data) ? body.data.map((m) => m?.id) : []) },
+];
+const SCAN_TIMEOUT_MS = 700;
+const SCAN_CONCURRENCY = 64;
+const MAX_SCAN_HOSTS = 1024;
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+/** The hosts to try: each private IPv4 hint's /24 (a hint may be `a.b.c.0/24` or an address), and named private hosts as they are. */
+export function scanHosts(hints) {
+  const hosts = new Set();
+  for (const raw of hints) {
+    const hint = String(raw ?? "").trim();
+    if (!hint) continue;
+    let host = hint.replace(/\/\d+$/, "");
+    try {
+      if (/^[a-z]+:\/\//i.test(host)) host = new URL(host).hostname;
+    } catch {
+      continue;
+    }
+    const ip = IPV4.exec(host);
+    if (ip) {
+      if (!isPrivateAddress(host) || host.startsWith("127.") || host.startsWith("0.")) continue;
+      for (let last = 1; last < 255; last++) hosts.add(`${ip[1]}.${ip[2]}.${ip[3]}.${last}`);
+    } else if (host === "host.docker.internal" || host.endsWith(".local")) hosts.add(host);
+    if (hosts.size >= MAX_SCAN_HOSTS) break;
+  }
+  return [...hosts].slice(0, MAX_SCAN_HOSTS);
+}
+
+/** This machine's own private IPv4 addresses, as hints. */
+const ownAddresses = () =>
+  Object.values(networkInterfaces())
+    .flat()
+    .filter((a) => a && a.family === "IPv4" && !a.internal)
+    .map((a) => a.address);
+
+/** Every Ollama or LM Studio that answers on the hosts, with its models' names. */
+export async function scanNetwork(hosts, fetchFn = fetch) {
+  const tries = hosts.flatMap((host) => SCAN_PORTS.map((p) => ({ host, ...p })));
+  const found = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < tries.length) {
+      const t = tries[next++];
+      try {
+        const response = await fetchFn(`http://${t.host}:${t.port}${t.path}`, { signal: AbortSignal.timeout(SCAN_TIMEOUT_MS), redirect: "error" });
+        if (!response.ok) continue;
+        const models = t.names(await response.json()).filter((m) => typeof m === "string" && MODEL.test(m)).slice(0, 50);
+        found.push({ host: t.host, kind: t.kind, baseUrl: `http://${t.host}:${t.port}/v1`, models });
+      } catch {
+        // Nothing there, or not one of these.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SCAN_CONCURRENCY, tries.length) }, worker));
+  return found.sort((a, b) => a.host.localeCompare(b.host, "en", { numeric: true }) || a.kind.localeCompare(b.kind));
 }
 
 const lookupAll = async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
@@ -109,7 +176,7 @@ const aliasOf = (group) => group.replace(/-(hosted(-trains)?|fallback)$/, "");
  * connected once, on start, if its provider isn't connected yet, and is never read again.
  */
 export function createAdmin(options) {
-  const { gatewayUrl, masterKey, adminToken, providers, seedKeys = {}, fetchFn = fetch, lookupFn = lookupAll } = options;
+  const { gatewayUrl, masterKey, adminToken, providers, seedKeys = {}, fetchFn = fetch, lookupFn = lookupAll, lanHints = [], scanFetch = fetch, ownHints = ownAddresses } = options;
   const gateway = async (path, body, method) => {
     const response = await fetchFn(`${gatewayUrl}${path}`, {
       method: method ?? (body === undefined ? "GET" : "POST"),
@@ -621,6 +688,14 @@ export function createAdmin(options) {
       await addCustom(await readJson(req));
       return { status: 201, body: await status() };
     }
+    if (pathname === "/providers/scan" && req.method === "POST") {
+      // Computers already added aren't offered again.
+      const state = readState(await warpcoreTeam());
+      const known = Object.values(state.custom).map((c) => c.baseUrl);
+      const hosts = scanHosts([...lanHints, ...known, ...ownHints()]);
+      const found = (await scanNetwork(hosts, scanFetch)).filter((f) => !known.some((url) => url.replace(/\/+$/, "") === f.baseUrl));
+      return { status: 200, body: { found } };
+    }
     if (pathname === "/providers/restore" && req.method === "POST") {
       await restore((await readJson(req)).id);
       return { status: 200, body: await status() };
@@ -704,6 +779,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     providers: JSON.parse(readFileSync(required("PROVIDERS_FILE"), "utf8")),
     aliases: process.env.ALIASES_FILE ? JSON.parse(readFileSync(process.env.ALIASES_FILE, "utf8")) : null,
     seedKeys: { anthropic: process.env.ANTHROPIC_API_KEY ?? "" },
+    // Where to look for computers: the desktop's model server, and any ranges the owner lists.
+    lanHints: [process.env.OLLAMA_API_BASE ?? "", ...(process.env.LAN_SCAN ?? "").split(",")],
   });
   admin.listen(Number(process.env.PORT ?? 4100), "0.0.0.0", () => void admin.seed());
 }

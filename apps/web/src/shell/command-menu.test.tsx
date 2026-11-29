@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@warpcore/contracts";
 import { CommandMenu } from "./command-menu";
 
-const state = vi.hoisted(() => ({ sessions: [] as Session[], openCreate: vi.fn() }));
+const state = vi.hoisted(() => ({ sessions: [] as Session[], openCreate: vi.fn(), found: [] as { session: Session; snippet: string | null }[] }));
 vi.mock("../chat/conversation-state", () => ({ useConversation: () => ({ sessions: state.sessions }) }));
+// Search asks the server: here it finds nothing, so the rows are the commands'.
+vi.mock("../chat/api", () => ({ api: { tasks: async () => ({ tasks: [] }), library: async () => [], search: async () => state.found } }));
 vi.mock("./create", async (original) => ({ ...(await original<typeof import("./create")>()), useOpenCreate: () => state.openCreate }));
 
 // cmdk scrolls the chosen row into view, which jsdom can't.
@@ -31,8 +33,8 @@ const chat = (n: number, title: string | null, over: Partial<Session> = {}): Ses
 });
 
 const props = () => ({ open: true, onOpenChange: vi.fn(), theme: "system" as const, onTheme: vi.fn(), onKeys: vi.fn() });
-const menu = () => screen.getByRole("dialog", { name: "Commands" });
-const typing = () => within(menu()).getByPlaceholderText("Type a command or search");
+const menu = () => screen.getByRole("dialog", { name: "Search" });
+const typing = () => within(menu()).getByRole("combobox");
 const rows = () => within(menu()).getAllByRole("option").map((row) => row.textContent);
 const groups = () => [...menu().querySelectorAll("[cmdk-group-heading]")].map((heading) => heading.textContent);
 const pick = (name: string | RegExp) => fireEvent.click(within(menu()).getByRole("option", { name }));
@@ -41,6 +43,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/tasks");
   state.sessions = [chat(1, "Ocean notes"), chat(2, "Recipes", { pinnedAt: new Date().toISOString() }), chat(3, null)];
   state.openCreate.mockReset();
+  state.found = [];
 });
 afterEach(cleanup);
 
@@ -50,7 +53,7 @@ describe("the command menu", () => {
     expect(typing()).toBeInTheDocument();
     expect(groups()).toEqual(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
     expect(rows()).toEqual([
-      "Search/",
+      "Search page",
       "Home",
       "Chats",
       "Automations",
@@ -91,11 +94,11 @@ describe("the command menu", () => {
   it("narrows as words are typed, and always keeps the search as its last row", () => {
     render(<CommandMenu {...props()} />);
     fireEvent.change(typing(), { target: { value: "set" } });
-    expect(rows()).toEqual(["SettingsCtrl ,", "Profile", "Providers", "Tasks settings", "Appearance", "About", 'Search everything for "set"']);
+    expect(rows()).toEqual(["SettingsCtrl ,", "Profile", "Providers", "Tasks settings", "Appearance", "About", 'Search everything for "set"', "Ask about this in a new chatCtrl ↵"]);
     fireEvent.change(typing(), { target: { value: "theme" } });
-    expect(rows()).toEqual(["Appearance", "Theme", "SystemCurrent", "Stone", "Graphite", 'Search everything for "theme"']);
+    expect(rows()).toEqual(["Appearance", "Theme", "SystemCurrent", "Stone", "Graphite", 'Search everything for "theme"', "Ask about this in a new chatCtrl ↵"]);
     fireEvent.change(typing(), { target: { value: "tides at night" } });
-    expect(rows()).toEqual(['Search everything for "tides at night"']);
+    expect(rows()).toEqual(['Search everything for "tides at night"', "Ask about this in a new chatCtrl ↵"]);
   });
 
   it("finds a single setting by its words, and opens its page asking for the row to be marked (pi-desktop)", async () => {
@@ -178,5 +181,47 @@ describe("G22: Help", () => {
     fireEvent.click(screen.getByRole("option", { name: "Help" }));
     expect(heard).toHaveBeenCalledTimes(1);
     window.removeEventListener("warpcore:open-help", heard);
+  });
+});
+
+describe("the Search layer", () => {
+  const WARPCORE = "22222222-2222-4222-8222-000000000001";
+  const scope = { kind: "project" as const, id: WARPCORE, name: "warpcore" };
+
+  it("starts in its place, as a chip that widens to everywhere, and Backspace in an empty field does the same", () => {
+    render(<CommandMenu {...props()} scope={scope} />);
+    const chips = within(menu()).getByRole("group", { name: "Searching in" });
+    expect(chips).toHaveTextContent("In warpcore");
+    expect(typing()).toHaveAttribute("placeholder", "Search warpcore, or go anywhere");
+    fireEvent.click(within(chips).getByRole("button", { name: "Search everywhere" }));
+    expect(within(chips).getByRole("button", { name: "Search in warpcore again" })).toBeInTheDocument();
+    fireEvent.click(within(chips).getByRole("button", { name: "Search in warpcore again" }));
+    fireEvent.keyDown(typing(), { key: "Backspace" });
+    expect(within(chips).getByRole("button", { name: "Search in warpcore again" })).toBeInTheDocument();
+  });
+
+  it("shows the best match, the rest of the place, then elsewhere, and what the words look for", async () => {
+    state.found = [
+      { session: chat(4, "Rollback plan", { projectId: WARPCORE }), snippet: null },
+      { session: chat(5, "Rollback notes", { projectId: WARPCORE }), snippet: null },
+      { session: chat(6, "Rollback at home"), snippet: null },
+    ];
+    render(<CommandMenu {...props()} scope={scope} />);
+    fireEvent.change(typing(), { target: { value: "rollback chats" } });
+    expect(await within(menu()).findByRole("group", { name: "Best match" })).toHaveTextContent("Rollback plan");
+    expect(groups().slice(0, 3)).toEqual(["Best match", "Also in warpcore", "Elsewhere"]);
+    expect(within(menu()).getByRole("group", { name: "Searching in" })).toHaveTextContent("Chats");
+  });
+
+  it("Ctrl + Enter asks about the words in a new chat, with what it found", async () => {
+    state.found = [{ session: chat(4, "Rollback plan"), snippet: null }];
+    const given = props();
+    render(<CommandMenu {...given} />);
+    fireEvent.change(typing(), { target: { value: "rollback" } });
+    await within(menu()).findByRole("group", { name: "Best match" });
+    fireEvent.keyDown(typing(), { key: "Enter", ctrlKey: true });
+    expect(window.location.pathname).toBe("/new");
+    expect(localStorage.getItem("warpcore.draft.new")).toContain("[Rollback plan](/c/");
+    expect(given.onOpenChange).toHaveBeenCalledWith(false);
   });
 });

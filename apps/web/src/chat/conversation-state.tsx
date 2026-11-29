@@ -128,7 +128,8 @@ export type ConversationState = {
   /** Send now: first in line, and read by the reply at its next step (or sent at once if nothing's answering). */
   sendQueuedNow: (id: string) => Promise<void>;
   /** Answers the person's newest message again; with `resume`, continues the cut-off reply instead. */
-  retry: (how?: { resume?: boolean }) => Promise<void>;
+  /** Again, or with another job group the person picked (`alias`), which the chat then keeps. */
+  retry: (how?: { resume?: boolean; alias?: string }) => Promise<void>;
   /**
    * Stops the reply. Stopped before a word or a step arrived, the message comes back into the box to
    * change, as if it had never been sent (pi-desktop's smart Stop).
@@ -775,10 +776,16 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     if (!draft.trim()) setWaitingToSend(false);
   }, [draft]);
 
-  const retry = useCallback(async (how: { resume?: boolean } = {}) => {
-    if (!session || !alias || live) return;
+  const retry = useCallback(async (how: { resume?: boolean; alias?: string } = {}) => {
+    const using = how.alias ?? alias;
+    if (!session || !using || live) return;
+    // Another job group, picked by the person (failover 1): the chat goes on with it from here.
+    if (how.alias && how.alias !== alias) {
+      setAliasChoice(how.alias);
+      saveAlias(how.alias);
+    }
     try {
-      await startReply(session.id, alias, how.resume === true);
+      await startReply(session.id, using, how.resume === true);
     } catch (err) {
       fail(err);
     }

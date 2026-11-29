@@ -40,7 +40,7 @@ import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { MessageMenu } from "./message-menu";
 import { useToast } from "../shell/toasts";
 import { writingSeq } from "./beside";
-import { aliasLabel } from "./auto-alias";
+import { aliasLabel, nextGroup } from "./auto-alias";
 import { quoteLine } from "./reply-quote";
 import { foldedLine, stepTime, type ReplyStep } from "./reply-steps";
 import { usd } from "./provenance";
@@ -467,7 +467,7 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer, alias, aliases } = useConversation();
   // The minimap is a desktop aid: a phone has the whole width for the words and a thumb for scrolling.
   const phoneFrame = useAppFrame().phone;
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
@@ -488,16 +488,24 @@ function MessageList({ stopping }: { stopping: boolean }) {
   // A reply cut off with words in it continues from them (pi-desktop): its work is kept. One action, never two.
   // Continue after a step that never answered may run that step again: one line says so (agent-protocol research).
   const repeats = canContinue && mayRepeat(messages);
+  // Failover 1 (Sean, 2026-11-28): the job group failed as a whole (the gateway already tried each
+  // provider in it), so the other way on is the next group, and only when the person picks it.
+  const other = nextGroup(alias, aliases.map((a) => a.alias));
   const retryButton = useMemo(
     () => (
       <span className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" onClick={() => void retry({ resume: canContinue })}>
           {canContinue ? "Continue" : "Try again"}
         </Button>
+        {other && !canContinue && (
+          <Button variant="ghost" size="sm" onClick={() => void retry({ alias: other })}>
+            {`Try with ${aliasLabel(other)}`}
+          </Button>
+        )}
         {repeats && <span className="type-caption text-text-secondary">{MAY_REPEAT_WORDS}</span>}
       </span>
     ),
-    [canContinue, repeats, retry],
+    [canContinue, other, repeats, retry],
   );
   // pi-desktop: next steps under the newest reply, if it's the newest message and finished well.
   const newestMessage = messages.at(-1);
@@ -607,7 +615,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
         // the phone's column something to scroll. `overscroll-contain` keeps iOS's bounce from carrying on to the page.
         // `overflow-x-hidden`: a row's hit area reached 4 px past the edge, and iOS let the whole thread be dragged
         // sideways (phone QA, 2026-11-27). Code blocks and tables scroll inside their own boxes.
-        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-3 outline-none"
+        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-3 outline-none pointer-fine:fade-y"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
         onWheel={stopSkipping}

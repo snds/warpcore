@@ -90,6 +90,7 @@ describe("the routes", () => {
     startSignIn: async () => "https://openrouter.ai/auth?code_challenge=x",
     finishSignIn: async () => LIST,
     hostedByAlias: async () => ({}),
+    scan: async () => ({ found: [] }),
     ...over,
   });
 
@@ -132,7 +133,7 @@ describe("the routes", () => {
   });
 
   it("lets only owners change anything", async () => {
-    const spies = { connect: vi.fn(async () => LIST), edit: vi.fn(async () => LIST), remove: vi.fn(async () => LIST), restore: vi.fn(async () => LIST), add: vi.fn(async () => LIST), startSignIn: vi.fn(async () => "x") };
+    const spies = { connect: vi.fn(async () => LIST), edit: vi.fn(async () => LIST), remove: vi.fn(async () => LIST), restore: vi.fn(async () => LIST), add: vi.fn(async () => LIST), startSignIn: vi.fn(async () => "x"), scan: vi.fn(async () => ({ found: [] })) };
     const app = appWith(fake(spies), false);
     for (const [method, path, body] of [
       ["PUT", "/providers/acme", { apiKey: KEY }],
@@ -142,6 +143,7 @@ describe("the routes", () => {
       ["POST", "/providers/restore", {}],
       ["POST", "/providers", { label: "x", baseUrl: "https://x.example.com", trains: true, allowLocal: false, models: { draft: "m" } }],
       ["POST", "/providers/openrouter/sign-in", {}],
+      ["POST", "/providers/scan", {}],
     ] as const) {
       expect((await send(app, method, path, body)).status, `${method} ${path}`).toBe(403);
     }
@@ -174,6 +176,14 @@ describe("the routes", () => {
 
     expect((await send(app, "POST", "/providers/restore", { id: "acme" })).status).toBe(200);
     expect(restore).toHaveBeenCalledWith("acme");
+  });
+
+  it("looks for computers for an owner, and answers what was found", async () => {
+    const found = [{ host: "10.0.0.5", kind: "ollama" as const, baseUrl: "http://10.0.0.5:11434/v1", models: ["llama3.1:8b"] }];
+    const app = appWith(fake({ scan: async () => ({ found }) }));
+    const res = await send(app, "POST", "/providers/scan", {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found });
   });
 
   it.each([

@@ -3,12 +3,12 @@ import { expectNoBlockingViolations } from "./support/axe";
 import { serve, WORLD } from "./support/found";
 
 /**
- * The keys that work from anywhere, and the two layers they open: `/` goes to Search, Cmd or Ctrl + K
- * opens the command menu, and `?` opens the list of keys. Runs in CI, never on Windows.
+ * The keys that work from anywhere, and the two layers they open: `/` and Cmd or Ctrl + K open the
+ * Search layer (decision 10), and `?` opens the list of keys. Runs in CI, never on Windows.
  */
 const field = (page: Page) => page.getByRole("searchbox", { name: "Search tasks, docs, chats" });
-const menu = (page: Page) => page.getByRole("dialog", { name: "Commands" });
-const typing = (page: Page) => menu(page).getByPlaceholder("Type a command or search");
+const menu = (page: Page) => page.getByRole("dialog", { name: "Search" });
+const typing = (page: Page) => menu(page).getByRole("combobox");
 const options = (page: Page) => menu(page).getByRole("option").allInnerTexts();
 const option = (page: Page, name: string | RegExp) => menu(page).getByRole("option", { name, exact: true });
 const keys = (page: Page) => page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -24,24 +24,23 @@ async function open(page: Page, path = "/tasks") {
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("/ goes to Search and puts the caret in its field, from anywhere outside a field", async ({ page }) => {
+test("/ opens the Search layer from anywhere outside a field, in the place it was pressed", async ({ page }) => {
   await open(page);
   await page.keyboard.press("/");
-  await expect(page).toHaveURL("/search");
-  await expect(field(page)).toBeFocused();
-  // The key went to the app, not into the field.
-  await expect(field(page)).toHaveValue("");
+  await expect(typing(page)).toBeFocused();
+  // The key went to the app, not into the field, and the page stays where it was.
+  await expect(typing(page)).toHaveValue("");
+  await expect(page).toHaveURL("/tasks");
+  await expect(menu(page).getByRole("group", { name: "Searching in" })).toHaveText("In Tasks");
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
 
-  // Already there, with focus somewhere else: back to the field.
-  await page.keyboard.type("tides");
+  // On the Search page, with focus somewhere else: back to its field.
+  await page.goto("/search?q=tides");
   await page.getByRole("radio", { name: /^Chats/ }).focus();
   await page.keyboard.press("/");
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue("tides");
-
-  // One step back is where it was pressed.
-  await page.goBack();
-  await expect(page).toHaveURL("/tasks");
 });
 
 test("/ and ? are letters in a field, and Cmd or Ctrl + K still opens the menu from one", async ({ page }) => {
@@ -60,14 +59,14 @@ test("/ and ? are letters in a field, and Cmd or Ctrl + K still opens the menu f
   await expect(message(page)).toHaveValue("what? 1/2");
 });
 
-test("Cmd or Ctrl + K opens the command menu, and its last row searches", async ({ page }) => {
+test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search page", async ({ page }) => {
   await open(page);
   await page.keyboard.press("ControlOrMeta+k");
   await expect(typing(page)).toBeFocused();
   // Every group, in order, and the last row is always the search.
   await expect(menu(page).locator("[cmdk-group-heading]")).toHaveText(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
   expect((await options(page)).map((text) => text.split("\n")[0])).toEqual([
-    "Search",
+    "Search page",
     "Home",
     "Chats",
     "Automations",
@@ -97,7 +96,7 @@ test("Cmd or Ctrl + K opens the command menu, and its last row searches", async 
   await page.keyboard.type("tides at night");
   await expect(option(page, /^Search everything for/)).toHaveAttribute("aria-selected", "true");
   // Nothing is named that, so the search is the one row left, and Enter takes it.
-  expect(await options(page)).toEqual(['Search everything for "tides at night"']);
+  expect(await options(page)).toEqual(['Search everything for "tides at night"', expect.stringMatching(/^Ask about this in a new chat/)]);
   await page.keyboard.press("Enter");
   await expect(menu(page)).toHaveCount(0);
   await expect(page).toHaveURL("/search?q=tides+at+night");

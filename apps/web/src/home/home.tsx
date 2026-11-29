@@ -50,7 +50,7 @@ export function Home({ composer }: { composer: ReactNode }) {
 
   return (
     <div data-slot="home" className="flex min-h-0 flex-1 flex-col">
-      <div data-slot="home-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div data-slot="home-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto pointer-fine:fade-y">
         <div className="flex w-full flex-col gap-8 px-3 pt-10 pb-8">
           <div className="flex flex-col gap-1.5">
             <h1 className="type-page-title text-text-body">{name === undefined ? greeting() : `${greeting()}, ${name}`}</h1>

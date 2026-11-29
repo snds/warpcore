@@ -2,7 +2,7 @@ import { connectorRoutes } from "./connectors/routes";
 import type { LinearPort } from "./linear/port";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse } from "@warpcore/contracts";
+import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse, type ScanResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import { brainRoutes } from "./brain/routes";
 import type { Brains } from "./brain/service";
@@ -191,6 +191,16 @@ export function createApp(
   app.get("/providers", async (c) => (providers ? respond(c, () => providers.list()) : notSetUp(c)));
   app.post("/providers", change(AddProviderRequest, (_c, body) => providers!.add(body)));
   app.post("/providers/restore", change(Restore, (_c, body) => providers!.restore(body.id)));
+  /** Look for computers: an owner's, like every change, since it opens the way to adding one. */
+  app.post("/providers/scan", async (c) => {
+    if (!providers) return notSetUp(c);
+    if (!canEditProviders(c)) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can change providers." } }, 403);
+    try {
+      return c.json<ScanResponse>(await providers.scan());
+    } catch (err) {
+      return providerFailure(c, err);
+    }
+  });
   app.put("/providers/:id", change(ConnectProviderRequest, (c, body) => providers!.connect(c.req.param("id") ?? "", body)));
   app.patch("/providers/:id", change(EditProviderRequest, (c, body) => providers!.edit(c.req.param("id") ?? "", body)));
   app.delete("/providers/:id", change(Nothing, (c) => providers!.remove(c.req.param("id") ?? "")));

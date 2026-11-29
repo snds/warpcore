@@ -1,5 +1,5 @@
 import type { AddProviderRequest, ConnectProviderRequest, EditProviderRequest } from "@warpcore/contracts";
-import { ProvidersResponse } from "@warpcore/contracts";
+import { ProvidersResponse, ScanResponse } from "@warpcore/contracts";
 import { z } from "zod";
 
 /**
@@ -19,6 +19,8 @@ export type Providers = {
   /** One catalog provider back on the list, or, without an id, the catalog as shipped. */
   restore: (id?: string) => Promise<ProviderList>;
   add: (endpoint: AddProviderRequest) => Promise<ProviderList>;
+  /** Look for computers: Ollama and LM Studio on the home network, not yet added. */
+  scan: () => Promise<ScanResponse>;
   /** OpenRouter's sign-in page, for a browser to go to. The code comes back to `finishSignIn`. */
   startSignIn: (callbackUrl: string) => Promise<string>;
   finishSignIn: (state: string, code: string) => Promise<ProviderList>;
@@ -35,6 +37,8 @@ export class ProviderError extends Error {
 
 const TIMEOUT_MS = 30_000;
 const STATUS_TIMEOUT_MS = 2_000;
+/** A look around the home network tries a few hundred addresses; it can take a while. */
+const SCAN_TIMEOUT_MS = 45_000;
 const STATUS_CACHE_MS = 30_000;
 
 const KNOWN = new Set(["key_rejected", "provider_unreachable", "not_found", "invalid", "local_address", "unresolvable", "needs_key"]);
@@ -78,6 +82,7 @@ export function createProviders(config: { url: string; token: string }, fetchFn:
     disconnect: (id) => list(`${one(id)}/key`, { method: "DELETE" }),
     restore: (id) => list("/providers/restore", { method: "POST", body: id === undefined ? {} : { id } }),
     add: (endpoint) => list("/providers", { method: "POST", body: endpoint }),
+    scan: async () => ScanResponse.parse(await send("/providers/scan", { method: "POST", body: {}, timeout: SCAN_TIMEOUT_MS })),
     startSignIn: async (callbackUrl) => z.object({ url: z.string().url() }).parse(await send("/sign-in/openrouter", { method: "POST", body: { callbackUrl } })).url,
     finishSignIn: (state, code) => list("/sign-in/openrouter/finish", { method: "POST", body: { state, code } }),
 

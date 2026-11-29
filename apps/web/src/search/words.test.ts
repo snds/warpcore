@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TaskView } from "@warpcore/contracts";
-import { holdsWords, queryOf, scopeOf, tasksMatching } from "./words";
+import { holdsWords, queryOf, scopeOf, tasksMatching, understand } from "./words";
 
 const task = (title: string, instructions = title) => ({ title, instructions }) as TaskView;
 
@@ -38,5 +38,27 @@ describe("matching on this device", () => {
     expect(tasksMatching(tasks, "tides").map((t) => t.title)).toEqual(["Chart the harbour", "Tides at night"]);
     expect(tasksMatching(tasks, "the reci").map((t) => t.title)).toEqual(["Sort the recipes"]);
     expect(tasksMatching(tasks, "???")).toEqual([]);
+  });
+});
+
+describe("understand", () => {
+  // Wednesday 2026-11-25, noon: the week started on Sunday the 22nd.
+  const now = new Date(2026, 10, 25, 12);
+  it("takes a kind and a time out of the words, as chips", () => {
+    const { query, intents } = understand("rollback notes from last week", new Set(), now);
+    expect(query).toBe("rollback from");
+    expect(intents.map((i) => i.label)).toEqual(["Notes", "Last week"]);
+    const time = intents[1]!;
+    expect(time.kind === "time" && [new Date(time.from).getDate(), new Date(time.to).getDate()]).toEqual([15, 22]);
+  });
+
+  it("gives a dropped chip's words back to the search", () => {
+    const { query, intents } = understand("rollback notes from last week", new Set(["kind:Notes"]), now);
+    expect(query).toBe("rollback notes from");
+    expect(intents.map((i) => i.label)).toEqual(["Last week"]);
+  });
+
+  it("finds nothing to understand in plain words", () => {
+    expect(understand("tides at night", new Set(), now)).toEqual({ query: "tides at night", intents: [] });
   });
 });

@@ -86,7 +86,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
         )}
       </div>
       <div className={`flex flex-col gap-3 pt-2 pb-2 ${headless || inPanel ? "" : "px-3"}`}>
-        <FilterChipGroup label="Show threads" value={show} onValueChange={(next) => setShow(next as ThreadsShow)}>
+        <FilterChipGroup overflow label="Show threads" value={show} onValueChange={(next) => setShow(next as ThreadsShow)}>
           {SHOWS.map(({ value, label }) => (
             <FilterChip key={value} value={value}>
               {label}
@@ -94,7 +94,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
           ))}
         </FilterChipGroup>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-6 pointer-fine:fade-y">
         {groups.length === 0 && <p className={`type-body text-text-secondary ${headless || inPanel ? "" : "px-3"}`}>{show === "done" ? "Nothing done yet." : "Nothing open."}</p>}
         {groups.map((group) => (
           <div key={group.key} data-thread-group={group.key}>

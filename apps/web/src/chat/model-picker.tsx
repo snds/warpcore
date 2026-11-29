@@ -1,4 +1,4 @@
-import { ContextMeter } from "./chat-docks";
+import { ConnectorDown, ContextMeter } from "./chat-docks";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AliasInfo, TaskView } from "@warpcore/contracts";
 import { AdaptivePopover, FilterChip, Icon, ListRow, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
@@ -229,6 +229,7 @@ export function ChatFacts() {
   return (
     <>
       <ContextMeter />
+      <ConnectorDown />
       {repo && (
         <FilterChip kind="button" onClick={openEnvs}>
           {repoLabel(repo)}

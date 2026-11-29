@@ -5,6 +5,7 @@ import { ConversationProvider, useAppStatus, useConversation } from "../chat/con
 import { useChatTitleMenu } from "../chat/chat-title-menu";
 import { ChatPanelsProvider, useConversationPanel, useListPanel } from "../chat/panel-state";
 import { SEARCH_PATH, SETTINGS_PATH_ROOT } from "../chat/route";
+import { scopeFor } from "../search/hits";
 import { MonitorProvider } from "../monitor/monitor-banner";
 import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
 import { useTheme } from "../theme";
@@ -139,10 +140,12 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     const idle = window.requestIdleCallback(fetchLayers, { timeout: 5_000 });
     return () => window.cancelIdleCallback(idle);
   }, [started]);
-  // Search from anywhere. Already there, the caret goes back to its field.
+  // Search from anywhere (decision 10): on a desktop the Search layer, over the place it starts in; on a
+  // phone the Search page. On the Search page already, the caret goes back to its field.
   const openSearch = () => {
     if (onSearch) document.getElementById(SEARCH_FIELD_ID)?.focus();
-    else navigate(SEARCH_PATH);
+    else if (phone) navigate(SEARCH_PATH);
+    else openLayer("commands");
   };
   const openSettings = () => navigate(SETTINGS_PATH_ROOT);
 
@@ -164,6 +167,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   // A drawn number is text the name would have to hold as drawn, which fails axe's label-content check.
   const waitingMark: NavMarkProp | undefined = waiting ? { square: true, tone: "needs-you", label: needYou(waiting) } : undefined;
   const projectNames = useProjectNames();
+  const searchScope = scopeFor(route, session, (id) => projectNames.get(id));
   const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined);
   // An open chat's name is its menu (rename, pin, delete), once, in the title row (page review, 2026-11-28).
   const chatMenu = useChatTitleMenu();
@@ -261,7 +265,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       )}
 
       <Suspense fallback={<KeysHeld />}>
-        {used.commands && <CommandMenu open={layer === "commands"} onOpenChange={closeLayer("commands")} theme={theme} onTheme={setTheme} onKeys={() => openLayer("keys")} />}
+        {used.commands && <CommandMenu open={layer === "commands"} onOpenChange={closeLayer("commands")} theme={theme} onTheme={setTheme} onKeys={() => openLayer("keys")} scope={searchScope} />}
       </Suspense>
       <Suspense fallback={null}>{used.keys && <KeysList open={layer === "keys"} onOpenChange={closeLayer("keys")} />}</Suspense>
       <Suspense fallback={null}>{help && <HelpPages key={help.page ?? ""} open={help.open} page={help.page} onOpenChange={(open) => setHelp((now) => (now ? { ...now, open } : now))} />}</Suspense>

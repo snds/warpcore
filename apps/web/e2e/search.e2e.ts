@@ -234,7 +234,9 @@ test("Escape clears, then leaves", async ({ page }) => {
   await serve(page);
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
+  // The sidebar's Search is the layer; its Search page row is the way to the page.
   await places(page).getByRole("link", { name: "Search", exact: true }).click();
+  await page.getByRole("dialog", { name: "Search" }).getByRole("option", { name: "Search page", exact: true }).click();
   await expect(page).toHaveURL("/search");
   await field(page).fill("tides");
   await expect.poll(() => titles(page, "Chats")).toHaveLength(2);
@@ -261,19 +263,26 @@ test("Escape clears, then leaves", async ({ page }) => {
   await expect(page.locator('[data-slot="home"]')).toBeVisible();
 });
 
-test("the sidebar's Search is the way in, and is the one marked there", async ({ page }) => {
+test("the sidebar's Search opens the Search layer over the page, in its place (decision 10)", async ({ page }) => {
   await serve(page);
   await page.goto("/docs");
   const button = places(page).getByRole("link", { name: "Search", exact: true });
   await expect(button).not.toHaveAttribute("aria-current", "page");
   await button.click();
-  await expect(page).toHaveURL("/search");
-  await expect(field(page)).toBeFocused();
-  await expect(button).toHaveAttribute("aria-current", "page");
-  await expect(places(page).locator('[aria-current="page"]')).toHaveCount(1);
-  // First of the places, under the create button.
+  const layer = page.getByRole("dialog", { name: "Search" });
+  await expect(layer.getByRole("combobox")).toBeFocused();
+  await expect(layer.getByRole("group", { name: "Searching in" })).toHaveText("In Library");
+  await expect(page).toHaveURL("/docs");
+  // Found in the Library first; removing the chip looks everywhere.
+  await page.keyboard.type("tides");
+  await expect(layer.getByRole("group", { name: "Best match" })).toBeVisible();
+  await layer.getByRole("button", { name: "Search everywhere" }).click();
+  await expect(layer.getByRole("button", { name: "Search in Library again" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(layer).toHaveCount(0);
+  // First of the places, under the create button (which, in the Library, makes a doc).
   const order = await places(page).locator("a[href], button").evaluateAll((all) => all.filter((b) => (b as HTMLElement).offsetParent !== null).map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim()));
-  expect(order.slice(0, 2)).toEqual(["New chat", "Search"]);
+  expect(order.slice(0, 2)).toEqual(["New doc", "Search"]);
 });
 
 test("the chat list has no search field of its own; the Library has one, for titles", async ({ page }) => {

@@ -232,7 +232,7 @@ test.describe("on a phone", () => {
       await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
       await open(page, "/tasks");
       await expect(headButton(page, "New task")).toBeVisible();
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).map((a) => a.finished.catch(() => {}))));
       await expectNoBlockingViolations(page);
     });
   }
