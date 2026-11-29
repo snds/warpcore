@@ -235,7 +235,7 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
   }
   const ended = ENDED[message.status];
   return (
-    <ChatMessage data-message-id={message.id} role="agent" meta={agentMeta(message)}
+    <ChatMessage data-message-id={message.id} role="agent" actionsAt="top" meta={agentMeta(message)}
       endMarks={ended ? [ended] : undefined}
       state={state}
       error={error ?? undefined}

@@ -607,7 +607,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
         // the phone's column something to scroll. `overscroll-contain` keeps iOS's bounce from carrying on to the page.
         // `overflow-x-hidden`: a row's hit area reached 4 px past the edge, and iOS let the whole thread be dragged
         // sideways (phone QA, 2026-11-27). Code blocks and tables scroll inside their own boxes.
-        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-3 outline-none"
+        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-3 outline-none pointer-fine:fade-y"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
         onWheel={stopSkipping}

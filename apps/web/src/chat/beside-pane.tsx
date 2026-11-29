@@ -311,7 +311,7 @@ export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onC
     return (
       <section ref={region} aria-label={title} role="complementary" data-beside={beside.kind} data-form={form} onKeyDown={onKeyDown} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <DetailChrome title={shown.state === "ready" ? shown.title : undefined} leading={close} />
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-2 pb-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-2 pb-6 pointer-fine:fade-y">
           {shown.state === "ready" ? (
             <>
               <div className="flex flex-col gap-3">
@@ -348,7 +348,7 @@ export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onC
         />
         {shown.state === "ready" && shown.under}
       </div>
-      <div data-beside-body="" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-6">
+      <div data-beside-body="" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-6 pointer-fine:fade-y">
         {shown.state === "ready" ? shown.body : empty}
       </div>
     </section>

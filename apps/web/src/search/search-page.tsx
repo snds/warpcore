@@ -173,7 +173,7 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
           <ShellNotices />
           <h1 className="sr-only">Search</h1>
           <SearchField id={SEARCH_FIELD_ID} ref={field} label="Search tasks, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
-          <FilterChipGroup label="Show" scroll={phone} value={scope} onValueChange={(next) => write(text, scopeOf(next))}>
+          <FilterChipGroup label="Show" overflow value={scope} onValueChange={(next) => write(text, scopeOf(next))}>
             {CHIPS.map((chip) => (
               <FilterChip key={chip.scope} value={chip.scope}>
                 {chip.label}

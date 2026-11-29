@@ -138,7 +138,7 @@ export function HomeBoard({
   return (
     <section aria-label="All tasks" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <FilterChipGroup type="single" label="Show" value={show} onValueChange={(v) => setShow((v as BoardShow) || "all")}>
+        <FilterChipGroup overflow type="single" label="Show" value={show} onValueChange={(v) => setShow((v as BoardShow) || "all")}>
           <FilterChip value="all">All</FilterChip>
           {BOARD_GROUPS.map(({ group, title }) => (
             <FilterChip key={group} value={group} count={group === "needs" && sizeOf(group) > 0 ? sizeOf(group) : undefined}>
