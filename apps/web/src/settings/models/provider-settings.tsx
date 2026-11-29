@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppFrameColumn, AppFrameInset, StatusLabel, Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, StatusLabel, useAppFrame, Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
 import type { FoundComputer, ProviderInfo } from "@warpcore/contracts";
 import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
@@ -130,6 +130,9 @@ export function ProviderSettings() {
     </Button>
   );
 
+  // On a phone each group is a rounded card, as every phone list is (page review, shared fix 2).
+  const list = useAppFrame().phone ? "flex flex-col rounded-xl bg-surface-sunken py-1" : undefined;
+
   return (
     <section aria-label="Model providers" className="flex flex-col">
       <p className="type-caption pb-2 text-text-secondary">{CAPTION}</p>
@@ -164,7 +167,7 @@ export function ProviderSettings() {
               return (
                 <div key={group} data-provider-group={group}>
                   <SectionHeader title={GROUP_WORDS[group]} level={3} />
-                  <ul role="list">
+                  <ul role="list" className={list}>
                     {rows.map((provider) => (
                       <ProviderRow key={provider.id} provider={provider} canEdit={data.canEdit} />
                     ))}
@@ -176,7 +179,7 @@ export function ProviderSettings() {
           {(aliases ?? []).length > 0 && (
             <div data-job-groups className="pt-6">
               <SectionHeader title="Job groups" level={3} />
-              <ul role="list">
+              <ul role="list" className={list}>
                 {(aliases ?? []).map((info) => (
                   <ListRow key={info.alias} render={<li />} data-job-group={info.alias} title={aliasLabel(info.alias)} meta={chainOf(info, data.providers).join(", then ")} />
                 ))}
@@ -186,7 +189,7 @@ export function ProviderSettings() {
           {data.canEdit && data.hidden.length > 0 && (
             <div className="pt-6">
               <SectionHeader title="Removed" count={count(data.hidden.length)} level={3} />
-              <ul role="list">
+              <ul role="list" className={list}>
                 {data.hidden.map((p) => (
                   <ListRow
                     key={p.id}

@@ -104,6 +104,9 @@ for (const viewport of [
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
     const phone = viewport.name === "phone";
+    // A phone's caps are rows in a rounded group (page review, Spending on a phone); wider, the field rows.
+    const cap = (page: Page, which: "daily" | "task") =>
+      phone ? spendPage(page).locator(`[data-cap="${which}"]`) : spendPage(page).getByRole("group", { name: which === "daily" ? "Daily cap" : "Per task" });
 
     test("Spend shows today against the cap, each alias against its own, and both caps", async ({ page }) => {
       await open(page, 3.4);
@@ -112,15 +115,15 @@ for (const viewport of [
       const today = spend.getByRole("progressbar", { name: "Today" });
       await expect(today).toHaveAttribute("aria-valuetext", "$3.40 of $10.00");
       await expect(today).toHaveAttribute("data-tone", "primary");
-      // 64 segments where the hero has room, 32 on a phone, as drawn.
-      await expect(today.locator('[data-slot="progress-segment"]')).toHaveCount(phone ? 32 : 64);
+      // 64 segments where the hero has room; a phone's card has one solid bar and no overline (page review).
+      await expect(today.locator('[data-slot="progress-segment"]')).toHaveCount(phone ? 0 : 64);
       await expect(spend.getByText("of $10.00 today")).toBeVisible();
-      await expect(spend.getByText("Spend · Today")).toBeVisible();
-      const aliases = spend.getByRole("list", { name: "By alias" });
+      await expect(spend.getByText("Spend · Today")).toHaveCount(phone ? 0 : 1);
+      const aliases = spend.getByRole("list", { name: phone ? "By job" : "By alias" });
       await expect(aliases.getByRole("listitem")).toHaveCount(2);
       await expect(aliases.locator('[data-alias="general"]')).toContainText("$0.50");
-      await expect(spend.getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
-      await expect(spend.getByRole("group", { name: "Per task" })).toContainText("$2.00");
+      await expect(cap(page, "daily")).toContainText("$10.00");
+      await expect(cap(page, "task")).toContainText("$2.00");
       await expect(spend.getByText(/^Warns at 80%\. Paid models wait at 100% until \d{1,2}(:\d\d)? [AP]M\.$/)).toBeVisible();
       // No section is marked here; on a desktop the sidebar's foot says where the person is.
       await expect(page.locator('[aria-current="page"]').filter({ hasText: /Chat|Docs|Tasks/ })).toHaveCount(0);
@@ -137,7 +140,7 @@ for (const viewport of [
       const spend = spendPage(page);
       await expect(spend.getByRole("progressbar", { name: "Today" })).toHaveAttribute("data-tone", "warning");
       await expect(spend.getByText("Near cap", { exact: true })).toBeVisible();
-      await expect(spend.locator('[data-alias="strongest"]')).toContainText("of $10.00 · near cap");
+      await expect(spend.locator('[data-alias="strongest"]')).toContainText(phone ? "near cap" : "of $10.00 · near cap");
       await expect(spend.getByText(/^Paid models wait until \d{1,2}(:\d\d)? [AP]M\. Free local models still answer\.$/)).toHaveCount(0);
 
       await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -148,7 +151,7 @@ for (const viewport of [
       await expect(today).toHaveAttribute("data-tone", "critical");
       await expect(today).toHaveAttribute("aria-valuetext", "$10.00 of $10.00, paused");
       await expect(paused.getByText("Paused", { exact: true })).toBeVisible();
-      await expect(paused.locator('[data-alias="strongest"]')).toContainText("of $10.00 · paused");
+      await expect(paused.locator('[data-alias="strongest"]')).toContainText(phone ? "paused" : "of $10.00 · paused");
       await expect(paused.getByText(/^Paid models wait until \d{1,2}(:\d\d)? [AP]M\. Free local models still answer\.$/)).toBeVisible();
       await expectNoBlockingViolations(page);
     });
@@ -156,7 +159,7 @@ for (const viewport of [
     test("a cap out of range is refused before it's sent, and a save is silent", async ({ page }) => {
       const opened = await open(page, 1);
       await openSpend(page, phone);
-      await spendPage(page).getByRole("group", { name: "Daily cap" }).getByRole("button", { name: "Change" }).click();
+      await cap(page, "daily").getByRole("button", { name: /^Change/ }).click();
       const layer = page.getByRole("dialog", { name: "Caps" });
       const daily = layer.getByRole("textbox", { name: "Daily cap" });
       const task = layer.getByRole("textbox", { name: "Per task" });
@@ -184,7 +187,7 @@ for (const viewport of [
       expect(opened.puts).toEqual([{ dailyUsd: 25, taskUsd: 0.5 }]);
       // Silent: no toast; the page reads spend again against the new cap, and the foot still says today's.
       await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
-      await expect(spendPage(page).getByRole("group", { name: "Daily cap" })).toContainText("$25.00");
+      await expect(cap(page, "daily")).toContainText("$25.00");
       await expect(spendPage(page).getByText("of $25.00 today")).toBeVisible();
       if (!phone) {
         await expect(page.locator('[data-slot="sidebar-foot"] a')).toContainText("$1.00 today");
@@ -194,7 +197,7 @@ for (const viewport of [
     test("closing the caps with a change typed asks first; Cancel doesn't", async ({ page }) => {
       const opened = await open(page, 1);
       await openSpend(page, phone);
-      const change = spendPage(page).getByRole("group", { name: "Per task" }).getByRole("button", { name: "Change" });
+      const change = cap(page, "task").getByRole("button", { name: /^Change/ });
       await change.click();
       const layer = page.getByRole("dialog", { name: "Caps" });
       const task = layer.getByRole("textbox", { name: "Per task" });
@@ -219,7 +222,7 @@ test.describe("phone", () => {
   test("the caps are a sheet on a phone", async ({ page }) => {
     await open(page, 1);
     await openSpend(page, true);
-    await spendPage(page).getByRole("group", { name: "Daily cap" }).getByRole("button", { name: "Change" }).click();
+    await spendPage(page).locator('[data-cap="daily"]').getByRole("button", { name: /^Change/ }).click();
     const layer = page.getByRole("dialog", { name: "Caps" });
     await expect(layer).toHaveAttribute("data-slot", /sheet/);
   });

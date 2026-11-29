@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { resetClock } from "./reset";
-import { AppFrameColumn, AppFrameInset, StatusLabel, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
+import { RowGroup } from "../shell/row-group";
+import { AppFrameColumn, AppFrameInset, AppFramePageHead, StatusLabel, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
 import { SPEND_WARN_AT, type AliasSpend, type Spend, type SpendCaps, type SpendState } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { aliasLabel } from "../chat/auto-alias";
@@ -141,6 +142,65 @@ function Caps({ caps, failed, phone, onChange }: { caps: SpendCaps | null; faile
   );
 }
 
+/**
+ * A phone's Spending (page review, Spending on a phone): today in one card, the amount in plain type and one
+ * solid bar; then By job and Caps as rounded groups, each cap a row with its Change button. No overline, no
+ * mono figures, no bars per job.
+ */
+function PhoneSpend({ spend, caps, capsFailed, onChange }: { spend: Spend; caps: SpendCaps | null; capsFailed: boolean; onChange: (field: CapsField) => void }) {
+  const state = stateOf(spend);
+  const { value, max } = bar(spend.todayUsd, spend.capUsd);
+  const change = (field: CapsField, label: string) => (
+    <Button variant="secondary" size="sm" aria-label={`Change ${label}`} onClick={() => onChange(field)}>
+      Change
+    </Button>
+  );
+  return (
+    <div className="flex flex-col gap-6 px-4">
+      <div data-state={state} className="flex flex-col gap-3 rounded-xl bg-surface-sunken px-4 py-4">
+        <p className="flex items-baseline gap-2">
+          <span className="type-title text-text-body">{usd(spend.todayUsd)}</span>
+          <span className="type-caption text-text-secondary">{`of ${usd(spend.capUsd)} today`}</span>
+          {stateBadge(state)}
+        </p>
+        <Progress variant="bar" tone={BAR_TONE[state]} value={value} max={max} aria-label="Today" getAriaValueText={() => `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}${state === "paused" ? ", paused" : ""}`} />
+        {state === "paused" && <p className="type-caption text-text-secondary">{`Paid models wait until ${resetClock()}. Free local models still answer.`}</p>}
+      </div>
+      {spend.aliases.length > 0 && (
+        <RowGroup label="By job" title="By job">
+          {spend.aliases.map((alias) => (
+            <ListRow
+              key={alias.alias}
+              role="listitem"
+              data-alias={alias.alias}
+              data-state={alias.state}
+              metaStyle="plain"
+              title={aliasLabel(alias.alias)}
+              meta={meta(usd(alias.todayUsd), alias.state === "warning" && "near cap", alias.state === "paused" && "paused")}
+            />
+          ))}
+        </RowGroup>
+      )}
+      {capsFailed ? (
+        <p className="type-body text-text-secondary">{CAPS_UNAVAILABLE}</p>
+      ) : caps === null ? (
+        <div className="flex flex-col" aria-busy>
+          <Skeleton variant="row" />
+          <Skeleton variant="row" />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <RowGroup label="Caps" title="Caps">
+            <ListRow role="listitem" data-cap="daily" metaStyle="plain" title="Each day" meta={usd(caps.dailyUsd)} action={change("daily", "the daily cap")} />
+            <ListRow role="listitem" data-cap="task" metaStyle="plain" title="Each task" meta={usd(caps.taskUsd)} action={change("task", "the cap per task")} />
+          </RowGroup>
+          <p className="px-1 type-caption text-text-secondary">{`Warns at 80%. Paid models wait at 100% until ${resetClock()}.`}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** While the first read is on its way: the hero's label and number, and the bar. */
 function TodayLoading({ hero }: { hero: boolean }) {
   return (
@@ -210,8 +270,20 @@ export function SpendPage() {
   return (
     <AppFrameColumn id="settings-spend" aria-label="Spend">
       <ShellNotices />
-      <h1 className="sr-only">Spend</h1>
+      {phone && spend !== null ? (
+        <div className="flex flex-col gap-4 pb-6">
+          {/* A phone names the page under its back button, as Providers does; wider screens name it in the shell. */}
+          <AppFramePageHead size="md" title="Spend" />
+          {failed && (
+            <AppFrameInset>
+              <Banner tone="critical" size="compact" title="Spend couldn't be loaded." action={retry} />
+            </AppFrameInset>
+          )}
+          <PhoneSpend spend={spend} caps={caps} capsFailed={capsFailed} onChange={setChanging} />
+        </div>
+      ) : (
       <div className="flex flex-col gap-6 pb-6">
+        <h1 className="sr-only">Spend</h1>
         {spend === null && failed ? (
           <EmptyState tone="critical" title="Spend couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={() => void readSpend()} />
         ) : (
@@ -240,6 +312,7 @@ export function SpendPage() {
           <Caps caps={caps} failed={capsFailed} phone={phone} onChange={setChanging} />
         </div>
       </div>
+      )}
       <CapsLayer
         open={changing !== null}
         onOpenChange={(open) => !open && setChanging(null)}
