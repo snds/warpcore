@@ -656,8 +656,8 @@ export function createAdmin(options) {
     throw new Refusal(405, "method_not_allowed");
   };
 
-  /** Each key the .env still holds goes in once, if its provider isn't connected yet. Retried while the gateway starts. */
-  const seed = async ({ attempts = 10, delayMs = 3000 } = {}) => {
+  /** Each key the .env still holds goes in once, if its provider isn't connected yet. Retried for 3 minutes while the gateway starts, which can take over a minute on the server. */
+  const seed = async ({ attempts = 60, delayMs = 3000 } = {}) => {
     for (const [id, apiKey] of Object.entries(seedKeys)) {
       if (!apiKey || !Object.hasOwn(providers, id)) continue;
       for (let attempt = 1; attempt <= attempts; attempt++) {
