@@ -1943,7 +1943,7 @@ packages:
     hasBin: true
 
   '@unicron/ui@file:vendor/unicron/unicron-ui-2.19.0.tgz':
-    resolution: {integrity: sha512-HTD653WDabpfzzkT0/YtHZFEi62BHG6KXV4qLolS2fMY+iiryA6oHnUuC2rFopdHlRihYBCWOSSHLEqbC9Avnw==, tarball: file:vendor/unicron/unicron-ui-2.19.0.tgz}
+    resolution: {integrity: sha512-5NO5dbnONbR9IosX0SZUTSd0aatGZeIReWKxssyDoZPaZkWcES36ABTBARtkuNkkRWI1++DrXwfkFyEV2AoSCQ==, tarball: file:vendor/unicron/unicron-ui-2.19.0.tgz}
     version: 2.19.0
     hasBin: true
     peerDependencies:
