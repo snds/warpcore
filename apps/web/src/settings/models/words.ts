@@ -106,3 +106,22 @@ export function disconnectEffects(provider: ProviderInfo, providers: ProviderInf
 
 /** "Groq", "Groq and OpenRouter", "Groq, OpenRouter and Gemini". */
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/**
+ * A job group's chain, in the order the gateway tries it (U-22, Job groups): the desktop's own model
+ * first, then each connected provider that backs the group, then its last answer. Each step is who
+ * answers, and with which model.
+ */
+export function chainOf(info: AliasInfo, providers: ProviderInfo[]): string[] {
+  const owner = (model: string) => providers.find((p) => p.connected && p.aliases.some((a) => a.alias === info.alias && a.model === model));
+  const step = (model: string) => {
+    const by = owner(model);
+    return by ? `${by.label} ${modelName(model)}` : modelName(model);
+  };
+  const steps: string[] = [];
+  if (isLocalModel(info.model)) steps.push(`Your desktop ${modelName(info.model)}`);
+  for (const model of info.hosted ?? []) if (model !== info.fallback) steps.push(step(model));
+  if (info.fallback && info.fallback !== info.model) steps.push(step(info.fallback));
+  else if (!isLocalModel(info.model)) steps.push(step(info.model));
+  return [...new Set(steps)];
+}
