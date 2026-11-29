@@ -13,7 +13,8 @@ import { AddEndpoint } from "./add-endpoint";
 import { AddProvider, type EndpointKind } from "./add-provider";
 import { ProviderDetail } from "./provider-detail";
 import { applyProviders, loadProviders, useProviders } from "./providers-store";
-import { aliasesOf, CAPTION, GROUP_ORDER, GROUP_WORDS, groupOf, providerMeta, READ_ONLY, rowName, SIGN_IN_FAILED, SIGNED_IN, TRAINS, wordsFor } from "./words";
+import { aliasLabel } from "../../chat/auto-alias";
+import { aliasesOf, CAPTION, chainOf, GROUP_ORDER, GROUP_WORDS, groupOf, providerMeta, READ_ONLY, rowName, SIGN_IN_FAILED, SIGNED_IN, TRAINS, wordsFor } from "./words";
 
 const MODELS = settingsPath("models");
 const ADD_ID = "add-provider";
@@ -61,7 +62,7 @@ function ProviderRow({ provider, canEdit }: { provider: ProviderInfo; canEdit: b
  */
 export function ProviderSettings() {
   const { data, failed } = useProviders();
-  const { refreshAliases } = useConversation();
+  const { refreshAliases, aliases } = useConversation();
   const toast = useToast();
   const open = useProviderAddress();
   const [outcome] = useState(takeSignInOutcome);
@@ -169,6 +170,16 @@ export function ProviderSettings() {
               );
             })}
           </div>
+          {(aliases ?? []).length > 0 && (
+            <div data-job-groups className="pt-6">
+              <SectionHeader title="Job groups" level={3} />
+              <ul role="list">
+                {(aliases ?? []).map((info) => (
+                  <ListRow key={info.alias} render={<li />} data-job-group={info.alias} title={aliasLabel(info.alias)} meta={chainOf(info, data.providers).join(", then ")} />
+                ))}
+              </ul>
+            </div>
+          )}
           {data.canEdit && data.hidden.length > 0 && (
             <div className="pt-6">
               <SectionHeader title="Removed" count={count(data.hidden.length)} level={3} />

@@ -1,17 +1,19 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProviderInfo, ProvidersResponse } from "@warpcore/contracts";
+import type { AliasInfo, ProviderInfo, ProvidersResponse } from "@warpcore/contracts";
 import { api } from "../../chat/api";
 import { navigate } from "../../shell/navigation";
 import { ProviderSettings } from "./provider-settings";
 import { resetProviders } from "./providers-store";
 import { providerMeta } from "./words";
 
+const conversation = vi.hoisted(() => ({ aliases: [] as AliasInfo[] }));
 vi.mock("../../chat/conversation-state", () => ({
-  useConversation: () => ({ refreshAliases: async () => {} }),
+  useConversation: () => ({ refreshAliases: async () => {}, aliases: conversation.aliases }),
 }));
 
 beforeEach(() => {
+  conversation.aliases = [];
   resetProviders();
   window.history.replaceState(null, "", "/settings/models");
 });
@@ -118,6 +120,26 @@ describe("the Providers section", () => {
     expect(screen.queryByRole("heading", { name: "Your computers" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Free cloud" })).toBeTruthy();
+  });
+
+  it("shows each job group's chain: the desktop first, then connected providers, then its last answer", async () => {
+    conversation.aliases = [
+      { alias: "general", description: "", model: "ollama/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5", hosted: ["gemini/gemini-3.8-flash", "anthropic/claude-haiku-5-5"] },
+      { alias: "strongest", description: "", model: "anthropic/claude-opus-5-5", fallback: "anthropic/claude-opus-5-5" },
+    ];
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    expect(await screen.findByRole("heading", { name: "Job groups" })).toBeTruthy();
+    const group = (id: string) => within(document.querySelector(`[data-job-group="${id}"]`) as HTMLElement);
+    expect(group("general").getByText("Your desktop qwen3.6:35b, then Google AI Studio gemini-3.8-flash, then claude-haiku-5-5")).toBeTruthy();
+    expect(group("strongest").getByText("claude-opus-5-5")).toBeTruthy();
+  });
+
+  it("leaves Job groups out until the groups have loaded", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    await screen.findByRole("button", { name: "Connect Groq" });
+    expect(screen.queryByRole("heading", { name: "Job groups" })).toBeNull();
   });
 
   it("opens read only for someone who isn't an owner, and says why", async () => {
