@@ -280,9 +280,9 @@ test("the sidebar's Search opens the Search layer over the page, in its place (d
   await expect(layer.getByRole("button", { name: "Search in Library again" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(layer).toHaveCount(0);
-  // First of the places, under the create button.
+  // First of the places, under the create button (which, in the Library, makes a doc).
   const order = await places(page).locator("a[href], button").evaluateAll((all) => all.filter((b) => (b as HTMLElement).offsetParent !== null).map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim()));
-  expect(order.slice(0, 2)).toEqual(["New chat", "Search"]);
+  expect(order.slice(0, 2)).toEqual(["New doc", "Search"]);
 });
 
 test("the chat list has no search field of its own; the Library has one, for titles", async ({ page }) => {
