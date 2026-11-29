@@ -53,7 +53,7 @@ export const scenes: Scene[] = [
         await expect(sectionHead(page, "Providers")).toBeVisible();
         await expect(providerRow(page, "openrouter")).toBeVisible();
       } else {
-        await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Models/ })).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Providers/ })).toBeVisible();
       }
     },
   },

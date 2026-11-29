@@ -408,10 +408,10 @@ test.describe("Settings", () => {
     await open(page);
     await openSettings(page);
     await expect(page.getByRole("list", { name: "Account" })).toContainText("viewer@example.com");
-    // One kind of row: no drawn Budget or Review rows, and no provider rows ahead of Models.
+    // One kind of row: no drawn Budget or Review rows, and no provider rows ahead of Providers.
     await expect(page.getByRole("group", { name: "Before anything lands" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "Daily cap" })).toHaveCount(0);
-    await expect(sections(page).getByRole("button")).toHaveText([/^Models/, /^Tasks/, /^Spending/, /^Appearance/, /^Imports/, /^About/]);
+    await expect(sections(page).getByRole("button")).toHaveText([/^Providers/, /^Tasks/, /^Spending/, /^Appearance/, /^Imports/, /^About/]);
     await expect(sections(page).getByRole("heading")).toHaveText(["Agents", "This device", "Warpcore"]);
     await expect(sections(page).getByRole("switch", { name: "Update automatically" })).toBeVisible();
     await sections(page).getByRole("button", { name: /^Appearance/ }).click();
