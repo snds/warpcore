@@ -98,7 +98,7 @@ describe("the frame", () => {
 });
 
 describe("the sidebar (T1.11)", () => {
-  it("replaces the top tabs: New, Search, Home, Chats and Docs, the conversations, and the foot", async () => {
+  it("replaces the top tabs: New, Search, Home and Docs, the conversations, and the foot", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
@@ -110,7 +110,8 @@ describe("the sidebar (T1.11)", () => {
     expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
     expect(within(nav).queryByRole("link", { name: "Board" })).toBeNull();
     expect(within(nav).getByRole("link", { name: "Library" })).toHaveAttribute("href", "/docs");
-    expect(within(nav).getByRole("link", { name: "Chats" })).toHaveAttribute("href", "/chats");
+    // No Chats row: Recents ends with All chats (page review decision 9).
+    expect(within(nav).queryByRole("link", { name: "Chats" })).toBeNull();
     expect(within(nav).getByRole("link", { name: "All chats" })).toHaveAttribute("href", "/chats");
     // Projects end with New project, and Recents folds from its heading (TH.2).
     expect(within(nav).getAllByRole("button", { name: "New project" })).toHaveLength(2);
@@ -127,7 +128,7 @@ describe("the sidebar (T1.11)", () => {
       ["/tasks", "Home"],
       ["/tasks/11111111-1111-4111-8111-111111111111", "Home"],
       ["/search", "Search"],
-      ["/chats", "Chats"],
+      ["/chats", "All chats"],
     ] as const) {
       go(path);
       expect(current()).toEqual([name]);
