@@ -76,7 +76,7 @@ test("Cmd or Ctrl + K opens the command menu, and its last row searches", async 
     "Your notes",
     "Settings",
     "Profile",
-    "Models",
+    "Providers",
     "Tasks settings",
     "Appearance",
     "About",
@@ -120,7 +120,7 @@ test("the command menu goes to a place, starts something, opens a chat and chang
   await expect(page).toHaveURL("/spend");
   await run("app", "Appearance");
   await expect(page).toHaveURL("/settings/appearance");
-  await run("mod", "Models");
+  await run("mod", "Providers");
   await expect(page).toHaveURL("/settings/models");
 
   await run("new ta", "New task");

@@ -79,8 +79,8 @@ const settings = async (page: Page) => {
   if ((await page.getByRole("button", { name: /^Settings/ }).count()) === 0) await page.goto("/");
   await page.getByRole("button", { name: "Settings", exact: true }).first().click();
   // Models is a section of Settings (Warpcore U-21): beside the list on a desktop, pushed from it on a phone.
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Models/ }).click();
-  await expect(page.locator('[data-slot="settings-frame-head"]').getByRole("heading", { name: "Models", exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Providers/ }).click();
+  await expect(page.locator('[data-slot="settings-frame-head"]').getByRole("heading", { name: "Providers", exact: true })).toBeVisible();
 };
 const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);
 /** A provider's detail: a dialog on a desktop. */
@@ -103,7 +103,7 @@ test("connects with a key that's masked, and never shows it again", async ({ pag
   await page.getByRole("button", { name: "Connect OpenRouter" }).click();
   await expect(page).toHaveURL("/settings/models/openrouter");
   const layer = detail(page, "OpenRouter");
-  await expect(layer.getByText("Models · Paid")).toBeVisible();
+  await expect(layer.getByText("Providers · Paid")).toBeVisible();
   await expect(layer.getByRole("link", { name: "Get a key from OpenRouter" })).toHaveAttribute("rel", /noopener/);
   const field = layer.getByLabel("OpenRouter API key", { exact: true });
   await expect(field).toHaveAttribute("type", "password");
@@ -312,7 +312,7 @@ test.describe("on a phone", () => {
     await expect(connect).toBeVisible();
     expect((await connect.boundingBox())!.width).toBeGreaterThan(300);
     await expectNoBlockingViolations(page);
-    await page.getByRole("button", { name: "Back to Models" }).click();
+    await page.getByRole("button", { name: "Back to Providers" }).click();
     await expect(page).toHaveURL("/settings/models");
     await page.getByRole("button", { name: "Manage DeepInfra" }).click();
     await expect(page.getByRole("button", { name: "Save" })).toBeVisible();

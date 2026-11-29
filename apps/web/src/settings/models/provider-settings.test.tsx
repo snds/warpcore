@@ -78,7 +78,7 @@ async function detail(name: string) {
   return within(await screen.findByRole("dialog"));
 }
 
-describe("the Models section", () => {
+describe("the Providers section", () => {
   it("lists every provider as a row: its name as written, plan and models as meta, a status badge, and what opening it does", async () => {
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     render(<ProviderSettings />);
@@ -143,7 +143,7 @@ describe("the Models section", () => {
     const connect = vi.spyOn(api, "connectProvider").mockResolvedValue(LIST);
     render(<ProviderSettings />);
     const dialog = await detail("Connect Cloudflare Workers AI");
-    expect(dialog.getByText("Models · Free")).toBeTruthy();
+    expect(dialog.getByText("Providers · Free")).toBeTruthy();
     expect(dialog.getByText("Needs a Cloudflare Workers AI API key.")).toBeTruthy();
     fireEvent.change(dialog.getByLabelText("Cloudflare Workers AI API key", { exact: true }), { target: { value: "cf-token-value" } });
     expect(dialog.getByText("Needs an account ID: 32 characters, 0 to 9 and a to f.")).toBeTruthy();

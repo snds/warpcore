@@ -411,13 +411,13 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     </>
   );
 
-  const overline = meta("Models", PLAN_WORDS[plan]);
+  const overline = meta("Providers", PLAN_WORDS[plan]);
 
   if (screen)
     return (
       <>
         <DetailChrome
-          back={{ onBack: tryClose, label: "Back to Models" }}
+          back={{ onBack: tryClose, label: "Back to Providers" }}
           actions={
             canEdit && mode === "edit" ? <FloatButton size="l" kind="primary" icon="checkmark" label="Save" disabled={busy !== null || Boolean(saveReason)} onClick={() => void save()} /> : undefined
           }

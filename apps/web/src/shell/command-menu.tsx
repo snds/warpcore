@@ -27,7 +27,7 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "Your notes", icon: "notebook", path: NOTES_PATH, also: "workspace memory brain knows" },
   { label: "Settings", icon: "settings", path: SETTINGS_PATH_ROOT, keys: "mod ," },
   { label: "Profile", icon: "user--avatar", path: settingsPath("profile"), also: "settings name photo picture account" },
-  { label: "Models", icon: "machine-learning-model", path: settingsPath("models"), also: "settings providers" },
+  { label: "Providers", icon: "machine-learning-model", path: settingsPath("models"), also: "settings models api key sign in endpoint" },
   { label: "Tasks settings", icon: "settings--adjust", path: settingsPath("tasks"), also: "download sources" },
   { label: "Appearance", icon: "color-palette", path: settingsPath("appearance"), also: "settings theme" },
   { label: "About", icon: "information", path: settingsPath("about"), also: "settings updates version" },

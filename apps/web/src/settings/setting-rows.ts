@@ -6,7 +6,6 @@ import type { SettingsSection } from "../chat/route";
  */
 export const SETTING_ROWS: { label: string; section: SettingsSection; also?: string }[] = [
   { label: "Theme", section: "appearance", also: "dark light graphite stone system" },
-  { label: "Providers", section: "models", also: "api key sign in endpoint" },
   { label: "Before anything lands", section: "tasks", also: "review approve" },
   { label: "Download sources", section: "tasks", also: "registry npm" },
   { label: "Version", section: "about", also: "reload" },
