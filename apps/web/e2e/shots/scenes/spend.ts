@@ -11,17 +11,19 @@ import { TASKS_NOT_WAITING } from "../world/tasks";
 
 const SIZES: Scene["sizes"] = ["phone", "desktop", "medium"];
 const page$ = (page: Page) => page.getByRole("region", { name: "Spend", exact: true }).first();
+/** The daily cap: a field group on wider screens, an "Each day" row in the Caps card on a phone. */
+const dailyCap = (page: Page) => page$(page).getByRole("group", { name: "Daily cap" }).or(page$(page).locator('[data-cap="daily"]'));
 
 async function spendPage(page: Page) {
   await page.goto("/spend");
   await expect(page$(page).getByRole("progressbar", { name: "Today" })).toBeVisible();
-  await expect(page$(page).getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
+  await expect(dailyCap(page)).toContainText("$10.00");
 }
 
 /** The Caps layer, from the Daily cap row's Change. */
 async function capsLayer(page: Page) {
   await spendPage(page);
-  await page$(page).getByRole("group", { name: "Daily cap" }).getByRole("button", { name: "Change" }).click();
+  await dailyCap(page).getByRole("button", { name: /^Change( the daily cap)?$/ }).click();
   const layer = page.getByRole("dialog", { name: "Caps" });
   await expect(layer.getByRole("textbox", { name: "Daily cap" })).toBeFocused();
   return layer;
