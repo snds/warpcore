@@ -378,7 +378,7 @@ test("in a doc, Cmd or Ctrl + K opens the command menu, and makes a link only of
   await page.keyboard.type("Link me");
   // Nothing selected: the command menu, as everywhere.
   await page.keyboard.press("ControlOrMeta+k");
-  const menu = page.getByRole("dialog", { name: "Commands" });
+  const menu = page.getByRole("dialog", { name: "Search" });
   await expect(menu).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

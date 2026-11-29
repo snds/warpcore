@@ -11,7 +11,9 @@ import { goBack, navigate } from "../shell/navigation";
 import { ShellNotices } from "../shell/notices";
 import { projectHref, projectMark, useInactiveProjects, useProjects } from "../shell/projects";
 import { TaskRow } from "../tasks/task-row";
+import { NEW_DRAFT, saveDraft } from "../chat/drafts";
 import { useChatActions } from "./chat-actions";
+import { askDraft, hitsOf } from "./hits";
 import { useSearch, type Found } from "./use-search";
 import { holdsWords, scopeOf, SECTION_LIMIT, TASK_CAP, type Scope } from "./words";
 
@@ -241,6 +243,23 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
                 </ChatRowHostProvider>
               )}
             </>
+          )}
+          {search.query && (
+            <section aria-label="Ask" className="flex flex-col pt-2">
+              <div role="list" aria-label="Ask">
+                <ListRow
+                  role="listitem"
+                  metaStyle="plain"
+                  leading={<Icon name="chat" />}
+                  title="Ask about this in a new chat"
+                  meta="Starts a chat with these results"
+                  onClick={() => {
+                    saveDraft(NEW_DRAFT, askDraft(text, hitsOf(search)));
+                    navigate("/new");
+                  }}
+                />
+              </div>
+            </section>
           )}
         </div>
       </div>

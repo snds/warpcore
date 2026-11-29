@@ -404,20 +404,6 @@ describe("the create button", () => {
   });
 });
 
-describe("Search", () => {
-  it("opens from the sidebar, and puts the caret in its field", async () => {
-    serve();
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    fireEvent.click(within(places()).getByRole("link", { name: "Search" }));
-    expect(window.location.pathname).toBe("/search");
-    expect(current()).toEqual(["Search"]);
-    expect(await screen.findByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveFocus();
-    // On Search the create button makes a chat.
-    expect(createButton()).toHaveAccessibleName("New chat");
-  });
-});
-
 describe("keys", () => {
   it("Ctrl or Cmd + comma opens Settings from anywhere", async () => {
     serve();
@@ -451,13 +437,31 @@ describe("keys", () => {
 });
 
 describe("keys for Search and the two layers", () => {
-  it("/ goes to Search, and from Search puts the caret back in its field", async () => {
+  // First of the tests that open the menu: only its first opening has to wait for it to load.
+  it("keys typed while the command menu is on its way go nowhere, not to the page behind", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
+    // fireEvent answers false when the key was taken.
+    expect(fireEvent.keyDown(document.body, { key: "y" })).toBe(false);
+    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    // Once it's there, keys are its own again.
+    expect(fireEvent.keyDown(document.body, { key: "y" })).toBe(true);
+  });
+
+  it("/ opens the Search layer, and on the Search page puts the caret back in its field", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
     go("/tasks");
     fireEvent.keyDown(document.body, { key: "/" });
-    expect(window.location.pathname).toBe("/search");
+    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/tasks");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull());
+    go("/search");
     const field = await screen.findByRole("searchbox", { name: "Search tasks, docs, chats" });
     act(() => screen.getByRole("radio", { name: "Chats" }).focus());
     fireEvent.keyDown(document.activeElement!, { key: "/" });
@@ -465,28 +469,14 @@ describe("keys for Search and the two layers", () => {
     expect(window.location.pathname).toBe("/search");
   });
 
-  // First of the tests that open the menu: only its first opening has to wait for it to load.
-  it("keys typed while the command menu is on its way go nowhere, not to the page behind", async () => {
-    serve();
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-    expect(screen.queryByRole("dialog", { name: "Commands" })).toBeNull();
-    // fireEvent answers false when the key was taken.
-    expect(fireEvent.keyDown(document.body, { key: "y" })).toBe(false);
-    expect(await screen.findByRole("dialog", { name: "Commands" })).toBeInTheDocument();
-    // Once it's there, keys are its own again.
-    expect(fireEvent.keyDown(document.body, { key: "y" })).toBe(true);
-  });
-
   it("Ctrl or Cmd + K opens the command menu, and the same keys close it", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-    expect(await screen.findByRole("dialog", { name: "Commands" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "k", metaKey: true });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Commands" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull());
   });
 
   it("? opens the keys list", async () => {
@@ -507,6 +497,30 @@ describe("keys for Search and the two layers", () => {
     fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Search", () => {
+  it("opens from the sidebar as the Search layer, over the page, starting in its place", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    go("/tasks");
+    fireEvent.click(within(places()).getByRole("link", { name: "Search" }));
+    const layer = await screen.findByRole("dialog", { name: "Search" });
+    expect(window.location.pathname).toBe("/tasks");
+    expect(within(layer).getByRole("group", { name: "Searching in" })).toHaveTextContent("In Tasks");
+  });
+
+  it("the Search page still opens by its address, with its field", async () => {
+    serve();
+    render(<Shell />);
+    await screen.findByRole("textbox", { name: "Message" });
+    go("/search");
+    expect(current()).toEqual(["Search"]);
+    expect(await screen.findByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveFocus();
+    // On Search the create button makes a chat.
+    expect(createButton()).toHaveAccessibleName("New chat");
   });
 });
 
