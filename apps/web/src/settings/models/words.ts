@@ -55,14 +55,29 @@ export function aliasesOf(state: ProvidersResponse | null): string[] {
 /** An account ID is 32 characters, digits and a to f. */
 export const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 
-/** The Providers page's groups (U-22, Settings review): your own computers first, then paid accounts, then free cloud. */
-export type ProviderGroup = "computers" | "accounts" | "free";
+/**
+ * The Providers page's groups (U-22, Settings review; "ways to run", 2026-11-28): models on this
+ * computer, then on your network, then paid accounts, then free cloud.
+ */
+export type ProviderGroup = "this" | "network" | "accounts" | "free";
 export const GROUP_WORDS: Record<ProviderGroup, string> = {
-  computers: "Your computers",
+  this: "On this computer",
+  network: "On your network",
   accounts: "Accounts",
   free: "Free cloud",
 };
-export const GROUP_ORDER: ProviderGroup[] = ["computers", "accounts", "free"];
+export const GROUP_ORDER: ProviderGroup[] = ["this", "network", "accounts", "free"];
+
+/** This computer itself: loopback, `localhost`, or Docker's name for the host the server runs on. */
+export function isThisComputer(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return host === "localhost" || host === "::1" || host.endsWith(".localhost") || host === "host.docker.internal" || host.startsWith("127.");
+  } catch {
+    return false;
+  }
+}
 
 /** An address on this computer or the home network: loopback, private ranges, `.local`, or Docker's name for the host. */
 export function isLocalAddress(url: string | undefined): boolean {
@@ -80,9 +95,15 @@ export function isLocalAddress(url: string | undefined): boolean {
   return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
 }
 
-/** Which group a provider sits in: an endpoint you added at a local address is one of your computers; the rest go by plan. */
+/** Which group a provider sits in: an endpoint you added on this computer or a home address; the rest go by plan. */
 export const groupOf = (provider: ProviderInfo): ProviderGroup =>
-  provider.custom && isLocalAddress(provider.baseUrl) ? "computers" : provider.plan === "paid" ? "accounts" : "free";
+  provider.custom && isThisComputer(provider.baseUrl)
+    ? "this"
+    : provider.custom && isLocalAddress(provider.baseUrl)
+      ? "network"
+      : provider.plan === "paid"
+        ? "accounts"
+        : "free";
 
 /** One line of the Disconnect question: what happens to a job group this provider answers. */
 export type DisconnectEffect = { alias: string; icon: "arrow--right" | "laptop" | "warning"; words: string };

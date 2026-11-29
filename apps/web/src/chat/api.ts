@@ -1,4 +1,4 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -173,6 +173,8 @@ export const api = {
   removeProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}`, undefined, "DELETE"),
   disconnectProvider: (id: string) => request(ProvidersResponse, `/providers/${encodeURIComponent(id)}/key`, undefined, "DELETE"),
   restoreProviders: (id?: string) => request(ProvidersResponse, "/providers/restore", id ? { id } : {}),
+  /** Look for computers on the home network: Ollama and LM Studio, with their models. */
+  scanForComputers: () => request(ScanResponse, "/providers/scan", {}),
   addProvider: (endpoint: AddProviderRequest) => request(ProvidersResponse, "/providers", endpoint),
   /** Where to send the browser to sign in. It comes back to the app with `?settings=providers&signin=…`. */
   startOpenRouterSignIn: () => request(z.object({ url: z.string().url() }), "/providers/openrouter/sign-in", {}).then((r) => r.url),

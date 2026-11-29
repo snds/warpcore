@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppFrameColumn, AppFrameInset, StatusLabel, Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
-import type { ProviderInfo } from "@warpcore/contracts";
+import type { FoundComputer, ProviderInfo } from "@warpcore/contracts";
 import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
 import { settingsPath } from "../../chat/route";
@@ -11,6 +11,7 @@ import { useToast } from "../../shell/toasts";
 import { takeSignInOutcome } from "../open-settings";
 import { AddEndpoint } from "./add-endpoint";
 import { AddProvider, type EndpointKind } from "./add-provider";
+import { LookForComputers } from "./look-for-computers";
 import { ProviderDetail } from "./provider-detail";
 import { applyProviders, loadProviders, useProviders } from "./providers-store";
 import { aliasLabel } from "../../chat/auto-alias";
@@ -68,6 +69,8 @@ export function ProviderSettings() {
   const [outcome] = useState(takeSignInOutcome);
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState<EndpointKind | null>(null);
+  const [looking, setLooking] = useState(false);
+  const [found, setFound] = useState<FoundComputer | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
@@ -228,13 +231,32 @@ export function ProviderSettings() {
           requestAnimationFrame(() => document.getElementById(ADD_ID)?.focus());
         }}
         onEndpoint={setAdding}
+        onLook={() => setLooking(true)}
+      />
+      <LookForComputers
+        open={looking}
+        onClose={() => {
+          setLooking(false);
+          requestAnimationFrame(() => document.getElementById(ADD_ID)?.focus());
+        }}
+        onPick={(computer) => {
+          setLooking(false);
+          setFound(computer);
+          setAdding("computer");
+        }}
+        onByAddress={() => {
+          setLooking(false);
+          setAdding("computer");
+        }}
       />
       <AddEndpoint
         open={adding !== null}
         kind={adding ?? "address"}
+        found={found}
         aliases={aliasesOf(data)}
         onClose={() => {
           setAdding(null);
+          setFound(null);
           requestAnimationFrame(() => document.getElementById(ADD_ID)?.focus());
         }}
       />

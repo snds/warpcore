@@ -378,6 +378,18 @@ export const AddProviderRequest = z
   .strict();
 export type AddProviderRequest = z.infer<typeof AddProviderRequest>;
 
+/** A model server that answered on the home network (Look for computers): Ollama or LM Studio, and its models' names. */
+export const FoundComputer = z.object({
+  host: z.string().max(253),
+  kind: z.enum(["ollama", "lmstudio"]),
+  baseUrl: z.string().url().max(300),
+  models: z.array(z.string().max(200)).max(50),
+});
+export type FoundComputer = z.infer<typeof FoundComputer>;
+/** POST /api/providers/scan: what Look for computers found, minus the computers already added. */
+export const ScanResponse = z.object({ found: z.array(FoundComputer).max(200) });
+export type ScanResponse = z.infer<typeof ScanResponse>;
+
 /** GET /api/aliases. Empty until a gateway is connected. */
 export const AliasesResponse = z.object({ aliases: z.array(AliasInfo) });
 export type AliasesResponse = z.infer<typeof AliasesResponse>;

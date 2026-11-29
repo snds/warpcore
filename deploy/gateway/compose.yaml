@@ -48,6 +48,10 @@ services:
       # Claude's key from before it moved into Settings: connected once on start if Claude isn't, then
       # never read again. Remove it from .env once Settings shows Claude connected.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Look for computers: the desktop's address says which home network to look on. LAN_SCAN adds
+      # more, comma-separated (an address or a.b.c.0/24 each), for a network the desktop isn't on.
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-}
+      LAN_SCAN: ${LAN_SCAN:-}
     volumes:
       - ../../apps/provider-admin/server.mjs:/app/server.mjs:ro
       - ./providers.json:/app/providers.json:ro

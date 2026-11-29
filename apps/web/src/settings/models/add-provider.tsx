@@ -16,8 +16,9 @@ const HOW = { key: "Paste a key", signIn: "Sign in", keyAndId: "Key and account 
 
 /**
  * Add a provider (Settings review, Providers board): every kind in one picker. A catalog provider that
- * isn't connected opens its own page to connect; one that was removed is added back first. A computer
- * on your network, or any OpenAI-compatible address, opens the endpoint form. A form-size dialog; a
+ * isn't connected opens its own page to connect; one that was removed is added back first. Look for
+ * computers finds Ollama and LM Studio on the network; a computer by its address, or any
+ * OpenAI-compatible address, opens the endpoint form. A form-size dialog; a
  * sheet on a phone.
  */
 export function AddProvider({
@@ -25,11 +26,14 @@ export function AddProvider({
   state,
   onClose,
   onEndpoint,
+  onLook,
 }: {
   open: boolean;
   state: ProvidersResponse | null;
   onClose: () => void;
   onEndpoint: (kind: EndpointKind) => void;
+  /** Opens Look for computers. */
+  onLook: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +93,18 @@ export function AddProvider({
         {hidden.map((p) => (
           <ListRow key={p.id} render={<li />} data-add-provider={p.id} title={p.label} meta="Removed · adds it back" disabled={busy !== null} onClick={() => void addBack(p.id)} />
         ))}
-        <ListRow render={<li />} data-add-provider="computer" title="A computer on your network" meta="Ollama, LM Studio" disabled={busy !== null} onClick={() => endpoint("computer")} />
+        <ListRow
+          render={<li />}
+          data-add-provider="look"
+          title="Look for computers"
+          meta="Finds Ollama and LM Studio on your network"
+          disabled={busy !== null}
+          onClick={() => {
+            close();
+            onLook();
+          }}
+        />
+        <ListRow render={<li />} data-add-provider="computer" title="A computer, by its address" meta="Ollama, LM Studio" disabled={busy !== null} onClick={() => endpoint("computer")} />
         <ListRow render={<li />} data-add-provider="address" title="Any OpenAI-compatible address" meta="Name, address, key" disabled={busy !== null} onClick={() => endpoint("address")} />
       </ul>
       {error && (

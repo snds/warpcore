@@ -44,6 +44,13 @@ In a connected provider's detail:
 - **Remove** (at the bottom left): takes it off the list too. It asks first. It then shows under
   **Removed**, with **Add back**. **Restore defaults**, under the list, brings back every one.
 
+**Look for computers**, in **Add provider**: the server looks on your home network for Ollama (port
+11434) and LM Studio (port 1234) and lists what answered, with its models. Pick one, and the form below
+opens with its name and address filled in and its models offered for each alias. It looks around the
+desktop's address and the computers you added; `LAN_SCAN` in `deploy/gateway/.env` adds more networks
+(comma-separated, an address or `a.b.c.0/24` each). Nothing found? The model server has to take
+connections from the network, not only from its own computer.
+
 **Add endpoint**, under the list: any OpenAI-compatible server — a name, its base URL (ending in `/v1`
 usually), an optional key, and a model ID for each alias. Public `https` addresses only, unless you turn
 on **Allow local network** (for a server on your LAN or Tailscale). **May train on prompts** starts on, so

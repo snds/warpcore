@@ -99,25 +99,26 @@ describe("the Providers section", () => {
     expect(screen.getByRole("button", { name: "Restore defaults" })).toBeTruthy();
   });
 
-  it("groups the rows: your computers, then accounts, then free cloud, and leaves out a group with nothing in it", async () => {
+  it("groups the rows: this computer, your network, then accounts, then free cloud, and leaves out a group with nothing in it", async () => {
     const pc = provider({ id: "custom-pc", label: "Enterprise PC", custom: true, baseUrl: "http://10.42.1.20:11434/v1" });
     const claude = provider({ id: "anthropic", label: "Claude", plan: "paid", plans: ["paid"], connected: true });
     vi.spyOn(api, "providers").mockResolvedValue({ ...LIST, providers: [...LIST.providers, claude, pc] });
     render(<ProviderSettings />);
     await screen.findByRole("button", { name: "Connect Groq" });
     const groups = [...document.querySelectorAll("[data-provider-group]")].map((g) => g.getAttribute("data-provider-group"));
-    expect(groups).toEqual(["computers", "accounts", "free"]);
+    expect(groups).toEqual(["network", "accounts", "free"]);
     const inGroup = (g: string) => [...document.querySelectorAll(`[data-provider-group="${g}"] [data-provider]`)].map((r) => r.getAttribute("data-provider"));
-    expect(inGroup("computers")).toEqual(["custom-pc"]);
+    expect(inGroup("network")).toEqual(["custom-pc"]);
     expect(inGroup("accounts")).toEqual(["anthropic"]);
     expect(inGroup("free")).toEqual(["groq", "gemini", "openrouter", "cloudflare"]);
-    expect(screen.getByRole("heading", { name: "Your computers" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "On your network" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "On this computer" })).toBeNull();
     cleanup();
     resetProviders();
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     render(<ProviderSettings />);
     await screen.findByRole("button", { name: "Connect Groq" });
-    expect(screen.queryByRole("heading", { name: "Your computers" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "On your network" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Free cloud" })).toBeTruthy();
   });
@@ -305,7 +306,7 @@ describe("the Providers section", () => {
     const picker = within(await screen.findByRole("dialog", { name: "Add a provider" }));
     // Not connected ones, then removed ones, then the two you type in. Connected ones aren't offered.
     const rows = [...document.querySelectorAll("[data-add-provider]")].map((r) => r.getAttribute("data-add-provider"));
-    expect(rows).toEqual(["groq", "openrouter", "cloudflare", "deepinfra", "computer", "address"]);
+    expect(rows).toEqual(["groq", "openrouter", "cloudflare", "deepinfra", "look", "computer", "address"]);
     expect(picker.getByText("Free · Sign in")).toBeTruthy();
     expect(picker.getByText("Free · Key and account ID")).toBeTruthy();
     fireEvent.click(picker.getByRole("button", { name: /^Groq/ }));
@@ -325,11 +326,36 @@ describe("the Providers section", () => {
     window.history.replaceState(null, "", "/settings/models");
     render(<ProviderSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a provider" })).getByRole("button", { name: /^A computer on your network/ }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a provider" })).getByRole("button", { name: /^A computer, by its address/ }));
     const form = within(await screen.findByRole("form", { name: "Add a computer" }));
     expect((form.getByLabelText("Base URL") as HTMLInputElement).value).toBe("http://");
     expect(form.getByRole("switch", { name: "May train on prompts" }).getAttribute("aria-checked")).toBe("false");
     expect(form.getByRole("switch", { name: "Allow local network" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("looks for computers, and fills the form with the one picked; nothing found offers the address form", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const scan = vi.spyOn(api, "scanForComputers").mockResolvedValue({ found: [{ host: "192.168.1.20", kind: "ollama", baseUrl: "http://192.168.1.20:11434/v1", models: ["llama3.1:8b", "qwen2.5-coder:7b"] }] });
+    render(<ProviderSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a provider" })).getByRole("button", { name: /^Look for computers/ }));
+    const looking = within(await screen.findByRole("dialog", { name: "Look for computers" }));
+    fireEvent.click(await looking.findByRole("button", { name: /^Ollama on 192\.168\.1\.20/ }));
+    const form = within(await screen.findByRole("form", { name: "Add a computer" }));
+    expect((form.getByLabelText("Name") as HTMLInputElement).value).toBe("Ollama on 192.168.1.20");
+    expect((form.getByLabelText("Base URL") as HTMLInputElement).value).toBe("http://192.168.1.20:11434/v1");
+    expect([...document.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"))).toEqual(["llama3.1:8b", "qwen2.5-coder:7b"]);
+    expect(scan).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    resetProviders();
+    scan.mockResolvedValue({ found: [] });
+    render(<ProviderSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a provider" })).getByRole("button", { name: /^Look for computers/ }));
+    expect(await screen.findByText("No computers found.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add by address" }));
+    expect(await screen.findByRole("form", { name: "Add a computer" })).toBeTruthy();
   });
 
   it("adds a custom endpoint, marked as may-train and public-only unless changed", async () => {

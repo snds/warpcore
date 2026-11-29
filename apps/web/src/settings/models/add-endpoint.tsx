@@ -4,7 +4,9 @@ import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
 import { applyProviders } from "./providers-store";
 import { wordsFor } from "./words";
+import type { FoundComputer } from "@warpcore/contracts";
 import type { EndpointKind } from "./add-provider";
+import { foundLabel } from "./look-for-computers";
 
 type Draft = {
   label: string;
@@ -34,15 +36,30 @@ const TITLE: Record<EndpointKind, string> = { address: "Add endpoint", computer:
  * "Discard changes?"; a key typed here is never kept. As "A computer on your network" it starts as a
  * local http address that doesn't train.
  */
-export function AddEndpoint({ open, kind = "address", aliases, onClose }: { open: boolean; kind?: EndpointKind; aliases: string[]; onClose: () => void }) {
+export function AddEndpoint({
+  open,
+  kind = "address",
+  found = null,
+  aliases,
+  onClose,
+}: {
+  open: boolean;
+  kind?: EndpointKind;
+  /** A computer Look for computers found: its name and address are filled in, and its models offered. */
+  found?: FoundComputer | null;
+  aliases: string[];
+  onClose: () => void;
+}) {
   const { refreshAliases } = useConversation();
   const formId = useId();
-  const start = START[kind];
+  const modelsId = useId();
+  const start: Draft = found ? { ...COMPUTER, label: foundLabel(found), baseUrl: found.baseUrl } : START[kind];
   const [draft, setDraft] = useState<Draft>(start);
-  // A new kind starts from its own blank form.
-  const [shownKind, setShownKind] = useState(kind);
-  if (shownKind !== kind) {
-    setShownKind(kind);
+  // A new kind, or another found computer, starts from its own form.
+  const shape = `${kind} ${found?.baseUrl ?? ""}`;
+  const [shownShape, setShownShape] = useState(shape);
+  if (shownShape !== shape) {
+    setShownShape(shape);
     setDraft(start);
   }
   const [busy, setBusy] = useState(false);
@@ -57,7 +74,7 @@ export function AddEndpoint({ open, kind = "address", aliases, onClose }: { open
   );
   const ready = Boolean(draft.label.trim() && /^https?:\/\/.+/.test(draft.baseUrl.trim()) && Object.keys(mapped).length > 0);
   const reason = ready ? undefined : "Needs a name, an http or https address, and one model.";
-  const typed = draft.label !== "" || draft.baseUrl !== start.baseUrl || draft.key !== "" || Object.values(draft.models).some(Boolean);
+  const typed = draft.label !== start.label || draft.baseUrl !== start.baseUrl || draft.key !== "" || Object.values(draft.models).some(Boolean);
 
   const close = () => {
     setDraft(start);
@@ -128,13 +145,21 @@ export function AddEndpoint({ open, kind = "address", aliases, onClose }: { open
               key={alias}
               label={alias}
               value={draft.models[alias] ?? ""}
-              placeholder="Model ID, or empty"
+              placeholder={found && found.models.length > 0 ? "Pick a model, or leave empty" : "Model ID, or empty"}
+              list={found && found.models.length > 0 ? modelsId : undefined}
               spellCheck={false}
               autoComplete="off"
               onChange={(e) => set({ models: { ...draft.models, [alias]: e.target.value } })}
               disabled={busy}
             />
           ))}
+          {found && found.models.length > 0 && (
+            <datalist id={modelsId}>
+              {found.models.map((model) => (
+                <option key={model} value={model} />
+              ))}
+            </datalist>
+          )}
           <div>
             <ToggleRow label="May train on prompts" description="Tasks won't use it while this is on." checked={draft.trains} onCheckedChange={(trains) => set({ trains })} disabled={busy} />
             <ToggleRow
