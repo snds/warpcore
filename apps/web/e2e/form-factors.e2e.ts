@@ -218,9 +218,9 @@ for (const size of SIZES) {
         await expect(bottomRow(page)).toHaveCount(0);
         await expect(topRow(page)).toHaveCount(0);
       } else if (size.shell === "phone") {
-        // The top row: the lockup at the start, Settings at the end, 16 from the edges.
-        await expect(topRow(page).locator('[data-slot="app-lockup"]')).toBeVisible();
-        const settings = (await topRow(page).getByRole("button", { name: "Settings" }).boundingBox())!;
+        // Home's head: the greeting at the start, no lockup, Settings at the end, 16 from the edges (page review, Home).
+        await expect(page.locator('[data-slot="app-lockup"]')).toHaveCount(0);
+        const settings = (await page.getByRole("button", { name: "Settings" }).boundingBox())!;
         expect(settings.x + settings.width).toBeCloseTo(size.width - EDGE, 0);
         // The bottom row: the tab bar, then Search; 48 high, 16 from the sides and the foot (Warpcore canvas, Phone).
         const search = (await bottomRow(page).getByRole("button", { name: "Search" }).boundingBox())!;

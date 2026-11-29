@@ -77,10 +77,14 @@ async function barsAtTheBottom(page: Page) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("a tab screen with a page head has no lockup row: its title is large-title (28), with Settings on its row (Sean, 2026-11-27)", async ({ page }) => {
+  test("a tab screen with a page head has no lockup row: its title is large-title (28), with Settings on Home's row only (Sean, 2026-11-27; page review)", async ({ page }) => {
     await open(page, "/chats");
+    await expect(page.locator('[data-slot="page-head"]').getByRole("heading", { level: 1, name: "Chats" })).toBeVisible();
+    // The other tabs' heads hold their own actions alone: at most two (page review, shared fix 11).
+    await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
     const head = page.locator('[data-slot="page-head"]');
-    await expect(head.getByRole("heading", { level: 1, name: "Chats" })).toBeVisible();
     await expect(head).toHaveAttribute("data-size", "phone");
     await expect(page.locator('[data-slot="app-lockup"]')).toHaveCount(0);
     const settings = head.getByRole("button", { name: "Settings" });
@@ -93,8 +97,8 @@ test.describe("on a phone", () => {
   });
 
   test("the rows as drawn: 48 high, 16 from the edges, Search on the right, and nothing primary at the bottom", async ({ page }) => {
-    await open(page, "/tasks");
-    // Board has a page head, so Settings stands on the head's row and there's no lockup (Sean, 2026-11-27).
+    await open(page, "/");
+    // Home has a page head, so Settings stands on the head's row and there's no lockup (Sean, 2026-11-27; page review).
     // Wait for the head to take it: until it mounts, the row draws the lockup for a moment.
     const settings = page.locator('[data-slot="app-frame-page-head-top-actions"]').getByRole("button", { name: "Settings" });
     await expect(settings).toBeVisible();
@@ -214,14 +218,14 @@ test.describe("on a phone", () => {
   });
 
   test("Settings and Spend are pushed screens: a way back, and nothing at the foot", async ({ page }) => {
-    await open(page, "/tasks");
+    await open(page, "/");
     await page.locator('[data-slot="app-frame-page-head-top-actions"]').getByRole("button", { name: "Settings" }).click();
     await expect(page).toHaveURL("/settings");
     await expect(topRow(page).getByRole("button", { name: "Back" })).toBeVisible();
     await expect(topRow(page)).toContainText("Settings");
     await expect(page.locator('[data-slot="app-frame-bottom-row"]')).toHaveCount(0);
     await topRow(page).getByRole("button", { name: "Back" }).click();
-    await expect(page).toHaveURL("/tasks");
+    await expect(page).toHaveURL("/");
     await page.goto("/spend");
     await expect(topRow(page).getByRole("button", { name: "Back" })).toBeVisible();
     await expect(page.locator('[data-slot="app-frame-bottom-row"]')).toHaveCount(0);
@@ -241,13 +245,11 @@ test.describe("on a phone", () => {
 test.describe("on a narrow phone", () => {
   test.use({ viewport: { width: 344, height: 882 } });
 
-  test("the lockup keeps its mark and drops its wordmark", async ({ page }) => {
-    // Home keeps the lockup row; a tab screen with a page head (Board) has none (Sean, 2026-11-27).
+  test("Home has no lockup row either: its greeting heads it, Settings on its row (page review, Home)", async ({ page }) => {
     await open(page, "/");
-    await expect(topRow(page).locator('[data-slot="app-lockup"]')).toBeVisible();
-    // Still its name for a screen reader.
-    await expect(topRow(page).locator('[data-slot="app-lockup-name"]')).toHaveClass(/\bsr-only\b/);
-    await expect(topRow(page).locator('[data-slot="app-lockup-mark"]')).toBeVisible();
+    await expect(page.locator('[data-slot="page-head"]').getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator('[data-slot="app-lockup"]')).toHaveCount(0);
+    await expect(page.locator('[data-slot="app-frame-page-head-top-actions"]').getByRole("button", { name: "Settings" })).toBeVisible();
   });
 });
 

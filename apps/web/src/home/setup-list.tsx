@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { Button, buttonVariants, ListRow, SectionHeader, useAppFrame } from "@unicron/ui";
+import { Button, buttonVariants, Icon, ListRow, useAppFrame } from "@unicron/ui";
+import { RowChevron, RowGroup } from "../shell/row-group";
 import { ProjectsResponse, type Project } from "@warpcore/contracts";
 import { apiRequest } from "../chat/api";
 import { PROJECTS_CHANGED } from "../shell/projects";
@@ -33,7 +34,7 @@ function installed(): boolean {
   return standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true;
 }
 
-type Step = { id: string; title: string; how: string; done: boolean; action: ReactNode };
+type Step = { id: string; title: string; how: string; done: boolean; action: ReactNode; href?: string | null; onOpen?: () => void };
 
 /** The steps, each ticked from what the app already knows. Pure, so it can be tested without a screen. */
 export function setupSteps(projects: readonly Project[], { phone, standalone }: { phone: boolean; standalone: boolean }) {
@@ -89,6 +90,7 @@ export function SetupList() {
       title: "Make a project",
       how: "Chats, tasks and docs about one thing stay together.",
       done: facts.project,
+      onOpen: () => setMaking(true),
       action: (
         <Button variant="secondary" size="sm" onClick={() => setMaking(true)}>
           New project
@@ -100,6 +102,7 @@ export function SetupList() {
       title: "Add a repo",
       how: "Tasks work in it and push their changes.",
       done: facts.repo,
+      href: settingsOf("repos"),
       action: settingsOf("repos") ? link(settingsOf("repos")!, "Add a repo", "Add") : null,
     },
     {
@@ -107,6 +110,7 @@ export function SetupList() {
       title: "Connect Linear",
       how: "Issues show as tasks, and tasks update their issues.",
       done: facts.linear,
+      href: settingsOf("connectors"),
       action: settingsOf("connectors") ? link(settingsOf("connectors")!, "Connect Linear", "Connect") : null,
     },
     ...(facts.install === null
@@ -122,36 +126,40 @@ export function SetupList() {
     setHidden(true);
   };
 
+  // Only what's left (page review, Home): a done step leaves the list. On a phone a row opens where it's done.
+  const open = steps.filter((s) => !s.done);
   return (
-    <section aria-label="Set up Warpcore" data-setup-list="" className="flex flex-col">
-      <SectionHeader
+    <>
+      <RowGroup
+        label="Set up Warpcore"
         title="Set up Warpcore"
-        level={2}
+        data-setup-list=""
         action={
           <Button variant="ghost" size="sm" onClick={hide}>
             Hide
           </Button>
         }
-      />
-      <div role="list" aria-label="Set up Warpcore">
-        {steps.map((step) => (
+      >
+        {open.map((step) => (
           <ListRow
             key={step.id}
             role="listitem"
             data-step={step.id}
-            data-done={step.done || undefined}
+            metaStyle="plain"
             title={step.title}
-            meta={step.done ? "Done" : step.how}
-            statusMark={step.done ? { icon: "checkmark", label: "Done", tone: "neutral" } : undefined}
-            action={step.done ? undefined : (step.action ?? undefined)}
+            meta={step.how}
+            leading={<Icon name="radio-button" tone="muted" />}
+            href={phone && step.href ? step.href : undefined}
+            onClick={phone && !step.href ? step.onOpen : undefined}
+            action={phone ? (step.href || step.onOpen ? <RowChevron /> : undefined) : (step.action ?? undefined)}
           />
         ))}
-      </div>
+      </RowGroup>
       {making && (
         <Suspense fallback={null}>
           <NewProjectDialog onClose={() => setMaking(false)} />
         </Suspense>
       )}
-    </section>
+    </>
   );
 }

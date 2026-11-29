@@ -75,15 +75,9 @@ describe("Home's reminders (TH.6)", () => {
     expect(screen.getByText(/Check the chili couldn't run/)).toBeTruthy();
   });
 
-  it("counts reminders on the Needs you chip", () => {
+  it("lists reminders under Needs you, in one rounded group", () => {
     render(<HomeBoard tasks={[]} projects={[]} reminders={[run(), run({ id: "00000000-0000-4000-8000-0000000000a2" })]} />);
-    expect(screen.getByRole("radio", { name: /Needs you/ }).textContent).toMatch(/2/);
-  });
-
-  it("hides reminders when one project is picked, since they belong to none", () => {
-    render(<HomeBoard tasks={[]} projects={[project]} reminders={[run()]} />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: project.id } });
-    expect(screen.queryByText("Check the chili")).toBeNull();
+    expect(within(screen.getByRole("list", { name: "Needs you" })).getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("shows nothing extra when nothing went off", () => {

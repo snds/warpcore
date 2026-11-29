@@ -84,7 +84,8 @@ test("the bare address opens Home, with what needs you first", async ({ page }) 
   await serve(page);
   await page.goto("/");
   await expect(home(page).getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening)/);
-  await expect(home(page).getByText("1 thing needs you. 1 task is running.")).toBeVisible();
+  // No line of counts under the greeting (page review, shared fix 3).
+  await expect(home(page).getByText("1 thing needs you. 1 task is running.")).toHaveCount(0);
   await expect(home(page).getByRole("textbox", { name: "Message" })).toBeVisible();
 
   // A question is an Ask Row: answered right here, the safe answer recommended.
@@ -105,14 +106,9 @@ test("the bare address opens Home, with what needs you first", async ({ page }) 
   await board.getByRole("button", { name: /^Done/ }).click();
   await expect(board.getByText("Plant the beans")).toBeVisible();
 
-  // The chips pick one group; the select picks a project.
-  await board.getByRole("radio", { name: /^Working/ }).click();
-  await expect(board.getByRole("list", { name: "Needs you" })).toHaveCount(0);
-  await expect(working).toBeVisible();
-  await board.getByRole("radio", { name: "All" }).click();
-  await board.getByRole("combobox", { name: "Project" }).selectOption({ label: "Garden" });
-  await expect(working).toHaveCount(0);
-  await expect(board.getByText("Plant the beans")).toBeVisible();
+  // No chips or project select: Home lists every group in its own rounded card (page review, Home).
+  await expect(board.getByRole("radio")).toHaveCount(0);
+  await expect(board.getByRole("combobox", { name: "Project" })).toHaveCount(0);
   await expect(home(page).getByRole("list", { name: "Projects" })).toHaveCount(0);
 });
 
@@ -291,10 +287,9 @@ test.describe("on a phone", () => {
   });
 });
 
-test("with nothing waiting, Home says so in one line", async ({ page }) => {
+test("with nothing waiting, Home has no Needs you group", async ({ page }) => {
   await serve(page, { tasks: [] });
   await page.goto("/");
-  await expect(home(page).getByText("Nothing needs you.")).toBeVisible();
   await expect(page.getByRole("list", { name: "Needs you" })).toHaveCount(0);
 });
 

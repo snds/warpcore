@@ -803,12 +803,11 @@ test.describe("on a phone", () => {
   });
 
   test("the Chat sheet reaches every context tab, whatever strip shows", async ({ page }) => {
-    // A task waiting on the person: the shell's yellow strip is the one strip, and the context strip stands down.
+    // A task waiting on the person: no yellow strip (page review, shared fix 10); the Home tab carries its mark.
     // A proposal, not a question: lane A's question opens its own sheet on a phone, over the context sheet, at a
-    // time of its own, which made this test flaky (B5's hand-off). The strip is the same yellow either way.
+    // time of its own, which made this test flaky (B5's hand-off).
     await open(page, { has: { tasks: [taskOf(3, { state: "needs_you", waiting: proposal([{ path: "a.ts", change: "added" }]) })] } });
-    await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toBeVisible();
-    await expect(strip(page)).toHaveCount(0);
+    await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toHaveCount(0);
     for (const name of ["Tasks", "Artifacts", "Envs", "Files"]) {
       await chatMenu(page).click();
       await chatRow(page, name.toLowerCase()).click();

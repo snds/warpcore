@@ -210,7 +210,9 @@ export function PhoneChrome({
           />
         }
         actions={
-          // Settings from the avatar (Warpcore page review, 2026-11-28): the person's photo, not one more icon.
+          // Settings from the avatar (Warpcore page review, 2026-11-28): the person's photo, not one more icon. Home's
+          // head only: the other tabs' heads carry their own actions alone (page review, shared fix 11: at most two).
+          route.kind === "home" ? (
           <FloatButton
             size="l"
             label="Settings"
@@ -223,6 +225,7 @@ export function PhoneChrome({
               <AvatarFallback>{initialsOf(name)}</AvatarFallback>
             </Avatar>
           </FloatButton>
+          ) : undefined
         }
       />
     );
