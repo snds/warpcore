@@ -12,7 +12,7 @@ import { takeSignInOutcome } from "../open-settings";
 import { AddEndpoint } from "./add-endpoint";
 import { ProviderDetail } from "./provider-detail";
 import { applyProviders, loadProviders, useProviders } from "./providers-store";
-import { aliasesOf, CAPTION, providerMeta, READ_ONLY, rowName, SIGN_IN_FAILED, SIGNED_IN, TRAINS, wordsFor } from "./words";
+import { aliasesOf, CAPTION, GROUP_ORDER, GROUP_WORDS, groupOf, providerMeta, READ_ONLY, rowName, SIGN_IN_FAILED, SIGNED_IN, TRAINS, wordsFor } from "./words";
 
 const MODELS = settingsPath("models");
 const ADD_ENDPOINT_ID = "add-endpoint";
@@ -52,8 +52,8 @@ function ProviderRow({ provider, canEdit }: { provider: ProviderInfo; canEdit: b
 }
 
 /**
- * The Models section (Warpcore U-22): every provider as a row, its plan, the models it backs and
- * whether it's connected; the detail opens over the list at the provider's own address. Removed
+ * The Models section (Warpcore U-22): every provider as a row in its group (your computers, accounts,
+ * then free cloud), its plan, the models it backs and whether it's connected; the detail opens over the list at the provider's own address. Removed
  * providers can be added back; Add endpoint and Restore defaults sit under the lists. Someone who
  * isn't an owner opens each one read only. Back from OpenRouter's sign-in, a toast says so, or a
  * banner offers another go.
@@ -151,12 +151,22 @@ export function ProviderSettings() {
       )}
       {data && (
         <>
-          <SectionHeader title="Providers" count={count(data.providers.length)} level={3} />
-          <ul role="list">
-            {data.providers.map((provider) => (
-              <ProviderRow key={provider.id} provider={provider} canEdit={data.canEdit} />
-            ))}
-          </ul>
+          <div className="flex flex-col gap-6">
+            {GROUP_ORDER.map((group) => {
+              const rows = data.providers.filter((p) => groupOf(p) === group);
+              if (rows.length === 0) return null;
+              return (
+                <div key={group} data-provider-group={group}>
+                  <SectionHeader title={GROUP_WORDS[group]} level={3} />
+                  <ul role="list">
+                    {rows.map((provider) => (
+                      <ProviderRow key={provider.id} provider={provider} canEdit={data.canEdit} />
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
           {data.canEdit && data.hidden.length > 0 && (
             <div className="pt-6">
               <SectionHeader title="Removed" count={count(data.hidden.length)} level={3} />
