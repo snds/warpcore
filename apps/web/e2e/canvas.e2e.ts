@@ -621,7 +621,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.screenshot({ path: `test-results/shots/comments-${theme}.png` });
     await page.evaluate(async () => {
       await document.fonts.ready;
-      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+      await Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).map((a) => a.finished.catch(() => {})));
     });
     await settled(page);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -640,7 +640,7 @@ for (const theme of ["light", "dark"] as const) {
       const check = async () => {
         await page.evaluate(async () => {
           await document.fonts.ready;
-          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          await Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).map((a) => a.finished.catch(() => {})));
         });
         await settled(page);
         const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

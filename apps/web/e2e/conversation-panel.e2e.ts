@@ -520,7 +520,7 @@ for (const theme of ["light", "dark"] as const) {
       test("a thread's rows and its tab bar", async ({ page }) => {
         await open(page, { theme, has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } })] } });
         await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
-        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).map((a) => a.finished.catch(() => {}))));
         await expectNoBlockingViolations(page);
       });
     });
