@@ -219,16 +219,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           }}
         />
         <NavItem label="Home" icon="home" href="/" current={route.kind === "home" || section === "tasks"} mark={waiting} />
-        <NavItem
-          label="Chats"
-          icon="chat"
-          href={CHATS_PATH}
-          current={route.kind === "chats"}
-          onClick={(event) => {
-            event.preventDefault();
-            navigate(CHATS_PATH);
-          }}
-        />
+        {/* No Chats row: Recents ends with All chats (page review decision 9). The phone keeps its Chats tab. */}
         <NavItem
           label="Automations"
           icon="timer"
@@ -281,6 +272,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
         <NavItem
           label="All chats"
           href={CHATS_PATH}
+          current={route.kind === "chats"}
           onClick={(event) => {
             event.preventDefault();
             navigate(CHATS_PATH);
