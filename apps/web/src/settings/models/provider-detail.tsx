@@ -6,6 +6,8 @@ import {
   AppFramePageHead,
   Button,
   ConfirmDialog,
+  ConfirmDialogConsequence,
+  ConfirmDialogConsequences,
   FieldRow,
   FieldRowAction,
   FieldRowValue,
@@ -22,8 +24,8 @@ import { useConversation } from "../../chat/conversation-state";
 import { modelName } from "../../chat/provenance";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
-import { applyProviders } from "./providers-store";
-import { ACCOUNT_ID, KEY_SAVED, PLAN_WORDS, READ_ONLY, SIGN_IN_LINE, TRAINS, wordsFor } from "./words";
+import { applyProviders, useProviders } from "./providers-store";
+import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, SIGN_IN_LINE, TRAINS, wordsFor } from "./words";
 
 type Busy = null | "connect" | "save" | "signin";
 type Asking = null | "disconnect" | "remove" | "discard";
@@ -62,7 +64,8 @@ function Models({ provider, stacked }: { provider: ProviderInfo; stacked: boolea
  * never kept: whatever was typed goes when it closes, and closing with something typed asks first.
  */
 export function ProviderDetail({ provider, canEdit, screen, onClose }: { provider: ProviderInfo; canEdit: boolean; screen: boolean; onClose: () => void }) {
-  const { refreshAliases } = useConversation();
+  const { refreshAliases, aliases } = useConversation();
+  const { data: listed } = useProviders();
   const formId = useId();
   const nameField = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"connect" | "edit">(provider.connected || provider.custom ? "edit" : "connect");
@@ -384,7 +387,17 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         tone="destructive"
         error={askError ?? undefined}
         onConfirm={ask(() => api.disconnectProvider(provider.id))}
-      />
+      >
+        {provider.aliases.length > 0 && (
+          <ConfirmDialogConsequences aria-label="What changes">
+            {disconnectEffects(provider, listed?.providers ?? [], aliases ?? []).map((effect) => (
+              <ConfirmDialogConsequence key={effect.alias} icon={effect.icon}>
+                {effect.words}
+              </ConfirmDialogConsequence>
+            ))}
+          </ConfirmDialogConsequences>
+        )}
+      </ConfirmDialog>
       <ConfirmDialog
         open={asking === "remove"}
         onOpenChange={(open) => !open && setAsking(null)}
