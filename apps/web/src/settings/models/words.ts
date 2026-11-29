@@ -53,3 +53,32 @@ export function aliasesOf(state: ProvidersResponse | null): string[] {
 
 /** An account ID is 32 characters, digits and a to f. */
 export const ACCOUNT_ID = /^[0-9a-f]{32}$/;
+
+/** The Providers page's groups (U-22, Settings review): your own computers first, then paid accounts, then free cloud. */
+export type ProviderGroup = "computers" | "accounts" | "free";
+export const GROUP_WORDS: Record<ProviderGroup, string> = {
+  computers: "Your computers",
+  accounts: "Accounts",
+  free: "Free cloud",
+};
+export const GROUP_ORDER: ProviderGroup[] = ["computers", "accounts", "free"];
+
+/** An address on this computer or the home network: loopback, private ranges, `.local`, or Docker's name for the host. */
+export function isLocalAddress(url: string | undefined): boolean {
+  if (!url) return false;
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  } catch {
+    return false;
+  }
+  if (host === "localhost" || host === "::1" || host.endsWith(".local") || host.endsWith(".localhost") || host === "host.docker.internal") return true;
+  const parts = host.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const [a, b] = parts as [number, number, number, number];
+  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/** Which group a provider sits in: an endpoint you added at a local address is one of your computers; the rest go by plan. */
+export const groupOf = (provider: ProviderInfo): ProviderGroup =>
+  provider.custom && isLocalAddress(provider.baseUrl) ? "computers" : provider.plan === "paid" ? "accounts" : "free";

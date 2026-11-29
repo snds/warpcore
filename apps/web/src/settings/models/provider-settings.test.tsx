@@ -97,6 +97,29 @@ describe("the Models section", () => {
     expect(screen.getByRole("button", { name: "Restore defaults" })).toBeTruthy();
   });
 
+  it("groups the rows: your computers, then accounts, then free cloud, and leaves out a group with nothing in it", async () => {
+    const pc = provider({ id: "custom-pc", label: "Enterprise PC", custom: true, baseUrl: "http://10.42.1.20:11434/v1" });
+    const claude = provider({ id: "anthropic", label: "Claude", plan: "paid", plans: ["paid"], connected: true });
+    vi.spyOn(api, "providers").mockResolvedValue({ ...LIST, providers: [...LIST.providers, claude, pc] });
+    render(<ProviderSettings />);
+    await screen.findByRole("button", { name: "Connect Groq" });
+    const groups = [...document.querySelectorAll("[data-provider-group]")].map((g) => g.getAttribute("data-provider-group"));
+    expect(groups).toEqual(["computers", "accounts", "free"]);
+    const inGroup = (g: string) => [...document.querySelectorAll(`[data-provider-group="${g}"] [data-provider]`)].map((r) => r.getAttribute("data-provider"));
+    expect(inGroup("computers")).toEqual(["custom-pc"]);
+    expect(inGroup("accounts")).toEqual(["anthropic"]);
+    expect(inGroup("free")).toEqual(["groq", "gemini", "openrouter", "cloudflare"]);
+    expect(screen.getByRole("heading", { name: "Your computers" })).toBeTruthy();
+    cleanup();
+    resetProviders();
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    await screen.findByRole("button", { name: "Connect Groq" });
+    expect(screen.queryByRole("heading", { name: "Your computers" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Free cloud" })).toBeTruthy();
+  });
+
   it("opens read only for someone who isn't an owner, and says why", async () => {
     vi.spyOn(api, "providers").mockResolvedValue({ ...LIST, canEdit: false });
     render(<ProviderSettings />);
