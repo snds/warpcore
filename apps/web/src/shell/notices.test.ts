@@ -22,9 +22,10 @@ const REVIEW = task(2, { kind: "proposal", summary: "Six files", files: [], appl
 const HOLD = task(3, { kind: "monitor", issueId: "MON-0007", code: "BND-001", title: "Secret in a log", triage: "claude://x", resumable: true });
 
 describe("the phone's one strip", () => {
-  it("is picked in the brief's order: needs you, offline, near the cap, new activity, finished, running, chat context", () => {
-    // Paid models paused left the strips for a critical banner in Unicron 1.1, where a strip is never critical.
-    expect(STRIP_ORDER).toEqual(["needs-you", "offline", "spend-near-cap", "new-activity", "finished", "running", "chat-context"]);
+  it("is picked in the brief's order: offline, near the cap, new activity, finished, running, chat context", () => {
+    // Paid models paused left the strips for a critical banner in Unicron 1.1, where a strip is never critical. Needs you
+    // left them for Home's rows and the Home tab's mark (page review, shared fix 10).
+    expect(STRIP_ORDER).toEqual(["offline", "spend-near-cap", "new-activity", "finished", "running", "chat-context"]);
     // With everything at once, each kind in turn wins once those above it have gone.
     const left = { ...ALL_STRIPS };
     const picked: StripKind[] = [];

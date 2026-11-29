@@ -1,5 +1,5 @@
-import { lazy, Suspense, useMemo, useState } from "react";
-import { Button, buttonVariants, FilterChip, FilterChipGroup, ListRow, NativeSelect, NativeSelectOption, SectionHeader } from "@unicron/ui";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { Button, buttonVariants, Icon, ListRow, SectionHeader, useAppFrame } from "@unicron/ui";
 import { isTaskEnded, type AutomationRun, type Project, type Session, type TaskView } from "@warpcore/contracts";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
@@ -7,6 +7,7 @@ import { api } from "../chat/api";
 import { sessionPath, taskPath, taskReviewPath } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { TaskRow } from "../tasks/task-row";
+import { RowChevron, RowGroup } from "../shell/row-group";
 
 /** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
 const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
@@ -105,125 +106,125 @@ export function HomeBoard({
   reminders = [],
   onReminderDone = () => {},
   asking = [],
+  setup,
 }: {
   tasks: readonly TaskView[];
   projects: readonly Project[];
-  /** Reminders that went off and haven't been seen. They belong to no project, so a project filter hides them. */
+  /** Reminders that went off and haven't been seen. */
   reminders?: readonly AutomationRun[];
   onReminderDone?: (id: string) => void;
-  /** Chats whose newest word is an ask form waiting on the person (audit G4). They sit in Needs you, by their project. */
+  /** Chats whose newest word is an ask form waiting on the person (audit G4). They sit in Needs you. */
   asking?: readonly Session[];
+  /** The setup list, which stands after Working as the page review draws it. */
+  setup?: ReactNode;
 }) {
-  const [show, setShow] = useState<BoardShow>("all");
-  const [project, setProject] = useState(ALL);
+  const { phone } = useAppFrame();
   const [doneOpen, setDoneOpen] = useState(false);
 
-  const listed = useMemo(() => new Set(projects.map((p) => p.id)), [projects]);
-  const shown = useMemo(() => tasks.filter((t) => inBoardProject(project, t, listed)), [tasks, project, listed]);
   const grouped = useMemo(() => {
     const out: Record<BoardGroup, TaskView[]> = { needs: [], working: [], review: [], coming: [], done: [] };
-    for (const task of shown) out[boardGroupOf(task)].push(task);
+    for (const task of tasks) out[boardGroupOf(task)].push(task);
     // What has waited longest first; everything else, the newest change first.
-    out.needs.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-    for (const g of ["working", "review", "coming", "done"] as const) out[g].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    out.needs.sort((a, b) => (a.updatedAt ?? "").localeCompare(b.updatedAt ?? ""));
+    for (const g of ["working", "review", "coming", "done"] as const) out[g].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
     return out;
-  }, [shown]);
+  }, [tasks]);
   const nameOf = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name : undefined);
-  const shownReminders = project === ALL || project === NO_PROJECT ? reminders : [];
-  const shownAsking = asking.filter((s) => project === ALL || (project === NO_PROJECT ? !s.projectId || !listed.has(s.projectId) : s.projectId === project));
-  const sizeOf = (group: BoardGroup) => grouped[group].length + (group === "needs" ? shownReminders.length + shownAsking.length : 0);
 
-  const groups = BOARD_GROUPS.filter(({ group }) => (show === "all" ? sizeOf(group) > 0 : group === show));
+  // On a phone a row opens by a tap and ends in a chevron; a desktop row keeps its one button (page review, Home).
+  const rowOf = (task: TaskView, group: BoardGroup) => {
+    const project = nameOf(task.projectId);
+    const go = actionFor(task, group);
+    const row = (
+      <TaskRow
+        key={task.id}
+        quiet
+        task={task}
+        project={project}
+        href={phone ? go.href : taskPath(task.id)}
+        action={
+          phone ? (
+            <RowChevron />
+          ) : (
+            <a href={go.href} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              {go.label}
+            </a>
+          )
+        }
+      />
+    );
+    // A question is answered right on the board, in one click (Ask Row).
+    return task.waiting?.kind === "question" ? (
+      <Suspense key={task.id} fallback={row}>
+        <TaskAsk task={task} project={project} />
+      </Suspense>
+    ) : (
+      row
+    );
+  };
+
+  // Review joins Needs you: a change to look over is one more thing waiting on the person (page review, shared fix 10).
+  const needs = [...grouped.needs, ...grouped.review];
+  const empty = needs.length + reminders.length + asking.length + grouped.working.length + grouped.coming.length + grouped.done.length === 0;
+
+  if (empty) return setup ?? <p className="type-body text-text-secondary">Nothing here yet.</p>;
 
   return (
-    <section aria-label="All tasks" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <FilterChipGroup overflow type="single" label="Show" value={show} onValueChange={(v) => setShow((v as BoardShow) || "all")}>
-          <FilterChip value="all">All</FilterChip>
-          {BOARD_GROUPS.map(({ group, title }) => (
-            <FilterChip key={group} value={group} count={group === "needs" && sizeOf(group) > 0 ? sizeOf(group) : undefined}>
-              {title}
-            </FilterChip>
+    <section aria-label="All tasks" className="flex flex-col gap-6">
+      {needs.length + reminders.length + asking.length > 0 && (
+        <RowGroup label="Needs you" title="Needs you">
+          {reminders.map((run) => (
+            <ReminderRow key={run.id} run={run} onDone={onReminderDone} />
           ))}
-        </FilterChipGroup>
-        <NativeSelect aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
-          <NativeSelectOption value={ALL}>All projects</NativeSelectOption>
-          {projects.map((p) => (
-            <NativeSelectOption key={p.id} value={p.id}>
-              {p.name}
-            </NativeSelectOption>
+          {asking.map((chat) => (
+            <ListRow
+              key={chat.id}
+              role="listitem"
+              data-asking={chat.id}
+              metaStyle="plain"
+              href={phone ? sessionPath(chat.id) : undefined}
+              title={chat.title?.trim() || UNTITLED_CHAT}
+              meta={meta(nameOf(chat.projectId), "has a question for you")}
+              leading={<Icon name="warning--alt" label="Needs you" />}
+              action={
+                phone ? (
+                  <RowChevron />
+                ) : (
+                  <a href={sessionPath(chat.id)} aria-label={`Answer: ${chat.title?.trim() || UNTITLED_CHAT}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                    Answer
+                  </a>
+                )
+              }
+            />
           ))}
-          <NativeSelectOption value={NO_PROJECT}>No project</NativeSelectOption>
-        </NativeSelect>
-      </div>
+          {needs.map((task) => rowOf(task, boardGroupOf(task)))}
+        </RowGroup>
+      )}
 
-      {groups.length === 0 && <p className="type-body text-text-secondary">{show === "all" ? "Nothing here yet." : "Nothing in this group."}</p>}
+      {grouped.working.length > 0 && (
+        <RowGroup label="Working" title="Working">
+          {grouped.working.map((task) => rowOf(task, "working"))}
+        </RowGroup>
+      )}
 
-      {groups.map(({ group, title }) => {
-        const rows = grouped[group];
-        const list = (
-          <div role="list" aria-label={title}>
-            {group === "needs" && shownReminders.map((run) => <ReminderRow key={run.id} run={run} onDone={onReminderDone} />)}
-            {group === "needs" &&
-              shownAsking.map((chat) => (
-                <ListRow
-                  key={chat.id}
-                  role="listitem"
-                  data-asking={chat.id}
-                  title={chat.title?.trim() || UNTITLED_CHAT}
-                  meta={meta(nameOf(chat.projectId), "has a question for you")}
-                  statusMark={{ icon: "warning--alt", label: "Needs you", tone: "needs-you" }}
-                  action={
-                    <a href={sessionPath(chat.id)} aria-label={`Answer: ${chat.title?.trim() || UNTITLED_CHAT}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                      Answer
-                    </a>
-                  }
-                />
-              ))}
-            {rows.map((task) => {
-              const project = nameOf(task.projectId);
-              const action = actionFor(task, group);
-              const row = (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  project={project}
-                  href={taskPath(task.id)}
-                  action={
-                    <a href={action.href} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                      {action.label}
-                    </a>
-                  }
-                />
-              );
-              // A question is answered right on the board, in one click (Ask Row).
-              return task.waiting?.kind === "question" ? (
-                <Suspense key={task.id} fallback={row}>
-                  <TaskAsk task={task} project={project} />
-                </Suspense>
-              ) : (
-                row
-              );
-            })}
-          </div>
-        );
-        // Done folds, unless it's the group the chips picked.
-        if (group === "done" && show === "all") {
-          return (
-            <section key={group} aria-label={title}>
-              <SectionHeader collapsible title={title} open={doneOpen} onOpenChange={setDoneOpen} level={2}>
-                {list}
-              </SectionHeader>
-            </section>
-          );
-        }
-        return (
-          <section key={group} aria-label={title} className="flex flex-col gap-1">
-            <SectionHeader title={title} level={2} />
-            {list}
-          </section>
-        );
-      })}
+      {setup}
+
+      {grouped.coming.length > 0 && (
+        <RowGroup label="Coming up" title="Coming up">
+          {grouped.coming.map((task) => rowOf(task, "coming"))}
+        </RowGroup>
+      )}
+
+      {grouped.done.length > 0 && (
+        <section aria-label="Done">
+          <SectionHeader collapsible title="Done" open={doneOpen} onOpenChange={setDoneOpen} level={2}>
+            <div role="list" aria-label="Done" className="flex flex-col rounded-xl bg-surface-sunken py-1">
+              {grouped.done.map((task) => rowOf(task, "done"))}
+            </div>
+          </SectionHeader>
+        </section>
+      )}
+
     </section>
   );
 }

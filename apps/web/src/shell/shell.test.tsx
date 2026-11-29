@@ -558,12 +558,15 @@ describe("on a phone", () => {
     fireEvent.click(within(sections()).getByRole("link", { name: "Projects" }));
     expect(window.location.pathname).toBe("/projects");
     expect(within(sections()).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
+    // Settings is the avatar on Home's head only (page review: at most two actions in a head).
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    fireEvent.click(within(sections()).getByRole("link", { name: /^Home/ }));
     // Settings is a pushed screen there: a way back, and no tab rows.
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     expect(window.location.pathname).toBe("/settings");
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Back" }));
-    await waitFor(() => expect(window.location.pathname).toBe("/projects"));
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
   });
 
   it("has Search at the end of the bottom row, marked while it's the place showing, with no section marked", async () => {

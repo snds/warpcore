@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { greeting, summaryLine } from "./home";
+import { greeting } from "./home";
 import { boardGroupOf, inBoardProject, NO_PROJECT } from "./home-board";
 import { projectState } from "./project-rows";
 import { greetingNameFrom } from "../shell/projects";
@@ -16,13 +16,6 @@ describe("Home's words", () => {
     expect(greetingNameFrom("hello@example.com")).toBeUndefined();
     expect(greetingNameFrom("info@example.com")).toBeUndefined();
     expect(greetingNameFrom(null)).toBeUndefined();
-  });
-
-  it("says what needs the person and what runs, leaving out what's none", () => {
-    expect(summaryLine(2, 3)).toBe("2 things need you. 3 tasks are running.");
-    expect(summaryLine(1, 0)).toBe("1 thing needs you.");
-    expect(summaryLine(0, 1)).toBe("1 task is running.");
-    expect(summaryLine(0, 0)).toBe("Nothing needs you.");
   });
 
   it("puts a project's state in a few words", () => {

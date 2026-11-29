@@ -168,10 +168,9 @@ for (const [size, width, height] of [
         await page.waitForTimeout(800);
         const shapes = await yellowShapes(page);
         expect(shapes, path).toBeLessThanOrEqual(1);
-        // Away from a waiting task's own page, a phone has its strip. A desktop has none (TH.12): Home and the dot say it.
-        // (/tasks is Home's board on a desktop, whose Needs you rows are its own.)
-        if (size === "phone" && ["/tasks", "/docs", "/search"].includes(path)) expect(shapes, path).toBe(1);
-        if (size === "desktop" && ["/docs", "/search"].includes(path)) expect(shapes, path).toBe(0);
+        // Away from a waiting task's own page, neither has a strip or block (TH.12; page review, shared fix 10): Home's
+        // Needs you rows and the Home tab's mark say it.
+        if (["/docs", "/search"].includes(path)) expect(shapes, path).toBe(0);
       }
     });
   });
@@ -222,18 +221,11 @@ test.describe("needs you on a desktop", () => {
 test.describe("the phone's one strip", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("a waiting task takes the strip: yellow, its question and time, · +1, and it can't be put away", async ({ page }) => {
+  test("a waiting task takes no strip: the Home tab carries its mark, and Home lists it (page review, shared fix 10)", async ({ page }) => {
     await open(page, "/docs");
-    await expect(strip(page)).toHaveCount(1);
-    await expect(strip(page)).toHaveAttribute("data-tone", "needs-you");
-    // The time left is the strip's own countdown, after the meta (Unicron 33: it warns at five minutes and at one).
-    await expect(strip(page)).toContainText(/Question · \+1 · 28:\d\d/);
-    await expect(strip(page)).toContainText("Add axe to the dev dependencies");
-    await expect(strip(page)).toHaveAttribute("role", "status");
-    await expect(strip(page).getByRole("button", { name: /Dismiss|Not now/ })).toHaveCount(0);
-    // Its text area and its action both only open the task.
-    await strip(page).getByRole("button", { name: "Answer" }).click();
-    await expect(page).toHaveURL(`/tasks/${QUESTION.id}`);
+    await page.waitForTimeout(800);
+    await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: /^Home, .*need/ })).toBeVisible();
   });
 
   test("near the cap, which can be put away; spend paused, a critical banner with no close; then offline", async ({ page, context }) => {

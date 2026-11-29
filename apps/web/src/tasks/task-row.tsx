@@ -3,7 +3,7 @@ import { Badge, Icon, ListRow, type IconName } from "@unicron/ui";
 import { isTaskActive, STATE_LOOK, type TaskView } from "@warpcore/contracts";
 import { aliasLabel } from "../chat/auto-alias";
 import { UNTITLED } from "../chat/title";
-import { runClock } from "../shell/format";
+import { counted, runClock } from "../shell/format";
 import { metaLine, When } from "../shell/when";
 import { GamingMark } from "./gaming-mark";
 import { ORB_COPY } from "./task-status";
@@ -24,13 +24,52 @@ export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elap
  * `menu` (optional, A3) is the row's overflow menu: `DropdownMenuItem`s, shown as Unicron's overflow
  * button on hover and focus (always on touch), and on the Menu key, Shift+F10 and a right click.
  */
-export function TaskRow({ task, project, selected = false, href, menu, action }: { task: TaskView; project?: string; selected?: boolean; href: string; menu?: ReactNode; action?: ReactNode }) {
+export function TaskRow({
+  task,
+  project,
+  selected = false,
+  href,
+  menu,
+  action,
+  quiet = false,
+}: {
+  task: TaskView;
+  project?: string;
+  selected?: boolean;
+  href: string;
+  menu?: ReactNode;
+  action?: ReactNode;
+  /**
+   * The page review's row (Home, Board on a phone): the state's icon in front, then `<project> · running 4 min`,
+   * with no status words, run clock or bar of steps (shared fixes 3 and 9: no counts or mono numbers).
+   */
+  quiet?: boolean;
+}) {
   const running = isTaskActive(task.state) && task.state !== "queued" && !task.stopping;
   const steps = running ? task.progress : null;
   // T1.5: with the server's state set, the row leads with the state's icon (its own shape, so colour is never the
   // only signal), carries the one thing it needs on its own line, and an unread dot kept apart from the state.
   const work = task.work;
   const look = work ? STATE_LOOK[work.state] : null;
+  const leading = look ? <Icon name={look.icon as IconName} label={look.label} tone={look.tone === "danger" ? "destructive" : look.tone === "neutral" || look.tone === "muted" ? "muted" : undefined} /> : undefined;
+  if (quiet) {
+    return (
+      <ListRow
+        role="listitem"
+        data-task={task.id}
+        data-state={task.state}
+        metaStyle="plain"
+        href={href}
+        title={task.title}
+        meta={metaLine(project, quietState(task))}
+        data-work={work?.state}
+        leading={leading}
+        marks={task.gaming ? <GamingMark task={task} /> : undefined}
+        menu={menu}
+        action={action}
+      />
+    );
+  }
   return (
     <ListRow
       role="listitem"
@@ -45,7 +84,7 @@ export function TaskRow({ task, project, selected = false, href, menu, action }:
       status={taskStatusWord(task)}
       tone={running ? "live" : "neutral"}
       data-work={work?.state}
-      leading={look ? <Icon name={look.icon as IconName} label={look.label} tone={look.tone === "danger" ? "destructive" : look.tone === "neutral" || look.tone === "muted" ? "muted" : undefined} /> : undefined}
+      leading={leading}
       detail={recapLine(work?.recap.needsYou ?? work?.recap.happened, taskStatusWord(task))}
       // Unicron's unread square belongs to message rows; an inline row says it with a badge, apart from the state. A
       // Badge, so it sits in the badge's small mono type and never outweighs the title (it was bare body text).
@@ -64,4 +103,21 @@ export function recapLine(recap: string | null | undefined, status: string): str
   if (!recap) return undefined;
   const bare = (text: string) => text.replace(/^\+\s*/, "").replace(/[.\s]+$/, "").toLowerCase();
   return bare(recap) === bare(status) ? undefined : recap;
+}
+
+/**
+ * A quiet row's state, in words after the project: `running 4 min`, `review`, `asked`, `queued`, or when it ended.
+ * Minutes, never a mono clock (page review, shared fix 9).
+ */
+export function quietState(task: Pick<TaskView, "state" | "stopping" | "elapsedMs" | "waiting" | "updatedAt">): ReactNode {
+  if (task.stopping) return "stopping";
+  if (task.state === "queued") return "queued";
+  if (task.state === "planned") return "planned";
+  if (task.state === "needs_you") return task.waiting?.kind === "proposal" ? `review ${counted(task.waiting.files.length, "file")}` : <When at={task.updatedAt} prefix="asked" />;
+  if (isTaskActive(task.state)) {
+    if (task.elapsedMs === null) return "running";
+    const minutes = Math.max(1, Math.round(task.elapsedMs / 60_000));
+    return minutes < 60 ? `running ${minutes} min` : `running ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  }
+  return <When at={task.updatedAt} />;
 }
