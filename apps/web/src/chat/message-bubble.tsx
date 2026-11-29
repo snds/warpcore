@@ -67,7 +67,14 @@ export function AnsweredBy({ alias, model, routing, inputTokens, outputTokens, c
 }
 
 /** The meta of an agent's message: nothing, or the fallback note when the fallback answered. */
-export const agentMeta = ({ routing }: Pick<Provenance, "routing">) => (routing === "fallback" ? FALLBACK_NOTE : undefined);
+export const agentMeta = ({ routing, model }: Pick<Provenance, "routing"> & { model?: string | null }) =>
+  routing === "fallback" ? (
+    // One quiet line, the info mark and who answered (page review, Thread): never the model line's colour.
+    <span data-fallback-note="" className="inline-flex items-center gap-1 text-text-secondary">
+      <Icon name="information" size="sm" />
+      {model ? `${modelName(model)} answered as a fallback` : FALLBACK_NOTE}
+    </span>
+  ) : undefined;
 
 /** A reply being written (U-07): the phases, in the meta after the orb. */
 export function LiveChatMessage({ provenance, name, phase, orb, text, writingSeq = null, children }: { provenance: Provenance; name: string; phase: string; orb: StatusOrbState; text: string; /** The seq the reply will be kept at, for its pages' addresses. */ writingSeq?: number | null; children?: ReactNode }) {
@@ -201,7 +208,8 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
       <ChatMessage
         data-message-id={message.id}
         role="user"
-        meta={meta("You", clock(message.createdAt))}
+        // No "You · 2:04 PM" over the person's own words (page review, Thread): the bubble says whose they are.
+        meta={undefined}
         state={state}
         error={error ?? undefined}
         retry={retry}

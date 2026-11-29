@@ -783,9 +783,9 @@ test.describe("on a phone", () => {
     const chats = menu.getByRole("list", { name: "Chats" });
     await expect(chats.getByRole("link", { name: /In the cloud/ })).toBeVisible();
     await expect(chats.getByRole("link", { name: /On the desktop/ })).toHaveCount(0);
-    // Who answers is the picker, in its sheet.
+    // Model is the picker, in its sheet.
     await chatRow(page, "who-answers").click();
-    const picker = page.getByRole("dialog", { name: "Who answers" });
+    const picker = page.getByRole("dialog", { name: "Model" });
     await picker.getByRole("button", { name: /Coding/ }).click();
     await expect(picker).toHaveCount(0);
     await expect(chatMenu(page)).toBeFocused();

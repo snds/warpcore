@@ -287,7 +287,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
         {sections.map((section) => (
           <div key={section.label ?? "all"} role="group" aria-label={section.label ?? "Chats"} className="flex flex-col gap-2">
             {section.label && <SectionHeader title={section.label} level={3} />}
-            <div role="list">
+            {/* On a phone, each day's chats sit in one rounded group (page review, Chats on a phone). */}
+            <div role="list" className={phone && placement !== "column" ? "flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
               {section.sessions.map((s) => (
                 <ChatRow key={s.id} session={s} selected={s.id === session?.id} href={sessionPath(s.id)} />
               ))}

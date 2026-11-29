@@ -258,7 +258,7 @@ describe("provenance", () => {
     showChat();
     const trigger = await screen.findByRole("button", { name: /Answered by Coding/ });
     // The one quiet note a reply can carry: the fallback answered. Where the words went is in the details.
-    expect(screen.getByText("Answered by the fallback")).toBeVisible();
+    expect(screen.getByText(/answered as a fallback$/)).toBeVisible();
     fireEvent.click(trigger);
     expect(await screen.findByText("claude-sonnet-5-5")).toBeVisible();
     expect(screen.getByText("3 in, 4 out")).toBeVisible();
@@ -320,7 +320,7 @@ describe("provenance", () => {
     expect(menu).toHaveTextContent("Auto · General");
     // Inside the box, just before Send (page review, 2026-11-28): no row of model chips.
     expect(menu.closest('[data-slot="composer-trailing"]')).not.toBeNull();
-    expect(screen.queryByRole("radiogroup", { name: "Who answers" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
     fireEvent.click(menu);
     fireEvent.click(await screen.findByRole("button", { name: /^Strongest/ }));
     await waitFor(() => expect(modelMenu()).toHaveTextContent("Strongest"));

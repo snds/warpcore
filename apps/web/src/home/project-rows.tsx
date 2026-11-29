@@ -7,6 +7,7 @@ import { meta } from "../shell/format";
 import { lastActive, projectHref, projectMark } from "../shell/projects";
 import { useLongPress } from "../shell/long-press";
 import { When } from "../shell/when";
+import { RowChevron, RowGroup } from "../shell/row-group";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 
 /** A project's state in a few words: `1 waiting · 2 running`, or `Quiet`. */
@@ -41,8 +42,8 @@ export function ProjectRows({ projects, label = "Projects", onLongPress }: { pro
   const active = useMemo(() => lastActive(sessions), [sessions]);
   // A phone opens a project on its own page, with its tabs (Warpcore canvas, Phone); wider, on its chat beside its threads.
   const { phone } = useAppFrame();
-  return (
-    <div role="list" aria-label={label}>
+  const rows = (
+    <>
       {projects.map((project) => {
         const counts = byProject.get(project.id) ?? { waiting: 0, running: 0 };
         const at = active.get(project.id) ?? project.updatedAt;
@@ -56,13 +57,25 @@ export function ProjectRows({ projects, label = "Projects", onLongPress }: { pro
             // The same coloured mark as the sidebar (QA): one project, one look, on every screen.
             leading={<IconTile {...projectMark(project)} size="s" />}
             title={project.name}
-            meta={projectState(counts.waiting, counts.running)}
+            // A phone says what's happening, or when it last moved, on one line, and ends in a chevron (page review, Projects).
+            meta={phone && counts.waiting + counts.running === 0 ? <When at={at} prefix="Updated" /> : projectState(counts.waiting, counts.running)}
             statusMark={counts.waiting > 0 ? { icon: "warning--alt", label: "Needs you", tone: "needs-you" } : undefined}
-            status={<When at={at} />}
+            status={phone ? undefined : <When at={at} />}
+            action={phone ? <RowChevron /> : undefined}
           />
           </PressRow>
         );
       })}
+    </>
+  );
+  // A phone's projects sit in one rounded group under Recent (page review, Projects on a phone).
+  return phone ? (
+    <RowGroup label={label} title="Recent">
+      {rows}
+    </RowGroup>
+  ) : (
+    <div role="list" aria-label={label}>
+      {rows}
     </div>
   );
 }

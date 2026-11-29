@@ -353,7 +353,7 @@ test("starts with everything read, then marks what's new until it's opened", asy
 test("a new work chat is created as work, with cloud aliases off the choices", async ({ page }) => {
   const state = await open(page, [make(1, "Earlier")], "/new");
   const menu = page.locator("[data-model-picker]");
-  const rows = page.getByRole("list", { name: "Who answers" });
+  const rows = page.getByRole("list", { name: "Model" });
   await menu.click();
   await rows.getByRole("button", { name: "Strongest", exact: true }).click();
   await expect(menu).toHaveText("Strongest");

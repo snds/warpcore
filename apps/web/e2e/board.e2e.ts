@@ -110,7 +110,8 @@ for (const viewport of VIEWPORTS) {
               id: el.getAttribute("data-task"),
               icon: Boolean(el.querySelector('[data-slot="list-row-leading"] [aria-label]')),
               headline: (el.querySelector('[data-slot="list-row-title"]')?.textContent ?? "").trim().length > 0,
-              line: (el.querySelector('[data-slot="list-row-detail"]')?.textContent ?? "").trim().length > 0,
+              // A phone's quiet row says it on its one meta line (page review, Board on a phone).
+              line: (el.querySelector('[data-slot="list-row-detail"], [data-slot="list-row-meta"]')?.textContent ?? "").trim().length > 0,
             }))
             .filter((r) => !r.icon || !r.headline || !r.line),
         );

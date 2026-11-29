@@ -159,7 +159,7 @@ async function expectNoBlockingViolations(page: Page) {
 /** In a new chat, who answers is a row of chips (four choices or fewer). */
 /** The model menu sits in the composer, beside Send: a popover above it, or a sheet on a phone. */
 const modelChip = (page: Page) => page.locator("[data-model-picker]");
-const pickerRows = (page: Page) => page.getByRole("list", { name: "Who answers" });
+const pickerRows = (page: Page) => page.getByRole("list", { name: "Model" });
 
 const pickAlias = async (page: Page, alias: string) => {
   await modelChip(page).click();
@@ -187,7 +187,7 @@ for (const viewport of VIEWPORTS) {
         // By keys: a pointer left resting on the chip draws Unicron's hover wash under it, which on stone puts its
         // label at 3.9:1 (a Unicron gap, in the B3 hand-off), on every chip and not only this one.
         if (viewport.width < 600) {
-          // A phone's chat has no chips row: Who answers is a row of the head's Chat sheet (Warpcore U-07).
+          // A phone's chat has no chips row: Model is a row of the head's Chat sheet (Warpcore U-07).
           await page.getByRole("button", { name: /Chat menu$/ }).click();
           await page.locator('[data-chat-sheet] [data-row="who-answers"]').getByRole("button").focus();
         } else await modelChip(page).focus();
@@ -324,7 +324,7 @@ test.describe("laptop", () => {
     await expect(page.getByText("the answer")).toHaveJSProperty("tagName", "STRONG");
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
     // The one quiet note a reply carries: the fallback answered (page review issue 5).
-    await expect(page.locator('[data-slot="chat-message-meta"]').last()).toHaveText("Answered by the fallback");
+    await expect(page.locator('[data-slot="chat-message-meta"]').last()).toHaveText(/(answered as a fallback|Answered by the fallback)$/);
   });
 
   test("shows the physical model on hover", async ({ page }) => {
@@ -344,7 +344,7 @@ test.describe("laptop", () => {
     await expect(modelChip(page)).toHaveText("Auto · General");
     await modelChip(page).click();
     const popover = page.locator('[data-slot="popover-content"]');
-    await expect(popover.getByText("Who answers", { exact: true })).toBeVisible();
+    await expect(popover.getByText("Model", { exact: true })).toBeVisible();
     await expect(popover.getByText("Coding for code, files or errors. General otherwise.")).toBeVisible();
     // Plain names and one line each: model IDs and prices stay in Settings › Providers (page review, 2026-11-28).
     await expect(popover.getByText("Everyday questions and first drafts.", { exact: true })).toBeVisible();
@@ -356,7 +356,7 @@ test.describe("laptop", () => {
     expect(box.y + box.height).toBeLessThanOrEqual(anchor.y);
     await expect(pickerRows(page).locator('[aria-current="true"]')).toHaveText("Auto");
     await expect(pickerRows(page).getByRole("button", { name: "Auto" })).toBeFocused();
-    await expect(popover.getByText("Selected", { exact: true })).toHaveCount(1);
+    // The chosen row carries a check mark, said with the row, not the word "Selected" (page review, model picker).
     await pickerRows(page).getByRole("button", { name: "Strongest" }).click();
     await expect(modelChip(page)).toHaveText("Strongest");
     await expect(modelChip(page)).toHaveAttribute("aria-expanded", "false");
@@ -487,8 +487,8 @@ test.describe("phone", () => {
     // From the head's Chat sheet: a phone's chat has no chips row (Warpcore U-07).
     await page.getByRole("button", { name: /Chat menu$/ }).tap();
     await page.locator('[data-chat-sheet] [data-row="who-answers"]').getByRole("button").tap();
-    const sheet = page.getByRole("dialog", { name: "Who answers" });
-    await expect(sheet.getByText("Who answers", { exact: true })).toBeVisible();
+    const sheet = page.getByRole("dialog", { name: "Model" });
+    await expect(sheet.getByText("Model", { exact: true })).toBeVisible();
     await expect(pickerRows(page).getByRole("button", { name: "Strongest" })).toBeVisible();
     // Once it has slid in.
     await expect(async () => {

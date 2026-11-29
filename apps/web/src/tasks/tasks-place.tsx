@@ -213,7 +213,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
   const rowFor = (task: TaskView) => {
     const lead = leadingFor(task);
     const selected = split && task.id === selectedId;
-    const row = <TaskRow key={task.id} task={task} project={nameOf(task.projectId)} selected={selected} href={taskPath(task.id)} menu={menuFor(task, phone ? (lead?.label ?? null) : null)} />;
+    const row = <TaskRow key={task.id} quiet={phone} task={task} project={nameOf(task.projectId)} selected={selected} href={taskPath(task.id)} menu={menuFor(task, phone ? (lead?.label ?? null) : null)} />;
     if (!phone) return row;
     // A left swipe: Stop, or Cancel task on a plan, which asks. Neither can be undone, so neither runs on a full swipe.
     const trailing: SwipeRowAction[] = stoppable(task)
@@ -236,7 +236,8 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
 
   return (
     <section aria-label="Board" aria-busy={loading || undefined} className="flex flex-col pb-6">
-      <AppFramePageHead bar size={phone ? "md" : "lg"} overline={loading ? undefined : tasksOverline(counts, capped, phone)} title="Board" actions={actions} below={chips} />
+      <AppFramePageHead bar size={phone ? "md" : "lg"} // No counts over a phone's title (page review, shared fix 3): the groups say it.
+        overline={loading || phone ? undefined : tasksOverline(counts, capped, phone)} title="Board" actions={actions} below={chips} />
       {(read.failed || problem) && (
         <AppFrameInset>
           <div className="flex flex-col gap-4 pb-4">
@@ -271,10 +272,11 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
         </AppFrameInset>
       ) : rows.length > 0 && rows.every((t) => t.work) ? (
         // T1.5: the Board. All, grouped by attention, what needs the person first; Done shut until opened (D.1).
-        <div className="flex flex-col gap-2">
+        <div className={phone ? "flex flex-col gap-4" : "flex flex-col gap-2"}>
           {boardGroups(rows).map(({ group, tasks }) => {
             const list = (
-              <div role="list" aria-label={GROUP_LABEL[group]}>
+              // A phone's groups are rounded cards (page review, Board on a phone).
+              <div role="list" aria-label={GROUP_LABEL[group]} className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
                 {tasks.map(rowFor)}
               </div>
             );
@@ -291,7 +293,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
           })}
         </div>
       ) : rows.length > 0 ? (
-        <div role="list" aria-label="Tasks">
+        <div role="list" aria-label="Tasks" className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
           {rows.map(rowFor)}
         </div>
       ) : (

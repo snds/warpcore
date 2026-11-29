@@ -58,9 +58,9 @@ async function open(page: Page, path: string, existing: object[] = []) {
   return sent;
 }
 
-/** Who answers is one menu in the composer, beside Send, in a new chat and in a chat alike (page review issue 4). */
+/** Model is one menu in the composer, beside Send, in a new chat and in a chat alike (page review issue 4). */
 const modelChip = (page: Page) => page.locator("[data-model-picker]");
-const rows = (page: Page) => page.getByRole("list", { name: "Who answers" });
+const rows = (page: Page) => page.getByRole("list", { name: "Model" });
 const pick = async (page: Page, name: string) => {
   await modelChip(page).click();
   await rows(page).getByRole("button", { name, exact: true }).click();
@@ -170,7 +170,7 @@ test("the picker, by keyboard", async ({ page }) => {
   await open(page, `/c/${ID}`, [message(1, "user", "general"), message(2, "assistant", "general", "Answered")]);
   await modelChip(page).focus();
   await page.keyboard.press("Enter");
-  const rows = page.getByRole("list", { name: "Who answers" });
+  const rows = page.getByRole("list", { name: "Model" });
   // It opens on the chosen row.
   await expect(rows.getByRole("button", { name: "Auto" })).toBeFocused();
   await expect(rows.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-current", "true");

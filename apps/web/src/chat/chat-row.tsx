@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { DropdownMenuItem, DropdownMenuSeparator, Icon, ListRow, NavMark, SwipeRow, type ListRowStatusMark, type NavMarkResolved, type SwipeRowAction } from "@unicron/ui";
+import { DropdownMenuItem, DropdownMenuSeparator, Icon, ListRow, NavMark, SwipeRow, type ListRowStatusMark, type NavMarkResolved, type SwipeRowAction, StatusLabel } from "@unicron/ui";
 import type { Session } from "@warpcore/contracts";
 import { useLongPress } from "../shell/long-press";
 import { metaLine, When } from "../shell/when";
@@ -90,7 +90,9 @@ export function ChatRow({
         <span className={`line-clamp-1 wrap-anywhere ${act && (!status || marked) ? "pointer-fine:group-focus-within/chat-row:me-8 pointer-fine:group-hover/chat-row:me-8 pointer-fine:group-has-aria-expanded/chat-row:me-8" : ""}`}>{session.title ?? UNTITLED_CHAT}</span>
       }
       meta={metaLine(<When at={session.updatedAt} />, session.projectTag, session.partition === "work" && "Work", sayArchived && session.archivedAt && "archived")}
-      status={marked ? undefined : status}
+      // One status style: a small mark and a word, amber only for Needs you (page review, shared fix 8).
+      // Running stays a word: its mark would turn without end in a list.
+      status={marked || !status ? undefined : status === "Running" ? status : <StatusLabel state={status === "Needs you" ? "needs-you" : "failed"}>{status}</StatusLabel>}
       statusMark={marked ? STATUS_MARK[status] : undefined}
       tone={!needsYou && running ? "live" : "neutral"}
       detail={snippet}

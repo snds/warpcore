@@ -370,9 +370,9 @@ for (const size of [DESKTOP, MEDIUM]) {
       const before = await steps();
 
       await page.locator("[data-model-picker]").click();
-      await expect(page.getByRole("list", { name: "Who answers" })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Model" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("list", { name: "Who answers" })).toHaveCount(0);
+      await expect(page.getByRole("list", { name: "Model" })).toHaveCount(0);
 
       if (medium) {
         // The chat's panel is a sheet here.

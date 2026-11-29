@@ -61,9 +61,11 @@ export function TaskRow({
         metaStyle="plain"
         href={href}
         title={task.title}
-        meta={metaLine(project, quietState(task))}
+        // What happened, or what it needs, when the server says it; else the state in a few words.
+        meta={metaLine(project, recapLine(work?.recap.needsYou ?? work?.recap.happened, taskStatusWord(task)) ?? quietState(task))}
         data-work={work?.state}
         leading={leading}
+        badge={work?.unread ? <Badge tone="neutral">New</Badge> : undefined}
         marks={task.gaming ? <GamingMark task={task} /> : undefined}
         menu={menu}
         action={action}

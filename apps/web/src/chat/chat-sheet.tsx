@@ -63,7 +63,7 @@ export function ChatSheet({ open, onOpenChange, onWhoAnswers }: { open: boolean;
             <section aria-label="This chat" className="flex flex-col gap-2">
               <SectionHeader title="This chat" level={2} />
               <div role="list" aria-label="This chat" className="flex flex-col">
-                <ListRow role="listitem" data-row="who-answers" title="Who answers" status={choiceLabel(aliasChoice, alias)} disabled={aliases.length === 0} disabledReason={aliases.length === 0 ? "No models connected." : undefined} onClick={onWhoAnswers} />
+                <ListRow role="listitem" data-row="who-answers" title="Model" status={choiceLabel(aliasChoice, alias)} disabled={aliases.length === 0} disabledReason={aliases.length === 0 ? "No models connected." : undefined} onClick={onWhoAnswers} />
                 {session &&
                   ROWS.map(({ tab, label }) => {
                     const shown = tabs.find((t) => t.value === tab)?.count;
