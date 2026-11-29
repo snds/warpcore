@@ -29,7 +29,8 @@ export function summaryLine(waiting: number, running: number): string {
 
 /**
  * Home (the IA canvas, TH.4): where the app opens. A greeting with what needs the person and what
- * runs, the box to start something, then one board of every task across projects, by state. The
+ * runs, then one board of every task across projects, by state, and the box to start something at the
+ * foot, where it sits in a chat. The
  * sidebar lists projects and recent chats. `composer` is the new chat's own box: sending from it
  * starts a chat.
  */
@@ -48,19 +49,23 @@ export function Home({ composer }: { composer: ReactNode }) {
   const name = greetingName(profile, viewer);
 
   return (
-    <div data-slot="home" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="flex w-full flex-col gap-8 px-3 pt-10 pb-8">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="type-page-title text-text-body">{name === undefined ? greeting() : `${greeting()}, ${name}`}</h1>
-          <p className="type-body text-text-secondary">{summaryLine(waiting.length + reminders.runs.length + asking.length, running)}</p>
+    <div data-slot="home" className="flex min-h-0 flex-1 flex-col">
+      <div data-slot="home-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex w-full flex-col gap-8 px-3 pt-10 pb-8">
+          <div className="flex flex-col gap-1.5">
+            <h1 className="type-page-title text-text-body">{name === undefined ? greeting() : `${greeting()}, ${name}`}</h1>
+            <p className="type-body text-text-secondary">{summaryLine(waiting.length + reminders.runs.length + asking.length, running)}</p>
+          </div>
+
+          {/* G10: what's left to set up, until it's done or hidden. */}
+          <SetupList />
+
+          {all && <HomeBoard tasks={all} projects={projects} reminders={reminders.runs} onReminderDone={reminders.dismiss} asking={asking} />}
         </div>
-
-        <div data-slot="home-composer">{composer}</div>
-
-        {/* G10: what's left to set up, until it's done or hidden. */}
-        <SetupList />
-
-        {all && <HomeBoard tasks={all} projects={projects} reminders={reminders.runs} onReminderDone={reminders.dismiss} asking={asking} />}
+      </div>
+      {/* The box stands at the foot, in the same place as in a chat, so it never moves when the first message goes (page review). */}
+      <div data-slot="home-composer" className="flex w-full flex-col px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
+        {composer}
       </div>
     </div>
   );
