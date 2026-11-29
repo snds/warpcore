@@ -93,7 +93,7 @@ describe("the Providers section", () => {
     expect(providerMeta(LIST.providers[1]!)).toBe("Free · general · gemini-3.8-flash · Rate-limited");
     expect(screen.getByRole("heading", { name: /Removed/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add back DeepInfra" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add endpoint" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add provider" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Restore defaults" })).toBeTruthy();
   });
 
@@ -133,7 +133,7 @@ describe("the Providers section", () => {
     expect(dialog.getAllByRole("button", { name: "Close" })).toHaveLength(1);
     expect(
       screen.queryByRole("button", {
-        name: /Add endpoint|Restore defaults|back$/,
+        name: /Add provider|Restore defaults|back$/,
       }),
     ).toBeNull();
   });
@@ -275,11 +275,47 @@ describe("the Providers section", () => {
     expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })).not.toContain("typed-key");
   });
 
+  it("Add provider picks from every kind: connect a catalog one, add back a removed one, or type a computer's address", async () => {
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const restore = vi.spyOn(api, "restoreProviders").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Add a provider" }));
+    // Not connected ones, then removed ones, then the two you type in. Connected ones aren't offered.
+    const rows = [...document.querySelectorAll("[data-add-provider]")].map((r) => r.getAttribute("data-add-provider"));
+    expect(rows).toEqual(["groq", "openrouter", "cloudflare", "deepinfra", "computer", "address"]);
+    expect(picker.getByText("Free · Sign in")).toBeTruthy();
+    expect(picker.getByText("Free · Key and account ID")).toBeTruthy();
+    fireEvent.click(picker.getByRole("button", { name: /^Groq/ }));
+    await waitFor(() => expect(window.location.pathname).toBe("/settings/models/groq"));
+    expect(screen.queryByRole("dialog", { name: "Add a provider" })).toBeNull();
+
+    cleanup();
+    resetProviders();
+    window.history.replaceState(null, "", "/settings/models");
+    render(<ProviderSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a provider" })).getByRole("button", { name: /^DeepInfra/ }));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith("deepinfra"));
+
+    cleanup();
+    resetProviders();
+    window.history.replaceState(null, "", "/settings/models");
+    render(<ProviderSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a provider" })).getByRole("button", { name: /^A computer on your network/ }));
+    const form = within(await screen.findByRole("form", { name: "Add a computer" }));
+    expect((form.getByLabelText("Base URL") as HTMLInputElement).value).toBe("http://");
+    expect(form.getByRole("switch", { name: "May train on prompts" }).getAttribute("aria-checked")).toBe("false");
+    expect(form.getByRole("switch", { name: "Allow local network" }).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("adds a custom endpoint, marked as may-train and public-only unless changed", async () => {
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     const add = vi.spyOn(api, "addProvider").mockResolvedValue(LIST);
     render(<ProviderSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Any OpenAI-compatible address/ }));
     const form = within(await screen.findByRole("form", { name: "Add endpoint" }));
     expect(screen.getByText("Needs a name, an http or https address, and one model.")).toBeTruthy();
     fireEvent.change(form.getByLabelText("Name"), {

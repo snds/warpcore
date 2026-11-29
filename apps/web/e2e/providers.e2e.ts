@@ -250,7 +250,7 @@ test("someone who isn't an owner opens each provider read only, and has nothing 
   await settings(page);
   await expect(page.getByText("Only owners can change providers.")).toBeVisible();
   await expect(row(page, "openrouter").getByText("Not connected")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Connect|Remove|Restore defaults|Add endpoint/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Connect|Remove|Restore defaults|Add provider/ })).toHaveCount(0);
   await page.getByRole("button", { name: "OpenRouter", exact: true }).click();
   const layer = detail(page, "OpenRouter");
   await expect(layer.getByText("Only owners can change providers.")).toBeVisible();
@@ -279,10 +279,16 @@ test("a provider's address opens its detail, and closing it goes back to the lis
   await expect(page.getByRole("button", { name: "Connect DeepInfra" })).toBeFocused();
 });
 
+/** Add provider, then the picker's "Any OpenAI-compatible address". */
+async function addEndpoint(page: Page) {
+  await page.getByRole("button", { name: "Add provider" }).click();
+  await page.getByRole("dialog", { name: "Add a provider" }).getByRole("button", { name: /^Any OpenAI-compatible address/ }).click();
+}
+
 test("Add endpoint says what it needs, and starts as may-train and public-only", async ({ page }) => {
   await open(page);
   await settings(page);
-  await page.getByRole("button", { name: "Add endpoint" }).click();
+  await addEndpoint(page);
   const layer = page.getByRole("dialog", { name: "Add endpoint" });
   await expect(layer.getByText("Needs a name, an http or https address, and one model.")).toBeVisible();
   await expect(layer.getByRole("switch", { name: "May train on prompts" })).toBeChecked();
@@ -292,7 +298,7 @@ test("Add endpoint says what it needs, and starts as may-train and public-only",
   await layer.getByRole("button", { name: "Close" }).click();
   await page.getByRole("alertdialog", { name: "Discard changes?" }).or(page.getByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Discard" }).click();
   await expect(layer).toHaveCount(0);
-  await page.getByRole("button", { name: "Add endpoint" }).click();
+  await addEndpoint(page);
   await expect(layer.getByLabel("API key (optional)", { exact: true })).toHaveValue("");
 });
 
