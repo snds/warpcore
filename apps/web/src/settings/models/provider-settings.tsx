@@ -10,12 +10,13 @@ import { goBack, navigate, useRoute } from "../../shell/navigation";
 import { useToast } from "../../shell/toasts";
 import { takeSignInOutcome } from "../open-settings";
 import { AddEndpoint } from "./add-endpoint";
+import { AddProvider, type EndpointKind } from "./add-provider";
 import { ProviderDetail } from "./provider-detail";
 import { applyProviders, loadProviders, useProviders } from "./providers-store";
 import { aliasesOf, CAPTION, GROUP_ORDER, GROUP_WORDS, groupOf, providerMeta, READ_ONLY, rowName, SIGN_IN_FAILED, SIGNED_IN, TRAINS, wordsFor } from "./words";
 
 const MODELS = settingsPath("models");
-const ADD_ENDPOINT_ID = "add-endpoint";
+const ADD_ID = "add-provider";
 const rowId = (id: string) => `provider-row-${id}`;
 
 /** The provider a detail was open for, so focus goes back to its row once it closes, here or after a pushed screen. */
@@ -54,7 +55,7 @@ function ProviderRow({ provider, canEdit }: { provider: ProviderInfo; canEdit: b
 /**
  * The Models section (Warpcore U-22): every provider as a row in its group (your computers, accounts,
  * then free cloud), its plan, the models it backs and whether it's connected; the detail opens over the list at the provider's own address. Removed
- * providers can be added back; Add endpoint and Restore defaults sit under the lists. Someone who
+ * providers can be added back; Add provider (one picker for every kind) and Restore defaults sit under the lists. Someone who
  * isn't an owner opens each one read only. Back from OpenRouter's sign-in, a toast says so, or a
  * banner offers another go.
  */
@@ -64,7 +65,8 @@ export function ProviderSettings() {
   const toast = useToast();
   const open = useProviderAddress();
   const [outcome] = useState(takeSignInOutcome);
-  const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [adding, setAdding] = useState<EndpointKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
@@ -84,7 +86,7 @@ export function ProviderSettings() {
     if (open || !returnTo || !data) return;
     const id = returnTo;
     returnTo = null;
-    requestAnimationFrame(() => (document.getElementById(rowId(id)) ?? document.getElementById(ADD_ENDPOINT_ID))?.focus());
+    requestAnimationFrame(() => (document.getElementById(rowId(id)) ?? document.getElementById(ADD_ID))?.focus());
   }, [open, data]);
 
   const shown = open && data ? data.providers.find((p) => p.id === open) : undefined;
@@ -190,8 +192,8 @@ export function ProviderSettings() {
           {data.canEdit && (
             <div className="flex flex-col gap-2 pt-6">
               <div className="flex flex-wrap items-center gap-2">
-                <Button id={ADD_ENDPOINT_ID} variant="secondary" onClick={() => setAdding(true)}>
-                  Add endpoint
+                <Button id={ADD_ID} onClick={() => setPicking(true)}>
+                  Add provider
                 </Button>
                 <Button variant="ghost" loading={busy} onClick={() => act(() => api.restoreProviders())}>
                   Restore defaults
@@ -207,12 +209,22 @@ export function ProviderSettings() {
         </>
       )}
       {shown && data && <ProviderDetail key={shown.id} provider={shown} canEdit={data.canEdit} screen={false} onClose={() => closeProvider(shown.id)} />}
+      <AddProvider
+        open={picking}
+        state={data}
+        onClose={() => {
+          setPicking(false);
+          requestAnimationFrame(() => document.getElementById(ADD_ID)?.focus());
+        }}
+        onEndpoint={setAdding}
+      />
       <AddEndpoint
-        open={adding}
+        open={adding !== null}
+        kind={adding ?? "address"}
         aliases={aliasesOf(data)}
         onClose={() => {
-          setAdding(false);
-          requestAnimationFrame(() => document.getElementById(ADD_ENDPOINT_ID)?.focus());
+          setAdding(null);
+          requestAnimationFrame(() => document.getElementById(ADD_ID)?.focus());
         }}
       />
     </section>

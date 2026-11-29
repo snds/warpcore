@@ -186,7 +186,8 @@ export const scenes: Scene[] = [
     frames: [],
     draw: async (page) => {
       await openSection(page, "models", "Providers");
-      await page.getByRole("button", { name: "Add endpoint" }).click();
+      await page.getByRole("button", { name: "Add provider" }).click();
+      await page.getByRole("dialog", { name: "Add a provider" }).getByRole("button", { name: /^Any OpenAI-compatible address/ }).click();
       const form = page.getByRole("form", { name: "Add endpoint" });
       await form.getByLabel("Name").fill("LAN box");
       await form.getByLabel("Base URL").fill("http://192.168.1.20:8080/v1");

@@ -4,6 +4,7 @@ import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
 import { applyProviders } from "./providers-store";
 import { wordsFor } from "./words";
+import type { EndpointKind } from "./add-provider";
 
 type Draft = {
   label: string;
@@ -21,17 +22,29 @@ const EMPTY: Draft = {
   trains: true,
   allowLocal: false,
 };
+/** A computer on your network: a plain http address on the LAN, which doesn't train on prompts. */
+const COMPUTER: Draft = { ...EMPTY, baseUrl: "http://", trains: false, allowLocal: true };
+const START: Record<EndpointKind, Draft> = { address: EMPTY, computer: COMPUTER };
+const TITLE: Record<EndpointKind, string> = { address: "Add endpoint", computer: "Add a computer" };
 
 /**
  * Add endpoint (Warpcore U-22): any OpenAI-compatible server. A form-size dialog; on a phone a
  * full-height sheet, since it has no address of its own to push. It starts marked as one that may
  * train on prompts (so tasks won't use it) and public-only. Closing with something typed asks
- * "Discard changes?"; a key typed here is never kept.
+ * "Discard changes?"; a key typed here is never kept. As "A computer on your network" it starts as a
+ * local http address that doesn't train.
  */
-export function AddEndpoint({ open, aliases, onClose }: { open: boolean; aliases: string[]; onClose: () => void }) {
+export function AddEndpoint({ open, kind = "address", aliases, onClose }: { open: boolean; kind?: EndpointKind; aliases: string[]; onClose: () => void }) {
   const { refreshAliases } = useConversation();
   const formId = useId();
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const start = START[kind];
+  const [draft, setDraft] = useState<Draft>(start);
+  // A new kind starts from its own blank form.
+  const [shownKind, setShownKind] = useState(kind);
+  if (shownKind !== kind) {
+    setShownKind(kind);
+    setDraft(start);
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -44,10 +57,10 @@ export function AddEndpoint({ open, aliases, onClose }: { open: boolean; aliases
   );
   const ready = Boolean(draft.label.trim() && /^https?:\/\/.+/.test(draft.baseUrl.trim()) && Object.keys(mapped).length > 0);
   const reason = ready ? undefined : "Needs a name, an http or https address, and one model.";
-  const typed = draft.label !== "" || draft.baseUrl !== EMPTY.baseUrl || draft.key !== "" || Object.values(draft.models).some(Boolean);
+  const typed = draft.label !== "" || draft.baseUrl !== start.baseUrl || draft.key !== "" || Object.values(draft.models).some(Boolean);
 
   const close = () => {
-    setDraft(EMPTY);
+    setDraft(start);
     setError(null);
     setBusy(false);
     onClose();
@@ -85,7 +98,7 @@ export function AddEndpoint({ open, aliases, onClose }: { open: boolean; aliases
         onOpenChange={(next) => !next && tryClose()}
         size="form"
         height="full"
-        title="Add endpoint"
+        title={TITLE[kind]}
         closeOnOutsideClick={!typed}
         footer={
           <>
@@ -100,7 +113,7 @@ export function AddEndpoint({ open, aliases, onClose }: { open: boolean; aliases
       >
         <form
           id={formId}
-          aria-label="Add endpoint"
+          aria-label={TITLE[kind]}
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
