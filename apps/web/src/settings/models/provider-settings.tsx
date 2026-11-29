@@ -232,7 +232,7 @@ export function ProviderScreen({ id }: { id: string }) {
   useEffect(() => {
     if (data && !provider) navigate(MODELS, { replace: true });
   }, [data, provider]);
-  const back = <DetailChrome back={{ onBack: () => goBack(MODELS), label: "Back to Models" }} />;
+  const back = <DetailChrome back={{ onBack: () => goBack(MODELS), label: "Back to Providers" }} />;
   if (!data || !provider)
     return (
       <AppFrameColumn aria-label="Provider">

@@ -1,4 +1,4 @@
-# Models (model providers)
+# Providers
 
 Your desktop answers first and costs nothing. When it can't, a reply goes to a connected provider, then
 to Claude. Nothing calls a provider until you connect it.

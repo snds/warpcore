@@ -313,7 +313,7 @@ test.describe("Settings", () => {
     await open(page);
     await openSettings(page);
     await expect(page).toHaveURL("/settings");
-    await expect(sectionHeading(page, "Models")).toBeVisible();
+    await expect(sectionHeading(page, "Providers")).toBeVisible();
     // No page title: the title row names Settings, and the list starts with who is signed in, a link to Profile.
     const account = page.getByRole("link", { name: /viewer@example\.com/ });
     await expect(account).toBeVisible();

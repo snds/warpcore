@@ -251,7 +251,7 @@ test.describe("with model providers", () => {
 
   const settings = async (page: Page) => {
     await page.getByRole("button", { name: "Settings", exact: true }).first().click();
-    await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Providers", exact: true })).toBeVisible();
   };
   const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);
 

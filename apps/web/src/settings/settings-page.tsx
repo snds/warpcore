@@ -36,7 +36,7 @@ import { displayName, initialsOf, useProfile } from "../shell/profile";
 /** The sections (Warpcore U-21; Imports from the import canvas, decision 18), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
   { value: "profile", label: "Profile", icon: "user--avatar", description: "Your name and photo." },
-  { value: "models", label: "Models", icon: "machine-learning-model", description: "Accounts that answer when your desktop can't." },
+  { value: "models", label: "Providers", icon: "machine-learning-model", description: "Where answers come from." },
   { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
   { value: "appearance", label: "Appearance", icon: "color-palette", description: "How Warpcore looks on this device." },
   { value: "imports", label: "Imports", icon: "download", description: "What you brought in from other apps." },

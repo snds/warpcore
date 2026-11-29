@@ -197,7 +197,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: "/search", lands: "/search", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toBeFocused() },
       { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
-      { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Models", exact: true })) },
+      { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Providers", exact: true })) },
       { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Tasks", exact: true })) },
       { address: "/settings/appearance", lands: "/settings/appearance", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Appearance", exact: true })) },
       { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "About", exact: true })) },
@@ -246,7 +246,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       ["/settings/updates", "/settings/about", (page: Page) => focused(page.getByRole("heading", { name: "About", exact: true }))],
       // Back from a provider's sign-in page, as the server still sends the browser.
       ["/new?settings=providers&signin=connected", "/settings/models", (page: Page) => expect(page.locator("[data-sonner-toast]").filter({ hasText: "Connected OpenRouter" })).toBeVisible()],
-      [`/c/${OLDER}?settings=providers&signin=failed`, "/settings/models", (page: Page) => focused(page.getByRole("heading", { name: "Models", exact: true }))],
+      [`/c/${OLDER}?settings=providers&signin=failed`, "/settings/models", (page: Page) => focused(page.getByRole("heading", { name: "Providers", exact: true }))],
     ] as const) {
       test(`the old address ${old} opens ${now}`, async ({ page }) => {
         await serve(page);
@@ -266,7 +266,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       // The empty state's Connect: the Send line says why in words and holds no second one (Warpcore 15).
       await page.getByRole("button", { name: "Connect", exact: true }).click();
       await expect(page).toHaveURL("/settings/models");
-      await focused(page.getByRole("heading", { name: "Models", exact: true }));
+      await focused(page.getByRole("heading", { name: "Providers", exact: true }));
       await expectPlace(page, null, "settings");
       await page.goBack();
       await expect(page).toHaveURL("/new");

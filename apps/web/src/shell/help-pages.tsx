@@ -9,7 +9,7 @@ const SOURCES = import.meta.glob<string>("../../../../docs/help/*.md", { query: 
 export const HELP_PAGES: { id: string; label: string }[] = [
   { id: "chat-workspace", label: "Chats" },
   { id: "tasks", label: "Tasks" },
-  { id: "providers", label: "Models" },
+  { id: "providers", label: "Providers" },
   { id: "download-sources", label: "Download sources" },
   { id: "about", label: "About" },
 ];

@@ -50,7 +50,7 @@ export const scenes: Scene[] = [
       await openSettings(page);
       if (at.size.name === "desktop") {
         // Models opens beside the section list (D12's Agents group, U-22).
-        await expect(sectionHead(page, "Models")).toBeVisible();
+        await expect(sectionHead(page, "Providers")).toBeVisible();
         await expect(providerRow(page, "openrouter")).toBeVisible();
       } else {
         await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Models/ })).toBeVisible();
@@ -86,7 +86,7 @@ export const scenes: Scene[] = [
     frames: ["37:2154", "38:4041"],
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
-      await openSection(page, "models", "Models");
+      await openSection(page, "models", "Providers");
       await expect(providerRow(page, "openrouter")).toBeVisible();
       await expect(page.getByRole("button", { name: "Add back Mistral" })).toBeVisible();
     },
@@ -100,7 +100,7 @@ export const scenes: Scene[] = [
     brief: "U-22",
     frames: [],
     draw: async (page) => {
-      await openSection(page, "models", "Models");
+      await openSection(page, "models", "Providers");
       await expect(page.getByText("Only owners can change providers.")).toBeVisible();
       await expect(providerRow(page, "deepinfra")).toBeVisible();
     },
@@ -185,7 +185,7 @@ export const scenes: Scene[] = [
     brief: "U-22",
     frames: [],
     draw: async (page) => {
-      await openSection(page, "models", "Models");
+      await openSection(page, "models", "Providers");
       await page.getByRole("button", { name: "Add endpoint" }).click();
       const form = page.getByRole("form", { name: "Add endpoint" });
       await form.getByLabel("Name").fill("LAN box");
