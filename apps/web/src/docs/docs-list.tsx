@@ -251,9 +251,12 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
       <AppFramePageHead bar title="Library" actions={headActions} />
       {!shape.loading && (
         <div data-library-filters="" className={`flex flex-wrap items-center gap-3 pb-4 ${phone ? "px-4" : ""}`}>
-          <div className="w-full max-w-72">
-            <SearchField aria-label="Search the Library" placeholder="Search the Library" value={words} onValueChange={setWords} />
-          </div>
+          {/* A phone finds by the Search tab, and keeps the chips alone on one scrolling line (page review, decision 10). */}
+          {!phone && (
+            <div className="w-full max-w-72">
+              <SearchField aria-label="Search the Library" placeholder="Search the Library" value={words} onValueChange={setWords} />
+            </div>
+          )}
           <FilterChipGroup overflow type="single" label="Kind" value={kind} onValueChange={(v) => setKind((v as Shown) || ALL)}>
             <FilterChip value={ALL}>All</FilterChip>
             {[...KINDS, ...OTHER_KINDS].map(({ kind: of, heading }) => (
@@ -262,15 +265,17 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
               </FilterChip>
             ))}
           </FilterChipGroup>
-          <NativeSelect aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
-            <NativeSelectOption value={ALL}>All projects</NativeSelectOption>
-            {projectChoices.map(([id, name]) => (
-              <NativeSelectOption key={id} value={id}>
-                {name}
-              </NativeSelectOption>
-            ))}
-            <NativeSelectOption value={NO_PROJECT}>No project</NativeSelectOption>
-          </NativeSelect>
+          {!phone && (
+            <NativeSelect aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
+              <NativeSelectOption value={ALL}>All projects</NativeSelectOption>
+              {projectChoices.map(([id, name]) => (
+                <NativeSelectOption key={id} value={id}>
+                  {name}
+                </NativeSelectOption>
+              ))}
+              <NativeSelectOption value={NO_PROJECT}>No project</NativeSelectOption>
+            </NativeSelect>
+          )}
         </div>
       )}
       {shape.failed && (
@@ -303,7 +308,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
             return (
               <section key={kind} aria-label={heading} className="flex flex-col">
                 <SectionHeader title={heading} level={2} inset={phone} />
-                <div role="list" aria-label={heading}>
+                <div role="list" aria-label={heading} className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
                   {items.map((item) => (
                     <DocRow key={item.id} doc={item} project={item.projectId ? projectNames.get(item.projectId) : null} selected={split && item.id === openId} href={docPath(item.id)} />
                   ))}
@@ -315,7 +320,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
           {pages.length > 0 && (
             <section aria-label="Pages" className="flex flex-col">
               <SectionHeader title="Pages" level={2} inset={phone} />
-              <div role="list" aria-label="Pages">
+              <div role="list" aria-label="Pages" className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
                 {pages.map((page) => (
                   <ListRow
                     key={`${page.sessionId}:${page.seq}.${page.n}`}
@@ -334,7 +339,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
           {changes.length > 0 && (
             <section aria-label="Changes" className="flex flex-col">
               <SectionHeader title="Changes" level={2} inset={phone} />
-              <div role="list" aria-label="Changes">
+              <div role="list" aria-label="Changes" className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
                 {changes.map((task) => (
                   <ListRow
                     key={task.id}

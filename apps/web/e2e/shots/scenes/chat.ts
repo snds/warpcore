@@ -143,13 +143,13 @@ export const scenes: Scene[] = [
     world: QUIET,
     draw: async (page, at) => {
       await conversation(page, SESSION.opaque);
-      // A phone's chat has no chips row: Who answers is the head's Chat sheet's first row (U-07).
+      // A phone's chat has no chips row: Model is the head's Chat sheet's first row (U-07).
       if (phoneLike(at)) {
         await chatMenu(page);
         await page.locator('[data-chat-sheet] [data-row="who-answers"]').getByRole("button").click();
       } else await page.locator("[data-model-picker]").click();
       // It opens on the chosen row.
-      await expect(page.getByRole("list", { name: "Who answers" }).getByRole("button", { name: "Auto" })).toBeFocused();
+      await expect(page.getByRole("list", { name: "Model" }).getByRole("button", { name: "Auto" })).toBeFocused();
     },
   },
   {
@@ -208,7 +208,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/new");
       await page.locator("[data-model-picker]").click();
-      await expect(page.getByRole("list", { name: "Who answers" }).getByRole("button", { name: "Vision" })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Model" }).getByRole("button", { name: "Vision" })).toBeVisible();
     },
   },
   {

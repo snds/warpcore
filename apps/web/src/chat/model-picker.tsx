@@ -10,8 +10,8 @@ import { FOCUS } from "./context-panel/workspace";
 import { useContextControls, useConversationPanel } from "./panel-state";
 
 /**
- * Who answers, said where the message is typed (Warpcore U-08): the model chips of a new chat, the
- * model and repository chips above a chat's composer, and the picker they open, titled "Who answers".
+ * Model, said where the message is typed (Warpcore U-08): the model chips of a new chat, the
+ * model and repository chips above a chat's composer, and the picker they open, titled "Model".
  * A popover anchored above the chip on desktop and medium (chat workspace 07's place), the drawn sheet
  * on a phone (Mobile 03).
  */
@@ -92,14 +92,15 @@ function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: strin
         selected={selected}
         title={title}
         detail={detail}
-        status={selected ? "Selected" : undefined}
+        // A check mark, not the word (page review, model picker).
+        statusMark={selected ? { icon: "checkmark", label: "Selected", tone: "neutral" } : undefined}
         onClick={() => onPick(value)}
       />
     );
   };
 
   return (
-    <ul ref={list} aria-label="Who answers" className="flex flex-col" onKeyDown={onKeyDown}>
+    <ul ref={list} aria-label="Model" className="flex flex-col" onKeyDown={onKeyDown}>
       {row(AUTO, "Auto", AUTO_DETAIL)}
       {aliases.map((alias) => row(alias.alias, aliasLabel(alias.alias), aliasDetail(alias)))}
     </ul>
@@ -108,7 +109,7 @@ function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: strin
 
 /**
  * The model chip as a trigger (`chevron--down`, `General` or `Auto · General`) and the picker it
- * opens. The chip names the choice; the layer is titled "Who answers".
+ * opens. The chip names the choice; the layer is titled "Model".
  */
 export function ModelPicker() {
   const { aliases, aliasChoice, alias, setAlias } = useConversation();
@@ -121,7 +122,7 @@ export function ModelPicker() {
     <AdaptivePopover
       open={open}
       onOpenChange={setOpen}
-      title="Who answers"
+      title="Model"
       side="top"
       align="end"
       trigger={
@@ -143,15 +144,15 @@ export function ModelPicker() {
 
 /**
  * The same picker as the phone's sheet, opened from somewhere other than its chip: the Chat sheet's
- * **Who answers** row (Warpcore U-07). Picking closes it.
+ * **Model** row (Warpcore U-07). Picking closes it.
  */
 export function WhoAnswersSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { aliasChoice, setAlias } = useConversation();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" aria-label="Who answers">
+      <SheetContent side="bottom" aria-label="Model">
         <SheetHeader>
-          <SheetTitle>Who answers</SheetTitle>
+          <SheetTitle>Model</SheetTitle>
         </SheetHeader>
         <SheetBody>
           <PickerRows
@@ -184,11 +185,11 @@ function WorkToggle() {
 }
 
 /**
- * A new chat's choices, under its words (Mobile 02, Desktop 08): Work. Who answers is the model menu
+ * A new chat's choices, under its words (Mobile 02, Desktop 08): Work. Model is the model menu
  * inside the box, beside Send.
  */
 export function NewChatChoices() {
-  // Who answers is the menu inside the box, beside Send (page review, 2026-11-28): only Work stays under it.
+  // Model is the menu inside the box, beside Send (page review, 2026-11-28): only Work stays under it.
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <WorkToggle />

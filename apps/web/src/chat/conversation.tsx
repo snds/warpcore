@@ -864,7 +864,8 @@ function NewChat({ canConnect, headed }: { canConnect: boolean | null; headed: b
         <EmptyTitle>
           <h2>What's next?</h2>
         </EmptyTitle>
-        {!short && <EmptyDescription>Ask anything. Tasks and docs you start here stay with this chat.</EmptyDescription>}
+        {/* A phone says the greeting alone (page review, New chat on a phone). */}
+        {!short && !headed && <EmptyDescription>Ask anything. Tasks and docs you start here stay with this chat.</EmptyDescription>}
       </EmptyHeader>
       <NewChatChoices />
     </div>
@@ -962,7 +963,8 @@ export function Conversation() {
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
         {fresh ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-4">
+          // On a phone the greeting stands just above the box, where the first message will go (page review, New chat).
+          <div className={`flex min-h-0 flex-1 flex-col overflow-hidden pt-4 ${phone ? "justify-end" : ""}`}>
             <div className="w-full px-3">
               <NewChat canConnect={canConnect} headed={list.phoneHead} />
             </div>

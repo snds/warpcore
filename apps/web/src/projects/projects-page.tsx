@@ -8,6 +8,7 @@ import { projectsChanged, useInactiveProjects, useProjects } from "../shell/proj
 import { useSectionRefresh } from "../shell/refresh";
 import { useProjectActions } from "./project-actions";
 import { PageAction } from "../shell/page-action";
+import { RowChevron, RowGroup } from "../shell/row-group";
 
 const InactiveProjectsDialog = lazy(() => import("./project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
 const ImportDialog = lazy(() => import("../imports/import-dialog").then((m) => ({ default: m.ImportDialog })));
@@ -44,38 +45,55 @@ export function ProjectsPage() {
           bar
           size={phone ? "md" : "lg"}
           title="Projects"
-          actions={<PageAction phone={phone} icon="add" label="New project" primary onClick={() => setMaking(true)} />}
+          actions={
+            phone ? (
+              // Import beside New project on a phone's head (page review, Projects): two actions, no more.
+              <>
+                <PageAction phone icon="download" label="Import" onClick={() => setImporting(true)} />
+                <PageAction phone icon="add" label="New project" primary onClick={() => setMaking(true)} />
+              </>
+            ) : (
+              <PageAction phone={false} icon="add" label="New project" primary onClick={() => setMaking(true)} />
+            )
+          }
         />
         <AppFrameInset>
           <div className="flex flex-col gap-8">
             {/* The Library first (coverage canvas, decision 1): what every chat made, then each project. */}
-            <div role="list" aria-label="Library">
-              <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="book" />} title="Library" meta="What your chats made, from every project" />
-              <ListRow
-                role="listitem"
-                metaStyle="plain"
-                render={<button type="button" onClick={() => setImporting(true)} />}
-                leading={<Icon name="download" />}
-                title="Import"
-                meta="From Claude, Claude Code, or Codex"
-              />
-            </div>
+            {phone ? (
+              <RowGroup label="Library">
+                <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="book" />} title="Library" meta="What your chats made, from every project" action={<RowChevron />} />
+              </RowGroup>
+            ) : (
+              <div role="list" aria-label="Library">
+                <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="book" />} title="Library" meta="What your chats made, from every project" />
+                <ListRow
+                  role="listitem"
+                  metaStyle="plain"
+                  render={<button type="button" className="text-left" onClick={() => setImporting(true)} />}
+                  leading={<Icon name="download" />}
+                  title="Import"
+                  meta="From Claude, Claude Code, or Codex"
+                />
+              </div>
+            )}
             {projects.length > 0 ? (
               <ProjectRows projects={projects} onLongPress={setPressed} />
             ) : (
               <EmptyState size="sm" title="No projects yet." body="Make one with New project, or move a chat into one." />
             )}
             {inactive.length > 0 && (
-              <div role="list" aria-label="Inactive projects">
+              <RowGroup label="Inactive projects">
                 <ListRow
                   role="listitem"
                   metaStyle="plain"
-                  render={<button type="button" onClick={() => setShowingInactive(true)} />}
+                  render={<button type="button" className="text-left" onClick={() => setShowingInactive(true)} />}
                   leading={<Icon name="archive" />}
                   title="Inactive projects"
-                  meta={inactive.length === 1 ? "1 project" : `${inactive.length} projects`}
+                  meta={phone ? "Archived chats stay with them" : inactive.length === 1 ? "1 project" : `${inactive.length} projects`}
+                  action={phone ? <RowChevron /> : undefined}
                 />
-              </div>
+              </RowGroup>
             )}
           </div>
         </AppFrameInset>

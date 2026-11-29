@@ -351,8 +351,12 @@ for (const [name, width, height] of [
       await expect(row(page)).toHaveCount(1);
       // The row says what the task is, whose it is, and that it waits.
       await expect(row(page).first()).toContainText("Say hello");
-      await expect(row(page).first()).toContainText("Repo work · Coding");
-      await expect(row(page).first()).toContainText("Needs you");
+      // A phone's quiet row: what it needs, no chat title or alias (page review, Board on a phone).
+      if (width < 600) await expect(row(page).first()).not.toContainText("Coding");
+      else {
+        await expect(row(page).first()).toContainText("Repo work · Coding");
+        await expect(row(page).first()).toContainText("Needs you");
+      }
       await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
       await expect(attention(page)).toHaveCount(1);
       const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

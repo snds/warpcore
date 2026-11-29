@@ -128,7 +128,7 @@ export function AutomationsPage() {
       ) : (
         <div className="flex flex-col gap-4 pb-6">
           <FilterChipGroup overflow label="Filter automations" value={filter} onValueChange={(value) => setFilter(value as Filter)}>
-            <FilterChip value="all" count={list.length}>
+            <FilterChip value="all">
               All
             </FilterChip>
             {kinds.map((k) => (
