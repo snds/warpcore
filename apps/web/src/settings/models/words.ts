@@ -1,4 +1,5 @@
-import type { ProviderInfo, ProviderPlan, ProvidersResponse } from "@warpcore/contracts";
+import { isLocalModel, type AliasInfo, type ProviderInfo, type ProviderPlan, type ProvidersResponse } from "@warpcore/contracts";
+import { aliasLabel } from "../../chat/auto-alias";
 import { ApiFailure } from "../../chat/api";
 import { modelName } from "../../chat/provenance";
 import { meta } from "../../shell/format";
@@ -82,3 +83,26 @@ export function isLocalAddress(url: string | undefined): boolean {
 /** Which group a provider sits in: an endpoint you added at a local address is one of your computers; the rest go by plan. */
 export const groupOf = (provider: ProviderInfo): ProviderGroup =>
   provider.custom && isLocalAddress(provider.baseUrl) ? "computers" : provider.plan === "paid" ? "accounts" : "free";
+
+/** One line of the Disconnect question: what happens to a job group this provider answers. */
+export type DisconnectEffect = { alias: string; icon: "arrow--right" | "laptop" | "warning"; words: string };
+
+/**
+ * What loses its answer when a provider is disconnected (U-22, Disconnect dialog): for each job group it
+ * answers, who still answers it (another connected provider, or only the desktop), or that nothing does.
+ */
+export function disconnectEffects(provider: ProviderInfo, providers: ProviderInfo[], aliases: AliasInfo[]): DisconnectEffect[] {
+  const groups = [...new Set(provider.aliases.map((a) => a.alias))];
+  return groups.map((alias) => {
+    const name = aliasLabel(alias);
+    const others = providers.filter((p) => p.id !== provider.id && p.connected && p.aliases.some((a) => a.alias === alias)).map((p) => p.label);
+    if (others.length > 0) return { alias, icon: "arrow--right", words: `${name}: ${list(others)} still ${others.length === 1 ? "answers" : "answer"}.` };
+    const info = aliases.find((a) => a.alias === alias);
+    if (info && isLocalModel(info.model)) return { alias, icon: "laptop", words: `${name}: only your desktop answers.` };
+    if (info) return { alias, icon: "warning", words: `${name}: nothing answers until you connect another provider.` };
+    return { alias, icon: "warning", words: `${name}: no other provider answers.` };
+  });
+}
+
+/** "Groq", "Groq and OpenRouter", "Groq, OpenRouter and Gemini". */
+const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);

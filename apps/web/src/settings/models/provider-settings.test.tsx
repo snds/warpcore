@@ -238,6 +238,9 @@ describe("the Providers section", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Disconnect" }));
     const question = await screen.findByRole("alertdialog", { name: "Disconnect Google AI Studio?" }).catch(() => screen.findByRole("dialog", { name: "Disconnect Google AI Studio?" }));
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Cancel"));
+    // Gemini answers General only, and nothing else connected does.
+    expect(within(question).getByRole("list", { name: "What changes" })).toBeTruthy();
+    expect(within(question).getByText("General: no other provider answers.")).toBeTruthy();
     expect(disconnect).not.toHaveBeenCalled();
     fireEvent.click(within(question).getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(disconnect).toHaveBeenCalledWith("gemini"));
