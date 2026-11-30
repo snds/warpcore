@@ -308,7 +308,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
             return (
               <section key={kind} aria-label={heading} className="flex flex-col">
                 <SectionHeader title={heading} level={2} inset={phone} />
-                <div role="list" aria-label={heading} className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
+                <div role="list" aria-label={heading} className={phone ? "mx-4 row-group" : undefined}>
                   {items.map((item) => (
                     <DocRow key={item.id} doc={item} project={item.projectId ? projectNames.get(item.projectId) : null} selected={split && item.id === openId} href={docPath(item.id)} />
                   ))}
@@ -320,7 +320,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
           {pages.length > 0 && (
             <section aria-label="Pages" className="flex flex-col">
               <SectionHeader title="Pages" level={2} inset={phone} />
-              <div role="list" aria-label="Pages" className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
+              <div role="list" aria-label="Pages" className={phone ? "mx-4 row-group" : undefined}>
                 {pages.map((page) => (
                   <ListRow
                     key={`${page.sessionId}:${page.seq}.${page.n}`}
@@ -339,7 +339,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
           {changes.length > 0 && (
             <section aria-label="Changes" className="flex flex-col">
               <SectionHeader title="Changes" level={2} inset={phone} />
-              <div role="list" aria-label="Changes" className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
+              <div role="list" aria-label="Changes" className={phone ? "mx-4 row-group" : undefined}>
                 {changes.map((task) => (
                   <ListRow
                     key={task.id}

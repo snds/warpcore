@@ -7,6 +7,7 @@ import {
   Button,
   Collapsible,
   CollapsibleContent,
+  Badge,
   CollapsibleTrigger,
   Composer,
   EmptyDescription,
@@ -159,7 +160,8 @@ function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
         back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: inProject ? "Back to the project" : "Back to Chats" }}
         titleAs="h1"
         title={
-          <span data-chat-head="" className="flex min-w-0 justify-center">
+          // At the start, just after the back chevron, with the project's tag (page review, a chat on a phone).
+          <span data-chat-head="" className="flex min-w-0 items-center justify-start gap-1">
             <button
               type="button"
               data-slot="page-head-switcher"
@@ -173,6 +175,11 @@ function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
               <span className="truncate">{title}</span>
               <Icon name="chevron--down" size="sm" className="shrink-0 text-text-label" />
             </button>
+            {!fresh && session?.projectTag && (
+              <Badge tone="neutral" variant="outline" className="shrink-0">
+                {session.projectTag}
+              </Badge>
+            )}
           </span>
         }
         actions={

@@ -276,7 +276,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
           {boardGroups(rows).map(({ group, tasks }) => {
             const list = (
               // A phone's groups are rounded cards (page review, Board on a phone).
-              <div role="list" aria-label={GROUP_LABEL[group]} className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
+              <div role="list" aria-label={GROUP_LABEL[group]} className={phone ? "mx-4 row-group" : undefined}>
                 {tasks.map(rowFor)}
               </div>
             );
@@ -293,7 +293,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
           })}
         </div>
       ) : rows.length > 0 ? (
-        <div role="list" aria-label="Tasks" className={phone ? "mx-4 flex flex-col rounded-xl bg-surface-sunken py-1" : undefined}>
+        <div role="list" aria-label="Tasks" className={phone ? "mx-4 row-group" : undefined}>
           {rows.map(rowFor)}
         </div>
       ) : (

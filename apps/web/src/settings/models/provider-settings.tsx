@@ -132,7 +132,7 @@ export function ProviderSettings() {
 
   // On a phone each group is a rounded card, as every phone list is (page review, shared fix 2).
   const { phone } = useAppFrame();
-  const list = phone ? "flex flex-col rounded-xl bg-surface-sunken py-1" : undefined;
+  const list = phone ? "row-group" : undefined;
 
   return (
     <section aria-label="Model providers" className="flex flex-col">

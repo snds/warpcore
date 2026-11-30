@@ -133,10 +133,12 @@ test("a phone's chat has one top row: Back, its title as the Chat menu, Chat det
   await open(page, `/c/${SESSION.opaque}`, {});
   const row = page.locator('[data-slot="top-bar"]');
   const title = row.locator('[data-slot="top-bar-title"]');
-  await expect(title).toHaveText("OPAQUE login");
+  // The title at the start, with its project's tag after it (page review, a chat on a phone).
+  await expect(title.getByRole("button", { name: "OPAQUE login, Chat menu" })).toHaveText("OPAQUE login");
+  await expect(title).toContainText("lockdown");
   // 17px, as the canvases draw a pushed screen's title (Sean, 2026-11-28: Unicron's nav-title).
   expect(await title.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
-  await expect(page.getByRole("heading", { level: 1, name: "OPAQUE login" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^OPAQUE login/ })).toBeVisible();
   // The row's 48 px is the whole head: nothing large stands between it and the first message.
   await expect(page.locator('[data-slot="page-head"]')).toHaveCount(0);
   expect((await row.boundingBox())!.height).toBeLessThanOrEqual(48);

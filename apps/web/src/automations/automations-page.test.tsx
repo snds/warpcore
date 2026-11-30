@@ -81,7 +81,7 @@ describe("Automations page (TH.6)", () => {
   it("offers to make the first one when there are none", async () => {
     vi.spyOn(api, "automations").mockResolvedValue([]);
     render(<AutomationsPage />);
-    expect(await screen.findByText("Nothing scheduled yet.")).toBeTruthy();
+    expect(await screen.findByText("Nothing scheduled yet")).toBeTruthy();
   });
 
   it("says when the list can't be loaded", async () => {
