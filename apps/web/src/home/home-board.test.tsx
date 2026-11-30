@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AutomationRun, Project } from "@warpcore/contracts";
+import type { AutomationRun, Project, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { HomeBoard } from "./home-board";
 
@@ -83,5 +83,58 @@ describe("Home's reminders (TH.6)", () => {
   it("shows nothing extra when nothing went off", () => {
     render(<HomeBoard tasks={[]} projects={[]} />);
     expect(screen.getByText("Nothing needs you")).toBeTruthy();
+  });
+});
+
+const doneTask = {
+  id: "22222222-2222-4222-8222-222222222201",
+  sessionId: "11111111-1111-4111-8111-111111111111",
+  projectId: null,
+  engine: "claude-code",
+  sessionTitle: "Untitled chat",
+  title: "Check the chili in the morning",
+  instructions: "Check the chili",
+  plan: ["Check the chili"],
+  state: "done",
+  stopping: false,
+  progress: null,
+  stepsDone: 1,
+  alias: "coding",
+  policy: "auto",
+  urgent: false,
+  doneWhen: null,
+  autonomy: "ask",
+  gaming: null,
+  spendCapUsd: 2,
+  spentUsd: null,
+  repo: null,
+  projectTag: null,
+  waiting: null,
+  outcome: null,
+  resolution: null,
+  resultUrl: null,
+  context: null,
+  elapsedMs: null,
+  createdAt: "2026-11-27T17:00:00.000Z",
+  updatedAt: "2026-11-27T17:00:00.000Z",
+} as unknown as TaskView;
+
+describe("Home with only Done work (Sean, 2026-11-29)", () => {
+  it("still offers the ways to start, with Done folded under them", () => {
+    render(<HomeBoard tasks={[doneTask]} projects={[]} />);
+    expect(screen.getByText("Nothing needs you")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Try" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Done/ })).toBeTruthy();
+  });
+
+  it("a Done row's menu offers Open, Open chat and Delete; Delete asks first", async () => {
+    render(<HomeBoard tasks={[doneTask]} projects={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    const row = within(screen.getByRole("list", { name: "Done" })).getByRole("listitem");
+    fireEvent.contextMenu(within(row).getByRole("link", { name: /Check the chili/ }));
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Open chat" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(await screen.findByRole("alertdialog", { name: "Delete this task?" }).catch(() => screen.findByRole("dialog", { name: "Delete this task?" }))).toBeTruthy();
   });
 });

@@ -220,7 +220,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
   // A row is a link to its chat. The list does the rest for it: its menu's actions, its swipes, and closing a sheet once one is chosen.
   const host: ChatRowHost = { onAction, onChosen: () => onChosen?.(), swipe: coarse ? swipe : undefined, onLongPress: coarse ? setMore : undefined, narrow: placement === "column" };
 
-  const viewOptions = (size: "m" | "l") => <ListViewMenu view={view} projects={projects} hasWork={hasWork} onChange={setView} size={size} />;
+  const viewOptions = () => <ListViewMenu view={view} projects={projects} hasWork={hasWork} onChange={setView} />;
   const refresh = useSectionRefresh(checkAgain);
 
   // On its own screen the Archived chip already says so: the line names only the other filters.
@@ -385,7 +385,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
                 </>
               ) : (
                 <>
-                  {viewOptions("m")}
+                  {viewOptions()}
                   <PageAction phone={false} icon="add" label="New chat" primary onClick={startNew} />
                 </>
               )
@@ -425,7 +425,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
         {/* In a sheet the sheet's own title says Chats; the count still belongs to the list. */}
         <h2 className="type-overline text-muted-foreground">{"Chats"}</h2>
         <div className="flex items-center gap-2">
-          {viewOptions("m")}
+          {viewOptions()}
           {onCollapse && <FloatButton size="m" icon="chat" label="Hide chats" aria-expanded onClick={onCollapse} />}
         </div>
       </div>

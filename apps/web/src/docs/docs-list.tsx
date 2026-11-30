@@ -46,8 +46,15 @@ const EMPTY: Read<never> = { items: null, failed: false };
  * `GET /api/pages`, and the tasks with a diff. A read that fails keeps the last good answer, and says
  * it failed. Load more adds the next 100 of one kind under what's there.
  */
+type Reads = Record<DocKind, Read> & { pages: Read<LibraryPage> };
+/** The last reads, kept between visits so the Library draws what it had at once while it reads again (Sean, 2026-11-29: it flashed on every visit). */
+let lastReads: Reads = { canvas: EMPTY, note: EMPTY, pages: EMPTY };
+
 export function useDocsLists(): DocsLists {
-  const [reads, setReads] = useState<Record<DocKind, Read> & { pages: Read<LibraryPage> }>({ canvas: EMPTY, note: EMPTY, pages: EMPTY });
+  const [reads, setReads] = useState<Reads>(lastReads);
+  useEffect(() => {
+    lastReads = reads;
+  }, [reads]);
   const [loadingMore, setLoadingMore] = useState<Older | null>(null);
   const tasks = useAllTasks();
   const alive = useRef(true);
