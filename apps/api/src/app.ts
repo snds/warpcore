@@ -1,4 +1,5 @@
 import { connectorRoutes } from "./connectors/routes";
+import { type GlancePort, glanceRoutes } from "./workspace/glance";
 import type { LinearHub } from "./linear/connection";
 import type { LinearPort } from "./linear/port";
 import { Hono, type Context } from "hono";
@@ -96,6 +97,8 @@ export function createApp(
   importer: Imports | null = null,
   /** Settings, Profile: each person's name and photo. */
   profiles: ProfileStore | null = null,
+  /** Synapse tray design G13: Synapse's glance at the workspace, for the phone app's Workspace section. */
+  glance: GlancePort | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -150,6 +153,7 @@ export function createApp(
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   app.route("/connectors", connectorRoutes(linear, isOwner));
+  app.route("/workspace", glanceRoutes(glance, isOwner));
   if (importer) app.route("/imports", importRoutes(importer));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
