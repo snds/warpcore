@@ -252,6 +252,7 @@ Deliverable: tasks that carry workspace context, show runner states and surface 
 | # | Item | Depends on | Days |
 |---|---|---|---|
 | <a id="w6-01"></a>w6-01 | Workspace context through Synapse, local socket and remote (`62c0d26`, `988b103`, `apps/api/src/workspace/context.ts`, SEA-48) — built | w4-02 | — |
+| <a id="w6-02"></a>w6-02 | Context search without Synapse (G1, Synapse tray design 2026-11-28): a words search of the task's project Context folder, same budget and quoting as w6-01; Synapse wins when present; matching by meaning waits for the helper model (`apps/api/src/workspace/context-search.ts`) — built | w6-01 | — |
 | <a id="w6-02"></a>w6-02 | Runner states in the task pane: pause, move, resume (`65dc3eb`, SEA-48) — built; live needs inf-09 | inf-10, w4-05 | — |
 | <a id="w6-03"></a>w6-03 | Monitor banner and triage sessions (`899173d`, `apps/monitor/src/triage.ts`, SEA-48) — built | mon-3 | — |
 

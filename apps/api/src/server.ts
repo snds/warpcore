@@ -23,6 +23,7 @@ import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 import { createWorkspaceContext } from "./workspace/context";
+import { createFolderContext } from "./workspace/context-search";
 import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
 import { createLinearMirror } from "./linear/mirror";
@@ -77,7 +78,7 @@ const workspaceSource = config.syServiceSocket
   : config.syRemote
     ? syRemoteSource({ ...config.syRemote, clean: customerScrubber(config.monitor.customerTerms) })
     : null;
-const workspace = workspaceSource ? createWorkspaceContext(workspaceSource) : null;
+const synapseContext = workspaceSource ? createWorkspaceContext(workspaceSource) : null;
 // inf-10: gamewatch's sensor says when the desktop games. Read once first, so a restart mid-game keeps holding.
 const gamingSignal = config.gaming ? homeAssistantSignal({ url: config.gaming.haUrl, token: () => config.gaming?.haToken, sensor: config.gaming.sensor }) : null;
 await gamingSignal?.poll();
@@ -145,6 +146,14 @@ const internal = serviceApp
   : null;
 const projectStore = createProjectStore(db);
 const contextFolders = createContextFolders({ root: config.brainDir, workspaceDir: config.workspaceDir });
+// G1: with no Synapse, a task's context comes from a words search of its project's Context folder.
+const workspace =
+  synapseContext ??
+  createFolderContext(async ({ sub, sessionId }) => {
+    const projectId = (await sessionStore.get(sub, sessionId))?.projectId;
+    const project = projectId ? await projectStore.get(sub, projectId) : null;
+    return project ? contextFolders.serverDir(project) : null;
+  });
 const automationStore = createAutomationStore(db);
 const automationRuntime: AutomationRuntime = {};
 const sessionStore = createSessionStore(db);

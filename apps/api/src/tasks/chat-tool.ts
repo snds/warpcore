@@ -49,7 +49,7 @@ export function startTaskTool(parts: { store: TaskStore; runner: TaskRunner; tas
       const cap = parts.taskCap ? await parts.taskCap().catch(() => null) : null;
       if (cap !== null) request.data.spendCapUsd = Math.min(request.data.spendCapUsd, cap);
       try {
-        const context = parts.workspace ? await parts.workspace.pick(request.data.instructions).catch(() => null) : null;
+        const context = parts.workspace ? await parts.workspace.pick(request.data.instructions, { sub: call.ownerSub, sessionId: call.sessionId }).catch(() => null) : null;
         const row = await parts.store.create(call.ownerSub, call.sessionId, request.data, context);
         if (!row) return JSON.stringify({ started: false, reason: "This conversation is gone." });
         try {
