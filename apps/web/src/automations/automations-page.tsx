@@ -76,9 +76,16 @@ export function AutomationRow({ automation, onChange, onProblem, onOpen }: { aut
  * Automations (TH.6): the small jobs that run on a schedule. Type chips filter the list; each row says what it does
  * and when it runs next, with Run now and its on/off switch at the far right. New automation opens the dialog.
  */
+/** The last list read, kept between visits so coming back draws it at once while it reads again (Sean, 2026-11-29: the page flashed its skeleton on every visit). */
+let lastList: Automation[] | null = null;
+/** Drops the kept list, so a test starts from a first visit. */
+export const forgetLastAutomations = () => {
+  lastList = null;
+};
+
 export function AutomationsPage() {
   const { phone } = useAppFrame();
-  const [list, setList] = useState<Automation[] | null>(null);
+  const [list, setList] = useState<Automation[] | null>(lastList);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [making, setMaking] = useState(false);
@@ -93,6 +100,9 @@ export function AutomationsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    lastList = list;
+  }, [list]);
   // Pull to refresh on a phone, as every list has (audit G13).
   const refresh = useSectionRefresh(load);
 

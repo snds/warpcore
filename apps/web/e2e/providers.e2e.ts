@@ -250,7 +250,7 @@ test("someone who isn't an owner opens each provider read only, and has nothing 
   await settings(page);
   await expect(page.getByText("Only owners can change providers.")).toBeVisible();
   await expect(row(page, "openrouter").getByText("Not connected")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Connect|Remove|Restore defaults|Add provider/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /\b(Connect(?!ors)|Remove|Restore defaults|Add provider)/ })).toHaveCount(0);
   await page.getByRole("button", { name: "OpenRouter", exact: true }).click();
   const layer = detail(page, "OpenRouter");
   await expect(layer.getByText("Only owners can change providers.")).toBeVisible();

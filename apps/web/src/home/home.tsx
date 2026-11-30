@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { AppFramePageHead, useAppFrame } from "@unicron/ui";
 import { NEW_PATH } from "../chat/route";
 import { navigate } from "../shell/navigation";
@@ -11,6 +11,11 @@ import { useAllTasks } from "../tasks/tasks-state";
 import { HomeBoard } from "./home-board";
 import { useReminders } from "./reminders";
 import { SetupList } from "./setup-list";
+
+/** Synapse tray design G13: loads apart, so Warpcore alone pays nothing for it. */
+const WorkspaceOnHome = lazy(() =>
+  import("../workspace/glance").then((m) => ({ default: m.WorkspaceOnHome })),
+);
 
 /** "Good morning", "Good afternoon" or "Good evening", by the device's clock. */
 export function greeting(now = new Date()): string {
@@ -27,6 +32,20 @@ export function greeting(now = new Date()): string {
  * sidebar lists projects and recent chats. `composer` is the new chat's own box: sending from it
  * starts a chat.
  */
+/**
+ * Home while the app loads: its greeting, where Home draws it, and nothing else, so no other page shows before Home
+ * (Sean, 2026-11-30: a phone opening Home showed the Chat skeleton first). Light on purpose: the board and its
+ * reads wait for the app, so a phone's start isn't slowed (the mid-range phone budget).
+ */
+export function HomeLoading() {
+  const { phone } = useAppFrame();
+  return (
+    <div data-slot="home" aria-busy="true" className="flex min-h-0 flex-1 flex-col">
+      <AppFramePageHead size="phone" title={greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
+    </div>
+  );
+}
+
 export function Home({ composer }: { composer: ReactNode }) {
   const { sessions } = useConversation();
   const viewer = useViewer();
@@ -41,11 +60,15 @@ export function Home({ composer }: { composer: ReactNode }) {
 
   const { phone } = useAppFrame();
   // A phone says the greeting alone, so it fits beside its actions (page review, Home on a phone).
-  const title = name === undefined || phone ? greeting() : `${greeting()}, ${name}`;
+  const title =
+    name === undefined || phone ? greeting() : `${greeting()}, ${name}`;
 
   return (
     <div data-slot="home" className="flex min-h-0 flex-1 flex-col">
-      <div data-slot="home-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto pointer-fine:fade-y">
+      <div
+        data-slot="home-scroll"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto pointer-fine:fade-y"
+      >
         {/*
           The greeting is the page's head (page review, Home): on a phone it takes the lockup's place, with New chat
           on its row; no line of counts under it (shared fix 3).
@@ -54,18 +77,45 @@ export function Home({ composer }: { composer: ReactNode }) {
         <AppFramePageHead
           size="phone"
           title={title}
-          actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined}
+          actions={
+            phone ? (
+              <PageAction
+                phone
+                icon="add"
+                label="New chat"
+                onClick={() => navigate(NEW_PATH)}
+              />
+            ) : undefined
+          }
         />
         <div className="flex w-full flex-col gap-6 px-3 pt-4 pb-8">
           {/*
             One tree, drawn once the tasks are known (kept between visits): the setup list used to draw alone first and
             then again inside the board, which flashed every time Home came back (visual QA, 2026-11-29).
           */}
-          {all && <HomeBoard tasks={all} projects={projects} reminders={reminders.runs} onReminderDone={reminders.dismiss} asking={asking} setup={<SetupList />} />}
+          {all && (
+            <HomeBoard
+              tasks={all}
+              projects={projects}
+              reminders={reminders.runs}
+              onReminderDone={reminders.dismiss}
+              asking={asking}
+              setup={<SetupList />}
+            />
+          )}
+          {/* Synapse tray design G13: with Synapse too, its items and its Workspace row join Home. Nothing without it. */}
+          {all && (
+            <Suspense fallback={null}>
+              <WorkspaceOnHome />
+            </Suspense>
+          )}
         </div>
       </div>
       {/* The box stands at the foot, in the same place as in a chat, so it never moves when the first message goes (page review). */}
-      <div data-slot="home-composer" className="flex w-full flex-col px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
+      <div
+        data-slot="home-composer"
+        className="flex w-full flex-col px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2"
+      >
         {composer}
       </div>
     </div>

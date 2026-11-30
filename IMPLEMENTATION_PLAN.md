@@ -98,7 +98,7 @@ A test that has passed says "passed", its date and its evidence. "Built, not pro
 | <a id="tx13"></a>TX13 | A task's Linear status follows Warpcore within a minute: over 50 state changes, at least 99% show in Linear within 60 s. Measured by Warpcore's event times against the Linear issue history | T3 |
 | <a id="tx14"></a>TX14 | No hand edits: over one week of real tasks, Sean edits a Linear status by hand 0 times, and each Warpcore state maps to one SEA `Agent` status | T3 |
 | <a id="tx15"></a>TX15 | Monitor drafts: 0 Linear issues are filed without Sean's approval record, and each filed issue sets `monitor_issues.linear_id` | T3 |
-| <a id="tx16"></a>TX16 | The Linear app token stays in sy-access: a search of Warpcore's database, environment and logs finds it 0 times, and every call goes through `linear-sy` | T3 |
+| <a id="tx16"></a>TX16 | The Linear app token is never readable in Warpcore's database, environment or logs. Beside Synapse it stays in sy-access and every call goes through `linear-sy`. Alone (G3, Synapse tray design 2026-11-28), Warpcore keeps its own sign-in sealed with SOURCES_KEY, and makes the same five fixed calls with the same guards | T3 |
 | <a id="tx17"></a>TX17 | Shell spike: in the Tauri shell on Mac (WKWebView) and Windows (WebView2), doc editing, live sync with a phone, the artifact host's leak check (0 leaks) and the offline cache all behave as in a browser. Measured on CI runners and by hand on the Mac, never by browser tests on Sean's Windows PC | T4 |
 | <a id="tx18"></a>TX18 | The Monday list shows all three computers: the Workers view lists local Claude Code, Codex and Cursor sessions from the Personal MBP, the Enterprise PC and the Unraid server, named by E.1, and the first useful action takes under 60 s from opening | T4 |
 | <a id="tx19"></a>TX19 | Ask hotkey: the median time from hotkey to answer is under 10 s over 20 tries. Measured by the shell's own timing log | T4 |
@@ -252,6 +252,7 @@ Deliverable: tasks that carry workspace context, show runner states and surface 
 | # | Item | Depends on | Days |
 |---|---|---|---|
 | <a id="w6-01"></a>w6-01 | Workspace context through Synapse, local socket and remote (`62c0d26`, `988b103`, `apps/api/src/workspace/context.ts`, SEA-48) — built | w4-02 | — |
+| <a id="w6-02"></a>w6-02 | Context search without Synapse (G1, Synapse tray design 2026-11-28): a words search of the task's project Context folder, same budget and quoting as w6-01; Synapse wins when present; matching by meaning waits for the helper model (`apps/api/src/workspace/context-search.ts`) — built | w6-01 | — |
 | <a id="w6-02"></a>w6-02 | Runner states in the task pane: pause, move, resume (`65dc3eb`, SEA-48) — built; live needs inf-09 | inf-10, w4-05 | — |
 | <a id="w6-03"></a>w6-03 | Monitor banner and triage sessions (`899173d`, `apps/monitor/src/triage.ts`, SEA-48) — built | mon-3 | — |
 

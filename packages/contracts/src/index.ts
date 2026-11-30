@@ -198,9 +198,44 @@ export const ConnectorView = z.object({
   state: z.enum(["connected", "expiring", "needs_signin", "unknown"]),
   expiresAt: z.string().nullable(),
   daysLeft: z.number().int().nullable(),
+  /** G3: whose sign-in it is: Warpcore's own, or shared with Synapse. Null when there's none yet. */
+  source: z.enum(["warpcore", "synapse"]).nullable().default(null),
+  /** G3: whether this viewer may connect or disconnect it here (owners, on a server that can keep a secret). */
+  canConnect: z.boolean().default(false),
 });
 export type ConnectorView = z.infer<typeof ConnectorView>;
-export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView) });
+/** G4: the other app, found or not. `where` is null when it isn't set up or found. */
+export const ConnectedApp = z.object({ id: z.literal("synapse"), name: z.string(), where: z.enum(["this-computer", "another-computer"]).nullable() });
+export type ConnectedApp = z.infer<typeof ConnectedApp>;
+export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView), apps: z.array(ConnectedApp).default([]) });
+/**
+ * GET /api/workspace/glance (Synapse tray design G13, D3): with Synapse too, Warpcore's phone app is the one phone app,
+ * and its Workspace section shows this. Synapse sends words and counts only, never a title, file name or path.
+ */
+export const GlanceRow = z.object({
+  tone: z.enum(["urgent", "review", "quiet"]),
+  kind: z.string(),
+  title: z.string(),
+  detail: z.string(),
+  count: z.number().int().optional(),
+  endsAt: z.number().int().optional(),
+});
+export type GlanceRow = z.infer<typeof GlanceRow>;
+export const WorkspaceGlance = z.object({
+  app: z.string(),
+  workspace: z.string(),
+  locked: z.boolean(),
+  state: z.object({ dot: z.enum(["urgent", "review"]).nullable(), words: z.string() }),
+  forYou: z.array(GlanceRow),
+  handled: z.number().int(),
+  devices: z.array(z.object({ name: z.string(), phone: z.boolean(), this: z.boolean() })),
+});
+export type WorkspaceGlance = z.infer<typeof WorkspaceGlance>;
+/** Null when Synapse isn't set up for this server, or didn't answer. */
+export const WorkspaceGlanceResponse = z.object({ glance: WorkspaceGlance.nullable() });
+export type WorkspaceGlanceResponse = z.infer<typeof WorkspaceGlanceResponse>;
+/** POST /api/connectors/linear (G3): a Linear OAuth app's client id and secret, and the team its tasks go to. */
+export const ConnectLinearRequest = z.object({ clientId: z.string().trim().min(1).max(200), clientSecret: z.string().trim().min(1).max(500), teamKey: z.string().trim().min(1).max(10) }).strict();
 
 /** GET /api/pages: `more` when there may be older ones, read with `before` the last one's time. */
 export const PagesResponse = z.object({ items: z.array(LibraryPage), more: z.boolean() });

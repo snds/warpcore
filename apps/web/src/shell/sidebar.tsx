@@ -206,7 +206,8 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
         />
       }
     >
-      <div className="flex flex-col">
+      {/* 4px between rows, as in the Projects and Recents sections (Sean, 2026-11-29: the rows touched). */}
+      <div className="flex flex-col gap-1">
         <NavItem
           label="Search"
           icon="search"

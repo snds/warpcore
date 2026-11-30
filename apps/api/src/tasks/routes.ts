@@ -58,7 +58,7 @@ export function taskRoutes(
       body.data.spendCapUsd = Math.min(asked, cap);
     }
     const sub = c.get("identity").sub;
-    const context = workspace ? await workspace.pick(body.data.instructions) : null;
+    const context = workspace ? await workspace.pick(body.data.instructions, { sub, sessionId: sessionId.data }) : null;
     const row = await store.create(sub, sessionId.data, body.data, context);
     if (!row) return c.json<ApiError>({ error: { code: "not_found", message: "No such session." } }, 404);
     const found = await store.get(sub, row.id);
@@ -97,7 +97,7 @@ export function taskRoutes(
     const found = await store.get(sub, id.data);
     if (!found) return notFound(c);
     const repick = workspace && body.data.instructions && found.task.state === "planned" && body.data.instructions !== found.task.instructions;
-    const change = repick ? { ...body.data, context: await workspace.pick(body.data.instructions!) } : body.data;
+    const change = repick ? { ...body.data, context: await workspace.pick(body.data.instructions!, found.task.sessionId ? { sub, sessionId: found.task.sessionId } : undefined) } : body.data;
     if (!(await store.updatePlan(sub, id.data, change))) return conflict(c, "It has already started, so its plan is set.");
     return c.json({ task: view((await store.get(sub, id.data))!) });
   });

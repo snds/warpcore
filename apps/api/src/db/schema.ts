@@ -430,6 +430,24 @@ export const appSettings = pgTable("app_settings", {
 });
 
 /**
+ * G3 (Synapse tray design): Warpcore's own Linear sign-in, for when Synapse isn't on the same system. One row for
+ * the server. The client secret and the app token are sealed with SOURCES_KEY, bound to this row, so a database
+ * dump alone opens neither. The secret is kept so the 30-day token renews itself; Disconnect deletes the row.
+ */
+export const linearConnection = pgTable("linear_connection", {
+  id: text("id").primaryKey(),
+  /** Who connected it, by access subject: their tasks follow in Linear. */
+  ownerSub: text("owner_sub").notNull(),
+  teamKey: text("team_key").notNull(),
+  clientId: text("client_id").notNull(),
+  secretSealed: bytes("secret_sealed").notNull(),
+  tokenSealed: bytes("token_sealed").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * T3: each task's place in Linear, as the mirror last left it. Ids and what was sent, never a token
  * (TX16: the app token stays in sy-access). A row is behind once its task changed after `syncedAt`.
  */

@@ -9,8 +9,8 @@ export const taskMarker = (taskId: string) => `Warpcore task: ${taskId}`;
 type MirrorOptions = {
   db: Db;
   port: LinearPort;
-  /** Whose tasks go to Linear, by access subject. Empty: none. `*`: everyone's, for a one-person server. */
-  owners: readonly string[];
+  /** Whose tasks go to Linear, by access subject. Empty: none. `*`: everyone's, for a one-person server. A function is read each sweep (G3: connecting Linear adds its owner). */
+  owners: readonly string[] | (() => readonly string[]);
   /** For the link back from Linear to the task. */
   appUrl: string;
   /** Scrubs customer terms from every line sent (M4), even though tasks are personal. */
@@ -33,13 +33,15 @@ const backoff = (tries: number) => Math.min(15 * 60_000, 30_000 * 2 ** Math.max(
  * reads back from Linear to decide anything, so a hand edit there is overwritten on the next change (TX14).
  */
 export function createLinearMirror(options: MirrorOptions) {
-  const { db, port, owners } = options;
+  const { db, port } = options;
+  const ownersNow = () => (typeof options.owners === "function" ? options.owners() : options.owners);
   const clean = options.clean ?? ((text: string) => text);
   const now = options.now ?? Date.now;
   const batch = options.batch ?? 25;
   const since = options.since ?? new Date(now());
 
   async function due() {
+    const owners = ownersNow();
     if (!owners.length) return [];
     const at = new Date(now());
     return db
@@ -140,7 +142,7 @@ export function createLinearMirror(options: MirrorOptions) {
     },
 
     start(): () => void {
-      if (!owners.length) return () => undefined;
+      if (typeof options.owners !== "function" && !options.owners.length) return () => undefined;
       let running = false;
       const timer = setInterval(() => {
         if (running) return;

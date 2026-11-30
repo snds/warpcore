@@ -1,3 +1,4 @@
+import type React from "react";
 import type { ReactNode } from "react";
 import { Badge, Icon, ListRow, type IconName } from "@unicron/ui";
 import { isTaskActive, STATE_LOOK, type TaskView } from "@warpcore/contracts";
@@ -32,6 +33,7 @@ export function TaskRow({
   href,
   menu,
   action,
+  onOpen,
   quiet = false,
 }: {
   task: TaskView;
@@ -40,6 +42,8 @@ export function TaskRow({
   href: string;
   menu?: ReactNode;
   action?: ReactNode;
+  /** A plain click opens it here (Home's sheet) instead of at `href`; a new tab or window still goes to `href`. */
+  onOpen?: () => void;
   /**
    * The page review's row (Home, Board on a phone): the state's icon in front, then `<project> · running 4 min`,
    * with no status words, run clock or bar of steps (shared fixes 3 and 9: no counts or mono numbers).
@@ -52,6 +56,13 @@ export function TaskRow({
   // only signal), carries the one thing it needs on its own line, and an unread dot kept apart from the state.
   const work = task.work;
   const look = work ? STATE_LOOK[work.state] : null;
+  const onClick = onOpen
+    ? (event: React.MouseEvent<HTMLElement>) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        onOpen();
+      }
+    : undefined;
   const leading = look ? <Icon name={look.icon as IconName} label={look.label} tone={look.tone === "danger" ? "destructive" : look.tone === "neutral" || look.tone === "muted" ? "muted" : undefined} /> : undefined;
   if (quiet) {
     return (
@@ -61,6 +72,7 @@ export function TaskRow({
         data-state={task.state}
         metaStyle="plain"
         href={href}
+        onClick={onClick}
         title={task.title}
         // What happened, or what it needs, when the server says it; else the state in a few words.
         meta={metaLine(project, recapLine(work?.recap.needsYou ?? work?.recap.happened, taskStatusWord(task)) ?? quietState(task))}
@@ -82,6 +94,7 @@ export function TaskRow({
       metaStyle="plain"
       selected={selected}
       href={href}
+      onClick={onClick}
       title={task.title}
       meta={metaLine(project, task.sessionTitle ?? UNTITLED, aliasLabel(task.alias), <When at={task.updatedAt} />)}
       status={taskStatusWord(task)}

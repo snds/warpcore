@@ -1,6 +1,6 @@
 # Linear mirror: the route Synapse answers
 
-**TL;DR:** Warpcore tells Synapse what Linear should show for each task, in five named calls. Synapse holds the Linear app token in sy-access and turns each call into one fixed GraphQL request. Warpcore never sees the token ([TX16](../../IMPLEMENTATION_PLAN.md#tx16)).
+**TL;DR:** Warpcore tells Synapse what Linear should show for each task, in five named calls. Synapse holds the Linear app token in sy-access and turns each call into one fixed GraphQL request. Warpcore never sees that token ([TX16](../../IMPLEMENTATION_PLAN.md#tx16)). Without Synapse (G3), an owner connects Linear in Settings › Connectors instead: Warpcore mints the same app token with the app's client id and secret, keeps both sealed with SOURCES_KEY, renews the token itself before its 30 days end, and makes the same five calls straight to Linear (`apps/api/src/linear/direct.ts`). Its own sign-in comes first; without one, the mirror uses Synapse's.
 
 Code: `apps/api/src/linear/` (the mirror, `port.ts` for the calls, `sy-linear.ts` for the two ways to reach Synapse, `fake.ts` for tests).
 

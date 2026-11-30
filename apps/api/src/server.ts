@@ -23,9 +23,12 @@ import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 import { createWorkspaceContext } from "./workspace/context";
+import { createFolderContext } from "./workspace/context-search";
 import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
+import { glanceLocal, glanceRemote } from "./workspace/glance";
 import { createLinearMirror } from "./linear/mirror";
+import { createLinearHub } from "./linear/connection";
 import { syLinearLocal, syLinearRemote } from "./linear/sy-linear";
 import { customerScrubber } from "@warpcore/monitor";
 import { createCollector, createWorkCollector } from "./monitor/collect";
@@ -76,7 +79,7 @@ const workspaceSource = config.syServiceSocket
   : config.syRemote
     ? syRemoteSource({ ...config.syRemote, clean: customerScrubber(config.monitor.customerTerms) })
     : null;
-const workspace = workspaceSource ? createWorkspaceContext(workspaceSource) : null;
+const synapseContext = workspaceSource ? createWorkspaceContext(workspaceSource) : null;
 // inf-10: gamewatch's sensor says when the desktop games. Read once first, so a restart mid-game keeps holding.
 const gamingSignal = config.gaming ? homeAssistantSignal({ url: config.gaming.haUrl, token: () => config.gaming?.haToken, sensor: config.gaming.sensor }) : null;
 await gamingSignal?.poll();
@@ -114,11 +117,11 @@ const monitor = createMonitor({
   },
 });
 const stopMonitor = monitor.startSweeping();
-// T3: Linear follows each task, through Synapse's Linear route only. No route: no mirror.
-const linearPort = config.syServiceSocket ? syLinearLocal(config.syServiceSocket) : config.syRemote ? syLinearRemote(config.syRemote) : null;
-const stopLinear = linearPort
-  ? createLinearMirror({ db, port: linearPort, owners: config.linearMirrorOwners, appUrl: config.monitor.appUrl, clean: customerScrubber(config.monitor.customerTerms) }).start()
-  : () => undefined;
+// T3, G3: Linear follows each task, through Warpcore's own sign-in (Settings › Connectors) or, without one,
+// Synapse's Linear route. Neither: the mirror waits until one is connected.
+const synapseLinear = config.syServiceSocket ? syLinearLocal(config.syServiceSocket) : config.syRemote ? syLinearRemote(config.syRemote) : null;
+const linearPort = createLinearHub({ db, synapse: synapseLinear, synapseAt: config.syServiceSocket ? "this-computer" : config.syRemote ? "another-computer" : null, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, owners: config.linearMirrorOwners });
+const stopLinear = createLinearMirror({ db, port: linearPort, owners: () => linearPort.owners(), appUrl: config.monitor.appUrl, clean: customerScrubber(config.monitor.customerTerms) }).start();
 const stopPausing = pauser.startTicking();
 // D12: checks for a newer published build at start and every 6 hours (a switch), and when asked.
 // Step 4: with the restart helper, Update and Reload in one click. They wait for tasks holding a VM, and hold new ones.
@@ -144,6 +147,14 @@ const internal = serviceApp
   : null;
 const projectStore = createProjectStore(db);
 const contextFolders = createContextFolders({ root: config.brainDir, workspaceDir: config.workspaceDir });
+// G1: with no Synapse, a task's context comes from a words search of its project's Context folder.
+const workspace =
+  synapseContext ??
+  createFolderContext(async ({ sub, sessionId }) => {
+    const projectId = (await sessionStore.get(sub, sessionId))?.projectId;
+    const project = projectId ? await projectStore.get(sub, projectId) : null;
+    return project ? contextFolders.serverDir(project) : null;
+  });
 const automationStore = createAutomationStore(db);
 const automationRuntime: AutomationRuntime = {};
 const sessionStore = createSessionStore(db);
@@ -173,6 +184,7 @@ const app = createApp(
   contextFolders,
   config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
   dbProfiles(db),
+  config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

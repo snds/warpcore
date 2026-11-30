@@ -4,7 +4,7 @@ import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { holdReload, useReloadHold } from "../shell/can-reload";
-import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
+import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft, takeAsk } from "./drafts";
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
@@ -204,6 +204,21 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     const route = currentRoute();
     return route.kind === "session" ? readDraft(route.id) : route.kind === "new" ? readDraft(NEW_DRAFT) : "";
   });
+  // G9: another app's Ask puts its question, quoted, in the new chat's box, and files the chat in the project it names.
+  useEffect(() => {
+    const search = takeAsk();
+    if (!search) return;
+    void import("./ask-link")
+      .then(async (m) => {
+        const link = m.askLink(search);
+        if (!link) return;
+        saveDraft(NEW_DRAFT, link.draft);
+        if (currentRoute().kind === "new") setDraftState(link.draft);
+        const id = link.project ? await m.askedProjectId(link.project) : null;
+        if (id) setNewProjectId(id);
+      })
+      .catch(() => {});
+  }, []);
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
   const [elsewhere, setElsewhere] = useState<Session | null>(null);
   const [missing, setMissing] = useState<string | null>(null);

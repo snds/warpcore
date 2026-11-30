@@ -26,7 +26,10 @@ export const ROUTES: Record<string, RouteRule> = {
   "PUT /api/me/profile": viewer,
 
   "GET /api/connectors": viewer,
+  "POST /api/connectors/linear": owner,
+  "DELETE /api/connectors/linear": owner,
   "GET /api/pages": viewer,
+  "GET /api/workspace/glance": hidden,
 
   "GET /api/automations": viewer,
   "POST /api/automations": viewer,

@@ -34,6 +34,7 @@ const DocsSection = lazy(() => loadAgain(() => import("../docs/docs-section")).t
 const TasksSection = lazy(() => loadAgain(() => import("../tasks/tasks-section")).then((m) => ({ default: m.TasksSection })));
 const AutomationsPage = lazy(() => loadAgain(() => import("../automations/automations-page")).then((m) => ({ default: m.AutomationsPage })));
 const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then((m) => ({ default: m.SpendPage })));
+const WorkspacePage = lazy(() => loadAgain(() => import("../workspace/glance")).then((m) => ({ default: m.WorkspacePage })));
 const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-page")).then((m) => ({ default: m.SettingsPage })));
 const NotesPage = lazy(() => loadAgain(() => import("../notes/notes-page")).then((m) => ({ default: m.NotesPage })));
 const ProjectsPage = lazy(() => loadAgain(() => import("../projects/projects-page")).then((m) => ({ default: m.ProjectsPage })));
@@ -224,7 +225,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       <AppFrameMain>
         {status === "loading" && section !== "chat" ? (
           // The app's start (States 04): the shell stands, and the page shows its head and skeleton rows. Chat draws its own.
-          <AppLoading place={section ?? route.kind} />
+          <AppLoading route={route} />
         ) : section === "chat" ? (
           <ChatSection />
         ) : (
@@ -235,6 +236,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
               <TasksSection route={route} />
             ) : route.kind === "spend" ? (
               <SpendPage />
+            ) : route.kind === "workspace" ? (
+              <WorkspacePage />
             ) : route.kind === "automations" ? (
               <AutomationsPage />
             ) : route.kind === "settings" ? (
