@@ -4,6 +4,7 @@ import { ConnectorsResponse, type ConnectedApp, type ConnectorView } from "@warp
 import { z } from "zod";
 import { apiRequest } from "../chat/api";
 import { wordsFor } from "./models/words";
+import { connectorsChanged } from "../shell/ftu-setup";
 
 const Ok = z.object({ ok: z.literal(true) });
 
@@ -170,6 +171,7 @@ export function ConnectorSettings() {
         <ConnectLinear
           onClose={() => setConnecting(false)}
           onDone={() => {
+            connectorsChanged();
             setConnecting(false);
             void read();
           }}
@@ -185,6 +187,7 @@ export function ConnectorSettings() {
         onConfirm={async () => {
           await apiRequest(Ok, "/connectors/linear", undefined, "DELETE");
           setConfirming(false);
+          connectorsChanged();
           void read();
         }}
       />

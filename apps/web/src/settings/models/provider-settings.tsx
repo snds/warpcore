@@ -76,6 +76,7 @@ export function ProviderSettings() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [ordering, setOrdering] = useState<string | null>(null);
+  const orderable = (info: { alias: string; model: string; fallback: string; description: string }) => !!data?.canEdit && movable(data, info).length > 1;
 
   useEffect(() => {
     void loadProviders();
@@ -193,17 +194,17 @@ export function ProviderSettings() {
                     title={aliasLabel(info.alias)}
                     meta={chainOf(info, data.providers).join(", then ")}
                     // Only a group with two or more providers to put in order opens: Edit on a desktop, the row on a phone (page review canvas).
-                    {...(data.canEdit && movable(data, info).length > 1
-                      ? phone
-                        ? { onClick: () => setOrdering(info.alias), action: <RowChevron />, mainRender: <span id={`job-group-${info.alias}`} aria-label={`Edit ${aliasLabel(info.alias)}`} /> }
-                        : {
-                            action: (
-                              <Button id={`job-group-${info.alias}`} variant="secondary" size="sm" aria-label={`Edit ${aliasLabel(info.alias)}`} onClick={() => setOrdering(info.alias)}>
-                                Edit
-                              </Button>
-                            ),
-                          }
-                      : {})}
+                    onClick={orderable(info) && phone ? () => setOrdering(info.alias) : undefined}
+                    mainRender={orderable(info) && phone ? <span id={`job-group-${info.alias}`} aria-label={`Edit ${aliasLabel(info.alias)}`} /> : undefined}
+                    action={
+                      !orderable(info) ? undefined : phone ? (
+                        <RowChevron />
+                      ) : (
+                        <Button id={`job-group-${info.alias}`} variant="secondary" size="sm" aria-label={`Edit ${aliasLabel(info.alias)}`} onClick={() => setOrdering(info.alias)}>
+                          Edit
+                        </Button>
+                      )
+                    }
                   />
                 ))}
               </ul>
