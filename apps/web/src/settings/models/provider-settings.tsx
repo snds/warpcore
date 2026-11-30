@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { AppFrameColumn, AppFrameInset, StatusLabel, useAppFrame, Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
-import type { FoundComputer, ProviderInfo } from "@warpcore/contracts";
+import { AppFrameColumn, AppFrameInset, StatusLabel, useAppFrame, Banner, Button, EmptyState, Icon, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
+import { isLocalModel, type AliasInfo, type FoundComputer, type ProviderInfo } from "@warpcore/contracts";
+import { modelName } from "../../chat/provenance";
 import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
 import { settingsPath } from "../../chat/route";
@@ -52,6 +53,31 @@ function ProviderRow({ provider, canEdit }: { provider: ProviderInfo; canEdit: b
       onClick={() => navigate(settingsPath("models", provider.id))}
       mainRender={<span id={rowId(provider.id)} aria-label={rowName(provider, canEdit)} />}
     />
+  );
+}
+
+/**
+ * Built in › Helper model (held-back item, 2026-11-30). The helper is the small model Warpcore keeps for its
+ * own background jobs, separate from providers: nothing to edit or disconnect. Until the app ships its own,
+ * it borrows the desktop's General model, local only, so a sleeping desktop pauses briefs and suggestions
+ * rather than sending them to the cloud. The row says which, in place.
+ */
+export function HelperRow({ general }: { general: AliasInfo | undefined }) {
+  const local = general && isLocalModel(general.model) ? modelName(general.model) : null;
+  return (
+    <div data-built-in="" className="pt-6">
+      <SectionHeader title="Built in" level={3} />
+      <ul role="list" className="row-group">
+        <ListRow
+          render={<li />}
+          data-helper-model=""
+          leading={<Icon name="locked" tone="muted" />}
+          title="Helper model"
+          meta={local ? `Writes briefs and suggests projects on your desktop's ${local}. Never sent to the cloud.` : "Writes briefs and suggests projects. Needs a model on your computer."}
+          status={<StatusLabel state={local ? "done" : "idle"}>{local ? "On your desktop" : "Not set up"}</StatusLabel>}
+        />
+      </ul>
+    </div>
   );
 }
 
@@ -182,6 +208,7 @@ export function ProviderSettings() {
               );
             })}
           </div>
+          {aliases && <HelperRow general={aliases.find((a) => a.alias === "general")} />}
           {(aliases ?? []).length > 0 && (
             <div data-job-groups className="pt-6">
               <SectionHeader title="Job groups" level={3} />

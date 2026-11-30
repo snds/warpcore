@@ -172,6 +172,33 @@ describe("the Providers section", () => {
     expect(screen.queryByRole("button", { name: "Edit General" })).toBeNull();
   });
 
+  it("shows the helper model under Built in, locked, on the desktop's own model", async () => {
+    conversation.aliases = [{ alias: "general", description: "", model: "ollama/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" }];
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    expect(await screen.findByRole("heading", { name: "Built in" })).toBeTruthy();
+    const helper = within(document.querySelector("[data-helper-model]") as HTMLElement);
+    expect(helper.getByText("Helper model")).toBeTruthy();
+    expect(helper.getByText("On your desktop")).toBeTruthy();
+    expect(helper.getByText(/qwen3\.6:35b\. Never sent to the cloud\./)).toBeTruthy();
+    // Nothing to edit or disconnect.
+    expect(helper.queryByRole("button")).toBeNull();
+  });
+
+  it("says the helper isn't set up without a model on a computer", async () => {
+    conversation.aliases = [{ alias: "general", description: "", model: "anthropic/claude-haiku-5-5", fallback: "anthropic/claude-haiku-5-5" }];
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const helper = within(
+      await waitFor(() => {
+        const row = document.querySelector("[data-helper-model]");
+        expect(row).toBeTruthy();
+        return row as HTMLElement;
+      }),
+    );
+    expect(helper.getByText("Not set up")).toBeTruthy();
+  });
+
   it("leaves Job groups out until the groups have loaded", async () => {
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     render(<ProviderSettings />);
