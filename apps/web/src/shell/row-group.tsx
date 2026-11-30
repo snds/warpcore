@@ -12,7 +12,7 @@ export function RowGroup({ label, title, action, children, ...props }: { label: 
   return (
     <section aria-label={label} className="flex flex-col gap-1" {...props}>
       {title !== undefined && <SectionHeader title={title} level={2} action={action} />}
-      <div role="list" aria-label={label} className="flex flex-col rounded-xl bg-surface-sunken py-1">
+      <div role="list" aria-label={label} className="row-group">
         {children}
       </div>
     </section>

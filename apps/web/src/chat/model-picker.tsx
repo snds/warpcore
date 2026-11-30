@@ -1,13 +1,16 @@
 import { ConnectorDown, ContextMeter } from "./chat-docks";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AliasInfo, TaskView } from "@warpcore/contracts";
-import { AdaptivePopover, FilterChip, Icon, ListRow, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@unicron/ui";
+import { AdaptivePopover, FilterChip, Icon, ListRow, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, useAppFrame } from "@unicron/ui";
 import { meta } from "../shell/format";
 import { aliasLabel, AUTO } from "./auto-alias";
 import { useConversation } from "./conversation-state";
 import { useChatTasks } from "./context-panel/data";
 import { FOCUS } from "./context-panel/workspace";
 import { useContextControls, useConversationPanel } from "./panel-state";
+import { useOpenCreate } from "../shell/create";
+import { navigate } from "../shell/navigation";
+import { SEARCH_PATH } from "./route";
 
 /**
  * Model, said where the message is typed (Warpcore U-08): the model chips of a new chat, the
@@ -113,6 +116,9 @@ function PickerRows({ choice, onPick }: { choice: string; onPick: (choice: strin
  */
 export function ModelPicker() {
   const { aliases, aliasChoice, alias, setAlias } = useConversation();
+  // A phone's chip says only "Auto" (page review, New chat on a phone): the box is narrow, and the picker's
+  // own rows say what Auto would pick.
+  const { phone } = useAppFrame();
   const [open, setOpen] = useState(false);
   const pick = (next: string) => {
     setAlias(next);
@@ -131,7 +137,7 @@ export function ModelPicker() {
         // trigger still gives it `aria-haspopup` and `aria-expanded`.
         <FilterChip kind="button" data-model-picker="" disabled={aliases.length === 0}>
           <span className="inline-flex items-center gap-1">
-            {choiceLabel(aliasChoice, alias)}
+            {choiceLabel(aliasChoice, phone ? null : alias)}
             <Icon name="chevron--down" size="sm" />
           </span>
         </FilterChip>
@@ -189,9 +195,34 @@ function WorkToggle() {
  * inside the box, beside Send.
  */
 export function NewChatChoices() {
-  // Model is the menu inside the box, beside Send (page review, 2026-11-28): only Work stays under it.
+  // Model is the menu inside the box, beside Send (page review, 2026-11-28): only Work stays under it. A phone also
+  // offers the three ways to start (page review, New chat on a phone): a task, a doc, or a search.
+  const { phone } = useAppFrame();
+  const openCreate = useOpenCreate();
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {phone && (
+        <>
+          <FilterChip kind="button" data-start="task" onClick={() => openCreate("task")}>
+            <span className="inline-flex items-center gap-1">
+              <Icon name="task" size="sm" />
+              Start a task
+            </span>
+          </FilterChip>
+          <FilterChip kind="button" data-start="doc" onClick={() => openCreate("doc")}>
+            <span className="inline-flex items-center gap-1">
+              <Icon name="document" size="sm" />
+              Write a doc
+            </span>
+          </FilterChip>
+          <FilterChip kind="button" data-start="search" onClick={() => navigate(SEARCH_PATH)}>
+            <span className="inline-flex items-center gap-1">
+              <Icon name="search" size="sm" />
+              Look something up
+            </span>
+          </FilterChip>
+        </>
+      )}
       <WorkToggle />
     </div>
   );

@@ -218,7 +218,7 @@ export function HomeBoard({
       {grouped.done.length > 0 && (
         <section aria-label="Done">
           <SectionHeader collapsible title="Done" open={doneOpen} onOpenChange={setDoneOpen} level={2}>
-            <div role="list" aria-label="Done" className="flex flex-col rounded-xl bg-surface-sunken py-1">
+            <div role="list" aria-label="Done" className="row-group">
               {grouped.done.map((task) => rowOf(task, "done"))}
             </div>
           </SectionHeader>

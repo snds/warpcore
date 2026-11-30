@@ -205,7 +205,7 @@ function PhoneSpend({ spend, caps, capsFailed, onChange }: { spend: Spend | null
       {capsFailed ? (
         <p className="type-body text-text-secondary">{CAPS_UNAVAILABLE}</p>
       ) : caps === null ? (
-        <div className="flex flex-col rounded-xl bg-surface-sunken py-1" aria-busy>
+        <div className="row-group" aria-busy>
           <Skeleton variant="row" />
           <Skeleton variant="row" />
         </div>

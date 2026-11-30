@@ -163,7 +163,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/new");
       await composer(page).fill("Why does vault/login.ts still send a password hash?");
-      await expect(page.locator("[data-model-picker]")).toHaveText("Auto · Coding");
+      await expect(page.locator("[data-model-picker]")).toHaveText(/^Auto( · Coding)?$/);
     },
   },
   {
@@ -193,7 +193,7 @@ export const scenes: Scene[] = [
     world: { ...QUIET, aliases: FIVE_CHOICES },
     draw: async (page) => {
       await page.goto("/new");
-      await expect(page.locator("[data-model-picker]")).toHaveText("Auto · General");
+      await expect(page.locator("[data-model-picker]")).toHaveText(/^Auto( · General)?$/);
     },
   },
   {

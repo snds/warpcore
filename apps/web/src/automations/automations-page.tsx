@@ -124,7 +124,8 @@ export function AutomationsPage() {
           <Skeleton variant="row" />
         </div>
       ) : list.length === 0 ? (
-        <EmptyState size="sm" title="Nothing scheduled yet." body="Reminders and other small jobs that run on a schedule show here." actionLabel="New automation" onAction={() => setMaking(true)} />
+        // Centred with its icon, the action primary (page review, Automations: the empty list screen).
+        <EmptyState size="sm" align="centred" icon="timer" title="Nothing scheduled yet" body="Reminders and other small jobs that run on a schedule show here." actionLabel="New automation" actionIcon="add" onAction={() => setMaking(true)} />
       ) : (
         <div className="flex flex-col gap-4 pb-6">
           <FilterChipGroup overflow label="Filter automations" value={filter} onValueChange={(value) => setFilter(value as Filter)}>

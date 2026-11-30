@@ -159,7 +159,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "medium"],
     draw: async (page) => {
       await page.goto("/docs");
-      await expect(rows(page)).toHaveCount(6);
+      await expect(rows(page)).toHaveCount(7);
     },
   },
   {
