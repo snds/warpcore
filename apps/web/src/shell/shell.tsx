@@ -224,7 +224,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       <AppFrameMain>
         {status === "loading" && section !== "chat" ? (
           // The app's start (States 04): the shell stands, and the page shows its head and skeleton rows. Chat draws its own.
-          <AppLoading place={section ?? route.kind} />
+          <AppLoading route={route} />
         ) : section === "chat" ? (
           <ChatSection />
         ) : (

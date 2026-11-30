@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
-import { Button, buttonVariants, DropdownMenuItem, EmptyState, Icon, ListRow, SectionHeader, useAppFrame, type IconName } from "@unicron/ui";
+import { Button, buttonVariants, DropdownMenuItem, EmptyState, Icon, IconTile, ListRow, SectionHeader, useAppFrame, type IconName } from "@unicron/ui";
 import { useOpenCreate } from "../shell/create";
 import { navigate } from "../shell/navigation";
 import { forgetTask } from "../tasks/tasks-state";
@@ -316,7 +316,8 @@ function HomeEmpty({ setup, children }: { setup?: ReactNode; children?: ReactNod
             metaStyle="plain"
             title={t.title}
             meta={t.how}
-            leading={<Icon name={t.icon} tone="muted" />}
+            // A tile, so the visual balances the title and its line (Sean, 2026-11-30).
+            leading={<IconTile icon={t.icon} size="m" />}
             onClick={t.run}
             action={phone ? <RowChevron /> : undefined}
           />

@@ -4,6 +4,7 @@ import { api, probeServer } from "../chat/api";
 import { useAppStatus } from "../chat/conversation-state";
 import { settingsPath, type Route } from "../chat/route";
 import { navigate } from "./navigation";
+import { placeTitle } from "./place-title";
 
 /**
  * The states that close the whole app (Warpcore U-26, cross-app decisions §4): signed out, nothing
@@ -179,7 +180,15 @@ export function useFirstRun(route: Route): { show: boolean; done: () => void } {
   return { show: ask && canEdit === true && route.kind !== "settings", done: () => setEnded(true) };
 }
 
-const PLACE: Record<string, string> = { chat: "Chat", docs: "Library", tasks: "Board", search: "Search", spend: "Spend", settings: "Settings" };
+/**
+ * What a loading frame is titled: the place the address names, as its title row will say it once loaded, so
+ * the frame that follows takes its place without a different page showing first (Sean, 2026-11-30: a phone
+ * opening Home showed "Chat" first). A chat waits on its title, so it says Chat until it comes.
+ */
+export function loadingTitle(route: Route): string {
+  if (route.kind === "session" || route.kind === "new") return "Chat";
+  return placeTitle(route, null).current;
+}
 
 /** How many rows the loading frame draws (States 04). */
 const ROWS = 5;
@@ -201,8 +210,8 @@ function Rows({ title }: { title: string }) {
  * take it back the moment the chat arrives, two extra draws of the whole frame at the slowest moment
  * of a phone's start (the browser tests' mid-range phone budget).
  */
-export function LoadingRows({ place }: { place: string }) {
-  const title = PLACE[place] ?? "Warpcore";
+export function LoadingRows({ route }: { route: Route }) {
+  const title = loadingTitle(route);
   return (
     <div aria-busy="true" className="flex flex-col gap-4 pt-6">
       <AppFrameInset>
@@ -219,8 +228,8 @@ export function LoadingRows({ place }: { place: string }) {
  * nothing like it is known while loading. Chat draws the same in its own column, so the chat is
  * there, mounted, the moment the app has loaded (chat/conversation.tsx).
  */
-export function AppLoading({ place }: { place: string }) {
-  const title = PLACE[place] ?? "Warpcore";
+export function AppLoading({ route }: { route: Route }) {
+  const title = loadingTitle(route);
   return (
     <AppFrameColumn aria-label={title} aria-busy="true">
       <AppFramePageHead title={title} />

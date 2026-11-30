@@ -62,13 +62,13 @@ export function ProjectsPage() {
             {/* The Library first (coverage canvas, decision 1): what every chat made, then each project. */}
             {/* One card on every size, each row's icon in the same neutral tile as a project's mark (visual QA, gap P2). */}
             <RowGroup label="Library">
-              <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<IconTile icon="book" size="s" />} title="Library" meta="What your chats made, from every project" action={phone ? <RowChevron /> : undefined} />
+              <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<IconTile icon="book" size="m" />} title="Library" meta="What your chats made, from every project" action={phone ? <RowChevron /> : undefined} />
               {!phone && (
                 <ListRow
                   role="listitem"
                   metaStyle="plain"
                   render={<button type="button" className="text-left" onClick={() => setImporting(true)} />}
-                  leading={<IconTile icon="download" size="s" />}
+                  leading={<IconTile icon="download" size="m" />}
                   title="Import"
                   meta="From Claude, Claude Code, or Codex"
                 />
@@ -85,7 +85,7 @@ export function ProjectsPage() {
                   role="listitem"
                   metaStyle="plain"
                   render={<button type="button" className="text-left" onClick={() => setShowingInactive(true)} />}
-                  leading={<IconTile icon="archive" size="s" />}
+                  leading={<IconTile icon="archive" size="m" />}
                   title="Inactive projects"
                   meta={phone ? "Archived chats stay with them" : inactive.length === 1 ? "1 project" : `${inactive.length} projects`}
                   action={phone ? <RowChevron /> : undefined}

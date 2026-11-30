@@ -55,7 +55,7 @@ import { ChatHead } from "./context-panel/head";
 import { contextStrip, tasksAmongMessages } from "./context-panel/state";
 import { useContextReach } from "./context-panel/workspace";
 import { openTaskBeside } from "./context-panel/open-task";
-import { Home } from "../home/home";
+import { Home, HomeLoading } from "../home/home";
 import { TaskRow } from "../tasks/task-row";
 import { ContinueChip } from "./continue-chip";
 import { MAY_REPEAT_WORDS, mayRepeat } from "./may-repeat";
@@ -911,7 +911,8 @@ export function Conversation() {
 
   // Loading is the page head and skeleton rows (States 04). Signed out and nothing loaded close the whole app:
   // the shell shows those (shell/focus-frame.tsx).
-  if (status === "loading") return <LoadingRows place="chat" />;
+  // Home loads as Home (its greeting, then the board once the tasks come), so no other page shows before it.
+  if (status === "loading") return route.kind === "home" ? <HomeLoading /> : <LoadingRows route={route} />;
   if (status !== "ready") return null;
 
   // The address names a chat the server doesn't have (U-07).
