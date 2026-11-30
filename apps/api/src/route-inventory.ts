@@ -162,6 +162,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/providers": owner,
   "POST /api/providers/restore": owner,
   "POST /api/providers/scan": owner,
+  "PUT /api/job-groups/:alias/order": owner,
   "PUT /api/providers/:id": owner,
   "PATCH /api/providers/:id": owner,
   "DELETE /api/providers/:id": owner,
