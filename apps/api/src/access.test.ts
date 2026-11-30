@@ -54,6 +54,31 @@ describe("Access check", () => {
     expect((await me({ [ACCESS_HEADER]: await token(goodKey, {}, { aud: "other-app" }) })).status).toBe(401);
   });
 
+  it("rejects a token with no expiry", async () => {
+    const forever = await new SignJWT({ email: "sean@example.com" })
+      .setProtectedHeader({ alg: "RS256", kid: "k1" })
+      .setSubject("user-1")
+      .setIssuer(issuer)
+      .setAudience(aud)
+      .sign(goodKey);
+    expect((await me({ [ACCESS_HEADER]: forever })).status).toBe(401);
+  });
+
+  it("rejects a token signed with any algorithm but RS256", async () => {
+    // An RSA key set whose keys don't name their algorithm, as some don't: only the pin stops PS256 here.
+    const pair = await generateKeyPair("PS256");
+    const bare = { ...(await exportJWK(pair.publicKey)), kid: "k2" };
+    const verify = createAccessVerifier({ team, aud, keys: createLocalJWKSet({ keys: [bare] }) });
+    const pss = await new SignJWT({ email: "sean@example.com" })
+      .setProtectedHeader({ alg: "PS256", kid: "k2" })
+      .setSubject("user-1")
+      .setIssuer(issuer)
+      .setAudience(aud)
+      .setExpirationTime("5m")
+      .sign(pair.privateKey);
+    await expect(verify(pss)).rejects.toThrow();
+  });
+
   it("rejects the wrong issuer", async () => {
     expect((await me({ [ACCESS_HEADER]: await token(goodKey, {}, { iss: "https://evil.cloudflareaccess.com" }) })).status).toBe(401);
   });

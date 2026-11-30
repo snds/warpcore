@@ -20,7 +20,9 @@ export function createAccessVerifier(opts: {
   const issuer = `https://${opts.team}.cloudflareaccess.com`;
   const keys = opts.keys ?? createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`));
   return async (token) => {
-    const { payload } = await jwtVerify(token, keys, { issuer, audience: opts.aud });
+    // Pin the algorithm Access signs with, and require an expiry: never trust the token's own
+    // `alg`, and never accept a token that would never run out (framework 16 bans both).
+    const { payload } = await jwtVerify(token, keys, { issuer, audience: opts.aud, algorithms: ["RS256"], requiredClaims: ["exp"] });
     return Identity.parse({ email: payload.email, sub: payload.sub });
   };
 }
