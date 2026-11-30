@@ -1,5 +1,7 @@
 import type { AddProviderRequest, ConnectProviderRequest, EditProviderRequest } from "@warpcore/contracts";
-import { ProvidersResponse, ScanResponse } from "@warpcore/contracts";
+import { ProvidersResponse, ScanResponse, tryOrder } from "@warpcore/contracts";
+
+export { tryOrder };
 import { z } from "zod";
 
 /**
@@ -19,6 +21,8 @@ export type Providers = {
   /** One catalog provider back on the list, or, without an id, the catalog as shipped. */
   restore: (id?: string) => Promise<ProviderList>;
   add: (endpoint: AddProviderRequest) => Promise<ProviderList>;
+  /** A job group's providers in the order they're tried. The gateway's deployments move; their keys stay. */
+  reorder: (alias: string, providerIds: string[]) => Promise<ProviderList>;
   /** Look for computers: Ollama and LM Studio on the home network, not yet added. */
   scan: () => Promise<ScanResponse>;
   /** OpenRouter's sign-in page, for a browser to go to. The code comes back to `finishSignIn`. */
@@ -82,6 +86,7 @@ export function createProviders(config: { url: string; token: string }, fetchFn:
     disconnect: (id) => list(`${one(id)}/key`, { method: "DELETE" }),
     restore: (id) => list("/providers/restore", { method: "POST", body: id === undefined ? {} : { id } }),
     add: (endpoint) => list("/providers", { method: "POST", body: endpoint }),
+    reorder: (alias, providerIds) => list("/order", { method: "PUT", body: { alias, providers: providerIds } }),
     scan: async () => ScanResponse.parse(await send("/providers/scan", { method: "POST", body: {}, timeout: SCAN_TIMEOUT_MS })),
     startSignIn: async (callbackUrl) => z.object({ url: z.string().url() }).parse(await send("/sign-in/openrouter", { method: "POST", body: { callbackUrl } })).url,
     finishSignIn: (state, code) => list("/sign-in/openrouter/finish", { method: "POST", body: { state, code } }),
@@ -90,9 +95,12 @@ export function createProviders(config: { url: string; token: string }, fetchFn:
       if (cached && Date.now() - cached.at < STATUS_CACHE_MS) return cached.hosted;
       const hosted: Record<string, string[]> = {};
       try {
-        for (const provider of (await list("/providers", { timeout: STATUS_TIMEOUT_MS })).providers) {
-          if (!provider.connected) continue;
-          for (const { alias, model } of provider.aliases) (hosted[alias] ??= []).push(model);
+        const { providers, order } = await list("/providers", { timeout: STATUS_TIMEOUT_MS });
+        const aliases = new Set(providers.flatMap((p) => p.aliases.map((a) => a.alias)));
+        for (const alias of aliases) {
+          for (const provider of tryOrder(providers.filter((p) => p.connected), alias, order?.[alias] ?? [])) {
+            for (const a of provider.aliases) if (a.alias === alias) (hosted[alias] ??= []).push(a.model);
+          }
         }
       } catch {
         // The picker just won't name them. Replies don't depend on this.

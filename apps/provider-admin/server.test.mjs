@@ -384,6 +384,49 @@ describe("editing", () => {
   });
 });
 
+describe("job group order", () => {
+  const orderOf = (provider, group) => ours().find((m) => m.model_info.warpcore_provider === provider && m.model_name === group)?.litellm_params.order;
+
+  it("tries the providers in the order the person put them, keeping each key", async () => {
+    await connect("acme");
+    await connect("freeco");
+    assert.equal(orderOf("freeco", "draft-hosted"), 1);
+    assert.equal(orderOf("acme", "draft-hosted"), 2);
+    const ids = ours().map((m) => m.model_info.id);
+    const res = await call("PUT", "/order", { alias: "draft", providers: ["acme", "freeco"] });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).order, { draft: ["acme", "freeco"] });
+    assert.equal(orderOf("acme", "draft-hosted"), 1);
+    assert.equal(orderOf("freeco", "draft-hosted"), 2);
+    // Only that group moves, and nothing is re-created.
+    assert.equal(orderOf("freeco", "code-hosted"), 1);
+    assert.deepEqual(ours().map((m) => m.model_info.id), ids);
+    assert.ok(ours().every((m) => m.litellm_params.api_key === KEY));
+  });
+
+  it("keeps the order for a provider connected later, which goes after the placed ones", async () => {
+    await call("PUT", "/order", { alias: "draft", providers: ["acme"] });
+    await connect("freeco");
+    await connect("acme");
+    assert.equal(orderOf("acme", "draft-hosted"), 1);
+    assert.equal(orderOf("freeco", "draft-hosted"), 2);
+  });
+
+  it("never touches Claude's own groups or the generated models", async () => {
+    await connect("anthropic");
+    const before = JSON.stringify(models);
+    await call("PUT", "/order", { alias: "draft", providers: ["anthropic"] });
+    assert.equal(JSON.stringify(models), before);
+  });
+
+  it("refuses an unknown group or provider, a repeat, and a group with no fallback", async () => {
+    for (const body of [{ alias: "nope", providers: [] }, { alias: "draft", providers: ["ghost"] }, { alias: "draft", providers: ["acme", "acme"] }, { alias: "best", providers: [] }, { alias: "draft" }, { alias: "Draft!", providers: [] }]) {
+      assert.equal((await call("PUT", "/order", body)).status, 400, JSON.stringify(body));
+    }
+    assert.equal(team.metadata.warpcore_providers?.order, undefined);
+  });
+});
+
 describe("Claude", () => {
   it("is checked with its own header, and fills its own groups rather than the hosted ones", async () => {
     assert.equal((await connect("anthropic")).status, 200);

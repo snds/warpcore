@@ -12,6 +12,8 @@ import { AddEndpoint } from "./add-endpoint";
 import { AddProvider, type EndpointKind } from "./add-provider";
 import { LookForComputers } from "./look-for-computers";
 import { ProviderDetail } from "./provider-detail";
+import { JobGroupOrder, movable } from "./job-group-order";
+import { RowChevron } from "../../shell/row-group";
 import { applyProviders, loadProviders, useProviders } from "./providers-store";
 import { aliasLabel } from "../../chat/auto-alias";
 import { aliasesOf, CAPTION, chainOf, GROUP_ORDER, GROUP_WORDS, groupOf, providerMeta, READ_ONLY, rowName, SIGN_IN_FAILED, SIGNED_IN, TRAINS, wordsFor } from "./words";
@@ -73,6 +75,7 @@ export function ProviderSettings() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState<string | null>(null);
 
   useEffect(() => {
     void loadProviders();
@@ -183,7 +186,25 @@ export function ProviderSettings() {
               <SectionHeader title="Job groups" level={3} />
               <ul role="list" className={list}>
                 {(aliases ?? []).map((info) => (
-                  <ListRow key={info.alias} render={<li />} data-job-group={info.alias} title={aliasLabel(info.alias)} meta={chainOf(info, data.providers).join(", then ")} />
+                  <ListRow
+                    key={info.alias}
+                    render={<li />}
+                    data-job-group={info.alias}
+                    title={aliasLabel(info.alias)}
+                    meta={chainOf(info, data.providers).join(", then ")}
+                    // Only a group with two or more providers to put in order opens: Edit on a desktop, the row on a phone (page review canvas).
+                    {...(data.canEdit && movable(data, info).length > 1
+                      ? phone
+                        ? { onClick: () => setOrdering(info.alias), action: <RowChevron />, mainRender: <span id={`job-group-${info.alias}`} aria-label={`Edit ${aliasLabel(info.alias)}`} /> }
+                        : {
+                            action: (
+                              <Button id={`job-group-${info.alias}`} variant="secondary" size="sm" aria-label={`Edit ${aliasLabel(info.alias)}`} onClick={() => setOrdering(info.alias)}>
+                                Edit
+                              </Button>
+                            ),
+                          }
+                      : {})}
+                  />
                 ))}
               </ul>
             </div>
@@ -226,6 +247,18 @@ export function ProviderSettings() {
             </div>
           )}
         </>
+      )}
+      {ordering && data && (aliases ?? []).some((a) => a.alias === ordering) && (
+        <JobGroupOrder
+          info={(aliases ?? []).find((a) => a.alias === ordering)!}
+          data={data}
+          onSaved={() => void refreshAliases()}
+          onClose={() => {
+            const id = ordering;
+            setOrdering(null);
+            requestAnimationFrame(() => document.getElementById(`job-group-${id}`)?.focus());
+          }}
+        />
       )}
       {shown && data && <ProviderDetail key={shown.id} provider={shown} canEdit={data.canEdit} screen={false} onClose={() => closeProvider(shown.id)} />}
       <AddProvider

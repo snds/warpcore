@@ -32,6 +32,8 @@ const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const LABEL = /^[^\x00-\x1f\x7f]{1,60}$/;
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:\/@+-]{0,199}$/;
 const MAX_CUSTOM = 10;
+const ALIAS_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+const MAX_ORDER = 40;
 const RATE_LIMITED_WINDOW_MS = 5 * 60_000;
 /** A 429 moves on to another deployment in the group this many times, then to the next group. */
 const RATE_LIMIT_RETRIES = 2;
@@ -216,12 +218,31 @@ export function createAdmin(options) {
     return [...names].filter((n) => typeof n === "string" && n.endsWith("-fallback")).map((n) => n.slice(0, -"-fallback".length)).filter((a) => names.has(a));
   };
 
+  /** The order a person put each job group's providers in (Settings › Job groups). Junk is dropped, not refused. */
+  const readOrder = (raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out = {};
+    for (const [alias, ids] of Object.entries(raw)) if (Array.isArray(ids)) out[alias] = ids.filter((id) => typeof id === "string");
+    return out;
+  };
+
+  /**
+   * Where a deployment sits in its group: LiteLLM tries `order` 1 first, then 2, and so on. A provider the
+   * person placed goes at its place; the rest follow, free before paid, as before anyone reordered.
+   */
+  const rankOf = (state, providerId, alias, plan) => {
+    const placed = state?.order?.[alias] ?? [];
+    const at = placed.indexOf(providerId);
+    return at >= 0 ? at + 1 : placed.length + (plan === "free" ? 1 : 2);
+  };
+
   const readState = (team) => {
     const raw = team.metadata?.[PROVIDERS_FIELD] ?? {};
     return {
       hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id) => typeof id === "string") : [],
       overrides: raw.overrides && typeof raw.overrides === "object" ? raw.overrides : {},
       custom: raw.custom && typeof raw.custom === "object" ? raw.custom : {},
+      order: readOrder(raw.order),
     };
   };
 
@@ -308,6 +329,7 @@ export function createAdmin(options) {
         };
       }),
       hidden: state.hidden.filter((id) => Object.hasOwn(providers, id)).map((id) => ({ id, label: definition(state, id).label })),
+      order: state.order,
     };
   };
 
@@ -334,7 +356,7 @@ export function createAdmin(options) {
    * with a `group` (Claude's) is that group's own model, such as general-fallback or strongest, rather
    * than one of the hosted stand-ins for a local model.
    */
-  const paramsFor = (def, plan, d, extra) => {
+  const paramsFor = (def, plan, d, extra, state) => {
     const p = def.plans[plan];
     // LiteLLM's own price map has these, and is kept current with the provider's prices.
     const priced = d.priceMap === true && plan !== "free";
@@ -349,8 +371,8 @@ export function createAdmin(options) {
           : { input_cost_per_token: plan === "free" ? 0 : d.inputCostPerToken ?? 0, output_cost_per_token: plan === "free" ? 0 : d.outputCostPerToken ?? 0 }),
         ...(p.limits?.rpm ? { rpm: p.limits.rpm } : {}),
         ...(p.limits?.tpm ? { tpm: p.limits.tpm } : {}),
-        // Free first, then paid; a 429 cools a deployment for a minute rather than being retried at it.
-        order: plan === "free" ? 1 : 2,
+        // The person's order, else free first, then paid; a 429 cools a deployment for a minute rather than being retried at it.
+        order: rankOf(state, def.id, d.alias, plan),
         cooldown_time: 60,
       },
       model_info: { [PROVIDER_FIELD]: def.id, [PLAN_FIELD]: plan },
@@ -391,7 +413,7 @@ export function createAdmin(options) {
     try {
       for (const d of def.plans[plan].deployments) {
         if (!d.group && !hostable.includes(d.alias)) continue;
-        const created = await gateway("/model/new", paramsFor(def, plan, d, { api_key: apiKey, ...(apiBase ? { api_base: apiBase } : {}) }));
+        const created = await gateway("/model/new", paramsFor(def, plan, d, { api_key: apiKey, ...(apiBase ? { api_base: apiBase } : {}) }, state));
         const createdId = created?.model_id ?? created?.model_info?.id;
         if (createdId) added.push(createdId);
       }
@@ -451,13 +473,35 @@ export function createAdmin(options) {
       if (wanted.some((d) => !byAlias.has(d.alias))) throw new Refusal(409, "needs_key");
       for (const d of wanted) {
         const live = byAlias.get(d.alias);
-        await gateway(`/model/${encodeURIComponent(live.id)}/update`, paramsFor(next, targetPlan, d, {}), "PATCH");
+        await gateway(`/model/${encodeURIComponent(live.id)}/update`, paramsFor(next, targetPlan, d, {}, state), "PATCH");
         byAlias.delete(d.alias);
       }
       await remove([...byAlias.values()].map((d) => d.id));
       await applyRouting();
     }
     await writeState(team, state);
+  };
+
+  /**
+   * A job group's providers in the order the person wants them tried. The order is saved, then each
+   * connected deployment in that group gets its new place in the gateway, keeping its key.
+   */
+  const reorder = async (body) => {
+    const { alias, providers: ids } = body ?? {};
+    if (typeof alias !== "string" || !ALIAS_NAME.test(alias)) throw new Refusal(400, "invalid");
+    if (!Array.isArray(ids) || ids.length > MAX_ORDER || new Set(ids).size !== ids.length) throw new Refusal(400, "invalid");
+    const team = await warpcoreTeam();
+    const state = readState(team);
+    if (!(await hostableAliases()).includes(alias)) throw new Refusal(400, "invalid");
+    for (const id of ids) if (typeof id !== "string" || !definition(state, id)) throw new Refusal(400, "invalid");
+    state.order[alias] = [...ids];
+    // Saved first: if the gateway stops halfway, the next connect or edit puts the rest in place.
+    await writeState(team, state);
+    for (const d of (await deployments()).filter((x) => x.alias === alias && /-hosted(-trains)?$/.test(x.group))) {
+      const def = definition(state, d.provider);
+      if (!def) continue;
+      await gateway(`/model/${encodeURIComponent(d.id)}/update`, { model_name: d.group, litellm_params: { order: rankOf(state, d.provider, alias, d.plan) } }, "PATCH");
+    }
   };
 
   /** Off the list, and disconnected. A catalog provider comes back with Restore; a custom one is gone. */
@@ -695,6 +739,10 @@ export function createAdmin(options) {
       const hosts = scanHosts([...lanHints, ...known, ...ownHints()]);
       const found = (await scanNetwork(hosts, scanFetch)).filter((f) => !known.some((url) => url.replace(/\/+$/, "") === f.baseUrl));
       return { status: 200, body: { found } };
+    }
+    if (pathname === "/order" && req.method === "PUT") {
+      await reorder(await readJson(req));
+      return { status: 200, body: await status() };
     }
     if (pathname === "/providers/restore" && req.method === "POST") {
       await restore((await readJson(req)).id);
