@@ -4,7 +4,7 @@ import { UNTITLED_CHAT } from "../chat/title";
 
 export type PlaceTitle = { parent?: { label: string; href?: string }; current: string };
 
-const SETTINGS_LABEL: Record<SettingsSection, string> = { profile: "Profile", models: "Providers", tasks: "Tasks", imports: "Imports", appearance: "Appearance", about: "About" };
+const SETTINGS_LABEL: Record<SettingsSection, string> = { profile: "Profile", models: "Providers", connectors: "Connectors", tasks: "Tasks", imports: "Imports", appearance: "Appearance", about: "About" };
 
 /**
  * What the title row says for a place (Unicron TitleRow): the place, and the place it sits in when
