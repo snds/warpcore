@@ -26,6 +26,7 @@ import { createWorkspaceContext } from "./workspace/context";
 import { createFolderContext } from "./workspace/context-search";
 import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
+import { glanceLocal, glanceRemote } from "./workspace/glance";
 import { createLinearMirror } from "./linear/mirror";
 import { createLinearHub } from "./linear/connection";
 import { syLinearLocal, syLinearRemote } from "./linear/sy-linear";
@@ -183,6 +184,7 @@ const app = createApp(
   contextFolders,
   config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
   dbProfiles(db),
+  config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
