@@ -55,7 +55,7 @@ export function ProjectRows({ projects, label = "Projects", onLongPress }: { pro
             metaStyle="plain"
             href={phone ? projectPath(project.id) : projectHref(project, sessions)}
             // The same coloured mark as the sidebar (QA): one project, one look, on every screen.
-            leading={<IconTile {...projectMark(project)} size="s" />}
+            leading={<IconTile {...projectMark(project)} size="m" />}
             title={project.name}
             // A phone says what's happening, or when it last moved, on one line, and ends in a chevron (page review, Projects).
             meta={phone && counts.waiting + counts.running === 0 ? <When at={at} prefix="Updated" /> : projectState(counts.waiting, counts.running)}

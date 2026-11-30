@@ -159,7 +159,8 @@ export function SetupList() {
             metaStyle="plain"
             title={step.title}
             meta={step.how}
-            leading={<Icon name="radio-button" tone="muted" />}
+            // A step still to do: its open circle at 24, to balance the title and its line (Sean, 2026-11-30).
+            leading={<Icon name="radio-button" tone="muted" size={24} />}
             href={phone && step.href ? step.href : undefined}
             onClick={phone && !step.href ? step.onOpen : undefined}
             action={phone ? (step.href || step.onOpen ? <RowChevron /> : undefined) : (step.action ?? undefined)}

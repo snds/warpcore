@@ -32,6 +32,20 @@ export function greeting(now = new Date()): string {
  * sidebar lists projects and recent chats. `composer` is the new chat's own box: sending from it
  * starts a chat.
  */
+/**
+ * Home while the app loads: its greeting, where Home draws it, and nothing else, so no other page shows before Home
+ * (Sean, 2026-11-30: a phone opening Home showed the Chat skeleton first). Light on purpose: the board and its
+ * reads wait for the app, so a phone's start isn't slowed (the mid-range phone budget).
+ */
+export function HomeLoading() {
+  const { phone } = useAppFrame();
+  return (
+    <div data-slot="home" aria-busy="true" className="flex min-h-0 flex-1 flex-col">
+      <AppFramePageHead size="phone" title={greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
+    </div>
+  );
+}
+
 export function Home({ composer }: { composer: ReactNode }) {
   const { sessions } = useConversation();
   const viewer = useViewer();

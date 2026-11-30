@@ -203,6 +203,9 @@ export function PhoneChrome({
       </AppFrameTopRow>
     ) : (
       <AppFrameTopRow
+        // Every tab root draws its own page head, so the row never shows the lockup while a page loads: it
+        // flashed "Warpcore" before each lazy page (Sean, 2026-11-30).
+        headed
         lockup={
           <AppLockup
             name="Warpcore"
