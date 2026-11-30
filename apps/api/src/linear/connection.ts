@@ -16,6 +16,8 @@ export type LinearSource = "warpcore" | "synapse";
 export type ConnectLinear = { clientId: string; clientSecret: string; teamKey: string };
 
 export type LinearHub = LinearPort & {
+  /** G4: where Synapse is, when it's set up or found: this computer's socket, or the remote setting. */
+  synapseAt: "this-computer" | "another-computer" | null;
   /** Whose sign-in the mirror uses now, or null with none. */
   source(): Promise<LinearSource | null>;
   /** Whose tasks follow: the server's list, plus whoever connected Linear here. */
@@ -32,7 +34,7 @@ export const TEAM_KEY = /^[A-Z0-9]{1,10}$/;
 
 type Row = typeof linearConnection.$inferSelect;
 
-export function createLinearHub(options: { db: Db; synapse: LinearPort | null; sealer: Sealer | null; owners: readonly string[]; fetchFn?: typeof fetch; now?: () => number }): LinearHub {
+export function createLinearHub(options: { db: Db; synapse: LinearPort | null; synapseAt?: "this-computer" | "another-computer" | null; sealer: Sealer | null; owners: readonly string[]; fetchFn?: typeof fetch; now?: () => number }): LinearHub {
   const { db, synapse, sealer } = options;
   const now = options.now ?? Date.now;
   const fetchFn = options.fetchFn ?? fetch;
@@ -77,6 +79,7 @@ export function createLinearHub(options: { db: Db; synapse: LinearPort | null; s
   void load().catch(() => (row = undefined));
 
   return {
+    synapseAt: options.synapseAt ?? (synapse ? "this-computer" : null),
     ensureIssue: async (input) => (await port()).ensureIssue(input),
     openSession: async (input) => (await port()).openSession(input),
     activity: async (input) => (await port()).activity(input),

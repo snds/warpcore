@@ -118,7 +118,7 @@ const stopMonitor = monitor.startSweeping();
 // T3, G3: Linear follows each task, through Warpcore's own sign-in (Settings › Connectors) or, without one,
 // Synapse's Linear route. Neither: the mirror waits until one is connected.
 const synapseLinear = config.syServiceSocket ? syLinearLocal(config.syServiceSocket) : config.syRemote ? syLinearRemote(config.syRemote) : null;
-const linearPort = createLinearHub({ db, synapse: synapseLinear, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, owners: config.linearMirrorOwners });
+const linearPort = createLinearHub({ db, synapse: synapseLinear, synapseAt: config.syServiceSocket ? "this-computer" : config.syRemote ? "another-computer" : null, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, owners: config.linearMirrorOwners });
 const stopLinear = createLinearMirror({ db, port: linearPort, owners: () => linearPort.owners(), appUrl: config.monitor.appUrl, clean: customerScrubber(config.monitor.customerTerms) }).start();
 const stopPausing = pauser.startTicking();
 // D12: checks for a newer published build at start and every 6 hours (a switch), and when asked.

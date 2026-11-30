@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { AdaptiveDialog, Button, ConfirmDialog, FieldRow, FieldRowAction, HoverCard, HoverCardContent, HoverCardTrigger, Icon, SecretField, SectionHeader, Skeleton, TextField } from "@unicron/ui";
-import { ConnectorsResponse, type ConnectorView } from "@warpcore/contracts";
+import { ConnectorsResponse, type ConnectedApp, type ConnectorView } from "@warpcore/contracts";
 import { z } from "zod";
 import { apiRequest } from "../chat/api";
 import { wordsFor } from "./models/words";
@@ -40,6 +40,13 @@ function detail(c: ConnectorView): string {
   if (c.state === "unknown") return "Synapse isn't answering";
   return whose(c);
 }
+
+/** G4: where Synapse is. Found on its own when it runs on this computer; nothing breaks without it. */
+const APP_WHERE: Record<NonNullable<ConnectedApp["where"]> | "none", string> = {
+  "this-computer": "On this computer · workspace context for tasks",
+  "another-computer": "On another computer · workspace context for tasks",
+  none: "Not on this computer. Tasks work without it.",
+};
 
 /** Connect (or reconnect): a Linear OAuth app's client id and secret, and the team its tasks go to. */
 function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -106,11 +113,15 @@ function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () =>
  */
 export function ConnectorSettings() {
   const [connectors, setConnectors] = useState<ConnectorView[] | null>(null);
+  const [apps, setApps] = useState<ConnectedApp[]>([]);
   const [connecting, setConnecting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const read = () =>
     apiRequest(ConnectorsResponse, "/connectors").then(
-      (r) => setConnectors(r.connectors),
+      (r) => {
+        setConnectors(r.connectors);
+        setApps(r.apps);
+      },
       () => setConnectors([]),
     );
   useEffect(() => {
@@ -118,8 +129,15 @@ export function ConnectorSettings() {
   }, []);
   const linear = connectors?.find((c) => c.id === "linear");
   const own = linear?.source === "warpcore";
+  const synapse = apps.find((a) => a.id === "synapse");
   return (
     <div className="flex flex-col gap-2">
+      {connectors !== null && (
+        <>
+          <SectionHeader title="Apps" level={3} />
+          <FieldRow label="Synapse" description={APP_WHERE[synapse?.where ?? "none"]} meta={synapse?.where ? "Connected" : undefined} />
+        </>
+      )}
       <SectionHeader title="Connected" level={3} />
       {connectors === null ? (
         <Skeleton variant="row" />

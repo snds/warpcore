@@ -204,7 +204,10 @@ export const ConnectorView = z.object({
   canConnect: z.boolean().default(false),
 });
 export type ConnectorView = z.infer<typeof ConnectorView>;
-export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView) });
+/** G4: the other app, found or not. `where` is null when it isn't set up or found. */
+export const ConnectedApp = z.object({ id: z.literal("synapse"), name: z.string(), where: z.enum(["this-computer", "another-computer"]).nullable() });
+export type ConnectedApp = z.infer<typeof ConnectedApp>;
+export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView), apps: z.array(ConnectedApp).default([]) });
 /** POST /api/connectors/linear (G3): a Linear OAuth app's client id and secret, and the team its tasks go to. */
 export const ConnectLinearRequest = z.object({ clientId: z.string().trim().min(1).max(200), clientSecret: z.string().trim().min(1).max(500), teamKey: z.string().trim().min(1).max(10) }).strict();
 

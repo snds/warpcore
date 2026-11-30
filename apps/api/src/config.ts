@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { AliasInfo } from "@warpcore/contracts";
 import { z } from "zod";
+import { findSynapse } from "./workspace/find-synapse";
 
 /**
  * Settings come from the environment only. A missing Access setting is a startup error,
@@ -36,7 +37,8 @@ const Env = z
     /** 32 bytes, base64: seals the keys users give their download sources. Without it, sources work but take no keys. */
     /**
      * w6-01: Synapse's service, for each task's workspace context: its Unix socket path, or a Windows pipe name
-     * (`\\.\pipe\…`). Reachable only as the user who runs it, on the same machine. Unset: tasks carry no context.
+     * (`\\.\pipe\…`). Reachable only as the user who runs it, on the same machine. Unset: found on its own when Synapse runs
+     * on this computer as this user (G4); `off` keeps it unused.
      */
     SY_SERVICE_SOCKET: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     /**
@@ -185,6 +187,7 @@ function parseGatewayKeys(raw: string): Record<string, string> {
 export function loadConfig(
   source: Record<string, string | undefined> = process.env,
   read: (path: string) => string = (path) => readFileSync(path, "utf8"),
+  exists: (path: string) => boolean = existsSync,
 ): Config {
   const env = Env.parse(source);
   const keys = env.GATEWAY_KEYS ? parseGatewayKeys(env.GATEWAY_KEYS) : null;
@@ -199,7 +202,8 @@ export function loadConfig(
     providerAdmin: env.PROVIDER_ADMIN_URL && env.PROVIDER_ADMIN_TOKEN ? { url: env.PROVIDER_ADMIN_URL, token: env.PROVIDER_ADMIN_TOKEN } : null,
     sandbox: env.SANDBOX_URL && env.SANDBOX_TOKEN ? { url: env.SANDBOX_URL, token: env.SANDBOX_TOKEN } : null,
     sourcesKey: env.SOURCES_KEY ?? null,
-    syServiceSocket: env.SY_SERVICE_SOCKET ?? null,
+    // G4: found beside this server when unset; `off` turns that off.
+    syServiceSocket: findSynapse(env.SY_SERVICE_SOCKET, exists),
     linearMirrorOwners: env.LINEAR_MIRROR_OWNERS.split(",").map((o) => o.trim()).filter(Boolean),
     syRemote: env.SY_REMOTE_URL && env.SY_REMOTE_TOKEN && env.SY_REMOTE_TOKEN.trim().length >= 32 ? { url: env.SY_REMOTE_URL, token: env.SY_REMOTE_TOKEN.trim() } : null,
     github: env.GITHUB_TOKEN
