@@ -23,7 +23,7 @@ import { CallGuard, type Halt, haltFor, watchSilence } from "./run-guard";
 import { composeTaskFile, parseTaskFile } from "./task-file";
 
 /**
- * OpenHands (https://github.com/OpenHands), dec-05's third engine. Read at CLI 1.16.0 and SDK 1.21.0 before it was
+ * OpenHands (https://github.com/OpenHands), dec-05's third engine. Read at CLI 1.16.0 and SDK 1.21.0 (again at SDK 1.65.0) before it was
  * pinned. What shaped this adapter:
  *
  * - The CLI can't be held to a few tools (its runtime config always adds task tracking and sub-agents), always asks
@@ -33,7 +33,7 @@ import { composeTaskFile, parseTaskFile } from "./task-file";
  * - LiteLLM inside it talks to the gateway as an OpenAI-compatible endpoint, with the task's key. Nothing logs in.
  * - Its own stuck detector stays on, and ends a run as `stuck`; that ends here as a loop, keeping the work.
  */
-export const OPENHANDS_SDK_VERSION = "1.21.0";
+export const OPENHANDS_SDK_VERSION = "1.65.0";
 /** Where the guest build puts the SDK's own Python. */
 export const OPENHANDS_PYTHON = "/opt/openhands/bin/python";
 const RUNNER_PATH = "/home/task/.warpcore/openhands_run.py";
