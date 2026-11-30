@@ -208,6 +208,27 @@ export function CommandMenu({
                 </CommandGroup>
               ) : null;
             })}
+          {/* Nothing typed: Recent, then Do, then the places (canvas, Search layer). Typed: what was found leads. */}
+          {chats.length > 0 && (
+            <CommandGroup heading={words.length === 0 ? "Recent" : "Chats"}>
+              {chats.map((s) => (
+                <CommandItem key={s.id} value={`chat ${s.id}`} onSelect={run(() => navigate(sessionPath(s.id)))}>
+                  <Icon name={s.pinnedAt ? "pin" : "chat"} />
+                  <span className="min-w-0 flex-1 truncate">{s.title ?? UNTITLED}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {make.length > 0 && (
+            <CommandGroup heading={words.length === 0 ? "Do" : "New"}>
+              {make.map((kind) => (
+                <CommandItem key={kind} value={`new ${kind}`} onSelect={run(() => openCreate(kind))}>
+                  <Icon name="add" />
+                  {CREATE_LABEL[kind]}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
           {goTo.length > 0 && (
             <CommandGroup heading="Go to">
               {goTo.map((row) => (
@@ -242,26 +263,6 @@ export function CommandMenu({
                 >
                   <Icon name="settings" />
                   {row.label}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          )}
-          {make.length > 0 && (
-            <CommandGroup heading="New">
-              {make.map((kind) => (
-                <CommandItem key={kind} value={`new ${kind}`} onSelect={run(() => openCreate(kind))}>
-                  <Icon name="add" />
-                  {CREATE_LABEL[kind]}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          )}
-          {chats.length > 0 && (
-            <CommandGroup heading="Chats">
-              {chats.map((s) => (
-                <CommandItem key={s.id} value={`chat ${s.id}`} onSelect={run(() => navigate(sessionPath(s.id)))}>
-                  <Icon name={s.pinnedAt ? "pin" : "chat"} />
-                  <span className="min-w-0 flex-1 truncate">{s.title ?? UNTITLED}</span>
                 </CommandItem>
               ))}
             </CommandGroup>
