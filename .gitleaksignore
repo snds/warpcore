@@ -1,0 +1,9 @@
+# Findings checked by hand and found to be test or demo values, never real credentials.
+# Each group says why. A real secret is never listed here: it is revoked and rotated instead.
+
+# Browser test: a made-up GitLab-shaped token for the download-sources form (audit 2026-11-30).
+83dc1cea11f253e34281773b622ed2b2cee9c21b:apps/web/e2e/sources.e2e.ts:gitlab-pat:5
+
+# Unit tests: a made-up Cloudflare token typed into the provider form (audit 2026-11-30).
+67582344921c05627679a7d928f44258037ebbde:apps/web/src/settings/provider-settings.test.tsx:generic-api-key:77
+a732e2d1f5539ee4a7c5b0954f98c92f079362d8:apps/web/src/settings/models/provider-settings.test.tsx:generic-api-key:131
