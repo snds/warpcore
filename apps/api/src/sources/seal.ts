@@ -23,7 +23,10 @@ export function createSealer(key: string): Sealer {
     },
     open(sealed, binding) {
       const all = Buffer.from(sealed);
-      const decipher = createDecipheriv("aes-256-gcm", secret, all.subarray(0, IV));
+      // A value too short to hold a whole tag is refused outright, and the tag length is pinned:
+      // a truncated tag would make forging a sealed value far easier.
+      if (all.length < IV + TAG) throw new Error("sealed value is too short");
+      const decipher = createDecipheriv("aes-256-gcm", secret, all.subarray(0, IV), { authTagLength: TAG });
       decipher.setAAD(Buffer.from(binding, "utf8"));
       decipher.setAuthTag(all.subarray(IV, IV + TAG));
       return Buffer.concat([decipher.update(all.subarray(IV + TAG)), decipher.final()]).toString("utf8");

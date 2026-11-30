@@ -32,7 +32,12 @@ describe("artifactOrigin", () => {
 describe("servedArtifactOrigin", () => {
   const page = (content: string | null) => {
     const doc = document.implementation.createHTMLDocument("");
-    if (content !== null) doc.head.innerHTML = `<meta name="warpcore-artifact-origin" content="${content}">`;
+    if (content !== null) {
+      const meta = doc.createElement("meta");
+      meta.name = "warpcore-artifact-origin";
+      meta.content = content;
+      doc.head.append(meta);
+    }
     return doc;
   };
   it("reads what the server filled in, and nothing when it filled in nothing", () => {
