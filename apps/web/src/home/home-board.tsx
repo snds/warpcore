@@ -1,7 +1,8 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
-import { Button, buttonVariants, EmptyState, Icon, ListRow, SectionHeader, useAppFrame, type IconName } from "@unicron/ui";
+import { Button, buttonVariants, DropdownMenuItem, EmptyState, Icon, ListRow, SectionHeader, useAppFrame, type IconName } from "@unicron/ui";
 import { useOpenCreate } from "../shell/create";
 import { navigate } from "../shell/navigation";
+import { forgetTask } from "../tasks/tasks-state";
 import { isTaskEnded, type AutomationRun, type Project, type Session, type TaskView } from "@warpcore/contracts";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
@@ -12,6 +13,9 @@ import { TaskRow } from "../tasks/task-row";
 import { RowChevron, RowGroup } from "../shell/row-group";
 
 /** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
+// The sheet and the Delete ask load when first wanted, so Home's first screen stays light.
+const TaskPeek = lazy(() => import("../tasks/task-peek").then((m) => ({ default: m.TaskPeek })));
+const DeleteTaskAsk = lazy(() => import("../tasks/task-cancel").then((m) => ({ default: m.DeleteTaskAsk })));
 const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
 
 /** Home's board groups (TH.4), in the order they show. */
@@ -122,6 +126,9 @@ export function HomeBoard({
 }) {
   const { phone } = useAppFrame();
   const [doneOpen, setDoneOpen] = useState(false);
+  // A task opened here (a side sheet, or the whole screen on a phone), and one asked to be deleted.
+  const [peeking, setPeeking] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<TaskView | null>(null);
 
   const grouped = useMemo(() => {
     const out: Record<BoardGroup, TaskView[]> = { needs: [], working: [], review: [], coming: [], done: [] };
@@ -144,6 +151,29 @@ export function HomeBoard({
         task={task}
         project={project}
         href={phone ? go.href : taskPath(task.id)}
+        // A row that only opens (Working, Coming up, Done) opens here, in the sheet; Reply and Review keep their screens.
+        onOpen={go.label === "Open" ? () => setPeeking(task.id) : undefined}
+        // The same things the Tasks page offers on a row (Sean, 2026-11-29): open it, its chat, and Delete once it ended.
+        menu={
+          <>
+            <DropdownMenuItem onClick={() => setPeeking(task.id)}>
+              <Icon name="arrow--right" />
+              Open
+            </DropdownMenuItem>
+            {task.sessionId && (
+              <DropdownMenuItem onClick={() => navigate(sessionPath(task.sessionId!))}>
+                <Icon name="chat" />
+                Open chat
+              </DropdownMenuItem>
+            )}
+            {isTaskEnded(task.state) && (
+              <DropdownMenuItem variant="destructive" onClick={() => setDeleting(task)}>
+                <Icon name="trash-can" />
+                Delete
+              </DropdownMenuItem>
+            )}
+          </>
+        }
         action={
           phone ? (
             <RowChevron />
@@ -167,9 +197,42 @@ export function HomeBoard({
 
   // Review joins Needs you: a change to look over is one more thing waiting on the person (page review, shared fix 10).
   const needs = [...grouped.needs, ...grouped.review];
-  const empty = needs.length + reminders.length + asking.length + grouped.working.length + grouped.coming.length + grouped.done.length === 0;
+  // Nothing waits, runs or is coming: Home leads with the ways to start, and anything Done stays folded under them
+  // (Sean, 2026-11-29: a Home holding only Done work showed no suggestions).
+  const quiet = needs.length + reminders.length + asking.length + grouped.working.length + grouped.coming.length === 0;
 
-  if (empty) return <HomeEmpty setup={setup} />;
+  const done = grouped.done.length > 0 && (
+    <section aria-label="Done">
+      <SectionHeader collapsible title="Done" open={doneOpen} onOpenChange={setDoneOpen} level={2}>
+        <div role="list" aria-label="Done" className="row-group">
+          {grouped.done.map((task) => rowOf(task, "done"))}
+        </div>
+      </SectionHeader>
+    </section>
+  );
+
+  const layers = (peeking || deleting) && (
+    <Suspense fallback={null}>
+      <TaskPeek task={tasks.find((t) => t.id === peeking) ?? null} onOpenChange={(open) => !open && setPeeking(null)} />
+      <DeleteTaskAsk
+        task={deleting}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        onDeleted={(gone) => {
+          setDeleting(null);
+          if (gone.id === peeking) setPeeking(null);
+          forgetTask(gone.id, gone.sessionId ?? null);
+        }}
+      />
+    </Suspense>
+  );
+
+  if (quiet)
+    return (
+      <HomeEmpty setup={setup}>
+        {done}
+        {layers}
+      </HomeEmpty>
+    );
 
   return (
     <section aria-label="All tasks" className="flex flex-col gap-6">
@@ -217,16 +280,8 @@ export function HomeBoard({
         </RowGroup>
       )}
 
-      {grouped.done.length > 0 && (
-        <section aria-label="Done">
-          <SectionHeader collapsible title="Done" open={doneOpen} onOpenChange={setDoneOpen} level={2}>
-            <div role="list" aria-label="Done" className="row-group">
-              {grouped.done.map((task) => rowOf(task, "done"))}
-            </div>
-          </SectionHeader>
-        </section>
-      )}
-
+      {done}
+      {layers}
     </section>
   );
 }
@@ -238,7 +293,7 @@ const NewAutomation = lazy(() => import("../automations/new-automation").then((m
  * lasts, then the coverage canvas's empty state, centred ("Nothing needs you"), then a Try group: the ways to start,
  * each one tap from here.
  */
-function HomeEmpty({ setup }: { setup?: ReactNode }) {
+function HomeEmpty({ setup, children }: { setup?: ReactNode; children?: ReactNode }) {
   const { phone } = useAppFrame();
   const openCreate = useOpenCreate();
   const [reminding, setReminding] = useState(false);
@@ -267,6 +322,7 @@ function HomeEmpty({ setup }: { setup?: ReactNode }) {
           />
         ))}
       </RowGroup>
+      {children}
       {reminding && (
         <Suspense fallback={null}>
           <NewAutomation open={reminding} onOpenChange={setReminding} onMade={() => setReminding(false)} />

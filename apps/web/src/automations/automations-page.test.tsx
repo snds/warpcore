@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Automation } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { AutomationsPage } from "./automations-page";
+import { AutomationsPage, forgetLastAutomations } from "./automations-page";
 import { atPeriod, NewAutomation, periodOf, scheduleFrom } from "./new-automation";
 import { scheduleWords } from "./words";
 
@@ -85,6 +85,7 @@ describe("Automations page (TH.6)", () => {
   });
 
   it("says when the list can't be loaded", async () => {
+    forgetLastAutomations();
     vi.spyOn(api, "automations").mockRejectedValue(new Error("down"));
     render(<AutomationsPage />);
     expect(await screen.findByText("Automations couldn't be loaded.")).toBeTruthy();
