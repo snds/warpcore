@@ -1,4 +1,4 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectsResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -236,6 +236,8 @@ export const api = {
   approveTask: (id: string, leaveOut: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}/approve`, { leaveOut }).then((r) => r.task),
   /** T1.6: projects this conversation looks like, if any. */
   suggestions: (sessionId: string) => request(SuggestionsResponse, `/sessions/${sessionId}/suggestions`).then((r) => r.suggestions),
+  /** The person's active projects (G9: filing a chat another app asked for). */
+  projects: () => request(ProjectsResponse, "/projects").then((r) => r.projects),
   /** TH.3: rename a project, archive it, or set its icon and colour (null goes back to the defaults). */
   updateProject: (id: string, change: UpdateProjectRequest) => request(ProjectResponse, `/projects/${id}`, change, "PATCH").then((r) => r.project),
   /** Import canvas, decision 20: a new chat holding only an imported chat's resume brief. */

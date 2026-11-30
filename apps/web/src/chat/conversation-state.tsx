@@ -4,6 +4,7 @@ import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { holdReload, useReloadHold } from "../shell/can-reload";
+import { matchProject, takeAskProject } from "./ask-link";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
@@ -192,6 +193,15 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [newPartition, setNewPartition] = useState<Partition>("personal");
   // The project a new chat is filed in once its first message creates it.
   const [newProjectId, setNewProjectId] = useState<string | null>(null);
+  // G9: a chat asked for from another app is filed in the project the link named, once projects load.
+  useEffect(() => {
+    const key = takeAskProject();
+    if (!key) return;
+    void api.projects().then((list) => {
+      const found = matchProject(list, key);
+      if (found) setNewProjectId(found.id);
+    }).catch(() => {});
+  }, []);
   const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
   const [newMark, setNewMark] = useState<{ id: string; seq: number } | null>(null);
   const positionsNow = useRef(positions);
