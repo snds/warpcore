@@ -72,6 +72,9 @@ Test names below are the tests to write. Where a phase's exit test covers one, t
   locked or unreachable Synapse leaves the task without context, never stopped
   ([deploy/workspace-context.md](deploy/workspace-context.md), [apps/api/src/workspace/sy-remote.ts](apps/api/src/workspace/sy-remote.ts);
   vault [w6-01](https://github.com/snds/workspace/blob/main/07-projects/32-warpcore/checklist.md#w6-01)).
+- **Context search without Synapse** reads only the task owner's own project Context folder on the server,
+  text files only, skipping dot folders, within fixed file and size limits. Every file is quoted as data
+  ([apps/api/src/workspace/context-search.ts](apps/api/src/workspace/context-search.ts)).
 - **Work and personal stay apart in the monitor.** Work text goes through the customer scrubber before
   anything keeps it; weekly reports compare the two sides by rule code only; Linear drafts carry ids and
   summaries, never transcript text ([apps/monitor/src/scrub.ts](apps/monitor/src/scrub.ts),

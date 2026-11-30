@@ -49,9 +49,13 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-export type WorkspaceContext = { pick(request: string): Promise<StoredContext> };
+/** Who a task is for and the conversation it starts in, so a search can look in that project's folder. */
+export type PickAt = { sub: string; sessionId: string };
 
-export function createWorkspaceContext(source: WorkspaceSource, budget: ContextBudget = CONTEXT_BUDGET): WorkspaceContext {
+/** Null: nowhere to look for this task, so it shows no context chip. */
+export type WorkspaceContext = { pick(request: string, at?: PickAt): Promise<StoredContext | null> };
+
+export function createWorkspaceContext(source: WorkspaceSource, budget: ContextBudget = CONTEXT_BUDGET): { pick(request: string, at?: PickAt): Promise<StoredContext> } {
   /** The files in load order, each read when it's reached: one by one from a local source, all at once from a remote one. */
   async function find(request: string): Promise<{ skills: string[]; paths: string[]; text: (path: string) => Promise<string>; left: string[] }> {
     if ("gather" in source) {
