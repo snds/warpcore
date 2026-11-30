@@ -483,12 +483,14 @@ async function swipe(page: Page, name: string, to: number) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the list is a tab: the tab bar stays, with View options and New chat in its head, and a pull checks again", async ({ page }) => {
+  test("the list is a tab: the tab bar stays, with Search and New chat in its head, and a pull checks again", async ({ page }) => {
     const state = await open(page, [make(1, "On the go")], `/c/${id(1)}`);
     await showChatsOnPhone(page);
     await expect(page.getByRole("heading", { name: /^Chats/ })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Chats" })).toBeVisible();
-    await expect(viewMenu(page)).toBeVisible();
+    // Search and New (page review, Chats on a phone): the view menu stays on wider screens.
+    await expect(page.getByRole("button", { name: "Search chats" })).toBeVisible();
+    await expect(viewMenu(page)).toHaveCount(0);
     // At most two icons in a phone head (page review, 2026-11-28): pulling the list asks for it again.
     await expect(page.getByRole("button", { name: "Check again" })).toHaveCount(0);
     state.rows.push(make(3, "Arrived"));
@@ -513,16 +515,12 @@ test.describe("on a phone", () => {
     await expect(row(page, "Kept")).toBeVisible();
   });
 
-  test("View options is a sheet", async ({ page }) => {
+  test("Search in the head opens Search on its Chats chip", async ({ page }) => {
     await open(page, [make(1, "Mine")]);
     await showChatsOnPhone(page);
-    await viewMenu(page).click();
-    // Unicron's sheet form of the menu: a sheet headed View options, its choices as radios.
-    const sheet = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "View options" }) });
-    await expect(sheet).toBeVisible();
-    await sheet.getByRole("radio", { name: "Name" }).click();
-    await expect(sheet).toHaveCount(0);
-    await expect(viewMenu(page)).toBeFocused();
+    await page.getByRole("button", { name: "Search chats" }).click();
+    await expect(page).toHaveURL("/search?in=chats");
+    await expect(page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: /^Chats/ })).toBeChecked();
   });
 
   test("the actions work from the screen", async ({ page }) => {
@@ -610,15 +608,11 @@ test.describe("accessibility", () => {
     await check(page);
   });
 
-  test("the phone's Chats screen, its View options sheet, and a row's More sheet", async ({ page }) => {
+  test("the phone's Chats screen", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, [make(1, "Busy", { replyState: "running", pinnedAt: hoursAgo(1) }), make(2, "Plain", { projectTag: "warpcore", partition: "work" })]);
     await showChatsOnPhone(page);
     await check(page);
-    await viewMenu(page).click();
-    await expect(page.getByRole("heading", { name: "View options" })).toBeVisible();
-    await check(page);
-    await page.keyboard.press("Escape");
   });
 
   test("the empty list, and a filter that matches nothing", async ({ page }) => {

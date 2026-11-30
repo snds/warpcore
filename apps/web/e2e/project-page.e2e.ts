@@ -115,16 +115,17 @@ test.describe("on a laptop", () => {
     await expect(threads(page)).toHaveCount(0);
   });
 
-  test("the panel's Context tab: what waits and runs, its repo, a change to accept, and its pull requests", async ({ page }) => {
+  test("the panel's Context tab: its repo, a change to accept, and its pull requests", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}`);
     const panel = page.getByRole("complementary", { name: "Context" });
     await panel.getByRole("tab", { name: /^Context/ }).click();
     const overview = page.locator('[data-slot="project-overview"]');
     await expect(overview.getByRole("heading", { name: "Harbour" })).toBeVisible();
-    await expect(overview).toContainText("1 waiting · 1 running");
+    // No running counts or month figures (no extra numerics).
+    await expect(overview).not.toContainText("1 waiting");
     await expect(overview).toContainText("snds/hello");
-    await expect(overview).toContainText("$0.40");
+    await expect(overview).not.toContainText("$0.40");
     await expect(overview.getByRole("list", { name: "Pull requests" })).toContainText("snds/hello #12");
     await overview.locator("[data-proposal]").getByRole("button", { name: "Accept" }).click();
     await expect(overview.locator("[data-proposal]")).toHaveCount(0);

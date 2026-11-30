@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, ListRow, MetaItem, MetaList, SectionHeader } from "@unicron/ui";
 import { isTaskEnded, type BrainNotesResponse, type BrainProposal, type TaskView } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
-import { usd } from "../chat/provenance";
 import { notesPath } from "../chat/route";
 import { notesApi } from "../notes/notes-api";
-import { counted, meta } from "../shell/format";
+import { counted } from "../shell/format";
 import { useProjects } from "../shell/projects";
 import { When } from "../shell/when";
 import { useAllTasks } from "../tasks/tasks-state";
@@ -94,7 +93,7 @@ function Proposal({ proposal, onDone }: { proposal: BrainProposal; onDone: () =>
 
 /**
  * A project chat's Overview (Warpcore canvas, Project: the right panel): the project at a glance. Its
- * name and folder, what waits and runs, its repositories and this month's spend; then the changes
+ * name, folder and repositories; then the changes
  * proposed to its Knowledge, each with Accept; what it knows; and its pull requests.
  */
 export function ProjectOverview({ projectId }: { projectId: string }) {
@@ -118,11 +117,12 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
           <h3 className="type-section-title text-text-body">{project?.name ?? "Project"}</h3>
           {project && <p className="type-meta text-text-secondary">{`Projects/${project.folder}`}</p>}
         </div>
-        <MetaList>
-          <MetaItem label="Now">{meta(facts.waiting > 0 && `${facts.waiting} waiting`, facts.working > 0 && `${facts.working} running`) || "Quiet"}</MetaItem>
-          <MetaItem label="This month">{usd(facts.spent)}</MetaItem>
-          {facts.repos.length > 0 && <MetaItem label={facts.repos.length === 1 ? "Repo" : "Repos"}>{facts.repos.join(", ")}</MetaItem>}
-        </MetaList>
+        {/* No running counts or month figures here (Sean, 2026-11-28: no extra numerics); the board says what runs. */}
+        {facts.repos.length > 0 && (
+          <MetaList>
+            <MetaItem label={facts.repos.length === 1 ? "Repo" : "Repos"}>{facts.repos.join(", ")}</MetaItem>
+          </MetaList>
+        )}
       </div>
 
       {waiting.length > 0 && (

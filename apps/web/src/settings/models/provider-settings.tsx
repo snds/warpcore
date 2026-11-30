@@ -131,11 +131,13 @@ export function ProviderSettings() {
   );
 
   // On a phone each group is a rounded card, as every phone list is (page review, shared fix 2).
-  const list = useAppFrame().phone ? "flex flex-col rounded-xl bg-surface-sunken py-1" : undefined;
+  const { phone } = useAppFrame();
+  const list = phone ? "flex flex-col rounded-xl bg-surface-sunken py-1" : undefined;
 
   return (
     <section aria-label="Model providers" className="flex flex-col">
-      <p className="type-caption pb-2 text-text-secondary">{CAPTION}</p>
+      {/* A phone drops the intro line: the page's own subtitle already says it (page review, Providers on a phone). */}
+      {!phone && <p className="type-caption pb-2 text-text-secondary">{CAPTION}</p>}
       {data && !data.canEdit && <p className="type-caption pb-2 text-text-secondary">{READ_ONLY}</p>}
       {outcome === "failed" && (
         <Banner

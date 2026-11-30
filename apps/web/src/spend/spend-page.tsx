@@ -142,14 +142,43 @@ function Caps({ caps, failed, phone, onChange }: { caps: SpendCaps | null; faile
   );
 }
 
+/** The phone's Today card: the amount against the day's cap, and its bar. */
+function PhoneToday({ spend }: { spend: Spend }) {
+  const state = stateOf(spend);
+  const { value, max } = bar(spend.todayUsd, spend.capUsd);
+  return (
+    <div data-state={state} className="flex flex-col gap-3 rounded-xl bg-surface-sunken px-4 py-4">
+      <p className="flex items-baseline gap-2">
+        <span className="type-title text-text-body">{usd(spend.todayUsd)}</span>
+        <span className="type-caption text-text-secondary">{`of ${usd(spend.capUsd)} today`}</span>
+        {stateBadge(state)}
+      </p>
+      <Progress variant="bar" tone={BAR_TONE[state]} value={value} max={max} aria-label="Today" getAriaValueText={() => `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}${state === "paused" ? ", paused" : ""}`} />
+      {state === "paused" && <p className="type-caption text-text-secondary">{`Paid models wait until ${resetClock()}. Free local models still answer.`}</p>}
+    </div>
+  );
+}
+
+/** The Today card's shape while the first read is on its way, so the cards don't jump when it lands. */
+function PhoneTodayLoading() {
+  return (
+    <div aria-busy aria-label="Loading spend" className="flex flex-col gap-3 rounded-xl bg-surface-sunken px-4 py-4">
+      <div className="grid h-8 w-40">
+        <Skeleton />
+      </div>
+      <div className="grid h-1 w-full">
+        <Skeleton />
+      </div>
+    </div>
+  );
+}
+
 /**
  * A phone's Spending (page review, Spending on a phone): today in one card, the amount in plain type and one
  * solid bar; then By job and Caps as rounded groups, each cap a row with its Change button. No overline, no
  * mono figures, no bars per job.
  */
-function PhoneSpend({ spend, caps, capsFailed, onChange }: { spend: Spend; caps: SpendCaps | null; capsFailed: boolean; onChange: (field: CapsField) => void }) {
-  const state = stateOf(spend);
-  const { value, max } = bar(spend.todayUsd, spend.capUsd);
+function PhoneSpend({ spend, caps, capsFailed, onChange }: { spend: Spend | null; caps: SpendCaps | null; capsFailed: boolean; onChange: (field: CapsField) => void }) {
   const change = (field: CapsField, label: string) => (
     <Button variant="secondary" size="sm" aria-label={`Change ${label}`} onClick={() => onChange(field)}>
       Change
@@ -157,16 +186,8 @@ function PhoneSpend({ spend, caps, capsFailed, onChange }: { spend: Spend; caps:
   );
   return (
     <div className="flex flex-col gap-6 px-4">
-      <div data-state={state} className="flex flex-col gap-3 rounded-xl bg-surface-sunken px-4 py-4">
-        <p className="flex items-baseline gap-2">
-          <span className="type-title text-text-body">{usd(spend.todayUsd)}</span>
-          <span className="type-caption text-text-secondary">{`of ${usd(spend.capUsd)} today`}</span>
-          {stateBadge(state)}
-        </p>
-        <Progress variant="bar" tone={BAR_TONE[state]} value={value} max={max} aria-label="Today" getAriaValueText={() => `${usd(spend.todayUsd)} of ${usd(spend.capUsd)}${state === "paused" ? ", paused" : ""}`} />
-        {state === "paused" && <p className="type-caption text-text-secondary">{`Paid models wait until ${resetClock()}. Free local models still answer.`}</p>}
-      </div>
-      {spend.aliases.length > 0 && (
+      {spend === null ? <PhoneTodayLoading /> : <PhoneToday spend={spend} />}
+      {spend !== null && spend.aliases.length > 0 && (
         <RowGroup label="By job" title="By job">
           {spend.aliases.map((alias) => (
             <ListRow
@@ -184,7 +205,7 @@ function PhoneSpend({ spend, caps, capsFailed, onChange }: { spend: Spend; caps:
       {capsFailed ? (
         <p className="type-body text-text-secondary">{CAPS_UNAVAILABLE}</p>
       ) : caps === null ? (
-        <div className="flex flex-col" aria-busy>
+        <div className="flex flex-col rounded-xl bg-surface-sunken py-1" aria-busy>
           <Skeleton variant="row" />
           <Skeleton variant="row" />
         </div>
@@ -270,7 +291,7 @@ export function SpendPage() {
   return (
     <AppFrameColumn id="settings-spend" aria-label="Spend">
       <ShellNotices />
-      {phone && spend !== null ? (
+      {phone && (spend !== null || !failed) ? (
         <div className="flex flex-col gap-4 pb-6">
           {/* A phone names the page under its back button, as Providers does; wider screens name it in the shell. */}
           <AppFramePageHead size="md" title="Spend" />
