@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
+import { holdAsk } from "../chat/drafts";
+import { NEW_PATH, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
 
 /**
  * How the app moves between its places. The address is the one source of truth: every screen reads
@@ -22,6 +23,12 @@ export const signInOutcome = () => signIn;
  * doesn't repeat it.
  */
 export function settleAddress() {
+  // G9: another app's Ask lands as a new chat with the question in its box, in the project it names.
+  if (window.location.pathname.replace(/\/$/, "") === "/ask") {
+    holdAsk(window.location.search);
+    window.history.replaceState(window.history.state, "", NEW_PATH);
+    return;
+  }
   const next = redirectFor(window.location.pathname, window.location.search);
   const url = new URL(next ?? `${window.location.pathname}${window.location.search}`, window.location.origin);
   const outcome = url.searchParams.get("signin");
