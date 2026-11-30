@@ -1,4 +1,5 @@
 import { connectorRoutes } from "./connectors/routes";
+import type { LinearHub } from "./linear/connection";
 import type { LinearPort } from "./linear/port";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -88,7 +89,7 @@ export function createApp(
   /** Features still being tried, off unless the server turns them on. */
   trying: { askForms?: boolean } = {},
   /** Audit G1: what the server's connectors answer about their sign-ins. */
-  linear: LinearPort | null = null,
+  linear: LinearPort | LinearHub | null = null,
   /** Import canvas, decisions 4 and 19: each project's context folder. */
   contexts: ContextFolders | null = null,
   /** Import canvas: bringing in work from other apps, Claude first. */
@@ -148,7 +149,7 @@ export function createApp(
     automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
-  app.route("/connectors", connectorRoutes(linear));
+  app.route("/connectors", connectorRoutes(linear, isOwner));
   if (importer) app.route("/imports", importRoutes(importer));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));

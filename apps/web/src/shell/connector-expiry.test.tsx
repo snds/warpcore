@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectorView } from "@warpcore/contracts";
 import { expiryWords, useConnectorExpiry } from "./connector-expiry";
 
-const linear = (over: Partial<ConnectorView>): ConnectorView => ({ id: "linear", name: "Linear", usedBy: "Task status mirror", state: "connected", expiresAt: null, daysLeft: null, ...over });
+const linear = (over: Partial<ConnectorView>): ConnectorView => ({ id: "linear", name: "Linear", usedBy: "Task status mirror", state: "connected", expiresAt: null, daysLeft: null, source: "synapse", canConnect: false, ...over });
 const answer = (connectors: ConnectorView[]) =>
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ connectors }), { status: 200, headers: { "content-type": "application/json" } }));
 

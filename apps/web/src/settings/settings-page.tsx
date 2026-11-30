@@ -30,6 +30,7 @@ import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/p
 import { loadProviders, useProviders } from "./models/providers-store";
 import { TaskSettings } from "./source-settings";
 import { ImportSettings } from "./import-settings";
+import { ConnectorSettings } from "./connector-settings";
 import { ProfileSettings } from "./profile-settings";
 import { displayName, initialsOf, useProfile } from "../shell/profile";
 
@@ -37,6 +38,7 @@ import { displayName, initialsOf, useProfile } from "../shell/profile";
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
   { value: "profile", label: "Profile", icon: "user--avatar", description: "Your name and photo." },
   { value: "models", label: "Providers", icon: "machine-learning-model", description: "Where answers come from." },
+  { value: "connectors", label: "Connectors", icon: "plug", description: "Apps your tasks work with." },
   { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
   { value: "appearance", label: "Appearance", icon: "color-palette", description: "How Warpcore looks on this device." },
   { value: "imports", label: "Imports", icon: "download", description: "What you brought in from other apps." },
@@ -180,7 +182,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     appearance: THEME_CHOICES.find((c) => c.value === theme)?.label,
     about: offered || newerBuild ? "Update ready" : undefined,
   };
-  const group: Record<string, string> = { models: "Agents", tasks: "Agents", spending: "Agents", imports: "Warpcore", appearance: "This device", about: "Warpcore" };
+  const group: Record<string, string> = { models: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents", imports: "Warpcore", appearance: "This device", about: "Warpcore" };
   // Grouped the same on a phone and a desktop. Profile has no row: the account row above the list opens it.
   // No counts on rows (page review issue 3): only About's update mark, which needs the person.
   const sections: FrameSection[] = [...SECTIONS, SPENDING].map((s) => ({
@@ -253,6 +255,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
           {(split || section) && <ShellNotices column="reading" />}
           {open === "profile" && <ProfileSettings viewer={viewer} />}
           {open === "models" && <ProviderSettings />}
+          {open === "connectors" && <ConnectorSettings />}
           {open === "tasks" && <TaskSettings />}
           {open === "imports" && <ImportSettings />}
           {open === "appearance" && <AppearanceSettings theme={theme} onTheme={onTheme} />}

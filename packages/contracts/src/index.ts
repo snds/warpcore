@@ -198,9 +198,15 @@ export const ConnectorView = z.object({
   state: z.enum(["connected", "expiring", "needs_signin", "unknown"]),
   expiresAt: z.string().nullable(),
   daysLeft: z.number().int().nullable(),
+  /** G3: whose sign-in it is: Warpcore's own, or shared with Synapse. Null when there's none yet. */
+  source: z.enum(["warpcore", "synapse"]).nullable().default(null),
+  /** G3: whether this viewer may connect or disconnect it here (owners, on a server that can keep a secret). */
+  canConnect: z.boolean().default(false),
 });
 export type ConnectorView = z.infer<typeof ConnectorView>;
 export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView) });
+/** POST /api/connectors/linear (G3): a Linear OAuth app's client id and secret, and the team its tasks go to. */
+export const ConnectLinearRequest = z.object({ clientId: z.string().trim().min(1).max(200), clientSecret: z.string().trim().min(1).max(500), teamKey: z.string().trim().min(1).max(10) }).strict();
 
 /** GET /api/pages: `more` when there may be older ones, read with `before` the last one's time. */
 export const PagesResponse = z.object({ items: z.array(LibraryPage), more: z.boolean() });
