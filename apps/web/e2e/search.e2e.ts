@@ -298,7 +298,7 @@ test("the chat list has no search field of its own; the Library has one, for tit
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("Search opens from the bottom row, with the field under the top row and the chips in one scrolling line", async ({ page }) => {
+  test("Search opens from the bottom row, with the field pinned above the tab bar and the chips in one scrolling line over it", async ({ page }) => {
     await serve(page);
     await page.goto("/tasks");
     const button = page.getByRole("button", { name: "Search", exact: true });
@@ -308,10 +308,12 @@ test.describe("on a phone", () => {
     await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(0);
     await field(page).fill("tides");
     await expect.poll(() => titles(page, "Chats")).toHaveLength(2);
-    // One line of chips, under the field.
+    // One line of chips, just over the field; the field sits low, near the tab bar (page review, Search on a phone).
     const tops = await page.getByRole("radiogroup", { name: "Show" }).getByRole("radio").evaluateAll((chips) => chips.map((c) => Math.round(c.getBoundingClientRect().top)));
     expect(new Set(tops).size).toBe(1);
-    expect(tops[0]!).toBeGreaterThan((await field(page).boundingBox())!.y);
+    const box = (await field(page).boundingBox())!;
+    expect(tops[0]!).toBeLessThan(box.y);
+    expect(box.y).toBeGreaterThan(844 / 2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await rows(page, "Tasks").getByRole("link", { name: "Chart the harbour" }).click();
     await expect(page).toHaveURL(`/tasks/${id(2, 1)}`);

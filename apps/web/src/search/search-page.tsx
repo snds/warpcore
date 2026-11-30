@@ -167,28 +167,34 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
     next.focus();
   };
 
+  const controls = (
+  <div className={phone ? "sticky bottom-0 flex flex-col-reverse gap-3 bg-surface-ground px-4 pt-3 pb-2" : "flex flex-col gap-4"}>
+    <SearchField id={SEARCH_FIELD_ID} ref={field} label="Search tasks, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
+    <FilterChipGroup label="Show" overflow value={scope} onValueChange={(next) => write(text, scopeOf(next))}>
+      {CHIPS.map((chip) => (
+        <FilterChip key={chip.scope} value={chip.scope}>
+          {chip.label}
+        </FilterChip>
+      ))}
+    </FilterChipGroup>
+    <p role="status" aria-live="polite" className="sr-only">
+      {said}
+    </p>
+    {notices}
+  </div>
+  );
+
   return (
     <AppFrameColumn aria-label="Search">
-      <div onKeyDown={onKeyDown} className="mx-auto flex w-full max-w-(--c-app-frame-list-column) flex-col gap-4 pb-6">
-        {/* The field, the chips and the notices keep 16 in on a phone; the result rows reach the edges. */}
-        <div className={`flex flex-col gap-4 ${phone ? "px-4" : ""}`}>
+      <div onKeyDown={onKeyDown} className={`mx-auto flex w-full max-w-(--c-app-frame-list-column) flex-col gap-4 ${phone ? "min-h-full" : "pb-6"}`}>
+        {/* A phone pins the field above the tab bar, the chips just over it, and the results grow up from them (page
+            review, Search on a phone); wider screens keep the field at the top. The rows reach the edges either way. */}
+        <div className={phone ? "px-4" : ""}>
           <ShellNotices />
-          <h1 className="sr-only">Search</h1>
-          <SearchField id={SEARCH_FIELD_ID} ref={field} label="Search tasks, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
-          <FilterChipGroup label="Show" overflow value={scope} onValueChange={(next) => write(text, scopeOf(next))}>
-            {CHIPS.map((chip) => (
-              <FilterChip key={chip.scope} value={chip.scope}>
-                {chip.label}
-              </FilterChip>
-            ))}
-          </FilterChipGroup>
-          <p role="status" aria-live="polite" className="sr-only">
-            {said}
-          </p>
-          {notices}
         </div>
-
-        <div ref={results} className="flex flex-col gap-2 pt-4">
+        <h1 className="sr-only">Search</h1>
+        {!phone && controls}
+        <div ref={results} className={`flex flex-col gap-2 ${phone ? "flex-1 justify-end" : "pt-4"}`}>
           {here?.n === 0 ? (
             <div className={phone ? "px-4" : ""}>
               <EmptyState title="Nothing matches." body="Try fewer or different words." />
@@ -262,6 +268,7 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
             </section>
           )}
         </div>
+        {phone && controls}
       </div>
       {dialogs}
     </AppFrameColumn>

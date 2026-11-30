@@ -21,7 +21,7 @@ import type { Session, UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure, Offline } from "./api";
 import { useConversation } from "./conversation-state";
 import { ChatRow, ChatRowHostProvider, type ChatRowHost, type RowAction } from "./chat-row";
-import { sessionPath } from "./route";
+import { pathFor, sessionPath } from "./route";
 import { arrange, CHATS_CAP, cleared, filterWords, isFiltered, projectsIn, readView, recentProjects, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
 import { cappedCount, meta } from "../shell/format";
@@ -31,6 +31,7 @@ import { ShellNotices } from "../shell/notices";
 import { useToast, useUndoToast } from "../shell/toasts";
 import { UNTITLED_CHAT } from "./title";
 import { PageAction } from "../shell/page-action";
+import { navigate } from "../shell/navigation";
 
 // The three layers load on first use: most visits never rename, tag or delete a chat, and the list is in the first load.
 const RenameDialog = lazy(() => import("./list-dialogs").then((m) => ({ default: m.RenameDialog })));
@@ -376,8 +377,10 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
             title="Chats"
             actions={
               phone ? (
+                // Search and New on a phone (page review, Chats): the Search tab finds by project or word, and the chips
+                // below take Unread and Archived, so the view menu stays on wider screens.
                 <>
-                  {viewOptions("m")}
+                  <FloatButton size="m" icon="search" label="Search chats" onClick={() => navigate(pathFor({ kind: "search", q: "", in: "chats" }))} />
                   <FloatButton size="m" icon="add" label="New chat" onClick={startNew} />
                 </>
               ) : (

@@ -318,7 +318,8 @@ export const scenes: Scene[] = [
     kind: "undrawn",
     brief: "U-06",
     frames: [],
-    sizes: ["phone", "desktop", "medium"],
+    // No phone: a phone's Chats head holds Search and New instead (page review, Chats on a phone).
+    sizes: ["desktop", "medium"],
     world: QUIET,
     draw: async (page, at) => {
       await asTouch(page, at);
