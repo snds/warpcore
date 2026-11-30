@@ -5,7 +5,6 @@ import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
 import { settingsPath } from "../../chat/route";
 import { DetailChrome } from "../../shell/detail-chrome";
-import { count } from "../../shell/format";
 import { goBack, navigate, useRoute } from "../../shell/navigation";
 import { useToast } from "../../shell/toasts";
 import { takeSignInOutcome } from "../open-settings";
@@ -132,7 +131,8 @@ export function ProviderSettings() {
 
   // On a phone each group is a rounded card, as every phone list is (page review, shared fix 2).
   const { phone } = useAppFrame();
-  const list = phone ? "row-group" : undefined;
+  // Rounded groups on every size, as every list (visual QA, 2026-11-29).
+  const list = "row-group";
 
   return (
     <section aria-label="Model providers" className="flex flex-col">
@@ -152,7 +152,7 @@ export function ProviderSettings() {
         />
       )}
       {failed && data && <Banner tone="critical" title={failed} action={tryAgain} />}
-      {failed && !data && <EmptyState tone="critical" title="Couldn't load the providers." body={failed} action={tryAgain} />}
+      {failed && !data && <EmptyState tone="critical" title="Couldn't load the providers" body={failed} action={tryAgain} />}
       {!data && !failed && (
         <div aria-label="Loading providers" className="flex flex-col gap-5 pt-4">
           <Skeleton />
@@ -190,7 +190,7 @@ export function ProviderSettings() {
           )}
           {data.canEdit && data.hidden.length > 0 && (
             <div className="pt-6">
-              <SectionHeader title="Removed" count={count(data.hidden.length)} level={3} />
+              <SectionHeader title="Removed" level={3} />
               <ul role="list" className={list}>
                 {data.hidden.map((p) => (
                   <ListRow
@@ -291,7 +291,7 @@ export function ProviderScreen({ id }: { id: string }) {
             {back}
             <EmptyState
               tone="critical"
-              title="Couldn't load the providers."
+              title="Couldn't load the providers"
               body={failed}
               action={
                 <Button variant="secondary" onClick={() => void loadProviders()}>

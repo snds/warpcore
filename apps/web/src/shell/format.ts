@@ -68,6 +68,9 @@ export function ageWords(at: string, now = Date.now()): string {
 }
 
 /** How long something has run, as a clock: `04:12`, and `1:04:12` past an hour. */
+/** How long something has run, in whole minutes, never a mono clock (page review, shared fix 9): `4 min`. */
+export const runMinutes = (ms: number): string => `${Math.max(1, Math.round(ms / 60_000))} min`;
+
 export function runClock(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   const hours = Math.floor(seconds / 3600);

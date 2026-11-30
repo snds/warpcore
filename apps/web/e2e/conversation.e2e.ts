@@ -548,7 +548,7 @@ test.describe("with model providers", () => {
     await page.reload();
     // In place of the new chat's words, for an owner: Connect a model.
     await expect(page.getByText("Providers · 0 connected")).toBeVisible();
-    await expect(page.getByText("Connect a model.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connect a model", exact: true })).toBeVisible();
     await expect(page.getByText("Your desktop's, or a provider's. Nothing answers until one is connected.")).toBeVisible();
     const reason = page.locator('[data-slot="composer-reason"]');
     await expect(reason).toContainText("Connect a model to send.");

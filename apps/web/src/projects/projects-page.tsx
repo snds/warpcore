@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import type { Project } from "@warpcore/contracts";
-import { AdaptiveMenu, AppFrameColumn, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Icon, ListRow, useAppFrame } from "@unicron/ui";
+import { AdaptiveMenu, AppFrameColumn, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Icon, IconTile, ListRow, useAppFrame } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
 import { DOCS_PATH } from "../chat/route";
 import { ProjectRows } from "../home/project-rows";
@@ -60,27 +60,24 @@ export function ProjectsPage() {
         <AppFrameInset>
           <div className="flex flex-col gap-8">
             {/* The Library first (coverage canvas, decision 1): what every chat made, then each project. */}
-            {phone ? (
-              <RowGroup label="Library">
-                <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="book" />} title="Library" meta="What your chats made, from every project" action={<RowChevron />} />
-              </RowGroup>
-            ) : (
-              <div role="list" aria-label="Library">
-                <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<Icon name="book" />} title="Library" meta="What your chats made, from every project" />
+            {/* One card on every size, each row's icon in the same neutral tile as a project's mark (visual QA, gap P2). */}
+            <RowGroup label="Library">
+              <ListRow role="listitem" metaStyle="plain" href={DOCS_PATH} leading={<IconTile icon="book" size="s" />} title="Library" meta="What your chats made, from every project" action={phone ? <RowChevron /> : undefined} />
+              {!phone && (
                 <ListRow
                   role="listitem"
                   metaStyle="plain"
                   render={<button type="button" className="text-left" onClick={() => setImporting(true)} />}
-                  leading={<Icon name="download" />}
+                  leading={<IconTile icon="download" size="s" />}
                   title="Import"
                   meta="From Claude, Claude Code, or Codex"
                 />
-              </div>
-            )}
+              )}
+            </RowGroup>
             {projects.length > 0 ? (
               <ProjectRows projects={projects} onLongPress={setPressed} />
             ) : (
-              <EmptyState size="sm" title="No projects yet." body="Make one with New project, or move a chat into one." />
+              <EmptyState size="sm" icon="folder" title="No projects yet" body="Make one with New project, or move a chat into one." />
             )}
             {inactive.length > 0 && (
               <RowGroup label="Inactive projects">
@@ -88,7 +85,7 @@ export function ProjectsPage() {
                   role="listitem"
                   metaStyle="plain"
                   render={<button type="button" className="text-left" onClick={() => setShowingInactive(true)} />}
-                  leading={<Icon name="archive" />}
+                  leading={<IconTile icon="archive" size="s" />}
                   title="Inactive projects"
                   meta={phone ? "Archived chats stay with them" : inactive.length === 1 ? "1 project" : `${inactive.length} projects`}
                   action={phone ? <RowChevron /> : undefined}

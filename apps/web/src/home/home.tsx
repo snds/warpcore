@@ -50,14 +50,18 @@ export function Home({ composer }: { composer: ReactNode }) {
           The greeting is the page's head (page review, Home): on a phone it takes the lockup's place, with New chat
           on its row; no line of counts under it (shared fix 3).
         */}
+        {/* One line at the phone's title size on every screen (page review, Home: "Good morning, Sean" about 28 px). */}
         <AppFramePageHead
-          size={phone ? "phone" : "lg"}
+          size="phone"
           title={title}
           actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined}
         />
         <div className="flex w-full flex-col gap-6 px-3 pt-4 pb-8">
+          {/*
+            One tree, drawn once the tasks are known (kept between visits): the setup list used to draw alone first and
+            then again inside the board, which flashed every time Home came back (visual QA, 2026-11-29).
+          */}
           {all && <HomeBoard tasks={all} projects={projects} reminders={reminders.runs} onReminderDone={reminders.dismiss} asking={asking} setup={<SetupList />} />}
-          {!all && <SetupList />}
         </div>
       </div>
       {/* The box stands at the foot, in the same place as in a chat, so it never moves when the first message goes (page review). */}

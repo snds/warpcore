@@ -78,7 +78,9 @@ describe("the frame", () => {
     render(<Shell />);
     // Once the app has loaded: until then the page shows its head and skeleton rows (States 04).
     await screen.findByRole("textbox", { name: "Message" });
-    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Conversation"]);
+    // The frame's own panes: regions inside the conversation (Home's groups) are its content.
+    const panes = screen.getAllByRole("region").filter((r) => !r.parentElement?.closest("section[aria-label]"));
+    expect(panes.map((r) => r.getAttribute("aria-label"))).toEqual(["Conversation"]);
     expect(screen.queryByRole("separator")).toBeNull();
   });
 
@@ -604,7 +606,7 @@ describe("the states that close the whole app (Warpcore U-26)", () => {
     vi.spyOn(api, "sessions").mockRejectedValue(new ApiFailure(401, "Sign in."));
     render(<Shell />);
     const frame = await screen.findByRole("main", { name: "Sign in" });
-    expect(within(frame).getByText("Sign in to Warpcore.")).toBeInTheDocument();
+    expect(within(frame).getByText("Sign in to Warpcore")).toBeInTheDocument();
     expect(within(frame).getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in"]);
     expect(screen.queryByRole("navigation", { name: "Places" })).toBeNull();
   });
@@ -614,7 +616,7 @@ describe("the states that close the whole app (Warpcore U-26)", () => {
     vi.spyOn(api, "sessions").mockRejectedValue(new ApiFailure(500, "Broken."));
     render(<Shell />);
     const frame = await screen.findByRole("main", { name: "Can't reach Warpcore" });
-    expect(within(frame).getByText("Can't reach Warpcore.")).toBeInTheDocument();
+    expect(within(frame).getByText("Can't reach Warpcore")).toBeInTheDocument();
     expect(within(frame).getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 

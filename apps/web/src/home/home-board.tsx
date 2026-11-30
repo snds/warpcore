@@ -1,10 +1,12 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
-import { Button, buttonVariants, Icon, ListRow, SectionHeader, useAppFrame } from "@unicron/ui";
+import { Button, buttonVariants, EmptyState, Icon, ListRow, SectionHeader, useAppFrame, type IconName } from "@unicron/ui";
+import { useOpenCreate } from "../shell/create";
+import { navigate } from "../shell/navigation";
 import { isTaskEnded, type AutomationRun, type Project, type Session, type TaskView } from "@warpcore/contracts";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
 import { api } from "../chat/api";
-import { sessionPath, taskPath, taskReviewPath } from "../chat/route";
+import { sessionPath, settingsPath, taskPath, taskReviewPath } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { TaskRow } from "../tasks/task-row";
 import { RowChevron, RowGroup } from "../shell/row-group";
@@ -167,7 +169,7 @@ export function HomeBoard({
   const needs = [...grouped.needs, ...grouped.review];
   const empty = needs.length + reminders.length + asking.length + grouped.working.length + grouped.coming.length + grouped.done.length === 0;
 
-  if (empty) return setup ?? <p className="type-body text-text-secondary">Nothing here yet.</p>;
+  if (empty) return <HomeEmpty setup={setup} />;
 
   return (
     <section aria-label="All tasks" className="flex flex-col gap-6">
@@ -225,6 +227,51 @@ export function HomeBoard({
         </section>
       )}
 
+    </section>
+  );
+}
+
+const NewAutomation = lazy(() => import("../automations/new-automation").then((m) => ({ default: m.NewAutomation })));
+
+/**
+ * Home with nothing on its board (visual QA, 2026-11-29: Home had almost nothing to show). The setup list while it
+ * lasts, then the coverage canvas's empty state, centred ("Nothing needs you"), then a Try group: the ways to start,
+ * each one tap from here.
+ */
+function HomeEmpty({ setup }: { setup?: ReactNode }) {
+  const { phone } = useAppFrame();
+  const openCreate = useOpenCreate();
+  const [reminding, setReminding] = useState(false);
+  const tries: { id: string; icon: IconName; title: string; how: string; run: () => void }[] = [
+    { id: "task", icon: "task", title: "Start a task", how: "An agent works on it while you do something else.", run: () => openCreate("task") },
+    { id: "doc", icon: "document", title: "Write a doc", how: "Notes, plans and canvases, kept in your Library.", run: () => openCreate("doc") },
+    { id: "reminder", icon: "timer", title: "Set a reminder", how: "Warpcore nudges you here and on your phone.", run: () => setReminding(true) },
+    { id: "import", icon: "download", title: "Bring in your Claude projects", how: "Chats, artifacts and threads, in one go.", run: () => navigate(settingsPath("imports")) },
+  ];
+  return (
+    <section aria-label="Nothing needs you" data-home-empty="" className="flex flex-col gap-6">
+      {setup}
+      <EmptyState size="sm" icon="checkmark--outline" title="Nothing needs you" body="Ask below, or start with one of these." />
+      <RowGroup label="Try" title="Try">
+        {tries.map((t) => (
+          <ListRow
+            key={t.id}
+            role="listitem"
+            data-try={t.id}
+            metaStyle="plain"
+            title={t.title}
+            meta={t.how}
+            leading={<Icon name={t.icon} tone="muted" />}
+            onClick={t.run}
+            action={phone ? <RowChevron /> : undefined}
+          />
+        ))}
+      </RowGroup>
+      {reminding && (
+        <Suspense fallback={null}>
+          <NewAutomation open={reminding} onOpenChange={setReminding} onMade={() => setReminding(false)} />
+        </Suspense>
+      )}
     </section>
   );
 }

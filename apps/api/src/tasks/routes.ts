@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { WorkspaceContext } from "../workspace/context";
@@ -100,6 +100,21 @@ export function taskRoutes(
     const change = repick ? { ...body.data, context: await workspace.pick(body.data.instructions!) } : body.data;
     if (!(await store.updatePlan(sub, id.data, change))) return conflict(c, "It has already started, so its plan is set.");
     return c.json({ task: view((await store.get(sub, id.data))!) });
+  });
+
+  /**
+   * Delete a task that has ended (visual QA, 2026-11-29: a reminder that became a task couldn't be removed). One that
+   * still runs or waits is a conflict: stop it first. Someone else's is "not found".
+   */
+  app.delete("/tasks/:id", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const sub = c.get("identity").sub;
+    const found = await store.get(sub, id.data);
+    if (!found) return notFound(c);
+    if (!isTaskEnded(view(found).state)) return conflict(c, "It's still going. Stop it first.");
+    if (!(await store.remove(sub, id.data))) return notFound(c);
+    return c.body(null, 204);
   });
 
   /** T1.4: its owner opened it, so it's no longer unread. Someone else's is "not found". */

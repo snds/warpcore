@@ -82,6 +82,6 @@ describe("Home's reminders (TH.6)", () => {
 
   it("shows nothing extra when nothing went off", () => {
     render(<HomeBoard tasks={[]} projects={[]} />);
-    expect(screen.getByText("Nothing here yet.")).toBeTruthy();
+    expect(screen.getByText("Nothing needs you")).toBeTruthy();
   });
 });

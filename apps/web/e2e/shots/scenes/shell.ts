@@ -31,7 +31,7 @@ export const scenes: Scene[] = [
     world: { ...EMPTY, aliases: NO_MODELS },
     draw: async (page) => {
       await page.goto("/");
-      await expect(page.getByRole("main", { name: "Welcome" }).getByText("Connect a model.")).toBeVisible();
+      await expect(page.getByRole("main", { name: "Welcome" }).getByText("Connect a model")).toBeVisible();
     },
   },
   {
@@ -47,7 +47,7 @@ export const scenes: Scene[] = [
       // The chats are what the app opens with; asked for signed out, Cloudflare Access's server answers 401.
       await page.route("**/api/sessions", (r) => r.fulfill({ status: 401, json: { error: { code: "unauthenticated", message: "Sign in." } } }));
       await page.goto("/");
-      await expect(page.getByRole("main", { name: "Sign in" }).getByText("Sign in to Warpcore.")).toBeVisible();
+      await expect(page.getByRole("main", { name: "Sign in" }).getByText("Sign in to Warpcore")).toBeVisible();
     },
   },
   {
@@ -61,7 +61,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.route("**/api/sessions", (r) => r.abort("connectionrefused"));
       await page.goto("/");
-      await expect(page.getByRole("main", { name: "Can't reach Warpcore" }).getByText("Can't reach Warpcore.")).toBeVisible();
+      await expect(page.getByRole("main", { name: "Can't reach Warpcore" }).getByText("Can't reach Warpcore")).toBeVisible();
     },
   },
   {

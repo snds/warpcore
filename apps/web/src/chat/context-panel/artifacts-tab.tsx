@@ -124,13 +124,13 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
     );
   }
   if (docs === null) {
-    return <EmptyState tone="critical" title="Artifacts couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={again} />;
+    return <EmptyState tone="critical" title="Artifacts couldn't be loaded" body="Check your connection, then try again." actionLabel="Try again" onAction={again} />;
   }
 
   if (docs.length === 0 && withDiff.length === 0 && pages.length === 0) {
     return (
       <div data-tab="artifacts" className="flex flex-col gap-2">
-        <EmptyState title="Nothing made yet." body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
+        <EmptyState icon="document" title="Nothing made yet" body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
         {problemLine("canvas")}
       </div>
     );

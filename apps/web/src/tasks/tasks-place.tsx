@@ -17,7 +17,7 @@ import {
 import { ATTENTION_ORDER, GROUP_LABEL, isTaskEnded, type AttentionGroup, type TaskRunState, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
-import { sessionPath, taskPath, taskReviewPath } from "../chat/route";
+import { sessionPath, taskPath, TASKS_PATH, taskReviewPath } from "../chat/route";
 import { useMonitorEntry } from "../monitor/monitor-banner";
 import { useOpenCreate } from "../shell/create";
 import { count, meta } from "../shell/format";
@@ -25,9 +25,9 @@ import { navigate } from "../shell/navigation";
 import { useProjects } from "../shell/projects";
 import { ALL_PROJECTS, ProjectChips } from "./project-chips";
 import { wordsFor } from "./task-block";
-import { CancelTaskAsk } from "./task-cancel";
+import { CancelTaskAsk, DeleteTaskAsk } from "./task-cancel";
 import { TaskRow } from "./task-row";
-import { oldestFirst, TASKS_CAP, useNeedsYou } from "./tasks-state";
+import { forgetTask, oldestFirst, TASKS_CAP, useNeedsYou } from "./tasks-state";
 
 /** The four groups every state falls in, so their counts add up to all (Warpcore U-15): the head's counts. */
 export type Show = "all" | "planned" | "running" | "waiting" | "done";
@@ -108,6 +108,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
   const { refresh: refreshNeedsYou } = useNeedsYou();
   const [problem, setProblem] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<TaskView | null>(null);
+  const [deleting, setDeleting] = useState<TaskView | null>(null);
 
   const all = read.tasks;
   const ordered = all ? orderTasks(all) : null;
@@ -134,13 +135,12 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
     return (
       <section aria-label="Board">
         <EmptyState
-          title="No tasks yet."
+          icon="task"
+          title="No tasks yet"
           body="Give an agent coding work. You check the plan, then review the changes."
-          action={
-            <Button variant="secondary" onClick={() => openCreate("task")}>
-              New task
-            </Button>
-          }
+          actionLabel="New task"
+          actionIcon="add"
+          onAction={() => openCreate("task")}
         />
       </section>
     );
@@ -148,7 +148,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
   if (all === null && read.failed)
     return (
       <section aria-label="Board">
-        <EmptyState tone="critical" title="Tasks couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+        <EmptyState tone="critical" title="Tasks couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
       </section>
     );
 
@@ -207,6 +207,12 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
           Cancel task
         </DropdownMenuItem>
       )}
+      {!phone && isTaskEnded(task.state) && (
+        <DropdownMenuItem variant="destructive" onClick={() => setDeleting(task)}>
+          <Icon name="trash-can" />
+          Delete
+        </DropdownMenuItem>
+      )}
     </>
   );
 
@@ -215,12 +221,15 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
     const selected = split && task.id === selectedId;
     const row = <TaskRow key={task.id} quiet={phone} task={task} project={nameOf(task.projectId)} selected={selected} href={taskPath(task.id)} menu={menuFor(task, phone ? (lead?.label ?? null) : null)} />;
     if (!phone) return row;
-    // A left swipe: Stop, or Cancel task on a plan, which asks. Neither can be undone, so neither runs on a full swipe.
+    // A left swipe: Stop, Cancel task on a plan, or Delete on an ended task, each of which asks or can't be undone, so
+    // none runs on a full swipe.
     const trailing: SwipeRowAction[] = stoppable(task)
       ? [{ label: "Stop", icon: "stop--filled", tone: "neutral", disabled: task.stopping, onAction: () => stop(task) }]
       : task.state === "planned"
         ? [{ label: "Cancel task", icon: "close", tone: "neutral", onAction: () => setCancelling(task) }]
-        : [];
+        : isTaskEnded(task.state)
+          ? [{ label: "Delete", icon: "trash-can", tone: "neutral", onAction: () => setDeleting(task) }]
+          : [];
     // A right swipe only opens the screen: nothing is approved or answered by a swipe.
     const leading: SwipeRowAction | undefined = lead ? { label: lead.label, icon: lead.icon, tone: lead.tone, confirm: true, onReview: () => navigate(lead.to) } : undefined;
     if (!leading && trailing.length === 0) return row;
@@ -232,7 +241,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
   };
 
   // A project with nothing in it, of the ones its chip picks.
-  const empty = <EmptyState title="Nothing here yet." body="Tasks you start in this project show here." />;
+  const empty = <EmptyState icon="task" title="Nothing here yet" body="Tasks you start in this project show here." />;
 
   return (
     <section aria-label="Board" aria-busy={loading || undefined} className="flex flex-col pb-6">
@@ -271,17 +280,21 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
           </div>
         </AppFrameInset>
       ) : rows.length > 0 && rows.every((t) => t.work) ? (
-        // T1.5: the Board. All, grouped by attention, what needs the person first; Done shut until opened (D.1).
+        // T1.5: the Board. All, grouped by attention, what needs the person first; Done shut until opened (D.1), but see below.
         <div className={phone ? "flex flex-col gap-4" : "flex flex-col gap-2"}>
-          {boardGroups(rows).map(({ group, tasks }) => {
+          {boardGroups(rows).map(({ group, tasks }, _at, groups) => {
             const list = (
               // A phone's groups are rounded cards (page review, Board on a phone).
-              <div role="list" aria-label={GROUP_LABEL[group]} className={phone ? "mx-4 row-group" : undefined}>
+              <div role="list" aria-label={GROUP_LABEL[group]} className={phone ? "mx-4 row-group" : "row-group"}>
                 {tasks.map(rowFor)}
               </div>
             );
             return group === "done" ? (
-              <SectionHeader key={group} data-board-group={group} inset={phone} title={GROUP_LABEL[group]} collapsible defaultOpen={false} summary={`${count(tasks.length)} finished`}>
+              <SectionHeader key={group} data-board-group={group} inset={phone} title={GROUP_LABEL[group]} collapsible
+                // Shut until opened, unless it holds the open task or is all there is: a list that reads only
+                // "1 finished" hid the very row on screen (visual QA, 2026-11-29).
+                defaultOpen={groups.length === 1 || tasks.some((t) => t.id === selectedId)}
+                summary={`${count(tasks.length)} finished`}>
                 {list}
               </SectionHeader>
             ) : (
@@ -293,7 +306,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
           })}
         </div>
       ) : rows.length > 0 ? (
-        <div role="list" aria-label="Tasks" className={phone ? "mx-4 row-group" : undefined}>
+        <div role="list" aria-label="Tasks" className={phone ? "mx-4 row-group" : "row-group"}>
           {rows.map(rowFor)}
         </div>
       ) : (
@@ -310,6 +323,15 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
         onCancelled={(ended) => {
           setCancelling(null);
           read.put(ended);
+        }}
+      />
+      <DeleteTaskAsk
+        task={deleting}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        onDeleted={(gone) => {
+          setDeleting(null);
+          forgetTask(gone.id, gone.sessionId ?? null);
+          if (gone.id === selectedId) navigate(TASKS_PATH);
         }}
       />
     </section>

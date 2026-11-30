@@ -46,3 +46,41 @@ export function CancelTaskAsk({ task, onOpenChange, onCancelled }: { task: TaskV
     />
   );
 }
+
+/**
+ * Delete task: an ended task (Done, Stopped, Failed) goes for good, its steps and changes with it.
+ * The same question-size `ConfirmDialog` as Cancel task, with a yes that repeats the verb, and a
+ * toast that names what went: "Deleted <title>". A task still going can't be deleted: Stop it first.
+ */
+export function DeleteTaskAsk({ task, onOpenChange, onDeleted }: { task: TaskView | null; onOpenChange: (open: boolean) => void; onDeleted?: (task: TaskView) => void }) {
+  const toast = useToast();
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <ConfirmDialog
+      open={task !== null}
+      onOpenChange={(open) => {
+        if (!open) setProblem(null);
+        onOpenChange(open);
+      }}
+      title="Delete this task?"
+      description="Its steps and changes go with it. This can't be undone."
+      confirmLabel="Delete task"
+      tone="destructive"
+      error={problem}
+      onConfirm={() => {
+        if (!task) return;
+        setProblem(null);
+        return api.deleteTask(task.id).then(
+          () => {
+            toast(`Deleted ${task.title}`);
+            onDeleted?.(task);
+          },
+          (err: unknown) => {
+            setProblem(wordsFor(err));
+            throw err;
+          },
+        );
+      }}
+    />
+  );
+}

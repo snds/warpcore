@@ -195,36 +195,31 @@ function WorkToggle() {
  * inside the box, beside Send.
  */
 export function NewChatChoices() {
-  // Model is the menu inside the box, beside Send (page review, 2026-11-28): only Work stays under it. A phone also
-  // offers the three ways to start (page review, New chat on a phone): a task, a doc, or a search.
-  const { phone } = useAppFrame();
+  // Model is the menu inside the box, beside Send (page review, 2026-11-28). The three ways to start come first
+  // (page review, New chat on a phone), on every size since the visual QA (2026-11-29): desktop had only Work.
   const openCreate = useOpenCreate();
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {phone && (
-        <>
-          <FilterChip kind="button" data-start="task" onClick={() => openCreate("task")}>
-            <span className="inline-flex items-center gap-1">
-              <Icon name="task" size="sm" />
-              Start a task
-            </span>
-          </FilterChip>
-          <FilterChip kind="button" data-start="doc" onClick={() => openCreate("doc")}>
-            <span className="inline-flex items-center gap-1">
-              <Icon name="document" size="sm" />
-              Write a doc
-            </span>
-          </FilterChip>
-          <FilterChip kind="button" data-start="search" onClick={() => navigate(SEARCH_PATH)}>
-            <span className="inline-flex items-center gap-1">
-              <Icon name="search" size="sm" />
-              Look something up
-            </span>
-          </FilterChip>
-        </>
-      )}
+    <>
+      <FilterChip kind="button" data-start="task" onClick={() => openCreate("task")}>
+        <span className="inline-flex items-center gap-1">
+          <Icon name="task" size="sm" />
+          Start a task
+        </span>
+      </FilterChip>
+      <FilterChip kind="button" data-start="doc" onClick={() => openCreate("doc")}>
+        <span className="inline-flex items-center gap-1">
+          <Icon name="document" size="sm" />
+          Write a doc
+        </span>
+      </FilterChip>
+      <FilterChip kind="button" data-start="search" onClick={() => navigate(SEARCH_PATH)}>
+        <span className="inline-flex items-center gap-1">
+          <Icon name="search" size="sm" />
+          Look something up
+        </span>
+      </FilterChip>
       <WorkToggle />
-    </div>
+    </>
   );
 }
 

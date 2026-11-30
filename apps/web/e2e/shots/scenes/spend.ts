@@ -88,7 +88,7 @@ export const scenes: Scene[] = [
     "failed",
     async (page) => {
       await page.goto("/spend");
-      await expect(page$(page).getByText("Spend couldn't be loaded.")).toBeVisible();
+      await expect(page$(page).getByText("Spend couldn't be loaded")).toBeVisible();
       await expect(page$(page).getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
     },
     { spendFails: true },

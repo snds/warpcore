@@ -306,7 +306,7 @@ export function SpendPage() {
       <div className="flex flex-col gap-6 pb-6">
         <h1 className="sr-only">Spend</h1>
         {spend === null && failed ? (
-          <EmptyState tone="critical" title="Spend couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={() => void readSpend()} />
+          <EmptyState tone="critical" title="Spend couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={() => void readSpend()} />
         ) : (
           <AppFrameInset>
             <div className="flex flex-col gap-4">

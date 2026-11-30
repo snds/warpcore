@@ -458,6 +458,17 @@ describe("tasks", () => {
     expect((await call("alice", "POST", `/tasks/${asking}/stop`)).body.task).toMatchObject({ state: "stopped", waiting: null });
   });
 
+  it("deletes a task once it has ended, and refuses one still going (visual QA, 2026-11-29)", async () => {
+    const { call } = setup();
+    const sessionId = await newSession(call);
+    const planned = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Check the chili", repo: REPO })).body.task.id;
+    expect((await call("alice", "DELETE", `/tasks/${planned}`)).status).toBe(409);
+    await call("alice", "POST", `/tasks/${planned}/stop`);
+    expect((await call("bob", "DELETE", `/tasks/${planned}`)).status).toBe(404);
+    expect((await call("alice", "DELETE", `/tasks/${planned}`)).status).toBe(204);
+    expect((await call("alice", "GET", `/tasks/${planned}`)).status).toBe(404);
+  });
+
   it("starts nothing new while Warpcore updates, then carries on (D12)", async () => {
     const { call, runner, store } = setup();
     const sessionId = await newSession(call);

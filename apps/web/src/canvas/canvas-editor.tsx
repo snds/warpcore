@@ -264,12 +264,12 @@ export default function CanvasEditor({
     };
   }, [docId, tries]);
 
-  if (state === "refused") return <EmptyState title="This doc isn't here any more." />;
+  if (state === "refused") return <EmptyState title="This doc isn't here any more" />;
   if (stuck && state === "connecting")
     return (
       <EmptyState
         tone="critical"
-        title="This doc can't open right now."
+        title="This doc can't open right now"
         body="Check your connection and try again."
         actionLabel="Try again"
         onAction={() => setTries((n) => n + 1)}

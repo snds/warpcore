@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@warpcore/contracts";
-import { SETUP_KEY, SetupList, setupSteps } from "./setup-list";
+import { forgetSetupProjects, SETUP_KEY, SetupList, setupSteps } from "./setup-list";
 
 const project = (over: Partial<Project> = {}): Project =>
   ({ id: "00000000-0000-4000-8000-0000000000c1", name: "Warpcore", folder: "warpcore", unsorted: false, partition: "personal", createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z", archived: false, ...over }) as Project;
@@ -9,7 +9,10 @@ const project = (over: Partial<Project> = {}): Project =>
 const answer = (projects: Project[]) =>
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ projects }), { status: 200, headers: { "content-type": "application/json" } }));
 
-beforeEach(() => localStorage.removeItem(SETUP_KEY));
+beforeEach(() => {
+  localStorage.removeItem(SETUP_KEY);
+  forgetSetupProjects();
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

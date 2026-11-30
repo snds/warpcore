@@ -59,12 +59,23 @@ const link = (href: string, label: string, words: string) => (
  * Each step ticks itself from what the app knows, and opens where it's done. The list goes once
  * every step is done, or for good when the person hides it. Notifications join once they exist (G3).
  */
+// The last projects read, so the list draws at once when Home comes back instead of popping in (visual QA, 2026-11-29).
+let lastProjects: Project[] | null = null;
+/** Drops the kept projects (tests start from nothing read). */
+export function forgetSetupProjects() {
+  lastProjects = null;
+}
+
 export function SetupList() {
   const { phone } = useAppFrame();
   const [hidden, setHidden] = useState(readHidden);
   const [making, setMaking] = useState(false);
   // Its own read, so nothing shows until the answer is in: no "Make a project" flashing past someone who has ten.
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projects, setProjectsState] = useState<Project[] | null>(lastProjects);
+  const setProjects = (next: Project[]) => {
+    lastProjects = next;
+    setProjectsState(next);
+  };
   useEffect(() => {
     if (hidden) return;
     let live = true;

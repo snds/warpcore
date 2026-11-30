@@ -21,7 +21,7 @@ import type { Session, UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure, Offline } from "./api";
 import { useConversation } from "./conversation-state";
 import { ChatRow, ChatRowHostProvider, type ChatRowHost, type RowAction } from "./chat-row";
-import { pathFor, sessionPath } from "./route";
+import { NEW_PATH, pathFor, sessionPath } from "./route";
 import { arrange, CHATS_CAP, cleared, filterWords, isFiltered, projectsIn, readView, recentProjects, saveView, type ListView } from "./list-view";
 import { ListViewMenu } from "./list-view-menu";
 import { cappedCount, meta } from "../shell/format";
@@ -273,15 +273,15 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
       </div>
     );
   } else if (view.archived && archived === null) {
-    body = <EmptyState size={narrow} tone="critical" title="Archived chats couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
+    body = <EmptyState size={narrow} tone="critical" title="Archived chats couldn't be loaded" body="Check your connection, then try again." actionLabel="Try again" onAction={() => void loadArchived()} />;
   } else if (sections.length === 0 && onlyUnread && !view.archived) {
-    body = <EmptyState size={narrow} title="Nothing unread." actionLabel="Show all" onAction={() => setOnlyUnread(false)} />;
+    body = <EmptyState size={narrow} icon="chat" title="Nothing unread" actionLabel="Show all" onAction={() => setOnlyUnread(false)} />;
   } else if (sections.length === 0 && isFiltered(view)) {
     // The head above already says `Chats · 000`, so the empty state doesn't say it twice.
-    body = <EmptyState size={narrow} title="Nothing here with these options." actionLabel="Clear" onAction={() => setView(cleared(view))} />;
+    body = <EmptyState size={narrow} title="Nothing here with these options" actionLabel="Clear" onAction={() => setView(cleared(view))} />;
   } else if (sections.length === 0) {
     // No action: the message box is on screen, or New chat is.
-    body = <EmptyState size={narrow} title="No chats yet." body="Your chats will be listed here." />;
+    body = <EmptyState size={narrow} icon="chat" title="No chats yet" body="Your chats will be listed here." actionLabel="New chat" actionIcon="add" onAction={() => navigate(NEW_PATH)} />;
   } else {
     body = (
       <div className="flex flex-col gap-6">
@@ -289,7 +289,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
           <div key={section.label ?? "all"} role="group" aria-label={section.label ?? "Chats"} className="flex flex-col gap-2">
             {section.label && <SectionHeader title={section.label} level={3} />}
             {/* On a phone, each day's chats sit in one rounded group (page review, Chats on a phone). */}
-            <div role="list" className={phone && placement !== "column" ? "row-group" : undefined}>
+            <div role="list" className={placement !== "column" ? "row-group" : undefined}>
               {section.sessions.map((s) => (
                 <ChatRow key={s.id} session={s} selected={s.id === session?.id} href={sessionPath(s.id)} />
               ))}

@@ -68,15 +68,11 @@ export function ProjectRows({ projects, label = "Projects", onLongPress }: { pro
       })}
     </>
   );
-  // A phone's projects sit in one rounded group under Recent (page review, Projects on a phone).
-  return phone ? (
+  // One rounded group under Recent on every size, with dividers (page review; visual QA, 2026-11-29).
+  return (
     <RowGroup label={label} title="Recent">
       {rows}
     </RowGroup>
-  ) : (
-    <div role="list" aria-label={label}>
-      {rows}
-    </div>
   );
 }
 

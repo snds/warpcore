@@ -246,7 +246,7 @@ export const scenes: Scene[] = [
       // Not now was chosen on the first run's step, on this device.
       await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
       await page.goto("/new");
-      await expect(page.getByText("Connect a model.")).toBeVisible();
+      await expect(page.getByText("Connect a model")).toBeVisible();
       await expect(page.getByRole("button", { name: "Connect" }).first()).toBeVisible();
     },
   },
@@ -395,7 +395,7 @@ export const scenes: Scene[] = [
       await asTouch(page, at);
       if (phoneLike(at) || at.narrow) await page.goto("/chats");
       else await page.goto("/new");
-      await expect(page.getByRole("navigation", { name: "Chats" })).toContainText("No chats yet.");
+      await expect(page.getByRole("navigation", { name: "Chats" })).toContainText("No chats yet");
     },
   },
   {
@@ -463,7 +463,7 @@ export const scenes: Scene[] = [
     frames: ["45:2087"],
     sizes: ["phone", "desktop", "medium"],
     world: QUIET,
-    draw: (page, at) => contextOn(page, at, SESSION.tides, "tasks", "No tasks in this chat."),
+    draw: (page, at) => contextOn(page, at, SESSION.tides, "tasks", "No tasks in this chat"),
   },
   {
     name: "chat--panel-files",
@@ -488,7 +488,7 @@ export const scenes: Scene[] = [
     frames: ["45:2087"],
     sizes: ["phone", "desktop", "medium"],
     world: QUIET,
-    draw: (page, at) => contextOn(page, at, SESSION.tides, "files", "No files yet."),
+    draw: (page, at) => contextOn(page, at, SESSION.tides, "files", "No files yet"),
   },
   {
     // Today's scene name, kept so before and after pair up: the page a reply made, now opened from its card (U-10).
@@ -696,7 +696,7 @@ export const scenes: Scene[] = [
     world: QUIET,
     draw: async (page) => {
       await page.goto(`/c/${SESSION.gone}`);
-      await expect(page.getByText("This chat isn't here.")).toBeVisible();
+      await expect(page.getByText("This chat isn't here")).toBeVisible();
     },
   },
   {
@@ -888,7 +888,7 @@ export const scenes: Scene[] = [
     frames: ["45:2630"],
     sizes: ["phone", "desktop", "medium"],
     world: QUIET,
-    draw: (page, at) => contextOn(page, at, SESSION.vale, "artifacts", "Nothing made yet."),
+    draw: (page, at) => contextOn(page, at, SESSION.vale, "artifacts", "Nothing made yet"),
   },
   {
     name: "chat--panel-envs",

@@ -51,6 +51,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/tasks/:id/diff": viewer,
   "GET /api/tasks/:id/behind": viewer,
   "PATCH /api/tasks/:id": viewer,
+  "DELETE /api/tasks/:id": viewer,
   "POST /api/tasks/:id/seen": viewer,
   "POST /api/tasks/:id/start": viewer,
   "POST /api/tasks/:id/stop": viewer,

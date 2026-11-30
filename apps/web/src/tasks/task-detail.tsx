@@ -5,7 +5,7 @@ import { api } from "../chat/api";
 import { sessionPath, TASKS_PATH } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { useClaimPrimary } from "../shell/primary";
-import { meta, runClock } from "../shell/format";
+import { meta, runMinutes } from "../shell/format";
 import { useNow } from "../shell/needs-you";
 import { goBack, navigate, openBeside } from "../shell/navigation";
 import { RunsWith } from "./runs-with";
@@ -14,7 +14,8 @@ import { TaskBlockHostProvider, TaskNeedsYouBlock, wordsFor } from "./task-block
 import { TaskPlan } from "./task-plan";
 import { Changes, savePatch } from "./task-review";
 import { ORB_COPY, SpendBar, spendWords } from "./task-status";
-import { usePolling, useNeedsYou } from "./tasks-state";
+import { forgetTask, usePolling, useNeedsYou } from "./tasks-state";
+import { DeleteTaskAsk } from "./task-cancel";
 import { activityOf, TERMINAL_LINES, terminalOf, traceOf, type TraceMark, type TraceStep } from "./trace";
 
 // The form loads when "New task from this one" is first pressed.
@@ -212,10 +213,13 @@ function TerminalPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolea
   );
 }
 
-/** The run as one row (Mobile 10): `Running 04:12`, `$0.42 of $2.00 · step 3 of 4`, its steps' bar. Live colour only while it runs. */
+/**
+ * The run as one row (Mobile 10): `Running · 4 min`, `$0.42 of $2.00 · step 3 of 4`, one bar for its steps. Minutes in
+ * words and one bar, never a mono clock or dashed cells (visual QA, 2026-11-29: gap T5). Live colour only while it runs.
+ */
 function RunRow({ task, elapsed }: { task: TaskView; elapsed: number | null }) {
   const running = isTaskActive(task.state) && !task.stopping;
-  const title = task.state === "queued" ? "Queued" : `${task.stopping ? "Stopping" : running ? "Running" : stateWord(task)}${elapsed !== null ? ` ${runClock(elapsed)}` : ""}`;
+  const title = task.state === "queued" ? "Queued" : `${task.stopping ? "Stopping" : running ? "Running" : stateWord(task)}${elapsed !== null ? ` · ${runMinutes(elapsed)}` : ""}`;
   const steps = task.progress;
   return (
     <div data-part="run">
@@ -226,7 +230,7 @@ function RunRow({ task, elapsed }: { task: TaskView; elapsed: number | null }) {
         status={running ? "Live" : undefined}
         tone={running ? "live" : "neutral"}
         marks={task.gaming ? <GamingBadge task={task} /> : undefined}
-        progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of, segments: Math.min(Math.max(steps.of, 3), 32), tone: running ? "live" : "neutral" } : undefined}
+        progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of, tone: running ? "live" : "neutral" } : undefined}
       />
     </div>
   );
@@ -333,6 +337,13 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
     setRenewOpened(true);
     setRenewing(true);
   };
+  // An ended task can go for good (visual QA, 2026-11-29: a reminder made as a task had no way out).
+  const [deleteAsk, setDeleteAsk] = useState(false);
+  const deleted = (gone: TaskView) => {
+    forgetTask(gone.id, gone.sessionId ?? null);
+    if (page) goBack(TASKS_PATH);
+    else navigate(TASKS_PATH);
+  };
   const patch = () => task && api.taskDiff(task.id).then((diff) => savePatch(diff, task.title), (err: unknown) => setProblem(wordsFor(err)));
 
   // Opening the task's screen moves focus to a question's safe answer (Deny), unless someone is typing (U-13).
@@ -398,6 +409,12 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
       New task from this one
     </Button>
   );
+  const deleteButton = (
+    <Button variant="ghost" onClick={() => setDeleteAsk(true)}>
+      <Icon name="trash-can" data-icon="inline-start" />
+      Delete
+    </Button>
+  );
   const problemLine = problem && (
     <p role="alert" className="type-caption text-critical-text">
       {problem}
@@ -421,12 +438,14 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   } else if (task && ended) {
     // Done, Stopped and Failed (U-15): how it ended, where its changes went, the changes, and the steps.
     const failed = task.state === "failed";
+    // "Stopped." under a head that already says Stopped says it twice (visual QA, 2026-11-29): only words that add something show.
+    const outcome = task.outcome && task.outcome.replace(/[.\s]+$/, "").toLowerCase() !== stateWord(task).toLowerCase() ? task.outcome : null;
     body = (
       <>
         {failed ? (
-          pad(<Banner tone="critical" title="Failed" body={task.outcome ?? undefined} data-part="failed" />)
-        ) : task.outcome ? (
-          pad(<p data-part="outcome" className="type-body whitespace-pre-wrap wrap-anywhere">{task.outcome}</p>)
+          pad(<Banner tone="critical" title="Failed" body={outcome ?? undefined} data-part="failed" />)
+        ) : outcome ? (
+          pad(<p data-part="outcome" className="type-body whitespace-pre-wrap wrap-anywhere">{outcome}</p>)
         ) : null}
         {task.resultUrl &&
           pad(
@@ -443,7 +462,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
           pad(<p className="type-caption text-muted-foreground">No steps ran.</p>)
         )}
         <TerminalPart trace={trace} inset={columnScrolls} />
-        {!phone && buttons(renewable ? [<span key="renew">{renewButton}</span>, <span key="chat">{openChatButton}</span>] : <span>{openChatButton}</span>)}
+        {!phone && buttons([...(renewable ? [<span key="renew">{renewButton}</span>] : []), <span key="chat">{openChatButton}</span>, <span key="delete">{deleteButton}</span>])}
         {problemLine && pad(problemLine)}
       </>
     );
@@ -480,13 +499,16 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         back={{ onBack: back, label: "Back to Tasks" }}
         actions={
           ended ? (
-            hasDiff ? (
-              <AdaptiveMenu title="Task actions" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="Task actions" />}>
+            <AdaptiveMenu title="Task actions" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="Task actions" />}>
+              {hasDiff && (
                 <AdaptiveMenuItem icon="download" onSelect={() => void patch()}>
                   Patch
                 </AdaptiveMenuItem>
-              </AdaptiveMenu>
-            ) : undefined
+              )}
+              <AdaptiveMenuItem icon="trash-can" variant="destructive" onSelect={() => setDeleteAsk(true)}>
+                Delete
+              </AdaptiveMenuItem>
+            </AdaptiveMenu>
           ) : (
             <AdaptiveMenu title="Task actions" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="Task actions" />}>
               <AdaptiveMenuItem icon="chat" onSelect={openChat}>
@@ -521,7 +543,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
 
   const content =
     missing && !task ? (
-      <EmptyState data-part="gone" title="That task isn't here any more." />
+      <EmptyState data-part="gone" title="That task isn't here any more" />
     ) : task ? (
       <TaskBlockHostProvider value={host}>
         <div className="flex flex-col gap-8">
@@ -536,6 +558,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   return (
     <div ref={root} data-layout={layout} data-task-detail={taskId} className={columnScrolls ? "flex flex-col pb-6" : "flex min-h-0 flex-1 flex-col"}>
       {chrome}
+      {task && ended && <DeleteTaskAsk task={deleteAsk ? task : null} onOpenChange={setDeleteAsk} onDeleted={deleted} />}
       {task && renewOpened && (
         <Suspense fallback={null}>
           <NewTaskLayer open={renewing} onOpenChange={setRenewing} from={task} />

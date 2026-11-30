@@ -172,7 +172,7 @@ test("offers a way back when nothing can load, since an installed app has no rel
   await page.goto("/");
   // The whole app is closed: the focus frame, with the lockup at the top and one primary (Warpcore U-26).
   const frame = page.getByRole("main", { name: "Can't reach Warpcore" });
-  await expect(frame.getByText("Can't reach Warpcore.")).toBeVisible();
+  await expect(frame.getByText("Can't reach Warpcore")).toBeVisible();
   await expect(frame.locator('[data-slot="app-lockup"]')).toBeVisible();
   await expect(page.locator('[data-slot="title-row"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
   const reload = frame.getByRole("button", { name: "Try again" });
@@ -192,7 +192,7 @@ test("offers sign-in when the API says so", async ({ page }) => {
   await page.goto("/");
   // The focus frame: the whole app waits on the sign-in.
   const frame = page.getByRole("main", { name: "Sign in" });
-  await expect(frame.getByText("Sign in to Warpcore.")).toBeVisible();
+  await expect(frame.getByText("Sign in to Warpcore")).toBeVisible();
   await expect(frame.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(page.locator('[data-slot="title-row"], [data-slot="app-frame-bottom-row"]')).toHaveCount(0);
 });

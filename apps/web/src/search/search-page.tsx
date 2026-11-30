@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AppFrameColumn, Banner, Button, EmptyState, FilterChip, FilterChipGroup, Highlight, Icon, IconTile, ListRow, SearchField, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
-import { searchWords, type Automation, type Project } from "@warpcore/contracts";
+import { searchWords, type Automation, type Project, type Session } from "@warpcore/contracts";
+import { useOpenCreate } from "../shell/create";
+import { UNTITLED_CHAT } from "../chat/title";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { ChatRow, ChatRowHostProvider } from "../chat/chat-row";
-import { AUTOMATIONS_PATH, docPath, pathFor, projectPath, projectSettingsPath, sessionPath, taskPath, type Route } from "../chat/route";
+import { AUTOMATIONS_PATH, docPath, NEW_PATH, pathFor, projectPath, projectSettingsPath, sessionPath, taskPath, type Route } from "../chat/route";
 import { DocRow } from "../docs/doc-row";
 import { count } from "../shell/format";
 import { goBack, navigate } from "../shell/navigation";
@@ -16,6 +18,37 @@ import { useChatActions } from "./chat-actions";
 import { askDraft, hitsOf } from "./hits";
 import { useSearch, type Found } from "./use-search";
 import { holdsWords, scopeOf, SECTION_LIMIT, TASK_CAP, type Scope } from "./words";
+
+/**
+ * Search with nothing typed (page review, Search layer: "Recent" and "Do"): the newest chats, then the two ways to
+ * start. Before, the screen stood empty above the field.
+ */
+function SearchStart({ sessions }: { sessions: readonly Session[] }) {
+  const { phone } = useAppFrame();
+  const openCreate = useOpenCreate();
+  const recent = sessions.filter((s) => !s.archivedAt).slice(0, 3);
+  return (
+    <div className={`flex flex-col gap-4 ${phone ? "px-3" : ""}`}>
+      {recent.length > 0 && (
+        <section aria-label="Recent" className="flex flex-col gap-1">
+          <SectionHeader title="Recent" level={2} />
+          <div role="list" aria-label="Recent" className="row-group">
+            {recent.map((chat) => (
+              <ListRow key={chat.id} role="listitem" metaStyle="plain" href={sessionPath(chat.id)} leading={<Icon name="chat" tone="muted" />} title={chat.title?.trim() || UNTITLED_CHAT} />
+            ))}
+          </div>
+        </section>
+      )}
+      <section aria-label="Do" className="flex flex-col gap-1">
+        <SectionHeader title="Do" level={2} />
+        <div role="list" aria-label="Do" className="row-group">
+          <ListRow role="listitem" metaStyle="plain" href={NEW_PATH} leading={<Icon name="add" tone="muted" />} title="New chat" />
+          <ListRow role="listitem" metaStyle="plain" onClick={() => openCreate("task")} leading={<Icon name="task" tone="muted" />} title="New task" />
+        </div>
+      </section>
+    </div>
+  );
+}
 
 /** The field's id, so `/` can put the caret in it from anywhere (shell/shell.tsx names the same one). */
 export const SEARCH_FIELD_ID = "search-words";
@@ -41,12 +74,14 @@ const shown = (tally: Tally | null) => (tally ? `${count(tally.n)}${tally.more ?
 function ResultSection<T>({ title, found, onRetry, foot, children }: { title: string; found: Found<T>; onRetry: () => void; foot?: ReactNode; children: (item: T) => ReactNode }) {
   // On a phone the rows reach the screen's edges with their own 16 inside, as on Tasks and Docs (Mobile 13):
   // the header takes its inset, and everything else here its 16.
+  // Every list's look (visual QA, 2026-11-29): the header on the card's edge, the rows in one rounded group with
+  // dividers. A phone keeps the column 12 in from the screen's edges, as the box below does.
   const { phone } = useAppFrame();
-  const pad = phone ? "px-4" : "";
+  const pad = "";
   if (found.state === "idle" || (found.state === "done" && found.items.length === 0)) return null;
   return (
-    <section aria-label={title} aria-busy={found.state === "searching" || undefined} className="flex flex-col">
-      <SectionHeader title={title} level={2} inset={phone} />
+    <section aria-label={title} aria-busy={found.state === "searching" || undefined} className={`flex flex-col gap-1 ${phone ? "px-3" : ""}`}>
+      <SectionHeader title={title} level={2} />
       {found.state === "searching" ? (
         <div className={`flex flex-col gap-5 py-5 ${pad}`}>
           <Skeleton variant="row" />
@@ -67,7 +102,7 @@ function ResultSection<T>({ title, found, onRetry, foot, children }: { title: st
         </div>
       ) : (
         <>
-          <div role="list" aria-label={title}>
+          <div role="list" aria-label={title} className="row-group">
             {found.items.map(children)}
           </div>
           {found.more && <p className={`type-meta text-muted-foreground pt-3 ${pad}`}>Showing the first {SECTION_LIMIT}. Add words to narrow it.</p>}
@@ -168,8 +203,10 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
   };
 
   const controls = (
-  <div className={phone ? "sticky bottom-0 flex flex-col-reverse gap-3 bg-surface-ground px-4 pt-3 pb-2" : "flex flex-col gap-4"}>
-    <SearchField id={SEARCH_FIELD_ID} ref={field} label="Search tasks, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
+  // The chat box's shape and its dock (Home's composer: 12 from the edges and the tab bar), so the field reads as
+  // the same control (Sean, visual QA 2026-11-29). Its name is said, not drawn, as the box's placeholder is.
+  <div className={phone ? "sticky bottom-0 flex flex-col-reverse gap-3 bg-surface-ground px-3 pt-3 pb-3" : "flex flex-col gap-4"}>
+    <SearchField id={SEARCH_FIELD_ID} ref={field} shape="composer" aria-label="Search tasks, docs, chats" placeholder="Search tasks, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
     <FilterChipGroup label="Show" overflow value={scope} onValueChange={(next) => write(text, scopeOf(next))}>
       {CHIPS.map((chip) => (
         <FilterChip key={chip.scope} value={chip.scope}>
@@ -195,10 +232,10 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
         <h1 className="sr-only">Search</h1>
         {!phone && controls}
         <div ref={results} className={`flex flex-col gap-2 ${phone ? "flex-1 justify-end" : "pt-4"}`}>
-          {here?.n === 0 ? (
-            <div className={phone ? "px-4" : ""}>
-              <EmptyState title="Nothing matches." body="Try fewer or different words." />
-            </div>
+          {!search.query ? (
+            <SearchStart sessions={sessions} />
+          ) : here?.n === 0 ? (
+            <EmptyState icon="search" title="Nothing matches" body="Try fewer or different words." />
           ) : (
             <>
               {scope === "all" && (
@@ -251,8 +288,9 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
             </>
           )}
           {search.query && (
-            <section aria-label="Ask" className="flex flex-col pt-2">
-              <div role="list" aria-label="Ask">
+            <section aria-label="Ask" className={`flex flex-col gap-1 pt-2 ${phone ? "px-3" : ""}`}>
+              <SectionHeader title="Ask" level={2} />
+              <div role="list" aria-label="Ask" className="row-group">
                 <ListRow
                   role="listitem"
                   metaStyle="plain"

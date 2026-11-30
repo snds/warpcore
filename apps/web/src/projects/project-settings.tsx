@@ -219,7 +219,7 @@ function ProjectAutomations({
       ) : (
         list && (
           <EmptyState
-            title="No automations here yet."
+            title="No automations here yet"
             body="One made here runs in this project."
           />
         )

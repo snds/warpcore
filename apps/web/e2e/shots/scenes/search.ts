@@ -51,7 +51,7 @@ export const scenes: Scene[] = [
     sizes: ["desktop", "phone", "medium"],
     draw: async (page) => {
       await page.goto("/search?q=zeppelin");
-      await expect(page.getByText("Nothing matches.")).toBeVisible();
+      await expect(page.getByText("Nothing matches")).toBeVisible();
     },
   },
   {

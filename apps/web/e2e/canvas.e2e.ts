@@ -343,7 +343,7 @@ test("a doc that's gone says so from its one read, without looking through the l
   await open(page, [doc], null);
   const asked = docReads(page);
   await page.goto(`/docs/dddddddd-dddd-4ddd-8ddd-dddddddddddd?chat=${SESSION}`);
-  await expect(page.getByText("This doc isn't here any more.")).toBeVisible();
+  await expect(page.getByText("This doc isn't here any more")).toBeVisible();
   // The Docs list beside it reads its own lists; the reader never goes looking through them, nor through the chat's.
   expect(asked.filter((path) => !path.startsWith("/docs?"))).toEqual(["/docs/dddddddd-dddd-4ddd-8ddd-dddddddddddd"]);
   await page.getByRole("button", { name: "All docs" }).click();

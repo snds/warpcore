@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader } from "@unicron/ui";
+import { EmptyState, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader } from "@unicron/ui";
 import { isTaskEnded, type Session, type TaskView } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { sessionPath, taskPath, type Route } from "../chat/route";
@@ -95,7 +95,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
         </FilterChipGroup>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-6 pointer-fine:fade-y">
-        {groups.length === 0 && <p className={`type-body text-text-secondary ${headless || inPanel ? "" : "px-3"}`}>{show === "done" ? "Nothing done yet." : "Nothing open."}</p>}
+        {groups.length === 0 && <EmptyState size="sm" icon="chat" title={show === "done" ? "Nothing done yet" : "Nothing open"} body={show === "done" ? "Finished chats and tasks show here." : "Chats and tasks in this project show here."} />}
         {groups.map((group) => (
           <div key={group.key} data-thread-group={group.key}>
             <SectionHeader title={group.title} level={3} />

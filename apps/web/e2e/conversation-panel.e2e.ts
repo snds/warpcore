@@ -284,11 +284,11 @@ test.describe("on a laptop", () => {
   test("each tab says when it has nothing, and shows no count of 0", async ({ page }) => {
     await open(page, { path: `/c/${SECOND}`, kept: { state: "open" } });
     for (const name of ["Tasks", "Artifacts", "Envs", "Files"]) await expect(tab(page, name)).toHaveText(name);
-    await expect(body(page)).toContainText("No tasks in this chat.");
+    await expect(body(page)).toContainText("No tasks in this chat");
     await expect(body(page).getByRole("button", { name: "New task" })).toHaveCount(1);
     await tab(page, "Artifacts").click();
     // The page in this chat's reply is the only thing it made, and that's another chat's: here, nothing.
-    await expect(body(page)).toContainText("Nothing made yet.");
+    await expect(body(page)).toContainText("Nothing made yet");
     await expect(body(page).getByRole("button", { name: "New canvas" })).toHaveCount(1);
     // Envs is never empty: who answered, the project, and where tasks may download from.
     await tab(page, "Envs").click();
@@ -298,7 +298,7 @@ test.describe("on a laptop", () => {
     await expect(body(page).getByRole("region", { name: "Workspace" })).toHaveCount(0);
     await expect(body(page).getByRole("list", { name: "Download sources" })).toContainText("npm registry");
     await tab(page, "Files").click();
-    await expect(body(page)).toContainText("No files yet.");
+    await expect(body(page)).toContainText("No files yet");
   });
 
   test("a tab carries no count (page review issue 3); each lists tasks not ended, then canvases, notes and diffs but not pages", async ({ page }) => {

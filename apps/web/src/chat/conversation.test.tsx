@@ -223,6 +223,25 @@ describe("sending", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
   });
 
+  it("files a new chat in the project picked on the composer's chip, once its first message makes it", async () => {
+    const HARBOUR = "33333333-3333-4333-8333-333333333333";
+    const at = new Date(0).toISOString();
+    const { calls } = fakeApi({
+      "GET /api/projects": { body: { projects: [{ id: HARBOUR, name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: at, updatedAt: at, archived: false, icon: null, swatch: null }] } },
+      [`PATCH /api/sessions/${SESSION_ID}`]: { body: { session: session({ title: "hello", projectId: HARBOUR }) } },
+    });
+    show();
+    await modelsReady();
+    fireEvent.click(screen.getByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Harbour" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Project: Harbour" })).toBeInTheDocument());
+    // Nothing is made until the first message.
+    expect(calls.some((c) => c.method !== "GET")).toBe(false);
+    type("hello");
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+    await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ projectId: HARBOUR }));
+  });
+
   it("does nothing with an empty message", async () => {
     const { calls } = fakeApi();
     show();
@@ -414,7 +433,7 @@ describe("when things go wrong", () => {
     fakeApi({ "GET /api/aliases": { body: { aliases: [] } } });
     show();
     // Not an owner (the providers read isn't answered here): no Connect in the empty state, only the ask.
-    expect(await screen.findByText("Connect a model.")).toBeVisible();
+    expect(await screen.findByText("Connect a model")).toBeVisible();
     expect(await screen.findByText("Ask an owner to connect one.")).toBeVisible();
     expect(screen.getByText("Connect a model to send.")).toBeVisible();
     const send = screen.getByRole("button", { name: "Send" });
@@ -744,10 +763,14 @@ describe("editing and copying", () => {
     });
     showChat();
     await screen.findByText("answer");
-    const rewrite = screen.getByRole("button", { name: "Rewrite my draft" });
-    expect(rewrite).toBeDisabled();
+    // Rewrite lives in the composer's + menu (Sean, 2026-11-29).
+    const add = screen.getByRole("button", { name: "Add" });
+    fireEvent.click(add);
+    expect(await screen.findByRole("menuitem", { name: "Rewrite my draft" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     type("um tests for queue");
-    fireEvent.click(rewrite);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rewrite my draft" }));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Please add tests for the queue."));
     expect(calls.find((c) => c.path.endsWith("/rewrite"))?.body).toMatchObject({ draft: "um tests for queue" });
     expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/messages"))).toBe(false);

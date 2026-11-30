@@ -91,7 +91,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
 
   let body: ReactNode;
   if (tasks === null && failed) {
-    body = <EmptyState tone="critical" title="Tasks couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={reload} />;
+    body = <EmptyState tone="critical" title="Tasks couldn't be loaded" body="Check your connection, then try again." actionLabel="Try again" onAction={reload} />;
   } else if (tasks === null) {
     body = (
       <div role="group" aria-busy="true" aria-label="Loading tasks" className="flex flex-col gap-5">
@@ -125,13 +125,12 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
         )}
         {empty ? (
           <EmptyState
-            title="No tasks in this chat."
+            icon="task"
+            title="No tasks in this chat"
             body="Coding work, in a sandbox. You check the plan, then review the changes."
-            action={
-              <Button variant="secondary" onClick={newTask}>
-                New task
-              </Button>
-            }
+            actionLabel="New task"
+            actionIcon="add"
+            onAction={newTask}
           />
         ) : (
           <section aria-label="This chat" className="flex flex-col gap-2">

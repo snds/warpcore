@@ -226,6 +226,8 @@ export const api = {
   /** Start, asking before risky steps (`ask`) or not (`auto`). */
   startTask: (id: string, autonomy: TaskAutonomy) => request(z.object({ task: TaskView }), `/tasks/${id}/start`, { autonomy }).then((r) => r.task),
   taskAction: (id: string, action: "start" | "stop" | "approve" | "reject" | "done") => request(z.object({ task: TaskView }), `/tasks/${id}/${action}`, {}).then((r) => r.task),
+  /** Gone for good, once it has ended. */
+  deleteTask: (id: string) => request(z.undefined(), `/tasks/${id}`, undefined, "DELETE"),
   /** pi-desktop's rewrite-my-prompt: the draft made clearer, once, with no history or tools. Null: nothing came back. */
   rewrite: (sessionId: string, alias: string, draft: string) => request(z.object({ draft: z.string().nullable() }), `/sessions/${sessionId}/rewrite`, { alias, draft }).then((r) => r.draft),
   /** ↓N: commits the task's base branch has gained since it started, or null when that can't be known. */

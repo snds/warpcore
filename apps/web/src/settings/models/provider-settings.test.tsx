@@ -353,7 +353,7 @@ describe("the Providers section", () => {
     render(<ProviderSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a provider" })).getByRole("button", { name: /^Look for computers/ }));
-    expect(await screen.findByText("No computers found.")).toBeTruthy();
+    expect(await screen.findByText("No computers found")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add by address" }));
     expect(await screen.findByRole("form", { name: "Add a computer" })).toBeTruthy();
   });
