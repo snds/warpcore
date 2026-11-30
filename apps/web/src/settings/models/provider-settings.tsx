@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { AppFrameColumn, AppFrameInset, StatusLabel, useAppFrame, Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
-import type { FoundComputer, ProviderInfo } from "@warpcore/contracts";
+import { AppFrameColumn, AppFrameInset, StatusLabel, useAppFrame, Banner, Button, EmptyState, Icon, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
+import { isLocalModel, type AliasInfo, type FoundComputer, type ProviderInfo } from "@warpcore/contracts";
+import { modelName } from "../../chat/provenance";
 import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
 import { settingsPath } from "../../chat/route";
@@ -12,6 +13,8 @@ import { AddEndpoint } from "./add-endpoint";
 import { AddProvider, type EndpointKind } from "./add-provider";
 import { LookForComputers } from "./look-for-computers";
 import { ProviderDetail } from "./provider-detail";
+import { JobGroupOrder, movable } from "./job-group-order";
+import { RowChevron } from "../../shell/row-group";
 import { applyProviders, loadProviders, useProviders } from "./providers-store";
 import { aliasLabel } from "../../chat/auto-alias";
 import { aliasesOf, CAPTION, chainOf, GROUP_ORDER, GROUP_WORDS, groupOf, providerMeta, READ_ONLY, rowName, SIGN_IN_FAILED, SIGNED_IN, TRAINS, wordsFor } from "./words";
@@ -54,6 +57,31 @@ function ProviderRow({ provider, canEdit }: { provider: ProviderInfo; canEdit: b
 }
 
 /**
+ * Built in › Helper model (held-back item, 2026-11-30). The helper is the small model Warpcore keeps for its
+ * own background jobs, separate from providers: nothing to edit or disconnect. Until the app ships its own,
+ * it borrows the desktop's General model, local only, so a sleeping desktop pauses briefs and suggestions
+ * rather than sending them to the cloud. The row says which, in place.
+ */
+export function HelperRow({ general }: { general: AliasInfo | undefined }) {
+  const local = general && isLocalModel(general.model) ? modelName(general.model) : null;
+  return (
+    <div data-built-in="" className="pt-6">
+      <SectionHeader title="Built in" level={3} />
+      <ul role="list" className="row-group">
+        <ListRow
+          render={<li />}
+          data-helper-model=""
+          leading={<Icon name="locked" tone="muted" />}
+          title="Helper model"
+          meta={local ? `Writes briefs and suggests projects on your desktop's ${local}. Never sent to the cloud.` : "Writes briefs and suggests projects. Needs a model on your computer."}
+          status={<StatusLabel state={local ? "done" : "idle"}>{local ? "On your desktop" : "Not set up"}</StatusLabel>}
+        />
+      </ul>
+    </div>
+  );
+}
+
+/**
  * The Models section (Warpcore U-22): every provider as a row in its group (your computers, accounts,
  * then free cloud), its plan, the models it backs and whether it's connected; the detail opens over the list at the provider's own address. Removed
  * providers can be added back; Add provider (one picker for every kind) and Restore defaults sit under the lists. Someone who
@@ -73,6 +101,8 @@ export function ProviderSettings() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState<string | null>(null);
+  const orderable = (info: { alias: string; model: string; fallback: string; description: string }) => !!data?.canEdit && movable(data, info).length > 1;
 
   useEffect(() => {
     void loadProviders();
@@ -178,12 +208,31 @@ export function ProviderSettings() {
               );
             })}
           </div>
+          {aliases && <HelperRow general={aliases.find((a) => a.alias === "general")} />}
           {(aliases ?? []).length > 0 && (
             <div data-job-groups className="pt-6">
               <SectionHeader title="Job groups" level={3} />
               <ul role="list" className={list}>
                 {(aliases ?? []).map((info) => (
-                  <ListRow key={info.alias} render={<li />} data-job-group={info.alias} title={aliasLabel(info.alias)} meta={chainOf(info, data.providers).join(", then ")} />
+                  <ListRow
+                    key={info.alias}
+                    render={<li />}
+                    data-job-group={info.alias}
+                    title={aliasLabel(info.alias)}
+                    meta={chainOf(info, data.providers).join(", then ")}
+                    // Only a group with two or more providers to put in order opens: Edit on a desktop, the row on a phone (page review canvas).
+                    onClick={orderable(info) && phone ? () => setOrdering(info.alias) : undefined}
+                    mainRender={orderable(info) && phone ? <span id={`job-group-${info.alias}`} aria-label={`Edit ${aliasLabel(info.alias)}`} /> : undefined}
+                    action={
+                      !orderable(info) ? undefined : phone ? (
+                        <RowChevron />
+                      ) : (
+                        <Button id={`job-group-${info.alias}`} variant="secondary" size="sm" aria-label={`Edit ${aliasLabel(info.alias)}`} onClick={() => setOrdering(info.alias)}>
+                          Edit
+                        </Button>
+                      )
+                    }
+                  />
                 ))}
               </ul>
             </div>
@@ -226,6 +275,18 @@ export function ProviderSettings() {
             </div>
           )}
         </>
+      )}
+      {ordering && data && (aliases ?? []).some((a) => a.alias === ordering) && (
+        <JobGroupOrder
+          info={(aliases ?? []).find((a) => a.alias === ordering)!}
+          data={data}
+          onSaved={() => void refreshAliases()}
+          onClose={() => {
+            const id = ordering;
+            setOrdering(null);
+            requestAnimationFrame(() => document.getElementById(`job-group-${id}`)?.focus());
+          }}
+        />
       )}
       {shown && data && <ProviderDetail key={shown.id} provider={shown} canEdit={data.canEdit} screen={false} onClose={() => closeProvider(shown.id)} />}
       <AddProvider

@@ -136,6 +136,69 @@ describe("the Providers section", () => {
     expect(group("strongest").getByText("claude-opus-5-5")).toBeTruthy();
   });
 
+  it("puts a job group's providers in a new order, and keeps one that may train after the rest", async () => {
+    conversation.aliases = [{ alias: "general", description: "", model: "ollama/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" }];
+    const connected: ProvidersResponse = {
+      ...LIST,
+      providers: [
+        provider({ id: "groq", label: "Groq", connected: true }),
+        provider({ id: "cloudflare", label: "Cloudflare Workers AI", connected: true, plan: "paid", aliases: [{ alias: "general", model: "openai/@cf/x" }] }),
+        provider({ id: "gemini", label: "Google AI Studio", connected: true, trains: true, aliases: [{ alias: "general", model: "gemini/flash" }] }),
+      ],
+    };
+    vi.spyOn(api, "providers").mockResolvedValue(connected);
+    const reorder = vi.spyOn(api, "reorderJobGroup").mockResolvedValue({ ...connected, order: { general: ["cloudflare", "groq", "gemini"] } });
+    render(<ProviderSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit General" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    // Free before paid until someone moves them; the one that may train is last and can't move up past the line.
+    const names = () => [...document.querySelectorAll("[data-order-row]")].map((r) => r.getAttribute("data-order-row"));
+    expect(names()).toEqual(["groq", "cloudflare", "gemini"]);
+    expect((dialog.getByRole("button", { name: "Try Google AI Studio sooner" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((dialog.getByRole("button", { name: "Try Groq sooner" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(dialog.getByRole("button", { name: "Try Cloudflare Workers AI sooner" }));
+    await waitFor(() => expect(reorder).toHaveBeenCalledWith("general", ["cloudflare", "groq", "gemini"]));
+    await waitFor(() => expect(names()).toEqual(["cloudflare", "groq", "gemini"]));
+    // Back to free before paid.
+    fireEvent.click(dialog.getByRole("button", { name: "Reset to default" }));
+    await waitFor(() => expect(reorder).toHaveBeenLastCalledWith("general", []));
+  });
+
+  it("doesn't open a job group with nothing to put in order", async () => {
+    conversation.aliases = [{ alias: "general", description: "", model: "ollama/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" }];
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    await screen.findByRole("heading", { name: "Job groups" });
+    expect(screen.queryByRole("button", { name: "Edit General" })).toBeNull();
+  });
+
+  it("shows the helper model under Built in, locked, on the desktop's own model", async () => {
+    conversation.aliases = [{ alias: "general", description: "", model: "ollama/qwen3.6:35b", fallback: "anthropic/claude-haiku-5-5" }];
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    expect(await screen.findByRole("heading", { name: "Built in" })).toBeTruthy();
+    const helper = within(document.querySelector("[data-helper-model]") as HTMLElement);
+    expect(helper.getByText("Helper model")).toBeTruthy();
+    expect(helper.getByText("On your desktop")).toBeTruthy();
+    expect(helper.getByText(/qwen3\.6:35b\. Never sent to the cloud\./)).toBeTruthy();
+    // Nothing to edit or disconnect.
+    expect(helper.queryByRole("button")).toBeNull();
+  });
+
+  it("says the helper isn't set up without a model on a computer", async () => {
+    conversation.aliases = [{ alias: "general", description: "", model: "anthropic/claude-haiku-5-5", fallback: "anthropic/claude-haiku-5-5" }];
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    render(<ProviderSettings />);
+    const helper = within(
+      await waitFor(() => {
+        const row = document.querySelector("[data-helper-model]");
+        expect(row).toBeTruthy();
+        return row as HTMLElement;
+      }),
+    );
+    expect(helper.getByText("Not set up")).toBeTruthy();
+  });
+
   it("leaves Job groups out until the groups have loaded", async () => {
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     render(<ProviderSettings />);

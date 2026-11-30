@@ -176,6 +176,8 @@ export const api = {
   /** Look for computers on the home network: Ollama and LM Studio, with their models. */
   scanForComputers: () => request(ScanResponse, "/providers/scan", {}),
   addProvider: (endpoint: AddProviderRequest) => request(ProvidersResponse, "/providers", endpoint),
+  /** A job group's providers, first tried first. */
+  reorderJobGroup: (alias: string, providers: string[]) => request(ProvidersResponse, `/job-groups/${encodeURIComponent(alias)}/order`, { providers }, "PUT"),
   /** Where to send the browser to sign in. It comes back to the app with `?settings=providers&signin=…`. */
   startOpenRouterSignIn: () => request(z.object({ url: z.string().url() }), "/providers/openrouter/sign-in", {}).then((r) => r.url),
   /** D12: the server's own updates. Owners only; a 404 to anyone else. */

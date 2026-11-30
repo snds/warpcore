@@ -383,8 +383,31 @@ export const ProvidersResponse = z.object({
   hidden: z.array(z.object({ id: z.string(), label: z.string() })).default([]),
   /** Owners (WARPCORE_OWNERS) can change providers; everyone else only sees them. */
   canEdit: z.boolean().default(false),
+  /** Each job group's providers in the order a person put them (Settings › Job groups). Unplaced ones follow, free before paid. */
+  order: z.record(z.string(), z.array(z.string())).optional(),
 });
 export type ProvidersResponse = z.infer<typeof ProvidersResponse>;
+
+/**
+ * The order the gateway tries a job group's providers in: a plan that may train on prompts sits in a
+ * group of its own, tried after the rest, so it always comes last; within each, the person's order,
+ * then free before paid.
+ */
+export function tryOrder(providers: ProviderInfo[], alias: string, placed: string[]): ProviderInfo[] {
+  const rank = (p: ProviderInfo) => {
+    const at = placed.indexOf(p.id);
+    return at >= 0 ? at : placed.length + (p.plan === "free" ? 0 : 1);
+  };
+  return providers
+    .filter((p) => p.aliases.some((a) => a.alias === alias))
+    .map((p, i) => ({ p, i }))
+    .sort((x, y) => Number(x.p.trains) - Number(y.p.trains) || rank(x.p) - rank(y.p) || x.i - y.i)
+    .map(({ p }) => p);
+}
+
+/** PUT /api/job-groups/:alias/order: the group's providers, first tried first. */
+export const JobGroupOrderRequest = z.object({ providers: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(40) }).strict();
+export type JobGroupOrderRequest = z.infer<typeof JobGroupOrderRequest>;
 
 /** PUT /api/providers/:id. */
 export const ConnectProviderRequest = z.object({ apiKey: z.string().min(1).max(512), accountId: z.string().regex(/^[0-9a-f]{32}$/).optional() });

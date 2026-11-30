@@ -4,7 +4,7 @@ import type { LinearHub } from "./linear/connection";
 import type { LinearPort } from "./linear/port";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse, type ScanResponse } from "@warpcore/contracts";
+import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, JobGroupOrderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse, type ScanResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import { brainRoutes } from "./brain/routes";
 import type { Brains } from "./brain/service";
@@ -206,6 +206,7 @@ export function createApp(
       return providerFailure(c, err);
     }
   });
+  app.put("/job-groups/:alias/order", change(JobGroupOrderRequest, (c, body) => providers!.reorder(c.req.param("alias") ?? "", body.providers)));
   app.put("/providers/:id", change(ConnectProviderRequest, (c, body) => providers!.connect(c.req.param("id") ?? "", body)));
   app.patch("/providers/:id", change(EditProviderRequest, (c, body) => providers!.edit(c.req.param("id") ?? "", body)));
   app.delete("/providers/:id", change(Nothing, (c) => providers!.remove(c.req.param("id") ?? "")));

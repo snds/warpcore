@@ -166,7 +166,7 @@ export function PhoneChrome({
               ? () => goBack(projectPath(route.id))
               : back
           }
-          title={inSettings ? "Settings" : undefined}
+          title={inSettings ? "Settings" : route.kind === "spend" ? "Spend" : undefined}
         />
         {strip}
       </>

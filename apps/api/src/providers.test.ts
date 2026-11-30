@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { createApp } from "./app";
-import { createProviders, ProviderError, type ProviderList, type Providers } from "./providers";
+import { createProviders, tryOrder, ProviderError, type ProviderList, type Providers } from "./providers";
 import type { SessionStore } from "./sessions/store";
 
 const KEY = "sk-the-real-provider-key";
@@ -11,6 +11,7 @@ const LIST: ProviderList = {
     { id: "other", label: "Other", keysUrl: "https://other.test/keys", connected: false, aliases: [{ alias: "draft", model: "other/small" }], plan: "free", plans: ["free"], trains: true, rateLimited: false, signIn: null, needsAccountId: false, custom: false },
   ],
   hidden: [],
+  order: {},
 };
 
 describe("the client", () => {
@@ -87,6 +88,7 @@ describe("the routes", () => {
     disconnect: async () => LIST,
     restore: async () => LIST,
     add: async () => LIST,
+    reorder: async () => LIST,
     startSignIn: async () => "https://openrouter.ai/auth?code_challenge=x",
     finishSignIn: async () => LIST,
     hostedByAlias: async () => ({}),
@@ -133,7 +135,7 @@ describe("the routes", () => {
   });
 
   it("lets only owners change anything", async () => {
-    const spies = { connect: vi.fn(async () => LIST), edit: vi.fn(async () => LIST), remove: vi.fn(async () => LIST), restore: vi.fn(async () => LIST), add: vi.fn(async () => LIST), startSignIn: vi.fn(async () => "x"), scan: vi.fn(async () => ({ found: [] })) };
+    const spies = { connect: vi.fn(async () => LIST), edit: vi.fn(async () => LIST), remove: vi.fn(async () => LIST), restore: vi.fn(async () => LIST), add: vi.fn(async () => LIST), startSignIn: vi.fn(async () => "x"), scan: vi.fn(async () => ({ found: [] })), reorder: vi.fn(async () => LIST) };
     const app = appWith(fake(spies), false);
     for (const [method, path, body] of [
       ["PUT", "/providers/acme", { apiKey: KEY }],
@@ -144,10 +146,22 @@ describe("the routes", () => {
       ["POST", "/providers", { label: "x", baseUrl: "https://x.example.com", trains: true, allowLocal: false, models: { draft: "m" } }],
       ["POST", "/providers/openrouter/sign-in", {}],
       ["POST", "/providers/scan", {}],
+      ["PUT", "/job-groups/draft/order", { providers: ["acme"] }],
     ] as const) {
       expect((await send(app, method, path, body)).status, `${method} ${path}`).toBe(403);
     }
     for (const spy of Object.values(spies)) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("reorders a job group, passing only provider ids", async () => {
+    const reorder = vi.fn(async () => LIST);
+    const app = appWith(fake({ reorder }));
+    expect((await send(app, "PUT", "/job-groups/draft/order", { providers: ["acme", "other"] })).status).toBe(200);
+    expect(reorder).toHaveBeenCalledWith("draft", ["acme", "other"]);
+    for (const body of [{}, { providers: ["../x"] }, { providers: ["acme"], model: "evil" }]) {
+      expect((await send(app, "PUT", "/job-groups/draft/order", body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect(reorder).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a body with no key, or a malformed account ID", async () => {
@@ -257,5 +271,26 @@ describe("the routes", () => {
     const { aliases } = (await res.json()) as { aliases: { alias: string; hosted?: string[] }[] };
     expect(aliases.find((a) => a.alias === "draft")?.hosted).toEqual(["acme/small"]);
     expect(aliases.find((a) => a.alias === "frontier")?.hosted).toBeUndefined();
+  });
+});
+
+describe("the order a job group tries its providers in", () => {
+  const p = (id: string, plan: "free" | "paid", trains = false) => ({ id, label: id, keysUrl: "", connected: true, aliases: [{ alias: "general", model: `${id}/m` }], plan, plans: [plan], trains, rateLimited: false, signIn: null, needsAccountId: false, custom: false });
+  const ids = (list: { id: string }[]) => list.map((x) => x.id);
+
+  it("is free before paid until someone reorders it", () => {
+    expect(ids(tryOrder([p("paid1", "paid"), p("free1", "free")], "general", []))).toEqual(["free1", "paid1"]);
+  });
+
+  it("follows the person's order, and puts unplaced providers after it", () => {
+    expect(ids(tryOrder([p("a", "free"), p("b", "paid"), p("c", "free")], "general", ["b"]))).toEqual(["b", "a", "c"]);
+  });
+
+  it("always tries a plan that may train on prompts last, wherever it was placed", () => {
+    expect(ids(tryOrder([p("t", "free", true), p("a", "paid")], "general", ["t", "a"]))).toEqual(["a", "t"]);
+  });
+
+  it("leaves out providers that don't back the group", () => {
+    expect(ids(tryOrder([p("a", "free")], "coding", []))).toEqual([]);
   });
 });
