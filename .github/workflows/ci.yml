@@ -2,6 +2,9 @@ name: ci
 on:
   push: { branches: [main] }
   pull_request:
+# Read-only by default; a job that publishes asks for more itself.
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -16,11 +19,11 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         # All history: on a pull request the perf ratchet reads the merged commits' messages.
-        with: { fetch-depth: 0 }
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
@@ -46,15 +49,17 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @warpcore/web build
       - run: pnpm a11y --shard=${{ matrix.shard }}/4
       # For looking at, because nothing can draw them on a Windows machine.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: screenshots-${{ matrix.shard }}
@@ -62,7 +67,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       # The phone's figures, for `node apps/web/scripts/perf-budget.mjs tighten perf.json`.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: perf-${{ matrix.shard }}
@@ -73,7 +78,9 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - run: sh deploy/backup/ci-drill.sh
   # Builds the images, tests them, and on main publishes them (D12, deploy/updates.md). An image whose
   # inputs were built before is already in the registry, so it's neither built nor tested again.
@@ -97,19 +104,19 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         # The history back to the published build, for what changed since.
-        with: { fetch-depth: 0 }
-      - uses: docker/setup-buildx-action@v3
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: Sign in to ghcr.io
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
       - name: Plan
         id: plan
         run: sh deploy/release/plan.sh
       # Layers come from the Actions cache; only main writes it.
       - name: Build web
         if: steps.plan.outputs.build-web == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: deploy/Dockerfile
@@ -124,7 +131,7 @@ jobs:
           cache-to: ${{ env.PUBLISH == 'true' && 'type=gha,mode=max,scope=web' || '' }}
       - name: Build api
         if: steps.plan.outputs.build-api == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: deploy/Dockerfile
@@ -139,7 +146,7 @@ jobs:
           cache-to: ${{ env.PUBLISH == 'true' && 'type=gha,mode=max,scope=api' || '' }}
       - name: Build sandbox
         if: steps.plan.outputs.build-sandbox == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: deploy/Dockerfile
@@ -155,7 +162,7 @@ jobs:
       # Published too now, so the service app updates it by digest like the others.
       - name: Build artifacts
         if: steps.plan.outputs.build-artifacts == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: deploy/Dockerfile
@@ -167,7 +174,7 @@ jobs:
       # Warpcore's service app: snds/app-updates' engine at a pinned commit, the config and key built in.
       - name: Build server
         if: steps.plan.outputs.build-server == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: deploy/Dockerfile
@@ -251,25 +258,25 @@ jobs:
       - name: Prune web
         if: env.PUBLISH == 'true'
         continue-on-error: true
-        uses: actions/delete-package-versions@v5
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with: { package-name: warpcore-web, package-type: container, min-versions-to-keep: 10 }
       - name: Prune api
         if: env.PUBLISH == 'true'
         continue-on-error: true
-        uses: actions/delete-package-versions@v5
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with: { package-name: warpcore-api, package-type: container, min-versions-to-keep: 20 }
       - name: Prune sandbox
         if: env.PUBLISH == 'true'
         continue-on-error: true
-        uses: actions/delete-package-versions@v5
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with: { package-name: warpcore-sandbox, package-type: container, min-versions-to-keep: 6 }
       - name: Prune artifacts
         if: env.PUBLISH == 'true'
         continue-on-error: true
-        uses: actions/delete-package-versions@v5
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with: { package-name: warpcore-artifacts, package-type: container, min-versions-to-keep: 10 }
       - name: Prune server
         if: env.PUBLISH == 'true'
         continue-on-error: true
-        uses: actions/delete-package-versions@v5
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with: { package-name: warpcore-server, package-type: container, min-versions-to-keep: 10 }
