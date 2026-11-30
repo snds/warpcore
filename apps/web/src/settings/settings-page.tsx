@@ -223,12 +223,12 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   if (phone && section === "profile")
     return (
       <>
-        <DetailChrome back={{ onBack: () => goBack(SETTINGS_PATH_ROOT), label: "Back to Settings" }} />
+        <DetailChrome title="Profile" back={{ onBack: () => goBack(SETTINGS_PATH_ROOT), label: "Back to Settings" }} />
         <AppFrameColumn aria-label="Profile">
           <div data-slot="settings-frame-content" className="flex flex-col">
             <AppFrameInset>
-              <div data-slot="settings-frame-head" className="flex flex-col gap-1 pb-8">
-                <h2 className="type-title text-text-body">Profile</h2>
+              <div data-slot="settings-frame-head" className="flex flex-col pb-6">
+                <h2 className="sr-only">Profile</h2>
                 <p className="type-body text-text-secondary">{SECTIONS[0]!.description}</p>
               </div>
             </AppFrameInset>
@@ -242,7 +242,8 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
 
   return (
     <>
-      {phone && section && current && <DetailChrome back={{ onBack: () => goBack(SETTINGS_PATH_ROOT), label: "Back to Settings" }} />}
+      {/* A pushed section is named in the top bar, as every pushed screen is (phone review G1). */}
+      {phone && section && current && <DetailChrome title={current.label} back={{ onBack: () => goBack(SETTINGS_PATH_ROOT), label: "Back to Settings" }} />}
       <SettingsFrame
         sections={sections}
         value={open}
@@ -250,6 +251,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
         // The title row names the page (Settings | Models); the list starts with who is signed in.
         head={phone ? undefined : split ? <AppFramePageHead bar title="Settings" below={<DesktopAccount viewer={viewer} current={open === "profile"} />} /> : <AppFramePageHead title="Settings" />}
         overview={split ? undefined : <PhoneOverview viewer={viewer} section={section} />}
+        phoneTitle="bar"
       >
         <AppFrameInset>
           {(split || section) && <ShellNotices column="reading" />}
