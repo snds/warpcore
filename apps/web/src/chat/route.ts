@@ -48,6 +48,8 @@ export type Route =
   | { kind: "task-review"; id: string }
   | { kind: "search"; q: string; in: string | null }
   | { kind: "spend" }
+  /** Synapse tray design G13: Synapse's glance at the workspace, when both apps are here. */
+  | { kind: "workspace" }
   /** TH.6: the small jobs that run on a schedule. */
   | { kind: "automations" }
   /** T2.7: what a project knows (`project` an id) or what the person's own workspace holds (`me`); `item` and `lines` open a cited stretch. */
@@ -105,6 +107,7 @@ export function routeFor(pathname: string, search = ""): Route {
   if (task) return { kind: task[2] ? "task-review" : "task", id: task[1]!.toLowerCase() };
   if (path === "/search") return { kind: "search", q: query.get("q") ?? "", in: query.get("in") };
   if (path === "/spend") return { kind: "spend" };
+  if (path === WORKSPACE_PATH) return { kind: "workspace" };
   if (path === AUTOMATIONS_PATH) return { kind: "automations" };
   if (path === NOTES_PATH) {
     const project = query.get("project");
@@ -139,6 +142,7 @@ export const TASKS_PATH = "/tasks";
 export const NEW_TASK_PATH = "/tasks/new";
 export const SEARCH_PATH = "/search";
 export const SPEND_PATH = "/spend";
+export const WORKSPACE_PATH = "/workspace";
 export const AUTOMATIONS_PATH = "/automations";
 export const NOTES_PATH = "/notes";
 /** T2.7: a project's notes, or the person's own (`me`), opened at an item's cited lines when given. */
@@ -197,6 +201,8 @@ export function pathFor(route: Route): string {
     }
     case "spend":
       return SPEND_PATH;
+    case "workspace":
+      return WORKSPACE_PATH;
     case "automations":
       return AUTOMATIONS_PATH;
     case "notes":
