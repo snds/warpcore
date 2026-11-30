@@ -769,7 +769,8 @@ test.describe("on a phone", () => {
   test("the head is the Chat menu: who answers, this chat's tabs with no counts, then the other chats", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 } }), taskOf(3, { state: "planned" })], docs: [plan] } });
     // One top row: the title is the menu, and the sheet says who answers.
-    await expect(page.locator("[data-chat-head]")).toHaveText("On the desktop");
+    // The title, then the project tag after it (page review, a chat on a phone).
+    await expect(page.locator("[data-chat-head] [data-slot=page-head-switcher]")).toHaveText("On the desktop");
     await expect(chatMenu(page)).toHaveAccessibleName("On the desktop, Chat menu");
     await chatMenu(page).click();
     const menu = chatSheet(page);
