@@ -18,7 +18,7 @@ describe("audit G1: Linear's sign-in, as Settings shows it", () => {
   it("says unknown when Synapse can't answer, and lists nothing without Linear", async () => {
     const failing = connectorRoutes({ signin: () => Promise.reject(new Error("locked")) } as never);
     expect(await (await failing.request("/")).json()).toMatchObject({ connectors: [{ id: "linear", state: "unknown" }] });
-    expect(await (await connectorRoutes(null).request("/")).json()).toEqual({ connectors: [] });
+    expect(await (await connectorRoutes(null).request("/")).json()).toEqual({ connectors: [], apps: [] });
   });
 });
 
