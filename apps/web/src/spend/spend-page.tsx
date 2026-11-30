@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { resetClock } from "./reset";
 import { RowGroup } from "../shell/row-group";
-import { AppFrameColumn, AppFrameInset, AppFramePageHead, StatusLabel, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
+import { AppFrameColumn, AppFrameInset, StatusLabel, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
 import { SPEND_WARN_AT, type AliasSpend, type Spend, type SpendCaps, type SpendState } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { aliasLabel } from "../chat/auto-alias";
@@ -293,8 +293,8 @@ export function SpendPage() {
       <ShellNotices />
       {phone && (spend !== null || !failed) ? (
         <div className="flex flex-col gap-4 pb-6">
-          {/* A phone names the page under its back button, as Providers does; wider screens name it in the shell. */}
-          <AppFramePageHead size="md" title="Spend" />
+          {/* A phone names the page in the top bar, as every pushed screen does (phone review G1); wider screens name it in the shell. */}
+          <h1 className="sr-only">Spend</h1>
           {failed && (
             <AppFrameInset>
               <Banner tone="critical" size="compact" title="Spend couldn't be loaded." action={retry} />
