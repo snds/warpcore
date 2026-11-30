@@ -85,13 +85,16 @@ export function ProjectPage({
 
   const name = project?.name ?? "Project";
   return (
-    <AppFrameColumn aria-label={name}>
+    // The same list column as Projects and the Library: centred, with the page's head in the top bar (visual QA, gap P1).
+    <AppFrameColumn aria-label={name} list={!phone}>
       <div data-slot="project-page" className="flex flex-col gap-4 pb-6">
         {/* A phone names the project in its top row (./shell/phone-chrome.tsx); wider, the page has its head. */}
         {!phone && (
           <AppFramePageHead
-            size="md"
-            overline={projectState(counts.waiting, counts.running)}
+            bar
+            size="lg"
+            // Only news: what waits or runs. "Quiet" said nothing (visual QA, gap P1).
+            overline={counts.waiting + counts.running > 0 ? projectState(counts.waiting, counts.running) : undefined}
             title={name}
             actions={
               <IconButton

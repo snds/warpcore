@@ -10,7 +10,7 @@ import { SPEND_PATH, taskPath, type Route, type Section } from "../chat/route";
 import { UNTITLED } from "../chat/title";
 import { MonitorNotice, useMonitorShowing } from "../monitor/monitor-banner";
 import { reload } from "./focus-frame";
-import { clockTime, count, meta, runClock } from "./format";
+import { clockTime, count, meta, runMinutes } from "./format";
 import { DeskToasts, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
 import { usePagePrimaryClaimed } from "./primary";
 import { navigate, useRoute, useSection } from "./navigation";
@@ -89,12 +89,13 @@ function useRunningStrip(running: Running | null, route: Route): Strip | null {
   const task = tasks[0];
   const now = useNow(task !== undefined && task.elapsedMs !== null);
   if (!task || !running) return null;
-  const clock = task.elapsedMs !== null ? runClock(task.elapsedMs + Math.max(0, now - running.at)) : null;
+  // Minutes in words, never a mono clock (page review, shared fix 9): "Running 4 min · 1 more".
+  const clock = task.elapsedMs !== null ? runMinutes(task.elapsedMs + Math.max(0, now - running.at)) : null;
   const more = tasks.length - 1;
   const open = () => navigate(taskPath(task.id));
   return {
     tone: "live",
-    meta: minimized ? meta("Tasks", `${count(tasks.length)} running`) : meta("Running", clock, more > 0 && `+${more}`),
+    meta: minimized ? meta("Tasks", `${count(tasks.length)} running`) : meta("Running", clock, more > 0 && `${more} more`),
     title: task.title,
     ...opens("Open", open),
     openLabel: "Open the task",
@@ -412,7 +413,8 @@ export function ShellStrip() {
   const pagePrimary = usePagePrimaryClaimed();
   // While the app loads, the page's head and skeleton rows are the screen (States 04): the strip comes after.
   // A full-screen form (a phone's New task) ends in its own fields, as M09 draws it: no strip over them.
-  if (!strip || !kind || section === "chat" || route.kind === "task-new" || status !== "ready") return null;
+  // Search docks its field where the strip would stand, above the tab bar, as a chat's box does (visual QA, 2026-11-29).
+  if (!strip || !kind || section === "chat" || route.kind === "task-new" || route.kind === "search" || status !== "ready") return null;
   const yields = toasts && strip.tone !== "needs-you" && strip.tone !== "critical";
   return (
     <AppFrameAccessory

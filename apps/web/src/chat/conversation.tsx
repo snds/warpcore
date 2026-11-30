@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isTaskEnded, type Message, type TaskView } from "@warpcore/contracts";
 import {
   Accessory,
@@ -34,7 +34,7 @@ import { ChatFacts, ModelPicker, NewChatChoices, WhoAnswersSheet } from "./model
 import { api } from "./api";
 import { QueueDock } from "./queue-dock";
 import { MessageMinimap } from "./message-minimap";
-import { RewriteButton } from "./rewrite-button";
+import { ComposerTools } from "./composer-tools";
 import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
 import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
@@ -739,7 +739,7 @@ function WaitingLine({ id }: { id: string }) {
  * a clock while it waits for the network; the chat's strip and the waiting line above it; the model and
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
-function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean }) {
+function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean; chips?: ReactNode }) {
   const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
@@ -816,10 +816,11 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
       sendKey={sendKey}
       status={status}
       quote={quote}
-      attach={<RewriteButton />}
+      // The canvas's tools row: + (with Rewrite in it) and the project chip, before the model menu and Send.
+      attach={<ComposerTools compact={short} />}
       // One model menu inside the box, beside Send, as in Claude (page review, 2026-11-28): no row of model chips.
       trailing={<ModelPicker />}
-      chips={facts && !short ? <ChatFacts /> : undefined}
+      chips={chips ?? (facts && !short ? <ChatFacts /> : undefined)}
       fieldRef={box}
     />
   );
@@ -840,7 +841,7 @@ function MessageBox({ stopping, onStop, strip, facts }: { stopping: boolean; onS
  * A new chat (Mobile 02, Desktop 08; Warpcore U-26): `Chat · new`, "What's next?", one line, then
  * who answers and Work. With no model connected, in its place: connect one, or ask an owner to.
  */
-function NewChat({ canConnect, headed }: { canConnect: boolean | null; headed: boolean }) {
+function NewChat({ canConnect }: { canConnect: boolean | null; headed?: boolean }) {
   const { modelCount } = useConversation();
   const { short } = useViewport();
   // Empty State's parts, flush with the composer under them (Desktop 08 draws one left edge for all three).
@@ -851,7 +852,7 @@ function NewChat({ canConnect, headed }: { canConnect: boolean | null; headed: b
         <EmptyHeader>
           <EmptyOverline>{meta("Providers", `${count(0)} connected`)}</EmptyOverline>
           <EmptyTitle>
-            <h2>Connect a model.</h2>
+            <h2>Connect a model</h2>
           </EmptyTitle>
           {!short && <EmptyDescription>{owner ? "Your desktop's, or a provider's. Nothing answers until one is connected." : "Ask an owner to connect one."}</EmptyDescription>}
         </EmptyHeader>
@@ -863,18 +864,12 @@ function NewChat({ canConnect, headed }: { canConnect: boolean | null; headed: b
       </div>
     );
   }
+  // The greeting alone, just above the box; the ways to start sit in the box's chip row (page review, New chat).
   return (
-    <div className="flex flex-col items-stretch gap-6">
-      <EmptyHeader>
-        {/* Under the phone's head, which already says `Chat // new`, the overline would say it twice. */}
-        {!headed && <EmptyOverline>{meta("Chat", "new")}</EmptyOverline>}
-        <EmptyTitle>
-          <h2>What's next?</h2>
-        </EmptyTitle>
-        {/* A phone says the greeting alone (page review, New chat on a phone). */}
-        {!short && !headed && <EmptyDescription>Ask anything. Tasks and docs you start here stay with this chat.</EmptyDescription>}
-      </EmptyHeader>
-      <NewChatChoices />
+    <div className="flex flex-col items-stretch pb-3">
+      <EmptyTitle>
+        <h2>What's next?</h2>
+      </EmptyTitle>
     </div>
   );
 }
@@ -884,7 +879,6 @@ export function Conversation() {
   const route = useRoute();
   const strip = useChatStrip();
   const { online } = useAppStatus();
-  const { short } = useViewport();
   // Stop pressed for this reply: it says so until the reply ends, or until stopping failed and said why.
   const [stoppedReply, setStoppedReply] = useState<string | null>(null);
   const stopping = Boolean(live && (takingBack || (stoppedReply === live.reply.id && !notice)));
@@ -925,7 +919,7 @@ export function Conversation() {
     return (
       <div className="flex min-h-0 flex-1 flex-col p-3">
         <EmptyState
-          title="This chat isn't here."
+          title="This chat isn't here"
           body="It may have been deleted on another device."
           action={
             <Button variant="secondary" onClick={startNew}>
@@ -947,10 +941,8 @@ export function Conversation() {
       <Home
         composer={
           modelCount > 0 ? (
-            <div className="flex flex-col gap-3">
-              <MessageBox stopping={false} onStop={onStop} strip={null} facts={false} />
-              <NewChatChoices />
-            </div>
+            // The ways to start sit in one row right on top of the box, as on New chat (visual QA, 2026-11-29).
+            <MessageBox stopping={false} onStop={onStop} strip={null} facts={false} chips={<NewChatChoices />} />
           ) : (
             <div className="flex flex-col gap-6">
               <NewChat canConnect={canConnect} headed />
@@ -970,8 +962,8 @@ export function Conversation() {
       {/* On a device folded like a laptop, the messages stand up and the composer lies flat. */}
       <FoldPanes split="rows" className="flex-col">
         {fresh ? (
-          // On a phone the greeting stands just above the box, where the first message will go (page review, New chat).
-          <div className={`flex min-h-0 flex-1 flex-col overflow-hidden pt-4 ${phone ? "justify-end" : ""}`}>
+          // The greeting stands just above the box, where the first message will go, on every size (page review, New chat).
+          <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden pt-4">
             <div className="w-full px-3">
               <NewChat canConnect={canConnect} headed={list.phoneHead} />
             </div>
@@ -986,7 +978,7 @@ export function Conversation() {
           <div data-chat-composer="" className="flex w-full flex-col gap-2 px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
             {!fresh && <ContinueChip />}
             {/* In a phone thread the tab bar stays under the composer (Sean, 2026-11-27), so no apps button. */}
-            <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} />
+            <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} chips={fresh && modelCount > 0 ? <NewChatChoices /> : undefined} />
           </div>
         </div>
       </FoldPanes>

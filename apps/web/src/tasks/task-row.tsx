@@ -3,16 +3,17 @@ import { Badge, Icon, ListRow, type IconName } from "@unicron/ui";
 import { isTaskActive, STATE_LOOK, type TaskView } from "@warpcore/contracts";
 import { aliasLabel } from "../chat/auto-alias";
 import { UNTITLED } from "../chat/title";
-import { counted, runClock } from "../shell/format";
+import { counted, meta, runMinutes } from "../shell/format";
 import { metaLine, When } from "../shell/when";
 import { GamingMark } from "./gaming-mark";
 import { ORB_COPY } from "./task-status";
 
-/** The state's word. A task that's running says so with how long it has run: `+ Running 04:12`. One that hasn't started yet is `Queued` (M06). */
+/** The state's word. A task that's running says so with how long it has run: `Running · 4 min`. One that hasn't started yet is `Queued` (M06). */
 export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elapsedMs">): string {
   if (task.stopping) return "Stopping";
   if (task.state === "queued") return "Queued";
-  if (isTaskActive(task.state)) return task.elapsedMs !== null ? `+ Running ${runClock(task.elapsedMs)}` : "+ Running";
+  // Words and minutes, never a mono clock or a "+" (visual QA, 2026-11-29: gap T5).
+  if (isTaskActive(task.state)) return task.elapsedMs !== null ? meta("Running", runMinutes(task.elapsedMs)) : "Running";
   return ORB_COPY[task.state];
 }
 
@@ -20,7 +21,7 @@ export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elap
  * One task, in any list of tasks: its title, then `<project> · <chat title> · Coding · 3h` (the Board
  * and Home name the project; a list inside one project leaves it out), and its state's
  * word. No number in front: the server gives a task none, and a position would read as one. A
- * running task is in the live ink, with a bar of its plan's steps. The row is a link to the task.
+ * running task has the live orb in front and one bar of its plan's steps. The row is a link to the task.
  * `menu` (optional, A3) is the row's overflow menu: `DropdownMenuItem`s, shown as Unicron's overflow
  * button on hover and focus (always on touch), and on the Menu key, Shift+F10 and a right click.
  */
@@ -84,7 +85,8 @@ export function TaskRow({
       title={task.title}
       meta={metaLine(project, task.sessionTitle ?? UNTITLED, aliasLabel(task.alias), <When at={task.updatedAt} />)}
       status={taskStatusWord(task)}
-      tone={running ? "live" : "neutral"}
+      // The live orb at its start says it runs; the words stay in the row's ink, readable on a selected card.
+      tone="neutral"
       data-work={work?.state}
       leading={leading}
       detail={recapLine(work?.recap.needsYou ?? work?.recap.happened, taskStatusWord(task))}
@@ -94,8 +96,8 @@ export function TaskRow({
       marks={task.gaming ? <GamingMark task={task} /> : undefined}
       menu={menu}
       action={action}
-      // A cell per step of the plan, as many filled as are done.
-      progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of, segments: Math.min(steps.of, 32) } : undefined}
+      // One bar for the plan, as far along as its steps (gap T5: no dashed cells).
+      progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of } : undefined}
     />
   );
 }

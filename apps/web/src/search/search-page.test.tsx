@@ -55,7 +55,8 @@ describe("Search", () => {
     expect(field()).toHaveFocus();
     expect(screen.getAllByRole("radio").map((chip) => chip.textContent)).toEqual(["All", "Tasks", "Library", "Chats"]);
     expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
-    expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
+    // Nothing asked yet: only the start's own groups (canvas Search, phone).
+    expect(screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Do"]);
     expect(asked.search).not.toHaveBeenCalled();
     expect(asked.tasks).not.toHaveBeenCalled();
   });
@@ -95,14 +96,15 @@ describe("Search", () => {
     fireEvent.change(field(), { target: { value: "???" } });
     await act(() => vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS * 2));
     expect(asked.search).toHaveBeenCalledTimes(1);
-    expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
-    expect(screen.queryByText("Nothing matches.")).toBeNull();
+    // Nothing asked yet: only the start's own groups (canvas Search, phone).
+    expect(screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Do"]);
+    expect(screen.queryByText("Nothing matches")).toBeNull();
   });
 
   it("says when nothing matches, with no action", async () => {
     serve({ chats: [], canvases: [], tasks: [] });
     show("/search?q=zzz");
-    expect(await screen.findByText("Nothing matches.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing matches")).toBeInTheDocument();
     expect(screen.queryByText("Search · 0")).toBeNull();
     expect(screen.getByText("Try fewer or different words.")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("No results");
@@ -117,9 +119,9 @@ describe("Search", () => {
     expect(failed).toHaveTextContent("Chats couldn't be searched. Check your connection and try again.");
     expect(titles("Tasks")).toEqual(["Chart the harbour"]);
     expect(titles("Canvases")).toEqual(["The plan"]);
-    // Nothing says "Nothing matches."
+    // Nothing says "Nothing matches"
     expect(chipText(/^Tasks/)).toBe("Tasks");
-    expect(screen.queryByText("Nothing matches.")).toBeNull();
+    expect(screen.queryByText("Nothing matches")).toBeNull();
 
     fireEvent.click(within(section("Chats")!).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(titles("Chats")).toEqual(["Ocean notes"]));
@@ -129,8 +131,11 @@ describe("Search", () => {
   it("shows one kind under its chip, keeps the choice in the address, and says an archived chat is archived", async () => {
     serve({ chats: [found(chat(1, "Ocean notes")), found(chat(2, "Old tide tables", { archivedAt: NOW }))] });
     show("/search?q=tide");
-    await waitFor(() => expect(titles("Chats")).toHaveLength(2));
+    // Everywhere, the title that holds the words leads as Best match, once.
+    await waitFor(() => expect(titles("Best match")).toEqual(["Old tide tables"]));
+    expect(titles("Chats")).toEqual(["Ocean notes"]);
     fireEvent.click(screen.getByRole("radio", { name: /^Chats/ }));
+    await waitFor(() => expect(titles("Chats")).toHaveLength(2));
     expect(window.location.search).toBe("?q=tide&in=chats");
     expect(section("Tasks")).toBeNull();
     expect(section("Canvases")).toBeNull();
@@ -143,7 +148,9 @@ describe("Search", () => {
   it("shows 30 of a section that has more, and says so", async () => {
     serve({ chats: Array.from({ length: 30 }, (_, n) => found(chat(1, `Harbour ${n}`, { id: `11111111-1111-4111-8111-0000000001${String(n).padStart(2, "0")}` }))), canvases: [], tasks: [] });
     show("/search?q=harbour");
-    await waitFor(() => expect(titles("Chats")).toHaveLength(30));
+    // One leads as Best match; the section shows the rest of the 30.
+    await waitFor(() => expect(titles("Chats")).toHaveLength(29));
+    expect(titles("Best match")).toHaveLength(1);
     expect(within(section("Chats")!).getByRole("heading")).toHaveTextContent(/^Chats$/);
     expect(section("Chats")).toHaveTextContent("Showing the first 30. Add words to narrow it.");
     expect(screen.getByRole("status")).toHaveTextContent("30+ results");

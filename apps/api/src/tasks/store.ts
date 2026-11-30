@@ -169,6 +169,12 @@ export function createTaskStore(db: Db) {
     },
 
     /** Its owner opened it (T1.4): it reads as unread again only when it next changes. */
+    /** Deletes the task and its trace (events cascade). Only once it has ended; the route checks that first. */
+    async remove(ownerSub: string, id: string): Promise<boolean> {
+      const gone = await db.delete(tasks).where(owned(ownerSub, id)).returning({ id: tasks.id });
+      return gone.length > 0;
+    },
+
     async markSeen(ownerSub: string, id: string): Promise<boolean> {
       const rows = await db.update(tasks).set({ seenAt: sql`greatest(now(), ${tasks.updatedAt})` }).where(owned(ownerSub, id)).returning({ id: tasks.id });
       return rows.length > 0;

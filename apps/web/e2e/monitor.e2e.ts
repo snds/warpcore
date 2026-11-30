@@ -132,7 +132,7 @@ test.describe("laptop", () => {
     await expect(review(page).getByRole("list", { name: "Paused" })).toBeVisible();
     fake.attention = { paused: [], flagged: [] };
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(review(page).getByText("Nothing held.")).toBeVisible();
+    await expect(review(page).getByText("Nothing held")).toBeVisible();
   });
 });
 

@@ -65,7 +65,7 @@ export function LookForComputers({ open, onClose, onPick, onByAddress }: { open:
         </p>
       ) : state.found.length === 0 ? (
         <EmptyState
-          title="No computers found."
+          title="No computers found"
           body="Open Ollama or LM Studio on the computer, and let it take connections from your network."
           actionLabel="Add by address"
           onAction={onByAddress}

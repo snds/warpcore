@@ -174,7 +174,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/docs");
       await expect(rows(page)).toHaveCount(6);
-      await expect(page.getByText("Nothing open.")).toBeVisible();
+      await expect(page.getByText("Nothing open")).toBeVisible();
     },
   },
   {
@@ -297,7 +297,7 @@ export const scenes: Scene[] = [
     frames: ["37:631", "38:3257"],
     draw: async (page) => {
       await page.goto(`/docs/${id(4, 99)}?chat=${SESSION.opaque}`);
-      await expect(page.getByText("This doc isn't here any more.")).toBeVisible();
+      await expect(page.getByText("This doc isn't here any more")).toBeVisible();
     },
   },
   {

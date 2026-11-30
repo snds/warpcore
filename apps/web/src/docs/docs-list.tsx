@@ -227,13 +227,12 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
             screen the head starts at the edge, so the empty state is drawn out to it: one left edge. */}
         <div className={phone ? undefined : "-mx-4"}>
           <EmptyState
-            title="No docs yet."
+            icon="document"
+            title="No docs yet"
             body="Canvases are shared with models. Notes are yours."
-            action={
-              <Button variant="secondary" onClick={() => openCreate("doc")}>
-                New doc
-              </Button>
-            }
+            actionLabel="New doc"
+            actionIcon="add"
+            onAction={() => openCreate("doc")}
           />
         </div>
       </section>
@@ -242,7 +241,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
   if (shape.unreadable)
     return (
       <section aria-label="Library">
-        <EmptyState tone="critical" title="The Library couldn't be loaded." body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+        <EmptyState tone="critical" title="The Library couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
       </section>
     );
 
@@ -301,14 +300,14 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          {nothingMatches && <p className={`type-body text-text-secondary ${phone ? "px-4" : ""}`}>Nothing here matches.</p>}
+          {nothingMatches && <EmptyState size="sm" icon="document" title="Nothing here matches" body="Try another filter." />}
           {KINDS.map(({ kind, heading }, at) => {
             const items = filtered[at]!;
             if (!items.length) return null;
             return (
               <section key={kind} aria-label={heading} className="flex flex-col">
                 <SectionHeader title={heading} level={2} inset={phone} />
-                <div role="list" aria-label={heading} className={phone ? "mx-4 row-group" : undefined}>
+                <div role="list" aria-label={heading} className={phone ? "mx-4 row-group" : "row-group"}>
                   {items.map((item) => (
                     <DocRow key={item.id} doc={item} project={item.projectId ? projectNames.get(item.projectId) : null} selected={split && item.id === openId} href={docPath(item.id)} />
                   ))}
@@ -320,7 +319,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
           {pages.length > 0 && (
             <section aria-label="Pages" className="flex flex-col">
               <SectionHeader title="Pages" level={2} inset={phone} />
-              <div role="list" aria-label="Pages" className={phone ? "mx-4 row-group" : undefined}>
+              <div role="list" aria-label="Pages" className={phone ? "mx-4 row-group" : "row-group"}>
                 {pages.map((page) => (
                   <ListRow
                     key={`${page.sessionId}:${page.seq}.${page.n}`}
@@ -339,7 +338,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
           {changes.length > 0 && (
             <section aria-label="Changes" className="flex flex-col">
               <SectionHeader title="Changes" level={2} inset={phone} />
-              <div role="list" aria-label="Changes" className={phone ? "mx-4 row-group" : undefined}>
+              <div role="list" aria-label="Changes" className={phone ? "mx-4 row-group" : "row-group"}>
                 {changes.map((task) => (
                   <ListRow
                     key={task.id}

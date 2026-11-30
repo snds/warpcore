@@ -137,7 +137,7 @@ test.describe("on a phone", () => {
   test("a running task shows in the strip, and the strip and its Open both open it", async ({ page }) => {
     // Nothing waits on the person here: a waiting task would take the strip first (Warpcore U-04, notices.e2e.ts).
     await open(page, "/tasks", { tasks: [RUNNING] });
-    await expect(strip(page)).toContainText("Running · 04:12");
+    await expect(strip(page)).toContainText("Running · 4 min");
     await expect(strip(page)).toContainText("Add baseline drift check");
     await expect(strip(page)).toHaveAttribute("data-tone", "live");
     await strip(page).getByRole("button", { name: "Open", exact: true }).click();
@@ -200,12 +200,14 @@ test.describe("on a phone", () => {
   });
 
   test("scrolled: the tab bar shrinks to the active tab, the strip joins the row, a hairline shows", async ({ page }) => {
-    await open(page, "/search?q=audit", { tasks: [RUNNING, ...many(30)] });
+    // Search keeps no strip (its field sits on the tab bar): the Board scrolls under one.
+    await open(page, "/tasks", { tasks: [RUNNING, ...many(30)] });
     await expect(page.getByText("Nightly audit number 12")).toBeVisible();
     const frame = page.locator('[data-slot="app-frame"]');
     await expect(frame).not.toHaveAttribute("data-minimized", "");
     expect(await barsAtTheBottom(page)).toBe(2);
-    await page.getByRole("region", { name: "Search" }).evaluate((el) => {
+    await page.evaluate(() => {
+      const el = [...document.querySelectorAll<HTMLElement>('[data-slot="app-frame-main"] *')].find((e) => e.scrollHeight > e.clientHeight + 600 && getComputedStyle(e).overflowY !== "visible")!;
       el.scrollTop = 600;
       el.dispatchEvent(new Event("scroll"));
     });

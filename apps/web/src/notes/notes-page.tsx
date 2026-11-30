@@ -212,7 +212,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
 
             {notes.length === 0 && !editing ? (
               <EmptyState
-                title="No notes yet."
+                title="No notes yet"
                 body="What you and your agents keep about this work shows here."
                 actionLabel="New note"
                 onAction={startNew}

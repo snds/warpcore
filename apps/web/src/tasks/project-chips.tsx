@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AdaptivePopover, FilterChip, FilterChipGroup, Icon, IconButton, ListRow, SearchField } from "@unicron/ui";
+import { AdaptivePopover, FilterChip, FilterChipGroup, Icon, IconButton, ListRow, SearchField, useAppFrame } from "@unicron/ui";
 import { isTaskEnded, type Project, type TaskView } from "@warpcore/contracts";
 
 /** "All projects", or one project's id. */
@@ -7,6 +7,8 @@ export const ALL_PROJECTS = "all";
 
 /** How many projects stand as chips before the rest go behind "N more" (Warpcore canvas, Board). */
 export const CHIPS_SHOWN = 3;
+/** A phone's row has room for two beside All projects and "N more": a third was cut at the edge (visual QA, gap T4). */
+export const PHONE_CHIPS_SHOWN = 2;
 
 const PINNED_KEY = "warpcore.board.pinned";
 
@@ -68,7 +70,9 @@ export function ProjectChips({ projects, tasks, value, onValueChange }: { projec
   const counts = useMemo(() => openByProject(tasks), [tasks]);
   const ordered = useMemo(() => chipOrder(projects, counts, pinned), [projects, counts, pinned]);
 
-  const standing = ordered.filter((p, at) => at < CHIPS_SHOWN || pinned.includes(p.id) || p.id === value);
+  const { phone } = useAppFrame();
+  const shown = phone ? PHONE_CHIPS_SHOWN : CHIPS_SHOWN;
+  const standing = ordered.filter((p, at) => at < shown || pinned.includes(p.id) || p.id === value);
   const rest = ordered.length - standing.length;
   const found = ordered.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
 

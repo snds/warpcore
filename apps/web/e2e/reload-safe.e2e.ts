@@ -95,7 +95,7 @@ test.describe("a conversation's address", () => {
     await page.route(`**/api/sessions/${gone}`, (r) => r.fulfill({ status: 404, json: { error: { message: "No such session." } } }));
     await page.goto(`/c/${gone}`);
     // The address stays, and the chat says so, with the way on (U-07).
-    await expect(page.getByText("This chat isn't here.")).toBeVisible();
+    await expect(page.getByText("This chat isn't here")).toBeVisible();
     await expect(page.getByText("It may have been deleted on another device.")).toBeVisible();
     await expect(page).toHaveURL(`/c/${gone}`);
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);

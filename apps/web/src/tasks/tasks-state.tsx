@@ -133,8 +133,21 @@ export const TASKS_CAP = 200;
  * that fails keeps the last good answer and says it failed (decisions §9). `load` settles when the
  * read has, so pull to refresh and Check again can wait on it.
  */
+// The last list read, kept between visits: a page that comes back (Home) draws what it had at once instead of
+// starting empty and filling in, which flashed (visual QA, 2026-11-29).
+let lastAllTasks: TaskView[] | null = null;
+
+/** A task deleted here: out of the kept list at once, and every list mounted now looks again. */
+export function forgetTask(id: string, sessionId: string | null) {
+  lastAllTasks = lastAllTasks?.filter((task) => task.id !== id) ?? null;
+  tasksChanged(sessionId ?? "");
+}
+
 export function useAllTasks() {
-  const [tasks, setTasks] = useState<TaskView[] | null>(null);
+  const [tasks, setTasks] = useState<TaskView[] | null>(lastAllTasks);
+  useEffect(() => {
+    lastAllTasks = tasks;
+  }, [tasks]);
   const [failed, setFailed] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
@@ -160,6 +173,12 @@ export function useAllTasks() {
   );
   const live = tasks?.some((task) => isTaskActive(task.state) || task.stopping) ?? false;
   usePolling(load, live ? LIVE_MS : WAITING_MS);
+  // A task deleted or made elsewhere in the app shows here without waiting for the next look.
+  useEffect(() => {
+    const changed = () => void load();
+    window.addEventListener(TASKS_CHANGED, changed);
+    return () => window.removeEventListener(TASKS_CHANGED, changed);
+  }, [load]);
 
   /** A task as an action left it, before the next look. */
   const put = useCallback((task: TaskView) => setTasks((list) => list?.map((t) => (t.id === task.id ? task : t)) ?? list), []);

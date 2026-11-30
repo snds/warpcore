@@ -48,11 +48,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the command menu", () => {
-  it("lists where to go, what to start, the chats, the themes and help, and ends with the search", () => {
+  it("leads with the recent chats and what to start, then where to go, the themes and help, and ends with the search", () => {
     render(<CommandMenu {...props()} />);
     expect(typing()).toBeInTheDocument();
-    expect(groups()).toEqual(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
+    // The canvas's Search layer with nothing typed: Recent, then Do, then the places.
+    expect(groups()).toEqual(["Recent", "Do", "Go to", "Theme", "Help", "Search"]);
     expect(rows()).toEqual([
+      // Pinned first, then the newest.
+      "Recipes",
+      "Ocean notes",
+      "Untitled chat",
+      "New chat",
+      "New doc",
+      "New task",
       "Search page",
       "Home",
       "Chats",
@@ -66,13 +74,6 @@ describe("the command menu", () => {
       "Tasks settings",
       "Appearance",
       "About",
-      "New chat",
-      "New doc",
-      "New task",
-      // Pinned first, then the newest.
-      "Recipes",
-      "Ocean notes",
-      "Untitled chat",
       "SystemCurrent",
       "Stone",
       "Graphite",
@@ -85,10 +86,10 @@ describe("the command menu", () => {
   it("shows the pinned chats and the five newest until words are typed, then looks through every loaded chat", () => {
     state.sessions = [...Array.from({ length: 8 }, (_, n) => chat(n + 1, `Log ${n + 1}`)), chat(20, "Harbour plan", { pinnedAt: new Date().toISOString() }), chat(21, "Harbour survey")];
     render(<CommandMenu {...props()} />);
-    const chats = () => within(within(menu()).getByRole("group", { name: "Chats" })).getAllByRole("option").map((row) => row.textContent);
-    expect(chats()).toEqual(["Harbour plan", "Log 1", "Log 2", "Log 3", "Log 4", "Log 5"]);
+    const chats = (name: string) => within(within(menu()).getByRole("group", { name })).getAllByRole("option").map((row) => row.textContent);
+    expect(chats("Recent")).toEqual(["Harbour plan", "Log 1", "Log 2", "Log 3", "Log 4", "Log 5"]);
     fireEvent.change(typing(), { target: { value: "harb" } });
-    expect(chats()).toEqual(["Harbour plan", "Harbour survey"]);
+    expect(chats("Chats")).toEqual(["Harbour plan", "Harbour survey"]);
   });
 
   it("narrows as words are typed, and always keeps the search as its last row", () => {

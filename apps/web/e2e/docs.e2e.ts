@@ -117,7 +117,7 @@ test.describe("on a laptop", () => {
     await expect(rows(page)).toHaveCount(2);
     await expect(page).toHaveURL(/\/docs$/);
     const reader = page.getByRole("region", { name: "Doc", exact: true });
-    await expect(reader).toContainText("Nothing open.");
+    await expect(reader).toContainText("Nothing open");
     await expect(reader).toContainText("Pick a doc to see it here.");
     await expect(page.locator(".bn-editor")).toHaveCount(0);
     await expect(docs(page).locator("[data-selected]")).toHaveCount(0);
@@ -309,7 +309,7 @@ test.describe("on a laptop", () => {
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("The plan");
     await docs(page).getByRole("searchbox", { name: "Search the Library" }).fill("nothing like it");
-    await expect(docs(page)).toContainText("Nothing here matches.");
+    await expect(docs(page)).toContainText("Nothing here matches");
   });
 
   test("a section at the server's cap says so, and the counts take a plus", async ({ page }) => {
@@ -347,7 +347,7 @@ test.describe("on a laptop", () => {
     let fail = true;
     await page.route(/\/api\/docs(\?.*)?$/, (r) => (fail ? r.fulfill({ status: 500, json: { error: "down" } }) : r.fallback()));
     await page.reload();
-    await expect(docs(page)).toContainText("The Library couldn't be loaded.");
+    await expect(docs(page)).toContainText("The Library couldn't be loaded");
     fail = false;
     await docs(page).getByRole("button", { name: "Try again" }).click();
     await expect(rows(page)).toHaveCount(2);
@@ -357,8 +357,8 @@ test.describe("on a laptop", () => {
     await open(page, "/docs", []);
     // The page keeps its head (Warpcore 27), and nothing open beside it.
     await expect(docs(page).getByRole("heading", { name: "Library", exact: true })).toBeVisible();
-    await expect(page.getByText("Nothing open.")).toHaveCount(0);
-    await expect(docs(page)).toContainText("No docs yet.");
+    await expect(page.getByText("Nothing open")).toHaveCount(0);
+    await expect(docs(page)).toContainText("No docs yet");
     await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");
     // The one action there is the way to start one.
     await docs(page).getByRole("button", { name: "New doc" }).click();

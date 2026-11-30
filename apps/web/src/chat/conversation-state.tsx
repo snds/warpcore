@@ -60,6 +60,10 @@ export type ConversationState = {
   /** Whether this conversation, or the new one about to start, is for work. */
   partition: Partition;
   setPartition: (partition: Partition) => void;
+  /** The project this conversation is in, or the one the new chat about to start will be filed in (composer chip). */
+  projectId: string | null;
+  /** Files the open conversation in a project (or none), or picks one for the new chat before its first message. */
+  setProjectId: (projectId: string | null) => Promise<void>;
   /** Conversations with something this device hasn't shown yet. */
   unread: ReadonlySet<string>;
   /** TH.9: how far this chat had been read when it opened, if more came since: the "New" divider goes after it. */
@@ -186,6 +190,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [aliases, setAliases] = useState<AliasInfo[]>([]);
   const [newPartition, setNewPartition] = useState<Partition>("personal");
+  // The project a new chat is filed in once its first message creates it.
+  const [newProjectId, setNewProjectId] = useState<string | null>(null);
   const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
   const [newMark, setNewMark] = useState<{ id: string; seq: number } | null>(null);
   const positionsNow = useRef(positions);
@@ -729,6 +735,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       let current = session;
       if (!current) {
         current = await api.createSession(content.slice(0, TITLE_LENGTH), partition);
+        // Picked on the composer's project chip before the first message.
+        if (newProjectId) {
+          current = await api.updateSession(current.id, { projectId: newProjectId }).catch(() => current!);
+          setNewProjectId(null);
+        }
         openedId.current = current.id;
         goTo(sessionPath(current.id), "replace");
         setSession(current);
@@ -753,7 +764,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (!sent && fromBox && err instanceof Offline) setWaitingToSend(true);
       else fail(err);
     }
-  }, [alias, fail, live, partition, remember, replyTo, session, setNotice, startReply]);
+  }, [alias, fail, live, newProjectId, partition, remember, replyTo, session, setNotice, startReply]);
   const send = useCallback(() => sendWords(draft, true), [draft, sendWords]);
   // An ask form's answers: the box keeps whatever the person was typing.
   const answer = useCallback((words: string) => sendWords(words, false), [sendWords]);
@@ -914,6 +925,15 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     [remember, showNew, startNew],
   );
 
+  const projectId = session ? (session.projectId ?? null) : newProjectId;
+  const setProjectId = useCallback(
+    async (next: string | null) => {
+      if (session) await changeSession(session.id, { projectId: next });
+      else setNewProjectId(next);
+    },
+    [changeSession, session],
+  );
+
   const deleteSession = useCallback(
     async (sessionId: string) => {
       await api.deleteSession(sessionId);
@@ -954,8 +974,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, answer, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, answer, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, answer, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, answer, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

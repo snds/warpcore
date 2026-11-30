@@ -63,9 +63,15 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
   await open(page);
   await page.keyboard.press("ControlOrMeta+k");
   await expect(typing(page)).toBeFocused();
-  // Every group, in order, and the last row is always the search.
-  await expect(menu(page).locator("[cmdk-group-heading]")).toHaveText(["Go to", "New", "Chats", "Theme", "Help", "Search"]);
+  // Every group, in order (the canvas's layer: Recent, then Do, then the places), and the last row is always the search.
+  await expect(menu(page).locator("[cmdk-group-heading]")).toHaveText(["Recent", "Do", "Go to", "Theme", "Help", "Search"]);
   expect((await options(page)).map((text) => text.split("\n")[0])).toEqual([
+    // Pinned first, then the newest.
+    "Recipes",
+    "Ocean notes",
+    "New chat",
+    "New doc",
+    "New task",
     "Search page",
     "Home",
     "Chats",
@@ -79,12 +85,6 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
     "Tasks settings",
     "Appearance",
     "About",
-    "New chat",
-    "New doc",
-    "New task",
-    // Pinned first, then the newest.
-    "Recipes",
-    "Ocean notes",
     "System",
     "Stone",
     "Graphite",

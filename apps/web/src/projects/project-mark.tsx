@@ -272,7 +272,7 @@ export function InactiveProjectsDialog({ onClose, onReactivated }: { onClose: ()
               })}
             </div>
           ) : (
-            <EmptyState title="No inactive projects." body="A project you make inactive waits here, with its chats." />
+            <EmptyState icon="archive" title="No inactive projects" body="A project you make inactive waits here, with its chats." />
           )}
           {problem && <Banner tone="critical" size="compact" body={problem} />}
         </div>

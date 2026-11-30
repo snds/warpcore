@@ -455,17 +455,18 @@ test.describe("with a keyboard up", () => {
   }
 });
 
-test.describe("with a keyboard up on a screen with a strip", () => {
+test.describe("with a keyboard up on Search", () => {
   test.use({ hasTouch: true, isMobile: true });
 
   for (const [name, width, height, keyboard] of [
     ["iPhone", 390, 844, 336],
     ["iPhone in landscape", 844, 390, 170],
   ] as const) {
-    test(`${name}: the strip, the rows and the rail all step aside, and come back`, async ({ page }) => {
+    test(`${name}: the rows and the rail step aside, and come back`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      // Search keeps no strip: its field sits on the tab bar, as the composer does (visual QA, 2026-11-29).
       await open(page, { path: "/search" });
-      await expect(page.locator('[data-slot="accessory"]')).toBeVisible();
+      await expect(page.locator('[data-slot="accessory"]')).toHaveCount(0);
       await page.getByRole("searchbox").focus();
       await raiseKeyboard(page, height - keyboard);
       await expect(page.locator('[data-slot="app-frame"]')).toHaveAttribute("data-keyboard", "open");
@@ -477,7 +478,7 @@ test.describe("with a keyboard up on a screen with a strip", () => {
 
       await page.getByRole("searchbox").blur();
       await raiseKeyboard(page, height);
-      await expect(page.locator('[data-slot="accessory"]')).toBeVisible();
+      await expect(page.locator('[data-slot="app-frame"]')).not.toHaveAttribute("data-keyboard", "open");
       await expectFitsTheScreen(page);
     });
   }

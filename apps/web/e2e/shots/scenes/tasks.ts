@@ -274,7 +274,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto(`/tasks/${TASK.gone}`);
-      await expect(page.getByText("That task isn't here any more.")).toBeVisible();
+      await expect(page.getByText("That task isn't here any more")).toBeVisible();
     },
   },
   {
@@ -433,7 +433,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/tasks");
-      await expect(tasksPlace(page)).toContainText("No tasks yet.");
+      await expect(tasksPlace(page)).toContainText("No tasks yet");
     },
   },
   {
@@ -484,7 +484,7 @@ export const scenes: Scene[] = [
       await page.goto("/tasks");
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(7);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(tasksPlace(page).getByRole("alert").filter({ hasText: "Tasks couldn't be loaded." })).toBeVisible();
+      await expect(tasksPlace(page).getByRole("alert").filter({ hasText: "Tasks couldn't be loaded" })).toBeVisible();
     },
   },
   {
@@ -498,7 +498,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.route(/\/api\/tasks$/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "The server is starting." } } }));
       await page.goto("/tasks");
-      await expect(tasksPlace(page)).toContainText("Tasks couldn't be loaded.");
+      await expect(tasksPlace(page)).toContainText("Tasks couldn't be loaded");
     },
   },
   {
@@ -573,7 +573,7 @@ export const scenes: Scene[] = [
       // The monitor's next look finds nothing held; coming back to the window looks at once.
       await page.route("**/api/monitor/attention", (route) => route.fulfill({ json: { paused: [], flagged: [] } }));
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(review.getByText("Nothing held.")).toBeVisible();
+      await expect(review.getByText("Nothing held")).toBeVisible();
     },
   },
 ];

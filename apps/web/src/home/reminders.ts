@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AutomationRun } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { usePolling } from "../tasks/tasks-state";
@@ -10,8 +10,14 @@ const EVERY_MS = 30_000;
  * TH.6: automation runs the person hasn't seen yet, newest first, for Home's "Needs you". `dismiss` marks one seen and
  * drops it at once; if that fails, it comes back on the next read.
  */
+// The last runs read, kept between visits to Home so they don't pop in after it draws (visual QA, 2026-11-29).
+let lastRuns: readonly AutomationRun[] = [];
+
 export function useReminders() {
-  const [runs, setRuns] = useState<readonly AutomationRun[]>([]);
+  const [runs, setRuns] = useState<readonly AutomationRun[]>(lastRuns);
+  useEffect(() => {
+    lastRuns = runs;
+  }, [runs]);
   // Runs the person cleared here. A read that left before the server marked one seen still lists it, so it's kept out
   // until a read no longer lists it at all.
   const cleared = useRef(new Set<string>());

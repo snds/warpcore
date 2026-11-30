@@ -38,9 +38,9 @@ function saveFirstRunDone() {
   }
 }
 
-/** The lockup, on the same line as the text under it: Unicron's EmptyState keeps 16 in from its sides. */
+/** The lockup, centred over the centred empty state under it (visual QA, 2026-11-29: one empty-state look). */
 const LOCKUP = (
-  <div className="px-4">
+  <div className="flex justify-center px-4">
     <AppLockup name="Warpcore" />
   </div>
 );
@@ -59,7 +59,8 @@ export function SignedOut() {
   return (
     <Frame label="Sign in">
       <EmptyState
-        title="Sign in to Warpcore."
+        icon="login"
+        title="Sign in to Warpcore"
         body={short ? undefined : "Your drafts are kept on this device."}
         action={<Button onClick={reload}>Sign in</Button>}
       />
@@ -107,7 +108,7 @@ export function CantReach() {
     <Frame label="Can't reach Warpcore">
       <EmptyState
         tone="critical"
-        title="Can't reach Warpcore."
+        title="Can't reach Warpcore"
         body={short ? undefined : "Trying again on its own. Check your connection if this stays."}
         action={<Button onClick={reload}>Try again</Button>}
       />
@@ -124,7 +125,8 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
   return (
     <Frame label="Welcome">
       <EmptyState
-        title="Connect a model."
+        icon="bot"
+        title="Connect a model to start"
         body={short ? undefined : "Your desktop's, or a provider's. Nothing answers until one is connected."}
         action={
           <div className="flex flex-wrap items-center gap-2">

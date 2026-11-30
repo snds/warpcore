@@ -196,7 +196,7 @@ test.describe("on a laptop", () => {
     await expect(detail(page).getByText(/^Working · snds\/hello · main$/)).toBeVisible();
     await expect(detail(page).locator("[data-part=run]")).toContainText("step 1 of 2");
     // The list beside it says the same, in its own words, by its next look at the server.
-    await expect(row(page).first()).toContainText("+ Running", { timeout: 20_000 });
+    await expect(row(page).first()).toContainText("Running", { timeout: 20_000 });
 
     askQuestion(fake);
     const prompt = detail(page).locator("[data-prompt]").filter({ hasText: "Can I install vitest?" });
@@ -958,7 +958,7 @@ test.describe("a task that's gone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("says so, with the way back", async ({ page }) => {
     await open(page, `/tasks/${TASK}`, newFake(null));
-    await expect(page.getByText("That task isn't here any more.")).toBeVisible();
+    await expect(page.getByText("That task isn't here any more")).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to Tasks" })).toBeVisible();
     await expectNoBlockingViolations(page);
   });
@@ -1059,7 +1059,7 @@ test.describe("the list, on a laptop", () => {
     await expect(chip(page, "Hello")).toContainText("2");
     await chip(page, "Quiet").click();
     await expect(row(page)).toHaveCount(0);
-    await expect(place(page).getByText("Nothing here yet.")).toBeVisible();
+    await expect(place(page).getByText("Nothing here yet")).toBeVisible();
     await chip(page, "Hello").click();
     await expect(row(page)).toHaveCount(6);
     await chip(page, "All projects").click();
@@ -1114,7 +1114,7 @@ test.describe("the list, on a laptop", () => {
     await expect(row(page)).toHaveCount(6);
     fake.failing = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(place(page).getByRole("alert").filter({ hasText: "Tasks couldn't be loaded." })).toBeVisible();
+    await expect(place(page).getByRole("alert").filter({ hasText: "Tasks couldn't be loaded" })).toBeVisible();
     await expect(row(page)).toHaveCount(6);
     fake.failing = false;
     await place(page).getByRole("button", { name: "Try again" }).click();
@@ -1166,10 +1166,10 @@ test.describe("the list, on a phone", () => {
     await page.keyboard.press("ContextMenu");
     await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Plan", "Cancel task", "Open", "Open chat"]);
     await page.keyboard.press("Escape");
-    // An ended task has no swipe, and its menu still opens.
+    // An ended task's swipe is Delete, which asks first.
     await row(page).filter({ hasText: "Done thing" }).getByRole("link").focus();
     await page.keyboard.press("Shift+F10");
-    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open", "Open chat"]);
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Delete", "Open", "Open chat"]);
     await page.keyboard.press("Escape");
     expect(fake.sent).toEqual([]);
   });

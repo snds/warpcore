@@ -348,7 +348,7 @@ test.describe("the states that close the whole app", () => {
         await serve(page, world);
         await page.goto("/tasks");
         const signIn = page.getByRole("main", { name: "Sign in" });
-        await expect(signIn.getByText("Sign in to Warpcore.")).toBeVisible();
+        await expect(signIn.getByText("Sign in to Warpcore")).toBeVisible();
         await expect(signIn.getByText("Your drafts are kept on this device.")).toBeVisible();
         await expect(signIn.locator('[data-slot="app-lockup"]')).toBeVisible();
         await expect(signIn.getByRole("button")).toHaveText(["Sign in"]);
@@ -359,7 +359,7 @@ test.describe("the states that close the whole app", () => {
         world.start = "down";
         await page.reload();
         const cantReach = page.getByRole("main", { name: "Can't reach Warpcore" });
-        await expect(cantReach.getByText("Can't reach Warpcore.")).toBeVisible();
+        await expect(cantReach.getByText("Can't reach Warpcore")).toBeVisible();
         await expect(cantReach.getByRole("button")).toHaveText(["Try again"]);
         await expectNoBlockingViolations(page);
       });
@@ -368,7 +368,7 @@ test.describe("the states that close the whole app", () => {
         await serve(page, make({ aliases: [], tasks: [] }));
         await page.goto("/");
         const welcome = page.getByRole("main", { name: "Welcome" });
-        await expect(welcome.getByText("Connect a model.")).toBeVisible();
+        await expect(welcome.getByText("Connect a model")).toBeVisible();
         await expect(welcome.getByRole("button", { name: "Connect" })).toBeVisible();
         await expectNoBlockingViolations(page);
         await welcome.getByRole("button", { name: "Not now" }).click();

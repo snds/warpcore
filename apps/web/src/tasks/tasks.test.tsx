@@ -8,7 +8,7 @@ import { TaskReview } from "./task-review";
 import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
 import { activityOf, runOf, traceOf } from "./trace";
-import { CancelTaskAsk } from "./task-cancel";
+import { CancelTaskAsk, DeleteTaskAsk } from "./task-cancel";
 import { countsOf, inProject, leadingFor, orderTasks, tasksOverline, TasksPlace } from "./tasks-place";
 import { ALL_PROJECTS, chipOrder, openByProject, openWords, ProjectChips } from "./project-chips";
 import { CANT_RUN, EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
@@ -453,7 +453,8 @@ describe("task detail, ended (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: stopped, trace: [] });
     render(withPanel(<TaskDetail taskId={TASK} layout="page" />));
     expect(await screen.findByText("Stopped · snds/hello · dev")).toBeTruthy();
-    expect(screen.getByText("Stopped.")).toBeTruthy();
+    // The head already says Stopped: an outcome that only repeats it isn't said again.
+    expect(screen.queryByText("Stopped.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New task from this one" }));
     expect(await screen.findByRole("dialog", { name: "New task" })).toBeTruthy();
     expect(newTaskOpened).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, from: expect.objectContaining({ instructions: "Say hello\n- Write it", repo: stopped.repo, sessionId: SESSION }) }));
@@ -488,7 +489,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
   it("shows a running task as its live row, Runs with, and its activity, with Stop and Open chat and no Pause", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "working", progress: { step: 2, of: 3 }, spentUsd: 0.42, elapsedMs: 252_000 }), trace: RUNNING_TRACE });
     render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
-    const row = (await screen.findByText(/^Running 04:1\d$/)).closest("[data-slot=list-row]")!;
+    const row = (await screen.findByText("Running · 4 min")).closest("[data-slot=list-row]")!;
     expect(row.textContent).toContain("$0.42 of $2.00 · step 2 of 3");
     expect(row.querySelector("[data-slot=list-row-status]")?.textContent).toBe("Live");
     expect(screen.getByRole("button", { name: /Runs with/ })).toHaveAttribute("aria-expanded", "false");
@@ -512,7 +513,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
     await waitFor(() => expect(stop).toHaveBeenCalledWith(TASK, "stop"));
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("aria-busy", "true"));
-    expect(screen.getByText(/^Stopping ·/)).toBeTruthy();
+    expect(screen.getAllByText(/^Stopping ·/).length).toBeGreaterThan(0);
     // A second press asks nothing more of the server.
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(stop).toHaveBeenCalledTimes(1);
@@ -574,7 +575,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
   it("says when a task is gone", async () => {
     vi.spyOn(api, "task").mockRejectedValue(new Error("404"));
     render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
-    expect(await screen.findByText("That task isn't here any more.")).toBeTruthy();
+    expect(await screen.findByText("That task isn't here any more")).toBeTruthy();
   });
 });
 
@@ -695,18 +696,18 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
     expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
     cleanup();
     place(MIX, { project: P[4] });
-    expect(screen.getByText("Nothing here yet.")).toBeTruthy();
+    expect(screen.getByText("Nothing here yet")).toBeTruthy();
   });
 
   it("keeps the last list under a critical Banner when a read fails, and says so plainly when there's nothing", () => {
     const read = place(MIX, { failed: true });
-    expect(screen.getByRole("alert")).toHaveTextContent("Tasks couldn't be loaded.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Tasks couldn't be loaded");
     expect(screen.getAllByRole("listitem")).toHaveLength(8);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(read.load).toHaveBeenCalled();
     cleanup();
     place(null, { failed: true });
-    expect(screen.getByText("Tasks couldn't be loaded.")).toBeTruthy();
+    expect(screen.getByText("Tasks couldn't be loaded")).toBeTruthy();
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
   });
 
@@ -736,6 +737,30 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel task" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(stop).toHaveBeenCalledWith(plan.id, "stop");
+  });
+
+  it("asks before Delete task, with focus on Cancel; the yes deletes it", async () => {
+    const ended = task({ title: "Check the chili", state: "stopped" });
+    const remove = vi.spyOn(api, "deleteTask").mockResolvedValue(undefined);
+    const done = vi.fn();
+    render(<DeleteTaskAsk task={ended} onOpenChange={() => {}} onDeleted={done} />);
+    const ask = await screen.findByRole("alertdialog", { name: "Delete this task?" }).catch(() => screen.getByRole("dialog", { name: "Delete this task?" }));
+    await waitFor(() => expect(within(ask).getByRole("button", { name: "Cancel" })).toHaveFocus());
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(within(ask).getByRole("button", { name: "Delete task" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(remove).toHaveBeenCalledWith(ended.id);
+  });
+
+  it("offers Delete on an ended task, and not on one still going", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "done" }), trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    expect(await screen.findByRole("button", { name: "Delete" })).toBeTruthy();
+    cleanup();
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "working" }), trace: [] });
+    render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 });
 

@@ -263,7 +263,7 @@ test("when the list can't load, it says so in the server's words and offers anot
   await open(page);
   await page.route("**/api/providers", (r) => r.fulfill({ status: 503, json: { error: { code: "gateway_unavailable", message: "Providers can't be changed right now. Try again in a moment." } } }));
   await settings(page);
-  await expect(page.getByText("Couldn't load the providers.")).toBeVisible();
+  await expect(page.getByText("Couldn't load the providers")).toBeVisible();
   await expect(page.getByText("Providers can't be changed right now. Try again in a moment.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });

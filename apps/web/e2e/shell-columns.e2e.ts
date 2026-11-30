@@ -217,12 +217,14 @@ test.describe("an iPad in landscape", () => {
 test.describe("a new conversation", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("starts its words at the top of the centred reading column and keeps the composer at the foot", async ({ page }) => {
+  test("sits its words just over the composer, at the foot of the centred reading column", async ({ page }) => {
     await open(page);
     const box = (await page.getByRole("textbox", { name: "Message" }).boundingBox())!;
     expect(box.y).toBeGreaterThan(700);
     const title = (await page.getByRole("heading", { name: "What's next?" }).boundingBox())!;
-    expect(title.y).toBeLessThan(250);
+    // The canvas's New chat: "What's next?" and its chips sit right above the field, not at the top.
+    expect(title.y).toBeLessThan(box.y);
+    expect(box.y - title.y).toBeLessThan(160);
     // In the centred reading column, as an open chat is (Warpcore 35), not flush with the sidebar beside it.
     const side = (await places(page).boundingBox())!;
     expect(box.x - (side.x + side.width)).toBeGreaterThan(40);
@@ -278,7 +280,7 @@ test.describe("a new conversation", () => {
     await expect(page.getByText("What's next?")).toBeVisible();
     await expect(places(page).getByRole("group", { name: "Recents" }).getByRole("link")).toHaveText(["All chats"]);
     await places(page).getByRole("link", { name: "All chats" }).click();
-    await expect(page.getByRole("region", { name: "Chats" })).toContainText("No chats yet.");
+    await expect(page.getByRole("region", { name: "Chats" })).toContainText("No chats yet");
   });
 });
 

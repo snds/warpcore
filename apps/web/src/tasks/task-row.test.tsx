@@ -80,18 +80,18 @@ describe("a task row", () => {
     expect(taskStatusWord({ state: "working", stopping: true, elapsedMs: 9_000 })).toBe("Stopping");
   });
 
-  it("shows a running task in the live tone, with how long it has run and a cell per step", () => {
+  it("shows a running task with how long it has run in minutes and one bar for its steps", () => {
     render(<TaskRow task={task({ state: "working", elapsedMs: 252_000, progress: { step: 3, of: 4 } })} href="/tasks/x" />);
-    expect(row()).toHaveAttribute("data-tone", "live");
-    expect(row().querySelector("[data-slot=list-row-status]")).toHaveTextContent("+ Running 04:12");
+    expect(row()).toHaveAttribute("data-tone", "neutral");
+    expect(row().querySelector("[data-slot=list-row-status]")).toHaveTextContent("Running · 4 min");
     const bar = screen.getByRole("progressbar");
     expect(bar).toHaveAttribute("aria-valuenow", "2");
     expect(bar).toHaveAttribute("aria-valuemax", "4");
   });
 
   it("says Running without a clock before the run has one, for a thinking task too", () => {
-    expect(taskStatusWord({ state: "thinking", stopping: false, elapsedMs: null })).toBe("+ Running");
-    expect(taskStatusWord({ state: "thinking", stopping: false, elapsedMs: 61_000 })).toBe("+ Running 01:01");
+    expect(taskStatusWord({ state: "thinking", stopping: false, elapsedMs: null })).toBe("Running");
+    expect(taskStatusWord({ state: "thinking", stopping: false, elapsedMs: 61_000 })).toBe("Running · 1 min");
   });
 
   it("says Queued for a task that hasn't started, quiet and with no bar (Warpcore 23, M06)", () => {

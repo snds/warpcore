@@ -302,7 +302,7 @@ export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onC
     shown.state === "gone" ? (
       <EmptyState title={GONE} actionLabel="Close" onAction={onClose} />
     ) : shown.state === "failed" ? (
- <EmptyState tone="critical" title="This couldn't be loaded." body="Check your connection, then try again." actionLabel="Try again" onAction={shown.again} />
+ <EmptyState tone="critical" title="This couldn't be loaded" body="Check your connection, then try again." actionLabel="Try again" onAction={shown.again} />
     ) : shown.state === "loading" ? (
       <Loading label="Opening" />
     ) : null;

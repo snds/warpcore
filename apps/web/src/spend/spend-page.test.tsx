@@ -84,7 +84,7 @@ describe("Spend (Warpcore U-20)", () => {
 
   it("says spend couldn't be loaded, and tries again", async () => {
     const read = open(new ApiFailure(503, "no"));
-    const empty = await screen.findByText("Spend couldn't be loaded.");
+    const empty = await screen.findByText("Spend couldn't be loaded");
     expect(empty).toBeInTheDocument();
     read.mockResolvedValue(spendAt(3.4, "ok"));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

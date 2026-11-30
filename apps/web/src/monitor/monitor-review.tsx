@@ -111,7 +111,7 @@ export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAtten
   return (
     <AdaptiveDialog open={open} onOpenChange={onOpenChange} size="review" height="full" overline={empty ? undefined : reviewOverline(seen)} title="Monitor">
       {empty ? (
-        <EmptyState title="Nothing held." />
+        <EmptyState title="Nothing held" />
       ) : (
         <div className="flex flex-col gap-6" data-monitor-review="">
           {seen.paused.length > 0 && (

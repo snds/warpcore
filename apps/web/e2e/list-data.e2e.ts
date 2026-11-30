@@ -231,7 +231,7 @@ test("archives out of the list, shows archived ones when asked, and brings them 
   await expect.poll(() => titles(page)).toEqual(["Tuck away"]);
 
   await act(page, "Tuck away", "Unarchive");
-  await expect(list(page)).toContainText("Nothing here with these options.");
+  await expect(list(page)).toContainText("Nothing here with these options");
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect.poll(() => titles(page)).toEqual(["Keep", "Tuck away"]);
 });
@@ -416,10 +416,11 @@ test("says what a filter narrows to, marks View options, and Clear takes it off"
   await expect.poll(() => titles(page)).toEqual(["Mine", "Job"]);
 });
 
-test("with no chats, says so, with no action of its own", async ({ page }) => {
+test("with no chats, says so, and offers New chat", async ({ page }) => {
   await open(page, []);
-  await expect(list(page)).toContainText("No chats yet.");
-  await expect(list(page).getByRole("button")).toHaveCount(0);
+  await expect(list(page)).toContainText("No chats yet");
+  // Every empty state leads on with one action (visual QA, 2026-11-29).
+  await expect(list(page).getByRole("button")).toHaveText(["New chat"]);
 });
 
 test("a failed archive says why under the head, in the server's words", async ({ page }) => {
@@ -510,7 +511,7 @@ test.describe("on a phone", () => {
     await expect(row(page, "Put away")).toBeVisible();
     await expect(row(page, "Kept")).toHaveCount(0);
     await chips.getByRole("radio", { name: /^Unread/ }).click();
-    await expect(page.getByText("Nothing unread.")).toBeVisible();
+    await expect(page.getByText("Nothing unread")).toBeVisible();
     await chips.getByRole("radio", { name: /^All/ }).click();
     await expect(row(page, "Kept")).toBeVisible();
   });
@@ -623,7 +624,7 @@ test.describe("accessibility", () => {
     await viewMenu(page).click();
     await page.getByRole("menuitemcheckbox", { name: "Archived only" }).click();
     await page.keyboard.press("Escape");
-    await expect(list(page)).toContainText("Nothing here with these options.");
+    await expect(list(page)).toContainText("Nothing here with these options");
     await check(page);
   });
 
