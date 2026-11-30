@@ -24,7 +24,8 @@ test("finds chats by title and by message text, marks the match, and opens the r
   const state = await serve(page);
   await page.goto("/search");
   await field(page).fill("rec");
-  await expect.poll(() => titles(page, "Chats")).toEqual(["Recipes"]);
+  // A title that holds the words leads, as the Search layer's Best match.
+  await expect.poll(() => titles(page, "Best match")).toEqual(["Recipes"]);
   // One search for the word, not one for each letter.
   expect(state.asked.filter((ask) => ask.startsWith("chats"))).toEqual(["chats rec"]);
 
@@ -69,7 +70,7 @@ test("finds docs by their titles and by what's written in them, and marks what m
   await expect.poll(() => titles(page, "Canvases")).toEqual(["The plan"]);
   await expect(section(page, "Canvases").locator("mark")).toHaveText("tides");
   await expect(rows(page, "Canvases")).toContainText("Ocean notes · edited");
-  await expect.poll(() => titles(page, "Notes")).toEqual(["Tides, a reminder"]);
+  await expect.poll(() => titles(page, "Best match")).toEqual(["Tides, a reminder"]);
   expect(state.asked).toEqual(expect.arrayContaining(["docs canvas tides", "docs note tides"]));
 
   await rows(page, "Canvases").getByRole("link", { name: "The plan" }).click();
@@ -99,7 +100,7 @@ test("finds tasks by title and instructions, on this device, and says how many o
   await page.goto("/search?q=tides");
   await expect.poll(() => titles(page, "Tasks")).toEqual(["Chart the harbour"]);
   await expect(rows(page, "Tasks")).toContainText("Ocean notes · Coding");
-  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Tasks$/, /^Canvases$/, /^Notes$/, /^Chats$/, /^Ask$/]);
+  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Best match$/, /^Tasks$/, /^Canvases$/, /^Chats$/, /^Ask$/]);
   await expect(chip(page, /^All/)).toHaveText(/^All$/);
   await expect(chip(page, /^Chats/)).toHaveText(/^Chats$/);
   await expect(said(page)).toHaveText("5 results");
@@ -149,7 +150,7 @@ test("one failed search leaves the other sections, and can be tried again", asyn
   await expect(section(page, "Chats").getByRole("alert")).toContainText("Chats couldn't be searched.");
   await expect.poll(() => titles(page, "Tasks")).toEqual(["Chart the harbour"]);
   await expect.poll(() => titles(page, "Canvases")).toEqual(["The plan"]);
-  await expect.poll(() => titles(page, "Notes")).toEqual(["Tides, a reminder"]);
+  await expect.poll(() => titles(page, "Best match")).toEqual(["Tides, a reminder"]);
   // What isn't known isn't counted, and isn't called nothing.
   await expect(chip(page, /^Tasks/)).toHaveText(/^Tasks$/);
   await expect(chip(page, /^Chats/)).toHaveText("Chats");
@@ -181,7 +182,7 @@ test("a section at its limit says so, and the tasks say how far back they go", a
   await serve(page, many);
   await page.goto("/search?q=harbour");
   // The server sends 30 chats at most, so a full section may have more. 31 canvases is one more than fits.
-  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Tasks$/, /^Canvases$/, /^Chats$/, /^Ask$/]);
+  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Best match$/, /^Tasks$/, /^Canvases$/, /^Chats$/, /^Ask$/]);
   await expect(rows(page, "Canvases")).toHaveCount(30);
   await expect(section(page, "Canvases")).toContainText("Showing the first 30. Add words to narrow it.");
   await expect(section(page, "Chats")).toContainText("Showing the first 30. Add words to narrow it.");
@@ -219,12 +220,17 @@ test("Arrow Down moves from the field into the results, and Enter opens one", as
   await expect.poll(() => titles(page, "Chats")).toHaveLength(2);
   await expect(field(page)).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  // Best match first, then each section in order.
+  await expect(rows(page, "Best match").getByRole("link", { name: /Tides, a reminder/ })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(rows(page, "Tasks").getByRole("link", { name: "Chart the harbour" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(rows(page, "Canvases").getByRole("link", { name: "The plan" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
   await expect(field(page)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AppFrameColumn, Banner, Button, EmptyState, FilterChip, FilterChipGroup, Highlight, Icon, IconTile, ListRow, SearchField, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
+import { AppFrameColumn, Banner, Button, EmptyState, FilterChip, FilterChipGroup, Highlight, Icon, IconTile, ListRow, SearchField, SectionHeader, Skeleton, useAppFrame, type IconName } from "@unicron/ui";
 import { searchWords, type Automation, type Project, type Session } from "@warpcore/contracts";
 import { useOpenCreate } from "../shell/create";
 import { UNTITLED_CHAT } from "../chat/title";
@@ -8,14 +8,15 @@ import { useConversation } from "../chat/conversation-state";
 import { ChatRow, ChatRowHostProvider } from "../chat/chat-row";
 import { AUTOMATIONS_PATH, docPath, NEW_PATH, pathFor, projectPath, projectSettingsPath, sessionPath, taskPath, type Route } from "../chat/route";
 import { DocRow } from "../docs/doc-row";
-import { count } from "../shell/format";
+import { count, meta } from "../shell/format";
 import { goBack, navigate } from "../shell/navigation";
 import { ShellNotices } from "../shell/notices";
 import { projectHref, projectMark, useInactiveProjects, useProjects } from "../shell/projects";
 import { TaskRow } from "../tasks/task-row";
 import { NEW_DRAFT, saveDraft } from "../chat/drafts";
 import { useChatActions } from "./chat-actions";
-import { askDraft, hitsOf } from "./hits";
+import { askDraft, hitsOf, KIND_WORD, ranked } from "./hits";
+import type { HitKind } from "./words";
 import { useSearch, type Found } from "./use-search";
 import { holdsWords, scopeOf, SECTION_LIMIT, TASK_CAP, type Scope } from "./words";
 
@@ -66,6 +67,12 @@ const tallyOf = (...found: Found<unknown>[]): Tally | null =>
   found.every((one) => one.state === "done") ? found.reduce<Tally>((sum, one) => (one.state === "done" ? { n: sum.n + one.items.length, more: sum.more || one.more } : sum), { n: 0, more: false }) : null;
 const shown = (tally: Tally | null) => (tally ? `${count(tally.n)}${tally.more ? "+" : ""}` : undefined);
 
+/** A section's results without the one already shown as the best match. */
+function without<T>(found: Found<T>, keyOf: (item: T) => string, key: string | undefined): Found<T> {
+  return key && found.state === "done" ? { ...found, items: found.items.filter((item) => keyOf(item) !== key) } : found;
+}
+
+const BEST_ICON: Record<HitKind, IconName> = { chat: "chat", task: "task", canvas: "notebook", note: "notebook" };
 /**
  * One kind of result, under its header and count. While it's being asked for, rows' outlines. When
  * its search failed, that alone, with a way to try again; the other sections are not held up by it.
@@ -166,14 +173,25 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
     write(q, scope);
   };
 
-  const { tasks, canvases, notes, chats } = search;
+  // The search layer's Best match (canvas, Search layer and its phone frames): the newest result whose title holds
+  // every word leads, once, and its own section leaves it out. The tallies still count it where it belongs.
+  const best = useMemo(() => {
+    const words = searchWords(search.query ?? "");
+    const top = words.length > 0 ? ranked(hitsOf(search), words)[0] : undefined;
+    // Under one kind's chip the section is the whole answer: Best match is for looking everywhere.
+    return scope === "all" && top && holdsWords(top.title, words) ? top : undefined;
+  }, [search, scope]);
+  const tasks = without(search.tasks, (t) => `task ${t.id}`, best?.key);
+  const canvases = without(search.canvases, (d) => `doc ${d.id}`, best?.key);
+  const notes = without(search.notes, (d) => `doc ${d.id}`, best?.key);
+  const chats = without(search.chats, (r) => `chat ${r.session.id}`, best?.key);
   const named = useNamed(search.query);
   const { sessions } = useConversation();
   const tallies: Record<Scope, Tally | null> = {
-    all: tallyOf(tasks, canvases, notes, chats, named.projects, named.automations),
-    tasks: tallyOf(tasks),
-    docs: tallyOf(canvases, notes),
-    chats: tallyOf(chats),
+    all: tallyOf(search.tasks, search.canvases, search.notes, search.chats, named.projects, named.automations),
+    tasks: tallyOf(search.tasks),
+    docs: tallyOf(search.canvases, search.notes),
+    chats: tallyOf(search.chats),
   };
   const here = tallies[scope];
   const words = searchWords(search.query ?? "");
@@ -238,6 +256,14 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
             <EmptyState icon="search" title="Nothing matches" body="Try fewer or different words." />
           ) : (
             <>
+              {best && (
+                <section aria-label="Best match" className={`flex flex-col gap-1 ${phone ? "px-3" : ""}`}>
+                  <SectionHeader title="Best match" level={2} />
+                  <div role="list" aria-label="Best match" className="row-group">
+                    <ListRow role="listitem" metaStyle="plain" href={best.href} leading={<Icon name={BEST_ICON[best.kind]} />} title={best.title} meta={meta(KIND_WORD[best.kind], best.snippet)} />
+                  </div>
+                </section>
+              )}
               {scope === "all" && (
                 <>
                   <ResultSection title="Projects" found={named.projects} onRetry={() => undefined}>
