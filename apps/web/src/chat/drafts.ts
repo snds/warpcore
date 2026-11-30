@@ -28,3 +28,25 @@ export function saveDraft(key: string, text: string) {
 export function clearDraftIfUnchanged(key: string, text: string) {
   if (readDraft(key) === text) saveDraft(key, "");
 }
+
+/**
+ * Another app's Ask (G9): the `/ask` link's query, held for the new chat to read once. The address goes to
+ * `/new` at once; the chat loads the reader (ask-link) only when something is held.
+ */
+const ASK_HELD = "warpcore.ask";
+export function holdAsk(search: string) {
+  try {
+    sessionStorage.setItem(ASK_HELD, search);
+  } catch {
+    // Nothing waits in the box; the person can ask again.
+  }
+}
+export function takeAsk(): string | null {
+  try {
+    const held = sessionStorage.getItem(ASK_HELD);
+    sessionStorage.removeItem(ASK_HELD);
+    return held;
+  } catch {
+    return null;
+  }
+}

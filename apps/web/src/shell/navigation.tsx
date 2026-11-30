@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { ASK_PATH, askLink, holdAskProject } from "../chat/ask-link";
-import { NEW_DRAFT, saveDraft } from "../chat/drafts";
+import { holdAsk } from "../chat/drafts";
 import { NEW_PATH, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
 
 /**
@@ -25,12 +24,8 @@ export const signInOutcome = () => signIn;
  */
 export function settleAddress() {
   // G9: another app's Ask lands as a new chat with the question in its box, in the project it names.
-  if (window.location.pathname.replace(/\/$/, "") === ASK_PATH) {
-    const link = askLink(window.location.search);
-    if (link) {
-      saveDraft(NEW_DRAFT, link.draft);
-      holdAskProject(link.project);
-    }
+  if (window.location.pathname.replace(/\/$/, "") === "/ask") {
+    holdAsk(window.location.search);
     window.history.replaceState(window.history.state, "", NEW_PATH);
     return;
   }

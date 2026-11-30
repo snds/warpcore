@@ -4,8 +4,7 @@ import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { holdReload, useReloadHold } from "../shell/can-reload";
-import { matchProject, takeAskProject } from "./ask-link";
-import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft } from "./drafts";
+import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft, takeAsk } from "./drafts";
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
 import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
@@ -193,15 +192,6 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [newPartition, setNewPartition] = useState<Partition>("personal");
   // The project a new chat is filed in once its first message creates it.
   const [newProjectId, setNewProjectId] = useState<string | null>(null);
-  // G9: a chat asked for from another app is filed in the project the link named, once projects load.
-  useEffect(() => {
-    const key = takeAskProject();
-    if (!key) return;
-    void api.projects().then((list) => {
-      const found = matchProject(list, key);
-      if (found) setNewProjectId(found.id);
-    }).catch(() => {});
-  }, []);
   const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
   const [newMark, setNewMark] = useState<{ id: string; seq: number } | null>(null);
   const positionsNow = useRef(positions);
@@ -214,6 +204,21 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     const route = currentRoute();
     return route.kind === "session" ? readDraft(route.id) : route.kind === "new" ? readDraft(NEW_DRAFT) : "";
   });
+  // G9: another app's Ask puts its question, quoted, in the new chat's box, and files the chat in the project it names.
+  useEffect(() => {
+    const search = takeAsk();
+    if (!search) return;
+    void import("./ask-link")
+      .then(async (m) => {
+        const link = m.askLink(search);
+        if (!link) return;
+        saveDraft(NEW_DRAFT, link.draft);
+        if (currentRoute().kind === "new") setDraftState(link.draft);
+        const id = link.project ? await m.askedProjectId(link.project) : null;
+        if (id) setNewProjectId(id);
+      })
+      .catch(() => {});
+  }, []);
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
   const [elsewhere, setElsewhere] = useState<Session | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
