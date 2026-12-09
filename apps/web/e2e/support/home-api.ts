@@ -8,12 +8,17 @@ import { chat, task, type Chat, type Task } from "./found";
  */
 
 export const NEW_CHAT = "cccccccc-cccc-4ccc-8ccc-000000000010";
-export const calls: { answers: unknown[]; patched: unknown[]; started: unknown[]; sent: unknown[] } = { answers: [], patched: [], started: [], sent: [] };
+export const calls: { answers: unknown[]; patched: unknown[]; started: unknown[]; sent: unknown[]; made: unknown[] } = { answers: [], patched: [], started: [], sent: [], made: [] };
 
 export const HARBOUR = "33333333-3333-4333-8333-333333333333";
 export const GARDEN = "33333333-3333-4333-8333-333333333334";
 const NOW = new Date().toISOString();
-const project = (id: string, name: string) => ({ id, name, folder: name.toLowerCase(), unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false });
+export const project = (id: string, name: string, archived = false) => ({ id, name, folder: name.toLowerCase(), unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived });
+export type Project = ReturnType<typeof project>;
+/** A project made inactive, for the walkthroughs that look for one (walk-projects.e2e.ts). */
+export const OLD_PIER = project("33333333-3333-4333-8333-333333333335", "Old pier", true);
+/** The project New project makes (walk-projects.e2e.ts). */
+export const MADE_PROJECT = "33333333-3333-4333-8333-333333333336";
 
 export const PLANS = chat(1, "Harbour plans", "", { projectId: HARBOUR });
 export const TIDES = chat(2, "Tide tables");
@@ -29,11 +34,15 @@ export const BEANS = task(3, SEEDS, "Plant the beans", "Plant them", { state: "d
 
 export const HARBOUR_CHAT = "cccccccc-cccc-4ccc-8ccc-000000000009";
 
-export async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING, BEANS] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
+export async function serve(
+  page: Page,
+  { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING, BEANS], projects = [project(GARDEN, "Garden"), project(HARBOUR, "Harbour")] }: { chats?: Chat[]; tasks?: Task[]; projects?: Project[] } = {},
+) {
   calls.answers = [];
   calls.patched = [];
   calls.started = [];
   calls.sent = [];
+  calls.made = [];
   const sent = ({ said: _said, ...row }: Chat) => row;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/**", async (r) => {
@@ -42,7 +51,12 @@ export async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks =
     const json = (body: unknown) => r.fulfill({ json: body });
     if (path === "/me") return json({ identity: { email: "dana@example.com", sub: "u1", name: "Dana" } });
     if (path === "/sessions" && r.request().method() !== "POST") return json({ sessions: url.searchParams.get("archived") === "true" ? [] : chats.map(sent) });
-    if (path === "/projects") return json({ projects: [project(GARDEN, "Garden"), project(HARBOUR, "Harbour")] });
+    if (path === "/projects" && r.request().method() === "POST") {
+      const body = r.request().postDataJSON() as { name: string; partition: string };
+      calls.made.push(body);
+      return r.fulfill({ status: 201, json: { project: { ...project(MADE_PROJECT, body.name), partition: body.partition } } });
+    }
+    if (path === "/projects") return json({ projects });
     if (path === `/projects/${HARBOUR}` && r.request().method() === "PATCH") {
       calls.patched.push(r.request().postDataJSON());
       return json({ project: { ...project(HARBOUR, "Harbour"), ...r.request().postDataJSON() } });
@@ -61,6 +75,13 @@ export async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks =
         ],
         workspace: false,
         found: null,
+      });
+    // What a project knows (SCR-project's Context, walk-projects.e2e.ts): one note.
+    if (path === "/brain/notes")
+      return json({
+        notes: [{ itemId: "note-1", projectId: HARBOUR, kind: "note", path: "deploy.md", text: "Deploys back up first.", version: 1, hash: "h1" }],
+        proposals: [],
+        asOf: NOW,
       });
     if (path === "/projects/context/folders") return json({ folders: [], workspace: false });
     if (path === "/sources") return json({ sources: [{ id: "eeeeeeee-eeee-4eee-8eee-000000000001", name: "npm", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: "2026-11-20T10:00:00.000Z" }], keysAllowed: false });

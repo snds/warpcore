@@ -100,6 +100,18 @@
       ],
       "skip_exit": 78,
       "covers": "the four task screens' 12 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:projects": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-projects",
+        "SCR-project"
+      ],
+      "skip_exit": 78,
+      "covers": "Projects' and a project's 6 brief tasks on stand-in data, on a phone, steps counted against each step_target; never on Windows"
     }
   }
 }

@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-projects.1
     goal: "Open a project"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-projects.e2e.ts
   - id: TASK-SCR-projects.2
     goal: "Make a new project"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-projects.e2e.ts
   - id: TASK-SCR-projects.3
     goal: "Find an inactive project"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-projects.e2e.ts
 data:
   - object: OBJ-project
     volume: "typical 10, max 100"

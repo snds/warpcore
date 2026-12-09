@@ -67,7 +67,7 @@ export function ProjectsPage() {
                 <ListRow
                   role="listitem"
                   metaStyle="plain"
-                  render={<button type="button" className="text-left" onClick={() => setImporting(true)} />}
+                  onClick={() => setImporting(true)}
                   leading={<IconTile icon="download" size="m" />}
                   title="Import"
                   meta="From Claude, Claude Code, or Codex"
@@ -87,7 +87,7 @@ export function ProjectsPage() {
                 <ListRow
                   role="listitem"
                   metaStyle="plain"
-                  render={<button type="button" className="text-left" onClick={() => setShowingInactive(true)} />}
+                  onClick={() => setShowingInactive(true)}
                   leading={<IconTile icon="archive" size="m" />}
                   title="Inactive projects"
                   meta={phone ? "Archived chats stay with them" : inactive.length === 1 ? "1 project" : `${inactive.length} projects`}
