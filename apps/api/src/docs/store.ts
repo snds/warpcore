@@ -1,13 +1,18 @@
 import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { searchWords, type Doc, type DocKind, type LibraryItem, type LibraryPage } from "@warpcore/contracts";
+import { DOC_CHANGES, searchWords, type Doc, type DocChange, type DocKind, type LibraryItem, type LibraryPage } from "@warpcore/contracts";
 import { htmlBlocksIn } from "@warpcore/contracts/html-blocks";
 import type { Db } from "../db/client";
-import { docs, messages, searchVector, sessions } from "../db/schema";
+import { docs, docVersions, messages, searchVector, sessions } from "../db/schema";
 import { createProjectStore } from "../projects/store";
 import { snippetFor } from "../sessions/store";
 import { textOfState } from "./text";
 
 export const LIBRARY_PAGE = 100;
+
+/** Saves this close to a sitting's last one fold into it, so the Changes tab lists sittings, not keystrokes. */
+export const SITTING_MS = 10 * 60_000;
+/** How many sittings a doc keeps. Older ones go. */
+export const KEPT_VERSIONS = 50;
 
 const COLUMNS = { id: docs.id, sessionId: docs.sessionId, projectId: docs.projectId, kind: docs.kind, title: docs.title, createdAt: docs.createdAt, updatedAt: docs.updatedAt };
 
@@ -167,9 +172,36 @@ export function createDocStore(db: Db) {
       return row?.state ?? null;
     },
 
-    /** Writes nothing if the doc has been deleted since. */
-    async saveState(id: string, state: Uint8Array, text?: string): Promise<void> {
-      await db.update(docs).set({ state, text: text ?? textOfState(state), updatedAt: sql`now()` }).where(eq(docs.id, id));
+    /**
+     * Writes nothing if the doc has been deleted since. When what it says changed, the Changes tab's record
+     * follows: the sitting under way takes the new text, or a new sitting starts after SITTING_MS. A doc
+     * saved before the record began gets its old text as the first sitting, so its first change shows.
+     */
+    async saveState(id: string, state: Uint8Array, text?: string, now = new Date()): Promise<void> {
+      const said = text ?? textOfState(state);
+      await db.transaction(async (tx) => {
+        const [before] = await tx.select({ text: docs.text, updatedAt: docs.updatedAt }).from(docs).where(eq(docs.id, id)).for("update");
+        if (!before) return;
+        await tx.update(docs).set({ state, text: said, updatedAt: now }).where(eq(docs.id, id));
+        if ((before.text ?? "") === said) return;
+        const [last] = await tx.select({ id: docVersions.id, savedAt: docVersions.savedAt }).from(docVersions).where(eq(docVersions.docId, id)).orderBy(desc(docVersions.savedAt)).limit(1);
+        if (!last && before.text) await tx.insert(docVersions).values({ docId: id, text: before.text, createdAt: before.updatedAt, savedAt: before.updatedAt });
+        if (last && now.getTime() - last.savedAt.getTime() < SITTING_MS) {
+          await tx.update(docVersions).set({ text: said, savedAt: now }).where(eq(docVersions.id, last.id));
+          return;
+        }
+        await tx.insert(docVersions).values({ docId: id, text: said, createdAt: now, savedAt: now });
+        // Past KEPT_VERSIONS, the oldest go.
+        const kept = tx.select({ id: docVersions.id }).from(docVersions).where(eq(docVersions.docId, id)).orderBy(desc(docVersions.savedAt)).limit(KEPT_VERSIONS);
+        await tx.delete(docVersions).where(and(eq(docVersions.docId, id), sql`${docVersions.id} not in ${kept}`));
+      });
+    },
+
+    /** The Changes tab's record, newest first. `null` for another viewer's, exactly as for one that doesn't exist. */
+    async changes(ownerSub: string, id: string): Promise<DocChange[] | null> {
+      if (!(await owns(ownerSub, id))) return null;
+      const rows = await db.select({ savedAt: docVersions.savedAt, text: docVersions.text }).from(docVersions).where(eq(docVersions.docId, id)).orderBy(desc(docVersions.savedAt)).limit(DOC_CHANGES);
+      return rows.map((row) => ({ savedAt: row.savedAt.toISOString(), text: row.text }));
     },
   };
 }

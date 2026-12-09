@@ -68,9 +68,20 @@ export async function open(page: Page, path = "/docs", items: object[] = ITEMS) 
     if (fresh) return r.fulfill({ json: { doc: { ...doc(MADE, fresh.chat, (fresh.body as { title: string }).title, (fresh.body as { kind: string }).kind), sessionTitle: null, snippet: null } } });
     return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That isn't here any more." } } });
   });
+  // A doc's Changes tab: The plan's two sittings, newest first. Any other doc has none yet.
+  await page.route(/\/api\/docs\/[0-9a-f-]{36}\/changes$/, (r) => {
+    const id = r.request().url().split("/docs/")[1]!.slice(0, 36);
+    return r.fulfill({ json: { changes: id === PLAN ? PLAN_CHANGES : [] } });
+  });
   await page.goto(path);
   return asked;
 }
+
+/** What The plan said after each sitting, newest first: one line changed, one added. */
+export const PLAN_CHANGES = [
+  { savedAt: "2026-12-09T14:40:00.000Z", text: "Ship the docs tab\nTest it on a phone\nWrite the release note" },
+  { savedAt: "2026-12-08T09:15:00.000Z", text: "Ship the docs tab\nTest it" },
+];
 
 export const docs = (page: Page) => page.getByRole("region", { name: "Library" });
 export const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });

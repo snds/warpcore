@@ -15,9 +15,11 @@ tasks:
   - id: TASK-SCR-workspace.2
     goal: "Open an item that needs attention"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-notes.e2e.ts
   - id: TASK-SCR-workspace.3
     goal: "Go to Synapse for upkeep"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-notes.e2e.ts
 data:
   - object: OBJ-note
     volume: "the workspace's items"

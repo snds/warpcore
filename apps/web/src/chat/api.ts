@@ -1,4 +1,4 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -207,6 +207,8 @@ export const api = {
   pages: (before?: string) => request(PagesResponse, `/pages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   /** One doc by its id, with its chat's title (Warpcore 13): what `/docs/<id>` opens on. */
   doc: (id: string) => request(DocResponse, `/docs/${id}`).then((r) => r.doc),
+  /** What a doc said after each sitting, newest first: its Changes tab (SCR-doc). */
+  docChanges: (id: string) => request(DocChangesResponse, `/docs/${id}/changes`).then((r) => r.changes),
   docs: (sessionId: string) => request(z.object({ docs: z.array(Doc) }), `/sessions/${sessionId}/docs`).then((r) => r.docs),
   createDoc: (sessionId: string, title: string, kind: DocKind) => request(z.object({ doc: Doc }), `/sessions/${sessionId}/docs`, { title, kind }).then((r) => r.doc),
   renameDoc: (id: string, title: string) => request(z.object({ doc: Doc }), `/docs/${id}`, { title }, "PATCH").then((r) => r.doc),

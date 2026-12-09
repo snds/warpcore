@@ -25,6 +25,15 @@ export function walk(screen: string, taskId: string) {
       steps += 1;
       await target.click();
     },
+    /**
+     * The last step hands off to another app through a link (Synapse's `sy-app://`): one step. A browser
+     * test can't follow a link into an app, so this checks the link is there to press, and doesn't press it.
+     */
+    async handOff(link: Locator) {
+      await expect(link).toBeVisible();
+      await expect(link).toBeEnabled();
+      steps += 1;
+    },
     /** Type what the person means (not a step), then send it with one press of `send` (one step). */
     async submit(field: Locator, text: string, send: Locator) {
       await field.fill(text);

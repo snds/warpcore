@@ -4,8 +4,8 @@ import { walk } from "./support/walk";
 
 /**
  * The top tasks of Notes and Workspace (design/screens/SCR-notes, SCR-workspace), each done from a fresh screen on realistic data
- * and counted against its brief's step target. On a laptop. Runs in CI, never on Windows. Workspace's rows open
- * nothing by design (each is done on a computer), so its second and third tasks have no walkthrough.
+ * and counted against its brief's step target. On a laptop. Runs in CI, never on Windows. Workspace's last
+ * steps hand off to Synapse through its own links, which a browser test checks but can't follow.
  */
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -77,5 +77,32 @@ test("TASK-SCR-workspace.1: see the state of my own workspace", async ({ page })
   const state = page.getByRole("list", { name: "State" }).or(page.getByRole("region", { name: "State" }));
   await expect(state.first()).toContainText("2 things for you");
   await expect(state.first()).toContainText("Backup failed last night");
+  w.done();
+});
+
+test("TASK-SCR-workspace.2: open an item that needs attention", async ({ page }) => {
+  await serve(page);
+  // Synapse links the backup to its own check. The sign-in has no link, so it opens Synapse's upkeep.
+  const glance = { ...GLANCE, forYou: [GLANCE.forYou[0], { ...GLANCE.forYou[1], link: "sy-app://health?check=backup.last" }] };
+  await page.route("**/api/workspace/glance", (r) => r.fulfill({ json: { glance } }));
+  await page.goto("/workspace");
+  const w = walk("SCR-workspace", "TASK-SCR-workspace.2");
+  await w.click(page.getByRole("button", { name: /Backup failed last night/ }));
+  const layer = page.getByRole("dialog", { name: "Backup failed last night" });
+  await expect(layer).toContainText("Do this in Synapse, on Personal MBP.");
+  // The last step hands off to Synapse, at the item. A browser test can't follow a link into an app, so it checks where it goes.
+  await expect(layer.getByRole("link", { name: "Open Synapse" })).toHaveAttribute("href", "sy-app://health?check=backup.last");
+  await w.handOff(layer.getByRole("link", { name: "Open Synapse" }));
+  w.done();
+});
+
+test("TASK-SCR-workspace.3: go to Synapse for upkeep", async ({ page }) => {
+  await serve(page);
+  await page.route("**/api/workspace/glance", (r) => r.fulfill({ json: { glance: GLANCE } }));
+  await page.goto("/workspace");
+  const w = walk("SCR-workspace", "TASK-SCR-workspace.3");
+  const open = page.getByRole("link", { name: "Open Synapse" });
+  await expect(open).toHaveAttribute("href", "sy-app://health?show=upkeep");
+  await w.handOff(open);
   w.done();
 });
