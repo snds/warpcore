@@ -1,0 +1,14 @@
+# Flow (G1) for JOB-03, Monday morning. Adopted from the design core's J3 and the built screens.
+id: FLOW-01
+job: JOB-03
+steps:
+  - id: STEP-01.01
+    screen: SCR-home
+    action: Open Warpcore; Home shows what needs you first
+  - id: STEP-01.02
+    screen: SCR-home
+    action: Answer the first item in Needs you, or open it
+    failure: tasks fail to load
+  - id: STEP-01.03
+    screen: SCR-home
+    action: Check Working for anything stuck

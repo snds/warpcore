@@ -1,0 +1,68 @@
+# Jobs (P2, G0). Adopted from the design core's 11 journeys (section I). Each cites Sean's words or a named guess.
+jobs:
+  - id: JOB-01
+    situation: "When I have a quick question that my own notes could answer"
+    motivation: "I want to ask without leaving what I'm doing"
+    outcome: "so I get an answer with its sources in one step"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [INS-0003]
+  - id: JOB-02
+    situation: "When I have a goal or a Linear issue"
+    motivation: "I want to start a project from it"
+    outcome: "so the work has one home with its own context"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [INS-0001]
+  - id: JOB-03
+    situation: "When I come back after a weekend to sessions on several computers"
+    motivation: "I want to see what needs me and what happened"
+    outcome: "so I find my place in a minute"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [INS-0002]
+  - id: JOB-04
+    situation: "When I'm away from my desk and a worker needs me"
+    motivation: "I want to decide from my phone"
+    outcome: "so work doesn't wait for me to get back"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [INS-0005]
+  - id: JOB-05
+    situation: "When one piece of work could go faster with several workers"
+    motivation: "I want to split it without them clashing"
+    outcome: "so it finishes sooner with no conflicting changes"
+    roles: [ROLE-practitioner, ROLE-expert]
+    cites: [ASM-0005]
+  - id: JOB-06
+    situation: "When an issue is ready to work on"
+    motivation: "I want it taken to a reviewed PR with Linear kept in step"
+    outcome: "so the tracker never needs updating by hand"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [ASM-0003]
+  - id: JOB-07
+    situation: "When I get another computer, with or without a GPU"
+    motivation: "I want to add it to Warpcore"
+    outcome: "so workers and models can run there"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [ASM-0001]
+  - id: JOB-08
+    situation: "When Warpcore lacks something I need"
+    motivation: "I want to add a plugin safely"
+    outcome: "so I extend it without giving away secrets"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [ASM-0003]
+  - id: JOB-09
+    situation: "When an idea comes up away from the right place"
+    motivation: "I want to capture it in one step"
+    outcome: "so it lands in the right project later"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [INS-0003]
+  - id: JOB-10
+    situation: "When sessions and tasks have piled up"
+    motivation: "I want to clean up the sprawl safely"
+    outcome: "so only live work is in front of me"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [INS-0002]
+  - id: JOB-11
+    situation: "When one project's work depends on another's"
+    motivation: "I want to request work from the other project under its own rules"
+    outcome: "so each project's context stays true to it"
+    roles: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    cites: [INS-0001]

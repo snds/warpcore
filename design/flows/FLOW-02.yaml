@@ -1,0 +1,11 @@
+# Flow (G1) for JOB-04, phone triage. The phone opens on the same Home.
+id: FLOW-02
+job: JOB-04
+steps:
+  - id: STEP-02.01
+    screen: SCR-home
+    action: Open the installed app on the phone; Home shows Needs you
+  - id: STEP-02.02
+    screen: SCR-home
+    action: Approve or answer from the row
+    failure: an approval fails to send

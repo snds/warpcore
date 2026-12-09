@@ -1,0 +1,117 @@
+# Sitemap (IA-02, IA-10). Adopted from apps/web/src/chat/route.ts and the sidebar's labels.
+# Every route the code answers is listed; .design-harness.json `routes` must match.
+nav:
+  - id: NAV-home
+    route: "/"
+    label: "Home"
+    serves: JOB-03
+    parent: null
+    label_source: INS-0002
+  - id: NAV-new
+    route: "/new"
+    label: "New chat"
+    serves: JOB-01
+    parent: NAV-home
+    label_source: INS-0003
+  - id: NAV-chats
+    route: "/chats"
+    label: "Chats"
+    serves: JOB-01
+    parent: NAV-home
+    label_source: INS-0003
+  - id: NAV-chat
+    route: "/c/:chat"
+    label: "Chat"
+    serves: JOB-01
+    parent: NAV-chats
+    label_source: INS-0003
+  - id: NAV-projects
+    route: "/projects"
+    label: "Projects"
+    serves: JOB-02
+    parent: null
+    label_source: INS-0001
+  - id: NAV-project
+    route: "/projects/:project"
+    label: "Project"
+    serves: JOB-02
+    parent: NAV-projects
+    label_source: INS-0001
+  - id: NAV-project/settings
+    route: "/projects/:project/settings"
+    label: "Project settings"
+    serves: JOB-11
+    parent: NAV-project
+    label_source: INS-0001
+  - id: NAV-library
+    route: "/docs"
+    label: "Library"
+    serves: JOB-09
+    parent: null
+    label_source: ASM-0002
+  - id: NAV-doc
+    route: "/docs/:doc"
+    label: "Doc"
+    serves: JOB-09
+    parent: NAV-library
+    label_source: ASM-0002
+  - id: NAV-tasks
+    route: "/tasks"
+    label: "Tasks"
+    serves: JOB-06
+    parent: NAV-home
+    label_source: ASM-0005
+  - id: NAV-tasks/new
+    route: "/tasks/new"
+    label: "New task"
+    serves: JOB-06
+    parent: NAV-tasks
+    label_source: ASM-0003
+  - id: NAV-task
+    route: "/tasks/:task"
+    label: "Task"
+    serves: JOB-06
+    parent: NAV-tasks
+    label_source: ASM-0005
+  - id: NAV-task/review
+    route: "/tasks/:task/review"
+    label: "Review"
+    serves: JOB-06
+    parent: NAV-task
+    label_source: ASM-0005
+  - id: NAV-search
+    route: "/search"
+    label: "Search"
+    serves: JOB-03
+    parent: null
+    label_source: INS-0002
+  - id: NAV-spend
+    route: "/spend"
+    label: "Spend"
+    serves: JOB-07
+    parent: NAV-settings
+    label_source: ASM-0001
+  - id: NAV-workspace
+    route: "/workspace"
+    label: "Workspace"
+    serves: JOB-01
+    parent: null
+    label_source: INS-0006
+  - id: NAV-automations
+    route: "/automations"
+    label: "Automations"
+    serves: JOB-10
+    parent: null
+    label_source: ASM-0005
+  - id: NAV-notes
+    route: "/notes"
+    label: "Notes"
+    serves: JOB-01
+    parent: NAV-project
+    label_source: INS-0003
+  - id: NAV-settings
+    route: "/settings"
+    label: "Settings"
+    serves: JOB-08
+    parent: null
+    label_source: ASM-0002

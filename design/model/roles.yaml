@@ -1,0 +1,33 @@
+# Role matrix (IA-11). Adopted from the design core's three personas. One person can hold one role;
+# a shared computer gives each person their own account (D20), so no role sees another's projects.
+roles:
+  - id: ROLE-practitioner
+    source: INS-0002
+    can:
+      OBJ-project: [create, view, change rules, link, archive]
+      OBJ-conversation: [start, view, move to a project, archive]
+      OBJ-task: [create, view, approve, stop, merge]
+      OBJ-worker: [start, watch, steer, stop]
+      OBJ-approval: [answer, batch-answer low risk]
+      OBJ-note: [view, accept proposal, undo]
+      OBJ-computer: [add, pair, view]
+  - id: ROLE-newcomer
+    source: ASM-0002
+    can:
+      OBJ-project: [create, view]
+      OBJ-conversation: [start, view, move to a project]
+      OBJ-task: [create, view, approve]
+      OBJ-worker: [watch, stop]
+      OBJ-approval: [answer]
+      OBJ-note: [view, accept proposal, undo]
+      OBJ-computer: [add, view]
+  - id: ROLE-expert
+    source: ASM-0004
+    can:
+      OBJ-project: [create, view, change rules, link, archive]
+      OBJ-conversation: [start, view, move to a project, archive]
+      OBJ-task: [create, view, approve, stop, merge, compare engines]
+      OBJ-worker: [start, watch, steer, stop, split]
+      OBJ-approval: [answer, batch-answer low risk]
+      OBJ-note: [view, accept proposal, undo]
+      OBJ-computer: [add, pair, view, change profile]

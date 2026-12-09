@@ -1,0 +1,46 @@
+{
+  "design_dir": "design",
+  "results_dir": ".design-harness",
+  "tokens": [
+    "pkg:@unicron/tokens:tokens/**/*.json"
+  ],
+  "tokens_exclude": [
+    "@unicron/tokens/tokens/figma/*"
+  ],
+  "contracts": [
+    "**/*.contract.json",
+    "**/*.contract.yaml"
+  ],
+  "stories": [
+    "**/*.stories.*"
+  ],
+  "routes": [
+    "/",
+    "/new",
+    "/chats",
+    "/c/:chat",
+    "/projects",
+    "/projects/:project",
+    "/projects/:project/settings",
+    "/docs",
+    "/docs/:doc",
+    "/tasks",
+    "/tasks/new",
+    "/tasks/:task",
+    "/tasks/:task/review",
+    "/search",
+    "/spend",
+    "/workspace",
+    "/automations",
+    "/notes",
+    "/settings"
+  ],
+  "app_url": null,
+  "start": "pnpm --filter @warpcore/web dev",
+  "figma": [
+    "nmLJwY8cugquuZqs8xyZr9"
+  ],
+  "upstream_ds": [
+    "@unicron/ui"
+  ]
+}

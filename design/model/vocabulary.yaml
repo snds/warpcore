@@ -1,0 +1,37 @@
+# Controlled vocabulary (CD-01). Adopted from the design core's table A.1: the words people see,
+# and the mechanism words that stay behind Details. Where the built app renamed a word (Needs you,
+# To review), the built word wins and the design core's word is banned. Vale and lint-words can read this list.
+terms:
+  - term: "Project"
+    banned: ["workspace project", "repo", "space"]
+    source: INS-0001
+  - term: "Conversation"
+    banned: ["thread", "session"]
+    source: INS-0003
+  - term: "Task"
+    banned: ["job", "issue", "ticket"]
+    source: ASM-0002
+  - term: "Worker"
+    banned: ["agent", "engine", "sandbox"]
+    source: ASM-0004
+  - term: "Needs you"
+    banned: ["Waiting on you", "needs_input", "blocked", "elicitation"]
+    source: ASM-0005
+  - term: "To review"
+    banned: ["Ready to check", "in review", "review state"]
+    source: ASM-0005
+  - term: "Continue in project"
+    banned: ["move", "migrate", "handoff"]
+    source: INS-0003
+  - term: "In use by"
+    banned: ["claim", "lease", "lock"]
+    source: ASM-0004
+  - term: "What the project knows"
+    banned: ["baton", "memory bank", "SESSION-STATE"]
+    source: INS-0001
+  - term: "Computers"
+    banned: ["device", "node", "server", "coordinator"]
+    source: ASM-0001
+  - term: "Connections"
+    banned: ["plugin", "MCP server", "integration"]
+    source: ASM-0002

@@ -1,0 +1,63 @@
+# Object model (IA-01). Adopted from the design core's section C.1; user words in `label`.
+# Volumes are guesses until analytics exist (ASM-0005).
+objects:
+  - id: OBJ-project
+    label: Project
+    attributes: [name, icon, colour, goal, folder, repos, tracker, rules, memory scope, state]
+    relationships: [has one project chat, has many conversations, has many tasks, has many notes, links to OBJ-project]
+    actions: [create, open, change rules, link, pause, archive]
+    volume: "typical 10 per person, max 100"
+  - id: OBJ-conversation
+    label: Conversation
+    attributes: [title, kind, project, moved to, archived reason, suggested project]
+    relationships: [belongs to OBJ-project or none, has many steps, may start OBJ-task]
+    actions: [start, rename, continue in project, keep here, archive, restore]
+    volume: "typical 30 a week, max 5000 kept"
+  - id: OBJ-task
+    label: Task
+    attributes: [short id, title, goal, plan, state, priority, origin, Linear issue, next step, PR, result]
+    relationships: [belongs to OBJ-project, has many OBJ-worker, has sub-tasks, mirrors a Linear issue]
+    actions: [create, approve plan, start, stop, review, merge, mark done]
+    volume: "typical 20 open per project, max 1000"
+  - id: OBJ-worker
+    label: "Worker (helper for newcomers)"
+    attributes: [engine, where it runs, state, recap line, unread]
+    relationships: [works on OBJ-task, runs on OBJ-computer, holds OBJ-claim]
+    actions: [start, watch, steer, stop, continue elsewhere, split]
+    volume: "typical 3 at once, max set by project rules"
+  - id: OBJ-approval
+    label: Waiting on you
+    attributes: [kind, options, risk, batchable, scope, expires]
+    relationships: [raised by OBJ-worker]
+    actions: [answer, batch-answer, snooze]
+    volume: "typical 10 a day, max 200 open"
+  - id: OBJ-artifact
+    label: Files and outputs
+    attributes: [kind, title, address, comments]
+    relationships: [belongs to OBJ-project, made by OBJ-worker or a person]
+    actions: [open beside the chat, comment, share, delete]
+    volume: "typical 50 per project, max 5000"
+  - id: OBJ-note
+    label: What the project knows
+    attributes: [kind, source path, line, version]
+    relationships: [belongs to OBJ-project or the person's workspace, cited by answers]
+    actions: [view, accept proposal, reject proposal, undo]
+    volume: "typical 100 per project"
+  - id: OBJ-claim
+    label: "In use by"
+    attributes: [holder, target, mode, lease until]
+    relationships: [held by OBJ-worker, checked across projects sharing a repo]
+    actions: [view why waiting]
+    volume: "typical 0 to 5 per project"
+  - id: OBJ-computer
+    label: Computers
+    attributes: [name, kind, runs workers, models, online, asleep]
+    relationships: [runs OBJ-worker, pairs to the server]
+    actions: [add, pair, change profile, remove]
+    volume: "typical 3 per person, max 10"
+  - id: OBJ-automation
+    label: Automations
+    attributes: [name, schedule, project, last run, state]
+    relationships: [belongs to OBJ-project, starts OBJ-task]
+    actions: [create, pause, run now, delete]
+    volume: "typical 5 per person"
