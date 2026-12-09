@@ -16,7 +16,6 @@
 |---|---|
 | Ask a question in one step | 1 |
 | Pick a model or a way to start before sending | 2 |
-| Attach a file and send | 3 |
 
 ## What's on it
 
@@ -48,6 +47,7 @@ A question is sent within 5 seconds of opening, checked 2027-01-31.
 ## Not part of this screen
 
 - Choosing a project before asking
+- Attaching a file: the box has no way to attach yet (Sean, 2026-12-09)
 
 ## Why it's built this way
 

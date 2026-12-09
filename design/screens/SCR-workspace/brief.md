@@ -11,6 +11,7 @@ tasks:
   - id: TASK-SCR-workspace.1
     goal: "See the state of my own workspace"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-notes.e2e.ts
   - id: TASK-SCR-workspace.2
     goal: "Open an item that needs attention"
     step_target: 2

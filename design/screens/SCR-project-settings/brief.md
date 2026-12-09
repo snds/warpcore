@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-project-settings.1
     goal: "Change the project's name or look"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-project-settings.e2e.ts
   - id: TASK-SCR-project-settings.2
     goal: "Add a repo or folder"
     step_target: 3
+    walkthrough: apps/web/e2e/walk-project-settings.e2e.ts
   - id: TASK-SCR-project-settings.3
     goal: "Make the project inactive"
     step_target: 3
+    walkthrough: apps/web/e2e/walk-project-settings.e2e.ts
 data:
   - object: OBJ-project
     volume: "one"

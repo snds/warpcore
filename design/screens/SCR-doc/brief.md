@@ -11,9 +11,11 @@ tasks:
   - id: TASK-SCR-doc.1
     goal: "Read the doc"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-docs.e2e.ts
   - id: TASK-SCR-doc.2
     goal: "Edit it"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-docs.e2e.ts
   - id: TASK-SCR-doc.3
     goal: "See what changed"
     step_target: 2

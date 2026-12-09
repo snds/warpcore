@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-chat.1
     goal: "Read the answer and its sources"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-chat.e2e.ts
   - id: TASK-SCR-chat.2
     goal: "Reply or continue a stopped answer"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-chat.e2e.ts
   - id: TASK-SCR-chat.3
     goal: "Open what the chat made beside it"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-chat.e2e.ts
 data:
   - object: OBJ-conversation
     volume: "typical 50 messages, max several thousand"

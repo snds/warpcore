@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-search.1
     goal: "Find a chat, doc or task by words"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-chats.e2e.ts
   - id: TASK-SCR-search.2
     goal: "Ask about it in a new chat"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-chats.e2e.ts
   - id: TASK-SCR-search.3
     goal: "Narrow to one kind"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-chats.e2e.ts
 data:
   - object: OBJ-conversation
     volume: "all"

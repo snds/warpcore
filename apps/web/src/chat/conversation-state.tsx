@@ -531,6 +531,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (id) {
         if (openedId.current !== id) await show(id);
       } else if (openedId.current !== null) showNew();
+      // Already on a new chat (from Search or Home, say), arriving at /new: what was handed to it waits in its
+      // draft (Search's Ask, the command menu's Ask), so read it again. Before, the box kept its old words.
+      else if (route.kind === "new") setDraftState(readDraft(NEW_DRAFT));
     },
     [show, showNew],
   );

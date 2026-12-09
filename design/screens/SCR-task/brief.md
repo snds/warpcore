@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-task.1
     goal: "See where the task is"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
   - id: TASK-SCR-task.2
     goal: "Answer its question or approve its plan"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
   - id: TASK-SCR-task.3
     goal: "Stop it"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
 data:
   - object: OBJ-task
     volume: "one"

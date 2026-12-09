@@ -12,12 +12,15 @@ tasks:
   - id: TASK-SCR-settings.1
     goal: "Connect a model provider"
     step_target: 3
+    walkthrough: apps/web/e2e/walk-settings.e2e.ts
   - id: TASK-SCR-settings.2
     goal: "Change appearance"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-settings.e2e.ts
   - id: TASK-SCR-settings.3
     goal: "Check the version and update"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-settings.e2e.ts
 data:
   - object: OBJ-computer
     volume: "typical 3"

@@ -78,7 +78,7 @@
       ],
       "covers": "axe WCAG 2.2 AA in the browser tests, target size and labels; never on Windows"
     },
-    "walk": {
+    "walk:home": {
       "checks": [
         "UX-03",
         "UX-04"
@@ -86,6 +86,82 @@
       "subject": "SCR-home",
       "skip_exit": 78,
       "covers": "Home's 3 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:tasks": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-tasks",
+        "SCR-task",
+        "SCR-task-new",
+        "SCR-task-review"
+      ],
+      "skip_exit": 78,
+      "covers": "the four task screens' 12 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:projects": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-projects",
+        "SCR-project",
+        "SCR-project-settings"
+      ],
+      "skip_exit": 78,
+      "covers": "Projects', a project's and its settings' 9 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:chats": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-chats",
+        "SCR-new",
+        "SCR-search"
+      ],
+      "skip_exit": 78,
+      "covers": "Chats', New chat's and Search's brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:settings": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-settings",
+        "SCR-spend",
+        "SCR-automations"
+      ],
+      "skip_exit": 78,
+      "covers": "Settings', Spend's and Automations' 9 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:docs": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-library",
+        "SCR-doc",
+        "SCR-notes",
+        "SCR-workspace"
+      ],
+      "skip_exit": 78,
+      "covers": "the Library's, a doc's, Notes' and Workspace's walkable brief tasks (9 of 12: a doc has no Changes, Workspace rows open nothing) on stand-in data; never on Windows"
+    },
+    "walk:chat": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": "SCR-chat",
+      "skip_exit": 78,
+      "covers": "a chat's 3 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
     }
   }
 }

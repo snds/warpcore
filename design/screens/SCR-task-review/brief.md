@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-task-review.1
     goal: "Read the changes"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
   - id: TASK-SCR-task-review.2
     goal: "Approve: push or open a PR"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
   - id: TASK-SCR-task-review.3
     goal: "Reject"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
 data:
   - object: OBJ-task
     volume: "one"

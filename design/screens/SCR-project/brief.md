@@ -12,12 +12,15 @@ tasks:
   - id: TASK-SCR-project.1
     goal: "See this project's open chats and tasks"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-projects.e2e.ts
   - id: TASK-SCR-project.2
     goal: "Open the project's chat"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-projects.e2e.ts
   - id: TASK-SCR-project.3
     goal: "See what the project knows"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-projects.e2e.ts
 data:
   - object: OBJ-project
     volume: "one"

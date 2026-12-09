@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-library.1
     goal: "Find a doc"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-docs.e2e.ts
   - id: TASK-SCR-library.2
     goal: "Filter by kind"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-docs.e2e.ts
   - id: TASK-SCR-library.3
     goal: "Open a doc"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-docs.e2e.ts
 data:
   - object: OBJ-artifact
     volume: "typical 50, max 5000"
