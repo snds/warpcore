@@ -12,12 +12,15 @@ tasks:
   - id: TASK-SCR-chats.1
     goal: "Find a chat and open it"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-chats.e2e.ts
   - id: TASK-SCR-chats.2
     goal: "Show only unread"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-chats.e2e.ts
   - id: TASK-SCR-chats.3
     goal: "Archive chats I'm done with"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-chats.e2e.ts
 data:
   - object: OBJ-conversation
     volume: "typical 100, max 5000 kept"

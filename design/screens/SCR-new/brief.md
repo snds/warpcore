@@ -11,9 +11,11 @@ tasks:
   - id: TASK-SCR-new.1
     goal: "Ask a question in one step"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-chats.e2e.ts
   - id: TASK-SCR-new.2
     goal: "Pick a model or a way to start before sending"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-chats.e2e.ts
   - id: TASK-SCR-new.3
     goal: "Attach a file and send"
     step_target: 3

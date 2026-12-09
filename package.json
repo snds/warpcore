@@ -22,6 +22,7 @@
     "walk": "pnpm --filter @warpcore/web walk",
     "walk:home": "pnpm --filter @warpcore/web walk -g TASK-SCR-home",
     "walk:tasks": "pnpm --filter @warpcore/web walk -g TASK-SCR-task",
+    "walk:chats": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-(chats|new|search)\\.'",
     "walk:projects": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-projects?\\.'",
     "shots": "pnpm --filter @warpcore/web shots",
     "check": "pnpm typecheck && pnpm lint:tokens && pnpm lint:words && pnpm contrast && pnpm test && pnpm build && pnpm perf:bundle && pnpm canary:bundle && pnpm ds:ratchet && pnpm a11y"
