@@ -1,0 +1,12 @@
+# Waivers for osv-scanner (the review-harness `dependencies` check). Approved by Sean on 2026-12-09
+# (PR #148). Owner: Sean. Each entry expires on 2027-02-28 and then fails the check again on its own.
+
+[[IgnoredVulns]]
+id = "GHSA-mf5v-w3w3-f6cg"
+ignoreUntil = 2027-02-28
+reason = "opentelemetry-api 1.39.1: openhands-sdk needs lmnr <0.8, and lmnr 0.7 pins it (relock tried 2026-12-09, no solution). Owner: Sean."
+
+[[IgnoredVulns]]
+id = "GHSA-xcq7-p3pf-p88h"
+ignoreUntil = 2027-02-28
+reason = "Same pin as GHSA-mf5v-w3w3-f6cg. Owner: Sean."

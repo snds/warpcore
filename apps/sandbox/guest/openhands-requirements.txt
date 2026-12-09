@@ -4,7 +4,7 @@
 # packages (security audit, 2026-11-30):
 #   uv lock -P fsspec==2026.6.0 -P pypdf==6.21.4 -P aiohttp==3.14.5 -P oauthlib==4.0.1 -P pyjwt==2.15.1 \
 #     -P soupsieve -P pyasn1==0.6.5 -P dnspython==2.9.2 -P multidict==6.9.1 -P filelock==4.3.0 (2026-12-09)
-# Still open: opentelemetry-api 1.39.1, which lmnr pins; the weekly dependency check watches for its fix.
+# Still open: opentelemetry-api 1.39.1, which lmnr pins; waived until 2027-02-28 in osv-scanner.toml beside this file.
 # Wheels are musllinux where a package has one; only func-timeout builds from source here.
 # Regenerate with openhands-lock.py from that lockfile, never by hand:
 #   python -I openhands-lock.py uv.lock openhands-sdk openhands-tools
