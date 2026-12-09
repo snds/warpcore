@@ -87,7 +87,7 @@ describe("G3: Warpcore's own Linear sign-in", () => {
     await hub.disconnect();
     expect(await hub.source()).toBe("synapse");
     expect(await d.select().from(linearConnection)).toEqual([]);
-  });
+  }, 15_000); // slow CI runners: this one ran 5.3s on 2026-12-09
 
   it("waits with nothing due when there's no sign-in anywhere, and can't connect without SOURCES_KEY", async () => {
     const hub = createLinearHub({ db: await db(), synapse: null, sealer: null, owners: ["*"] });
