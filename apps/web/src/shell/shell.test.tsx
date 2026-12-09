@@ -154,6 +154,7 @@ describe("the sidebar (T1.11)", () => {
     expect(await within(places()).findByRole("link", { name: "Home, 1 needs you" })).toBeInTheDocument();
   });
 
+  // Many steps in one test: about 1.7 s locally and 5.1 s on a CI runner, so it gets 15 s, not the 5 s default.
   it("a project's row menu renames it, picks its icon and colour, and makes it inactive with Undo, and asks before deleting it (TH.3)", async () => {
     serve();
     const harbour = { id: "33333333-3333-4333-8333-333333333333", name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null };
@@ -190,7 +191,7 @@ describe("the sidebar (T1.11)", () => {
     fireEvent.click(menu());
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Delete/ }));
     expect(await screen.findByRole("dialog", { name: "Delete Harbour?" })).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it("pins a project to the top and marks it unread, which opening it clears (TH.3)", async () => {
     serve();
@@ -230,6 +231,7 @@ describe("the sidebar (T1.11)", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(quay.id, { unread: false }));
   });
 
+  // The hover card can take over 2 s to show on a CI runner (seen 2026-12-09), so it waits up to 5 s.
   it("marks a project whose task waits on the person, and its card says what runs and waits there (pi-desktop idea 7)", async () => {
     serve();
     const harbourId = "33333333-3333-4333-8333-333333333333";
@@ -256,8 +258,8 @@ describe("the sidebar (T1.11)", () => {
     fireEvent.pointerEnter(row, { pointerType: "mouse" });
     fireEvent.mouseEnter(row);
     fireEvent.mouseMove(row);
-    await waitFor(() => expect(screen.getByText("1 task running · 1 needs you")).toBeInTheDocument(), { timeout: 2000 });
-  });
+    await waitFor(() => expect(screen.getByText("1 task running · 1 needs you")).toBeInTheDocument(), { timeout: 5000 });
+  }, 15_000);
 
   it("Recents folds from its heading, and stays folded on this device", async () => {
     serve({ sessions: [sessionOf("11111111-1111-4111-8111-111111111111", "Planning the shell")] });
