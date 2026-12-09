@@ -30,7 +30,7 @@
 |---|---|
 | While it loads | Skeleton rows |
 | When there is nothing yet | "No projects yet. Make one with New project, or move a chat into one." |
-| When it can't load | Projects come with the chat list; when that can't load, "Projects couldn't be loaded" with Try again (not built: see notes) |
+| When it can't load | "Projects couldn't be loaded" with Try again, in place of the list |
 | When only part loads | Active projects show; inactive ones wait in their own list |
 | When the person isn't allowed | Not applicable: one person's own projects |
 | If the project list can't load | say so with Try again |

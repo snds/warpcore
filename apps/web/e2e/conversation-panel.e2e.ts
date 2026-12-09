@@ -554,7 +554,7 @@ test.describe("this chat's tasks and canvases", () => {
     await expect(body(page).locator('[data-needs-you="question"]')).toContainText("Can I install vitest?");
     await expect(body(page).locator('[data-needs-you="question"]')).toHaveAttribute("data-more", "1");
     // The other waiting task: an ordinary row, its button saying what it opens.
-    const waiting = body(page).getByRole("list", { name: "Waiting on you" });
+    const waiting = body(page).getByRole("list", { name: "Needs you" });
     await expect(waiting.locator("[data-task]")).toHaveCount(1);
     await expect(waiting.getByRole("button", { name: "Review" })).toBeVisible();
     // This chat's own: planned, running. The ended one folds away under Ended, like a resolved thread (Sean, 2026-11-25).

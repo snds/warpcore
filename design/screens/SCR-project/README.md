@@ -35,7 +35,7 @@
 |---|---|
 | While it loads | Skeleton rows |
 | When there is nothing yet | "Nothing open. Chats and tasks in this project show here." |
-| When it can't load | "The project's chat couldn't open. Try again." as a toast; a failed project read shows nothing yet (not built) |
+| When it can't load | "The project's chat couldn't open. Try again." as a toast; a failed project read shows "This project couldn't be loaded" with Try again |
 | When only part loads | Open and Done show apart; Done waits behind its own tab |
 | When the person isn't allowed | Not applicable: one person's own project |
 | If the project chat can't open | toast with Try again |

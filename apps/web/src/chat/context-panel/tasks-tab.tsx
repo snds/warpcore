@@ -114,9 +114,9 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
           </TaskBlockHostProvider>
         )}
         {waitingRows.length > 0 && (
-          <section aria-label="Waiting on you" className="flex flex-col gap-2">
-            <SectionHeader title="Waiting on you" level={3} />
-            <Rows label="Waiting on you">
+          <section aria-label="Needs you" className="flex flex-col gap-2">
+            <SectionHeader title="Needs you" level={3} />
+            <Rows label="Needs you">
               {waitingRows.map((task) => (
                 <WaitingRow key={task.id} task={task} />
               ))}

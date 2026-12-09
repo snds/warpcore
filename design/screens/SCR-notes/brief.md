@@ -43,10 +43,10 @@ out_of_scope:
   - "Writing notes by hand here"
 required_elements:
   - heading: "Notes"
-  - group: "Waiting on you"
+  - group: "Needs you"
   - group: "Changed lately"
 panels:
-  - name: "Waiting on you"
+  - name: "Needs you"
     decision: "Do I accept this change to what the project knows?"
   - name: "Changed lately"
     decision: "What did the project learn?"
@@ -57,4 +57,4 @@ decisions:
 
 # SCR-notes
 
-`/notes?project=<id>|me`. `notes/notes-page.tsx`. Its own group is still called "Waiting on you", where Home says "Needs you" (vocabulary drift).
+`/notes?project=<id>|me`. `notes/notes-page.tsx`. Its group was renamed from "Waiting on you" to "Needs you" on 2026-12-09, to match Home.

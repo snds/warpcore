@@ -68,7 +68,7 @@ describe("What the project knows (T2.7)", () => {
     const apply = vi.spyOn(api, "apply").mockResolvedValue(note("notes/plan.md", "Ship the board on Friday.", { version: 2 }));
     const undo = vi.spyOn(api, "undo").mockResolvedValue(note("notes/plan.md", "Ship the board.", { version: 3 }));
     render(<NotesPage route={at()} />);
-    const section = await screen.findByRole("region", { name: "Waiting on you" });
+    const section = await screen.findByRole("region", { name: "Needs you" });
     fireEvent.click(within(section).getByRole("button", { name: "See diff" }));
     expect(within(section).getByRole("button", { name: "Hide diff" })).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(within(section).getByRole("button", { name: "Accept" }));
@@ -76,7 +76,7 @@ describe("What the project knows (T2.7)", () => {
     expect(undoToast).toHaveBeenCalledWith(expect.objectContaining({ what: "Changed notes/plan.md" }));
     // Accepted, it leaves the waiting list and can be undone from Changed lately.
     expect(await screen.findByRole("region", { name: "Changed lately" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Waiting on you" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Needs you" })).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("list", { name: "Changed lately" })).getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(undo).toHaveBeenCalledWith("p1"));
   });

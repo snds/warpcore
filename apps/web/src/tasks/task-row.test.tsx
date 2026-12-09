@@ -129,7 +129,7 @@ describe("a row on the Board (T1.5)", () => {
 
   it("leads with the state's icon, named, and carries the one thing it needs", () => {
     render(<TaskRow task={withWork({ state: "needs_you", waiting: { kind: "question", question: "Which branch?", permission: false, expiresInMs: 60_000 } })} href="/tasks/x" />);
-    expect(row().querySelector('[data-slot="list-row-leading"] [aria-label="Waiting on you"]')).not.toBeNull();
+    expect(row().querySelector('[data-slot="list-row-leading"] [aria-label="Needs you"]')).not.toBeNull();
     expect(row().querySelector('[data-slot="list-row-detail"]')?.textContent).toBe("Answer: Which branch?");
     expect(row().getAttribute("data-work")).toBe("waiting_on_you");
   });

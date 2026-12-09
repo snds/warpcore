@@ -4,7 +4,7 @@ import { AdaptiveMenu, AppFrameColumn, AppFrameInset, AppFramePageHead, EmptySta
 import { useConversation } from "../chat/conversation-state";
 import { DOCS_PATH } from "../chat/route";
 import { ProjectRows } from "../home/project-rows";
-import { projectsChanged, useInactiveProjects, useProjects } from "../shell/projects";
+import { projectsChanged, useInactiveProjects, useProjectsLoad } from "../shell/projects";
 import { useSectionRefresh } from "../shell/refresh";
 import { useProjectActions } from "./project-actions";
 import { PageAction } from "../shell/page-action";
@@ -22,7 +22,7 @@ const NewProjectDialog = lazy(() => import("../shell/new-project").then((m) => (
  */
 export function ProjectsPage() {
   const { sessions, refreshSessions } = useConversation();
-  const projects = useProjects(sessions);
+  const { projects, failed } = useProjectsLoad(sessions);
   const { phone } = useAppFrame();
   const [making, setMaking] = useState(false);
   // Pull to refresh (audit G13): the projects and the chats that say what's in them.
@@ -76,6 +76,9 @@ export function ProjectsPage() {
             </RowGroup>
             {projects.length > 0 ? (
               <ProjectRows projects={projects} onLongPress={setPressed} />
+            ) : failed ? (
+              // A failed read is not "no projects" (screen brief SCR-projects, state error).
+              <EmptyState size="sm" tone="critical" title="Projects couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={projectsChanged} />
             ) : (
               <EmptyState size="sm" icon="folder" title="No projects yet" body="Make one with New project, or move a chat into one." />
             )}
