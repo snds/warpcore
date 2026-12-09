@@ -57,7 +57,11 @@ jobs:
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @warpcore/web build
-      - run: pnpm a11y --shard=${{ matrix.shard }}/4
+      # The phone's budgets run alone, after the rest: they time the page, and a test beside them on the same
+      # runner slows both its calibration and its figures (PR 149, 2026-12-09: benchMs 71 shared, 39 alone).
+      - run: pnpm a11y --shard=${{ matrix.shard }}/4 --grep-invert "on a mid-range phone"
+      - if: matrix.shard == 1
+        run: pnpm a11y perf.e2e --workers=1
       # For looking at, because nothing can draw them on a Windows machine.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
