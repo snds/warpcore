@@ -83,6 +83,6 @@ decisions:
 
 Inferred on 2026-12-09 from `home.tsx`, `home-board.tsx` and `setup-list.tsx`.
 
-**Gap found while inferring:** `useAllTasks` reports a failed load, but Home ignores it. If tasks
-never load, Home shows only the greeting, with no error and no Try again. The error state above
-is what Home should do; it is not built yet.
+**Gap found while inferring, now fixed:** Home ignored a failed task load and showed only the
+greeting. It now shows "Tasks couldn't be loaded" with Try again when no tasks were ever read
+(`home.tsx`, test `home-failed.test.tsx`).

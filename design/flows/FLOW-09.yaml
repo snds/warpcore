@@ -1,0 +1,11 @@
+# Flow (G1) for JOB-11: Set a project's rules. Adopted from the design core's journeys and the built screens.
+id: FLOW-09
+job: JOB-11
+steps:
+  - id: STEP-09.01
+    screen: SCR-project
+    action: "Open the project"
+  - id: STEP-09.02
+    screen: SCR-project-settings
+    action: "Change its repos, context or connectors"
+    failure: "a change fails to save"

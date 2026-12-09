@@ -28,7 +28,7 @@ export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
 };
 
 export type Route =
-  /** The bare address: the newest chat, whose own address then replaces it. */
+  /** The bare address: Home (TH.4), the greeting, the board of every task and the box to start a chat. */
   | { kind: "home" }
   | { kind: "new" }
   | { kind: "session"; id: string; beside: Beside | null }

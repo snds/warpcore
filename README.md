@@ -5,8 +5,11 @@ models, edit live documents, and run coding tasks, from a phone, an iPad, a Mac,
 Windows desktop. It runs on Unraid and is reached through a Cloudflare Tunnel behind
 Cloudflare Access.
 
-Status: **W0 — skeleton.** The shell lays out its four screen sizes and the API checks the
-Cloudflare Access sign-in token. Chat, documents, and tasks arrive in W1–W7.
+Status: **building.** Chat, live documents, tasks in sandboxes, projects, Home, Automations and the
+desktop shell are on `main`. Which phases are finished, and what's left, is in
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), the source of truth; how a person moves through the
+app is in [APP_FLOW.md](APP_FLOW.md). Design records for the workspace design harness are in
+[`design/`](design/).
 
 ## Layout
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { AppFramePageHead, useAppFrame } from "@unicron/ui";
+import { AppFramePageHead, EmptyState, useAppFrame } from "@unicron/ui";
 import { NEW_PATH } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { PageAction } from "../shell/page-action";
@@ -49,7 +49,7 @@ export function HomeLoading() {
 export function Home({ composer }: { composer: ReactNode }) {
   const { sessions } = useConversation();
   const viewer = useViewer();
-  const { tasks: all } = useAllTasks();
+  const { tasks: all, failed, load } = useAllTasks();
   const projects = useProjects(sessions);
   const reminders = useReminders();
 
@@ -93,6 +93,20 @@ export function Home({ composer }: { composer: ReactNode }) {
             One tree, drawn once the tasks are known (kept between visits): the setup list used to draw alone first and
             then again inside the board, which flashed every time Home came back (visual QA, 2026-11-29).
           */}
+          {/*
+            Tasks that never loaded used to leave Home blank under the greeting (design harness pilot, SCR-home).
+            Tasks seen before stay on the board; only a first read that fails shows this.
+          */}
+          {all === null && failed && (
+            <EmptyState
+              size="sm"
+              tone="critical"
+              title="Tasks couldn't be loaded"
+              body="Check your connection and try again."
+              actionLabel="Try again"
+              onAction={() => void load()}
+            />
+          )}
           {all && (
             <HomeBoard
               tasks={all}

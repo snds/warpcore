@@ -88,7 +88,7 @@ nav:
   - id: NAV-spend
     route: "/spend"
     label: "Spend"
-    serves: JOB-07
+    serves: JOB-06
     parent: NAV-settings
     label_source: ASM-0001
   - id: NAV-workspace

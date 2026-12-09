@@ -1,0 +1,7 @@
+# Flow (G1) for JOB-07: Add a computer. Adopted from the design core's journeys and the built screens.
+id: FLOW-11
+job: JOB-07
+steps:
+  - id: STEP-11.01
+    screen: SCR-settings
+    action: "Add a computer or a model provider"

@@ -1,0 +1,10 @@
+# Flow (G1) for JOB-10: Clean up sprawl. Adopted from the design core's journeys and the built screens.
+id: FLOW-07
+job: JOB-10
+steps:
+  - id: STEP-07.01
+    screen: SCR-chats
+    action: "Archive chats I'm done with"
+  - id: STEP-07.02
+    screen: SCR-automations
+    action: "Pause what no longer needs to run"

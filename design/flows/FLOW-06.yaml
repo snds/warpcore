@@ -1,0 +1,13 @@
+# Flow (G1) for JOB-09: Capture into a doc. Adopted from the design core's journeys and the built screens.
+id: FLOW-06
+job: JOB-09
+steps:
+  - id: STEP-06.01
+    screen: SCR-library
+    action: "Find or start a doc"
+  - id: STEP-06.02
+    screen: SCR-doc
+    action: "Write it down"
+  - id: STEP-06.03
+    screen: SCR-automations
+    action: "Set a reminder to come back to it"

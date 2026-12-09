@@ -1,0 +1,20 @@
+# Flow (G1) for JOB-01: Quick question with sources. Adopted from the design core's journeys and the built screens.
+id: FLOW-03
+job: JOB-01
+steps:
+  - id: STEP-03.01
+    screen: SCR-new
+    action: "Type the question and send"
+  - id: STEP-03.02
+    screen: SCR-chat
+    action: "Read the answer and its sources"
+    failure: "the answer fails part way"
+  - id: STEP-03.03
+    screen: SCR-chats
+    action: "Come back to it later from the list"
+  - id: STEP-03.04
+    screen: SCR-notes
+    action: "Open a cited note"
+  - id: STEP-03.05
+    screen: SCR-workspace
+    action: "Check the workspace the answer drew on"

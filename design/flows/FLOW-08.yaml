@@ -1,0 +1,8 @@
+# Flow (G1) for JOB-08: Add a capability. Adopted from the design core's journeys and the built screens.
+id: FLOW-08
+job: JOB-08
+steps:
+  - id: STEP-08.01
+    screen: SCR-settings
+    action: "Connect a provider or connector"
+    failure: "a provider fails to connect"
