@@ -1,0 +1,7 @@
+# Waivers for osv-scanner (the review-harness `dependencies` check). Approved by Sean on 2026-12-09
+# (PR #148). Owner: Sean. Each entry expires on 2027-02-28 and then fails the check again on its own.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-02-28
+reason = "chrono 0.4.45: no fixed release yet; held by Tauri's dependency tree. Re-check when a fix ships. Owner: Sean."
