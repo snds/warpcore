@@ -59,14 +59,13 @@ C0-DIGEST. Write "none found" rather than guess. -->
 
 ## Conflicts
 
-- The README still says "Status: W0 skeleton", but main has merged pull requests up to #142 [README.md#warpcore].
 - The workspace baton's last action is 2026-11-24, while main moved through PR #142 on 2026-11-30 [workspace 07-projects/32-warpcore/SESSION-STATE.md].
 - The vault checklist is stale (snapshot 2026-11-05); the implementation plan wins [IMPLEMENTATION_PLAN.md].
-- APP_FLOW and a comment in route.ts say `/` opens the newest chat, but the sidebar labels `/` as Home and the app renders Home there [apps/web/src/shell/sidebar.tsx].
 - The design core makes Board a top-level place, but no `/board` route exists; the Board lives inside Home's task section [apps/web/src/chat/route.ts].
 - The design core makes Library a tab inside each project, but the sidebar has a global Library at `/docs` [apps/web/src/shell/sidebar.tsx].
 - The design core's state words "Waiting on you" and "Ready to check" became "Needs you" and "To review" in the built Home; the vocabulary follows the build [apps/web/src/home/home-board.tsx].
-- Home ignores a failed task load: with no tasks it shows only the greeting, no error [design/screens/SCR-home/brief.md].
+- The Projects page and the project page have no error state of their own; a failed read looks empty [design/screens/SCR-projects/brief.md].
+- Notes still calls its group "Waiting on you", where Home says "Needs you" [design/screens/SCR-notes/brief.md].
 - All persona evidence for P1 and P3 is written by the team, not observed; only Sean's needs come from his own words [design/assumptions.yaml].
 
 ## Sources found

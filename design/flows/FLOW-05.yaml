@@ -1,0 +1,21 @@
+# Flow (G1) for JOB-06: Task to reviewed change. Adopted from the design core's journeys and the built screens.
+id: FLOW-05
+job: JOB-06
+steps:
+  - id: STEP-05.01
+    screen: SCR-tasks
+    action: "Start a new task from the board"
+  - id: STEP-05.02
+    screen: SCR-task-new
+    action: "Say what, where and the cap; get a plan"
+    failure: "the plan can't be made"
+  - id: STEP-05.03
+    screen: SCR-task
+    action: "Start it and answer its questions"
+  - id: STEP-05.04
+    screen: SCR-task-review
+    action: "Read the changes and approve"
+    failure: "approve fails to push"
+  - id: STEP-05.05
+    screen: SCR-spend
+    action: "Check what it cost"

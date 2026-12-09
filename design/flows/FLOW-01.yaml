@@ -12,3 +12,6 @@ steps:
   - id: STEP-01.03
     screen: SCR-home
     action: Check Working for anything stuck
+  - id: STEP-01.04
+    screen: SCR-search
+    action: Search for the thing I was working on

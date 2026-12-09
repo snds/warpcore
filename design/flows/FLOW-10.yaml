@@ -1,0 +1,7 @@
+# Flow (G1) for JOB-05: Several workers at once. Adopted from the design core's journeys and the built screens.
+id: FLOW-10
+job: JOB-05
+steps:
+  - id: STEP-10.01
+    screen: SCR-tasks
+    action: "Watch several tasks run at once on the board"

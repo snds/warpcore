@@ -1,0 +1,11 @@
+# Flow (G1) for JOB-02: Start a project. Adopted from the design core's journeys and the built screens.
+id: FLOW-04
+job: JOB-02
+steps:
+  - id: STEP-04.01
+    screen: SCR-projects
+    action: "Make a new project"
+  - id: STEP-04.02
+    screen: SCR-project
+    action: "Open it and start its chat"
+    failure: "the project chat can't open"

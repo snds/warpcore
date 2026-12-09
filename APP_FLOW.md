@@ -27,7 +27,8 @@ and the context panel take turns. A short screen (phone in landscape, folded pho
 
 **Today**
 
-- The bare address `/` opens the newest chat. `/new` opens an empty one.
+- The bare address `/` opens **Home**: the greeting, every task by state, and the box to start a
+  chat at the foot ([`home.tsx`](apps/web/src/home/home.tsx)). `/new` opens an empty chat.
 - A shared or bookmarked address reopens the exact place: `/c/<chat>`, `/c/<chat>?beside=…` (a pane
   beside the chat), `/docs/<doc>`, `/tasks/<task>`, `/tasks/<task>/review`, `/search?q=`, `/spend`,
   `/settings/<section>` ([`chat/route.ts`](apps/web/src/chat/route.ts)).
@@ -176,7 +177,12 @@ original is archived with a link back and **Undo** for 10 seconds.
 
 ### Home (T1), Computers (T4, T5), Workers view (T4)
 
-- Home: a "Since you left" card, the **Waiting on you** list, recent projects, the Ask box.
+- Home, **today**: the greeting, then one board of every task across projects in **Needs you**,
+  **Working**, **To review**, **Coming up** and **Done** (collapsed), with due reminders under Needs you
+  and the setup list until setup is done; with Synapse, its workspace row too. The box sits at the foot.
+  Empty: "Nothing needs you" with three ways to start. Tasks that can't load: "Tasks couldn't be
+  loaded" with **Try again**. Brief: [`design/screens/SCR-home/brief.md`](design/screens/SCR-home/brief.md).
+- Home, **planned (T1)**: a "Since you left" card and recent projects.
 - Workers view (T4, desktop only, read-only): local Claude Code, Codex and Cursor sessions, with
   **Import** and suggested projects.
 - Computers (T5): one card per computer: runs workers, runs models, asleep.
