@@ -42,5 +42,41 @@
   ],
   "upstream_ds": [
     "@unicron/ui"
-  ]
+  ],
+  "runs": {
+    "lint:tokens": {
+      "checks": [
+        "VD-01"
+      ],
+      "covers": "no colour or length literals in app code; type sizes are not checked",
+      "partial": true
+    },
+    "lint:words": {
+      "checks": [
+        "CD-01"
+      ],
+      "covers": "no mechanism words on screen; the vocabulary's banned list is not read yet",
+      "partial": true
+    },
+    "contrast": {
+      "checks": [
+        "VD-08"
+      ],
+      "covers": "every token pair in light and dark, APCA and WCAG floors"
+    },
+    "ds:ratchet": {
+      "checks": [
+        "UI-01"
+      ],
+      "covers": "design system adoption never falls below its baseline",
+      "partial": true
+    },
+    "a11y": {
+      "checks": [
+        "UI-05",
+        "UI-06"
+      ],
+      "covers": "axe WCAG 2.2 AA in the browser tests, target size and labels; never on Windows"
+    }
+  }
 }
