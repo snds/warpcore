@@ -23,7 +23,7 @@ data:
 states:
   loading: "Skeleton rows"
   empty: "\"No projects yet. Make one with New project, or move a chat into one.\""
-  error: "Projects come with the chat list; when that can't load, \"Projects couldn't be loaded\" with Try again (not built: see notes)"
+  error: "\"Projects couldn't be loaded\" with Try again, in place of the list"
   partial: "Active projects show; inactive ones wait in their own list"
   no_permission: "Not applicable: one person's own projects"
 entry:
@@ -56,4 +56,4 @@ decisions:
 
 `/projects`, the phone's Projects tab. `projects/projects-page.tsx`.
 
-**Gap:** no error state of its own; a failed read shows the empty list.
+The error state was added 2026-12-09; before that a failed read showed the empty list.

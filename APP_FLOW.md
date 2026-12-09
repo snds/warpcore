@@ -7,7 +7,7 @@ How a person moves through Warpcore: chat, docs, artifacts and tasks, on each de
 - **(T1)…(T7)** marks a flow the new stage adds. The ids are the phases in
   [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Design source:
   [design-and-journeys.md](docs/research/2026-11-21-agent-surfaces/design-and-journeys.md).
-- Screens use the words people see (Project, Conversation, Ask, Task, Worker, Waiting on you…).
+- Screens use the words people see (Project, Conversation, Ask, Task, Worker, Needs you…).
   Mechanisms (gateway, alias, Synapse, Yjs) stay behind **Details**.
 - UI rule: a screen shows a state and an action, never a paragraph of reasons. Reasons go to logs
   and help.
@@ -43,7 +43,7 @@ and the context panel take turns. A short screen (phone in landscape, folded pho
   first tab (T1), and a system-wide hotkey on Mac and Windows (T4).
 - **Home**: "what needs me, and what happened since I left" (T1).
 - A **Project page** address and the **Board** (T1).
-- A tap on a push: **Waiting on you** or **Worth telling you** (T6). It opens the decision card or
+- A tap on a push: **Needs you** or **Worth telling you** (T6). It opens the decision card or
   the worker.
 - A pairing link or code from another device (T6).
 - Linear: delegate an issue to Warpcore (T3). It lands as a task in its project.
@@ -59,9 +59,9 @@ flowchart LR
   C -->|"chip: Continue in project? (T1)"| P["Project page<br/>project chat"]
   P --> T["Task: plan"]
   T -->|"Start"| W["Working"]
-  W -->|"question"| Y["Waiting on you"]
+  W -->|"question"| Y["Needs you"]
   Y -->|"answer"| W
-  W --> R["Ready to check<br/>Review diff"]
+  W --> R["To review<br/>Review diff"]
   R -->|"Approve: push or PR"| D["Done"]
   R -->|"Reject"| D
 ```
@@ -126,9 +126,9 @@ original is archived with a link back and **Undo** for 10 seconds.
 ### Board (T1)
 
 - Purpose: every task and worker, across all projects, in attention groups.
-- Groups: **Waiting on you** · **Working** · **Waiting** · **Ready to check** · **Quiet** · **Done**
+- Groups: **Needs you** · **Working** · **Waiting** · **To review** · **Quiet** · **Done**
   (hidden by default). Each row: state icon, title, one recap line, worker chip, unread dot.
-- Primary action: open the top row of **Waiting on you**.
+- Primary action: open the top row of **Needs you**.
 - Secondary action: batch decisions for low-risk items of one kind in one project (T6 on phone).
 - Today's nearest screen: **Tasks** (one list across chats, with state chips and filters).
 
@@ -143,7 +143,7 @@ original is archived with a link back and **Undo** for 10 seconds.
 - Exit / recovery: **Reject** asks first; nothing lands without approval. A stopped or failed task
   offers **New task from this one** with the same plan.
 - States shown today: planned, queued, running, paused, needs you, done, stopped, failed. T1 maps
-  them to the one user state set (Draft, Queued, Working, Waiting on you, Failed, Waiting, Ready to
+  them to the one user state set (Draft, Queued, Working, Needs you, Failed, Waiting, Ready to
   check, Finishing, Quiet, Done).
 
 ### Docs (canvas and note) and Docs list

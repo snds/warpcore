@@ -171,8 +171,8 @@ export function NotesPage({ route }: { route: NotesRoute }) {
         ) : (
           <>
             {waiting.length > 0 && (
-              <section aria-label="Waiting on you" className="flex flex-col gap-3">
-                <SectionHeader title="Waiting on you" level={2} inset={phone} />
+              <section aria-label="Needs you" className="flex flex-col gap-3">
+                <SectionHeader title="Needs you" level={2} inset={phone} />
                 <AppFrameInset>
                   <ul className="flex flex-col gap-4">
                     {waiting.map((proposal) => {

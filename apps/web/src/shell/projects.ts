@@ -34,12 +34,21 @@ export function defaultSwatch(id: string): number {
  * none: the sidebar and Home never show an error of their own for it.
  */
 export function useProjects(sessions: Session[]): Project[] {
-  const projects = useProjectRows(false);
-  return useMemo(() => {
+  return useProjectsLoad(sessions).projects;
+}
+
+/**
+ * The same projects, and whether the last read failed: for the pages whose whole job is projects
+ * (Projects, a project's page), which say so and offer Try again instead of looking empty.
+ */
+export function useProjectsLoad(sessions: Session[]): { projects: Project[]; failed: boolean } {
+  const { projects, failed } = useProjectRowsLoad(false);
+  const sorted = useMemo(() => {
     const latest = lastActive(sessions);
     const active = (p: Project) => latest.get(p.id) ?? p.updatedAt;
     return [...projects].sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || active(b).localeCompare(active(a)));
   }, [projects, sessions]);
+  return { projects: sorted, failed };
 }
 
 /** The person's inactive projects (TH.3), the most recently changed first, to make one active again. */
@@ -65,8 +74,13 @@ export function useProjectNotify(): ReadonlyMap<string, ProjectNotify> {
 }
 
 function useProjectRows(which: boolean | "all"): Project[] {
+  return useProjectRowsLoad(which).projects;
+}
+
+function useProjectRowsLoad(which: boolean | "all"): { projects: Project[]; failed: boolean } {
   const inactive = which !== false;
   const [projects, setProjects] = useState<Project[]>([]);
+  const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const again = () => setVersion((v) => v + 1);
@@ -79,14 +93,19 @@ function useProjectRows(which: boolean | "all"): Project[] {
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         const parsed = ProjectsResponse.safeParse(body);
-        if (live && parsed.success) setProjects(parsed.data.projects.filter((p) => (which === "all" || p.archived === inactive) && !p.unsorted));
+        if (!live) return;
+        // A failed read keeps the last list shown and says so; a good one clears the failure.
+        setFailed(!parsed.success);
+        if (parsed.success) setProjects(parsed.data.projects.filter((p) => (which === "all" || p.archived === inactive) && !p.unsorted));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (live) setFailed(true);
+      });
     return () => {
       live = false;
     };
   }, [version, inactive, which]);
-  return projects;
+  return { projects, failed };
 }
 
 /** When each project last had a conversation move, by its id. */

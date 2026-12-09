@@ -4,6 +4,7 @@ import {
   AppFrameColumn,
   AppFrameInset,
   AppFramePageHead,
+  EmptyState,
   IconButton,
   Skeleton,
   Tabs,
@@ -20,7 +21,7 @@ import {
 } from "../chat/route";
 import { projectState, tasksByProject } from "../home/project-rows";
 import { navigate, useRoute } from "../shell/navigation";
-import { projectHref, useProjects } from "../shell/projects";
+import { projectHref, projectsChanged, useProjectsLoad } from "../shell/projects";
 import { useToast } from "../shell/toasts";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { ProjectThreads } from "./project-threads";
@@ -48,7 +49,7 @@ export function ProjectPage({
   const { phone } = useAppFrame();
   const { sessions, refreshSessions } = useConversation();
   const toast = useToast();
-  const projects = useProjects(sessions);
+  const { projects, failed } = useProjectsLoad(sessions);
   const project = projects.find((p) => p.id === id);
   const { tasks: waiting } = useNeedsYou();
   const { tasks: all } = useAllTasks();
@@ -107,6 +108,10 @@ export function ProjectPage({
         )}
         {/* The phone's 16 from the screen's edges, as the Projects list keeps them. */}
         <AppFrameInset>
+          {failed && !project ? (
+            // A failed read is not an empty project (screen brief SCR-project, state error).
+            <EmptyState size="sm" tone="critical" title="This project couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={projectsChanged} />
+          ) : (
           <div className="flex flex-col gap-4">
             <Tabs value={view} onValueChange={pick}>
               <TabsList aria-label="Project" size="fill">
@@ -125,6 +130,7 @@ export function ProjectPage({
               <ProjectThreads projectId={id} route={route} headless />
             )}
           </div>
+          )}
         </AppFrameInset>
       </div>
     </AppFrameColumn>

@@ -29,20 +29,20 @@ export const STATE_LOOK: Record<WorkState, StateLook> = {
   draft: { label: "Draft", group: "quiet", icon: "edit", tone: "neutral" },
   queued: { label: "Queued", group: "working", icon: "time", tone: "neutral" },
   working: { label: "Working", group: "working", icon: "renew", tone: "info" },
-  waiting_on_you: { label: "Waiting on you", group: "waiting_on_you", icon: "warning--filled", tone: "attention" },
+  waiting_on_you: { label: "Needs you", group: "waiting_on_you", icon: "warning--filled", tone: "attention" },
   failed: { label: "Failed", group: "waiting_on_you", icon: "warning--alt", tone: "danger" },
   waiting: { label: "Waiting", group: "waiting", icon: "hourglass", tone: "muted" },
-  ready_to_check: { label: "Ready to check", group: "ready", icon: "view", tone: "accent" },
+  ready_to_check: { label: "To review", group: "ready", icon: "view", tone: "accent" },
   finishing: { label: "Finishing", group: "ready", icon: "send--alt", tone: "success" },
   quiet: { label: "Quiet", group: "quiet", icon: "pending", tone: "neutral" },
   done: { label: "Done", group: "done", icon: "checkmark--filled", tone: "success" },
 };
 
 export const GROUP_LABEL: Record<AttentionGroup, string> = {
-  waiting_on_you: "Waiting on you",
+  waiting_on_you: "Needs you",
   working: "Working",
   waiting: "Waiting",
-  ready: "Ready to check",
+  ready: "To review",
   quiet: "Quiet",
   done: "Done",
 };

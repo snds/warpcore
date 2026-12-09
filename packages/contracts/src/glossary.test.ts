@@ -5,7 +5,7 @@ describe("glossary (T0.3)", () => {
   it("has the teardown's words, each once", () => {
     const terms = GLOSSARY.map((e) => e.term);
     expect(new Set(terms).size).toBe(terms.length);
-    for (const word of ["Project", "Conversation", "Ask", "Task", "Worker", "Waiting on you", "Working", "Waiting", "Ready to check", "Finishing", "Quiet", "Done", "Linked project", "Continue in project", "Plugins"]) {
+    for (const word of ["Project", "Conversation", "Ask", "Task", "Worker", "Needs you", "Working", "Waiting", "To review", "Finishing", "Quiet", "Done", "Linked project", "Continue in project", "Plugins"]) {
       expect(terms).toContain(word);
     }
   });
