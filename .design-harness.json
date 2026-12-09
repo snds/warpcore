@@ -125,6 +125,19 @@
       ],
       "skip_exit": 78,
       "covers": "Chats', New chat's and Search's brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:settings": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-settings",
+        "SCR-spend",
+        "SCR-automations"
+      ],
+      "skip_exit": 78,
+      "covers": "Settings', Spend's and Automations' 9 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
     }
   }
 }

@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-spend.1
     goal: "See today's spend against the cap"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-settings.e2e.ts
   - id: TASK-SCR-spend.2
     goal: "See which job or alias cost most"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-settings.e2e.ts
   - id: TASK-SCR-spend.3
     goal: "Change a cap"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-settings.e2e.ts
 data:
   - object: OBJ-task
     volume: "spend per task"

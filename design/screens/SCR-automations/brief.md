@@ -12,12 +12,15 @@ tasks:
   - id: TASK-SCR-automations.1
     goal: "See what runs on a schedule"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-automations.e2e.ts
   - id: TASK-SCR-automations.2
     goal: "Make a reminder or scheduled task"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-automations.e2e.ts
   - id: TASK-SCR-automations.3
     goal: "Pause or delete one"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-automations.e2e.ts
 data:
   - object: OBJ-automation
     volume: "typical 5, max 100"
