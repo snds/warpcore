@@ -2,6 +2,7 @@
 # a shared computer gives each person their own account (D20), so no role sees another's projects.
 roles:
   - id: ROLE-practitioner
+    label: "A practitioner, who runs many coding agents every day"
     source: INS-0002
     can:
       OBJ-project: [create, view, change rules, link, archive]
@@ -12,6 +13,7 @@ roles:
       OBJ-note: [view, accept proposal, undo]
       OBJ-computer: [add, pair, view]
   - id: ROLE-newcomer
+    label: "A newcomer, who is new to coding agents"
     source: ASM-0002
     can:
       OBJ-project: [create, view]
@@ -22,6 +24,7 @@ roles:
       OBJ-note: [view, accept proposal, undo]
       OBJ-computer: [add, view]
   - id: ROLE-expert
+    label: "An expert, who tunes agents and compares engines"
     source: ASM-0004
     can:
       OBJ-project: [create, view, change rules, link, archive]
