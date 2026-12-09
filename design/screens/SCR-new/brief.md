@@ -16,9 +16,6 @@ tasks:
     goal: "Pick a model or a way to start before sending"
     step_target: 2
     walkthrough: apps/web/e2e/walk-chats.e2e.ts
-  - id: TASK-SCR-new.3
-    goal: "Attach a file and send"
-    step_target: 3
 data:
   - object: OBJ-conversation
     volume: "one new conversation"
@@ -44,6 +41,7 @@ device: "desktop and phone"
 success_measure: "A question is sent within 5 seconds of opening, checked 2027-01-31"
 out_of_scope:
   - "Choosing a project before asking"
+  - "Attaching a file: the box has no way to attach yet (Sean, 2026-12-09)"
 required_elements:
   - field: "the box"
   - action: "Send"

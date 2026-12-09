@@ -7,7 +7,7 @@ import { walk } from "./support/walk";
  * The top tasks of Chats, New chat and Search (design/screens/SCR-chats, SCR-new and SCR-search),
  * each done from a fresh screen on realistic data and counted against its brief's step target.
  * Chats on a phone, where it is a screen of its own; the others on a laptop. Runs in CI, never on
- * Windows. SCR-new's third task, attaching a file, has no walkthrough: the box has no way to attach.
+ * Windows. Attaching a file is out of scope for New chat (its brief).
  */
 
 /* ── Chats, /chats ── */

@@ -124,7 +124,7 @@
         "SCR-search"
       ],
       "skip_exit": 78,
-      "covers": "Chats', New chat's and Search's brief tasks on stand-in data (8 of 9: New chat has no way to attach a file), steps counted against each step_target; never on Windows"
+      "covers": "Chats', New chat's and Search's brief tasks on stand-in data, steps counted against each step_target; never on Windows"
     }
   }
 }
