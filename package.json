@@ -19,6 +19,7 @@
     "perf:bundle": "node apps/web/scripts/perf-budget.mjs bundle",
     "canary:bundle": "node scripts/canary-bundle.mjs --self-test && node scripts/canary-bundle.mjs",
     "a11y": "pnpm --filter @warpcore/web a11y",
+    "walk": "pnpm --filter @warpcore/web walk",
     "shots": "pnpm --filter @warpcore/web shots",
     "check": "pnpm typecheck && pnpm lint:tokens && pnpm lint:words && pnpm contrast && pnpm test && pnpm build && pnpm perf:bundle && pnpm canary:bundle && pnpm ds:ratchet && pnpm a11y"
   },
