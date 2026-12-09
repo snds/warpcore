@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-task-new.1
     goal: "Say what to do and where"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
   - id: TASK-SCR-task-new.2
     goal: "Set the model and the budget cap"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
   - id: TASK-SCR-task-new.3
     goal: "Get a plan to check"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
 data:
   - object: OBJ-task
     volume: "one new task"

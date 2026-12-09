@@ -78,7 +78,7 @@
       ],
       "covers": "axe WCAG 2.2 AA in the browser tests, target size and labels; never on Windows"
     },
-    "walk": {
+    "walk:home": {
       "checks": [
         "UX-03",
         "UX-04"
@@ -86,6 +86,20 @@
       "subject": "SCR-home",
       "skip_exit": 78,
       "covers": "Home's 3 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:tasks": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-tasks",
+        "SCR-task",
+        "SCR-task-new",
+        "SCR-task-review"
+      ],
+      "skip_exit": 78,
+      "covers": "the four task screens' 12 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
     }
   }
 }
