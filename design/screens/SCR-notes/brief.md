@@ -11,12 +11,15 @@ tasks:
   - id: TASK-SCR-notes.1
     goal: "Read what a project knows"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-notes.e2e.ts
   - id: TASK-SCR-notes.2
     goal: "Accept or reject a proposed change"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-notes.e2e.ts
   - id: TASK-SCR-notes.3
     goal: "Open a cited stretch"
     step_target: 1
+    walkthrough: apps/web/e2e/walk-notes.e2e.ts
 data:
   - object: OBJ-note
     volume: "typical 100 per project"

@@ -138,6 +138,20 @@
       ],
       "skip_exit": 78,
       "covers": "Settings', Spend's and Automations' 9 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "walk:docs": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": [
+        "SCR-library",
+        "SCR-doc",
+        "SCR-notes",
+        "SCR-workspace"
+      ],
+      "skip_exit": 78,
+      "covers": "the Library's, a doc's, Notes' and Workspace's walkable brief tasks (9 of 12: a doc has no Changes, Workspace rows open nothing) on stand-in data; never on Windows"
     }
   }
 }
