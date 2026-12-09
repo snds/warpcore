@@ -25,7 +25,8 @@
     "walk:chats": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-(chats|new|search)\\.'",
     "walk:settings": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-(settings|spend|automations)\\.'",
     "walk:docs": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-(library|doc|notes|workspace)\\.'",
-    "walk:projects": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-projects?\\.'",
+    "walk:projects": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-(projects?|project-settings)\\.'",
+    "walk:chat": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-chat\\.'",
     "shots": "pnpm --filter @warpcore/web shots",
     "check": "pnpm typecheck && pnpm lint:tokens && pnpm lint:words && pnpm contrast && pnpm test && pnpm build && pnpm perf:bundle && pnpm canary:bundle && pnpm ds:ratchet && pnpm a11y"
   },

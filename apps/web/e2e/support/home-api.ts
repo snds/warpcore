@@ -36,7 +36,12 @@ export const HARBOUR_CHAT = "cccccccc-cccc-4ccc-8ccc-000000000009";
 
 export async function serve(
   page: Page,
-  { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING, BEANS], projects = [project(GARDEN, "Garden"), project(HARBOUR, "Harbour")] }: { chats?: Chat[]; tasks?: Task[]; projects?: Project[] } = {},
+  {
+    chats = [PLANS, TIDES, SEEDS],
+    tasks = [QUESTION, RUNNING, BEANS],
+    projects = [project(GARDEN, "Garden"), project(HARBOUR, "Harbour")],
+    messages = {},
+  }: { chats?: Chat[]; tasks?: Task[]; projects?: Project[]; messages?: Record<string, object[]> } = {},
 ) {
   calls.answers = [];
   calls.patched = [];
@@ -109,7 +114,43 @@ export async function serve(
       return json({ messages: [] });
     }
     if (path === `/sessions/${NEW_CHAT}/replies/active`) return json({ reply: null });
+    // Any listed chat, opened (the chat walkthroughs, walk-chat.e2e.ts): its messages, its tasks, no docs, no reply running.
+    const opened = /^\/sessions\/([0-9a-f-]{36})(\/.*)?$/.exec(path);
+    const listed = opened && chats.find((c) => c.id === opened[1]);
+    if (listed && opened) {
+      if (!opened[2]) return json({ session: sent(listed) });
+      if (opened[2].startsWith("/messages")) {
+        if (r.request().method() === "POST") calls.sent.push(r.request().postDataJSON());
+        return json({ messages: messages[listed.id] ?? [] });
+      }
+      if (opened[2] === "/replies/active") return json({ reply: null });
+      if (opened[2] === "/docs") return json({ docs: [] });
+      if (opened[2] === "/tasks") return json({ tasks: tasks.filter((t) => t.sessionId === listed.id), available: true });
+    }
+    const one = /^\/tasks\/([0-9a-f-]{36})$/.exec(path);
+    const found = one && tasks.find((t) => t.id === one[1]);
+    if (found) return json({ task: found, trace: [] });
     return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
   });
 }
+
+/** A message in a chat, as the server sends it. */
+export const said = (chatId: string, seq: number, role: "user" | "assistant", content: string, fields: Record<string, unknown> = {}) => ({
+  id: `66666666-6666-4666-8666-${String(seq).padStart(12, "0")}`,
+  sessionId: chatId,
+  seq,
+  role,
+  content,
+  status: "complete",
+  toolCalls: null,
+  toolCallId: null,
+  alias: "general",
+  model: role === "assistant" ? "ollama_chat/a" : null,
+  routing: role === "assistant" ? "primary" : null,
+  inputTokens: null,
+  outputTokens: null,
+  costUsd: null,
+  createdAt: NOW,
+  ...fields,
+});
 

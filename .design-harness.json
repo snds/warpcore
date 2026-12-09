@@ -108,10 +108,11 @@
       ],
       "subject": [
         "SCR-projects",
-        "SCR-project"
+        "SCR-project",
+        "SCR-project-settings"
       ],
       "skip_exit": 78,
-      "covers": "Projects' and a project's 6 brief tasks on stand-in data, on a phone, steps counted against each step_target; never on Windows"
+      "covers": "Projects', a project's and its settings' 9 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
     },
     "walk:chats": {
       "checks": [
@@ -152,6 +153,15 @@
       ],
       "skip_exit": 78,
       "covers": "the Library's, a doc's, Notes' and Workspace's walkable brief tasks (9 of 12: a doc has no Changes, Workspace rows open nothing) on stand-in data; never on Windows"
+    },
+    "walk:chat": {
+      "checks": [
+        "UX-03",
+        "UX-04"
+      ],
+      "subject": "SCR-chat",
+      "skip_exit": 78,
+      "covers": "a chat's 3 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
     }
   }
 }
