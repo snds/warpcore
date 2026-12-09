@@ -1,82 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
-import { chat, task, type Chat, type Task } from "./support/found";
+import { calls, HARBOUR, HARBOUR_CHAT, RUNNING, serve } from "./support/home-api";
 
 /**
  * Home (the IA canvas, TH.4), at the bare address: the greeting and what needs the person, the box
  * to start something, then one board of every task by state, with a project filter. Against
  * a small stand-in for the API. Runs in CI, never on Windows.
  */
-
-const HARBOUR = "33333333-3333-4333-8333-333333333333";
-const GARDEN = "33333333-3333-4333-8333-333333333334";
-const NOW = new Date().toISOString();
-const project = (id: string, name: string) => ({ id, name, folder: name.toLowerCase(), unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false });
-
-const PLANS = chat(1, "Harbour plans", "", { projectId: HARBOUR });
-const TIDES = chat(2, "Tide tables");
-const SEEDS = chat(3, "Seed order", "", { projectId: GARDEN });
-const QUESTION = task(1, PLANS, "Add axe to the dev dependencies", "Add axe", {
-  state: "needs_you",
-  projectId: HARBOUR,
-  waiting: { kind: "question", question: "Can I add @axe-core/playwright?", permission: true, expiresInMs: 600_000 },
-});
-const RUNNING = task(2, PLANS, "Chart the harbour", "Chart it", { state: "working", projectId: HARBOUR });
-const BEANS = task(3, SEEDS, "Plant the beans", "Plant them", { state: "done", projectId: GARDEN });
-
-let answers: unknown[] = [];
-
-let patched: unknown[] = [];
-const HARBOUR_CHAT = "cccccccc-cccc-4ccc-8ccc-000000000009";
-
-async function serve(page: Page, { chats = [PLANS, TIDES, SEEDS], tasks = [QUESTION, RUNNING, BEANS] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
-  answers = [];
-  patched = [];
-  const sent = ({ said: _said, ...row }: Chat) => row;
-  await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
-  await page.route("**/api/**", async (r) => {
-    const url = new URL(r.request().url());
-    const path = url.pathname.replace(/^\/api/, "");
-    const json = (body: unknown) => r.fulfill({ json: body });
-    if (path === "/me") return json({ identity: { email: "dana@example.com", sub: "u1", name: "Dana" } });
-    if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") === "true" ? [] : chats.map(sent) });
-    if (path === "/projects") return json({ projects: [project(GARDEN, "Garden"), project(HARBOUR, "Harbour")] });
-    if (path === `/projects/${HARBOUR}` && r.request().method() === "PATCH") {
-      patched.push(r.request().postDataJSON());
-      return json({ project: { ...project(HARBOUR, "Harbour"), ...r.request().postDataJSON() } });
-    }
-    if (path === `/projects/${HARBOUR}/chat` && r.request().method() === "POST") return json({ chatId: HARBOUR_CHAT });
-    if (path === `/projects/${HARBOUR}/context`)
-      return json({
-        context: { kind: "default", path: null, confirmed: false },
-        shown: "Warpcore / projects/harbour",
-        reach: "here",
-        inside: [
-          { role: "context", name: "context.md", present: true },
-          { role: "handoff", name: "handoff.md", present: true },
-          { role: "artifacts", name: "artifacts", present: true },
-          { role: "briefs", name: "briefs", present: true },
-        ],
-        workspace: false,
-        found: null,
-      });
-    if (path === "/projects/context/folders") return json({ folders: [], workspace: false });
-    if (path === "/sources") return json({ sources: [{ id: "eeeeeeee-eeee-4eee-8eee-000000000001", name: "npm", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: "2026-11-20T10:00:00.000Z" }], keysAllowed: false });
-    if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
-    if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
-    if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
-    if (path === "/automations") return json({ automations: [] });
-    if (path === `/tasks/${QUESTION.id}/answer`) {
-      answers.push(r.request().postDataJSON());
-      return json({ task: { ...QUESTION, state: "working", waiting: null } });
-    }
-    if (path === "/tasks") {
-      const state = url.searchParams.get("state");
-      return json({ tasks: tasks.filter((t) => !state || t.state === state), available: true });
-    }
-    return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
-  });
-}
 
 const home = (page: Page) => page.locator('[data-slot="home"]');
 
@@ -125,12 +55,12 @@ test("a question on Home is answered in one click, with time to undo", async ({ 
   await ask.getByRole("button", { name: "Undo" }).click();
   await expect(ask.getByRole("button", { name: "Deny" })).toBeVisible();
   await page.clock.runFor(6_000);
-  expect(answers).toEqual([]);
+  expect(calls.answers).toEqual([]);
 
   // Left alone, the answer goes once the undo time is up.
   await ask.getByRole("button", { name: "Deny" }).click();
   await page.clock.runFor(6_000);
-  await expect.poll(() => answers).toEqual([{ how: "deny" }]);
+  await expect.poll(() => calls.answers).toEqual([{ how: "deny" }]);
   await expect(ask.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
@@ -152,7 +82,7 @@ test("a project's settings are a page with its own sections (decision 5)", async
   await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/instructions`);
   await page.getByRole("textbox", { name: "Instructions" }).fill("Answer in one line.");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect.poll(() => patched.at(-1)).toEqual({ instructions: "Answer in one line." });
+  await expect.poll(() => calls.patched.at(-1)).toEqual({ instructions: "Answer in one line." });
   // Context (import canvas): Warpcore's default folder until Synapse is connected, and what's in it.
   await sections.getByRole("button", { name: /^Context/ }).click();
   await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/context`);
@@ -162,7 +92,7 @@ test("a project's settings are a page with its own sections (decision 5)", async
   await page.getByRole("radio", { name: /^Folder/ }).click();
   await page.getByRole("textbox", { name: "Folder path" }).fill("/Users/dana/Projects/harbour-notes");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect.poll(() => patched.at(-1)).toEqual({ context: { kind: "folder", path: "/Users/dana/Projects/harbour-notes" } });
+  await expect.poll(() => calls.patched.at(-1)).toEqual({ context: { kind: "folder", path: "/Users/dana/Projects/harbour-notes" } });
   await sections.getByRole("button", { name: /^Danger zone/ }).click();
   await expect(page).toHaveURL(`/projects/${HARBOUR}/settings/danger`);
   await page.getByRole("button", { name: /^Delete/ }).click();
@@ -183,16 +113,16 @@ test("a project's repos, connectors and notifications (Project Settings)", async
   await page.getByRole("textbox", { name: "Repo address" }).fill("https://github.com/snds/harbour");
   await page.getByRole("button", { name: "Add" }).click();
   // The first repo is the default new tasks start in.
-  await expect.poll(() => patched.at(-1)).toEqual({ repos: [{ remote: "https://github.com/snds/harbour", baseRef: "main" }], defaultRepo: "https://github.com/snds/harbour" });
+  await expect.poll(() => calls.patched.at(-1)).toEqual({ repos: [{ remote: "https://github.com/snds/harbour", baseRef: "main" }], defaultRepo: "https://github.com/snds/harbour" });
   await expect(page.getByText("Projects/harbour")).toBeVisible();
   await page.goto(`/projects/${HARBOUR}/settings/connectors`);
   await expect(page.getByRole("switch", { name: "File new tasks in Linear" })).toBeChecked();
   await page.getByRole("switch", { name: "File new tasks in Linear" }).click();
-  await expect.poll(() => patched.at(-1)).toEqual({ linear: false });
+  await expect.poll(() => calls.patched.at(-1)).toEqual({ linear: false });
   await expect(page.getByRole("switch", { name: "npm" })).toBeChecked();
   await page.goto(`/projects/${HARBOUR}/settings/notifications`);
   await page.getByRole("radiogroup", { name: "Tell me when" }).getByRole("radio", { name: "Nothing" }).click();
-  await expect.poll(() => patched.at(-1)).toEqual({ notify: "nothing" });
+  await expect.poll(() => calls.patched.at(-1)).toEqual({ notify: "nothing" });
   await expectNoBlockingViolations(page);
 });
 

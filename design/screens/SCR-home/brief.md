@@ -13,12 +13,15 @@ tasks:
   - id: TASK-SCR-home.1
     goal: See what needs me and answer the first one
     step_target: 2
+    walkthrough: apps/web/e2e/walk-home.e2e.ts
   - id: TASK-SCR-home.2
     goal: See what is working and open one to check on it
     step_target: 2
+    walkthrough: apps/web/e2e/walk-home.e2e.ts
   - id: TASK-SCR-home.3
     goal: Start something new from the box at the foot
     step_target: 1
+    walkthrough: apps/web/e2e/walk-home.e2e.ts
 data:
   - object: OBJ-task
     volume: typical 20 open across projects, max 1000
