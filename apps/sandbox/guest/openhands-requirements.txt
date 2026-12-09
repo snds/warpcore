@@ -3,7 +3,7 @@
 # so nothing resolves at build time. Before generating, that lock was moved to the fixed releases of its vulnerable
 # packages (security audit, 2026-11-30):
 #   uv lock -P fsspec==2026.6.0 -P pypdf==6.21.4 -P aiohttp==3.14.5 -P oauthlib==4.0.1 -P pyjwt==2.15.1 \
-#     -P soupsieve -P pyasn1==0.6.5 -P dnspython==2.9.2 -P multidict==6.9.1
+#     -P soupsieve -P pyasn1==0.6.5 -P dnspython==2.9.2 -P multidict==6.9.1 -P filelock==4.3.0 (2026-12-09)
 # Still open: opentelemetry-api 1.39.1, which lmnr pins; the weekly dependency check watches for its fix.
 # Wheels are musllinux where a package has one; only func-timeout builds from source here.
 # Regenerate with openhands-lock.py from that lockfile, never by hand:
@@ -49,7 +49,7 @@ fakeredis==2.40.0 --hash=sha256:b155ef2442134372eb1cc5664cf5638ccbe0a6dde9d19421
 fastmcp==4.2.0 --hash=sha256:441351551edac39eed248f0ea0f1d87fd95f44812ffee8b72fa05a5053db903d  # wheel
 fastmcp-slim==4.2.0 --hash=sha256:174239bed3ac47275afa7fe82941a65f86ad0314205195766c92b138c6dcfebe  # wheel
 fastuuid==0.14.0 --hash=sha256:3acdf655684cc09e60fb7e4cf524e8f42ea760031945aa8086c7eae2eeeabeb8  # wheel
-filelock==4.2.12 --hash=sha256:21decfec02f116ed4c954433cdb31f28c3b346b784543177b6d7059da2702ee9  # wheel
+filelock==4.3.0 --hash=sha256:f933f39f7e01249a4a49b9abab30edc6d4b874624c3de5dd0b0d137aa8adb979  # wheel
 frozenlist==1.8.0 --hash=sha256:776f352e8329135506a1d6bf16ac3f87bc25b28e765949282dcc627af36123aa  # wheel
 fsspec==2026.6.0 --hash=sha256:02e0b71817df9b2169dc30a16832045764def1191b43dcff5bb85bdee212d2a1  # wheel
 func-timeout==4.3.5 --hash=sha256:74cd3c428ec94f4edfba81f9b2f14904846d5ffccc27c92433b8b5939b5575dd  # sdist
@@ -163,7 +163,7 @@ six==1.17.0 --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be89
 sniffio==1.3.1 --hash=sha256:2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2  # wheel
 socksio==1.0.0 --hash=sha256:95dc1f15f9b34e8d7b16f06d74b8ccf48f609af32ab33c608d08761c5dcbb1f3  # wheel
 sortedcontainers==2.4.0 --hash=sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0  # wheel
-soupsieve==4.1.3 --hash=sha256:7a390d1a57d1ab7bb228531e9b8a750a5ebf87db774e0ef6faeeac057d22a5bf  # wheel
+soupsieve==4.1.4 --hash=sha256:03bbb16915c1e13a4746fdc84a97e5999888aae3208516604d7bfc786aba0aef  # wheel
 sse-starlette==3.0.2 --hash=sha256:16b7cbfddbcd4eaca11f7b586f3b8a080f1afe952c15813455b162edea619e5a  # wheel
 starlette==1.3.1 --hash=sha256:c7372aae11c3c3f26a42df7bd626cec2f47d03483d261d369516a615a53714c6  # wheel
 tenacity==9.1.2 --hash=sha256:f77bf36710d8b73a50b2dd155c97b870017ad21afe6ab300326b0371b3b05138  # wheel
