@@ -222,7 +222,7 @@ const RUN_STATE: Record<TraceStep["state"], RunStep["state"]> = { working: "runn
 
 function Notes({ step }: { step: TraceStep }) {
   return (
-    <div className="flex flex-col gap-1 text-sm">
+    <div className="flex flex-col gap-1 type-ui">
       {step.detail && <p className="whitespace-pre-wrap wrap-anywhere">{step.detail}</p>}
       {step.notes?.map((line, n) => (
         <span key={n} className="flex items-start gap-1 text-muted-foreground">

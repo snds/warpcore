@@ -101,11 +101,11 @@ describe("status orb", () => {
     expect(screen.getByRole("img", { name: "Needs you" })).toHaveAttribute("data-state", "needs-you");
   });
 
-  it("shows spend against the cap as a budget bar", () => {
+  it("shows spend against the cap as a solid budget bar (no segments: Unicron visual QA)", () => {
     render(<SpendBar spent={1.9} cap={2} />);
     const bar = screen.getByRole("progressbar", { name: "Spend" });
     expect(bar).toHaveAttribute("aria-valuetext", "$1.90 of $2.00");
-    expect(bar).toHaveAttribute("data-variant", "segmented");
+    expect(bar).toHaveAttribute("data-variant", "bar");
     expect(bar).toHaveAttribute("data-level", "over");
   });
 });
@@ -588,10 +588,10 @@ describe("detail parts", () => {
   it("names each step's status from the trace, with Next only on the first not begun", () => {
     const { steps } = traceOf([entry(1, { type: "step_started", step: 0, title: "A" }), entry(2, { type: "step_done", step: 0, summary: "" }), entry(3, { type: "step_started", step: 1, title: "B" })], "working");
     expect(stepStatuses(["A", "B", "C", "D"], steps, { state: "working" })).toEqual([
-      { word: "Done", live: false },
-      { word: "Running", live: true },
-      { word: "Next", live: false },
-      { live: false },
+      { word: "Done", live: false, orb: "done" },
+      { word: "Running", live: true, orb: "working" },
+      { word: "Next", live: false, orb: "queued" },
+      { live: false, orb: "idle" },
     ]);
   });
 
