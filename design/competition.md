@@ -63,6 +63,7 @@ Review again by 2027-03-31.
 | [Garcon](https://github.com/cfal/garcon) | open-source: free, GPL-3.0, self-hosted | niche, 94 stars | active | 2026-10-15 |
 | [codex-orchestrator](https://github.com/christianreiss/codex-orchestrator) | open-source: free, GPL-3.0, self-hosted | niche, 19 stars | active | 2026-10-17 |
 | [Hob](https://github.com/FrigadeHQ/hob) | open-source: free, MIT; runs open-weight models on your own computer | niche, 428 stars | active | 2026-11-01 |
+| [Macro](https://github.com/macro-inc/macro) | paid: hosted team plans; code AGPL-3.0, ideas only | major, 6.7k stars | active | 2026-12-10 |
 
 ## How the field was searched
 
@@ -87,6 +88,7 @@ Review again by 2027-03-31.
 | [Garcon](https://github.com/cfal/garcon) | in | self-hosted, phone approvals, scheduling, cross-project hints; very small |
 | [codex-orchestrator](https://github.com/christianreiss/codex-orchestrator) | in | self-hosted fleet with shared memory, claims and an Android app; very small |
 | [Hob](https://github.com/FrigadeHQ/hob) | in | local-model desktop app with projects; overlaps quick questions only |
+| [Macro](https://github.com/macro-inc/macro) | in | team workspace whose agents take a task to a PR; MacroD runs Claude Code or Codex on your own computer; AGPL |
 | [claude-squad](https://github.com/smtg-ai/claude-squad) | out | terminal only, no phone or projects; Agent of Empires covers the same ground |
 | [herdr](https://github.com/herdrdev/herdr) | out | a terminal runtime that keeps agents alive; no projects or approvals |
 | [cmux](https://github.com/manaflow-ai/cmux) | out | macOS terminal with notifications; no phone or projects |
