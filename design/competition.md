@@ -6,7 +6,7 @@ Checked 2026-12-10. Scores run 0 (missing) to 3 (shipped and solid), averaged ov
 
 ## Verdict: narrow (an agent's recommendation, not decided)
 
-Draft for Sean. Paid tools (Claude Code, Cursor, Codex) already score 3 on most of Warpcore's jobs, and finishing every job is roughly 61 person-weeks. Free tools are weaker: only quick questions (JOB-01) are already done as well for free. No tool, free or paid, does linked projects (JOB-11), and claims before collision (JOB-05) is unmatched by any free tool. Warpcore already leads free tools on the phone and weekend-return jobs (JOB-03, JOB-04). So narrow: build those four jobs first, plug existing engines in for quick questions, and drop or defer the plugin marketplace (JOB-08, the largest job, XL).
+Draft for Sean, revised after the long-tail search. Free open-source tools (Orca, Paseo, T3 Code, Orchestrator.inc, OpenChamber, Garcon) already do 8 of Warpcore's 11 jobs at least as well as Warpcore does today, and about 47 of the roughly 61 weeks left are on those jobs. Two differentiators are matched for free: claims before collision (codex-orchestrator) and handing a session to another engine (T3 Code). What no tool does yet: linked projects that request work from each other (JOB-11; Garcon only hints at it), versioned project memory with a where-I-left-off note, one-step capture into a project (JOB-09), and tidying the sprawl (JOB-10). So narrow hard: stop building the agent runner, phone and board parts, consider adopting an Apache or MIT runner such as Paseo or Orca underneath, and spend the time on linked projects, memory and capture. Scores for the new tools come from their READMEs, not from testing.
 
 Review again by 2027-03-31.
 
@@ -15,23 +15,23 @@ Review again by 2027-03-31.
 | Job | Ours | Best free | Best paid or freemium | Left to build |
 |---|---|---|---|---|
 | ask without leaving what I'm doing (a free tool already does this) | 1.5 | Goose 3.0 | Codex app and CLI 3.0 | M |
-| start a project from it | 1.5 | Open WebUI 2.2 | Nimbalyst 3.0 | M |
-| see what needs me and what happened | 2.4 | Open WebUI 2.3 | Claude Code (CLI and Projects) 3.0 | S |
-| decide from my phone | 2.4 | Open WebUI 2.0 | Claude Code (CLI and Projects) 3.0 | S |
-| split it without them clashing | 1.6 | Open WebUI 2.3 | Cursor 3.0 | L |
-| it taken to a reviewed PR with Linear kept in step | 0.7 | OpenHands 2.3 | Cursor 2.8 | L |
-| add it to Warpcore | 1.0 | none 0.0 | Cursor 3.0 | M |
-| add a plugin safely | 0.8 | Open WebUI 2.0 | Codex app and CLI 3.0 | XL |
+| start a project from it (a free tool already does this) | 1.5 | OpenChamber 2.5 | Nimbalyst 3.0 | M |
+| see what needs me and what happened (a free tool already does this) | 2.4 | Orchestrator.inc 2.7 | Claude Code (CLI and Projects) 3.0 | S |
+| decide from my phone (a free tool already does this) | 2.4 | OpenChamber 2.8 | Claude Code (CLI and Projects) 3.0 | S |
+| split it without them clashing (a free tool already does this) | 1.6 | Orca 3.0 | Cursor 3.0 | L |
+| it taken to a reviewed PR with Linear kept in step (a free tool already does this) | 0.7 | Orchestrator.inc 3.0 | Cursor 2.8 | L |
+| add it to Warpcore (a free tool already does this) | 1.0 | Garcon 3.0 | Cursor 3.0 | M |
+| add a plugin safely (a free tool already does this) | 0.8 | Orca 3.0 | Codex app and CLI 3.0 | XL |
 | capture it in one step | 0.0 | none 0.0 | none 0.0 | M |
-| clean up the sprawl safely | 0.8 | none 0.0 | Claude Code (CLI and Projects) 2.7 | M |
-| request work from the other project under its own rules | 0.0 | none 0.0 | Claude Code (CLI and Projects) 0.8 | L |
+| clean up the sprawl safely | 0.8 | codex-orchestrator 2.0 | Claude Code (CLI and Projects) 2.7 | M |
+| request work from the other project under its own rules | 0.0 | Garcon 2.0 | Claude Code (CLI and Projects) 0.8 | L |
 
 ## What only this project does
 
 - Linked projects that request work from each other under their own rules, with results sent back
-- Claims before collision, so parallel workers never edit the same thing
+- Claims before collision, so parallel workers never edit the same thing **A free tool matches it: codex-orchestrator.**
 - Project memory as versioned notes and batons you can read and undo
-- Hand work from one engine to another mid-task
+- Hand work from one engine to another mid-task **A free tool matches it: T3 Code.**
 
 ## The tools
 
@@ -52,3 +52,14 @@ Review again by 2027-03-31.
 | Nimbalyst | freemium: free desktop app with paid plans; the teardown filed it with open-source managers, to verify | active |
 | Vibe Kanban | open-source: free, community-kept since the company stopped | sunsetting |
 | Gas Town | open-source: free; you pay for the models | active |
+| Orca | open-source: free, MIT; uses your own agent subscriptions | active |
+| T3 Code | open-source: free, MIT; uses your own agent subscriptions | active |
+| Paseo | open-source: free, Apache 2.0, self-hosted daemon | active |
+| Happy | open-source: free, MIT; encrypted phone companion | active |
+| Orchestrator.inc | open-source: free, Apache 2.0; a hosted cloud with no stated price | active |
+| OpenChamber | open-source: free, MIT | active |
+| Agent of Empires | open-source: free, MIT | active |
+| Agor | free: free to self-host; source-available (BSL 1.1, becomes Apache 2.0) | active |
+| Garcon | open-source: free, GPL-3.0, self-hosted | active |
+| codex-orchestrator | open-source: free, GPL-3.0, self-hosted | active |
+| Hob | open-source: free, MIT; runs open-weight models on your own computer | active |
