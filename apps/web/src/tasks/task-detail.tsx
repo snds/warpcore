@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, AppFramePageHead, Banner, Button, buttonVariants, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger, EmptyState, FieldRow, FloatButton, Icon, ListRow, LogRow, SectionHeader, useAppFrame } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, AppFramePageHead, Banner, Button, buttonVariants, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger, EmptyState, FieldRow, FloatButton, Icon, ListRow, LogRow, SectionHeader, StatusOrb, useAppFrame, type StatusOrbState } from "@unicron/ui";
 import { isTaskActive, isTaskEnded, type TaskTraceEntry, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { sessionPath, TASKS_PATH } from "../chat/route";
@@ -41,7 +41,7 @@ const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-dig
 /** A log's time: `14:06`. */
 export const logTime = (at: number) => clock.format(at);
 
-export type StepStatus = { word?: string; live: boolean };
+export type StepStatus = { word?: string; live: boolean; /** The Status Mark the row leads with, in place of a number. */ orb: StatusOrbState };
 
 /**
  * Each plan step's status from the trace: Done, Running (live), Needs you, Failed, Stopped, or Next
@@ -55,22 +55,22 @@ export function stepStatuses(plan: string[], steps: TraceStep[], task: Pick<Task
   return plan.map((_, at) => {
     const step = last.get(at);
     if (!step) {
-      if (ended) return { word: "Not run", live: false };
-      if (!next) return { live: false };
+      if (ended) return { word: "Not run", live: false, orb: "idle" };
+      if (!next) return { live: false, orb: "idle" };
       next = false;
-      return { word: "Next", live: false };
+      return { word: "Next", live: false, orb: "queued" };
     }
     switch (step.state) {
       case "done":
-        return { word: "Done", live: false };
+        return { word: "Done", live: false, orb: "done" };
       case "failed":
-        return { word: "Failed", live: false };
+        return { word: "Failed", live: false, orb: "failed" };
       case "stopped":
-        return { word: "Stopped", live: false };
+        return { word: "Stopped", live: false, orb: "stopped" };
       case "needs_you":
-        return { word: "Needs you", live: false };
+        return { word: "Needs you", live: false, orb: "needs-you" };
       case "working":
-        return isTaskActive(task.state) ? { word: "Running", live: true } : { word: stateWordOf(task.state), live: false };
+        return isTaskActive(task.state) ? { word: "Running", live: true, orb: "working" } : { word: stateWordOf(task.state), live: false, orb: "stopped" };
     }
   });
 }
@@ -138,10 +138,10 @@ function StepsPart({ task, steps, marks, inset }: { task: TaskView; steps: Trace
           return (
             <li key={at} data-step={at + 1}>
               <ListRow
-                index={String(at + 1)}
+                // A state mark leads, not a number (Unicron visual QA: no numbered rows); the list stays an <ol>.
+                leading={<StatusOrb state={status.orb} size="sm" tooltip={false} aria-hidden />}
                 title={title}
                 status={status.word}
-                tone={status.live ? "live" : "neutral"}
                 onClick={() => setOpen(shown ? null : at)}
                 mainRender={<span aria-expanded={shown} aria-controls={shown ? traceId : undefined} />}
               />
