@@ -1,5 +1,5 @@
 import { Project, type AutomationRun } from "@warpcore/contracts";
-import { ago, DAY, id, type Area } from "./kit";
+import { ago, DAY, id, NOW, type Area } from "./kit";
 
 /**
  * Projects' part of the stand-in: the four the chats are tagged with, and one made inactive, so the sidebar, the
@@ -20,6 +20,8 @@ export const projects: Area<ProjectsWorld> = {
     // Without ?archived=true only the active ones, as the server answers.
     "GET /projects": ({ world, query }) => ({ projects: query.get("archived") === "true" ? world.projects : world.projects.filter((p) => !p.archived) }),
     "GET /automations": () => ({ automations: [] }),
+    // A project's brain notes: none yet, and nothing proposed.
+    "GET /brain/notes": () => ({ notes: [], proposals: [], asOf: new Date(NOW).toISOString() }),
     "GET /automations/runs": ({ world, query }) => ({ runs: query.get("unseen") === "true" ? world.automationRuns.filter((r) => !r.seenAt) : world.automationRuns }),
   },
 };

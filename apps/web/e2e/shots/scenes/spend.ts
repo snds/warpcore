@@ -82,7 +82,7 @@ export const scenes: Scene[] = [
     await page.route("**/api/spend", () => undefined);
     await page.goto("/spend");
     await expect(page.getByLabel("Loading spend")).toBeVisible();
-    await expect(page$(page).getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
+    await expect(dailyCap(page)).toContainText("$10.00");
   }),
   undrawn(
     "failed",

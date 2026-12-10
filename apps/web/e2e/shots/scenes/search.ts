@@ -21,7 +21,8 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/search?q=opaque");
       await expect(field(page)).toHaveValue("opaque");
-      await expect(section(page, "Tasks").getByRole("listitem")).toHaveCount(1);
+      // The one task is the best match, so it stands first, in its own group.
+      await expect(section(page, "Best match").getByRole("listitem")).toHaveCount(1);
       await expect(section(page, "Canvases").getByRole("listitem")).toHaveCount(1);
       await expect(section(page, "Notes").locator("mark").first()).toBeVisible();
       await expect(section(page, "Chats").getByRole("listitem")).toHaveCount(2);
@@ -67,7 +68,8 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/search?q=opaque");
       await expect(section(page, "Chats").getByRole("button", { name: "Try again" })).toBeVisible();
-      await expect(section(page, "Tasks").getByRole("listitem")).toHaveCount(1);
+      // The one task is the best match, so it stands first, in its own group.
+      await expect(section(page, "Best match").getByRole("listitem")).toHaveCount(1);
     },
   },
   {

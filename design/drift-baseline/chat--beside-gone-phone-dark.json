@@ -1,0 +1,38 @@
+{
+ "fonts": {
+  "Geist Variable": 2
+ },
+ "type": {
+  "20/28 600": 1,
+  "13/20 500": 1
+ },
+ "colors": {
+  "rgb(236, 237, 239)": 1,
+  "rgb(255, 255, 255)": 1
+ },
+ "fills": {
+  "rgb(22, 23, 26)": 3,
+  "rgb(28, 29, 32)": 1,
+  "rgb(91, 84, 232)": 1
+ },
+ "lines": {},
+ "radii": {
+  "33554400": 2
+ },
+ "shadows": {
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1
+ },
+ "spacing": {
+  "6": 4,
+  "8": 5,
+  "12": 9,
+  "16": 9,
+  "24": 1,
+  "32": 2,
+  "80": 1
+ },
+ "edges": {
+  "81": 1,
+  "166": 1
+ }
+}

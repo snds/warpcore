@@ -173,7 +173,7 @@ export const scenes: Scene[] = [
     sizes: ["desktop"],
     draw: async (page) => {
       await page.goto("/docs");
-      await expect(rows(page)).toHaveCount(6);
+      await expect(rows(page)).toHaveCount(7);
       await expect(page.getByText("Nothing open")).toBeVisible();
     },
   },
@@ -201,7 +201,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/docs");
-      await expect(rows(page)).toHaveCount(6);
+      await expect(rows(page)).toHaveCount(7);
       await page.getByRole("button", { name: "New doc", exact: true }).first().click();
       const form = page.getByRole("dialog", { name: "New doc" });
       await form.getByRole("textbox", { name: "Title" }).fill("Rollout notes");
@@ -218,7 +218,7 @@ export const scenes: Scene[] = [
     frames: [],
     draw: async (page) => {
       await page.goto("/docs");
-      await expect(rows(page)).toHaveCount(6);
+      await expect(rows(page)).toHaveCount(7);
       await page.getByRole("button", { name: "New doc", exact: true }).first().click();
       await page.getByRole("dialog", { name: "New doc" }).getByRole("button", { name: /^Chat / }).click();
       await expect(page.getByRole("dialog", { name: "Chat" }).getByRole("option").first()).toHaveText(/New chat/);
@@ -283,7 +283,7 @@ export const scenes: Scene[] = [
       at.after(sync.stop);
       await openCanvas(page, at.size.name === "phone");
       await sync.drop();
-      await expect(page.getByText("Reconnecting · edits sync when it's back")).toBeVisible();
+      await expect(page.getByText("Reconnecting. Edits sync when it's back.")).toBeVisible();
     },
   },
   {
@@ -424,6 +424,8 @@ export const scenes: Scene[] = [
       at.after(await syncServer(page));
       await openCanvas(page, false);
       await addComments(page);
+      // The column now folds to its bar after Escape too: open it again.
+      await openDock(page);
       await expect(comments(page).getByRole("listitem")).toHaveCount(2);
       await editor(page).getByText("Accounts move over").click();
     },

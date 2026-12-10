@@ -37,7 +37,8 @@ export async function swipe(page: Page, taskId: string, dx: number) {
 async function newTask(page: Page) {
   await page.goto("/tasks");
   await expect(tasksPlace(page)).toBeVisible();
-  await page.locator('[data-slot="app-frame-top-bar"], [data-slot="app-frame-bottom-row"]').getByRole("button", { name: "New task", exact: true }).first().click();
+  // The page head's New task: in the top bar from 600 px, beside the title on a phone.
+  await page.getByRole("button", { name: "New task", exact: true }).filter({ visible: true }).first().click();
   const form = page.getByRole("form", { name: "New task" });
   await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
   await expect(form.getByRole("textbox", { name: "Budget cap" })).not.toHaveValue("");
@@ -53,7 +54,7 @@ async function pickChat(page: Page, form: Locator, title: string) {
 /** The Monitor's review, from the Tasks page head's way in, which stays after the banner is put away. */
 async function monitorReview(page: Page) {
   await page.goto("/tasks");
-  await tasksPlace(page).getByRole("button", { name: /^Monitor( · 004|, 4 to review)?$/ }).click();
+  await page.getByRole("button", { name: /^Monitor( · 0*4|, 4 to review)?$/ }).filter({ visible: true }).first().click();
   const review = page.getByRole("dialog", { name: "Monitor" });
   await expect(review.getByRole("list", { name: "Flagged" })).toBeVisible();
   return review;
@@ -292,7 +293,7 @@ export const scenes: Scene[] = [
         await expect(diff).toContainText("loginStart");
       } else {
         // As Desktop 02 draws it: the second file chosen, its diff beside the list.
-        await page.getByRole("region", { name: "Changes" }).getByRole("button", { name: "server/auth/login.ts" }).click();
+        await page.getByRole("region", { name: "Changes" }).getByRole("button", { name: "server/auth/login.ts", exact: true }).click();
         await expect(diff).toContainText("envelopes.has(account.id)");
       }
       await expect(page.getByRole("button", { name: "Open pull request" })).toBeVisible();
@@ -396,13 +397,15 @@ export const scenes: Scene[] = [
     screen: "list-waiting",
     kind: "undrawn",
     brief: "U-15",
-    // Nearest: the list (M06, D01), with the Waiting chip on.
+    // Nearest: the list (M06, D01). The Board's state chips are gone, so this is the Board with two waiting.
     frames: ["37:666", "38:756"],
     sizes: ["phone", "desktop", "medium"],
     draw: async (page, at) => {
+      // The Board has no state chips now: what waits on the person stands first, with its Needs you word.
       await page.goto("/tasks");
-      await page.getByRole("radio", { name: /^Waiting/ }).click();
-      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(2);
+      // (A phone's rows say what waits in their own words, review 6 files, so the order is the check.)
+      await expect(tasksPlace(page).getByRole("listitem").nth(0)).toContainText("Migrate vault login to OPAQUE");
+      await expect(tasksPlace(page).getByRole("listitem").nth(1)).toContainText("Promote Popover");
       if (!at.narrow) await expect(page.getByRole("region", { name: /^Waiting for your review/ })).toBeVisible();
     },
   },
@@ -416,9 +419,10 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page, at) => {
       await page.goto("/tasks");
-      await page.getByRole("radio", { name: /^Waiting/ }).click();
-      await expect(tasksPlace(page)).toContainText("Nothing waits on you.");
-      if (!at.narrow) await expect(page.getByRole("region", { name: "Running now" }).getByRole("listitem")).toHaveCount(2);
+      await expect(tasksPlace(page).getByRole("listitem").first()).toBeVisible();
+      await expect(tasksPlace(page).getByRole("listitem").filter({ hasText: "Needs you" })).toHaveCount(0);
+      // Beside the Board, the first row's task: the one running.
+      if (!at.narrow) await expect(page.getByRole("heading", { name: "Add baseline drift check", level: 1 })).toBeVisible();
     },
   },
   {
@@ -447,10 +451,8 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/tasks");
-      await page.getByRole("radio", { name: /^Planned/ }).click();
-      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(1);
-      // The chip says how many are planned; on a phone the overline leaves it to the chip, so it fits one line.
-      await expect(page.getByRole("radio", { name: /^Planned/ })).toContainText("01");
+      // One planned task in the Board, its row saying so.
+      await expect(tasksPlace(page).getByRole("listitem").filter({ hasText: "Planned" })).toHaveCount(1);
     },
   },
   {

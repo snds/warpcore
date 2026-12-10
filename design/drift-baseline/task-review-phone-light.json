@@ -1,0 +1,74 @@
+{
+ "fonts": {
+  "Geist Variable": 44,
+  "Geist Mono Variable": 17
+ },
+ "type": {
+  "17/24 600": 1,
+  "12/16 400": 19,
+  "13/20 400": 18,
+  "13/20 500": 16,
+  "13/16 600": 5,
+  "15/24 400": 2
+ },
+ "colors": {
+  "rgb(26, 27, 30)": 39,
+  "rgb(79, 81, 87)": 2,
+  "rgb(255, 255, 255)": 1,
+  "rgb(104, 106, 112)": 19
+ },
+ "fills": {
+  "rgb(255, 255, 255)": 8,
+  "rgb(31, 100, 200)": 1,
+  "rgb(79, 70, 229)": 1,
+  "rgba(26, 27, 30, 0.08)": 1,
+  "rgb(75, 68, 214)": 1,
+  "oklab(0.976664 0.0000480908 -0.000160723)": 6
+ },
+ "lines": {},
+ "radii": {
+  "4": 1,
+  "6": 2,
+  "8": 6,
+  "12": 1,
+  "33554400": 14
+ },
+ "shadows": {
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(26, 27, 30, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 5,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(26, 27, 30, 0.14) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1
+ },
+ "spacing": {
+  "4": 67,
+  "6": 36,
+  "8": 28,
+  "10": 14,
+  "12": 64,
+  "16": 35,
+  "24": 3,
+  "80": 1,
+  "184": 1
+ },
+ "edges": {
+  "10": 12,
+  "16": 6,
+  "31": 6,
+  "32": 7,
+  "46": 5,
+  "52": 2,
+  "56": 1,
+  "58": 1,
+  "60": 1,
+  "151": 1,
+  "188": 1,
+  "201": 1,
+  "235": 1,
+  "237": 3,
+  "247": 1,
+  "249": 3,
+  "297": 6,
+  "301": 1,
+  "318": 1,
+  "-1": 1
+ }
+}
