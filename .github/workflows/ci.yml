@@ -30,6 +30,10 @@ jobs:
       - run: pnpm lint:tokens
       # T0.3: on-screen text uses the glossary's words, never system words (packages/contracts/src/glossary.ts).
       - run: pnpm lint:words
+      # Ghost pilot (warn-only): the generic-look habits of unsteered models (design/tells.json), and the
+      # brand direction package in .ghost/ is well formed. lint:tells reports and exits 0 until the pilot ends.
+      - run: pnpm lint:tells
+      - run: pnpm ghost:validate
       # Warpcore's own theme (src/warpcore-theme.css) on both grounds, with Unicron 1.1's contrast tool.
       - run: pnpm contrast
       - run: pnpm test

@@ -26,3 +26,5 @@ The map can lag recent edits, so check the code before changing anything. `node 
 - People are visual first, even when they aren't visual learners.
 - The interface carries only what's needed to act. Context-heavy detail goes to logs; how to use the app goes to help docs.
 - Design for people other than Sean, too.
+- Before making or changing a screen, run `pnpm exec ghost gather "<task>"` and pull every node that applies. After, review the diff with `ghost review`. See [docs/ghost-pilot.md](docs/ghost-pilot.md).
+- When iterating on a screen, re-ground on every pass: pull the guidance and the Unicron components again, and compare against them, never against your last version. Two repair passes, a third only for a small fix, then stop and ask. When a fix needs a local override of Unicron, write it down as a Unicron gap instead of patching around it.
