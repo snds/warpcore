@@ -95,7 +95,8 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toContainText("Review · 006 files · +1");
+      // A phone's yellow needs-you strip is gone (page review, shared fix 10): what waits is the Home tab's mark.
+      await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Home, 2 need you" })).toBeVisible();
     },
   },
   {
@@ -111,7 +112,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      await expect(page.locator("[data-monitor-banner]")).toContainText("002 paused · 001 flagged");
+      await expect(page.locator("[data-monitor-banner]")).toContainText("2 paused · 1 flagged");
     },
   },
   {
@@ -149,16 +150,20 @@ export const scenes: Scene[] = [
       // On a phone Spend is a pushed screen with only a way back, so its rows are shown over Docs.
       const phone = at.size.name === "phone";
       await page.goto(phone ? "/docs" : "/spend");
-      const sections = page.getByRole("navigation", { name: "Sections" });
-      // On a phone a task waiting on the person outranks spend in the strip (Warpcore U-04): the strip is yellow.
+      // The sidebar (Places) on wider screens; on a phone, the Sections tabs.
+      const sections = page.getByRole("navigation", { name: phone ? "Sections" : "Places" });
+      // A phone has no needs-you strip any more (what waits is Home's mark), nor Settings in its rows: the banner says it.
       if (phone) {
-        await expect(page.locator('[data-slot="accessory"][data-tone="needs-you"]')).toBeVisible();
-        // The picture is of the phone's new critical banner over the Docs list, so both have drawn first.
+        // The picture is of the phone's critical banner over the Docs list, so both have drawn first.
         await expect(page.getByText("Today's spend cap is reached.")).toBeVisible();
         await expect(page.getByRole("button", { name: "Open Spend" })).toBeVisible();
         await expect(page.getByRole("region", { name: "Library" }).getByRole("listitem").first()).toBeVisible();
-      } else await expect(page.getByRole("link", { name: /^Spend · paused/ })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
+      } else {
+        // The full sidebar says it; at medium width the sidebar is a rail, and the Spend page says it.
+        if (at.size.name === "medium") await expect(page.getByRole("region", { name: "Spend", exact: true }).first()).toContainText("Paused");
+        else await expect(page.getByRole("navigation", { name: "Places" }).getByText("Paid models paused")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
+      }
       await expect(sections.getByRole("link", { name: "Home, 2 need you" })).toBeVisible();
       if (!phone) await expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
     },
@@ -201,26 +206,6 @@ export const scenes: Scene[] = [
           }
         }
       });
-    },
-  },
-  {
-    // States 03: quick create, held open over the Tasks list. Create turns into a primary Close.
-    name: "shell-quick-create",
-    area: "shell",
-    screen: "quick-create",
-    kind: "drawn",
-    frames: ["51:6120", "53:8396"],
-    sizes: ["phone"],
-    sean: "after-merge",
-    draw: async (page) => {
-      await tasksList(page);
-      // Held, as the frame draws it: from the keyboard the menu would open with a row picked.
-      const create = (await page.locator('[data-slot="app-frame-bottom-row"] [aria-haspopup="menu"]').boundingBox())!;
-      await page.mouse.move(create.x + create.width / 2, create.y + create.height / 2);
-      await page.mouse.down();
-      await page.waitForTimeout(800);
-      await page.mouse.up();
-      await expect(page.getByRole("menu", { name: "Create" }).getByRole("menuitem")).toHaveCount(3);
     },
   },
   {

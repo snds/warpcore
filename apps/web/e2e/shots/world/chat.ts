@@ -264,5 +264,12 @@ export const chat: Area<ChatWorld> = {
     },
     "GET /sessions/:id/messages": ({ world, params }) => ({ messages: world.messages[params.id!] ?? [] }),
     "GET /sessions/:id/replies/active": ({ world, params }) => ({ reply: world.activeReplies?.[params.id!] ?? null }),
+    // How full the conversation's prompt is: early in a chat, nothing summarised yet.
+    "GET /sessions/:id/context": ({ world, params }) => ({
+      context: { fill: 0.12, summarised: false, summariseAt: 0.8, turns: (world.messages[params.id!] ?? []).length, last: null },
+    }),
+    // No suggested next steps and nothing queued: the pictures show the conversation itself.
+    "GET /sessions/:id/messages/:message/next-steps": () => ({ suggestions: [] }),
+    "GET /sessions/:id/queue": () => ({ queue: [] }),
   },
 };

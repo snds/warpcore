@@ -537,6 +537,8 @@ export const tasks: Area<TasksWorld> = {
       const found = world.tasks.filter((t) => (!query.get("state") || t.state === query.get("state")) && (!query.get("sessionId") || t.sessionId === query.get("sessionId")));
       return { tasks: found, available: !world.tasksUnavailable };
     },
+    // The task's branch is up to date with its base.
+    "GET /tasks/:id/behind": () => ({ behind: 0 }),
     "GET /tasks/:id": ({ world, params }) => {
       const match = world.tasks.find((t) => t.id === params.id);
       if (params.id === TASK.gone) return answer(404, { error: { code: "not_found", message: "No such task." } });

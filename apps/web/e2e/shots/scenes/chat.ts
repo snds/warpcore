@@ -9,14 +9,14 @@ import { NOW, SESSION, WORLD } from "../world";
 import { PAGE_WRITING, PAGE_WRITTEN_SO_FAR, FIVE_CHOICES, NO_MODELS, LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
 
 /**
- * The list is pinned on a desktop. On a phone it's the pushed `/chats` screen, reached from the Chat sheet's All chats;
- * at medium width the same screen, from the head's Show chats (Warpcore U-06).
+ * Every chat's own screen, `/chats`. On a phone it's reached from the Chat sheet's All chats (Warpcore U-06); on wider
+ * screens the sidebar lists projects and recent chats only, so the scene goes to the screen directly.
  */
 async function chatList(page: Page, at: At) {
   if (phoneLike(at)) {
     await chatMenu(page);
     await page.locator("[data-chat-sheet]").getByRole("link", { name: "All chats" }).click();
-  } else if (at.narrow) await page.getByRole("button", { name: "Show chats" }).click();
+  } else await page.goto("/chats");
   await expect(page.getByRole("navigation", { name: "Chats" })).toBeVisible();
 }
 
@@ -246,7 +246,7 @@ export const scenes: Scene[] = [
       // Not now was chosen on the first run's step, on this device.
       await page.addInitScript(() => localStorage.setItem("warpcore.firstRun", "not-now"));
       await page.goto("/new");
-      await expect(page.getByText("Connect a model")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Connect a model" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Connect" }).first()).toBeVisible();
     },
   },
@@ -393,8 +393,7 @@ export const scenes: Scene[] = [
     world: { sessions: [], messages: {}, ...QUIET },
     draw: async (page, at) => {
       await asTouch(page, at);
-      if (phoneLike(at) || at.narrow) await page.goto("/chats");
-      else await page.goto("/new");
+      await page.goto("/chats");
       await expect(page.getByRole("navigation", { name: "Chats" })).toContainText("No chats yet");
     },
   },
@@ -437,7 +436,7 @@ export const scenes: Scene[] = [
     frames: ["38:2857", "45:2087"],
     sizes: ["phone", "desktop", "medium"],
     sean: "after-merge",
-    draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Write the rollback steps"),
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Elsewhere"),
   },
   {
     name: "chat--focus",
@@ -451,7 +450,6 @@ export const scenes: Scene[] = [
       await keepContext(page, "hidden", "tasks", true);
       await conversation(page, SESSION.opaque);
       await expect(page.getByRole("button", { name: /^Show context/ })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Show chats" })).toBeVisible();
     },
   },
   {
@@ -577,7 +575,7 @@ export const scenes: Scene[] = [
     world: QUIET,
     draw: async (page) => {
       await conversation(page, SESSION.page);
-      await expect(page.locator('[data-opens="page:2.1"]')).toContainText("HTML · 012 lines");
+      await expect(page.locator('[data-opens="page:2.1"]')).toContainText("HTML · 12 lines");
     },
   },
   {
@@ -732,7 +730,7 @@ export const scenes: Scene[] = [
       // The code block and the table under it.
       const table = page.getByRole("group", { name: "Messages" }).getByRole("table");
       await table.scrollIntoViewIfNeeded();
-      await expect(page.getByRole("group", { name: "ts" })).toBeVisible();
+      await expect(page.getByRole("group", { name: "ts", exact: true })).toBeVisible();
     },
   },
   {
@@ -781,12 +779,12 @@ export const scenes: Scene[] = [
     screen: "context-strip",
     kind: "drawn",
     frames: ["47:3223"],
-    // The strip is the phone's (U-04).
-    sizes: ["phone"],
+    // The strip is the short screen's now: on a phone the thread's top row holds the way to the context.
+    sizes: ["short"],
     world: QUIET_RUNNING,
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
-      await expect(page.locator("[data-context-strip]")).toContainText("Context · 001 running");
+      await expect(page.locator("[data-context-strip]")).toContainText("Context · 1 running");
     },
   },
   {
@@ -812,7 +810,7 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
-      await expect(page.locator("[data-context-sheet]").getByText("Diff · 006 files")).toBeVisible();
+      await expect(page.locator("[data-context-sheet]").getByText("Diff · 6 files")).toBeVisible();
     },
   },
   {
@@ -865,7 +863,7 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
-      await expect(page.getByText("Diff · 006 files").first()).toBeVisible();
+      await expect(page.getByText("Diff · 6 files").first()).toBeVisible();
     },
   },
   {

@@ -131,5 +131,7 @@ export const settings: Area<SettingsWorld> = {
     "GET /sources": ({ world }) => world.sources,
     // The shell asks on every screen whether a connector's sign-in is running out (shell/connector-expiry.ts). None is.
     "GET /connectors": () => ({ connectors: [], apps: [] }),
+    // Synapse's workspace glance: none here, so the Workspace parts show nothing.
+    "GET /workspace/glance": () => ({ glance: null }),
   },
 };
