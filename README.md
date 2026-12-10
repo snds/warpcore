@@ -1,6 +1,7 @@
 # Warpcore
 
-Warpcore is the web surface for Synapse. It gives one place to chat with local and frontier
+Warpcore is a coordinator for coding agents. It works on its own, and works best alongside
+Synapse ([D15](DECISIONS.md#d15)). It gives one place to chat with local and frontier
 models, edit live documents, and run coding tasks, from a phone, an iPad, a Mac, or the
 Windows desktop. It runs on Unraid and is reached through a Cloudflare Tunnel behind
 Cloudflare Access.
