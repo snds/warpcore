@@ -45,14 +45,13 @@ vocabulary. Sean confirms a node by editing it or by deleting its "Draft" line. 
 as provisional. `foundation.motion` is still Ghost's starter text: nothing in the repo states
 Warpcore's motion yet.
 
-Questions only Sean can answer:
+Sean's answers (2026-12-10, PR 152):
 
-1. Does the violet accent stay? The 2026-11-22 proposal left it open, and Ghost's defaults treat
-   violet as a model habit. The tells allow it in `warpcore-theme.css` only.
-2. Unicron's popovers use a frosted, blurred surface (`surface-frost`). Ghost counts decorative
-   blur as a generic tell. Is the frost intended? If so, it belongs in Unicron's own direction.
-3. Most of this direction is Unicron's, shared by every app. Should the shared part move to a Unicron
-   package that each app's `.ghost/` builds on? Ghost supports that pairing (`--universal`).
+1. The violet accent stays. The tells allow it in `warpcore-theme.css` only.
+2. Unicron's frosted popovers (`surface-frost`) are intended. Popovers only.
+3. The shared direction moves into Unicron, as a package each app's `.ghost/` builds on (Ghost's
+   `--universal` pairing). Unicron PR 166 adds that package (`@unicron/ui` ships `ghost/`). Until a release with it is
+   vendored here, the Unicron-owned parts stay in this `.ghost/`.
 
 ## What the first run found
 

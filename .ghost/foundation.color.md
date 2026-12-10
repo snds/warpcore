@@ -42,9 +42,11 @@ fills are the text color at low opacity, so they work on any layer.
 - Never draw a line or hover in a fixed color → use the text color at low
   opacity, through the Unicron role.
 
-## Open question
+## Decided
 
-The standard default rejects the indigo/violet family as a model habit.
-Warpcore's violet is a declared choice, so the generic-look check allows it
-only in `warpcore-theme.css`. Sean to confirm the violet stays (the
-2026-11-22 proposal left "keep violet or go neutral" open).
+- The violet accent stays (Sean, 2026-12-10, PR 152). The standard default
+  rejects the indigo/violet family as a model habit; here it is a declared
+  choice, allowed by the generic-look check in `warpcore-theme.css` only.
+- Unicron's frosted popover surface (`surface-frost`, a backdrop blur) is
+  intended (Sean, 2026-12-10). It is for popovers only, from Unicron's role,
+  never a decorative blur on cards or panels.

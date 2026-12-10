@@ -52,6 +52,8 @@ the ground.
 ### Glassmorphism
 Reject glassmorphism (decorative backdrop blur) → flat surfaces with real
 borders and the package's elevation tiers.
+Warpcore: Unicron's frosted popover surface is a declared exception
+(`foundation.color`, decided 2026-12-10). Cards, panels, and pages stay flat.
 
 ### Chat bubbles
 Reject chat bubbles with initials-circle avatars for assistant turns →

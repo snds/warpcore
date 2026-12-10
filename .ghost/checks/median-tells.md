@@ -43,7 +43,9 @@ unprompted default. (`standard.model-defaults > Dark theme`)
 Flag `linear-gradient` or `radial-gradient` as page or section
 backgrounds, and gradient-filled buttons. (`standard.model-defaults > Gradients`)
 
-Flag `backdrop-filter: blur` used for glassmorphism cards.
+Flag `backdrop-filter: blur` used for glassmorphism cards. Unicron's
+`surface-frost` on popovers is a declared choice (`foundation.color`); blur
+anywhere else is still a flag.
 (`standard.model-defaults > Glassmorphism`)
 
 Flag `background-clip: text` (with or without the `-webkit-` prefix)
