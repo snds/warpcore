@@ -1,0 +1,184 @@
+# Who else does Warpcore's jobs, free and paid, and is continuing worth it (UR-18 to UR-20).
+# Drafted by an agent on 2026-12-10 from the agent-surfaces teardown (2026-11-21, 39 tools x 264 features).
+# Only Sean decides the verdict (decided_by: SIG-xxxx). Effort sizes and the recommendation are drafts.
+# Prices move fast in this field: the price lines name the kind of plan, and each source is the vendor's page.
+checked: 2026-12-10
+feature_map: docs/research/2026-11-21-agent-surfaces/feature-map.json
+ours_now:                        # features built since the map was made, each seen in a walked screen task
+  proj-entity: {v: built, seen: TASK-SCR-projects.2}
+  proj-repos: {v: built, seen: TASK-SCR-project-settings.2}
+  proj-overview: {v: built, seen: TASK-SCR-project.1}
+  sess-one-board: {v: built, seen: TASK-SCR-tasks.1}
+  sess-attention-groups: {v: built, seen: TASK-SCR-tasks.1}
+rivals:
+  - id: RIV-01
+    name: Claude Code (CLI and Projects)
+    surface: claude_code_projects
+    pricing: paid
+    price: inside a Claude subscription or paid by API use
+    status: active
+    checked: 2026-12-10
+    source: https://claude.com/pricing
+  - id: RIV-02
+    name: Codex app and CLI
+    surface: codex
+    pricing: paid
+    price: inside a ChatGPT plan or paid by API use; the CLI's code is open source
+    status: active
+    checked: 2026-12-10
+    source: https://developers.openai.com/codex/pricing
+  - id: RIV-03
+    name: Cursor
+    surface: cursor
+    pricing: freemium
+    price: free tier, then monthly plans; plans changed in Oct 2026
+    status: active
+    checked: 2026-12-10
+    source: https://cursor.com/help/account-and-billing/pricing
+  - id: RIV-04
+    name: GitHub Copilot and its coding agent
+    surface: copilot
+    pricing: freemium
+    price: free tier, then monthly plans; moving to usage-based billing
+    status: active
+    checked: 2026-12-10
+    source: https://docs.github.com/en/copilot/get-started/plans
+  - id: RIV-05
+    name: Warp and Oz cloud agents
+    surface: warp
+    pricing: freemium
+    price: free tier, then a Build plan with credits or your own keys
+    status: active
+    checked: 2026-12-10
+    source: https://www.warp.dev/pricing
+  - id: RIV-06
+    name: Devin
+    surface: devin_web
+    pricing: paid
+    price: monthly plans with usage
+    status: active
+    checked: 2026-12-10
+    source: https://devin.ai/pricing
+  - id: RIV-07
+    name: Jules
+    surface: jules
+    pricing: freemium
+    price: free tier, more with Google AI plans
+    status: active
+    checked: 2026-12-10
+    source: https://jules.google/docs/usage-limits
+  - id: RIV-08
+    name: opencode
+    surface: opencode
+    pricing: open-source
+    price: free, MIT licence; you pay for the models
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/sst/opencode
+  - id: RIV-09
+    name: Goose
+    surface: goose
+    pricing: open-source
+    price: free, Apache 2.0; you pay for the models
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/aaif-goose/goose
+  - id: RIV-10
+    name: Cline and Cline Kanban
+    surface: cline
+    pricing: open-source
+    price: free, Apache 2.0; you pay for the models
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/cline/cline
+  - id: RIV-11
+    name: OpenHands
+    surface: openhands
+    pricing: open-source
+    price: free to run yourself; a paid hosted cloud too
+    status: active
+    checked: 2026-12-10
+    source: https://openhands.dev/pricing
+  - id: RIV-12
+    name: Open WebUI
+    surface: open_webui
+    pricing: open-source
+    price: free to run yourself; its own licence with a branding clause
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/open-webui/open-webui
+  - id: RIV-13
+    name: Nimbalyst
+    surface: nimbalyst
+    pricing: freemium
+    price: free desktop app with paid plans; the teardown filed it with open-source managers, to verify
+    status: active
+    checked: 2026-12-10
+    source: https://nimbalyst.com/pricing/
+  - id: RIV-14
+    name: Vibe Kanban
+    surface: vibe_kanban
+    pricing: open-source
+    price: free, community-kept since the company stopped
+    status: sunsetting
+    checked: 2026-11-21
+    source: https://vibekanban.com/blog/shutdown
+  - id: RIV-15
+    name: Gas Town
+    surface: gas_town
+    pricing: open-source
+    price: free; you pay for the models
+    status: active
+    checked: 2026-11-21
+    source: docs/research/2026-11-21-agent-surfaces/reports/open-source.md
+jobs:                            # features from the map; effort is a rough draft of what is left
+  - job: JOB-01
+    features: [mem-workspace-chat, mem-chat-recall, in-command-menu, conv-crud]
+    effort: M
+  - job: JOB-02
+    features: [proj-entity, proj-instructions, proj-repos, pm-issue-to-agent]
+    effort: M
+  - job: JOB-03
+    features: [sess-one-board, sess-needs-you, sess-attention-groups, sess-recap-card, proj-overview]
+    effort: S
+  - job: JOB-04
+    features: [perm-phone-approve, dev-push, dev-pwa, sess-decision-cards, git-review-mobile]
+    effort: S
+  - job: JOB-05
+    features: [sess-parallel, sess-isolation, sess-orchestrate, sess-claims, sess-collisions]
+    effort: L
+  - job: JOB-06
+    features: [pm-issue-to-agent, pm-linear-mirror, pm-status-back, git-pr, git-pr-status, git-fix-ci]
+    effort: L
+  - job: JOB-07
+    features: [dev-multi-server, dev-roster, dev-remote, dev-cpu-server]
+    effort: M
+  - job: JOB-08
+    features: [ext-plugins, ext-sandboxed-extensions, perm-keys-out, ext-marketplace]
+    effort: XL
+  - job: JOB-09
+    features: [in-quick-capture, in-share-sheet, in-dictation, in-siri-intents]
+    effort: M
+  - job: JOB-10
+    features: [sess-auto-resolve, auto-archive-after-move, sess-search, sess-import-external]
+    effort: M
+  - job: JOB-11
+    features: [proj-links, proj-cross-requests, proj-results-back, proj-context-isolation]
+    effort: L
+differentiators:                 # marked as differentiators in the teardown's feature map
+  - id: DIF-01
+    statement: Linked projects that request work from each other under their own rules, with results sent back
+    features: [proj-links, proj-cross-requests, proj-results-back]
+  - id: DIF-02
+    statement: Claims before collision, so parallel workers never edit the same thing
+    features: [sess-claims, sess-collisions]
+  - id: DIF-03
+    statement: Project memory as versioned notes and batons you can read and undo
+    features: [mem-versioned, mem-baton]
+  - id: DIF-04
+    statement: Hand work from one engine to another mid-task
+    features: [sess-cross-engine-handoff]
+verdict:
+  recommendation: narrow
+  rationale: "Draft for Sean. Paid tools (Claude Code, Cursor, Codex) already score 3 on most of Warpcore's jobs, and finishing every job is roughly 61 person-weeks. Free tools are weaker: only quick questions (JOB-01) are already done as well for free. No tool, free or paid, does linked projects (JOB-11), and claims before collision (JOB-05) is unmatched by any free tool. Warpcore already leads free tools on the phone and weekend-return jobs (JOB-03, JOB-04). So narrow: build those four jobs first, plug existing engines in for quick questions, and drop or defer the plugin marketplace (JOB-08, the largest job, XL)."
+  review_by: 2027-03-31
