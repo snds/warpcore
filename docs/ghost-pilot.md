@@ -53,6 +53,26 @@ Sean's answers (2026-12-10, PR 152):
    `--universal` pairing). Unicron PR 166 adds that package (`@unicron/ui` ships `ghost/`). Until a release with it is
    vendored here, the Unicron-owned parts stay in this `.ghost/`.
 
+## Style drift
+
+`pnpm drift` takes every screen picture (`pnpm shots`) along with its style fingerprint: the fonts,
+type steps, colors, fills, lines, radii, shadows, spacing and text edges it paints with. It compares
+each with the approved fingerprint in `design/drift-baseline/` and writes
+`apps/web/test-results/drift/report.md`:
+
+- **Drift:** values a screen gained or lost since it was approved.
+- **One-offs:** values only one screen uses. Each is drift, or something Unicron lacks. If it is
+  Unicron, write it up as a Unicron gap.
+
+`pnpm drift --approve` makes the run's fingerprints the baseline, after a person has looked at the
+pictures. Only screens that pass get a fingerprint. It is warn-only and not in `check`.
+
+The baseline holds only Home so far. On 2026-12-10, `pnpm shots` itself had drifted from the app:
+the stand-in API lacked calls the app now makes (`/connectors` and `/pages` are fixed here; a
+conversation's `queue`, `context` and `next-steps`, and a task's `behind`, are not), and about 60
+scenes' selectors no longer match. Refreshing the scenes comes before a full baseline. A full run is
+754 pictures, about 2.5 hours on 4 cores, so approve area by area with `-g`.
+
 ## What the first run found
 
 - App source: no open tells. 12 hits are declared choices: the accent in the theme file, and the

@@ -10,6 +10,7 @@ import { scenes as settings } from "./scenes/settings";
 import { scenes as shell } from "./scenes/shell";
 import { scenes as spend } from "./scenes/spend";
 import { scenes as tasks } from "./scenes/tasks";
+import { fingerprint } from "./support/fingerprint";
 import type { At, Scene } from "./support/scene";
 import { NOW, standIn } from "./world";
 
@@ -28,6 +29,8 @@ import { NOW, standIn } from "./world";
 const OUT = process.env.SHOTS_OUT ?? "test-results/screens";
 const SEAN = process.env.SHOTS_SEAN === "1";
 const AFTER_MERGE = process.env.SHOTS_AFTER_MERGE === "1";
+/** `pnpm drift`: also write each screen's style fingerprint (support/fingerprint.ts) beside its picture. */
+const FINGERPRINT = process.env.SHOTS_FINGERPRINT === "1";
 const ONLY = process.env.SHOTS_SIZES ? (process.env.SHOTS_SIZES.split(",") as SizeName[]) : null;
 
 const SCENES: Scene[] = [...shell, ...chat, ...tasks, ...docs, ...search, ...spend, ...settings, ...projects];
@@ -102,6 +105,8 @@ for (const sizeName of ORDER) {
           await scene.draw(page, at);
           await shoot(page, file);
           expect(api.unanswered, "the app asked the stand-in API for something it doesn't have").toEqual([]);
+          // After the check, so a screen that drew an error state never gets a fingerprint to approve.
+          if (FINGERPRINT) writeFileSync(file.replace(/\.png$/, ".json"), `${JSON.stringify(await fingerprint(page), null, 1)}\n`);
         });
       }
     });
