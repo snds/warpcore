@@ -1,0 +1,49 @@
+{
+ "fonts": {
+  "Geist Variable": 11,
+  "Geist Mono Variable": 4
+ },
+ "type": {
+  "13/16 600": 4,
+  "20/28 600": 1,
+  "15/24 400": 1,
+  "13/20 500": 4,
+  "12/16 400": 1,
+  "13/20 400": 4
+ },
+ "colors": {
+  "rgb(104, 106, 112)": 5,
+  "rgb(26, 27, 30)": 7,
+  "rgb(79, 81, 87)": 1,
+  "rgb(255, 255, 255)": 1,
+  "rgb(182, 50, 45)": 1
+ },
+ "fills": {
+  "rgb(255, 255, 255)": 3,
+  "rgb(79, 70, 229)": 1
+ },
+ "lines": {},
+ "radii": {
+  "33554400": 5
+ },
+ "shadows": {
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(26, 27, 30, 0.08) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 2
+ },
+ "spacing": {
+  "4": 13,
+  "6": 14,
+  "8": 12,
+  "12": 19,
+  "16": 8,
+  "20": 2,
+  "24": 1,
+  "32": 3,
+  "80": 1
+ },
+ "edges": {
+  "16": 12,
+  "74": 1,
+  "125": 1,
+  "188": 1
+ }
+}

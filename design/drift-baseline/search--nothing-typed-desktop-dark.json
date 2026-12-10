@@ -1,0 +1,82 @@
+{
+ "fonts": {
+  "Geist Variable": 40
+ },
+ "type": {
+  "13/16 600": 6,
+  "14/20 600": 1,
+  "13/20 500": 8,
+  "12/16 400": 2,
+  "13/20 400": 21,
+  "15/20 600": 1,
+  "15/24 400": 1
+ },
+ "colors": {
+  "rgb(255, 255, 255)": 1,
+  "rgb(236, 237, 239)": 12,
+  "rgb(211, 212, 215)": 23,
+  "rgb(185, 186, 190)": 4
+ },
+ "fills": {
+  "rgb(15, 16, 18)": 4,
+  "rgb(22, 23, 26)": 2,
+  "rgb(91, 84, 232)": 1,
+  "rgba(236, 237, 239, 0.08)": 2,
+  "rgb(163, 168, 255)": 1,
+  "rgb(28, 29, 32)": 3,
+  "rgb(240, 180, 41)": 1,
+  "oklab(0.316711 -0.0207099 -0.00305639)": 1,
+  "oklab(0.316991 -0.0187771 -0.0137843)": 1,
+  "oklab(0.318266 -0.0118617 -0.0219914)": 1,
+  "oklab(0.320076 -0.00147445 -0.0219883)": 1
+ },
+ "lines": {
+  "1 rgba(236, 237, 239, 0.08)": 3
+ },
+ "radii": {
+  "4": 2,
+  "6": 40,
+  "8": 6,
+  "12": 1,
+  "16": 2,
+  "24": 1,
+  "33554400": 12
+ },
+ "shadows": {
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(26, 27, 30) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 2,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px -1px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgb(163, 168, 255) 0px 0px 0px 2px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(236, 237, 239, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 3
+ },
+ "spacing": {
+  "2": 45,
+  "4": 40,
+  "6": 74,
+  "8": 28,
+  "10": 94,
+  "12": 22,
+  "16": 20,
+  "20": 1,
+  "24": 3,
+  "32": 1
+ },
+ "edges": {
+  "10": 2,
+  "20": 11,
+  "48": 1,
+  "50": 10,
+  "54": 2,
+  "200": 1,
+  "260": 1,
+  "455": 1,
+  "456": 2,
+  "466": 1,
+  "504": 5,
+  "510": 1,
+  "572": 1,
+  "640": 1
+ }
+}

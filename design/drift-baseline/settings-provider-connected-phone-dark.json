@@ -1,0 +1,55 @@
+{
+ "fonts": {
+  "Geist Variable": 13,
+  "Geist Mono Variable": 3
+ },
+ "type": {
+  "13/16 600": 7,
+  "20/28 600": 1,
+  "13/20 400": 4,
+  "13/20 500": 4
+ },
+ "colors": {
+  "rgb(185, 186, 190)": 7,
+  "rgb(236, 237, 239)": 7,
+  "rgb(211, 212, 215)": 1,
+  "rgb(255, 151, 138)": 1
+ },
+ "fills": {
+  "rgb(22, 23, 26)": 3,
+  "rgb(91, 84, 232)": 1,
+  "rgba(236, 237, 239, 0.08)": 1,
+  "rgb(28, 29, 32)": 3
+ },
+ "lines": {},
+ "radii": {
+  "6": 3,
+  "33554400": 7
+ },
+ "shadows": {
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 2,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(236, 237, 239, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 3
+ },
+ "spacing": {
+  "4": 25,
+  "6": 14,
+  "8": 34,
+  "10": 10,
+  "12": 15,
+  "16": 13,
+  "20": 2,
+  "24": 1,
+  "32": 3,
+  "80": 1
+ },
+ "edges": {
+  "16": 11,
+  "26": 1,
+  "63": 1,
+  "81": 1,
+  "284": 1,
+  "293": 1
+ }
+}

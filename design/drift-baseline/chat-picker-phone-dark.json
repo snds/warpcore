@@ -1,0 +1,82 @@
+{
+ "fonts": {
+  "Geist Variable": 57
+ },
+ "type": {
+  "28/34 700": 1,
+  "13/20 500": 12,
+  "13/20 400": 12,
+  "13/16 600": 6,
+  "12/16 400": 23,
+  "24/32 500": 2,
+  "15/24 400": 1
+ },
+ "colors": {
+  "rgb(236, 237, 239)": 23,
+  "rgb(211, 212, 215)": 6,
+  "rgb(185, 186, 190)": 27,
+  "rgb(255, 255, 255)": 1
+ },
+ "fills": {
+  "rgb(22, 23, 26)": 4,
+  "rgb(28, 29, 32)": 10,
+  "rgba(236, 237, 239, 0.08)": 3,
+  "rgb(15, 16, 18)": 3,
+  "rgba(91, 84, 232, 0.18)": 1,
+  "oklab(0 0 0 / 0.5)": 1,
+  "rgb(91, 84, 232)": 1,
+  "rgba(236, 237, 239, 0.05)": 1
+ },
+ "lines": {
+  "1 rgba(236, 237, 239, 0.08)": 4
+ },
+ "radii": {
+  "6": 11,
+  "16": 3,
+  "33554400": 18
+ },
+ "shadows": {
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 6,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(236, 237, 239, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 4,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 3,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 2,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(236, 237, 239, 0.14) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 2,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgb(163, 168, 255) 0px 0px 0px 2px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1
+ },
+ "spacing": {
+  "2": 7,
+  "4": 35,
+  "6": 37,
+  "8": 67,
+  "10": 45,
+  "12": 36,
+  "16": 58,
+  "24": 2,
+  "76": 2,
+  "184": 1
+ },
+ "edges": {
+  "16": 12,
+  "23": 1,
+  "24": 1,
+  "26": 2,
+  "28": 1,
+  "32": 14,
+  "34": 7,
+  "70": 1,
+  "82": 1,
+  "99": 1,
+  "118": 2,
+  "149": 1,
+  "150": 1,
+  "152": 1,
+  "156": 1,
+  "180": 1,
+  "203": 1,
+  "272": 1,
+  "280": 3,
+  "301": 2,
+  "307": 1,
+  "333": 1
+ }
+}

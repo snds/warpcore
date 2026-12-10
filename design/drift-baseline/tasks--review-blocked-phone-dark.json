@@ -1,0 +1,75 @@
+{
+ "fonts": {
+  "Geist Variable": 26,
+  "Geist Mono Variable": 16
+ },
+ "type": {
+  "17/24 600": 1,
+  "12/16 400": 12,
+  "13/20 400": 17,
+  "13/20 500": 5,
+  "13/16 600": 5,
+  "15/24 400": 2
+ },
+ "colors": {
+  "rgb(236, 237, 239)": 25,
+  "rgb(211, 212, 215)": 3,
+  "rgb(255, 255, 255)": 1,
+  "rgb(185, 186, 190)": 11,
+  "rgb(255, 151, 138)": 2
+ },
+ "fills": {
+  "rgb(22, 23, 26)": 4,
+  "rgb(28, 29, 32)": 4,
+  "rgb(108, 168, 245)": 1,
+  "rgb(91, 84, 232)": 1,
+  "rgba(236, 237, 239, 0.08)": 1,
+  "rgb(163, 168, 255)": 1,
+  "rgb(62, 31, 27)": 2,
+  "oklab(0.264116 0.0000991753 -0.00587377)": 2
+ },
+ "lines": {},
+ "radii": {
+  "4": 1,
+  "6": 2,
+  "8": 2,
+  "12": 1,
+  "33554400": 8
+ },
+ "shadows": {
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(236, 237, 239, 0.08) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 5,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(236, 237, 239, 0.14) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1,
+  "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px inset, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px": 1
+ },
+ "spacing": {
+  "4": 39,
+  "6": 28,
+  "8": 20,
+  "10": 6,
+  "12": 28,
+  "16": 39,
+  "24": 3,
+  "80": 1,
+  "184": 1
+ },
+ "edges": {
+  "10": 4,
+  "16": 7,
+  "31": 4,
+  "32": 5,
+  "46": 8,
+  "52": 2,
+  "56": 1,
+  "58": 1,
+  "60": 1,
+  "97": 1,
+  "127": 1,
+  "140": 1,
+  "301": 1,
+  "306": 1,
+  "318": 1,
+  "333": 1,
+  "344": 1,
+  "-1": 1
+ }
+}
