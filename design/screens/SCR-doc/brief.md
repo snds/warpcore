@@ -19,6 +19,7 @@ tasks:
   - id: TASK-SCR-doc.3
     goal: "See what changed"
     step_target: 2
+    walkthrough: apps/web/e2e/walk-docs.e2e.ts
 data:
   - object: OBJ-artifact
     volume: "one doc, typical 2,000 words"

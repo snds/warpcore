@@ -35,6 +35,14 @@ export function docRoutes(docs: DocStore, onDeleted: (docId: string) => void = (
     return doc ? c.json({ doc }) : notFound(c);
   });
 
+  // What it said after each sitting, for the doc's Changes tab (SCR-doc, "See what changed").
+  app.get("/docs/:id/changes", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const changes = await docs.changes(c.get("identity").sub, id.data);
+    return changes ? c.json({ changes }) : notFound(c);
+  });
+
   app.get("/sessions/:sessionId/docs", async (c) => {
     const id = Id.safeParse(c.req.param("sessionId"));
     if (!id.success) return notFound(c);

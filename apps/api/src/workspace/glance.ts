@@ -33,6 +33,8 @@ export function readGlance(answer: unknown): WorkspaceGlance | null {
         detail: row.detail,
         count: row.count ?? undefined,
         endsAt: row.ends_at ?? undefined,
+        // Only Synapse's own links. Anything else is dropped, never the row.
+        link: typeof row.link === "string" && row.link.startsWith("sy-app://") && row.link.length <= 500 ? row.link : undefined,
       };
     }),
     handled: a.handled,

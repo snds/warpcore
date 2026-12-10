@@ -202,6 +202,26 @@ export const docs = pgTable(
 );
 
 /**
+ * What a doc said, saved now and then, for its Changes tab (SCR-doc, "See what changed"). Saves close together
+ * fold into one: a row is a sitting's worth of editing, `savedAt` its last save. Text only, as search reads it.
+ */
+export const docVersions = pgTable(
+  "doc_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    docId: uuid("doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    /** When this sitting began. */
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Its last save: the time the tab shows. */
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("doc_versions_doc").on(t.docId, t.savedAt.desc())],
+);
+
+/**
  * Where a viewer's tasks may download from. The key is sealed with SOURCES_KEY, bound to its row and owner, and
  * opened only to hand to the sandbox manager.
  */

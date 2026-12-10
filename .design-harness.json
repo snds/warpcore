@@ -152,7 +152,7 @@
         "SCR-workspace"
       ],
       "skip_exit": 78,
-      "covers": "the Library's, a doc's, Notes' and Workspace's walkable brief tasks (9 of 12: a doc has no Changes, Workspace rows open nothing) on stand-in data; never on Windows"
+      "covers": "all 12 of the Library's, a doc's, Notes' and Workspace's brief tasks on stand-in data; Workspace's hand-offs to Synapse check the link without following it; never on Windows"
     },
     "walk:chat": {
       "checks": [

@@ -5,8 +5,7 @@ import { walk } from "./support/walk";
 /**
  * The top tasks of the Library and a doc (design/screens/SCR-library and SCR-doc), each done from a
  * fresh screen on realistic data and counted against its brief's step target. The Library on a
- * laptop, a doc on a phone, where it opens for reading. Runs in CI, never on Windows. A doc's third
- * task, "See what changed", has no walkthrough: the doc has no Changes yet.
+ * laptop, a doc on a phone, where it opens for reading. Runs in CI, never on Windows.
  */
 
 /* ── The Library, /docs ── */
@@ -61,6 +60,19 @@ test.describe("a doc, on a phone", () => {
     const w = walk("SCR-doc", "TASK-SCR-doc.2");
     await w.click(page.getByRole("button", { name: "Edit" }));
     await expect(page.locator(".bn-editor")).toHaveAttribute("contenteditable", "true");
+    w.done();
+  });
+
+  test("TASK-SCR-doc.3: see what changed", async ({ page }) => {
+    await open(page, `/docs/${PLAN}?chat=${SECOND}`);
+    const w = walk("SCR-doc", "TASK-SCR-doc.3");
+    await w.click(page.getByRole("tab", { name: "Changes" }));
+    // The newest sitting is open: what it changed, line by line.
+    const newest = page.getByRole("region", { name: /^Changes saved Dec 9/ });
+    await expect(newest).toContainText("Test it on a phone");
+    await expect(newest).toContainText("Write the release note");
+    // The text is still there, a tab away.
+    await expect(page.getByRole("tab", { name: "Note" }).or(page.getByRole("tab", { name: "Canvas" }))).toBeVisible();
     w.done();
   });
 });

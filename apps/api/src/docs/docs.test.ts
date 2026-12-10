@@ -9,13 +9,13 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
-import { Doc, DocResponse, LibraryItem, LibraryPage } from "@warpcore/contracts";
+import { Doc, DocChangesResponse, DocResponse, LibraryItem, LibraryPage } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { messages } from "../db/schema";
 import { createSessionStore } from "../sessions/store";
-import { createDocStore } from "./store";
+import { createDocStore, KEPT_VERSIONS, SITTING_MS } from "./store";
 import { FRAGMENT, textOfState } from "./text";
 import { createSync, identifyUpgrade, SYNC_PATH, type Sync } from "./sync";
 
@@ -180,6 +180,57 @@ describe("what a document says", () => {
 
   it("is nothing for an empty document", () => {
     expect(textOfState(Y.encodeStateAsUpdate(new Y.Doc()))).toBe("");
+  });
+});
+
+describe("what changed (SCR-doc, See what changed)", () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 11, 9, 9, minutes));
+  // What it says, as the sync server passes it: the words, without the helper's diagram.
+  const save = (id: string, paragraphs: string[], when: Date) => docs.saveState(id, state(...paragraphs), paragraphs.join("\n"), when);
+  const changes = async (viewer: string, id: string) => {
+    const res = await call(viewer, `/docs/${id}/changes`);
+    return { status: res.status, list: res.status === 200 ? DocChangesResponse.parse(await res.json()).changes : [] };
+  };
+
+  it("folds saves close together into one sitting, and starts another after a pause", async () => {
+    const { doc } = await newDoc();
+    await save(doc.id, ["One"], at(0));
+    await save(doc.id, ["One", "Two"], at(2));
+    await save(doc.id, ["One", "Two", "Three"], at(2 + SITTING_MS / 60_000 + 1));
+    const { list } = await changes(ALICE, doc.id);
+    expect(list.map((c) => c.text)).toEqual(["One\nTwo\nThree", "One\nTwo"]);
+    expect(list[1]!.savedAt).toBe(at(2).toISOString());
+  });
+
+  it("records nothing when a save says the same as before", async () => {
+    const { doc } = await newDoc();
+    await save(doc.id, ["Same"], at(0));
+    await save(doc.id, ["Same"], at(30));
+    expect((await changes(ALICE, doc.id)).list).toHaveLength(1);
+  });
+
+  it("keeps a doc's text from before the record began as its first sitting", async () => {
+    const { doc } = await newDoc();
+    await save(doc.id, ["Old words"], at(0));
+    await db.execute(sql`delete from doc_versions`);
+    await save(doc.id, ["New words"], at(1));
+    expect((await changes(ALICE, doc.id)).list.map((c) => c.text)).toEqual(["New words", "Old words"]);
+  });
+
+  it(`keeps the newest ${KEPT_VERSIONS} sittings`, async () => {
+    const { doc } = await newDoc();
+    for (let i = 0; i < KEPT_VERSIONS + 2; i += 1) await save(doc.id, [`Draft ${i}`], new Date(at(0).getTime() + i * SITTING_MS * 2));
+    const counted = (await db.execute(sql`select count(*)::int as n from doc_versions`)) as unknown as { rows: { n: number }[] };
+    const [row] = counted.rows;
+    expect(row!.n).toBe(KEPT_VERSIONS);
+    expect((await changes(ALICE, doc.id)).list[0]!.text).toBe(`Draft ${KEPT_VERSIONS + 1}`);
+  });
+
+  it("answers someone else's doc as one that isn't there", async () => {
+    const { doc } = await newDoc();
+    await save(doc.id, ["Mine"], at(0));
+    expect((await changes(BOB, doc.id)).status).toBe(404);
+    expect((await changes(ALICE, NO_SUCH_ID)).status).toBe(404);
   });
 });
 

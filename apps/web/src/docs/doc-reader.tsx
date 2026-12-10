@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, useAppFrame } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
 import type { Doc, DocKind, LibraryItem } from "@warpcore/contracts";
 import type { DocHandle, EditorMount, SyncState } from "../canvas/canvas-editor";
 import type { CommentsLayout, CommentsReport } from "../canvas/comments-dock";
@@ -18,6 +18,8 @@ import { DeleteDocLayer, RenameDocLayer, takeFresh } from "./doc-layers";
 import { DocsListsReload } from "./docs-list";
 
 const CanvasEditor = lazy(() => import("../canvas/canvas-editor"));
+// Only when the Changes tab is opened, so the first screen doesn't carry the diff.
+const DocChanges = lazy(() => import("./doc-changes"));
 
 /** A doc, and its chat's title when the read that found it said one. */
 type Opened = { doc: Doc; chatTitle?: string | null };
@@ -81,6 +83,8 @@ const isDark = () => document.documentElement.classList.contains("dark");
  *   scrolls under it.
  * - On a phone it opens for reading, so scrolling never raises the keyboard. Edit makes it
  *   editable and becomes Done.
+ * - Two tabs under the head: Doc, the text, and Changes, what each sitting changed (SCR-doc). The
+ *   editor stays mounted behind Changes, so its connection and any unsaved typing carry on.
  * - The overflow menu holds Rename (a question-size form), Add to message (a note), Open chat and
  *   Delete (a ConfirmDialog). A canvas's comments stand beside the text when the reader has 880 px,
  *   else docked under it (U-18).
@@ -102,6 +106,8 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   const [renaming, setRenaming] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [view, setView] = useState<"doc" | "changes">("doc");
+  useEffect(() => setView("doc"), [docId]);
   const toast = useToast();
   const box = useBoxWidth();
   const [columnShown, setColumnShown] = useState(readColumnChoice);
@@ -243,6 +249,8 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
       label={editing ? "Done" : "Edit"}
       onClick={() => {
         if (editing && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        // Editing is done in the text, so Edit on the Changes tab goes back to it.
+        if (!editing) setView("doc");
         setEditing(!editing);
       }}
     />
@@ -282,9 +290,28 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
             </p>
           </AppFrameInset>
         )}
-        <Suspense fallback={<DocOpening />}>
-          <CanvasEditor key={doc.id} docId={doc.id} viewer={viewer ?? "You"} dark={isDark()} comments={doc.kind === "canvas"} onHandle={setHandle} mount={mount} />
-        </Suspense>
+        <div className="pb-2">
+          <AppFrameInset>
+          <Tabs value={view} onValueChange={(next) => setView(next === "changes" ? "changes" : "doc")}>
+            <TabsList aria-label={words.overline} size="fill">
+              <TabsTrigger value="doc">{words.overline}</TabsTrigger>
+              <TabsTrigger value="changes">Changes</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          </AppFrameInset>
+        </div>
+        <div data-part="text" className={view === "doc" ? "contents" : "hidden"}>
+          <Suspense fallback={<DocOpening />}>
+            <CanvasEditor key={doc.id} docId={doc.id} viewer={viewer ?? "You"} dark={isDark()} comments={doc.kind === "canvas"} onHandle={setHandle} mount={mount} />
+          </Suspense>
+        </div>
+        {view === "changes" && (
+          <div data-part="changes-panel" className={phonePage ? "" : "min-h-0 flex-1 overflow-y-auto"}>
+            <Suspense fallback={null}>
+              <DocChanges docId={doc.id} />
+            </Suspense>
+          </div>
+        )}
       </Column>
       <RenameDocLayer
         key={`rename:${doc.id}:${doc.title}`}

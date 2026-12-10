@@ -46,6 +46,13 @@ describe("G13: Synapse's glance for the phone app's Workspace section", () => {
     expect(readGlance(null)).toBeNull();
   });
 
+  it("keeps a row's link only when it's Synapse's own", () => {
+    const withLink = (link: unknown) => readGlance({ ...SYNAPSE, for_you: [{ ...SYNAPSE.for_you[0], link }] })?.forYou[0];
+    expect(withLink("sy-app://health?check=links.resolve")).toMatchObject({ link: "sy-app://health?check=links.resolve" });
+    expect(withLink("javascript:alert(1)")?.link).toBeUndefined();
+    expect(withLink("https://example.com")?.link).toBeUndefined();
+  });
+
   it("shows it to owners, hides it from anyone else, and reads a failure as none", async () => {
     expect(
       await (

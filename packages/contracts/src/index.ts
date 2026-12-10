@@ -166,6 +166,15 @@ export type LibraryItem = z.infer<typeof LibraryItem>;
 export const DocResponse = z.object({ doc: LibraryItem });
 export type DocResponse = z.infer<typeof DocResponse>;
 
+/** One saved sitting of a doc: what it said after it (SCR-doc, "See what changed"). */
+export const DocChange = z.object({ savedAt: z.string().datetime(), text: z.string() });
+export type DocChange = z.infer<typeof DocChange>;
+
+/** GET /api/docs/:id/changes: newest first, at most DOC_CHANGES. The oldest one is where the record starts. */
+export const DOC_CHANGES = 20;
+export const DocChangesResponse = z.object({ changes: z.array(DocChange) });
+export type DocChangesResponse = z.infer<typeof DocChangesResponse>;
+
 /** GET /api/docs */
 export const LibraryQuery = z.object({
   q: storableText(200).optional(),
@@ -219,6 +228,8 @@ export const GlanceRow = z.object({
   detail: z.string(),
   count: z.number().int().optional(),
   endsAt: z.number().int().optional(),
+  /** Where Synapse opens at it: an `sy-app://` link, and nothing else. Without one, Synapse's upkeep. */
+  link: z.string().startsWith("sy-app://").max(500).optional(),
 });
 export type GlanceRow = z.infer<typeof GlanceRow>;
 export const WorkspaceGlance = z.object({
