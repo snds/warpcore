@@ -13,6 +13,9 @@ importers:
 
   .:
     devDependencies:
+      '@design-intelligence/ghost':
+        specifier: 0.37.0
+        version: 0.37.0
       '@snds/dsa':
         specifier: https://github.com/snds/dsa/releases/download/v0.3.1/snds-dsa-0.3.1.tgz
         version: https://github.com/snds/dsa/releases/download/v0.3.1/snds-dsa-0.3.1.tgz
@@ -457,6 +460,11 @@ packages:
   '@csstools/css-tokenizer@4.0.2':
     resolution: {integrity: sha512-OoKoR0f76dCY666JlcbhmVTs2drYj1GUXZTYTcbUgJjh9Nv41aFfZ21bPQTERm5+L5cBDo466NltB2lplS5GBw==}
     engines: {node: '>=20.19.0'}
+
+  '@design-intelligence/ghost@0.37.0':
+    resolution: {integrity: sha512-PZnX2FRDSzMUeXjVhVVBCZY30Tl2eZ7fqN6UvBjeJxOR4gmqTA9O6nWbN4TWyITYHl7wRft2wj4F3ZndmTyY0w==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
 
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
@@ -1786,6 +1794,10 @@ packages:
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
     peerDependencies:
       esbuild: '>=0.18'
+
+  cac@6.7.14:
+    resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
+    engines: {node: '>=8'}
 
   cac@7.1.1:
     resolution: {integrity: sha512-8zc+h51HxpodKsA7L4PpBNd+9qlrfuUcyUDE5a793BJfN4NZgwk7v9NmrY3ptZ+Sk0+ToigxSzkb47AsEgyizw==}
@@ -3679,6 +3691,12 @@ snapshots:
 
   '@csstools/css-tokenizer@4.0.2': {}
 
+  '@design-intelligence/ghost@0.37.0':
+    dependencies:
+      cac: 6.7.14
+      yaml: 2.9.1
+      zod: 4.6.7
+
   '@drizzle-team/brocli@0.10.2': {}
 
   '@electric-sql/pglite@0.5.10': {}
@@ -4763,6 +4781,8 @@ snapshots:
     dependencies:
       esbuild: 0.28.2
       load-tsconfig: 0.2.5
+
+  cac@6.7.14: {}
 
   cac@7.1.1: {}
 

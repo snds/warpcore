@@ -17,3 +17,10 @@ The typefaces the web app ships are Geist and Geist Mono (https://github.com/ver
 Copyright 2024 The Geist Project Authors, licensed under the SIL Open Font License, Version 1.1. The font
 files come from @fontsource-variable/geist and @fontsource-variable/geist-mono, and are built into the
 app as files, unchanged.
+
+The generic-look check (design/tells.json, scripts/lint-tells.mjs) uses the median-tells list from Ghost
+(https://github.com/block/ghost, packages/steering-control/default-tells.json at commit 9eb2f7c),
+Copyright Block, Inc., licensed under the Apache License, Version 2.0. One pattern was changed; the file
+says which and why. The .ghost/ package was started with Ghost's `ghost init` (@design-intelligence/ghost
+0.37.0); its standard.model-defaults.md and checks/median-tells.md come from that starter, the second
+with one paragraph changed for Warpcore's declared accent.

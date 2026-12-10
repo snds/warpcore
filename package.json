@@ -14,6 +14,8 @@
     "test": "pnpm -r test && node --test deploy/release/manifest.test.mjs",
     "lint:tokens": "node scripts/lint-tokens.mjs",
     "lint:words": "node scripts/lint-words.mjs --self-test && node scripts/lint-words.mjs",
+    "lint:tells": "node scripts/lint-tells.mjs --self-test && node scripts/lint-tells.mjs",
+    "ghost:validate": "ghost validate",
     "contrast": "pnpm --filter @warpcore/web contrast",
     "ds:ratchet": "dsa ratchet",
     "perf:bundle": "node apps/web/scripts/perf-budget.mjs bundle",
@@ -28,9 +30,11 @@
     "walk:projects": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-(projects?|project-settings)\\.'",
     "walk:chat": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-chat\\.'",
     "shots": "pnpm --filter @warpcore/web shots",
-    "check": "pnpm typecheck && pnpm lint:tokens && pnpm lint:words && pnpm contrast && pnpm test && pnpm build && pnpm perf:bundle && pnpm canary:bundle && pnpm ds:ratchet && pnpm a11y"
+    "drift": "pnpm --filter @warpcore/web drift",
+    "check": "pnpm typecheck && pnpm lint:tokens && pnpm lint:words && pnpm lint:tells && pnpm ghost:validate && pnpm contrast && pnpm test && pnpm build && pnpm perf:bundle && pnpm canary:bundle && pnpm ds:ratchet && pnpm a11y"
   },
   "devDependencies": {
+    "@design-intelligence/ghost": "0.37.0",
     "@snds/dsa": "https://github.com/snds/dsa/releases/download/v0.3.1/snds-dsa-0.3.1.tgz"
   }
 }

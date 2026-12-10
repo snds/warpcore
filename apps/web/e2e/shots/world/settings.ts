@@ -129,5 +129,7 @@ export const settings: Area<SettingsWorld> = {
     "GET /updates": ({ world }) => ({ status: world.updates }),
     "GET /providers": ({ world }) => world.providers,
     "GET /sources": ({ world }) => world.sources,
+    // The shell asks on every screen whether a connector's sign-in is running out (shell/connector-expiry.ts). None is.
+    "GET /connectors": () => ({ connectors: [], apps: [] }),
   },
 };

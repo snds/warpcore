@@ -12,7 +12,8 @@
     "contrast": "unicron-contrast src/warpcore-theme.css --exceptions src/contrast-exceptions.json",
     "a11y": "node scripts/a11y.mjs",
     "walk": "node scripts/walk.mjs",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "drift": "node scripts/drift.mjs"
   },
   "dependencies": {
     "@blocknote/core": "0.56.0",

@@ -37,6 +37,8 @@ export const docs: Area<DocsWorld, DocsWorld & Pick<ChatWorld, "sessions">> = {
   empty: { docs: [] },
   handlers: {
     "GET /docs": ({ world, query }) => ({ items: library(world, query.get("q"), query.get("kind")) }),
+    // Pages made in conversations, for the Library and the doc slash menu. This world has none.
+    "GET /pages": () => ({ items: [], more: false }),
     // One doc by its id (Warpcore 13), with the Library's row for it; a doc not here is the server's 404.
     "GET /docs/:id": ({ world, params }) => {
       const found = world.docs.find(({ doc: d }) => d.id === params.id);
