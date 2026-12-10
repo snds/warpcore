@@ -8,7 +8,7 @@
     <meta name="warpcore-artifact-origin" content="">
     <!-- First paint only: theme.ts sets these from the tokens as soon as it runs. -->
     <meta name="theme-color" content="#f6f6f7" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)" />
     <!--
       The person's chosen ground, before anything paints: the `dark` class is graphite, no class is stone.
       The app's theme is the data-theme attribute above, and nothing ever removes it. iOS can settle a
@@ -23,7 +23,7 @@
           theme = localStorage.getItem("warpcore.theme");
         } catch (e) {}
         var dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-        var color = dark ? "#0f1012" : "#f6f6f7";
+        var color = dark ? "#101010" : "#f6f6f7";
         var root = document.documentElement;
         root.classList.toggle("dark", dark);
         root.style.colorScheme = dark ? "dark" : "light";
