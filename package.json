@@ -31,6 +31,7 @@
     "walk:chat": "pnpm --filter @warpcore/web walk -g 'TASK-SCR-chat\\.'",
     "shots": "pnpm --filter @warpcore/web shots",
     "drift": "pnpm --filter @warpcore/web drift",
+    "structure": "pnpm --filter @warpcore/web structure",
     "check": "pnpm typecheck && pnpm lint:tokens && pnpm lint:words && pnpm lint:tells && pnpm ghost:validate && pnpm contrast && pnpm test && pnpm build && pnpm perf:bundle && pnpm canary:bundle && pnpm ds:ratchet && pnpm a11y"
   },
   "devDependencies": {

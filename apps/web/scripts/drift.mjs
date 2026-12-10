@@ -37,7 +37,7 @@ export function read(dir) {
     for (const name of readdirSync(d)) {
       const p = join(d, name);
       if (statSync(p).isDirectory()) walk(p);
-      else if (name.endsWith(".json")) out[relative(dir, p).replace(/\.json$/, "")] = JSON.parse(readFileSync(p, "utf8"));
+      else if (name.endsWith(".json") && !name.endsWith(".structure.json")) out[relative(dir, p).replace(/\.json$/, "")] = JSON.parse(readFileSync(p, "utf8"));
     }
   };
   walk(dir);
