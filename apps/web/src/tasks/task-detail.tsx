@@ -128,7 +128,7 @@ function StepsPart({ task, steps, marks, inset }: { task: TaskView; steps: Trace
   return (
     <section aria-label="Steps" data-part="steps" className="flex flex-col">
       <SectionHeader title="Steps" level={3} inset={inset} />
-      <ol className="flex flex-col">
+      <ol className={inset ? "mx-4 row-group" : "row-group"}>
         {task.plan.map((planned, at) => {
           const status = statuses[at]!;
           // The engine's own name for a step it began; the plan's words for the rest, with a capital like the engine's.
@@ -182,7 +182,8 @@ function ActivityPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolea
           ) : undefined
         }
       />
-      <ol className={`flex flex-col ${inset ? "px-4" : ""}`}>
+      {/* A log is one block, not rows: a card without dividers, so it reads as one thing (pnpm structure). */}
+      <ol className={`flex flex-col rounded-xl bg-surface-sunken px-4 py-2 ${inset ? "mx-4" : ""}`}>
         {shown.map((line) => (
           <LogRow key={line.id} render={<li />} time={logTime(line.at)} dateTime={new Date(line.at).toISOString()}>
             {line.text}
@@ -217,12 +218,12 @@ function TerminalPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolea
  * The run as one row (Mobile 10): `Running · 4 min`, `$0.42 of $2.00 · step 3 of 4`, one bar for its steps. Minutes in
  * words and one bar, never a mono clock or dashed cells (visual QA, 2026-11-29: gap T5). Live colour only while it runs.
  */
-function RunRow({ task, elapsed }: { task: TaskView; elapsed: number | null }) {
+function RunRow({ task, elapsed, inset }: { task: TaskView; elapsed: number | null; inset: boolean }) {
   const running = isTaskActive(task.state) && !task.stopping;
   const title = task.state === "queued" ? "Queued" : `${task.stopping ? "Stopping" : running ? "Running" : stateWord(task)}${elapsed !== null ? ` · ${runMinutes(elapsed)}` : ""}`;
   const steps = task.progress;
   return (
-    <div data-part="run">
+    <div data-part="run" className={inset ? "mx-4 row-group" : "row-group"}>
       <ListRow
         title={title}
         meta={meta(task.spentUsd !== null ? spendWords(task.spentUsd, task.spendCapUsd) : null, steps ? `step ${steps.step} of ${steps.of}` : null)}
@@ -469,7 +470,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   } else if (task && runs) {
     body = (
       <>
-        <RunRow task={task} elapsed={elapsed} />
+        <RunRow task={task} elapsed={elapsed} inset={columnScrolls} />
         <RunsWith task={task} asked inset={columnScrolls} />
         <ActivityPart trace={trace} inset={columnScrolls} />
         <TerminalPart trace={trace} inset={columnScrolls} />

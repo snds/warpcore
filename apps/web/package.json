@@ -14,7 +14,8 @@
     "walk": "node scripts/walk.mjs",
     "measure": "node scripts/measure.mjs",
     "shots": "node scripts/shots.mjs",
-    "drift": "node scripts/drift.mjs"
+    "drift": "node scripts/drift.mjs",
+    "structure": "node scripts/structure.mjs"
   },
   "dependencies": {
     "@blocknote/core": "0.56.0",
