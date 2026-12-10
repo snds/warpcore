@@ -30,7 +30,8 @@ concept:
       statement: A cloud service that runs your agents on someone else's machines
       instead: local first, on your own computers, every one equal
       source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 7); README.md (runs on Unraid)
-  source: README.md; DECISIONS.md#d14, #d15, #d17
+  direction: Later, each project can grow its own agent factory, a swarm of expert agents that produces work faster. The main coordinator stays in check above them, safe to re-run, and gated by the project's context and intent.
+  source: README.md; DECISIONS.md#d14, #d15, #d17; Sean, 2026-12-10 (direction)
 outcomes:
   - id: INT-01
     statement: Someone back after a weekend finds the first thing that needs them in under a minute
@@ -81,6 +82,9 @@ principles:
   - id: INT-12
     statement: Say it in the fewest words; detail goes to logs, how-to goes to help
     source: AGENTS.md#ux-always-on
+  - id: INT-26
+    statement: The coordinator is safe to re-run, and every agent it starts works only within its project's context and intent
+    source: Sean, 2026-12-10 (agent factories and expert swarms stay gated by project context and intent)
 non_goals:
   - id: INT-14
     statement: Moving or suggesting work across a privacy line, work to personal or the reverse
