@@ -28,7 +28,7 @@ data:
 states:
   loading: "The review's head with a skeleton diff"
   empty: "\"Nothing to review. This task has no changes to review.\""
-  error: "\"That task isn't here any more\"; a failed reject shows under its button"
+  error: "\"That task isn't here any more\"; a failed approve or reject says why under its button, which stays to try again"
   partial: "Large files fold until opened"
   no_permission: "Not applicable: one person's own tasks"
 entry:
@@ -37,7 +37,7 @@ exit:
   - NAV-tasks
 failures:
   - failure: "approve fails to push"
-    recovery: "say so and keep Approve"
+    recovery: "say why under Approve, and keep Approve to try again"
   - failure: "reject fails"
     recovery: "the error shows under Reject"
 cost_of_mistake: high

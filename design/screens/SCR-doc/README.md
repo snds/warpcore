@@ -22,7 +22,7 @@
 
 - **Changes** helps answer: What changed since I last looked?
 - Must have: doc title (heading), the doc (body), Changes (tab)
-- Files and outputs (how many): one doc, typical 2,000 words
+- Doc (how many): one doc, typical 2,000 words
 
 ## When it isn't the usual view
 
@@ -31,7 +31,7 @@
 | While it loads | The doc's head with a skeleton body |
 | When there is nothing yet | A new doc opens with its title field ready |
 | When it can't load | "This doc couldn't be loaded" with Try again, or "This doc isn't here any more" |
-| When only part loads | Read-only while live editing waits for Yjs 14 |
+| When only part loads | Offline, the doc shows what was kept and saves edits when back |
 | When the person isn't allowed | Not applicable: one person's own docs |
 | If the doc can't load | Try again |
 | If the doc was deleted | say so plainly |
@@ -47,7 +47,7 @@ No edit is lost across a dropped network, checked 2027-02-28.
 
 ## Not part of this screen
 
-- Suggestions and agent comments (wait for Yjs 14)
+- Suggestions and agent comments (later)
 
 ## Why it's built this way
 

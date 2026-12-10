@@ -8,7 +8,7 @@
 
 ## Why someone comes here
 
-- When an issue is ready to work on, I want it taken to a reviewed PR with Linear kept in step, so the tracker never needs updating by hand.
+- When Warpcore lacks something I need, I want to add a plugin safely, so I extend it without giving away secrets.
 
 ## What they do here
 

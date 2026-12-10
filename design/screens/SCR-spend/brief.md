@@ -6,7 +6,7 @@ origin: inferred
 experience_purpose: evaluation
 primary_role: ROLE-practitioner
 jobs:
-  - JOB-06
+  - JOB-08
 tasks:
   - id: TASK-SCR-spend.1
     goal: "See today's spend against the cap"

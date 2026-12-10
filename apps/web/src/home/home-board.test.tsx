@@ -64,6 +64,16 @@ describe("Home's reminders (TH.6)", () => {
     expect(approve).toHaveBeenCalledWith(run().automationId);
   });
 
+  it("an OK that didn't go through says so and offers Try again", async () => {
+    vi.spyOn(api, "approveAutomation").mockRejectedValue(new Error("offline"));
+    const done = vi.fn();
+    render(<HomeBoard tasks={[]} projects={[]} reminders={[run({ kind: "task", outcome: "needs_approval", title: "Weekly dependency check" })]} onReminderDone={done} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Weekly dependency check" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Try again: Weekly dependency check" })).toBeTruthy());
+    expect(screen.getByText(/your OK didn't go through/)).toBeTruthy();
+    expect(done).not.toHaveBeenCalled();
+  });
+
   it("a scheduled task that started opens its task", () => {
     const taskId = "00000000-0000-4000-8000-0000000000e1";
     render(<HomeBoard tasks={[]} projects={[]} reminders={[run({ kind: "task", outcome: "started", message: "Update deps", taskId })]} />);

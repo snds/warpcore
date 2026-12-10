@@ -70,7 +70,7 @@ panels:
   - name: To review
     decision: What can I check and close?
   - name: Coming up
-    decision: What is about to start?
+    decision: "Which planned tasks start next? (OBJ-task in its planned state; Start begins one)"
 decisions:
   - decision: Needs you comes first, above Working
     cites: [INS-0002]

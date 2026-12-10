@@ -2,7 +2,7 @@
 # Drafted by an agent on 2026-12-10 from the agent-surfaces teardown (2026-11-21, 39 tools x 264 features).
 # Only Sean decides the verdict (decided_by: SIG-xxxx). Effort sizes and the recommendation are drafts.
 # Prices move fast in this field: the price lines name the kind of plan, and each source is the vendor's page.
-# RIV-16 to RIV-26 came from the long-tail search (Sean, 2026-12-10: the first pass only found popular tools).
+# RIV-27 (Macro) added 2026-12-10 at Sean's ask. RIV-16 to RIV-26 came from the long-tail search (Sean, 2026-12-10: the first pass only found popular tools).
 # Their `cells` were read from each project's README on the date in `checked`: what the README claims, not
 # what was tested. Unknown means the README is silent, so those tools may score low where they are only quiet.
 checked: 2026-12-10
@@ -47,6 +47,7 @@ discovery:
     - {name: Garcon, url: https://github.com/cfal/garcon, decision: in, reason: "self-hosted, phone approvals, scheduling, cross-project hints; very small"}
     - {name: codex-orchestrator, url: https://github.com/christianreiss/codex-orchestrator, decision: in, reason: "self-hosted fleet with shared memory, claims and an Android app; very small"}
     - {name: Hob, url: https://github.com/FrigadeHQ/hob, decision: in, reason: "local-model desktop app with projects; overlaps quick questions only"}
+    - {name: Macro, url: https://github.com/macro-inc/macro, decision: in, reason: "team workspace whose agents take a task to a PR; MacroD runs Claude Code or Codex on your own computer; AGPL"}
     - {name: claude-squad, url: https://github.com/smtg-ai/claude-squad, decision: out, reason: "terminal only, no phone or projects; Agent of Empires covers the same ground"}
     - {name: herdr, url: https://github.com/herdrdev/herdr, decision: out, reason: "a terminal runtime that keeps agents alive; no projects or approvals"}
     - {name: cmux, url: https://github.com/manaflow-ai/cmux, decision: out, reason: "macOS terminal with notifications; no phone or projects"}
@@ -308,6 +309,16 @@ rivals:
     checked: 2026-11-01
     source: https://github.com/FrigadeHQ/hob
     cells: {conv-crud: full, proj-entity: partial}
+  - id: RIV-27
+    name: Macro
+    pricing: paid
+    reach: major
+    stars: "6.7k"
+    price: "hosted team plans; code AGPL-3.0, ideas only"
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/macro-inc/macro
+    cells: {conv-crud: full, proj-entity: partial, pm-issue-to-agent: full, git-pr: full, git-pr-status: partial, dev-push: full, dev-remote: partial, mem-auto: full, mem-workspace-chat: full, in-quick-capture: partial}
 jobs:                            # features from the map; effort is a rough draft of what is left
   - job: JOB-01
     features: [mem-workspace-chat, mem-chat-recall, in-command-menu, conv-crud]
@@ -358,4 +369,6 @@ differentiators:                 # marked as differentiators in the teardown's f
 verdict:
   recommendation: narrow
   rationale: "Draft for Sean, revised after the long-tail search. Free open-source tools (Orca, Paseo, T3 Code, Orchestrator.inc, OpenChamber, Garcon) already do 8 of Warpcore's 11 jobs at least as well as Warpcore does today, and about 47 of the roughly 61 weeks left are on those jobs. Two differentiators are matched for free: claims before collision (codex-orchestrator) and handing a session to another engine (T3 Code). What no tool does yet: linked projects that request work from each other (JOB-11; Garcon only hints at it), versioned project memory with a where-I-left-off note, one-step capture into a project (JOB-09), and tidying the sprawl (JOB-10). So narrow hard: stop building the agent runner, phone and board parts, consider adopting an Apache or MIT runner such as Paseo or Orca underneath, and spend the time on linked projects, memory and capture. Scores for the new tools come from their READMEs, not from testing."
+  sean_said: "Good assessment. Fold in as much as possible from rivals. Lift code directly wherever the licence allows it. (Sean, 2026-12-10, in the SNDS Apps project)"
+  lift_rule: "MIT and Apache 2.0 code can be lifted with its licence notice kept (Orca, Paseo, T3 Code, Orchestrator.inc, OpenChamber, Happy, Agent of Empires, Goose, opencode, Cline, Hob). GPL-3.0 (Garcon, codex-orchestrator) and BSL (Agor) are ideas only, never code, because D4 rules out GPL and the desktop apps will be shipped. Open WebUI's branding clause rules out its code too. AGPL-3.0 (Macro) is ideas only; its email sync crate also carries EmailEngine's proprietary licence."
   review_by: 2027-03-31

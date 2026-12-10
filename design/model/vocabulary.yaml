@@ -1,13 +1,17 @@
 # Controlled vocabulary (CD-01). Adopted from the design core's table A.1: the words people see,
 # and the mechanism words that stay behind Details. Where the built app renamed a word (Needs you,
-# To review), the built word wins and the design core's word is banned. Vale and lint-words can read this list.
+# To review), the built word wins and the design core's word is banned. Revised 2026-12-10 for IA review
+# FND-0007 to FND-0011: words Sean approved on later canvases (Chat, Thread, Connectors, Library, Board) win. Vale and lint-words can read this list.
 terms:
   - term: "Project"
     banned: ["workspace project", "repo", "space"]
     source: INS-0001
-  - term: "Conversation"
-    banned: ["thread", "session"]
+  - term: "Chat"
+    banned: ["conversation", "session"]
     source: INS-0003
+  - term: "Thread"
+    banned: ["run", "job"]
+    source: "Sean, 2026-11-26 (approved coverage canvas: a project's coordinator starts threads)"
   - term: "Task"
     banned: ["job", "issue", "ticket"]
     source: ASM-0002
@@ -26,12 +30,18 @@ terms:
   - term: "In use by"
     banned: ["claim", "lease", "lock"]
     source: ASM-0004
-  - term: "What the project knows"
-    banned: ["baton", "memory bank", "SESSION-STATE"]
+  - term: "Notes"
+    banned: ["baton", "memory bank", "SESSION-STATE", "What the project knows"]
     source: INS-0001
   - term: "Computers"
-    banned: ["device", "node", "server", "coordinator"]
+    banned: ["device", "node", "server"]
     source: ASM-0001
-  - term: "Connections"
-    banned: ["plugin", "MCP server", "integration"]
-    source: ASM-0002
+  - term: "Connectors"
+    banned: ["plugin", "MCP server", "integration", "Connections"]
+    source: "Sean, 2026-11-28 (approved Settings and Providers canvas)"
+  - term: "Library"
+    banned: ["Docs", "artifacts", "files and outputs"]
+    source: "Sean, 2026-11-26 (coverage canvas: Library replaces Docs)"
+  - term: "Board"
+    banned: ["kanban"]
+    source: "Sean, 2026-11-26 (Home gets a catch-all board; tasks sit on the Board)"

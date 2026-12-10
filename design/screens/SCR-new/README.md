@@ -21,7 +21,7 @@
 
 - **Ways to start** helps answer: Is this a chat, a task, or a doc?
 - Must have: the box (field), Send (action), ways to start (group)
-- Conversation (how many): one new conversation
+- Chat (how many): one new conversation
 
 ## When it isn't the usual view
 

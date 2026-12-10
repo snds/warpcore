@@ -25,7 +25,7 @@ data:
     volume: "typical 50, max 5000"
 states:
   loading: "Skeleton rows"
-  empty: "\"No docs yet\""
+  empty: "\"No docs yet\" with New doc"
   error: "\"The Library couldn't be loaded\" with Try again"
   partial: "\"Nothing here matches. Try another filter.\""
   no_permission: "Not applicable: one person's own docs"

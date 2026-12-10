@@ -27,7 +27,7 @@ states:
   loading: "The doc's head with a skeleton body"
   empty: "A new doc opens with its title field ready"
   error: "\"This doc couldn't be loaded\" with Try again, or \"This doc isn't here any more\""
-  partial: "Read-only while live editing waits for Yjs 14"
+  partial: "Offline, the doc shows what was kept and saves edits when back"
   no_permission: "Not applicable: one person's own docs"
 entry:
   - NAV-library
@@ -45,7 +45,7 @@ frequency: weekly
 device: "desktop and phone"
 success_measure: "No edit is lost across a dropped network, checked 2027-02-28"
 out_of_scope:
-  - "Suggestions and agent comments (wait for Yjs 14)"
+  - "Suggestions and agent comments (later)"
 required_elements:
   - heading: "doc title"
   - body: "the doc"

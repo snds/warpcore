@@ -10,7 +10,7 @@ Each screen has a brief: a one-page job description. It says who the screen is f
 |---|---|---|---|---|
 | [Automations](SCR-automations/README.md) | `/automations` | A practitioner, who runs many coding agents every day | clean up the sprawl safely | Draft, needs your OK |
 | [Chat](SCR-chat/README.md) | `/c/:chat` | A practitioner, who runs many coding agents every day | ask without leaving what I'm doing | Draft, needs your OK |
-| [Chats](SCR-chats/README.md) | `/chats` | A practitioner, who runs many coding agents every day | ask without leaving what I'm doing | Draft, needs your OK |
+| [Chats](SCR-chats/README.md) | `/chats` | A practitioner, who runs many coding agents every day | clean up the sprawl safely | Draft, needs your OK |
 | [Doc](SCR-doc/README.md) | `/docs/:doc` | A practitioner, who runs many coding agents every day | capture it in one step | Draft, needs your OK |
 | [Home](SCR-home/README.md) | `/` | A practitioner, who runs many coding agents every day | see what needs me and what happened | Draft, needs your OK |
 | [Library](SCR-library/README.md) | `/docs` | A practitioner, who runs many coding agents every day | capture it in one step | Draft, needs your OK |
@@ -21,11 +21,11 @@ Each screen has a brief: a one-page job description. It says who the screen is f
 | [Projects](SCR-projects/README.md) | `/projects` | A practitioner, who runs many coding agents every day | start a project from it | Draft, needs your OK |
 | [Search](SCR-search/README.md) | `/search` | A practitioner, who runs many coding agents every day | see what needs me and what happened | Draft, needs your OK |
 | [Settings](SCR-settings/README.md) | `/settings` | A newcomer, who is new to coding agents | add a plugin safely | Draft, needs your OK |
-| [Spend](SCR-spend/README.md) | `/spend` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
+| [Spend](SCR-spend/README.md) | `/spend` | A practitioner, who runs many coding agents every day | add a plugin safely | Draft, needs your OK |
 | [Task](SCR-task/README.md) | `/tasks/:task` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
 | [New task](SCR-task-new/README.md) | `/tasks/new` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
 | [Review](SCR-task-review/README.md) | `/tasks/:task/review` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
-| [Tasks](SCR-tasks/README.md) | `/tasks` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
-| [Workspace](SCR-workspace/README.md) | `/workspace` | An expert, who tunes agents and compares engines | ask without leaving what I'm doing | Draft, needs your OK |
+| [Board](SCR-tasks/README.md) | `/tasks` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
+| [Workspace](SCR-workspace/README.md) | `/workspace` | An expert, who tunes agents and compares engines | see what needs me and what happened | Draft, needs your OK |
 
 Each folder's `brief.md` holds the same facts in the form the checks read. Change that file, then run `python3 09-tools/design-harness.py render <project> --write` from the workspace.

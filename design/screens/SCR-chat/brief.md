@@ -40,6 +40,7 @@ exit:
   - NAV-doc
   - NAV-task
   - NAV-project
+  - NAV-notes
 failures:
   - failure: "the answer fails part way"
     recovery: "Try again or Continue under the newest message"

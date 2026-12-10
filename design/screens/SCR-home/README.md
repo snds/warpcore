@@ -24,10 +24,10 @@
 - **Needs you** helps answer: What do I answer first?
 - **Working** helps answer: Is anything stuck?
 - **To review** helps answer: What can I check and close?
-- **Coming up** helps answer: What is about to start?
+- **Coming up** helps answer: Which planned tasks start next? (OBJ-task in its planned state; Start begins one)
 - Must have: greeting with the person's name (heading), Needs you (group), Working (group), To review (group), Coming up (group), Done, collapsed (group), New chat (action), the box at the foot (field)
 - Task (how many): typical 20 open across projects, max 1000
-- Conversation (how many): chats waiting on an answer, typical 0 to 5
+- Chat (how many): chats waiting on an answer, typical 0 to 5
 - Automations (how many): reminders and scheduled runs due, typical 0 to 5
 
 ## When it isn't the usual view

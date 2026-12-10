@@ -70,14 +70,18 @@ function actionFor(task: TaskView, group: BoardGroup): { label: string; href: st
  */
 function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
+  // An approval that didn't reach the server says so on its row and offers it again (IA review FND-0006).
+  const [failed, setFailed] = useState(false);
   const kindWord = run.outcome === "failed" ? `${run.title} couldn't run` : run.outcome === "asked" ? "Check-in" : run.outcome === "reminded" ? "Reminder" : "Scheduled task";
   const open = run.outcome === "started" && run.taskId ? taskPath(run.taskId) : run.outcome === "asked" && run.sessionId ? sessionPath(run.sessionId) : null;
   const approve = async () => {
     setBusy(true);
+    setFailed(false);
     try {
       await api.approveAutomation(run.automationId);
       onDone(run.id);
     } catch {
+      setFailed(true);
       setBusy(false);
     }
   };
@@ -86,11 +90,11 @@ function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string)
       role="listitem"
       data-reminder={run.id}
       title={run.outcome === "needs_approval" ? run.title : run.message}
-      meta={meta(kindWord, run.outcome === "needs_approval" && "needs your OK to run", momentWords(run.at))}
+      meta={meta(kindWord, run.outcome === "needs_approval" && (failed ? "your OK didn't go through" : "needs your OK to run"), momentWords(run.at))}
       action={
         run.outcome === "needs_approval" ? (
-          <Button size="sm" loading={busy} aria-label={`Approve: ${run.title}`} onClick={() => void approve()}>
-            Approve
+          <Button size="sm" loading={busy} aria-label={`${failed ? "Try again" : "Approve"}: ${run.title}`} onClick={() => void approve()}>
+            {failed ? "Try again" : "Approve"}
           </Button>
         ) : open ? (
           <a href={open} aria-label={`Open: ${run.message}`} className={buttonVariants({ variant: "secondary", size: "sm" })} onClick={() => onDone(run.id)}>

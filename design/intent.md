@@ -49,6 +49,8 @@ The harness checks the project against this page: every job should serve an outc
     - Served by: When an issue is ready to work on, I want it taken to a reviewed PR with Linear kept in step, so the tracker never needs updating by hand.; When I get another computer, with or without a GPU, I want to add it to Warpcore, so workers and models can run there.
 - **Say it in the fewest words; detail goes to logs, how-to goes to help**
     - Served by: When I have a quick question that my own notes could answer, I want to ask without leaving what I'm doing, so I get an answer with its sources in one step.
+- **The coordinator is safe to re-run, and every agent it starts works only within its project's context and intent**
+    - No job serves this yet.
 
 ## Not doing
 

@@ -22,14 +22,14 @@
 
 - **Doc list** helps answer: Which doc do I open?
 - Must have: Library (heading), docs (list), kind (filter)
-- Files and outputs (how many): typical 50, max 5000
+- Doc (how many): typical 50, max 5000
 
 ## When it isn't the usual view
 
 | Situation | What the person sees |
 |---|---|
 | While it loads | Skeleton rows |
-| When there is nothing yet | "No docs yet" |
+| When there is nothing yet | "No docs yet" with New doc |
 | When it can't load | "The Library couldn't be loaded" with Try again |
 | When only part loads | "Nothing here matches. Try another filter." |
 | When the person isn't allowed | Not applicable: one person's own docs |

@@ -25,9 +25,9 @@
 - **Context** helps answer: What does this project know?
 - Must have: project name (heading), threads (list), Context (tab), project chat (action)
 - Project (how many): one
-- Conversation (how many): typical 20 per project
+- Chat (how many): typical 20 per project
 - Task (how many): typical 20 open
-- What the project knows (how many): typical 100
+- Notes (how many): typical 100
 
 ## When it isn't the usual view
 
