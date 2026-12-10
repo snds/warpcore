@@ -2,9 +2,23 @@
 
 # What this project is for
 
-> **Drafted by an agent. Not confirmed yet.** Read it, fix anything wrong in [intent.yaml](intent.yaml), then change `origin: inferred` to `origin: authored` there. Until then the harness can only warn.
+> **Drafted by an agent. Not confirmed yet.** Read it, fix anything wrong in [intent.yaml](intent.yaml), then run `design-harness.py confirm <project>`. Until then the harness can only warn.
 
-The harness checks the project against this page: every job should serve an outcome or a principle, and nothing should work toward a non-goal.
+## What it is
+
+**One place to run and steer coding agents, and the chat and documents around them, across your own computers and from any device, organized by project.** Kind: a coordinator for coding agents.
+
+## What it isn't
+
+- **Synapse's web surface.** Instead: a product of its own that works without Synapse and best with it.
+- **A second brain or notes system.** Instead: Synapse, which keeps the brain and its upkeep.
+- **A chat app with the conversation at the root.** Instead: the project is the root; a chat stands alone or moves into a project.
+- **A tracker that keeps the official record.** Instead: Linear keeps the record and Warpcore mirrors it.
+- **A cloud service that runs your agents on someone else's machines.** Instead: local first, on your own computers, every one equal.
+
+Everything below follows from this. If the concept changes, re-read the rest of the page.
+
+The harness checks the project against this page: every job should serve an outcome or a principle, and nothing should work toward a non-goal or toward something the project isn't.
 
 ## Outcomes
 
@@ -38,9 +52,7 @@ The harness checks the project against this page: every job should serve an outc
 
 ## Not doing
 
-- **Keeping the second brain itself; its upkeep stays in Synapse**
 - **Moving or suggesting work across a privacy line, work to personal or the reverse**
-- **Making the tracker (Linear) the source of truth**
 - **Forking the design system; gaps go through Unicron's promotion process**
 
 ## Limits
