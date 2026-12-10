@@ -1,0 +1,361 @@
+# Who else does Warpcore's jobs, free and paid, and is continuing worth it (UR-18 to UR-20).
+# Drafted by an agent on 2026-12-10 from the agent-surfaces teardown (2026-11-21, 39 tools x 264 features).
+# Only Sean decides the verdict (decided_by: SIG-xxxx). Effort sizes and the recommendation are drafts.
+# Prices move fast in this field: the price lines name the kind of plan, and each source is the vendor's page.
+# RIV-16 to RIV-26 came from the long-tail search (Sean, 2026-12-10: the first pass only found popular tools).
+# Their `cells` were read from each project's README on the date in `checked`: what the README claims, not
+# what was tested. Unknown means the README is silent, so those tools may score low where they are only quiet.
+checked: 2026-12-10
+feature_map: docs/research/2026-11-21-agent-surfaces/feature-map.json
+ours_now:                        # features built since the map was made, each seen in a walked screen task
+  proj-entity: {v: built, seen: TASK-SCR-projects.2}
+  proj-repos: {v: built, seen: TASK-SCR-project-settings.2}
+  proj-overview: {v: built, seen: TASK-SCR-project.1}
+  sess-one-board: {v: built, seen: TASK-SCR-tasks.1}
+  sess-attention-groups: {v: built, seen: TASK-SCR-tasks.1}
+discovery:
+  sources:
+    - kind: teardown
+      name: Agent surfaces teardown, 39 tools x 264 features
+      url: ../docs/research/2026-11-21-agent-surfaces/README.md
+      checked: 2026-11-21
+    - kind: directory
+      name: awesome-agent-orchestrators (andyrewlee), about 250 tools by kind
+      url: https://github.com/andyrewlee/awesome-agent-orchestrators
+      checked: 2026-12-10
+    - kind: directory
+      name: awesome-agent-orchestrators (erson), metrics-backed index with star counts
+      url: https://github.com/erson/awesome-agent-orchestrators
+      checked: 2026-12-10
+    - kind: web-search
+      name: open-source apps to run coding agents from a phone; self-hosted orchestrators with worktrees
+      url: https://github.com/bradAGI/awesome-cli-coding-agents
+      checked: 2026-12-10
+    - kind: community
+      name: Sean's tip, a local-model desktop app outside the usual lists
+      url: https://github.com/FrigadeHQ/hob
+      checked: 2026-12-10
+  considered:
+    - {name: Orca, url: https://github.com/stablyai/orca, decision: in, reason: "desktop and phone fleet of agents, self-run, the most-starred in the field"}
+    - {name: T3 Code, url: https://github.com/pingdotgg/t3code, decision: in, reason: "one control surface for agents on web, phone and desktop"}
+    - {name: Paseo, url: https://github.com/getpaseo/paseo, decision: in, reason: "self-hosted daemon with desktop, phone, web and CLI; close to Warpcore's shape"}
+    - {name: Happy, url: https://github.com/slopus/happy, decision: in, reason: "phone companion for agent sessions, reuses subscriptions"}
+    - {name: Orchestrator.inc, url: https://github.com/OrchestratorInc/agent-orchestrator, decision: in, reason: "task to merged PR with phone approvals and a board"}
+    - {name: OpenChamber, url: https://github.com/openchamber/openchamber, decision: in, reason: "runs and reviews agent work across desktop, web and phone"}
+    - {name: Agent of Empires, url: https://github.com/agent-of-empires/agent-of-empires, decision: in, reason: "terminal plus a web view reachable from a phone; niche"}
+    - {name: Agor, url: https://github.com/preset-io/agor, decision: in, reason: "self-hosted web board of agents on branches; niche"}
+    - {name: Garcon, url: https://github.com/cfal/garcon, decision: in, reason: "self-hosted, phone approvals, scheduling, cross-project hints; very small"}
+    - {name: codex-orchestrator, url: https://github.com/christianreiss/codex-orchestrator, decision: in, reason: "self-hosted fleet with shared memory, claims and an Android app; very small"}
+    - {name: Hob, url: https://github.com/FrigadeHQ/hob, decision: in, reason: "local-model desktop app with projects; overlaps quick questions only"}
+    - {name: claude-squad, url: https://github.com/smtg-ai/claude-squad, decision: out, reason: "terminal only, no phone or projects; Agent of Empires covers the same ground"}
+    - {name: herdr, url: https://github.com/herdrdev/herdr, decision: out, reason: "a terminal runtime that keeps agents alive; no projects or approvals"}
+    - {name: cmux, url: https://github.com/manaflow-ai/cmux, decision: out, reason: "macOS terminal with notifications; no phone or projects"}
+    - {name: AionUi, url: https://github.com/iOfficeAI/AionUi, decision: out, reason: "general cowork desktop app, not a coding-agent coordinator"}
+    - {name: opcode, url: https://github.com/winfunc/opcode, decision: out, reason: "desktop GUI for Claude Code alone; no phone or other engines"}
+    - {name: Paradev, url: https://github.com/ParadevAI/Paradev, decision: out, reason: "a code editor; Warpcore is not an editor"}
+    - {name: qm, url: https://github.com/yc-software/qm, decision: out, reason: "team harness driven from Slack; a different audience"}
+    - {name: Emdash, url: https://github.com/generalaction/emdash, decision: out, reason: "desktop only, no phone or remote computers"}
+    - {name: CodexHost, url: https://github.com/BytePioneer-AI/codex-host, decision: out, reason: "deferred: close to Paseo and T3 Code; score in the next pass"}
+    - {name: Happier, url: https://github.com/happier-dev/happier, decision: out, reason: "deferred: encrypted cross-device fork in Happy's space; score next pass"}
+    - {name: Zeron, url: https://github.com/zeronsh/zeron, decision: out, reason: "deferred: cross-device session sync, one slice of Warpcore; score next pass"}
+    - {name: ccpocket, url: https://github.com/K9i-0/ccpocket, decision: out, reason: "phone client only, a bridge to one machine; Happy covers it"}
+    - {name: Conductor, url: https://siliconangle.com/2026/11/04/meta-acquires-ai-coding-startup-conductor-whose-app-runs-several-coding-agents-at-once/, decision: out, reason: "acquired by Meta, sign-ups closed, cloud shut 2026-11-20"}
+    - {name: Crystal, url: https://github.com/stravu/crystal, decision: out, reason: "deprecated, replaced by Nimbalyst (already a rival)"}
+    - {name: humanlayer, url: https://github.com/humanlayer/humanlayer, decision: out, reason: "deprecated pending a rebuild"}
+rivals:
+  - id: RIV-01
+    name: Claude Code (CLI and Projects)
+    url: https://www.claude.com/product/claude-code
+    surface: claude_code_projects
+    pricing: paid
+    price: inside a Claude subscription or paid by API use
+    status: active
+    checked: 2026-12-10
+    source: https://claude.com/pricing
+  - id: RIV-02
+    name: Codex app and CLI
+    url: https://openai.com/codex/
+    surface: codex
+    pricing: paid
+    price: inside a ChatGPT plan or paid by API use; the CLI's code is open source
+    status: active
+    checked: 2026-12-10
+    source: https://developers.openai.com/codex/pricing
+  - id: RIV-03
+    name: Cursor
+    url: https://cursor.com
+    surface: cursor
+    pricing: freemium
+    price: free tier, then monthly plans; plans changed in Oct 2026
+    status: active
+    checked: 2026-12-10
+    source: https://cursor.com/help/account-and-billing/pricing
+  - id: RIV-04
+    name: GitHub Copilot and its coding agent
+    url: https://github.com/features/copilot
+    surface: copilot
+    pricing: freemium
+    price: free tier, then monthly plans; moving to usage-based billing
+    status: active
+    checked: 2026-12-10
+    source: https://docs.github.com/en/copilot/get-started/plans
+  - id: RIV-05
+    name: Warp and Oz cloud agents
+    url: https://www.warp.dev
+    surface: warp
+    pricing: freemium
+    price: free tier, then a Build plan with credits or your own keys
+    status: active
+    checked: 2026-12-10
+    source: https://www.warp.dev/pricing
+  - id: RIV-06
+    name: Devin
+    url: https://devin.ai
+    surface: devin_web
+    pricing: paid
+    price: monthly plans with usage
+    status: active
+    checked: 2026-12-10
+    source: https://devin.ai/pricing
+  - id: RIV-07
+    name: Jules
+    url: https://jules.google
+    surface: jules
+    pricing: freemium
+    price: free tier, more with Google AI plans
+    status: active
+    checked: 2026-12-10
+    source: https://jules.google/docs/usage-limits
+  - id: RIV-08
+    name: opencode
+    url: https://github.com/sst/opencode
+    surface: opencode
+    pricing: open-source
+    price: free, MIT licence; you pay for the models
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/sst/opencode
+  - id: RIV-09
+    name: Goose
+    url: https://github.com/aaif-goose/goose
+    surface: goose
+    pricing: open-source
+    price: free, Apache 2.0; you pay for the models
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/aaif-goose/goose
+  - id: RIV-10
+    name: Cline and Cline Kanban
+    url: https://github.com/cline/cline
+    surface: cline
+    pricing: open-source
+    price: free, Apache 2.0; you pay for the models
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/cline/cline
+  - id: RIV-11
+    name: OpenHands
+    url: https://github.com/OpenHands/OpenHands
+    surface: openhands
+    pricing: open-source
+    price: free to run yourself; a paid hosted cloud too
+    status: active
+    checked: 2026-12-10
+    source: https://openhands.dev/pricing
+  - id: RIV-12
+    name: Open WebUI
+    url: https://github.com/open-webui/open-webui
+    surface: open_webui
+    pricing: open-source
+    price: free to run yourself; its own licence with a branding clause
+    status: active
+    checked: 2026-12-10
+    source: https://github.com/open-webui/open-webui
+  - id: RIV-13
+    name: Nimbalyst
+    url: https://nimbalyst.com
+    surface: nimbalyst
+    pricing: freemium
+    price: free desktop app with paid plans; the teardown filed it with open-source managers, to verify
+    status: active
+    checked: 2026-12-10
+    source: https://nimbalyst.com/pricing/
+  - id: RIV-14
+    name: Vibe Kanban
+    url: https://github.com/BloopAI/vibe-kanban
+    surface: vibe_kanban
+    pricing: open-source
+    price: free, community-kept since the company stopped
+    status: sunsetting
+    checked: 2026-11-21
+    source: https://vibekanban.com/blog/shutdown
+  - id: RIV-15
+    name: Gas Town
+    url: https://github.com/gastownhall/gastown
+    surface: gas_town
+    pricing: open-source
+    price: free; you pay for the models
+    status: active
+    checked: 2026-11-21
+    source: docs/research/2026-11-21-agent-surfaces/reports/open-source.md
+  - id: RIV-16
+    name: Orca
+    pricing: open-source
+    reach: major
+    stars: "123.8k"
+    price: "free, MIT; uses your own agent subscriptions"
+    status: active
+    checked: 2026-11-13
+    source: https://github.com/stablyai/orca
+    cells: {conv-crud: partial, pm-issue-to-agent: partial, sess-one-board: partial, sess-needs-you: partial, perm-phone-approve: partial, dev-push: partial, dev-pwa: partial, sess-parallel: full, sess-isolation: full, sess-orchestrate: full, pm-linear-mirror: partial, git-pr: full, git-pr-status: partial, git-fix-ci: full, dev-multi-server: full, dev-remote: partial, ext-plugins: full, ext-marketplace: full, in-dictation: full, sess-search: partial}
+  - id: RIV-17
+    name: T3 Code
+    pricing: open-source
+    reach: major
+    stars: "87.8k"
+    price: "free, MIT; uses your own agent subscriptions"
+    status: active
+    checked: 2026-12-03
+    source: https://github.com/pingdotgg/t3code
+    cells: {conv-crud: partial, sess-one-board: partial, perm-phone-approve: full, dev-pwa: partial, sess-parallel: partial, sess-isolation: full, sess-orchestrate: partial, git-pr: full, dev-multi-server: partial, dev-remote: full, sess-cross-engine-handoff: full}
+  - id: RIV-18
+    name: Paseo
+    pricing: open-source
+    reach: major
+    stars: "25.9k"
+    price: "free, Apache 2.0, self-hosted daemon"
+    status: active
+    checked: 2026-11-27
+    source: https://github.com/getpaseo/paseo
+    cells: {in-command-menu: partial, conv-crud: partial, sess-one-board: partial, perm-phone-approve: partial, dev-pwa: full, git-review-mobile: partial, sess-parallel: full, sess-isolation: full, sess-orchestrate: full, git-pr: full, git-pr-status: partial, dev-multi-server: full, dev-roster: partial, dev-remote: full, dev-cpu-server: full, ext-plugins: full, ext-sandboxed-extensions: absent, ext-marketplace: full, in-dictation: full, sess-cross-engine-handoff: full}
+  - id: RIV-19
+    name: Happy
+    pricing: open-source
+    reach: major
+    stars: "24.7k"
+    price: "free, MIT; encrypted phone companion"
+    status: active
+    checked: 2026-11-21
+    source: https://github.com/slopus/happy
+    cells: {conv-crud: partial, proj-entity: absent, dev-push: full, dev-pwa: full, sess-parallel: partial, sess-orchestrate: partial, dev-remote: partial, sess-import-external: partial}
+  - id: RIV-20
+    name: Orchestrator.inc
+    pricing: open-source
+    reach: major
+    stars: "14.6k"
+    price: "free, Apache 2.0; a hosted cloud with no stated price"
+    status: active
+    checked: 2026-11-14
+    source: https://github.com/OrchestratorInc/agent-orchestrator
+    cells: {conv-crud: partial, proj-entity: partial, proj-repos: partial, sess-one-board: partial, sess-needs-you: full, sess-attention-groups: full, perm-phone-approve: full, dev-push: full, dev-pwa: partial, git-review-mobile: partial, sess-parallel: full, sess-isolation: full, sess-orchestrate: full, git-pr: full, git-pr-status: full, git-fix-ci: full, dev-roster: partial, dev-remote: partial}
+  - id: RIV-21
+    name: OpenChamber
+    pricing: open-source
+    reach: major
+    stars: "12.2k"
+    price: "free, MIT"
+    status: active
+    checked: 2026-10-27
+    source: https://github.com/openchamber/openchamber
+    cells: {conv-crud: partial, proj-entity: partial, pm-issue-to-agent: full, sess-one-board: partial, sess-needs-you: partial, sess-attention-groups: full, proj-overview: partial, perm-phone-approve: partial, dev-push: full, dev-pwa: full, git-review-mobile: full, sess-parallel: full, sess-isolation: partial, git-pr: full, git-pr-status: partial, git-fix-ci: partial, dev-multi-server: full, dev-roster: partial, dev-remote: full, dev-cpu-server: partial, in-quick-capture: partial}
+  - id: RIV-22
+    name: Agent of Empires
+    pricing: open-source
+    reach: niche
+    stars: "3.4k"
+    price: "free, MIT"
+    status: active
+    checked: 2026-10-27
+    source: https://github.com/agent-of-empires/agent-of-empires
+    cells: {conv-crud: partial, proj-repos: partial, sess-needs-you: partial, perm-phone-approve: partial, dev-pwa: partial, sess-parallel: full, sess-isolation: full, git-pr: partial, dev-remote: partial, ext-plugins: partial}
+  - id: RIV-23
+    name: Agor
+    pricing: free
+    reach: niche
+    stars: "1.4k"
+    price: "free to self-host; source-available (BSL 1.1, becomes Apache 2.0)"
+    status: active
+    checked: 2026-10-13
+    source: https://github.com/preset-io/agor
+    cells: {mem-workspace-chat: partial, mem-chat-recall: partial, conv-crud: partial, sess-one-board: partial, sess-attention-groups: partial, sess-parallel: full, sess-isolation: full, sess-orchestrate: partial, git-pr: full, dev-multi-server: partial, ext-plugins: partial, sess-cross-engine-handoff: partial}
+  - id: RIV-24
+    name: Garcon
+    pricing: open-source
+    reach: niche
+    stars: "94"
+    price: "free, GPL-3.0, self-hosted"
+    status: active
+    checked: 2026-10-15
+    source: https://github.com/cfal/garcon
+    cells: {mem-chat-recall: full, conv-crud: full, proj-entity: partial, proj-repos: partial, pm-issue-to-agent: full, sess-one-board: partial, sess-needs-you: partial, sess-attention-groups: full, perm-phone-approve: full, dev-push: partial, dev-pwa: partial, git-review-mobile: partial, sess-parallel: full, sess-isolation: partial, sess-orchestrate: full, sess-claims: partial, pm-status-back: full, git-pr: full, git-pr-status: partial, dev-multi-server: full, dev-remote: full, dev-cpu-server: full, ext-plugins: partial, ext-sandboxed-extensions: absent, sess-search: full, proj-cross-requests: partial, proj-results-back: partial, sess-cross-engine-handoff: full}
+  - id: RIV-25
+    name: codex-orchestrator
+    pricing: open-source
+    reach: niche
+    stars: "19"
+    price: "free, GPL-3.0, self-hosted"
+    status: active
+    checked: 2026-10-17
+    source: https://github.com/christianreiss/codex-orchestrator
+    cells: {mem-workspace-chat: partial, conv-crud: partial, proj-entity: full, proj-repos: partial, sess-one-board: partial, sess-needs-you: full, sess-attention-groups: partial, sess-recap-card: partial, proj-overview: partial, perm-phone-approve: full, dev-push: full, dev-pwa: partial, sess-decision-cards: partial, sess-parallel: full, sess-isolation: partial, sess-orchestrate: partial, sess-claims: full, sess-collisions: full, pm-status-back: partial, git-pr: partial, dev-multi-server: full, dev-roster: partial, dev-remote: partial, perm-keys-out: partial, sess-auto-resolve: partial, sess-import-external: partial, proj-context-isolation: partial, mem-versioned: partial}
+  - id: RIV-26
+    name: Hob
+    pricing: open-source
+    reach: niche
+    stars: "428"
+    price: "free, MIT; runs open-weight models on your own computer"
+    status: active
+    checked: 2026-11-01
+    source: https://github.com/FrigadeHQ/hob
+    cells: {conv-crud: full, proj-entity: partial}
+jobs:                            # features from the map; effort is a rough draft of what is left
+  - job: JOB-01
+    features: [mem-workspace-chat, mem-chat-recall, in-command-menu, conv-crud]
+    effort: M
+  - job: JOB-02
+    features: [proj-entity, proj-instructions, proj-repos, pm-issue-to-agent]
+    effort: M
+  - job: JOB-03
+    features: [sess-one-board, sess-needs-you, sess-attention-groups, sess-recap-card, proj-overview]
+    effort: S
+  - job: JOB-04
+    features: [perm-phone-approve, dev-push, dev-pwa, sess-decision-cards, git-review-mobile]
+    effort: S
+  - job: JOB-05
+    features: [sess-parallel, sess-isolation, sess-orchestrate, sess-claims, sess-collisions]
+    effort: L
+  - job: JOB-06
+    features: [pm-issue-to-agent, pm-linear-mirror, pm-status-back, git-pr, git-pr-status, git-fix-ci]
+    effort: L
+  - job: JOB-07
+    features: [dev-multi-server, dev-roster, dev-remote, dev-cpu-server]
+    effort: M
+  - job: JOB-08
+    features: [ext-plugins, ext-sandboxed-extensions, perm-keys-out, ext-marketplace]
+    effort: XL
+  - job: JOB-09
+    features: [in-quick-capture, in-share-sheet, in-dictation, in-siri-intents]
+    effort: M
+  - job: JOB-10
+    features: [sess-auto-resolve, auto-archive-after-move, sess-search, sess-import-external]
+    effort: M
+  - job: JOB-11
+    features: [proj-links, proj-cross-requests, proj-results-back, proj-context-isolation]
+    effort: L
+differentiators:                 # marked as differentiators in the teardown's feature map
+  - id: DIF-01
+    statement: Linked projects that request work from each other under their own rules, with results sent back
+    features: [proj-links, proj-cross-requests, proj-results-back]
+  - id: DIF-02
+    statement: Claims before collision, so parallel workers never edit the same thing
+    features: [sess-claims, sess-collisions]
+  - id: DIF-03
+    statement: Project memory as versioned notes and batons you can read and undo
+    features: [mem-versioned, mem-baton]
+  - id: DIF-04
+    statement: Hand work from one engine to another mid-task
+    features: [sess-cross-engine-handoff]
+verdict:
+  recommendation: narrow
+  rationale: "Draft for Sean, revised after the long-tail search. Free open-source tools (Orca, Paseo, T3 Code, Orchestrator.inc, OpenChamber, Garcon) already do 8 of Warpcore's 11 jobs at least as well as Warpcore does today, and about 47 of the roughly 61 weeks left are on those jobs. Two differentiators are matched for free: claims before collision (codex-orchestrator) and handing a session to another engine (T3 Code). What no tool does yet: linked projects that request work from each other (JOB-11; Garcon only hints at it), versioned project memory with a where-I-left-off note, one-step capture into a project (JOB-09), and tidying the sprawl (JOB-10). So narrow hard: stop building the agent runner, phone and board parts, consider adopting an Apache or MIT runner such as Paseo or Orca underneath, and spend the time on linked projects, memory and capture. Scores for the new tools come from their READMEs, not from testing."
+  review_by: 2027-03-31

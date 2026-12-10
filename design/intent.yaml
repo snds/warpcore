@@ -1,0 +1,113 @@
+# What Warpcore is for (gate PI, checks INT-01 and INT-02). The design harness measures the project
+# against this. Drafted by an agent on 2026-12-10 from the sources named on each line (origin: inferred).
+# Only Sean confirms it (origin: authored), and only a person changes it after that.
+# Every outcome measure here is a draft too: Sean decides the number and the date.
+# The concept comes first: what Warpcore is and isn't. Everything below follows from it.
+# INT-13 and INT-15 moved from non_goals into concept.is_not as INT-22 and INT-24 (2026-12-10).
+origin: inferred
+owner: Sean
+concept:
+  is: One place to run and steer coding agents, and the chat and documents around them, across your own computers and from any device, organized by project
+  kind: a coordinator for coding agents
+  is_not:
+    - id: INT-21
+      statement: Synapse's web surface
+      instead: a product of its own that works without Synapse and best with it
+      source: DECISIONS.md#d15 (README.md's first line still says "the web surface for Synapse")
+    - id: INT-22
+      statement: A second brain or notes system
+      instead: Synapse, which keeps the brain and its upkeep
+      source: DECISIONS.md#d14
+    - id: INT-23
+      statement: A chat app with the conversation at the root
+      instead: the project is the root; a chat stands alone or moves into a project
+      source: DECISIONS.md#d17
+    - id: INT-24
+      statement: A tracker that keeps the official record
+      instead: Linear keeps the record and Warpcore mirrors it
+      source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 7)
+    - id: INT-25
+      statement: A cloud service that runs your agents on someone else's machines
+      instead: local first, on your own computers, every one equal
+      source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 7); README.md (runs on Unraid)
+  source: README.md; DECISIONS.md#d14, #d15, #d17
+outcomes:
+  - id: INT-01
+    statement: Someone back after a weekend finds the first thing that needs them in under a minute
+    for: [ROLE-practitioner]
+    measure: Sean finds the first thing that needs him in under a minute on a Monday
+    by: 2027-01-15
+    source: design/screens/SCR-home/brief.md (success_measure); design/model/jobs.yaml#JOB-03
+  - id: INT-02
+    statement: Work that needs a person is decided from wherever they are, phone included
+    for: [ROLE-practitioner, ROLE-expert]
+    measure: The task that needs Sean is opened in two taps
+    by: 2027-01-31
+    source: design/screens/SCR-tasks/brief.md (success_measure); design/model/jobs.yaml#JOB-04
+  - id: INT-03
+    statement: Someone new to coding agents can get started without help
+    for: [ROLE-newcomer]
+    measure: 4 of 5 people outside the team say what Project, Task and helper mean from Home alone, and 3 of 3 add a computer in 10 minutes
+    by: 2027-02-15
+    source: AGENTS.md#ux-always-on ("Design for people other than Sean"); design/assumptions.yaml#ASM-0001, ASM-0002
+  - id: INT-04
+    statement: Each project's work stays true to that project's own context and rules
+    for: [ROLE-practitioner, ROLE-newcomer, ROLE-expert]
+    measure: No answer or worker uses context from a project it is not linked to, checked in a month of claims logs
+    by: 2027-02-28
+    source: DECISIONS.md#d17; docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 2)
+principles:
+  - id: INT-05
+    statement: Work like people think, not like the system works
+    source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 1)
+  - id: INT-06
+    statement: The project is the hub, and nothing reaches another project unless they are linked
+    source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 2)
+  - id: INT-07
+    statement: Show state, not prose; an icon, a badge or a diagram before a sentence
+    source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 3); design/insights/INS-0007.md
+  - id: INT-08
+    statement: Waiting on you comes first, ranked by what blocks the most work, then by age
+    source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 4)
+  - id: INT-09
+    statement: Limits are rules, not requests
+    source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 5)
+  - id: INT-10
+    statement: Memory you can read, change and undo; every write is a proposal with a diff
+    source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 6)
+  - id: INT-11
+    statement: Local first, and every computer equal; the tracker is a mirror, not the source
+    source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 7)
+  - id: INT-12
+    statement: Say it in the fewest words; detail goes to logs, how-to goes to help
+    source: AGENTS.md#ux-always-on
+non_goals:
+  - id: INT-14
+    statement: Moving or suggesting work across a privacy line, work to personal or the reverse
+    source: docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#b3-conversations-and-moving-one-into-a-project ("Never across a privacy line")
+  - id: INT-16
+    statement: Forking the design system; gaps go through Unicron's promotion process
+    source: DECISIONS.md#d3
+constraints:
+  - id: INT-17
+    statement: Unicron components and tokens only; no hard-coded colors, spacing or radii
+    source: AGENTS.md
+  - id: INT-18
+    statement: Secrets stay in deploy/.env and the model gateway, never in the browser bundle or a plugin
+    source: AGENTS.md; docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#a-design-principles (principle 8)
+  - id: INT-19
+    statement: Works on its own without Synapse, and works best with it
+    source: DECISIONS.md#d15
+  - id: INT-20
+    statement: No browser tests on Windows; CI runs them
+    source: AGENTS.md
+audience:
+  - role: ROLE-practitioner
+    order: 1
+    owner_is_one: true
+  - role: ROLE-newcomer
+    order: 2
+    owner_is_one: false
+  - role: ROLE-expert
+    order: 3
+    owner_is_one: false

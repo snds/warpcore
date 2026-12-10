@@ -1,33 +1,45 @@
 # Named guesses (UR-03, UR-04). Everything said about newcomers (P1) and experts (P3) is written by
-# the team, not observed. Each guess has an owner, a test, and a date.
+# the team, not observed. Each guess has an owner, a test, a sample, a pass rule set before the test runs,
+# and a date (UR-14 to UR-16). Samples and pass rules were drafted by an agent on 2026-12-10: Sean sets them.
+# Only Sean confirms a guess (confirmed_by: SIG-xxxx); a refuted one keeps its test_result.
 assumptions:
   - id: ASM-0001
     statement: A newcomer can add a second computer without help, once the steps are shown as a checklist with states
     owner: Sean
     test_method: 3 people who have never used Warpcore add a computer while thinking aloud; success is done in 10 minutes with no help
+    sample: 3 people who have never used Warpcore or set up a coding agent
+    pass_rule: all 3 add a computer within 10 minutes with no help
     test_by: 2027-02-15
     status: open
   - id: ASM-0002
     statement: Newcomers understand Project, Conversation, Task and Worker (shown as helper) without explanation
     owner: Sean
     test_method: 5-second and first-click tests on Home and the project page with 5 people outside the team
+    sample: 5 people outside the team who have not seen Warpcore
+    pass_rule: 4 of 5 say what each of the four words means, and 4 of 5 first-click the right place for a new task
     test_by: 2027-01-31
     status: open
   - id: ASM-0003
     statement: The journey pain scores (1 to 5) rank the work in the right order for people other than Sean
     owner: Sean
     test_method: Ask 5 people who run coding agents to rank the 11 journeys by pain, then compare with the table
+    sample: 5 people, not Sean, who run coding agents every week
+    pass_rule: the top 3 journeys by their median rank match the table's top 3, in any order
     test_by: 2027-01-31
     status: open
   - id: ASM-0004
     statement: Experts want mechanism words (engine, claim, alias) only behind Details, not on the first view
     owner: Sean
     test_method: Show 3 experienced agent users the board with and without the Details layer open; note which they keep
+    sample: 3 people who tune agents or compare engines every week
+    pass_rule: 2 of 3 keep the Details layer closed on the first view
     test_by: 2027-02-28
     status: open
   - id: ASM-0005
     statement: Six attention groups, with unread kept separate, are enough to triage a day's work
     owner: Sean
     test_method: Sean logs a week of triage with the Board; any item he could not place in a group is a miss
+    sample: Sean, one working week of triage (5 days)
+    pass_rule: fewer than 1 in 20 items could not be placed in a group
     test_by: 2027-01-15
     status: open
