@@ -10,9 +10,9 @@
 | jobs | 11 |
 | objects | 10 |
 | roles | 3 |
-| terms | 11 |
+| terms | 14 |
 | flows | 11 |
-| flow steps | 28 |
+| flow steps | 27 |
 | tasks | 56 |
 | screen elements | 67 |
 
@@ -30,7 +30,6 @@ Nothing found.
 ## Dead weight: drives no job or action
 
 - term "Continue in project" appears in no label, element, task or state
-- term "Connections" appears in no label, element, task or state
 
 ## Prose where a state or action should be
 
@@ -41,6 +40,7 @@ Nothing found.
 - state SCR-notes error (15 words)
 - state SCR-project error (23 words)
 - state SCR-search error (17 words)
+- state SCR-task-review error (21 words)
 
 ## Where it could be tighter (proposals)
 
@@ -54,7 +54,6 @@ Nothing found.
 
 ## Flow steps with no path
 
-- FLOW-03: STEP-03.03 SCR-chats -> STEP-03.04 SCR-notes has no path (add NAV-notes to SCR-chats's exits, or change the flow)
-- FLOW-05: STEP-05.04 SCR-task-review -> STEP-05.05 SCR-spend has no path (add NAV-spend to SCR-task-review's exits, or change the flow)
+Nothing found.
 
 0 of 67 screen elements say which task they drive (`drives:` in the brief).

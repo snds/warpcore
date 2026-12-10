@@ -9,93 +9,109 @@ findings:
     finding: 'The job is to request work from another project under its own rules, but the flow only opens a project and edits its own settings. No screen or action sends a request to another project, so the person can''t do this job at all.'
     severity: high
     status: open
+    resolution: 'Not built. Linked-project requests are a differentiator the verdict keeps; needs a design (request, its rules, results back) before code.'
   - id: FND-0002
     question: 6
     about: 'OBJ-worker, OBJ-claim, OBJ-computer'
     finding: 'Worker (start, watch, steer, split), In use by (view why waiting) and Computers (add, pair, remove) have no home on any screen. FLOW-11 says to add a computer in Settings, but the Settings nav has no Computers section. FLOW-10 promises splitting work but only lets the person watch the board. Someone who wants to pair a computer or split a task has nowhere to go.'
     severity: high
     status: open
+    resolution: 'Not built. Workers and computers are runner work; waits on the runner pick (Paseo gives hosts and agents). In use by stays Warpcore''s.'
   - id: FND-0003
     question: 5
     about: 'FLOW-06, SCR-library'
     finding: 'The job is to capture something in one step, but the flow takes three screens. The Library has no New doc action, and its empty state "No docs yet" offers nothing. A first-time person can''t start a doc from the place the flow sends them. Nothing then files the doc into the right project.'
     severity: high
     status: open
+    resolution: 'Partly a record gap: New doc already sits in the sidebar, the phone head and the empty state (brief fixed, task 4 added). Still open: one-step capture that files into the right project later (JOB-09), a differentiator.'
   - id: FND-0004
     question: 5
     about: 'FLOW-03 STEP_03_03 to STEP_03_05, SCR-notes, SCR-workspace'
     finding: 'The step from Chats to Notes is dashed: the app gives no path to it. Notes then leads only to Project, not to Workspace, so STEP_03_05 has no route either. Workspace also vanishes without Synapse. The ask-without-leaving job ends in a dead end after step 2.'
     severity: high
-    status: open
+    status: fixed
+    resolution: 'Record gap: a cited note opens from the chat''s source chip. Chat now exits to Notes; the workspace step left FLOW-03.'
   - id: FND-0005
     question: 5
     about: 'FLOW-05 STEP_05_04, SCR-task-review'
     finding: 'If approve fails to push, the Review screen names no error or retry for it. It only handles a missing task and a failed reject. Review also leads only to Tasks, so the dashed step to Spend has no path. Linear, which the job promises to keep in step, appears on no screen, so the person can''t see whether it was updated.'
     severity: high
     status: open
+    resolution: 'Approve already says why it failed under its button and stays to try again (brief fixed); Spend left FLOW-05 (the task shows its own spend bar). Still open: the Linear state on Review, which needs the mirror''s per-task status.'
   - id: FND-0006
     question: 5
     about: 'FLOW-02 STEP_02_02, SCR-home'
     finding: 'On a phone, an approval that fails to send has no recovery. Home''s error state covers only "Tasks couldn''t load". The person can''t tell whether the decision went through or how to resend it.'
     severity: medium
-    status: open
+    status: fixed
+    resolution: 'Home''s automation Approve now says "your OK didn''t go through" and turns into Try again (home-board.tsx, with a test).'
   - id: FND-0007
     question: 4
     about: 'SCR-home Needs you, SCR-notes Needs you, OBJ-approval'
     finding: 'The object is named "Waiting on you", a term the vocabulary bans, while screens say "Needs you". Notes also has its own "Needs you" group for proposals, and those don''t appear in Home''s. A person who has cleared Home''s Needs you still has items waiting in Notes. The batch-answer and snooze actions have no screen.'
     severity: medium
     status: open
+    resolution: 'Object renamed Needs you; batch-answer and snooze moved to later. Still open: Notes proposals do not show in Home''s Needs you.'
   - id: FND-0008
     question: 4
     about: 'NAV-library, SCR-search, OBJ-artifact'
     finding: 'One thing has four names: Library (nav), /docs (URL), Doc (screen) and Canvases (a Search group). The model has no doc object at all, only "Files and outputs". A newcomer can''t tell whether a canvas, a doc and a file are the same thing or where each one lives.'
     severity: medium
-    status: open
+    status: fixed
+    resolution: 'Vocabulary: Library is the place, Doc the thing, with kinds canvas, note, page and change. The /docs address stays (renaming it breaks saved links).'
   - id: FND-0009
     question: 4
     about: 'SCR-settings, SCR-project-settings, FLOW-08'
     finding: 'Both settings screens say "Connectors" and FLOW-08 says "add a plugin". The vocabulary wants "Connections" and bans "plugin". There are two Connectors sections, one global and one per project, with no hint which one applies. That invites connecting in the wrong place.'
     severity: medium
-    status: open
+    status: fixed
+    resolution: 'Vocabulary follows Sean''s approved Settings: Connectors (Connections banned). Global holds the account; a project only picks which ones it uses.'
   - id: FND-0010
     question: 4
     about: 'SCR-project, SCR-tasks, SCR-projects, OBJ-conversation'
     finding: 'Screens use labels the vocabulary bans or that don''t match. The Project list says "threads". The Tasks page is headed "Board". The Projects empty state says "move a chat into one". The whole UI says Chat, but the model says Conversation. The model''s action "Continue in project" appears on no screen, so the person can''t find how to put a chat into a project.'
     severity: medium
-    status: open
+    status: fixed
+    resolution: 'Vocabulary follows Sean''s approved canvases: Chat, Thread, Board. Projects empty state now names Continue in project, which a chat offers on its continue chip.'
   - id: FND-0011
     question: 6
     about: 'NAV-notes, SCR-notes, OBJ-note'
     finding: 'Notes sits under Project in the sitemap, but its URL is the global /notes and its heading is "Notes", not "What the project knows". The Project screen also has a "Context" tab, and Project settings has a "Context" section. That gives three candidate homes for what the project knows, and it''s unclear which project Notes shows.'
     severity: medium
     status: open
+    resolution: 'Vocabulary: Notes (not "What the project knows"). Still open: the Project''s Context tab and Project settings'' Context section beside Notes.'
   - id: FND-0012
     question: 3
     about: 'NAV-spend, NAV-automations, SCR-settings, SCR-project-settings'
     finding: 'Spend is nested under Settings but lives at /spend and serves the Tasks job. Settings also has its own Tasks section. Automations exists both globally and inside Project settings. Fold Spend into Tasks or Settings at one URL, and keep a single Automations home with a project filter.'
     severity: medium
     status: open
+    resolution: 'Spend already sits at Settings, Spending (/settings/spend goes to /spend). Still open: one Automations home with a project filter.'
   - id: FND-0013
     question: 3
     about: 'NAV-new, NAV-chats, SCR-home'
     finding: 'Asking a question has three entry points: the New chat page, the New chat action on Home and Chats, and the box at the foot of Home. All serve the same job. Drop /new as its own place and use the one box, with the ways to start shown above it.'
     severity: low
     status: open
+    resolution: 'Proposed, not done: dropping /new changes an approved screen, so it goes to Sean.'
   - id: FND-0014
     question: 1
     about: 'FLOW-07, NAV-automations'
     finding: 'The cleanup job is about sessions and tasks piling up, but the flow only archives chats and pauses automations. No screen lets the person archive or clear old tasks or idle workers. Automations is labelled as the home for this job but holds none of the sprawl.'
     severity: medium
     status: open
+    resolution: 'Not built: archive old tasks and idle workers. Ties to the runner pick for workers.'
   - id: FND-0015
     question: 2
     about: 'SCR-doc partial, SCR-workspace'
     finding: '"Read-only while live editing waits for Yjs 14" and "Go to Synapse for upkeep" show internal names that drive no action for the person. Say what they can do (for example, "Editing is off for now") and move the reason to logs or help.'
     severity: low
-    status: open
+    status: fixed
+    resolution: 'The internal names were in the briefs only, never on screen; briefs now say what the person sees.'
   - id: FND-0016
     question: 2
     about: 'SCR-home Coming up, SCR-chats empty'
     finding: 'Home''s "Coming up" group maps to no object or job, so nobody knows what lands there or what to do with it. The Chats empty text "Your chats will be listed here" repeats the heading and could go, leaving just New chat.'
     severity: low
-    status: open
+    status: fixed
+    resolution: 'Chats empty text dropped (just New chat). Coming up is the planned tasks group; the brief now says so.'

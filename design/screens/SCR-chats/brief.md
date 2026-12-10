@@ -6,7 +6,6 @@ origin: inferred
 experience_purpose: operational
 primary_role: ROLE-practitioner
 jobs:
-  - JOB-01
   - JOB-10
 tasks:
   - id: TASK-SCR-chats.1
@@ -26,7 +25,7 @@ data:
     volume: "typical 100, max 5000 kept"
 states:
   loading: "Skeleton rows"
-  empty: "\"No chats yet. Your chats will be listed here.\" with New chat"
+  empty: "\"No chats yet\" with New chat"
   error: "\"Chats couldn't be checked.\" or \"Archived chats couldn't be loaded\" with Try again"
   partial: "\"Nothing here with these options\" with Clear, or \"Nothing unread\" with Show all"
   no_permission: "Not applicable: one person's own chats"

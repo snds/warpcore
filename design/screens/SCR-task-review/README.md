@@ -23,7 +23,7 @@
 - **Changes** helps answer: Do I keep these changes?
 - Must have: Review (heading), Changes (tab), Files (tab), Approve names its target (action), Reject asks first (action)
 - Task (how many): one
-- Files and outputs (how many): one diff, typical 5 files
+- Doc (how many): one diff, typical 5 files
 
 ## When it isn't the usual view
 
@@ -31,16 +31,16 @@
 |---|---|
 | While it loads | The review's head with a skeleton diff |
 | When there is nothing yet | "Nothing to review. This task has no changes to review." |
-| When it can't load | "That task isn't here any more"; a failed reject shows under its button |
+| When it can't load | "That task isn't here any more"; a failed approve or reject says why under its button, which stays to try again |
 | When only part loads | Large files fold until opened |
 | When the person isn't allowed | Not applicable: one person's own tasks |
-| If approve fails to push | say so and keep Approve |
+| If approve fails to push | say why under Approve, and keep Approve to try again |
 | If reject fails | the error shows under Reject |
 
 ## Where it sits
 
 - Reached from: Task (`/tasks/:task`)
-- Leads to: Tasks (`/tasks`)
+- Leads to: Board (`/tasks`)
 
 ## How we'll know it works
 

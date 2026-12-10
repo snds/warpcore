@@ -8,7 +8,7 @@ objects:
     actions: [create, open, change rules, link, pause, archive]
     volume: "typical 10 per person, max 100"
   - id: OBJ-conversation
-    label: Conversation
+    label: Chat
     attributes: [title, kind, project, moved to, archived reason, suggested project]
     relationships: [belongs to OBJ-project or none, has many steps, may start OBJ-task]
     actions: [start, rename, continue in project, keep here, archive, restore]
@@ -26,19 +26,20 @@ objects:
     actions: [start, watch, steer, stop, continue elsewhere, split]
     volume: "typical 3 at once, max set by project rules"
   - id: OBJ-approval
-    label: Waiting on you
+    label: Needs you
     attributes: [kind, options, risk, batchable, scope, expires]
-    relationships: [raised by OBJ-worker]
-    actions: [answer, batch-answer, snooze]
+    relationships: [raised by OBJ-worker, raised by an OBJ-note proposal, raised by an OBJ-automation run]
+    actions: [answer]
+    later: [batch-answer, snooze]   # no screen yet (IA review FND-0007)
     volume: "typical 10 a day, max 200 open"
   - id: OBJ-artifact
-    label: Files and outputs
-    attributes: [kind, title, address, comments]
+    label: Doc
+    attributes: [kind (canvas, note, page, change), title, address, comments]
     relationships: [belongs to OBJ-project, made by OBJ-worker or a person]
     actions: [open beside the chat, comment, share, delete]
     volume: "typical 50 per project, max 5000"
   - id: OBJ-note
-    label: What the project knows
+    label: Notes
     attributes: [kind, source path, line, version]
     relationships: [belongs to OBJ-project or the person's workspace, cited by answers]
     actions: [view, accept proposal, reject proposal, undo]

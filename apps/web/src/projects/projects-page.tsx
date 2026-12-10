@@ -80,7 +80,7 @@ export function ProjectsPage() {
               // A failed read is not "no projects" (screen brief SCR-projects, state error).
               <EmptyState size="sm" tone="critical" title="Projects couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={projectsChanged} />
             ) : (
-              <EmptyState size="sm" icon="folder" title="No projects yet" body="Make one with New project, or move a chat into one." />
+              <EmptyState size="sm" icon="folder" title="No projects yet" body="Make one with New project, or use Continue in project from a chat." />
             )}
             {inactive.length > 0 && (
               <RowGroup label="Inactive projects">

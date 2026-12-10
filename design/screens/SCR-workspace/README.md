@@ -8,7 +8,7 @@
 
 ## Why someone comes here
 
-- When I have a quick question that my own notes could answer, I want to ask without leaving what I'm doing, so I get an answer with its sources in one step.
+- When I come back after a weekend to sessions on several computers, I want to see what needs me and what happened, so I find my place in a minute.
 
 ## What they do here
 
@@ -16,13 +16,13 @@
 |---|---|
 | See the state of my own workspace | 1 |
 | Open an item that needs attention | 2 |
-| Go to Synapse for upkeep | 1 |
+| Open upkeep in Synapse | 1 |
 
 ## What's on it
 
 - **Workspace glance** helps answer: Does my workspace need upkeep?
 - Must have: Workspace (heading), items that need attention (list)
-- What the project knows (how many): the workspace's items
+- Notes (how many): the workspace's items
 
 ## When it isn't the usual view
 

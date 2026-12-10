@@ -15,3 +15,6 @@ steps:
   - id: STEP-01.04
     screen: SCR-search
     action: Search for the thing I was working on
+  - id: STEP-01.05
+    screen: SCR-workspace
+    action: See whether my workspace needs upkeep

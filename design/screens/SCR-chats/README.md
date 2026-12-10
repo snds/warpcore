@@ -8,7 +8,6 @@
 
 ## Why someone comes here
 
-- When I have a quick question that my own notes could answer, I want to ask without leaving what I'm doing, so I get an answer with its sources in one step.
 - When sessions and tasks have piled up, I want to clean up the sprawl safely, so only live work is in front of me.
 
 ## What they do here
@@ -23,14 +22,14 @@
 
 - **Chat list** helps answer: Which chat do I go back to?
 - Must have: Chats (heading), chats (list), New chat (action), unread (filter)
-- Conversation (how many): typical 100, max 5000 kept
+- Chat (how many): typical 100, max 5000 kept
 
 ## When it isn't the usual view
 
 | Situation | What the person sees |
 |---|---|
 | While it loads | Skeleton rows |
-| When there is nothing yet | "No chats yet. Your chats will be listed here." with New chat |
+| When there is nothing yet | "No chats yet" with New chat |
 | When it can't load | "Chats couldn't be checked." or "Archived chats couldn't be loaded" with Try again |
 | When only part loads | "Nothing here with these options" with Clear, or "Nothing unread" with Show all |
 | When the person isn't allowed | Not applicable: one person's own chats |

@@ -281,7 +281,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
     body = <EmptyState size={narrow} title="Nothing here with these options" actionLabel="Clear" onAction={() => setView(cleared(view))} />;
   } else if (sections.length === 0) {
     // No action: the message box is on screen, or New chat is.
-    body = <EmptyState size={narrow} icon="chat" title="No chats yet" body="Your chats will be listed here." actionLabel="New chat" actionIcon="add" onAction={() => navigate(NEW_PATH)} />;
+    body = <EmptyState size={narrow} icon="chat" title="No chats yet" actionLabel="New chat" actionIcon="add" onAction={() => navigate(NEW_PATH)} />;
   } else {
     body = (
       <div className="flex flex-col gap-6">

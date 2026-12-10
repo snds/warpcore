@@ -23,8 +23,8 @@
 - **Best match** helps answer: Is this the one?
 - **Sections** helps answer: Where else does it show up?
 - Must have: search (field), Best match (group), Chats, Canvases, Automations (groups), Ask about this in a new chat (action)
-- Conversation (how many): all
-- Files and outputs (how many): all
+- Chat (how many): all
+- Doc (how many): all
 - Task (how many): all
 - Automations (how many): all
 

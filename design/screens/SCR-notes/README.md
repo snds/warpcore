@@ -23,7 +23,7 @@
 - **Needs you** helps answer: Do I accept this change to what the project knows?
 - **Changed lately** helps answer: What did the project learn?
 - Must have: Notes (heading), Needs you (group), Changed lately (group)
-- What the project knows (how many): typical 100 per project
+- Notes (how many): typical 100 per project
 
 ## When it isn't the usual view
 

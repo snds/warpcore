@@ -22,8 +22,8 @@
 
 - **Beside pane** helps answer: Do I need to see what this chat made while I keep talking?
 - Must have: chat title (heading), messages (list), the box (field), Send (action)
-- Conversation (how many): typical 50 messages, max several thousand
-- Files and outputs (how many): typical 0 to 10 per chat
+- Chat (how many): typical 50 messages, max several thousand
+- Doc (how many): typical 0 to 10 per chat
 
 ## When it isn't the usual view
 
@@ -40,7 +40,7 @@
 ## Where it sits
 
 - Reached from: Chats (`/chats`), New chat (`/new`), Project (`/projects/:project`), Search (`/search`)
-- Leads to: Doc (`/docs/:doc`), Task (`/tasks/:task`), Project (`/projects/:project`)
+- Leads to: Doc (`/docs/:doc`), Task (`/tasks/:task`), Project (`/projects/:project`), Notes (`/notes`)
 
 ## How we'll know it works
 

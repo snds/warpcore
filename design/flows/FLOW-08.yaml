@@ -6,3 +6,6 @@ steps:
     screen: SCR-settings
     action: "Connect a provider or connector"
     failure: "a provider fails to connect"
+  - id: STEP-08.02
+    screen: SCR-spend
+    action: "Set what it may spend"

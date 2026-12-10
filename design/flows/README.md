@@ -14,9 +14,11 @@ flowchart LR
   STEP_01_02 -.-> STEP_01_02_f
   STEP_01_03["Home<br/>Check Working for anything stuck"]
   STEP_01_04["Search<br/>Search for the thing I was working on"]
+  STEP_01_05["Workspace<br/>See whether my workspace needs upkeep"]
   STEP_01_01 --> STEP_01_02
   STEP_01_02 --> STEP_01_03
   STEP_01_03 --> STEP_01_04
+  STEP_01_04 --> STEP_01_05
   classDef fail fill:#fde8e8,stroke:#c0392b
 ```
 
@@ -40,13 +42,9 @@ flowchart LR
   STEP_03_02["Chat<br/>Read the answer and its sources"]
   STEP_03_02_f(["the answer fails part way"]):::fail
   STEP_03_02 -.-> STEP_03_02_f
-  STEP_03_03["Chats<br/>Come back to it later from the list"]
-  STEP_03_04["Notes<br/>Open a cited note"]
-  STEP_03_05["Workspace<br/>Check the workspace the answer drew on"]
+  STEP_03_03["Notes<br/>Open a cited note from its source chip"]
   STEP_03_01 --> STEP_03_02
   STEP_03_02 --> STEP_03_03
-  STEP_03_03 -.-> STEP_03_04
-  STEP_03_04 --> STEP_03_05
   classDef fail fill:#fde8e8,stroke:#c0392b
 ```
 
@@ -66,7 +64,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  STEP_05_01["Tasks<br/>Start a new task from the board"]
+  STEP_05_01["Board<br/>Start a new task from the board"]
   STEP_05_02["New task<br/>Say what, where and the cap; get a plan"]
   STEP_05_02_f(["the plan can't be made"]):::fail
   STEP_05_02 -.-> STEP_05_02_f
@@ -74,11 +72,9 @@ flowchart LR
   STEP_05_04["Review<br/>Read the changes and approve"]
   STEP_05_04_f(["approve fails to push"]):::fail
   STEP_05_04 -.-> STEP_05_04_f
-  STEP_05_05["Spend<br/>Check what it cost"]
   STEP_05_01 --> STEP_05_02
   STEP_05_02 --> STEP_05_03
   STEP_05_03 --> STEP_05_04
-  STEP_05_04 -.-> STEP_05_05
   classDef fail fill:#fde8e8,stroke:#c0392b
 ```
 
@@ -111,6 +107,8 @@ flowchart LR
   STEP_08_01["Settings<br/>Connect a provider or connector"]
   STEP_08_01_f(["a provider fails to connect"]):::fail
   STEP_08_01 -.-> STEP_08_01_f
+  STEP_08_02["Spend<br/>Set what it may spend"]
+  STEP_08_01 --> STEP_08_02
   classDef fail fill:#fde8e8,stroke:#c0392b
 ```
 
@@ -130,7 +128,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  STEP_10_01["Tasks<br/>Watch several tasks run at once on the board"]
+  STEP_10_01["Board<br/>Watch several tasks run at once on the board"]
   classDef fail fill:#fde8e8,stroke:#c0392b
 ```
 

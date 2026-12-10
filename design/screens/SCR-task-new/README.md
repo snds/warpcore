@@ -38,7 +38,7 @@
 
 ## Where it sits
 
-- Reached from: Tasks (`/tasks`), Chat (`/c/:chat`), Home (`/`)
+- Reached from: Board (`/tasks`), Chat (`/c/:chat`), Home (`/`)
 - Leads to: Task (`/tasks/:task`)
 
 ## How we'll know it works

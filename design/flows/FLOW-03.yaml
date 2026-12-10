@@ -1,4 +1,6 @@
 # Flow (G1) for JOB-01: Quick question with sources. Adopted from the design core's journeys and the built screens.
+# Revised 2026-12-10 (IA review FND-0004): a cited note opens from the answer's source chip, in the chat itself.
+# The workspace check left this flow: it is upkeep (FLOW-01's Search and Workspace), not part of asking.
 id: FLOW-03
 job: JOB-01
 steps:
@@ -10,11 +12,5 @@ steps:
     action: "Read the answer and its sources"
     failure: "the answer fails part way"
   - id: STEP-03.03
-    screen: SCR-chats
-    action: "Come back to it later from the list"
-  - id: STEP-03.04
     screen: SCR-notes
-    action: "Open a cited note"
-  - id: STEP-03.05
-    screen: SCR-workspace
-    action: "Check the workspace the answer drew on"
+    action: "Open a cited note from its source chip"

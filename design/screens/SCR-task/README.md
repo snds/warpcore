@@ -24,7 +24,7 @@
 - Must have: task title (heading), steps (list), Deny, Allow once, Always, Reply (action)
 - Task (how many): one
 - Worker (helper for newcomers) (how many): one at a time
-- Waiting on you (how many): typical 0 to 3
+- Needs you (how many): typical 0 to 3
 
 ## When it isn't the usual view
 
@@ -39,7 +39,7 @@
 
 ## Where it sits
 
-- Reached from: Tasks (`/tasks`), Home (`/`), Chat (`/c/:chat`)
+- Reached from: Board (`/tasks`), Home (`/`), Chat (`/c/:chat`)
 - Leads to: Review (`/tasks/:task/review`)
 
 ## How we'll know it works

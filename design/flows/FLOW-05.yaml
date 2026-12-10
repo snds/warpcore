@@ -1,4 +1,5 @@
 # Flow (G1) for JOB-06: Task to reviewed change. Adopted from the design core's journeys and the built screens.
+# Spend left the flow 2026-12-10 (IA review FND-0005): the task shows its own spend bar, so no separate step.
 id: FLOW-05
 job: JOB-06
 steps:
@@ -16,6 +17,3 @@ steps:
     screen: SCR-task-review
     action: "Read the changes and approve"
     failure: "approve fails to push"
-  - id: STEP-05.05
-    screen: SCR-spend
-    action: "Check what it cost"

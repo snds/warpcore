@@ -6,7 +6,7 @@ origin: inferred
 experience_purpose: reading
 primary_role: ROLE-expert
 jobs:
-  - JOB-01
+  - JOB-03
 tasks:
   - id: TASK-SCR-workspace.1
     goal: "See the state of my own workspace"
@@ -17,7 +17,7 @@ tasks:
     step_target: 2
     walkthrough: apps/web/e2e/walk-notes.e2e.ts
   - id: TASK-SCR-workspace.3
-    goal: "Go to Synapse for upkeep"
+    goal: "Open upkeep in Synapse"
     step_target: 1
     walkthrough: apps/web/e2e/walk-notes.e2e.ts
 data:

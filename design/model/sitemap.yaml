@@ -57,7 +57,7 @@ nav:
     label_source: ASM-0002
   - id: NAV-tasks
     route: "/tasks"
-    label: "Tasks"
+    label: "Board"
     serves: JOB-06
     parent: NAV-home
     label_source: ASM-0005
