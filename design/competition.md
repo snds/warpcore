@@ -14,52 +14,91 @@ Review again by 2027-03-31.
 
 | Job | Ours | Best free | Best paid or freemium | Left to build |
 |---|---|---|---|---|
-| ask without leaving what I'm doing (a free tool already does this) | 1.5 | Goose 3.0 | Codex app and CLI 3.0 | M |
-| start a project from it (a free tool already does this) | 1.5 | OpenChamber 2.5 | Nimbalyst 3.0 | M |
-| see what needs me and what happened (a free tool already does this) | 2.4 | Orchestrator.inc 2.7 | Claude Code (CLI and Projects) 3.0 | S |
-| decide from my phone (a free tool already does this) | 2.4 | OpenChamber 2.8 | Claude Code (CLI and Projects) 3.0 | S |
-| split it without them clashing (a free tool already does this) | 1.6 | Orca 3.0 | Cursor 3.0 | L |
-| it taken to a reviewed PR with Linear kept in step (a free tool already does this) | 0.7 | Orchestrator.inc 3.0 | Cursor 2.8 | L |
-| add it to Warpcore (a free tool already does this) | 1.0 | Garcon 3.0 | Cursor 3.0 | M |
-| add a plugin safely (a free tool already does this) | 0.8 | Orca 3.0 | Codex app and CLI 3.0 | XL |
+| ask without leaving what I'm doing (a free tool already does this) | 1.5 | [Goose](https://github.com/aaif-goose/goose) 3.0 | [Codex app and CLI](https://openai.com/codex/) 3.0 | M |
+| start a project from it (a free tool already does this) | 1.5 | [OpenChamber](https://github.com/openchamber/openchamber) 2.5 | [Nimbalyst](https://nimbalyst.com) 3.0 | M |
+| see what needs me and what happened (a free tool already does this) | 2.4 | [Orchestrator.inc](https://github.com/OrchestratorInc/agent-orchestrator) 2.7 | [Claude Code (CLI and Projects)](https://www.claude.com/product/claude-code) 3.0 | S |
+| decide from my phone (a free tool already does this) | 2.4 | [OpenChamber](https://github.com/openchamber/openchamber) 2.8 | [Claude Code (CLI and Projects)](https://www.claude.com/product/claude-code) 3.0 | S |
+| split it without them clashing (a free tool already does this) | 1.6 | [Orca](https://github.com/stablyai/orca) 3.0 | [Cursor](https://cursor.com) 3.0 | L |
+| it taken to a reviewed PR with Linear kept in step (a free tool already does this) | 0.7 | [Orchestrator.inc](https://github.com/OrchestratorInc/agent-orchestrator) 3.0 | [Cursor](https://cursor.com) 2.8 | L |
+| add it to Warpcore (a free tool already does this) | 1.0 | [Garcon](https://github.com/cfal/garcon) 3.0 | [Cursor](https://cursor.com) 3.0 | M |
+| add a plugin safely (a free tool already does this) | 0.8 | [Orca](https://github.com/stablyai/orca) 3.0 | [Codex app and CLI](https://openai.com/codex/) 3.0 | XL |
 | capture it in one step | 0.0 | none 0.0 | none 0.0 | M |
-| clean up the sprawl safely | 0.8 | codex-orchestrator 2.0 | Claude Code (CLI and Projects) 2.7 | M |
-| request work from the other project under its own rules | 0.0 | Garcon 2.0 | Claude Code (CLI and Projects) 0.8 | L |
+| clean up the sprawl safely | 0.8 | [codex-orchestrator](https://github.com/christianreiss/codex-orchestrator) 2.0 | [Claude Code (CLI and Projects)](https://www.claude.com/product/claude-code) 2.7 | M |
+| request work from the other project under its own rules | 0.0 | [Garcon](https://github.com/cfal/garcon) 2.0 | [Claude Code (CLI and Projects)](https://www.claude.com/product/claude-code) 0.8 | L |
 
 ## What only this project does
 
 - Linked projects that request work from each other under their own rules, with results sent back
-- Claims before collision, so parallel workers never edit the same thing **A free tool matches it: codex-orchestrator.**
+- Claims before collision, so parallel workers never edit the same thing **A free tool matches it: [codex-orchestrator](https://github.com/christianreiss/codex-orchestrator).**
 - Project memory as versioned notes and batons you can read and undo
-- Hand work from one engine to another mid-task **A free tool matches it: T3 Code.**
+- Hand work from one engine to another mid-task **A free tool matches it: [T3 Code](https://github.com/pingdotgg/t3code).**
 
 ## The tools
 
-| Tool | Price | Status |
+| Tool | Price | Reach | Status | Checked |
+|---|---|---|---|---|
+| [Claude Code (CLI and Projects)](https://www.claude.com/product/claude-code) | paid: inside a Claude subscription or paid by API use ([source](https://claude.com/pricing)) |  | active | 2026-12-10 |
+| [Codex app and CLI](https://openai.com/codex/) | paid: inside a ChatGPT plan or paid by API use; the CLI's code is open source ([source](https://developers.openai.com/codex/pricing)) |  | active | 2026-12-10 |
+| [Cursor](https://cursor.com) | freemium: free tier, then monthly plans; plans changed in Oct 2026 ([source](https://cursor.com/help/account-and-billing/pricing)) |  | active | 2026-12-10 |
+| [GitHub Copilot and its coding agent](https://github.com/features/copilot) | freemium: free tier, then monthly plans; moving to usage-based billing ([source](https://docs.github.com/en/copilot/get-started/plans)) |  | active | 2026-12-10 |
+| [Warp and Oz cloud agents](https://www.warp.dev) | freemium: free tier, then a Build plan with credits or your own keys ([source](https://www.warp.dev/pricing)) |  | active | 2026-12-10 |
+| [Devin](https://devin.ai) | paid: monthly plans with usage ([source](https://devin.ai/pricing)) |  | active | 2026-12-10 |
+| [Jules](https://jules.google) | freemium: free tier, more with Google AI plans ([source](https://jules.google/docs/usage-limits)) |  | active | 2026-12-10 |
+| [opencode](https://github.com/sst/opencode) | open-source: free, MIT licence; you pay for the models |  | active | 2026-12-10 |
+| [Goose](https://github.com/aaif-goose/goose) | open-source: free, Apache 2.0; you pay for the models |  | active | 2026-12-10 |
+| [Cline and Cline Kanban](https://github.com/cline/cline) | open-source: free, Apache 2.0; you pay for the models |  | active | 2026-12-10 |
+| [OpenHands](https://github.com/OpenHands/OpenHands) | open-source: free to run yourself; a paid hosted cloud too ([source](https://openhands.dev/pricing)) |  | active | 2026-12-10 |
+| [Open WebUI](https://github.com/open-webui/open-webui) | open-source: free to run yourself; its own licence with a branding clause |  | active | 2026-12-10 |
+| [Nimbalyst](https://nimbalyst.com) | freemium: free desktop app with paid plans; the teardown filed it with open-source managers, to verify ([source](https://nimbalyst.com/pricing/)) |  | active | 2026-12-10 |
+| [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | open-source: free, community-kept since the company stopped ([source](https://vibekanban.com/blog/shutdown)) |  | sunsetting | 2026-11-21 |
+| [Gas Town](https://github.com/gastownhall/gastown) | open-source: free; you pay for the models |  | active | 2026-11-21 |
+| [Orca](https://github.com/stablyai/orca) | open-source: free, MIT; uses your own agent subscriptions | major, 123.8k stars | active | 2026-11-13 |
+| [T3 Code](https://github.com/pingdotgg/t3code) | open-source: free, MIT; uses your own agent subscriptions | major, 87.8k stars | active | 2026-12-03 |
+| [Paseo](https://github.com/getpaseo/paseo) | open-source: free, Apache 2.0, self-hosted daemon | major, 25.9k stars | active | 2026-11-27 |
+| [Happy](https://github.com/slopus/happy) | open-source: free, MIT; encrypted phone companion | major, 24.7k stars | active | 2026-11-21 |
+| [Orchestrator.inc](https://github.com/OrchestratorInc/agent-orchestrator) | open-source: free, Apache 2.0; a hosted cloud with no stated price | major, 14.6k stars | active | 2026-11-14 |
+| [OpenChamber](https://github.com/openchamber/openchamber) | open-source: free, MIT | major, 12.2k stars | active | 2026-10-27 |
+| [Agent of Empires](https://github.com/agent-of-empires/agent-of-empires) | open-source: free, MIT | niche, 3.4k stars | active | 2026-10-27 |
+| [Agor](https://github.com/preset-io/agor) | free: free to self-host; source-available (BSL 1.1, becomes Apache 2.0) | niche, 1.4k stars | active | 2026-10-13 |
+| [Garcon](https://github.com/cfal/garcon) | open-source: free, GPL-3.0, self-hosted | niche, 94 stars | active | 2026-10-15 |
+| [codex-orchestrator](https://github.com/christianreiss/codex-orchestrator) | open-source: free, GPL-3.0, self-hosted | niche, 19 stars | active | 2026-10-17 |
+| [Hob](https://github.com/FrigadeHQ/hob) | open-source: free, MIT; runs open-weight models on your own computer | niche, 428 stars | active | 2026-11-01 |
+
+## How the field was searched
+
+- teardown: [Agent surfaces teardown, 39 tools x 264 features](../docs/research/2026-11-21-agent-surfaces/README.md), 2026-11-21
+- directory: [awesome-agent-orchestrators (andyrewlee), about 250 tools by kind](https://github.com/andyrewlee/awesome-agent-orchestrators), 2026-12-10
+- directory: [awesome-agent-orchestrators (erson), metrics-backed index with star counts](https://github.com/erson/awesome-agent-orchestrators), 2026-12-10
+- web-search: [open-source apps to run coding agents from a phone; self-hosted orchestrators with worktrees](https://github.com/bradAGI/awesome-cli-coding-agents), 2026-12-10
+- community: [Sean's tip, a local-model desktop app outside the usual lists](https://github.com/FrigadeHQ/hob), 2026-12-10
+
+## Every tool screened
+
+| Tool | In or out | Why |
 |---|---|---|
-| Claude Code (CLI and Projects) | paid: inside a Claude subscription or paid by API use | active |
-| Codex app and CLI | paid: inside a ChatGPT plan or paid by API use; the CLI's code is open source | active |
-| Cursor | freemium: free tier, then monthly plans; plans changed in Oct 2026 | active |
-| GitHub Copilot and its coding agent | freemium: free tier, then monthly plans; moving to usage-based billing | active |
-| Warp and Oz cloud agents | freemium: free tier, then a Build plan with credits or your own keys | active |
-| Devin | paid: monthly plans with usage | active |
-| Jules | freemium: free tier, more with Google AI plans | active |
-| opencode | open-source: free, MIT licence; you pay for the models | active |
-| Goose | open-source: free, Apache 2.0; you pay for the models | active |
-| Cline and Cline Kanban | open-source: free, Apache 2.0; you pay for the models | active |
-| OpenHands | open-source: free to run yourself; a paid hosted cloud too | active |
-| Open WebUI | open-source: free to run yourself; its own licence with a branding clause | active |
-| Nimbalyst | freemium: free desktop app with paid plans; the teardown filed it with open-source managers, to verify | active |
-| Vibe Kanban | open-source: free, community-kept since the company stopped | sunsetting |
-| Gas Town | open-source: free; you pay for the models | active |
-| Orca | open-source: free, MIT; uses your own agent subscriptions | active |
-| T3 Code | open-source: free, MIT; uses your own agent subscriptions | active |
-| Paseo | open-source: free, Apache 2.0, self-hosted daemon | active |
-| Happy | open-source: free, MIT; encrypted phone companion | active |
-| Orchestrator.inc | open-source: free, Apache 2.0; a hosted cloud with no stated price | active |
-| OpenChamber | open-source: free, MIT | active |
-| Agent of Empires | open-source: free, MIT | active |
-| Agor | free: free to self-host; source-available (BSL 1.1, becomes Apache 2.0) | active |
-| Garcon | open-source: free, GPL-3.0, self-hosted | active |
-| codex-orchestrator | open-source: free, GPL-3.0, self-hosted | active |
-| Hob | open-source: free, MIT; runs open-weight models on your own computer | active |
+| [Orca](https://github.com/stablyai/orca) | in | desktop and phone fleet of agents, self-run, the most-starred in the field |
+| [T3 Code](https://github.com/pingdotgg/t3code) | in | one control surface for agents on web, phone and desktop |
+| [Paseo](https://github.com/getpaseo/paseo) | in | self-hosted daemon with desktop, phone, web and CLI; close to Warpcore's shape |
+| [Happy](https://github.com/slopus/happy) | in | phone companion for agent sessions, reuses subscriptions |
+| [Orchestrator.inc](https://github.com/OrchestratorInc/agent-orchestrator) | in | task to merged PR with phone approvals and a board |
+| [OpenChamber](https://github.com/openchamber/openchamber) | in | runs and reviews agent work across desktop, web and phone |
+| [Agent of Empires](https://github.com/agent-of-empires/agent-of-empires) | in | terminal plus a web view reachable from a phone; niche |
+| [Agor](https://github.com/preset-io/agor) | in | self-hosted web board of agents on branches; niche |
+| [Garcon](https://github.com/cfal/garcon) | in | self-hosted, phone approvals, scheduling, cross-project hints; very small |
+| [codex-orchestrator](https://github.com/christianreiss/codex-orchestrator) | in | self-hosted fleet with shared memory, claims and an Android app; very small |
+| [Hob](https://github.com/FrigadeHQ/hob) | in | local-model desktop app with projects; overlaps quick questions only |
+| [claude-squad](https://github.com/smtg-ai/claude-squad) | out | terminal only, no phone or projects; Agent of Empires covers the same ground |
+| [herdr](https://github.com/herdrdev/herdr) | out | a terminal runtime that keeps agents alive; no projects or approvals |
+| [cmux](https://github.com/manaflow-ai/cmux) | out | macOS terminal with notifications; no phone or projects |
+| [AionUi](https://github.com/iOfficeAI/AionUi) | out | general cowork desktop app, not a coding-agent coordinator |
+| [opcode](https://github.com/winfunc/opcode) | out | desktop GUI for Claude Code alone; no phone or other engines |
+| [Paradev](https://github.com/ParadevAI/Paradev) | out | a code editor; Warpcore is not an editor |
+| [qm](https://github.com/yc-software/qm) | out | team harness driven from Slack; a different audience |
+| [Emdash](https://github.com/generalaction/emdash) | out | desktop only, no phone or remote computers |
+| [CodexHost](https://github.com/BytePioneer-AI/codex-host) | out | deferred: close to Paseo and T3 Code; score in the next pass |
+| [Happier](https://github.com/happier-dev/happier) | out | deferred: encrypted cross-device fork in Happy's space; score next pass |
+| [Zeron](https://github.com/zeronsh/zeron) | out | deferred: cross-device session sync, one slice of Warpcore; score next pass |
+| [ccpocket](https://github.com/K9i-0/ccpocket) | out | phone client only, a bridge to one machine; Happy covers it |
+| [Conductor](https://siliconangle.com/2026/11/04/meta-acquires-ai-coding-startup-conductor-whose-app-runs-several-coding-agents-at-once/) | out | acquired by Meta, sign-ups closed, cloud shut 2026-11-20 |
+| [Crystal](https://github.com/stravu/crystal) | out | deprecated, replaced by Nimbalyst (already a rival) |
+| [humanlayer](https://github.com/humanlayer/humanlayer) | out | deprecated pending a rebuild |
