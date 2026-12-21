@@ -8,6 +8,7 @@ overrides:
   '@unicron/tokens': file:./vendor/unicron/unicron-tokens-2.5.0.tgz
   '@ts-morph/common@0.29': 0.29.1
   '@esbuild-kit/core-utils>esbuild': ^0.25.12
+  '@snds/dsa>semver': 7.8.6
 
 importers:
 
@@ -3084,8 +3085,8 @@ packages:
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
-  semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -4330,7 +4331,7 @@ snapshots:
       fast-glob: 3.3.3
       htmlparser2: 12.0.0
       picocolors: 1.1.1
-      semver: 7.8.5
+      semver: 7.8.6
       ts-morph: 28.0.0
       yaml: 2.9.1
       zod: 4.6.7
@@ -6310,7 +6311,7 @@ snapshots:
 
   scheduler@0.28.0: {}
 
-  semver@7.8.5: {}
+  semver@7.8.6: {}
 
   sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
