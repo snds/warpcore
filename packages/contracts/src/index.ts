@@ -533,6 +533,7 @@ export type ReplyEvent = z.infer<typeof ReplyEvent>;
 export * from "./engine";
 
 export * from "./sources";
+export * from "./skill-sources";
 
 export * from "./tasks";
 export * from "./spend";

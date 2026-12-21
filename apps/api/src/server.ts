@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp, VERSION } from "./app";
@@ -26,6 +27,7 @@ import { createWorkspaceContext } from "./workspace/context";
 import { createFolderContext } from "./workspace/context-search";
 import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
+import { findEngine } from "./skill-sources/engine";
 import { glanceLocal, glanceRemote } from "./workspace/glance";
 import { createLinearMirror } from "./linear/mirror";
 import { createLinearHub } from "./linear/connection";
@@ -185,6 +187,8 @@ const app = createApp(
   config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
   dbProfiles(db),
   config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null,
+  // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
+  findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

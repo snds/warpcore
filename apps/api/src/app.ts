@@ -31,6 +31,8 @@ import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
+import type { SourcesEngine } from "./skill-sources/engine";
+import { skillSourceRoutes } from "./skill-sources/routes";
 import type { SourceStore } from "./sources/store";
 import type { SessionStore } from "./sessions/store";
 import { monitorRoutes } from "./monitor/routes";
@@ -99,6 +101,8 @@ export function createApp(
   profiles: ProfileStore | null = null,
   /** Synapse tray design G13: Synapse's glance at the workspace, for the phone app's Workspace section. */
   glance: GlancePort | null = null,
+  /** Skill sources: the sources engine, Synapse's service or the standalone sy-sources. */
+  skillSources: SourcesEngine | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -158,6 +162,7 @@ export function createApp(
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
+  app.route("/skill-sources", skillSourceRoutes(skillSources, isOwner));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));
 

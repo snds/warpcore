@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { AliasInfo } from "@warpcore/contracts";
 import { z } from "zod";
+import { findSySources } from "./skill-sources/engine";
 import { findSynapse } from "./workspace/find-synapse";
 
 /**
@@ -41,6 +42,12 @@ const Env = z
      * on this computer as this user (G4); `off` keeps it unused.
      */
     SY_SERVICE_SOCKET: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /**
+     * Skill sources without Synapse: the standalone `sy-sources` program, which works on Warpcore's own workspace
+     * (WARPCORE_BRAIN_DIR's `workspace/`). Unset: the first `sy-sources` on the PATH; `off` keeps it unused. With
+     * Synapse's service beside this server, that is used instead.
+     */
+    SY_SOURCES_BIN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     /**
      * w6-01 remote: Synapse's remote context on another machine, such as `http://100.101.102.103:7414` over
      * Tailscale, and the token it shares with it (32+ characters, a secret). Used when there's no socket.
@@ -137,6 +144,8 @@ export type Config = {
   sourcesKey: string | null;
   /** Null without Synapse: tasks carry no workspace context. */
   syServiceSocket: string | null;
+  /** The standalone sources engine, when it's on this server. */
+  sySources: string | null;
   syRemote: { url: string; token: string } | null;
   linearMirrorOwners: string[];
   /** Null without a token: Accept is off, and says so. */
@@ -204,6 +213,7 @@ export function loadConfig(
     sourcesKey: env.SOURCES_KEY ?? null,
     // G4: found beside this server when unset; `off` turns that off.
     syServiceSocket: findSynapse(env.SY_SERVICE_SOCKET, exists),
+    sySources: findSySources(env.SY_SOURCES_BIN, source, exists),
     linearMirrorOwners: env.LINEAR_MIRROR_OWNERS.split(",").map((o) => o.trim()).filter(Boolean),
     syRemote: env.SY_REMOTE_URL && env.SY_REMOTE_TOKEN && env.SY_REMOTE_TOKEN.trim().length >= 32 ? { url: env.SY_REMOTE_URL, token: env.SY_REMOTE_TOKEN.trim() } : null,
     github: env.GITHUB_TOKEN
