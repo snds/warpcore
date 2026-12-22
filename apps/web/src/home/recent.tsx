@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { IconTile, ListRow, useAppFrame } from "@unicron/ui";
 import { RecentResponse, type RecentItem } from "@warpcore/contracts";
-import { apiRequest } from "../chat/api";
+import { apiRequest, Offline } from "../chat/api";
+import { useOnline } from "../chat/connection";
+import { offlineNotes } from "../notes/offline-notes";
 import { docPath, notesPath } from "../chat/route";
 import { useProjectNames } from "../shell/projects";
 import { RowChevron, RowGroup } from "../shell/row-group";
@@ -15,19 +17,24 @@ export function RecentOnHome() {
   const [items, setItems] = useState(kept);
   const names = useProjectNames();
   const { phone } = useAppFrame();
+  const online = useOnline();
   useEffect(() => {
     let live = true;
     apiRequest(RecentResponse, "/recent").then(
       (r) => {
         kept = r.items;
+        void offlineNotes.keepRecent(r.items);
         if (live) setItems(r.items);
       },
-      () => {},
+      async (err) => {
+        const here = err instanceof Offline ? await offlineNotes.recent() : undefined;
+        if (live && here) setItems(here);
+      },
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [online]);
   if (items.length === 0) return null;
   return (
     <RowGroup label="Recently changed" title="Recently changed" data-slot="home-recent">

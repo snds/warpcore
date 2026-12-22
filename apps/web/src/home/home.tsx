@@ -128,7 +128,7 @@ export function Home({ composer }: { composer: ReactNode }) {
               }
             />
           )}
-          {all && (
+          {(all || failed) && (
             <Suspense fallback={null}>
               <RecentOnHome />
             </Suspense>
