@@ -23,6 +23,10 @@ time = { version = "0.3", features = ["local-offset"] }
 url = "2"
 whoami = { version = "1", default-features = false }
 
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+base64 = "0.22"
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSWindow"] }

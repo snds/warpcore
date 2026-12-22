@@ -17,6 +17,7 @@
     "allow-setup-choose-folder",
     "allow-setup-create-workspace",
     "allow-setup-save-workspace",
+    "allow-setup-models",
     "allow-setup-finish",
     "allow-setup-log",
     "allow-setup-report"
