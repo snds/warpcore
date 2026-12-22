@@ -48,8 +48,38 @@ export const BrainProposal = z.object({
   diff: z.string(),
   state: BrainProposalState,
   createdAt: z.string().datetime(),
+  /** Set when the change moves the note: where it is until then. `path` is where it goes. */
+  from: z.string().optional(),
+  /** The other notes a move changes, so every link to the note still goes to it. */
+  also: z.array(z.object({ itemId: BrainItemId, path: z.string(), before: z.string(), after: z.string(), diff: z.string() })).optional(),
 });
 export type BrainProposal = z.infer<typeof BrainProposal>;
+
+/** Another note, as a link names it. */
+const NoteRef = { itemId: BrainItemId, projectId: z.string().nullable(), path: z.string() };
+
+/**
+ * One `[[link]]` in a note, in the order they're written. `to` holds the notes its name fits: one is where it goes,
+ * several means the person says which, and none is a broken link. A provider never picks for them.
+ */
+export const BrainLink = z.object({
+  target: z.string(),
+  heading: z.string().nullable(),
+  block: z.string().nullable(),
+  alias: z.string().nullable(),
+  embed: z.boolean(),
+  line: z.number().int().positive(),
+  to: z.array(z.object(NoteRef)),
+});
+export type BrainLink = z.infer<typeof BrainLink>;
+
+/** A note that links to this one, and the first line that does. */
+export const BrainBacklink = z.object({ ...NoteRef, line: z.number().int().positive(), text: z.string() });
+export type BrainBacklink = z.infer<typeof BrainBacklink>;
+
+/** A note to link to, as `[[` offers it. `link` is what goes between the brackets; `alias` is the other name that matched. */
+export const BrainSuggestion = z.object({ ...NoteRef, name: z.string(), alias: z.string().nullable(), link: z.string() });
+export type BrainSuggestion = z.infer<typeof BrainSuggestion>;
 
 /** What a provider refuses with. Routes turn the code into a status; the message is never shown as is. */
 export class BrainError extends Error {
@@ -57,6 +87,8 @@ export class BrainError extends Error {
   constructor(
     /** `changed`: the note isn't what the proposal was made against any more, so applying it would lose an edit. */
     readonly code: "not_found" | "bad_path" | "not_waiting" | "changed"
+      /** `taken`: another note already has the name a rename asked for. */
+      | "taken"
       /** `read_only`: a "your own" brain that takes no changes (T2.5). `unavailable`: it didn't answer, or answered oddly. */
       | "read_only"
       | "unavailable",
@@ -105,7 +137,20 @@ export interface BrainProvider {
   nameItem(projectId: string | null, path: string): Promise<BrainItemId>;
   /** Where an id points now, or null once the item is gone (a claim on it is then freed, LS27). */
   resolve(itemId: BrainItemId): Promise<BrainNote | null>;
+  /** The links in a note, and where each goes, inside its own scope. Refuses with `not_found` once the note is gone. */
+  links(itemId: BrainItemId): Promise<BrainLink[]>;
+  /** The notes in its scope that link to it. A link that could mean two notes counts for neither. */
+  backlinks(itemId: BrainItemId): Promise<BrainBacklink[]>;
+  /** Notes in a scope to link to, by name, alias or path, best first. */
+  suggest(projectId: string | null, prefix: string): Promise<BrainSuggestion[]>;
   propose(change: { projectId: string | null; path: string; after: string }): Promise<BrainProposal>;
+  /** Whether it can rename a note. When it can't, Warpcore never offers to. */
+  renames(): Promise<boolean>;
+  /**
+   * Proposes moving a note to `path` in its own scope, with every link to it (`renameNote`'s rules). Nothing moves until
+   * it's applied; the note keeps its id. Refuses with `taken`, or `read_only` from a brain that can't rename.
+   */
+  rename(itemId: BrainItemId, path: string): Promise<BrainProposal>;
   /** A project's proposals, or the person's own with null, newest first. */
   proposals(projectId: string | null): Promise<BrainProposal[]>;
   /** Applies a waiting proposal. Refuses with `changed` when the note was edited since it was proposed. */
@@ -225,6 +270,79 @@ export const BRAIN_CONTRACT: BrainCheck[] = [
       if ((await brain.notes("p1")).find((n) => n.path === "notes/race.md")?.text !== "Start, then the person's line") fail("the newer edit was lost");
     },
   },
+  {
+    name: "follows a link by path, name or alias, and says when it's broken or could be two notes",
+    async run(make) {
+      const brain = await make();
+      const add = async (projectId: string | null, path: string, after: string) => brain.apply((await brain.propose({ projectId, path, after })).id);
+      const home = await add("p1", "notes/home.md", "See [[deploy#Steps|how we ship]], [[shipping]] and [[notes/deploy]].\n`[[code]]`\n[[gone]] [[twin]] [[elsewhere]]");
+      const deploy = await add("p1", "notes/deploy.md", "---\naliases: [shipping]\n---\n# Deploy\n## Steps\nRun it.");
+      await add("p1", "a/twin.md", "One");
+      await add("p1", "b/twin.md", "Two");
+      await add("p2", "notes/elsewhere.md", "Another project's");
+      const links = await brain.links(home.itemId);
+      if (links.map((l) => l.target).join() !== "deploy,shipping,notes/deploy,gone,twin,elsewhere") fail("the links in a note weren't read in order, or one in code was");
+      if (links.slice(0, 3).some((l) => l.to.length !== 1 || l.to[0]!.itemId !== deploy.itemId)) fail("a name, an alias or a path didn't reach its note");
+      if (links[0]!.heading !== "Steps" || links[0]!.alias !== "how we ship" || links[0]!.line !== 1) fail("a link lost its heading, words or line");
+      if (links[3]!.to.length !== 0 || links[3]!.line !== 3) fail("a broken link wasn't said to be, at its line");
+      if (links[4]!.to.length !== 2) fail("a name two notes share was guessed at");
+      if (links[5]!.to.length !== 0) fail("a link reached another project's note");
+      const back = await brain.backlinks(deploy.itemId);
+      if (back.length !== 1 || back[0]!.itemId !== home.itemId || back[0]!.line !== 1) fail("a note's backlinks weren't the notes that link to it");
+      const gone = await brain.links("n-00000000").then(() => null, (err: unknown) => err);
+      if (!(gone instanceof BrainError && gone.code === "not_found")) fail("links of a note that isn't there didn't refuse plainly");
+    },
+  },
+  {
+    name: "renames a note with every link to it, keeps its id, and undoes the whole of it",
+    async run(make) {
+      const brain = await make();
+      if (!(await brain.renames())) return; // Warpcore hides renaming for this one.
+      const add = async (path: string, after: string) => brain.apply((await brain.propose({ projectId: "p1", path, after })).id);
+      const home = await add("notes/home.md", "See [[deploy#Steps|how we ship]], [[notes/deploy]] and [[shipping]].");
+      const deploy = await add("notes/deploy.md", "---\naliases: [shipping]\n---\n## Steps\nRun it.");
+      await add("notes/plan.md", "Nothing here.");
+      const taken = await brain.rename(deploy.itemId, "notes/plan.md").then(() => null, (err: unknown) => err);
+      if (!(taken instanceof BrainError && taken.code === "taken")) fail("a name another note has was given away");
+      const proposal = await brain.rename(deploy.itemId, "runbooks/release.md");
+      if (proposal.from !== "notes/deploy.md" || proposal.path !== "runbooks/release.md") fail("a rename didn't say where from and where to");
+      if (proposal.also?.map((n) => n.path).join() !== "notes/home.md") fail("a rename didn't show the other notes it changes");
+      if ((await brain.resolve(deploy.itemId))?.path !== "notes/deploy.md") fail("a rename moved the note before it was applied");
+      const moved = await brain.apply(proposal.id);
+      if (moved.itemId !== deploy.itemId || moved.path !== "runbooks/release.md") fail("the note lost its id, or didn't move");
+      if ((await brain.nameItem("p1", "runbooks/release.md")) !== deploy.itemId) fail("the new path doesn't name the note");
+      if ((await brain.resolve(home.itemId))?.text !== "See [[release#Steps|how we ship]], [[runbooks/release]] and [[shipping]].") fail("a link wasn't rewritten in its own style");
+      if ((await brain.links(home.itemId)).some((l) => l.to[0]?.itemId !== deploy.itemId)) fail("a link stopped reaching the note");
+      if ((await brain.notes("p1")).some((n) => n.path === "notes/deploy.md")) fail("the old note was left behind");
+      const back = await brain.undo(proposal.id);
+      if (back?.itemId !== deploy.itemId || back.path !== "notes/deploy.md" || back.text !== deploy.text) fail("undo didn't put the note back");
+      if ((await brain.resolve(home.itemId))?.text !== home.text) fail("undo didn't put the links back");
+      if ((await brain.notes("p1")).length !== 3) fail("undo left a note behind");
+      const late = await brain.rename(deploy.itemId, "notes/late.md");
+      await add("notes/home.md", "See [[deploy]], and a line added since.");
+      const outcome = await brain.apply(late.id).then(() => null, (err: unknown) => err);
+      if (!(outcome instanceof BrainError && outcome.code === "changed")) fail("a rename applied over a newer edit");
+      await brain.apply((await brain.rename(deploy.itemId, "notes/final.md")).id);
+      if ((await add("notes/deploy.md", "A new one.")).itemId === deploy.itemId) fail("a new note at the old path took the moved note's id");
+    },
+  },
+  {
+    name: "suggests notes to link to, by name and by alias, only from the scope",
+    async run(make) {
+      const brain = await make();
+      const add = async (projectId: string | null, path: string, after: string) => brain.apply((await brain.propose({ projectId, path, after })).id);
+      await add("p1", "notes/plan.md", "The plan");
+      await add("p1", "notes/colour.md", "---\naliases: [palette]\n---\nBlue");
+      await add("p1", "a/twin.md", "One");
+      await add("p1", "b/twin.md", "Two");
+      await add("p2", "notes/planet.md", "Not this project's");
+      const plan = await brain.suggest("p1", "PLA");
+      if (plan.map((s) => s.link).join() !== "plan") fail("a name's start didn't find just its note");
+      const palette = await brain.suggest("p1", "pal");
+      if (palette[0]?.alias !== "palette" || palette[0].link !== "colour|palette") fail("an alias didn't find its note, or wasn't said");
+      if ((await brain.suggest("p1", "twin")).map((s) => s.link).sort().join() !== "a/twin,b/twin") fail("a shared name wasn't offered by its path");
+    },
+  },
 ];
 
 /** Whose notes a request means: the person's own (`me`) or one of their projects. */
@@ -233,13 +351,21 @@ export type BrainScope = z.infer<typeof BrainScope>;
 /** Notes are plain files of at most this many bytes (the lite brain skips bigger ones). */
 export const NOTE_MAX_CHARS = 512 * 1024;
 
-/** GET /api/brain/notes?project=me|<id>: "What the project knows", and the changes waiting on it. */
-export const BrainNotesResponse = z.object({ notes: z.array(BrainNote), proposals: z.array(BrainProposal), asOf: z.string().datetime() });
+/** GET /api/brain/notes?project=me|<id>: "What the project knows", and the changes waiting on it. `renames`: a note can be renamed. */
+export const BrainNotesResponse = z.object({ notes: z.array(BrainNote), proposals: z.array(BrainProposal), renames: z.boolean().optional(), asOf: z.string().datetime() });
 export type BrainNotesResponse = z.infer<typeof BrainNotesResponse>;
 
 /** GET /api/brain/items/:id, and what apply and undo return (null when undo took a new note away again). */
 export const BrainNoteResponse = z.object({ note: BrainNote.nullable() });
 export type BrainNoteResponse = z.infer<typeof BrainNoteResponse>;
+
+/** GET /api/brain/items/:id/links: where a note's links go, and what links to it. */
+export const BrainLinksResponse = z.object({ links: z.array(BrainLink), backlinks: z.array(BrainBacklink) });
+export type BrainLinksResponse = z.infer<typeof BrainLinksResponse>;
+
+/** GET /api/brain/suggest?project=me|<id>&prefix=: notes to offer after `[[`. */
+export const BrainSuggestResponse = z.object({ suggestions: z.array(BrainSuggestion) });
+export type BrainSuggestResponse = z.infer<typeof BrainSuggestResponse>;
 
 /** POST /api/brain/proposals. `apply` makes it in one step, for a person's own edit; an agent's waits. */
 export const ProposeRequest = z.object({
@@ -251,6 +377,9 @@ export const ProposeRequest = z.object({
 export type ProposeRequest = z.infer<typeof ProposeRequest>;
 export const ProposeResponse = z.object({ proposal: BrainProposal, note: BrainNote.nullable() });
 export type ProposeResponse = z.infer<typeof ProposeResponse>;
+
+/** POST /api/brain/items/:id/rename: a waiting proposal that moves the note, with every link to it (ProposeResponse back). */
+export const RenameRequest = z.object({ path: z.string().min(1).max(300) });
 
 /** POST /api/brain/context: scoped context with citations (ContextAnswer back). */
 export const BrainContextRequest = z.object({ project: BrainScope, question: z.string().min(1).max(4000) });

@@ -1,5 +1,5 @@
-import { memo, type ReactNode } from "react";
-import Markdown, { type Components } from "react-markdown";
+import { memo, useMemo, type ReactNode } from "react";
+import Markdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock, Prose, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@unicron/ui";
 import { HtmlBlock } from "../artifacts/html-block";
@@ -131,10 +131,12 @@ const REHYPE = [splitBlocks];
  * A model's text, formatted as it arrives: runs of Prose, with code and tables as their own blocks,
  * 24 apart (the response role's block gap). It's added without animation, per the plan's motion rule.
  */
-export const StreamingText = memo(function StreamingText({ text }: { text: string }) {
+export const StreamingText = memo(function StreamingText({ text, remark, elements }: { text: string; /** More syntax to read, and how to draw it (a note's `[[links]]`). Keep both stable between renders. */ remark?: Options["remarkPlugins"]; elements?: Components }) {
+  const plugins = useMemo(() => (remark ? [...REMARK, ...remark] : REMARK), [remark]);
+  const components = useMemo(() => (elements ? { ...ELEMENTS, ...elements } : ELEMENTS), [elements]);
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <Markdown remarkPlugins={REMARK} rehypePlugins={REHYPE} components={ELEMENTS}>
+      <Markdown remarkPlugins={plugins} rehypePlugins={REHYPE} components={components}>
         {text}
       </Markdown>
     </div>

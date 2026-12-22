@@ -33,6 +33,7 @@ const PLACES: [string, Route][] = [
   ["/notes", { kind: "notes", project: "me", item: null, lines: null }],
   [`/notes?project=${TASK}`, { kind: "notes", project: TASK, item: null, lines: null }],
   [`/notes?project=${TASK}&item=n-4444aaaa&lines=3-5`, { kind: "notes", project: TASK, item: "n-4444aaaa", lines: { from: 3, to: 5 } }],
+  [`/notes?item=n-4444aaaa&at=Next+steps`, { kind: "notes", project: "me", item: "n-4444aaaa", lines: null, at: "Next steps" }],
   ["/settings", { kind: "settings", section: null, provider: null }],
   ["/settings/models", { kind: "settings", section: "models", provider: null }],
   ["/settings/tasks", { kind: "settings", section: "tasks", provider: null }],

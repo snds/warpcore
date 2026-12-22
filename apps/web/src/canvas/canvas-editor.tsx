@@ -51,6 +51,7 @@ import * as Y from "yjs";
 import { CanvasComments, type CommentsLayout, type CommentsReport } from "./comments-dock";
 import { DocOpening } from "./opening";
 import { EditorBlockKinds, EditorFormatting } from "./editor-skin";
+import { EditorNoteLinks, noteLinkItems } from "./note-links";
 import { createMermaidBlock, STARTING_DIAGRAM } from "./mermaid-block";
 
 const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, mermaid: createMermaidBlock() } });
@@ -124,6 +125,7 @@ function Editor({
   viewer,
   dark,
   comments,
+  project,
   onHandle,
   mount = {},
   placed,
@@ -132,6 +134,8 @@ function Editor({
   viewer: string;
   dark: boolean;
   comments: boolean;
+  /** Whose notes `[[` offers: the doc's project, or the person's own (`me`). */
+  project: string;
   onHandle?: (handle: DocHandle | null) => void;
   mount?: EditorMount;
   placed: boolean;
@@ -190,6 +194,8 @@ function Editor({
             suggestionMenuComponent={EditorBlockKinds}
             getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)}
           />
+          {/* `[[` offers the notes of the doc's project, and writes the link as text, the way notes keep it. */}
+          <SuggestionMenuController triggerCharacter="[[" suggestionMenuComponent={EditorNoteLinks} getItems={(query) => noteLinkItems(project, query, (link) => editor.insertInlineContent(`[[${link}]] `))} />
           <FormattingToolbarController formattingToolbar={EditorFormatting} />
         </BlockNoteView>
       </AppFrameInset>
@@ -219,6 +225,7 @@ export default function CanvasEditor({
   viewer,
   dark,
   comments,
+  project,
   onHandle,
   mount,
 }: {
@@ -226,6 +233,7 @@ export default function CanvasEditor({
   viewer: string;
   dark: boolean;
   comments: boolean;
+  project: string;
   onHandle?: (handle: DocHandle | null) => void;
   mount?: EditorMount;
 }) {
@@ -287,7 +295,7 @@ export default function CanvasEditor({
         </AppFrameInset>
       )}
       {connection && state !== "connecting" ? (
-        <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} onHandle={onHandle} mount={mount} placed={mount !== undefined} />
+        <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} project={project} onHandle={onHandle} mount={mount} placed={mount !== undefined} />
       ) : (
         <DocOpening />
       )}

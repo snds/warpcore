@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppFrameColumn,
   AppFrameInset,
@@ -15,14 +15,17 @@ import {
   TextField,
   useAppFrame,
 } from "@unicron/ui";
-import type { BrainItemKind, BrainNote, BrainNotesResponse, BrainProposal } from "@warpcore/contracts";
+import { fixedName, headingKey, noteName, type BrainItemKind, type BrainLinksResponse, type BrainNote, type BrainNotesResponse, type BrainProposal } from "@warpcore/contracts";
 import { ApiFailure } from "../chat/api";
 import { notesApi } from "./notes-api";
-import type { Route } from "../chat/route";
-import { StreamingText } from "../chat/streaming-text";
+import { notesPath, type Route } from "../chat/route";
 import { meta } from "../shell/format";
+import { navigate } from "../shell/navigation";
 import { useUndoToast } from "../shell/toasts";
 import { PageAction } from "../shell/page-action";
+import { NoteField } from "./link-menu";
+import { NoteText } from "./note-text";
+import { renameChanges, RenameDiffs, RenameNote } from "./rename-note";
 
 type NotesRoute = Extract<Route, { kind: "notes" }>;
 
@@ -63,6 +66,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
   const [openId, setOpenId] = useState<string | null>(route.item);
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -80,11 +84,16 @@ export function NotesPage({ route }: { route: NotesRoute }) {
 
   useEffect(() => {
     setRead(null);
-    setOpenId(route.item);
     void load();
     if (route.project === "me") setName(null);
     else notesApi.project(route.project).then((p) => setName(p.name), () => setName(null));
-  }, [load, route.project, route.item]);
+  }, [load, route.project]);
+
+  // A link followed, or Back: the page stays, and the note it names opens.
+  useEffect(() => {
+    setOpenId(route.item);
+    setEditing(null);
+  }, [route.project, route.item, route.at]);
 
   const notes = read?.notes ?? [];
   const waiting = useMemo(() => (read?.proposals ?? []).filter((p) => p.state === "waiting"), [read]);
@@ -92,6 +101,12 @@ export function NotesPage({ route }: { route: NotesRoute }) {
   const open = notes.find((n) => n.itemId === openId) ?? null;
   const cited = open && route.item === open.itemId && route.lines ? citedLines(open.text, route.lines) : null;
   const title = route.project === "me" ? "Your workspace" : (name ?? "Project");
+
+  /** Opens a note, or closes it. The address follows, so Back and a link to the note that was open both work. */
+  const openNote = (id: string | null, how?: { replace: boolean }) => {
+    setOpenId(id);
+    navigate(notesPath(route.project, id ? { item: id } : undefined), how);
+  };
 
   /** Runs a change, then reads the notes again. A refusal is said in the banner, in the server's words. */
   const change = async (work: () => Promise<void>) => {
@@ -112,22 +127,28 @@ export function NotesPage({ route }: { route: NotesRoute }) {
   const accept = (proposal: BrainProposal) =>
     change(async () => {
       const note = await notesApi.apply(proposal.id);
-      if (note) setOpenId(note.itemId);
-      undoToast({ what: `Changed ${proposal.path}`, undo: () => void undo(proposal) });
+      if (note) openNote(note.itemId, { replace: true });
+      undoToast({ what: `${proposal.from ? "Renamed to" : "Changed"} ${proposal.path}`, undo: () => void undo(proposal) });
     });
+
+  const renamed = (proposal: BrainProposal) => {
+    setRenaming(false);
+    undoToast({ what: `Renamed to ${proposal.path}`, undo: () => void undo(proposal) });
+    void load();
+  };
 
   const save = (draft: Editing) =>
     change(async () => {
       const { proposal, note } = await notesApi.propose({ project: route.project, path: draft.path.trim(), text: draft.text, apply: true });
       setEditing(null);
-      if (note) setOpenId(note.itemId);
+      if (note) openNote(note.itemId, { replace: true });
       undoToast({ what: `${draft.isNew ? "Added" : "Saved"} ${proposal.path}`, undo: () => void undo(proposal) });
     });
 
-  const startNew = () => {
+  const startNew = useCallback((path = "notes/") => {
     setOpenId(null);
-    setEditing({ path: "notes/", text: "", isNew: true });
-  };
+    setEditing({ path, text: "", isNew: true });
+  }, []);
 
   const head = (
     <AppFramePageHead
@@ -135,7 +156,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
       size={phone ? "md" : "lg"}
       overline={meta(waiting.length > 0 && `${waiting.length} waiting`) || undefined}
       title={title}
-      actions={<PageAction phone={phone} icon="add" label="New note" primary onClick={startNew} />}
+      actions={<PageAction phone={phone} icon="add" label="New note" primary onClick={() => startNew()} />}
     />
   );
 
@@ -158,7 +179,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
           </AppFrameInset>
         )}
 
-        {editing && <Editor draft={editing} busy={busy} onChange={setEditing} onSave={() => void save(editing)} onCancel={() => setEditing(null)} />}
+        {editing && <Editor project={route.project} draft={editing} busy={busy} onChange={setEditing} onSave={() => void save(editing)} onCancel={() => setEditing(null)} />}
 
         {read === null ? (
           <AppFrameInset>
@@ -182,7 +203,8 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                         <li key={proposal.id} data-proposal={proposal.id}>
                           <DiffBlock
                             path={proposal.path}
-                            state={proposal.before === null ? "added" : "modified"}
+                            previousPath={proposal.from}
+                            state={proposal.from ? "renamed" : proposal.before === null ? "added" : "modified"}
                             diff={proposal.diff}
                             foldable
                             open={seen}
@@ -200,6 +222,11 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                               </>
                             }
                           />
+                          {seen && proposal.also && proposal.also.length > 0 && (
+                            <div className="pt-4">
+                              <RenameDiffs changes={renameChanges(proposal).slice(1)} />
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -208,14 +235,15 @@ export function NotesPage({ route }: { route: NotesRoute }) {
               </section>
             )}
 
-            {open && <OpenNote note={open} cited={cited} lines={route.item === open.itemId ? route.lines : null} busy={busy} onEdit={() => setEditing({ path: open.path, text: open.text, isNew: false })} />}
+            {open && !editing && <OpenNote key={open.itemId} note={open} notes={notes} at={route.item === open.itemId ? (route.at ?? null) : null} onWrite={startNew} cited={cited} lines={route.item === open.itemId ? route.lines : null} busy={busy} onEdit={() => setEditing({ path: open.path, text: open.text, isNew: false })} onRename={read.renames && !fixedName(open.path) ? () => setRenaming(true) : null} />}
+            {open && renaming && <RenameNote key={`rename ${open.itemId}`} note={open} notes={notes} onOpenChange={setRenaming} onRenamed={renamed} />}
 
             {notes.length === 0 && !editing ? (
               <EmptyState
                 title="No notes yet"
                 body="What you and your agents keep about this work shows here."
                 actionLabel="New note"
-                onAction={startNew}
+                onAction={() => startNew()}
               />
             ) : (
               notes.length > 0 && (
@@ -233,7 +261,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                         selected={note.itemId === openId}
                         onClick={() => {
                           setEditing(null);
-                          setOpenId(note.itemId === openId ? null : note.itemId);
+                          openNote(note.itemId === openId ? null : note.itemId);
                         }}
                       />
                     ))}
@@ -253,7 +281,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                       data-proposal={proposal.id}
                       title={proposal.path}
                       metaStyle="plain"
-                      meta={proposal.before === null ? "Added" : "Changed"}
+                      meta={proposal.from ? `Renamed from ${proposal.from}` : proposal.before === null ? "Added" : "Changed"}
                       action={
                         <Button variant="secondary" size="sm" disabled={busy} onClick={() => void undo(proposal)}>
                           Undo
@@ -271,35 +299,118 @@ export function NotesPage({ route }: { route: NotesRoute }) {
   );
 }
 
-/** One note, read: the cited lines first when a citation opened it, then the whole note. */
-function OpenNote({ note, cited, lines, busy, onEdit }: { note: BrainNote; cited: string | null; lines: { from: number; to: number } | null; busy: boolean; onEdit: () => void }) {
+/** The heading or marked block a link names, in a note as drawn. */
+function placeIn(note: HTMLElement, at: string): HTMLElement | null {
+  const all = (tags: string) => [...note.querySelectorAll<HTMLElement>(tags)];
+  if (at.startsWith("^")) return all("p, li, td").reverse().find((el) => el.textContent?.trim().endsWith(at)) ?? null;
+  return all("h1, h2, h3, h4, h5, h6").find((el) => headingKey(el.textContent ?? "") === headingKey(at)) ?? null;
+}
+
+type OpenNoteProps = {
+  note: BrainNote;
+  notes: BrainNote[];
+  /** The place a link pointed to inside it. */
+  at: string | null;
+  cited: string | null;
+  lines: { from: number; to: number } | null;
+  busy: boolean;
+  onEdit: () => void;
+  /** Null when the notes can't be renamed here, or this one's name is fixed. */
+  onRename: (() => void) | null;
+  onWrite: (path: string) => void;
+};
+
+/** One note, read: the cited lines first when a citation opened it, then the whole note, then what links to it. */
+function OpenNote({ note, notes, at, cited, lines, busy, onEdit, onRename, onWrite }: OpenNoteProps) {
+  const { phone } = useAppFrame();
+  const [links, setLinks] = useState<BrainLinksResponse | "failed" | null>(null);
+  const [tries, setTries] = useState(0);
+  const body = useRef<HTMLDivElement>(null);
+
+  // Asked again whenever the notes are read again: a note added or changed elsewhere can move a link.
+  useEffect(() => {
+    let live = true;
+    notesApi.links(note.itemId).then(
+      (next) => live && setLinks(next),
+      () => live && setLinks("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [note.itemId, notes, tries]);
+
+  useEffect(() => {
+    if (at && body.current) placeIn(body.current, at)?.scrollIntoView?.({ block: "start" });
+  }, [at]);
+
+  const known = links && links !== "failed" ? links : null;
   return (
-    <section aria-label={note.path} data-open={note.itemId} className="flex flex-col gap-3">
-      <SectionHeader
-        title={note.path}
-        level={2}
-        inset
-        action={
-          <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
-            Edit
-          </Button>
-        }
-      />
-      <AppFrameInset>
-        <div className="flex max-w-(--c-app-frame-reading) flex-col gap-4">
-          {lines && (cited !== null ? <CodeBlock label={`Cited · lines ${lines.from}–${lines.to}`} code={cited} wrap /> : <Banner tone="warning" size="compact" title="Those lines aren't in this note any more." />)}
-          <StreamingText text={note.text} />
-        </div>
-      </AppFrameInset>
-    </section>
+    <>
+      <section aria-label={note.path} data-open={note.itemId} className="flex flex-col gap-3">
+        <SectionHeader
+          title={note.path}
+          level={2}
+          inset={phone}
+          action={
+            <span className="flex gap-2">
+              {onRename && (
+                <Button variant="secondary" size="sm" disabled={busy} onClick={onRename}>
+                  Rename
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
+                Edit
+              </Button>
+            </span>
+          }
+        />
+        <AppFrameInset>
+          <div ref={body} className="flex max-w-(--c-app-frame-reading) flex-col gap-4">
+            {lines && (cited !== null ? <CodeBlock label={`Cited · lines ${lines.from}–${lines.to}`} code={cited} wrap /> : <Banner tone="warning" size="compact" title="Those lines aren't in this note any more." />)}
+            {links === "failed" && (
+              <Banner
+                tone="warning"
+                size="compact"
+                title="Links couldn't be loaded."
+                action={
+                  <Button variant="secondary" size="sm" onClick={() => setTries((n) => n + 1)}>
+                    Try again
+                  </Button>
+                }
+              />
+            )}
+            <NoteText note={note} notes={notes} links={known?.links ?? null} onWrite={onWrite} />
+          </div>
+        </AppFrameInset>
+      </section>
+      {known && known.backlinks.length > 0 && (
+        <section aria-label="Linked from" className="flex flex-col">
+          <SectionHeader title="Linked from" level={2} inset={phone} />
+          <ul aria-label="Linked from">
+            {known.backlinks.map((from) => (
+              <ListRow
+                key={from.itemId}
+                render={<li />}
+                data-item={from.itemId}
+                title={noteName(from.path)}
+                metaStyle="plain"
+                meta={from.text}
+                onClick={() => navigate(notesPath(from.projectId ?? "me", { item: from.itemId }))}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
 
-function Editor({ draft, busy, onChange, onSave, onCancel }: { draft: Editing; busy: boolean; onChange: (next: Editing) => void; onSave: () => void; onCancel: () => void }) {
+function Editor({ project, draft, busy, onChange, onSave, onCancel }: { project: string; draft: Editing; busy: boolean; onChange: (next: Editing) => void; onSave: () => void; onCancel: () => void }) {
+  const { phone } = useAppFrame();
   const named = /^[^./][^\\]*\.md$/.test(draft.path.trim());
   return (
     <section aria-label={draft.isNew ? "New note" : `Edit ${draft.path}`} className="flex flex-col gap-3">
-      <SectionHeader title={draft.isNew ? "New note" : `Edit ${draft.path}`} level={2} inset />
+      <SectionHeader title={draft.isNew ? "New note" : `Edit ${draft.path}`} level={2} inset={phone} />
       <AppFrameInset>
         <form
           className="flex max-w-(--c-app-frame-reading) flex-col gap-4"
@@ -320,15 +431,7 @@ function Editor({ draft, busy, onChange, onSave, onCancel }: { draft: Editing; b
               onChange={(event) => onChange({ ...draft, path: event.target.value })}
             />
           )}
-          <TextField
-            label="Text"
-            multiline
-            minRows={8}
-            autoFocus={!draft.isNew}
-            value={draft.text}
-            disabled={busy}
-            onChange={(event) => onChange({ ...draft, text: event.target.value })}
-          />
+          <NoteField project={project} autoFocus={!draft.isNew} value={draft.text} disabled={busy} onChange={(text) => onChange({ ...draft, text })} />
           <div className="flex flex-wrap gap-3">
             <Button type="submit" loading={busy} disabled={!named}>
               Save
