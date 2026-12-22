@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { tryOrder, type AliasInfo, type ProviderInfo, type ProviderPlan, type ThisComputer } from "@warpcore/contracts";
+import { tryOrder, type AliasInfo, type ProviderInfo, type ProviderPlan } from "@warpcore/contracts";
+import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import { GatewayError, MAX_REPLY_TOKENS, readStream, toWire, type Gateway, type GatewayStream, type StreamOptions } from "../../gateway";
 import { ProviderError, type ProviderList, type Providers } from "../../providers";
 import type { Sealer } from "../../sources/seal";

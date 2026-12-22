@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { ThisComputer } from "@warpcore/contracts";
+import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { findProgram } from "./programs";
 

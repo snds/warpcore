@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ThisComputer } from "@warpcore/contracts";
+import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import type { SetupHost } from "./host";
 import { Models } from "./models";
 import { Ready } from "./ready";

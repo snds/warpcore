@@ -20,6 +20,15 @@ const PASSED_ON: &[&str] = &[
     "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles",
 ];
 
+/// What this person's server runs with.
+#[derive(Default)]
+pub struct With<'a> {
+    pub workspace: Option<&'a str>,
+    /// The key from the computer's key store that seals kept keys.
+    pub seal: Option<&'a str>,
+    pub synapse: bool,
+}
+
 /// Where the pieces are: Node beside the app's program, and the server's files in its resources.
 pub struct Parts {
     pub node: PathBuf,
@@ -69,7 +78,7 @@ impl Local {
     }
 
     /// Starts the server on its data folder and waits until it answers.
-    pub fn start(parts: &Parts, data: &Path, workspace: Option<&str>, seal: Option<&str>, log: impl Fn(&str) + Send + Sync + Clone + 'static) -> Result<Self, String> {
+    pub fn start(parts: &Parts, data: &Path, with: &With<'_>, log: impl Fn(&str) + Send + Sync + Clone + 'static) -> Result<Self, String> {
         std::fs::create_dir_all(data).map_err(|why| format!("no data folder: {why}"))?;
         let port = free_port()?;
         let key = new_key()?;
@@ -85,8 +94,10 @@ impl Local {
             .env("WARPCORE_LOCAL_KEY", &key)
             .env("DATABASE_URL", format!("pglite:{}", data.join("db").display()))
             .env("WARPCORE_BRAIN_DIR", data.join("brain"))
-            .envs(workspace.map(|dir| ("WARPCORE_WORKSPACE_DIR", dir)))
-            .envs(seal.map(|key| ("SOURCES_KEY", key)))
+            .envs(with.workspace.map(|dir| ("WARPCORE_WORKSPACE_DIR", dir)))
+            .envs(with.seal.map(|key| ("SOURCES_KEY", key)))
+            // Without a word here, the server finds Synapse by itself.
+            .envs((!with.synapse).then_some(("SY_SERVICE_SOCKET", "off")))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -198,7 +209,7 @@ mod tests {
     fn a_server_that_stops_while_starting_is_an_error_not_a_wait() {
         let data = std::env::temp_dir().join(format!("warpcore-local-{}", std::process::id()));
         let parts = Parts { node: "/bin/false".into(), files: "/nowhere".into() };
-        let why = Local::start(&parts, &data, None, None, |_| ()).err().unwrap();
+        let why = Local::start(&parts, &data, &With::default(), |_| ()).err().unwrap();
         assert!(why.contains("stopped while starting"), "{why}");
         let _ = std::fs::remove_dir_all(data);
     }

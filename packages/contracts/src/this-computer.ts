@@ -1,0 +1,72 @@
+import { z } from "zod";
+
+/** What only the desktop app uses, on its own computer. Kept apart so the web app never downloads it. */
+
+/** What Warpcore knows of the Claude Code on this computer. It never sees the sign-in itself, only whether there is one. */
+export const ClaudeCodeState = z.enum(["ready", "off", "signed-out", "expired", "signing-in", "missing", "installing"]);
+export type ClaudeCodeState = z.infer<typeof ClaudeCodeState>;
+
+/** The person's ChatGPT plan, through OpenAI's own Codex program. `installing`: getting that program first. */
+export const ChatGptState = z.enum(["ready", "off", "signed-out", "signing-in", "installing"]);
+export type ChatGptState = z.infer<typeof ChatGptState>;
+
+/** GET /api/this-computer, and what each POST under it returns: what can answer chats from this computer. Desktop app only. */
+export const ThisComputer = z.object({
+  claudeCode: z.object({
+    state: ClaudeCodeState,
+    /** Claude Code's own sign-in page, while it waits, for when the browser didn't open. */
+    signInUrl: z.string().url().nullable(),
+    /** What went wrong last: its sign-in ended without one, or it couldn't be installed. */
+    failed: z.enum(["sign-in", "install"]).nullable(),
+  }),
+  chatGpt: z.object({
+    state: ChatGptState,
+    /** OpenAI's sign-in page, while it waits. Codex doesn't open it: whoever asked does. */
+    signInUrl: z.string().url().nullable(),
+    failed: z.enum(["sign-in", "install"]).nullable(),
+    /** How far the download is, 0 to 1, while installing. */
+    progress: z.number().nullable(),
+  }),
+  /** Ollama and LM Studio. `off`: installed, not running. */
+  apps: z.array(z.object({ id: z.enum(["ollama", "lmstudio"]), state: z.enum(["ready", "off", "missing"]), models: z.number().int() })),
+  /** Something can answer a chat now. */
+  answers: z.boolean(),
+  /** False without this computer's key store: a pasted key has nowhere safe to go. */
+  canKeepKeys: z.boolean(),
+});
+export type ThisComputer = z.infer<typeof ThisComputer>;
+
+export const AccountKind = z.enum(["personal", "work"]);
+export type AccountKind = z.infer<typeof AccountKind>;
+export const GitHubName = z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/);
+export const GitHubRepoName = z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/);
+
+/** GET /api/this-computer/tools: the GitHub accounts git and gh already use here, and Synapse. Desktop app only. */
+export const ToolsHere = z.object({
+  github: z.object({
+    /** `no-git`: git isn't on this computer. `waiting`: a sign-in is open in the browser. */
+    state: z.enum(["ready", "signed-out", "waiting", "no-git"]),
+    accounts: z.array(
+      z.object({
+        login: GitHubName,
+        /** Set only when there is more than one account to tell apart. */
+        kind: AccountKind.nullable(),
+        repos: z.number().int(),
+        /** The folder most of its repos are in, for the person to recognize. */
+        folder: z.string().nullable(),
+      }),
+    ),
+    /** Repos that match no account, or more than one. Only these ask. */
+    unmatched: z.array(z.object({ repo: GitHubRepoName, folder: z.string() })),
+    /** What to type on GitHub's page, while waiting. */
+    code: z.string().nullable(),
+    /** Something here can sign in to GitHub: gh, or Git Credential Manager. */
+    canSignIn: z.boolean(),
+    failed: z.boolean(),
+  }),
+  synapse: z.enum(["on", "off", "missing"]),
+});
+export type ToolsHere = z.infer<typeof ToolsHere>;
+/** PUT /api/this-computer/tools/github: whose a repo is, or which account is for work. */
+export const LinkGitHubRequest = z.union([z.object({ repo: GitHubRepoName, login: GitHubName }).strict(), z.object({ kinds: z.record(GitHubName, AccountKind) }).strict()]);
+export type LinkGitHubRequest = z.infer<typeof LinkGitHubRequest>;

@@ -1,4 +1,5 @@
-import type { ProvidersResponse, ThisComputer } from "@warpcore/contracts";
+import type { ProvidersResponse } from "@warpcore/contracts";
+import type { AccountKind, ThisComputer, ToolsHere } from "@warpcore/contracts/this-computer";
 
 /**
  * What the setup window asks the computer it runs on. In the desktop app that is the Rust side
@@ -62,6 +63,17 @@ export interface ModelsHost {
   getApp(id: "ollama" | "lmstudio"): Promise<void>;
 }
 
+/** The GitHub accounts and the Synapse on this computer. Each answer is the whole picture after the change. */
+export interface ToolsHost {
+  status(): Promise<ToolsHere>;
+  look(): Promise<ToolsHere>;
+  /** gh's own sign-in, or Git Credential Manager's. Opens the browser. */
+  gitHubSignIn(): Promise<ToolsHere>;
+  linkRepo(repo: string, login: string): Promise<ToolsHere>;
+  kinds(kinds: Record<string, AccountKind>): Promise<ToolsHere>;
+  useSynapse(on: boolean): Promise<ToolsHere>;
+}
+
 export interface SetupHost {
   status(): Promise<SetupStatus>;
   checkServer(address: string): Promise<ServerCheck>;
@@ -78,6 +90,7 @@ export interface SetupHost {
   createWorkspace(at: { parent: string; name: string }): Promise<CreatedWorkspace>;
   saveWorkspace(path: string): Promise<void>;
   models: ModelsHost;
+  tools: ToolsHost;
   /** Setup is over: Warpcore's own window opens and this one closes. */
   finish(): Promise<void>;
   log(): Promise<LogPart[]>;
@@ -91,7 +104,7 @@ type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
 export function desktopHost(): SetupHost | null {
   const invoke = (window as { __TAURI_INTERNALS__?: { invoke: Invoke } }).__TAURI_INTERNALS__?.invoke;
   if (!invoke) return null;
-  const ask = <T,>(what: string, more: Record<string, string> = {}) => invoke<T>("setup_models", { ask: { do: what, ...more } });
+  const ask = <T,>(what: string, more: Record<string, unknown> = {}) => invoke<T>("setup_ask", { ask: { do: what, ...more } });
   return {
     status: () => invoke("setup_status"),
     checkServer: (address) => invoke("setup_check_server", { address }),
@@ -115,6 +128,14 @@ export function desktopHost(): SetupHost | null {
       openRouter: () => ask("open-router"),
       startApp: (id) => ask("start-app", { id }),
       getApp: (id) => ask("get-app", { id }),
+    },
+    tools: {
+      status: () => ask("tools"),
+      look: () => ask("look-tools"),
+      gitHubSignIn: () => ask("github-sign-in"),
+      linkRepo: (repo, login) => ask("link-repo", { repo, login }),
+      kinds: (kinds) => ask("kinds", { kinds }),
+      useSynapse: (on) => ask("use-synapse", { on }),
     },
     finish: () => invoke("setup_finish"),
     log: () => invoke("setup_log"),

@@ -5,11 +5,11 @@
 // a page shipped in the app, and the only one that may call the computer.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod asks;
 mod folders;
 mod keys;
 mod local;
 mod log;
-mod models;
 mod server;
 mod setup;
 mod workspace;
@@ -56,9 +56,9 @@ pub fn start_here(app: &AppHandle) -> Result<url::Url, String> {
     let parts = paths.resource_dir().ok().and_then(|it| local::Parts::find(&it)).ok_or("this build has no server of its own")?;
     let data = paths.app_data_dir().map_err(|why| why.to_string())?.join("server");
     let log = app.clone();
-    let workspace = setup::saved_file(app).and_then(|file| setup::Saved::read(&file).workspace);
+    let saved = setup::saved_file(app).map(|file| setup::Saved::read(&file)).unwrap_or_default();
     let seal = keys::sealing_key().inspect_err(|why| setup::note(app, &format!("no key store, so no keys are kept: {why}"))).ok();
-    let running = local::Local::start(&parts, &data, workspace.as_deref(), seal.as_deref(), move |line| setup::note(&log, line))?;
+    let running = local::Local::start(&parts, &data, &local::With { workspace: saved.workspace.as_deref(), seal: seal.as_deref(), synapse: !saved.synapse_off }, move |line| setup::note(&log, line))?;
     let door = running.door();
     *here = Some(running);
     Ok(door)
@@ -172,7 +172,7 @@ fn main() {
             folders::setup_choose_folder,
             folders::setup_create_workspace,
             folders::setup_save_workspace,
-            models::setup_models,
+            asks::setup_ask,
             setup::setup_finish,
             setup::setup_log,
             setup::setup_report

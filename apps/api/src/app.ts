@@ -11,8 +11,7 @@ import type { Brains } from "./brain/service";
 import { docRoutes } from "./docs/routes";
 import type { DocStore } from "./docs/store";
 import type { Gateway } from "./gateway";
-import type { LocalModels } from "./local/models/models";
-import { thisComputerRoutes } from "./local/models/routes";
+import { thisComputerRoutes, type ThisComputerParts } from "./local/routes";
 import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
@@ -106,7 +105,7 @@ export function createApp(
   /** Skill sources: the sources engine, Synapse's service or the standalone sy-sources. */
   skillSources: SourcesEngine | null = null,
   /** The desktop app's own server: the programs on this computer that can answer chats. */
-  thisComputer: LocalModels["thisComputer"] | null = null,
+  thisComputer: ThisComputerParts | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
