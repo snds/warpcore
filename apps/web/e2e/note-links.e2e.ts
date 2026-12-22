@@ -70,6 +70,8 @@ test.describe("on a laptop", () => {
   test("two notes with one name ask which", async ({ page }) => {
     const plan = await open(page);
     await plan.getByRole("button", { name: /checklist, 2 notes/ }).click();
+    // The menu fades in: until it's there, axe has no fade to wait for and reads its text part-way.
+    await expect(page.getByRole("menuitem", { name: "web/checklist.md" })).toBeVisible();
     await expectNoBlockingViolations(page);
     await page.getByRole("menuitem", { name: "web/checklist.md" }).click();
     await expect(page.getByRole("region", { name: "web/checklist.md" })).toContainText("Web checks.");
