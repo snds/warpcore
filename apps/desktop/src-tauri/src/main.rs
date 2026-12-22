@@ -5,11 +5,15 @@
 // a page shipped in the app, and the only one that may call the computer.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod local;
 mod log;
 mod server;
 mod setup;
 
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use setup::Place;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 /// Warpcore's own window, and the setup window. Capabilities go by these names.
 const APP: &str = "main";
@@ -29,17 +33,95 @@ fn preview_url() -> Option<url::Url> {
     Some(raw.parse().expect("WARPCORE_SHELL_URL must be a URL"))
 }
 
-/// Opens Warpcore at an address, or takes the open window there (setup run again).
-pub fn show_app(app: &AppHandle, url: url::Url) -> tauri::Result<()> {
-    if let Ok(dir) = app.path().app_data_dir() {
-        write_endpoint(&dir, &url);
+/// The app's own server, while it runs.
+#[derive(Default)]
+struct Here(Mutex<Option<local::Local>>);
+
+/// Starts this computer's server unless it's up, and gives the address that lets the window in.
+fn start_here(app: &AppHandle) -> Result<url::Url, String> {
+    let here = app.state::<Here>();
+    let mut here = here.0.lock().map_err(|why| why.to_string())?;
+    if let Some(running) = here.as_mut() {
+        if running.is_up() {
+            return Ok(running.door());
+        }
     }
-    if let Some(window) = app.get_webview_window(APP) {
-        window.navigate(url)?;
-        return window.set_focus();
+    // The old one lets go of the database before the new one asks for it.
+    *here = None;
+    let paths = app.path();
+    let parts = paths.resource_dir().ok().and_then(|it| local::Parts::find(&it)).ok_or("this build has no server of its own")?;
+    let data = paths.app_data_dir().map_err(|why| why.to_string())?.join("server");
+    let log = app.clone();
+    let running = local::Local::start(&parts, &data, move |line| setup::note(&log, line))?;
+    let door = running.door();
+    *here = Some(running);
+    Ok(door)
+}
+
+/// Stops this computer's server, if it runs.
+fn stop_here(app: &AppHandle) {
+    let gone = app.state::<Here>().0.lock().ok().and_then(|mut it| it.take());
+    drop(gone);
+}
+
+/// Starts the server again when it stops by itself, and takes the window back in: each start has a new key. Gives up
+/// after three in five minutes, as something is wrong that a fourth won't fix.
+fn keep_here(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut starts: Vec<Instant> = Vec::new();
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let stopped = app.state::<Here>().0.lock().is_ok_and(|mut it| it.as_mut().is_some_and(|it| !it.is_up()));
+            if !stopped {
+                continue;
+            }
+            starts.retain(|at| at.elapsed() < Duration::from_secs(300));
+            if starts.len() == 3 {
+                setup::note(&app, "the server keeps stopping");
+                stop_here(&app);
+                continue;
+            }
+            starts.push(Instant::now());
+            setup::note(&app, "the server stopped; starting it again");
+            if let Err(why) = show_app(&app, &Place::Here) {
+                setup::note(&app, &format!("starting it again failed: {why}"));
+            }
+        }
+    });
+}
+
+/// Opens Warpcore where setup says, or takes the open window there. Waits for this computer's server to start, so it's
+/// never called on the main thread for `Place::Here`.
+pub fn show_app(app: &AppHandle, place: &Place) -> Result<(), String> {
+    let endpoint = app.path().app_data_dir().ok();
+    let url = match place {
+        Place::At(url) => {
+            stop_here(app);
+            endpoint.inspect(|dir| write_endpoint(dir, url));
+            url.clone()
+        }
+        Place::Here => {
+            // Only this app's window can open this computer's server, so there is no address to give Synapse.
+            endpoint.inspect(|dir| drop(std::fs::remove_file(dir.join("endpoint.json"))));
+            start_here(app)?
+        }
+    };
+    let opened = match app.get_webview_window(APP) {
+        Some(window) => window.navigate(url).and_then(|()| window.set_focus()),
+        None => WebviewWindowBuilder::new(app, APP, WebviewUrl::External(url)).title("Warpcore").inner_size(1440.0, 900.0).min_inner_size(390.0, 600.0).build().map(drop),
+    };
+    opened.map_err(|why| why.to_string())
+}
+
+/// Opens Warpcore, or setup when it can't be opened: the person is never left with no window.
+fn begin(app: &AppHandle, place: &Place) {
+    if let Err(why) = show_app(app, place) {
+        setup::note(app, &format!("opening Warpcore failed: {why}"));
+        if let Err(why) = setup::open(app) {
+            setup::note(app, &format!("opening setup failed: {why}"));
+        }
     }
-    WebviewWindowBuilder::new(app, APP, WebviewUrl::External(url)).title("Warpcore").inner_size(1440.0, 900.0).min_inner_size(390.0, 600.0).build()?;
-    Ok(())
 }
 
 /// The Mac's app menu, with the way back to setup. Windows has no menu bar: its tray's menu gets the item (T4.2).
@@ -64,6 +146,14 @@ fn add_menu(app: &AppHandle) -> tauri::Result<()> {
 
 fn main() {
     tauri::Builder::default()
+        // First, so a second launch goes no further: it brings the open window forward instead.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window(APP).or_else(|| app.get_webview_window(SETUP)) {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .manage(Here::default())
         .invoke_handler(tauri::generate_handler![
             setup::setup_status,
             setup::setup_check_server,
@@ -77,12 +167,22 @@ fn main() {
             #[cfg(target_os = "macos")]
             add_menu(app)?;
             let saved = setup::saved_file(app).map(|file| setup::Saved::read(&file)).unwrap_or_default();
-            match preview_url().or_else(|| saved.address()) {
-                Some(url) => show_app(app, url)?,
+            keep_here(app);
+            match preview_url().map(Place::At).or_else(|| saved.place()) {
+                Some(Place::Here) => {
+                    let app = app.clone();
+                    std::thread::spawn(move || begin(&app, &Place::Here));
+                }
+                Some(place) => begin(app, &place),
                 None => setup::open(app)?,
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Warpcore's shell failed to start");
+        .build(tauri::generate_context!())
+        .expect("Warpcore's shell failed to start")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                stop_here(app);
+            }
+        });
 }
