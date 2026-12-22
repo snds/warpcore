@@ -90,6 +90,20 @@ describe("context folders (import canvas, decisions 4 and 19)", { timeout: 30_00
     expect(after.body.context).toEqual({ kind: "default", path: null, confirmed: true });
   });
 
+  it("says where a project stands from its workspace README, until the person does", async () => {
+    const ws = workspace();
+    writeFileSync(join(ws, "07-projects/12-legion/README.md"), "---\ntitle: Legion\nstatus: Planning # soon\n---\n# Legion\n");
+    const { call } = await appWith({ workspaceDir: ws });
+    const id = (await call("sean", "POST", "/projects", { name: "Legion" })).body.project.id;
+    const status = async () => (await call("sean", "GET", "/projects")).body.projects[0].status;
+    expect(await status()).toBe("active");
+    await call("sean", "PATCH", `/projects/${id}`, { context: { kind: "workspace", path: "07-projects/12-legion" } });
+    expect(await status()).toBe("planning");
+    expect((await call("sean", "PATCH", `/projects/${id}`, { status: "paused" })).body.project.status).toBe("paused");
+    expect(await status()).toBe("paused");
+    expect((await call("sean", "PATCH", `/projects/${id}`, { status: "someday" })).status).toBe(400);
+  });
+
   it("uses a workspace folder from the server's copy, and says when it's missing or the server has no copy", async () => {
     const ws = workspace();
     const { call } = await appWith({ workspaceDir: ws });

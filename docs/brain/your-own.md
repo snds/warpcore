@@ -54,7 +54,7 @@ Every body carries:
 | `apply` | `proposalId` | `{ note: Note }` |
 | `undo` | `proposalId` | `{ note: Note \| null }` |
 
-- **Note:** `itemId`, `projectId`, `kind` (`note`, `memory`, `decision`, `rule`, `skill` or `baton`), `path`, `text`, `version`, `hash`.
+- **Note:** `itemId`, `projectId`, `kind` (`note`, `memory`, `decision`, `rule`, `skill` or `baton`), `path`, `text`, `version`, `hash`, and `changedAt` (ISO time, optional: with it, the note can show under "Recently changed" on Home).
 - **Citation:** `itemId`, `projectId`, `path`, `lines: { from, to }`, `text`, `hash`. Cite only from the scope asked for.
 - **Proposal:** `id`, `itemId` (null for a new note), `projectId`, `path`, `before`, `after`, `diff`, `state` (`waiting`, `applied` or `undone`), `createdAt`. A rename adds `from`, the path it moves from, and `also`, the other notes it changes (`itemId`, `path`, `before`, `after`, `diff`).
 
