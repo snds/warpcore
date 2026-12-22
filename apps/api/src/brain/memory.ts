@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { BrainError, lineDiff, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
+import { BrainError, lineDiff, noteLinks, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
 
 /**
  * A brain held in memory (T2.2): the reference provider the contract suite runs against, and a stand-in for tests.
@@ -23,6 +23,13 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
   const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9$]+/).filter((w) => w.length > 2));
   const byId = (itemId: BrainItemId) => [...items.values()].find((i) => i.itemId === itemId) ?? null;
 
+  const notesOf = (projectId: string | null) => [...items.values()].filter((i) => i.projectId === projectId).map(toNote);
+  const linked = (itemId: BrainItemId) => {
+    const item = byId(itemId);
+    if (!item) throw new BrainError("not_found");
+    return { note: toNote(item), scope: noteLinks(notesOf(item.projectId)) };
+  };
+
   return {
     kind: "lite",
 
@@ -43,7 +50,21 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
     },
 
     async notes(projectId) {
-      return [...items.values()].filter((i) => i.projectId === projectId).map(toNote);
+      return notesOf(projectId);
+    },
+
+    async links(itemId) {
+      const { note, scope } = linked(itemId);
+      return scope.links(note);
+    },
+
+    async backlinks(itemId) {
+      const { note, scope } = linked(itemId);
+      return scope.backlinks(note);
+    },
+
+    async suggest(projectId, prefix) {
+      return noteLinks(notesOf(projectId)).suggest(prefix);
     },
 
     async nameItem(projectId, path) {

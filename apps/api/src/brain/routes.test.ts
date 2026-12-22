@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import type { BrainNotesResponse, Identity, ProposeResponse } from "@warpcore/contracts";
+import type { BrainLinksResponse, BrainNotesResponse, BrainSuggestResponse, Identity, ProposeResponse } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { ProjectStore } from "../projects/store";
 import { brainRoutes } from "./routes";
@@ -104,5 +104,20 @@ describe("the notes routes (T2.3)", () => {
     await call("POST", "/brain/proposals", { project: P1, path: "notes/deploy.md", text: "Deploys go through CI.", apply: true });
     const after = await (await call("POST", "/brain/stale", { citations: answer.sources })).json();
     expect(after.stale).toEqual([true]);
+  });
+
+  it("says where a note's links go, what links to it, and what [[ could offer, only to its person", async () => {
+    const { call } = await setup();
+    const made = async (path: string, text: string) => ((await (await call("POST", "/brain/proposals", { project: P1, path, text, apply: true })).json()) as ProposeResponse).note!;
+    const plan = await made("notes/plan.md", "Ship with [[deploy]] and [[gone]].");
+    const deploy = await made("notes/deploy.md", "Run it.");
+    const out = (await (await call("GET", `/brain/items/${plan.itemId}/links`)).json()) as BrainLinksResponse;
+    expect(out.links.map((l) => l.to.map((t) => t.path))).toEqual([["notes/deploy.md"], []]);
+    const back = (await (await call("GET", `/brain/items/${deploy.itemId}/links`)).json()) as BrainLinksResponse;
+    expect(back.backlinks).toMatchObject([{ path: "notes/plan.md", line: 1, text: "Ship with deploy and gone." }]);
+    const offered = (await (await call("GET", `/brain/suggest?project=${P1}&prefix=dep`)).json()) as BrainSuggestResponse;
+    expect(offered.suggestions.map((s) => s.link)).toEqual(["deploy"]);
+    expect((await call("GET", `/brain/items/${plan.itemId}/links`, undefined, "bo")).status).toBe(404);
+    expect((await call("GET", `/brain/suggest?project=${P1}&prefix=dep`, undefined, "bo")).status).toBe(404);
   });
 });

@@ -3,9 +3,11 @@ import {
   type ApiError,
   BrainContextRequest,
   BrainError,
+  type BrainLinksResponse,
   type BrainNoteResponse,
   type BrainNotesResponse,
   BrainScope,
+  type BrainSuggestResponse,
   isStale,
   ProposeRequest,
   type ProposeResponse,
@@ -59,6 +61,26 @@ export function brainRoutes(brains: Brains) {
   app.get("/items/:id", async (c) => {
     const note = await brain(c).resolve(c.req.param("id"));
     return note ? c.json<BrainNoteResponse>({ note }) : refused(c, new BrainError("not_found"));
+  });
+
+  app.get("/items/:id/links", async (c) => {
+    try {
+      const id = c.req.param("id");
+      const [links, backlinks] = await Promise.all([brain(c).links(id), brain(c).backlinks(id)]);
+      return c.json<BrainLinksResponse>({ links, backlinks });
+    } catch (err) {
+      return refused(c, err);
+    }
+  });
+
+  app.get("/suggest", async (c) => {
+    const scope = scopeFrom(c);
+    if (!scope.success) return invalid(c, "Say whose notes: me, or a project.");
+    try {
+      return c.json<BrainSuggestResponse>({ suggestions: await brain(c).suggest(projectOf(scope.data), (c.req.query("prefix") ?? "").slice(0, 200)) });
+    } catch (err) {
+      return refused(c, err);
+    }
   });
 
   app.post("/proposals", async (c) => {

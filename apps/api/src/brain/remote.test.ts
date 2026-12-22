@@ -92,6 +92,23 @@ describe("Warpcore never trusts what a service sends back (T2.5)", () => {
     expect((await brain.notes("p1")).map((n) => n.projectId)).toEqual(["p1"]);
   });
 
+  it("asks a service that says it answers links, and drops what's outside the note's scope (TX11)", async () => {
+    const at = (projectId: string) => ({ itemId: "n-bbbbbbbb", projectId, path: "b.md" });
+    const link = { target: "b", heading: null, block: null, alias: null, embed: false, line: 1, to: [at("p1"), at("p2")] };
+    const answers: Record<string, unknown> = {
+      "/v1/about": { name: "Fake", version: 1, writes: true, links: true },
+      "/v1/resolve": { note: note("p1") },
+      "/v1/links": { links: [link] },
+      "/v1/backlinks": { backlinks: [{ ...at("p2"), line: 1, text: "x" }] },
+      "/v1/suggest": { suggestions: [{ ...at("p1"), name: "b", alias: null, link: "b" }, { ...at("p2"), name: "b", alias: null, link: "b" }] },
+    };
+    const fetchFn = (async (input: string | URL | Request) => Response.json(answers[new URL(String(input)).pathname])) as typeof fetch;
+    const brain = createRemoteBrain({ url: "http://own.test", token: TOKEN, person: "p", projects: async () => [], fetch: fetchFn });
+    expect((await brain.links("n-aaaaaaaa"))[0]?.to.map((t) => t.projectId)).toEqual(["p1"]);
+    expect(await brain.backlinks("n-aaaaaaaa")).toEqual([]);
+    expect((await brain.suggest("p1", "b")).map((s) => s.projectId)).toEqual(["p1"]);
+  });
+
   it("turns an odd answer, a 5xx or an unknown refusal into 'unavailable'", async () => {
     for (const reply of [{ status: 200, body: { notes: "nope" } }, { status: 500, body: {} }, { status: 418, body: { error: { code: "teapot" } } }]) {
       const { brain } = fake(() => reply);

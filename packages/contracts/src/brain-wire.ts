@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { BrainItemId } from "./citation";
-import { BrainNote, BrainProposal, ContextAnswer } from "./brain";
+import { BrainBacklink, BrainLink, BrainNote, BrainProposal, BrainSuggestion, ContextAnswer } from "./brain";
 
 /**
- * "Your own" brain over the wire (T2.5, D20): someone's own workspace system answers the eight `BrainProvider` calls
+ * "Your own" brain over the wire (T2.5, D20): someone's own workspace system answers the `BrainProvider` calls
  * as a small web service. Warpcore's server is the only caller. Each call is `POST <base>/v1/<call>` with a JSON body
  * and `Authorization: Bearer <token>`; `GET <base>/v1/about` says what the service is and whether it takes changes.
  *
@@ -18,6 +18,8 @@ export const BrainAbout = z.object({
   name: z.string().min(1).max(80),
   version: z.literal(BRAIN_WIRE_VERSION),
   writes: z.boolean(),
+  /** It answers `links`, `backlinks` and `suggest`. Left out or false, Warpcore works them out from `notes`. */
+  links: z.boolean().optional(),
 });
 export type BrainAbout = z.infer<typeof BrainAbout>;
 
@@ -37,6 +39,9 @@ export const BRAIN_WIRE = {
   notes: { request: z.object({ ...Scope, ...Project }), response: z.object({ notes: z.array(BrainNote) }) },
   nameItem: { request: z.object({ ...Scope, ...Project, path: z.string() }), response: z.object({ itemId: BrainItemId }) },
   resolve: { request: z.object({ ...Scope, itemId: BrainItemId }), response: z.object({ note: BrainNote.nullable() }) },
+  links: { request: z.object({ ...Scope, itemId: BrainItemId }), response: z.object({ links: z.array(BrainLink) }) },
+  backlinks: { request: z.object({ ...Scope, itemId: BrainItemId }), response: z.object({ backlinks: z.array(BrainBacklink) }) },
+  suggest: { request: z.object({ ...Scope, ...Project, prefix: z.string() }), response: z.object({ suggestions: z.array(BrainSuggestion) }) },
   propose: { request: z.object({ ...Scope, ...Project, path: z.string(), after: z.string() }), response: z.object({ proposal: BrainProposal }) },
   proposals: { request: z.object({ ...Scope, ...Project }), response: z.object({ proposals: z.array(BrainProposal) }) },
   apply: { request: z.object({ ...Scope, proposalId: z.string() }), response: z.object({ note: BrainNote }) },
@@ -45,7 +50,7 @@ export const BRAIN_WIRE = {
 export type BrainWireCall = keyof typeof BRAIN_WIRE;
 
 /** The calls a read-only brain answers. The other four answer 409 `read_only`. */
-export const BRAIN_READ_CALLS = ["context", "notes", "nameItem", "resolve"] as const satisfies readonly BrainWireCall[];
+export const BRAIN_READ_CALLS = ["context", "notes", "nameItem", "resolve", "links", "backlinks", "suggest"] as const satisfies readonly BrainWireCall[];
 
 /**
  * A refusal: a 4xx status with this body. The codes are `BrainError`'s; anything else counts as the service being

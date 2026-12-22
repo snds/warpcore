@@ -1,4 +1,4 @@
-import { BRAIN_WIRE, BrainAbout, BrainError, BrainWireError, type BrainProvider, type BrainWireCall } from "@warpcore/contracts";
+import { BRAIN_WIRE, BrainAbout, BrainError, BrainWireError, noteLinks, type BrainNote, type BrainProvider, type BrainWireCall } from "@warpcore/contracts";
 import type { z } from "zod";
 import type { LiteProject } from "./lite";
 
@@ -17,7 +17,7 @@ export type RemoteBrainOptions = {
 
 /**
  * "Your own" brain (T2.5, D20): a client for someone's own workspace system, run as a small web service that answers
- * the eight brain calls (packages/contracts/src/brain-wire.ts, docs/brain/your-own.md).
+ * the brain calls (packages/contracts/src/brain-wire.ts, docs/brain/your-own.md).
  *
  * Every answer is checked against the wire schema before it's used. A refusal the contract knows becomes that
  * `BrainError`; anything else (a 5xx, a timeout, a body that doesn't match) becomes `unavailable`, so a service that
@@ -75,6 +75,20 @@ export function createRemoteBrain(options: RemoteBrainOptions): BrainProvider & 
     if (!(await getAbout()).writes) throw new BrainError("read_only");
   };
 
+  async function notes(projectId: string | null): Promise<BrainNote[]> {
+    const found = await call("notes", { projectId, projectFolder: await folderOf(projectId) });
+    return found.notes.filter((n) => n.projectId === projectId);
+  }
+  const resolve = async (itemId: string) => (await call("resolve", { itemId })).note;
+
+  /** Services written before the link calls don't say `links`, so their links are worked out from their notes. */
+  const answersLinks = async () => (await getAbout()).links === true;
+  async function linked(itemId: string) {
+    const note = await resolve(itemId);
+    if (!note) throw new BrainError("not_found");
+    return note;
+  }
+
   return {
     kind: "own",
     about: getAbout,
@@ -83,15 +97,27 @@ export function createRemoteBrain(options: RemoteBrainOptions): BrainProvider & 
       // TX11 holds even if the service gets it wrong: a source from outside the scope is dropped.
       return { ...answer, sources: answer.sources.filter((s) => s.projectId === request.projectId) };
     },
-    async notes(projectId) {
-      const { notes } = await call("notes", { projectId, projectFolder: await folderOf(projectId) });
-      return notes.filter((n) => n.projectId === projectId);
-    },
+    notes,
     async nameItem(projectId, path) {
       return (await call("nameItem", { projectId, projectFolder: await folderOf(projectId), path })).itemId;
     },
-    async resolve(itemId) {
-      return (await call("resolve", { itemId })).note;
+    resolve,
+    async links(itemId) {
+      const note = await linked(itemId);
+      if (!(await answersLinks())) return noteLinks(await notes(note.projectId)).links(note);
+      const { links } = await call("links", { itemId });
+      // TX11: a link never reaches a note outside its own scope, whatever the service says.
+      return links.map((l) => ({ ...l, to: l.to.filter((t) => t.projectId === note.projectId) }));
+    },
+    async backlinks(itemId) {
+      const note = await linked(itemId);
+      if (!(await answersLinks())) return noteLinks(await notes(note.projectId)).backlinks(note);
+      return (await call("backlinks", { itemId })).backlinks.filter((b) => b.projectId === note.projectId);
+    },
+    async suggest(projectId, prefix) {
+      if (!(await answersLinks())) return noteLinks(await notes(projectId)).suggest(prefix);
+      const { suggestions } = await call("suggest", { projectId, projectFolder: await folderOf(projectId), prefix });
+      return suggestions.filter((s) => s.projectId === projectId);
     },
     async propose(change) {
       await writable();

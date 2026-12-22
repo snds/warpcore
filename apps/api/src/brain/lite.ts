@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { blake3 } from "@noble/hashes/blake3";
-import { BrainError, lineDiff, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
+import { BrainError, lineDiff, noteLinks, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
 
 /**
  * The lite brain (T2.3; D15, D18, D19): Warpcore's own workspace, in plain files, laid out as Synapse's blank
@@ -231,6 +231,22 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
     return best;
   }
 
+  async function resolve(itemId: BrainItemId): Promise<BrainNote | null> {
+    if (!/^n-[0-9a-z]{8}$/.test(itemId)) return null;
+    for (const scope of [null, ...(await options.projects()).map((p) => p.id)]) {
+      const found = (await notesIn(scope).catch(() => [])).find((n) => n.itemId === itemId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /** A note with its scope's links, which are the only ones it can reach. */
+  async function linked(itemId: BrainItemId) {
+    const note = await resolve(itemId);
+    if (!note) throw new BrainError("not_found");
+    return { note, scope: noteLinks(await notesIn(note.projectId)) };
+  }
+
   return {
     kind: "lite",
 
@@ -261,13 +277,20 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
       return (raw && idIn(raw)) ?? nodeId(await seed(), await workspacePath(projectId, path));
     },
 
-    async resolve(itemId: BrainItemId) {
-      if (!/^n-[0-9a-z]{8}$/.test(itemId)) return null;
-      for (const scope of [null, ...(await options.projects()).map((p) => p.id)]) {
-        const found = (await notesIn(scope).catch(() => [])).find((n) => n.itemId === itemId);
-        if (found) return found;
-      }
-      return null;
+    resolve,
+
+    async links(itemId) {
+      const { note, scope } = await linked(itemId);
+      return scope.links(note);
+    },
+
+    async backlinks(itemId) {
+      const { note, scope } = await linked(itemId);
+      return scope.backlinks(note);
+    },
+
+    async suggest(projectId, prefix) {
+      return noteLinks(await notesIn(projectId)).suggest(prefix);
     },
 
     async propose({ projectId, path, after }) {

@@ -51,6 +51,32 @@ export const BrainProposal = z.object({
 });
 export type BrainProposal = z.infer<typeof BrainProposal>;
 
+/** Another note, as a link names it. */
+const NoteRef = { itemId: BrainItemId, projectId: z.string().nullable(), path: z.string() };
+
+/**
+ * One `[[link]]` in a note, in the order they're written. `to` holds the notes its name fits: one is where it goes,
+ * several means the person says which, and none is a broken link. A provider never picks for them.
+ */
+export const BrainLink = z.object({
+  target: z.string(),
+  heading: z.string().nullable(),
+  block: z.string().nullable(),
+  alias: z.string().nullable(),
+  embed: z.boolean(),
+  line: z.number().int().positive(),
+  to: z.array(z.object(NoteRef)),
+});
+export type BrainLink = z.infer<typeof BrainLink>;
+
+/** A note that links to this one, and the first line that does. */
+export const BrainBacklink = z.object({ ...NoteRef, line: z.number().int().positive(), text: z.string() });
+export type BrainBacklink = z.infer<typeof BrainBacklink>;
+
+/** A note to link to, as `[[` offers it. `link` is what goes between the brackets; `alias` is the other name that matched. */
+export const BrainSuggestion = z.object({ ...NoteRef, name: z.string(), alias: z.string().nullable(), link: z.string() });
+export type BrainSuggestion = z.infer<typeof BrainSuggestion>;
+
 /** What a provider refuses with. Routes turn the code into a status; the message is never shown as is. */
 export class BrainError extends Error {
   override name = "BrainError";
@@ -105,6 +131,12 @@ export interface BrainProvider {
   nameItem(projectId: string | null, path: string): Promise<BrainItemId>;
   /** Where an id points now, or null once the item is gone (a claim on it is then freed, LS27). */
   resolve(itemId: BrainItemId): Promise<BrainNote | null>;
+  /** The links in a note, and where each goes, inside its own scope. Refuses with `not_found` once the note is gone. */
+  links(itemId: BrainItemId): Promise<BrainLink[]>;
+  /** The notes in its scope that link to it. A link that could mean two notes counts for neither. */
+  backlinks(itemId: BrainItemId): Promise<BrainBacklink[]>;
+  /** Notes in a scope to link to, by name, alias or path, best first. */
+  suggest(projectId: string | null, prefix: string): Promise<BrainSuggestion[]>;
   propose(change: { projectId: string | null; path: string; after: string }): Promise<BrainProposal>;
   /** A project's proposals, or the person's own with null, newest first. */
   proposals(projectId: string | null): Promise<BrainProposal[]>;
@@ -225,6 +257,46 @@ export const BRAIN_CONTRACT: BrainCheck[] = [
       if ((await brain.notes("p1")).find((n) => n.path === "notes/race.md")?.text !== "Start, then the person's line") fail("the newer edit was lost");
     },
   },
+  {
+    name: "follows a link by path, name or alias, and says when it's broken or could be two notes",
+    async run(make) {
+      const brain = await make();
+      const add = async (projectId: string | null, path: string, after: string) => brain.apply((await brain.propose({ projectId, path, after })).id);
+      const home = await add("p1", "notes/home.md", "See [[deploy#Steps|how we ship]], [[shipping]] and [[notes/deploy]].\n`[[code]]`\n[[gone]] [[twin]] [[elsewhere]]");
+      const deploy = await add("p1", "notes/deploy.md", "---\naliases: [shipping]\n---\n# Deploy\n## Steps\nRun it.");
+      await add("p1", "a/twin.md", "One");
+      await add("p1", "b/twin.md", "Two");
+      await add("p2", "notes/elsewhere.md", "Another project's");
+      const links = await brain.links(home.itemId);
+      if (links.map((l) => l.target).join() !== "deploy,shipping,notes/deploy,gone,twin,elsewhere") fail("the links in a note weren't read in order, or one in code was");
+      if (links.slice(0, 3).some((l) => l.to.length !== 1 || l.to[0]!.itemId !== deploy.itemId)) fail("a name, an alias or a path didn't reach its note");
+      if (links[0]!.heading !== "Steps" || links[0]!.alias !== "how we ship" || links[0]!.line !== 1) fail("a link lost its heading, words or line");
+      if (links[3]!.to.length !== 0 || links[3]!.line !== 3) fail("a broken link wasn't said to be, at its line");
+      if (links[4]!.to.length !== 2) fail("a name two notes share was guessed at");
+      if (links[5]!.to.length !== 0) fail("a link reached another project's note");
+      const back = await brain.backlinks(deploy.itemId);
+      if (back.length !== 1 || back[0]!.itemId !== home.itemId || back[0]!.line !== 1) fail("a note's backlinks weren't the notes that link to it");
+      const gone = await brain.links("n-00000000").then(() => null, (err: unknown) => err);
+      if (!(gone instanceof BrainError && gone.code === "not_found")) fail("links of a note that isn't there didn't refuse plainly");
+    },
+  },
+  {
+    name: "suggests notes to link to, by name and by alias, only from the scope",
+    async run(make) {
+      const brain = await make();
+      const add = async (projectId: string | null, path: string, after: string) => brain.apply((await brain.propose({ projectId, path, after })).id);
+      await add("p1", "notes/plan.md", "The plan");
+      await add("p1", "notes/colour.md", "---\naliases: [palette]\n---\nBlue");
+      await add("p1", "a/twin.md", "One");
+      await add("p1", "b/twin.md", "Two");
+      await add("p2", "notes/planet.md", "Not this project's");
+      const plan = await brain.suggest("p1", "PLA");
+      if (plan.map((s) => s.link).join() !== "plan") fail("a name's start didn't find just its note");
+      const palette = await brain.suggest("p1", "pal");
+      if (palette[0]?.alias !== "palette" || palette[0].link !== "colour|palette") fail("an alias didn't find its note, or wasn't said");
+      if ((await brain.suggest("p1", "twin")).map((s) => s.link).sort().join() !== "a/twin,b/twin") fail("a shared name wasn't offered by its path");
+    },
+  },
 ];
 
 /** Whose notes a request means: the person's own (`me`) or one of their projects. */
@@ -240,6 +312,14 @@ export type BrainNotesResponse = z.infer<typeof BrainNotesResponse>;
 /** GET /api/brain/items/:id, and what apply and undo return (null when undo took a new note away again). */
 export const BrainNoteResponse = z.object({ note: BrainNote.nullable() });
 export type BrainNoteResponse = z.infer<typeof BrainNoteResponse>;
+
+/** GET /api/brain/items/:id/links: where a note's links go, and what links to it. */
+export const BrainLinksResponse = z.object({ links: z.array(BrainLink), backlinks: z.array(BrainBacklink) });
+export type BrainLinksResponse = z.infer<typeof BrainLinksResponse>;
+
+/** GET /api/brain/suggest?project=me|<id>&prefix=: notes to offer after `[[`. */
+export const BrainSuggestResponse = z.object({ suggestions: z.array(BrainSuggestion) });
+export type BrainSuggestResponse = z.infer<typeof BrainSuggestResponse>;
 
 /** POST /api/brain/proposals. `apply` makes it in one step, for a person's own edit; an agent's waits. */
 export const ProposeRequest = z.object({

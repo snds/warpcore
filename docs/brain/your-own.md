@@ -45,6 +45,9 @@ Every body carries:
 | `notes` | | `{ notes: Note[] }` |
 | `nameItem` | `path` | `{ itemId }` |
 | `resolve` | `itemId` | `{ note: Note \| null }` |
+| `links` (optional) | `itemId` | `{ links: Link[] }` |
+| `backlinks` (optional) | `itemId` | `{ backlinks: Backlink[] }` |
+| `suggest` (optional) | `prefix` | `{ suggestions: Suggestion[] }`, best first |
 | `propose` | `path`, `after` | `{ proposal: Proposal }` |
 | `proposals` | | `{ proposals: Proposal[] }`, newest first |
 | `apply` | `proposalId` | `{ note: Note }` |
@@ -53,6 +56,16 @@ Every body carries:
 - **Note:** `itemId`, `projectId`, `kind` (`note`, `memory`, `decision`, `rule`, `skill` or `baton`), `path`, `text`, `version`, `hash`.
 - **Citation:** `itemId`, `projectId`, `path`, `lines: { from, to }`, `text`, `hash`. Cite only from the scope asked for.
 - **Proposal:** `id`, `itemId` (null for a new note), `projectId`, `path`, `before`, `after`, `diff`, `state` (`waiting`, `applied` or `undone`), `createdAt`.
+
+### Links between notes
+
+Notes link to each other with `[[name]]`. You don't have to do anything for this: Warpcore works the links out from your `notes` answer. If your system already indexes links, say `"links": true` in `/v1/about` and answer the three optional calls yourself.
+
+- **Link:** `target`, `heading`, `block`, `alias`, `embed`, `line`, and `to`, the notes the name fits: one is where it goes, several is ambiguous, none is broken. Never pick for the person.
+- **Backlink:** `itemId`, `projectId`, `path`, `line`, `text` (the line that links).
+- **Suggestion:** `itemId`, `projectId`, `path`, `name`, `alias` (the other name that matched, or null), and `link`, what goes between the brackets.
+
+The rules are in [`note-links.ts`](../../packages/contracts/src/note-links.ts): a path first, then a file's name, a `SKILL.md`'s folder name, or a frontmatter alias.
 
 ## The rules your service keeps
 
