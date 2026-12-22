@@ -194,6 +194,17 @@ describe("opening at a chat's address", () => {
     expect(asked(`/api/sessions/${SESSION_ID}/messages`)).toBe(1);
   });
 
+  it("says a deleted chat isn't here, even when its messages fail first and another way", async () => {
+    fakeApi({ [`GET /api/sessions/${SESSION_ID}`]: { status: 404, body: { error: { message: "Gone." } } }, [`GET /api/sessions/${SESSION_ID}/messages`]: { status: 500, body: {} } });
+    const answer = fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === `/api/sessions/${SESSION_ID}`) await new Promise((done) => setTimeout(done, 50));
+      return answer(url, init);
+    });
+    showChat();
+    expect(await screen.findByText("This chat isn't here")).toBeTruthy();
+  });
+
   it("reads the messages again when one was written between the two answers", async () => {
     const first = message({ content: "Said before" });
     const second = message({ content: "Said just now" });

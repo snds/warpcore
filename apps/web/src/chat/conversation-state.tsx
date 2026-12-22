@@ -185,7 +185,11 @@ export function checklistFrom(args: string): ChecklistItem[] | null {
 
 /** A chat and its newest messages, from the server, asked for together: one after the other costs a slow link a round trip. */
 async function readConversation(sessionId: string): Promise<[Session, Message[]]> {
-  const [session, list] = await Promise.all([api.session(sessionId), api.newestMessages(sessionId)]);
+  const newest = api.newestMessages(sessionId);
+  // The chat's own answer comes first: one that's gone says so, whatever went wrong with its messages.
+  newest.catch(() => {});
+  const session = await api.session(sessionId);
+  const list = await newest;
   // One written between the two answers is counted but not here: read again, so nothing said goes missing.
   return [session, (list.at(-1)?.seq ?? 0) < session.lastSeq ? await api.messages(session) : list];
 }
