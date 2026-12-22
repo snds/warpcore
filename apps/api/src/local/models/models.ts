@@ -198,7 +198,8 @@ export function createLocalModels({
       return JOBS.flatMap(({ alias, description }) => {
         const routes = view.routes[alias] ?? [];
         const [first] = routes;
-        return first ? [{ alias, description, model: first.model, fallback: routes.at(-1)!.model }] : [];
+        const local = routes.find((it) => it.local)?.model;
+        return first ? [{ alias, description, model: first.model, fallback: routes.at(-1)!.model, ...(local ? { local } : {}) }] : [];
       });
     },
 

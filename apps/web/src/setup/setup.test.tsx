@@ -24,7 +24,24 @@ describe("the setup window", () => {
     expect(save).toHaveBeenCalledWith({ home: "server", serverUrl: "https://warpcore.example.com" });
     expect(screen.getByText("warpcore.example.com")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open Warpcore" }));
-    await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+    await waitFor(() => expect(finish).toHaveBeenCalledExactlyOnceWith(true));
+  });
+
+  it("opens at login only as the switch says, off to start when Synapse opens then", async () => {
+    const host = standInHost({ canRunHere: true, openAtLogin: false });
+    const finish = vi.spyOn(host, "finish");
+    render(<Setup host={host} />);
+    for (let step = 0; step < 4; step++) {
+      await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Continue" })?.getAttribute("aria-busy") ?? null).not.toBe("true"));
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const at = await screen.findByRole("switch", { name: "Open Warpcore at login" });
+    expect(at).not.toBeChecked();
+    fireEvent.click(at);
+    fireEvent.click(screen.getByRole("button", { name: "Open Warpcore" }));
+    await waitFor(() => expect(finish).toHaveBeenCalledExactlyOnceWith(true));
   });
 
   it("says what's wrong with a server in the field, marks the step, and clears both on a change", async () => {

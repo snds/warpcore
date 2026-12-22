@@ -160,6 +160,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_autostart::Builder::new().app_name("Warpcore").build())
         .plugin(tauri_plugin_dialog::init())
         .manage(Here::default())
         .invoke_handler(tauri::generate_handler![
