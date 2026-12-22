@@ -11,6 +11,8 @@ import type { Brains } from "./brain/service";
 import { docRoutes } from "./docs/routes";
 import type { DocStore } from "./docs/store";
 import type { Gateway } from "./gateway";
+import type { LocalModels } from "./local/models/models";
+import { thisComputerRoutes } from "./local/models/routes";
 import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
@@ -103,6 +105,8 @@ export function createApp(
   glance: GlancePort | null = null,
   /** Skill sources: the sources engine, Synapse's service or the standalone sy-sources. */
   skillSources: SourcesEngine | null = null,
+  /** The desktop app's own server: the programs on this computer that can answer chats. */
+  thisComputer: LocalModels["thisComputer"] | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -157,6 +161,7 @@ export function createApp(
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   app.route("/connectors", connectorRoutes(linear, isOwner));
+  if (thisComputer) app.route("/this-computer", thisComputerRoutes(thisComputer, isOwner));
   app.route("/workspace", glanceRoutes(glance, isOwner));
   if (importer) app.route("/imports", importRoutes(importer));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
