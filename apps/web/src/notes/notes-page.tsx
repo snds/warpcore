@@ -104,9 +104,12 @@ export function NotesPage({ route }: { route: NotesRoute }) {
     setName(null);
   }, [route.project]);
 
-  // Read again once the connection's back, so nothing kept outlives the server's answer.
+  // Read again once the connection's back, so nothing kept outlives the server's answer. Losing it asks for nothing.
+  const lastAsked = useRef<string | null>(null);
   useEffect(() => {
     const asked = route.project;
+    if (!online && lastAsked.current === asked) return;
+    lastAsked.current = asked;
     naming.current = asked === "me" ? Promise.resolve(null) : notesApi.project(asked).then((p) => p.name, () => null);
     void naming.current.then((name) => name && project.current === asked && setName(name));
     void load();
@@ -267,7 +270,8 @@ export function NotesPage({ route }: { route: NotesRoute }) {
               <EmptyState
                 title="No notes yet"
                 body="What you and your agents keep about this work shows here."
-                {...(online && { actionLabel: "New note", onAction: () => startNew() })}
+                actionLabel={online ? "New note" : undefined}
+                onAction={online ? () => startNew() : undefined}
               />
             ) : (
               notes.length > 0 && (

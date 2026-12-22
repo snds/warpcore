@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconTile, ListRow, useAppFrame } from "@unicron/ui";
 import { RecentResponse, type RecentItem } from "@warpcore/contracts";
 import { apiRequest, Offline } from "../chat/api";
@@ -18,22 +18,23 @@ export function RecentOnHome() {
   const names = useProjectNames();
   const { phone } = useAppFrame();
   const online = useOnline();
+  const asked = useRef(false);
+  // Asked on arrival, and again once the connection's back.
   useEffect(() => {
-    let live = true;
+    if (!online && asked.current) return;
+    asked.current = true;
+    // No guard for a changed connection: a read that fails is what changes it, and its answer is still wanted.
     apiRequest(RecentResponse, "/recent").then(
       (r) => {
         kept = r.items;
         void offlineNotes.keepRecent(r.items);
-        if (live) setItems(r.items);
+        setItems(r.items);
       },
       async (err) => {
         const here = err instanceof Offline ? await offlineNotes.recent() : undefined;
-        if (live && here) setItems(here);
+        if (here) setItems(here);
       },
     );
-    return () => {
-      live = false;
-    };
   }, [online]);
   if (items.length === 0) return null;
   return (

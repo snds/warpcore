@@ -639,6 +639,8 @@ describe("connection", () => {
     const { calls } = fakeApi();
     show();
     await modelsReady();
+    // Home's last read loads late, and its answer would count as being back online.
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/recent"))).toBe(true));
     act(() => reportDown());
     type("hello");
     // Under load the box can take a moment to turn Send on; a press before that sends nothing.
@@ -662,6 +664,8 @@ describe("connection", () => {
     const { calls } = fakeApi();
     show();
     await modelsReady();
+    // Home's last read loads late, and its answer would count as being back online.
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/recent"))).toBe(true));
     act(() => reportDown());
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
