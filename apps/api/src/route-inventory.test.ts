@@ -50,6 +50,7 @@ function fullApp() {
     null,
     null,
     stub("thisComputer"),
+    stub("push"),
   );
 }
 
