@@ -1,0 +1,227 @@
+//! The setup window's side of the computer: what it asks and changes, for that window only.
+use crate::{log, server, show_app, SETUP};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+/// This build carries Warpcore's own server. It doesn't yet (desktop plan, phase 3).
+const CAN_RUN_HERE: bool = false;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Home {
+    Here,
+    Server,
+}
+
+/// What setup keeps, in `setup.json` in the app-data folder. Nothing secret goes in it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Saved {
+    pub home: Option<Home>,
+    pub server_url: Option<String>,
+    pub done: bool,
+}
+
+impl Saved {
+    /// A missing or damaged file is a setup not done yet: the person is asked again, never stuck.
+    pub fn read(file: &Path) -> Self {
+        std::fs::read(file).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default()
+    }
+
+    /// Written beside and moved into place, so a crash part way leaves the old file whole.
+    pub fn write(&self, file: &Path) -> std::io::Result<()> {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let part = file.with_extension("part");
+        std::fs::write(&part, serde_json::to_vec_pretty(self)?)?;
+        std::fs::rename(part, file)
+    }
+
+    /// The address to open, once setup is done. Checked again: the file is only a file.
+    pub fn address(&self) -> Option<url::Url> {
+        if !self.done || self.home != Some(Home::Server) {
+            return None;
+        }
+        self.server_url.as_deref().and_then(|it| server::parse(it).ok())
+    }
+}
+
+pub fn saved_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join("setup.json"))
+}
+
+fn log_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_log_dir().ok().map(|dir| dir.join("warpcore.log"))
+}
+
+pub fn note(app: &AppHandle, line: &str) {
+    if let Some(file) = log_file(app) {
+        log::write(&file, line);
+    }
+}
+
+/// Opens the setup window, or brings it forward.
+pub fn open(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(SETUP) {
+        return window.set_focus();
+    }
+    let window = WebviewWindowBuilder::new(app, SETUP, WebviewUrl::default()).title("Set up Warpcore").inner_size(1040.0, 720.0).min_inner_size(760.0, 560.0);
+    // The page draws under the Mac's window buttons, as the canvas has it.
+    #[cfg(target_os = "macos")]
+    let window = window.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    window.build()?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    platform: &'static str,
+    versions: String,
+    can_run_here: bool,
+    home: Option<Home>,
+    server_url: Option<String>,
+}
+
+fn versions(app: &AppHandle) -> String {
+    let system = os_info::get();
+    let name = if cfg!(target_os = "macos") { "macOS".to_owned() } else { system.os_type().to_string() };
+    format!("Warpcore {} · {name} {}", app.package_info().version, system.version())
+}
+
+#[tauri::command]
+pub fn setup_status(app: AppHandle) -> Status {
+    let saved = saved_file(&app).map(|file| Saved::read(&file)).unwrap_or_default();
+    Status {
+        platform: if cfg!(target_os = "macos") {
+            "mac"
+        } else if cfg!(target_os = "windows") {
+            "windows"
+        } else {
+            "linux"
+        },
+        versions: versions(&app),
+        can_run_here: CAN_RUN_HERE,
+        home: saved.home,
+        server_url: saved.server_url,
+    }
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Checked {
+    Yes { ok: bool, url: String },
+    No { ok: bool, why: server::Why },
+}
+
+#[tauri::command]
+pub async fn setup_check_server(app: AppHandle, address: String) -> Result<Checked, String> {
+    let answer = tauri::async_runtime::spawn_blocking(move || server::check(&address)).await.map_err(|it| it.to_string())?;
+    // The address stays out of the log: a server's name can be a person's.
+    note(&app, &format!("server check: {}", answer.as_ref().map_or_else(|why| format!("{why:?}"), |_| "ok".into())));
+    Ok(match answer {
+        Ok(url) => Checked::Yes { ok: true, url: url.into() },
+        Err(why) => Checked::No { ok: false, why },
+    })
+}
+
+#[tauri::command]
+pub fn setup_save(app: AppHandle, home: Home, server_url: Option<String>) -> Result<(), String> {
+    if home == Home::Here && !CAN_RUN_HERE {
+        return Err("this version can't run here".into());
+    }
+    let server_url = match (home, server_url) {
+        (Home::Server, Some(url)) => Some(server::parse(&url).map_err(|_| "not a server address")?.into()),
+        (Home::Server, None) => return Err("no server address".into()),
+        (Home::Here, _) => None,
+    };
+    let file = saved_file(&app).ok_or("no app-data folder")?;
+    // Setup run again keeps `done`: closing it part way must not lose a Warpcore that already opens.
+    let saved = Saved { home: Some(home), server_url, done: Saved::read(&file).done };
+    saved.write(&file).map_err(|why| {
+        note(&app, &format!("saving setup failed: {why}"));
+        why.to_string()
+    })
+}
+
+/// Async, since building a window inside a plain command locks up on Windows.
+#[tauri::command]
+pub async fn setup_finish(app: AppHandle) -> Result<(), String> {
+    let file = saved_file(&app).ok_or("no app-data folder")?;
+    let saved = Saved { done: true, ..Saved::read(&file) };
+    let url = saved.address().ok_or("setup isn't finished")?;
+    saved.write(&file).map_err(|why| why.to_string())?;
+    // Its own window first: closing the last one would quit the app.
+    show_app(&app, url).map_err(|why| {
+        note(&app, &format!("opening Warpcore failed: {why}"));
+        why.to_string()
+    })?;
+    note(&app, "setup done");
+    if let Some(window) = app.get_webview_window(SETUP) {
+        window.close().map_err(|why| why.to_string())?;
+    }
+    Ok(())
+}
+
+fn redacted(app: &AppHandle) -> Vec<log::Part> {
+    log_file(app).map(|file| log::read(&file, app.path().home_dir().ok().as_deref())).unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn setup_log(app: AppHandle) -> Vec<log::Part> {
+    redacted(&app)
+}
+
+/// The filled-in issue's address. The person reads it on GitHub and posts it there, or doesn't.
+fn issue(note: &str, versions: &str, log: &str) -> url::Url {
+    let note = note.trim().chars().take(1500).collect::<String>();
+    let said = if note.is_empty() { String::new() } else { format!("{note}\n\n") };
+    // A fence in the log would end the block early.
+    let log = log.replace("```", "'''");
+    let body = format!("{said}{versions}\n\n```\n{}\n```\n", log.trim_end());
+    let mut url = url::Url::parse("https://github.com/snds/warpcore/issues/new").expect("a fixed address");
+    url.query_pairs_mut().append_pair("title", "Problem during setup").append_pair("body", &body);
+    url
+}
+
+#[tauri::command]
+pub fn setup_report(app: AppHandle, note: String) -> Result<(), String> {
+    let url = issue(&note, &versions(&app), &log::plain(&redacted(&app)));
+    open::that_detached(url.as_str()).map_err(|why| why.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setup_is_kept_and_a_damaged_file_asks_again() {
+        let dir = std::env::temp_dir().join(format!("warpcore-setup-{}", std::process::id()));
+        let file = dir.join("setup.json");
+        assert_eq!(Saved::read(&file), Saved::default());
+        let saved = Saved { home: Some(Home::Server), server_url: Some("https://warpcore.example.com/".into()), done: true };
+        saved.write(&file).unwrap();
+        assert_eq!(Saved::read(&file), saved);
+        assert_eq!(saved.address().unwrap().as_str(), "https://warpcore.example.com/");
+        std::fs::write(&file, "{ half").unwrap();
+        assert_eq!(Saved::read(&file), Saved::default());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn opens_nothing_until_done_or_from_an_edited_file() {
+        let saved = |url: &str, done| Saved { home: Some(Home::Server), server_url: Some(url.into()), done };
+        assert!(saved("https://warpcore.example.com/", false).address().is_none());
+        assert!(saved("file:///etc/passwd", true).address().is_none());
+        assert!(saved("http://public.example.com/", true).address().is_none());
+    }
+
+    #[test]
+    fn an_issue_holds_the_note_the_versions_and_the_log() {
+        let url = issue(" It stopped & hung ", "Warpcore 0.0.0 · macOS 26.2", "12:00:00 a ``` b\n");
+        let body = url.query_pairs().find(|(key, _)| key == "body").unwrap().1.into_owned();
+        assert_eq!(body, "It stopped & hung\n\nWarpcore 0.0.0 · macOS 26.2\n\n```\n12:00:00 a ''' b\n```\n");
+    }
+}
