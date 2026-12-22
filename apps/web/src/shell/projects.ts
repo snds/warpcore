@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { IconName } from "@unicron/ui";
-import { ProjectsResponse, type Project, type ProjectNotify, type Session } from "@warpcore/contracts";
+import { ProjectsResponse, type Project, type ProjectNotify, type ProjectStatus, type Session } from "@warpcore/contracts";
 import { projectPath, sessionPath } from "../chat/route";
 
 export const PROJECTS_CHANGED = "warpcore:projects-changed";
@@ -9,6 +9,9 @@ export const PROJECTS_CHANGED = "warpcore:projects-changed";
 export function projectsChanged() {
   window.dispatchEvent(new Event(PROJECTS_CHANGED));
 }
+
+/** Where a project can stand, in the order its groups go. */
+export const PROJECT_STATUS: Record<ProjectStatus, string> = { active: "Active", planning: "Planning", paused: "Paused" };
 
 /** The glyph a project shows until the person picks one (TH.3). */
 export const DEFAULT_PROJECT_ICON = "folder";

@@ -37,6 +37,8 @@ export const projects = pgTable(
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     /** Marked unread by the person (TH.3); opening the project clears it. */
     unreadAt: timestamp("unread_at", { withTimezone: true }),
+    /** Where it stands, once the person says. Null: its workspace README's word, or active. */
+    status: text("status").$type<"active" | "planning" | "paused">(),
     /** The person's instructions for it (Project Settings): every chat in the project reads them first. Empty: none. */
     instructions: text("instructions").notNull().default(""),
     /** Its repos (Project Settings, Repos and folders), and the one new tasks here start in when they name none. */

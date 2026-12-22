@@ -175,7 +175,8 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
     const itemId = idIn(raw) ?? nodeId(await seed(), await workspacePath(projectId, path));
     const text = textOf(raw);
     const history = await settle(itemId, text);
-    return { itemId, projectId, kind: kindOf(path, text), path, text, version: history.at(-1)!.version, hash: contentHash(text) };
+    const changedAt = await stat(file).then((s) => s.mtime.toISOString(), () => undefined);
+    return { itemId, projectId, kind: kindOf(path, text), path, text, version: history.at(-1)!.version, hash: contentHash(text), changedAt };
   }
 
   /** Every note in a folder: Markdown only, skipping hidden folders, tools' folders and cloned repos. */

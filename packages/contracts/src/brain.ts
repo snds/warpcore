@@ -29,6 +29,8 @@ export const BrainNote = z.object({
   text: z.string(),
   version: z.number().int().positive(),
   hash: z.string(),
+  /** When it last changed. A service that doesn't say is left out of "Recently changed". */
+  changedAt: z.string().datetime({ offset: true }).optional(),
 });
 export type BrainNote = z.infer<typeof BrainNote>;
 
@@ -354,6 +356,12 @@ export const NOTE_MAX_CHARS = 512 * 1024;
 /** GET /api/brain/notes?project=me|<id>: "What the project knows", and the changes waiting on it. `renames`: a note can be renamed. */
 export const BrainNotesResponse = z.object({ notes: z.array(BrainNote), proposals: z.array(BrainProposal), renames: z.boolean().optional(), asOf: z.string().datetime() });
 export type BrainNotesResponse = z.infer<typeof BrainNotesResponse>;
+
+/** GET /api/recent: the person's notes and docs, the newest change first. `itemId` is a note's; `docId` a doc's. */
+export const RecentItem = z.object({ title: z.string(), projectId: z.string().nullable(), itemId: BrainItemId.nullable(), docId: z.string().uuid().nullable(), changedAt: z.string().datetime({ offset: true }) });
+export type RecentItem = z.infer<typeof RecentItem>;
+export const RecentResponse = z.object({ items: z.array(RecentItem) });
+export type RecentResponse = z.infer<typeof RecentResponse>;
 
 /** GET /api/brain/items/:id, and what apply and undo return (null when undo took a new note away again). */
 export const BrainNoteResponse = z.object({ note: BrainNote.nullable() });

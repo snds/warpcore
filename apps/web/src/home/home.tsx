@@ -17,6 +17,9 @@ const WorkspaceOnHome = lazy(() =>
   import("../workspace/glance").then((m) => ({ default: m.WorkspaceOnHome })),
 );
 
+/** Below the board, and read after it, so Home's first paint doesn't wait for notes. */
+const RecentOnHome = lazy(() => import("./recent").then((m) => ({ default: m.RecentOnHome })));
+
 /** "Good morning", "Good afternoon" or "Good evening", by the device's clock. */
 export function greeting(now = new Date()): string {
   const hour = now.getHours();
@@ -116,6 +119,11 @@ export function Home({ composer }: { composer: ReactNode }) {
               asking={asking}
               setup={<SetupList />}
             />
+          )}
+          {all && (
+            <Suspense fallback={null}>
+              <RecentOnHome />
+            </Suspense>
           )}
           {/* Synapse tray design G13: with Synapse too, its items and its Workspace row join Home. Nothing without it. */}
           {all && (

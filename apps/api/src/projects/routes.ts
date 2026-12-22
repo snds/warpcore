@@ -3,7 +3,7 @@ import { z } from "zod";
 import { type ApiError, type ContextMoveResponse, CreateProjectRequest, type ProjectContextResponse, type ProjectResponse, type ProjectsResponse, UpdateProjectRequest, WorkspaceFolder, type WorkspaceFoldersResponse } from "@warpcore/contracts";
 import { type ContextFolders, createContextFolders } from "./context-folder";
 import type { AccessVariables } from "../access";
-import { type ProjectStore, toProject } from "./store";
+import { type ProjectRow, type ProjectStore, toProject } from "./store";
 
 const Id = z.string().uuid();
 
@@ -13,10 +13,13 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
   const notFound = () => ({ error: { code: "not_found", message: "No such project." } }) satisfies ApiError;
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
 
+  // Until the person says where a project stands, its workspace README does.
+  const shown = async (row: ProjectRow) => ({ ...toProject(row), ...(row.status === null ? { status: (await contexts.status(row)) ?? ("active" as const) } : {}) });
+
   app.get("/", async (c) => {
     const archived = c.req.query("archived") === "true";
     const rows = await store.list(c.get("identity").sub, { archived });
-    return c.json<ProjectsResponse>({ projects: rows.map(toProject) });
+    return c.json<ProjectsResponse>({ projects: await Promise.all(rows.map(shown)) });
   });
 
   app.post("/", async (c) => {
@@ -30,7 +33,7 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
         : `You already have a project called ${taken.name}.`;
       return c.json<ApiError>({ error: { code: "conflict", message } }, 409);
     }
-    return c.json<ProjectResponse>({ project: toProject(made) }, 201);
+    return c.json<ProjectResponse>({ project: await shown(made) }, 201);
   });
 
   // Before "/:id", which would read "context" as an id.
@@ -66,7 +69,7 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
   app.get("/:id", async (c) => {
     const id = Id.safeParse(c.req.param("id"));
     const row = id.success ? await store.get(c.get("identity").sub, id.data) : null;
-    return row ? c.json<ProjectResponse>({ project: toProject(row) }) : c.json(notFound(), 404);
+    return row ? c.json<ProjectResponse>({ project: await shown(row) }) : c.json(notFound(), 404);
   });
 
   app.patch("/:id", async (c) => {
@@ -78,7 +81,7 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
     if (result === "taken") return c.json<ApiError>({ error: { code: "conflict", message: "You already have a project with that name." } }, 409);
     if (result === "no_repo") return c.json(invalid("The default repo has to be one of the project's repos."), 400);
     if (result === "unsorted") return c.json<ApiError>({ error: { code: "conflict", message: "Unsorted keeps its name and can't be archived." } }, 409);
-    return result ? c.json<ProjectResponse>({ project: toProject(result) }) : c.json(notFound(), 404);
+    return result ? c.json<ProjectResponse>({ project: await shown(result) }) : c.json(notFound(), 404);
   });
 
   // Delete removes it and everything specific to it, for good (TH.3). The web asks for its name first.

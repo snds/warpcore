@@ -128,6 +128,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "DELETE /api/projects/:id": viewer,
 
   // T2.3: the viewer's own notes, in their own folder.
+  "GET /api/recent": viewer,
   "GET /api/brain/notes": viewer,
   "GET /api/brain/items/:id": viewer,
   "GET /api/brain/items/:id/links": viewer,
