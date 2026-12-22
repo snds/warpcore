@@ -17,7 +17,7 @@ const link = (target: string, to: { itemId: string; path: string }[], heading: s
 
 async function open(page: Page) {
   await serve(page);
-  await page.route(/\/api\/brain\/notes(\?.*)?$/, (r) => r.fulfill({ json: { notes: [PLAN, DEPLOY, ...LISTS], proposals: [], asOf: NOW } }));
+  await page.route(/\/api\/brain\/notes(\?.*)?$/, (r) => r.fulfill({ json: { notes: [PLAN, DEPLOY, ...LISTS], proposals: [], renames: true, asOf: NOW } }));
   await page.route("**/api/brain/items/*/links", (r) =>
     r.fulfill({
       json: r.request().url().includes("/plan/")
@@ -53,6 +53,18 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("list", { name: "Linked from" })).toContainText("Each release follows");
     await page.goBack();
     await expect(plan).toBeVisible();
+  });
+
+  test("renaming shows the notes it changes before anything moves", async ({ page }) => {
+    await open(page);
+    await page.getByRole("list", { name: "Notes" }).getByText("notes/deploy.md").click();
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Rename or move" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill("runbooks/release.md");
+    await dialog.getByRole("button", { name: "See diff" }).click();
+    await expect(dialog.getByText("1 link follows it.")).toBeVisible();
+    await expect(dialog.getByText("[[release#Roll back|the rollback steps]]")).toBeVisible();
+    await expectNoBlockingViolations(page);
   });
 
   test("two notes with one name ask which", async ({ page }) => {

@@ -31,9 +31,16 @@ export function onlyChanges(diff: string, around = 2): string {
 export function RenameDiffs({ changes }: { changes: Change[] }) {
   return (
     <div className="flex flex-col gap-4">
-      {changes.map((c) => (
-        <DiffBlock key={c.path} path={c.path} previousPath={c.previousPath} state={c.previousPath ? "renamed" : "modified"} diff={onlyChanges(c.diff)} wrap wrapToggle={false} copy={false} />
-      ))}
+      {changes.map((c) => {
+        const diff = onlyChanges(c.diff);
+        return diff === "" ? (
+          <p key={c.path} className="type-body break-words">
+            {c.previousPath} → {c.path}
+          </p>
+        ) : (
+          <DiffBlock key={c.path} path={c.path} previousPath={c.previousPath} state={c.previousPath ? "renamed" : "modified"} diff={diff} wrap wrapToggle={false} copy={false} />
+        );
+      })}
     </div>
   );
 }
