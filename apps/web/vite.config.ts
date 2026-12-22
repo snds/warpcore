@@ -49,6 +49,8 @@ export default defineConfig(({ command }) => {
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test-setup.ts"],
+      // Longer than one wait may take (asyncUtilTimeout, src/test-setup.ts), so a failure names what was missing.
+      testTimeout: 30_000,
       // Unicron installs from a release tarball, so its store path holds "%2F". Node's loader
       // rejects that; letting Vite load the package itself avoids the loader entirely.
       server: { deps: { inline: [/@unicron\//] } },

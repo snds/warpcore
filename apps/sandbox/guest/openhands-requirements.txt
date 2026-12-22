@@ -3,7 +3,8 @@
 # so nothing resolves at build time. Before generating, that lock was moved to the fixed releases of its vulnerable
 # packages (security audit, 2026-11-30):
 #   uv lock -P fsspec==2026.6.0 -P pypdf==6.21.4 -P aiohttp==3.14.5 -P oauthlib==4.0.1 -P pyjwt==2.15.1 \
-#     -P soupsieve -P pyasn1==0.6.5 -P dnspython==2.9.2 -P multidict==6.9.1 -P filelock==4.3.0 (2026-12-09)
+#     -P soupsieve -P pyasn1==0.6.5 -P dnspython==2.9.2 -P multidict==6.9.1 -P filelock==4.3.0 (2026-12-09) \
+#     -P docutils==0.23.1 (2026-12-21)
 # Still open: opentelemetry-api 1.39.1, which lmnr pins; waived until 2027-02-28 in osv-scanner.toml beside this file.
 # Wheels are musllinux where a package has one; only func-timeout builds from source here.
 # Regenerate with openhands-lock.py from that lockfile, never by hand:
@@ -42,7 +43,7 @@ deprecation==2.1.0 --hash=sha256:a10811591210e1fb0e768a8c25517cabeabcba6f0bf9656
 distro==1.9.0 --hash=sha256:7bffd925d65168f85027d8da9af6bddab658135b840670a223589bc0c8ef02b2  # wheel
 dnspython==2.9.2 --hash=sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8  # wheel
 docstring-parser==0.17.0 --hash=sha256:cf2569abd23dce8099b300f9b4fa8191e9582dda731fd533daf54c4551658708  # wheel
-docutils==0.22.2 --hash=sha256:b0e98d679283fc3bb0ead8a5da7f501baa632654e7056e9c5846842213d674d8  # wheel
+docutils==0.23.1 --hash=sha256:08633ce67a7bf227823a363043f0b0e7b6d731e473276349f3a44f5cba39b0e4  # wheel
 email-validator==2.3.0 --hash=sha256:80f13f623413e6b197ae73bb10bf4eb0908faf509ad8362c5edeb0be7fd450b4  # wheel
 exceptiongroup==1.3.0 --hash=sha256:4d111e6e0c13d0644cad6ddaa7ed0261a0b36971f6d23e7ec9b4b9097da78a10  # wheel
 fakeredis==2.40.0 --hash=sha256:b155ef2442134372eb1cc5664cf5638ccbe0a6dde9d1942153708e2782f315c9  # wheel
