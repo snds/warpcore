@@ -1,9 +1,9 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { access, mkdir, rename, rm, stat, statfs } from "node:fs/promises";
+import { access, mkdir, readdir, rename, rm, stat, statfs } from "node:fs/promises";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ThisComputer } from "@warpcore/contracts/this-computer";
@@ -178,6 +178,12 @@ export function createHelper({ folder, fetchFn = fetch, parts = usual(), waits =
     return null;
   };
 
+  /** A newer Warpcore may bring another model: the old one goes, or it would hold a gigabyte for nothing. */
+  const tidy = async () => {
+    const keep = [engineFolder, weights].map((it) => basename(it));
+    for (const name of await readdir(folder)) if (!keep.includes(name)) await rm(join(folder, name), { recursive: true, force: true });
+  };
+
   const getOnce = async () => {
     await mkdir(folder, { recursive: true });
     const [haveEngine, haveModel] = [await findEngine(), await there(weights)];
@@ -206,6 +212,7 @@ export function createHelper({ folder, fetchFn = fetch, parts = usual(), waits =
         await getOnce();
         if (state !== "no-space") {
           got = size;
+          await tidy().catch(() => undefined);
           state = "ready";
           return;
         }

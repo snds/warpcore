@@ -89,6 +89,16 @@ describe.skipIf(process.platform === "win32")("the helper model", () => {
     expect(await say(helper, "hello")).toBe("Named: hello");
   });
 
+  it("clears out the model an older Warpcore brought", async () => {
+    const { helper, folder } = setUp();
+    mkdirSync(join(folder, "engine-old"), { recursive: true });
+    writeFileSync(join(folder, "old.gguf"), "old");
+    helper.get();
+    await ready(helper);
+    expect(readdirSync(folder)).toHaveLength(2);
+    expect(await say(helper, "still here")).toBe("Named: still here");
+  });
+
   it("goes on from where a lost connection left it", async () => {
     const { helper, net } = setUp();
     net.cut = 1_000;
