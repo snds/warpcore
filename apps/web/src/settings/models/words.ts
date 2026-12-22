@@ -95,9 +95,9 @@ export function isLocalAddress(url: string | undefined): boolean {
   return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
 }
 
-/** Which group a provider sits in: an endpoint you added on this computer or a home address; the rest go by plan. */
+/** Which group a provider sits in: one that runs on this computer or a home address; the rest go by plan. */
 export const groupOf = (provider: ProviderInfo): ProviderGroup =>
-  provider.custom && isThisComputer(provider.baseUrl)
+  isThisComputer(provider.baseUrl)
     ? "this"
     : provider.custom && isLocalAddress(provider.baseUrl)
       ? "network"

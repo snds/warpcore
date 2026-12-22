@@ -135,8 +135,8 @@ export type SearchResult = z.infer<typeof SearchResult>;
 /** The words of a search, split the way the stored text is: punctuation separates them, so `tsx` finds `shell.tsx`. */
 export const searchWords = (text: string): string[] => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 8);
 
-/** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by their Ollama route. */
-export const isLocalModel = (model: string) => model.startsWith("ollama");
+/** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by the program that runs them. */
+export const isLocalModel = (model: string) => model.startsWith("ollama") || model.startsWith("lmstudio/");
 
 /** A canvas is shared work, which models will read and edit (W3). A note is yours, and a model sees it only if you attach it. */
 export const DocKind = z.enum(["canvas", "note"]);
@@ -458,6 +458,28 @@ export type FoundComputer = z.infer<typeof FoundComputer>;
 /** POST /api/providers/scan: what Look for computers found, minus the computers already added. */
 export const ScanResponse = z.object({ found: z.array(FoundComputer).max(200) });
 export type ScanResponse = z.infer<typeof ScanResponse>;
+
+/** What Warpcore knows of the Claude Code on this computer. It never sees the sign-in itself, only whether there is one. */
+export const ClaudeCodeState = z.enum(["ready", "off", "signed-out", "expired", "signing-in", "missing", "installing"]);
+export type ClaudeCodeState = z.infer<typeof ClaudeCodeState>;
+
+/** GET /api/this-computer, and what each POST under it returns: what can answer chats from this computer. Desktop app only. */
+export const ThisComputer = z.object({
+  claudeCode: z.object({
+    state: ClaudeCodeState,
+    /** Claude Code's own sign-in page, while it waits, for when the browser didn't open. */
+    signInUrl: z.string().url().nullable(),
+    /** What went wrong last: its sign-in ended without one, or it couldn't be installed. */
+    failed: z.enum(["sign-in", "install"]).nullable(),
+  }),
+  /** Ollama and LM Studio. `off`: installed, not running. */
+  apps: z.array(z.object({ id: z.enum(["ollama", "lmstudio"]), state: z.enum(["ready", "off", "missing"]), models: z.number().int() })),
+  /** Something can answer a chat now. */
+  answers: z.boolean(),
+  /** False without this computer's key store: a pasted key has nowhere safe to go. */
+  canKeepKeys: z.boolean(),
+});
+export type ThisComputer = z.infer<typeof ThisComputer>;
 
 /** GET /api/aliases. Empty until a gateway is connected. */
 export const AliasesResponse = z.object({ aliases: z.array(AliasInfo) });

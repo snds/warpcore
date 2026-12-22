@@ -31,6 +31,13 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/pages": viewer,
   "GET /api/workspace/glance": hidden,
 
+  // The desktop app's own server only. They start programs on the computer it runs on.
+  "GET /api/this-computer": owner,
+  "POST /api/this-computer/look": owner,
+  "POST /api/this-computer/claude-code/sign-in": owner,
+  "POST /api/this-computer/claude-code/install": owner,
+  "POST /api/this-computer/openrouter/sign-in": owner,
+
   "GET /api/automations": viewer,
   "POST /api/automations": viewer,
   "GET /api/automations/runs": viewer,
