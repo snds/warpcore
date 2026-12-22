@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppFrameColumn, AppFrameFocus, AppFrameInset, AppFramePageHead, AppLockup, Button, EmptyState, PageHead, Skeleton, useViewport } from "@unicron/ui";
+import { AppFrameColumn, AppFrameFocus, AppFrameInset, AppFramePageHead, AppLockup, Button, buttonVariants, EmptyState, PageHead, Skeleton, useViewport } from "@unicron/ui";
 import { api, probeServer } from "../chat/api";
 import { useAppStatus } from "../chat/conversation-state";
 import { settingsPath, type Route } from "../chat/route";
@@ -69,6 +69,10 @@ export function SignedOut() {
   );
 }
 
+/** A filled-in GitHub issue, which the person reads there and posts, or doesn't. No address, name or chat is in it. */
+const reportAddress = () =>
+  `https://github.com/snds/warpcore/issues/new?${new URLSearchParams({ title: "Can't reach Warpcore", body: `What were you doing?\n\n\n${navigator.onLine ? "Online" : "Offline"}, ${navigator.userAgent}` })}`;
+
 /** How long the screen waits between looks at the server: soon at first, then less often. */
 const PROBE_MS = [3000, 5000, 10000, 15000];
 
@@ -110,8 +114,15 @@ export function CantReach() {
       <EmptyState
         tone="critical"
         title="Can't reach Warpcore"
-        body={short ? undefined : "Trying again on its own. Check your connection if this stays."}
-        action={<Button onClick={reload}>Try again</Button>}
+        body={short ? undefined : "The computer it runs on may be asleep or offline. Trying again on its own."}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={reload}>Try again</Button>
+            <a href={reportAddress()} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "ghost" })}>
+              Report a problem
+            </a>
+          </div>
+        }
       />
     </Frame>
   );
@@ -121,7 +132,7 @@ export function CantReach() {
  * The first run's one step, so no folio: no model is connected, the person can connect one, and they
  * haven't chosen Not now on this device. Connect goes to the models; Not now goes into the app.
  */
-export function FirstRun({ onDone }: { onDone: () => void }) {
+export function FirstRun({ onDone, later }: { onDone: () => void; later: () => void }) {
   const { short } = useViewport();
   return (
     <Frame label="Welcome">
@@ -141,10 +152,7 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
             </Button>
             <Button
               variant="ghost"
-              onClick={() => {
-                saveFirstRunDone();
-                onDone();
-              }}
+              onClick={later}
             >
               Not now
             </Button>
@@ -160,7 +168,7 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
  * connect one (`canEdit` from GET /api/providers, asked only then), who hasn't chosen Not now on this
  * device. Never on a settings address, where Connect leads. Connect or Not now ends it for this visit.
  */
-export function useFirstRun(route: Route): { show: boolean; done: () => void } {
+export function useFirstRun(route: Route): { show: boolean; done: () => void; later: () => void } {
   const { status, models } = useAppStatus();
   const [ended, setEnded] = useState(readFirstRunDone);
   const [canEdit, setCanEdit] = useState<boolean | null>(null);
@@ -177,7 +185,12 @@ export function useFirstRun(route: Route): { show: boolean; done: () => void } {
       current = false;
     };
   }, [ask, canEdit]);
-  return { show: ask && canEdit === true && route.kind !== "settings", done: () => setEnded(true) };
+  const done = () => setEnded(true);
+  const later = () => {
+    saveFirstRunDone();
+    done();
+  };
+  return { show: ask && canEdit === true && route.kind !== "settings", done, later };
 }
 
 /**
