@@ -1,0 +1,115 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ThisComputer } from "@warpcore/contracts";
+import type { SetupHost } from "./host";
+import { Models } from "./models";
+import { Ready } from "./ready";
+import { FAILED, NOTHING, standInHost } from "./stand-in";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const with_ = (computer: Partial<ThisComputer> = {}, key?: string) => standInHost({ canRunHere: true }, { computer, key });
+const show = (host: SetupHost) => {
+  const onDone = vi.fn();
+  const onFailed = vi.fn();
+  render(<Models host={host.models} platform="mac" onDone={onDone} onBack={() => {}} onFailed={onFailed} />);
+  return { onDone, onFailed };
+};
+const row = async (name: string) => within((await screen.findByText(name)).closest<HTMLElement>("[role=listitem]")!);
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+describe("setup's Models step", () => {
+  it("adds what's already here and asks nothing", async () => {
+    const { onDone } = show(with_());
+    expect(await screen.findByText("Claude Code and Ollama were found on this Mac and are added already.")).toBeInTheDocument();
+    expect((await row("Claude Code")).getByText("Added")).toBeInTheDocument();
+    expect(screen.queryByText("LM Studio")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
+    press("Continue");
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it("starts an expired Claude Code sign-in by itself, once, but never one the person ended", async () => {
+    const expired = with_({ claudeCode: { state: "expired", signInUrl: null, failed: null } });
+    const again = vi.spyOn(expired.models, "signIn");
+    show(expired);
+    expect(await screen.findByText("Finish in your browser")).toBeInTheDocument();
+    fireEvent.focus(window);
+    expect(again).toHaveBeenCalledOnce();
+    cleanup();
+
+    const out = with_({ claudeCode: { state: "signed-out", signInUrl: null, failed: null } });
+    const start = vi.spyOn(out.models, "signIn");
+    show(out);
+    const claude = await row("Claude Code");
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(claude.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Finish in your browser")).toBeInTheDocument();
+  });
+
+  it("can be skipped when nothing answers, and not continued", async () => {
+    const { onDone } = show(with_(NOTHING));
+    expect(await screen.findByText("Nothing that can answer was found on this Mac. Pick at least one.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    press("Install");
+    expect(await screen.findByText("Installing. This takes a minute or two.")).toBeInTheDocument();
+    press("Skip for now");
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it("offers a Claude key only after the sign-in failed, and says when a key is wrong", async () => {
+    const host = with_(FAILED, "key_rejected");
+    show(host);
+    fireEvent.click((await row("Claude Code")).getByRole("button", { name: "Fix" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Connect Claude" }));
+    fireEvent.change(dialog.getByLabelText("Or use a Claude API key"), { target: { value: " sk-ant-x " } });
+    const connect = vi.spyOn(host.models, "connect");
+    fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+    expect(await dialog.findByText("That key isn't valid. Copy it again, or make a new one.")).toBeInTheDocument();
+    expect(connect).toHaveBeenCalledWith("anthropic", "sk-ant-x");
+    fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Finish in your browser")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("connects a free cloud with a key, and then goes on", async () => {
+    show(with_(NOTHING));
+    fireEvent.click((await row("Groq")).getByRole("button", { name: "Connect" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Connect Groq" }));
+    fireEvent.change(dialog.getByLabelText("Groq API key"), { target: { value: "gsk_x" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+    expect(await (await row("Groq")).findByText("Added")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
+  it("starts Ollama, and says so when it never comes up", async () => {
+    vi.useFakeTimers();
+    const host = with_(FAILED);
+    show(host);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    press("Start Ollama");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByText("Starting", { selector: "span:not([role])" })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(33_000));
+    expect(screen.getByText("It didn't start. Open Ollama yourself, then come back.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start Ollama" })).toBeInTheDocument();
+  });
+
+  it("offers Try again and Skip when its server doesn't answer", async () => {
+    const host = with_();
+    const look = vi.spyOn(host.models, "look").mockRejectedValueOnce("no-server");
+    const { onFailed } = show(host);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/were found on this Mac/)).toBeInTheDocument();
+    expect(look).toHaveBeenCalledTimes(2);
+    expect(onFailed.mock.calls.map(([failed]) => failed)).toEqual([true, false]);
+  });
+
+  it("is named on Ready", async () => {
+    render(<Ready host={with_()} home="here" workspace={null} serverUrl={null} onBack={() => {}} />);
+    await waitFor(() => expect(screen.getByText("Claude Code, Ollama")).toBeInTheDocument());
+  });
+});

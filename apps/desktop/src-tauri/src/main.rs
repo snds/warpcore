@@ -6,8 +6,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod folders;
+mod keys;
 mod local;
 mod log;
+mod models;
 mod server;
 mod setup;
 mod workspace;
@@ -37,10 +39,10 @@ fn preview_url() -> Option<url::Url> {
 
 /// The app's own server, while it runs.
 #[derive(Default)]
-struct Here(Mutex<Option<local::Local>>);
+pub struct Here(Mutex<Option<local::Local>>);
 
 /// Starts this computer's server unless it's up, and gives the address that lets the window in.
-fn start_here(app: &AppHandle) -> Result<url::Url, String> {
+pub fn start_here(app: &AppHandle) -> Result<url::Url, String> {
     let here = app.state::<Here>();
     let mut here = here.0.lock().map_err(|why| why.to_string())?;
     if let Some(running) = here.as_mut() {
@@ -55,14 +57,15 @@ fn start_here(app: &AppHandle) -> Result<url::Url, String> {
     let data = paths.app_data_dir().map_err(|why| why.to_string())?.join("server");
     let log = app.clone();
     let workspace = setup::saved_file(app).and_then(|file| setup::Saved::read(&file).workspace);
-    let running = local::Local::start(&parts, &data, workspace.as_deref(), move |line| setup::note(&log, line))?;
+    let seal = keys::sealing_key().inspect_err(|why| setup::note(app, &format!("no key store, so no keys are kept: {why}"))).ok();
+    let running = local::Local::start(&parts, &data, workspace.as_deref(), seal.as_deref(), move |line| setup::note(&log, line))?;
     let door = running.door();
     *here = Some(running);
     Ok(door)
 }
 
 /// Stops this computer's server, if it runs.
-fn stop_here(app: &AppHandle) {
+pub fn stop_here(app: &AppHandle) {
     let gone = app.state::<Here>().0.lock().ok().and_then(|mut it| it.take());
     drop(gone);
 }
@@ -76,7 +79,8 @@ fn keep_here(app: &AppHandle) {
         loop {
             std::thread::sleep(Duration::from_secs(2));
             let stopped = app.state::<Here>().0.lock().is_ok_and(|mut it| it.as_mut().is_some_and(|it| !it.is_up()));
-            if !stopped {
+            // During setup there is no window to take back in, and the next question starts the server again.
+            if !stopped || app.get_webview_window(APP).is_none() {
                 continue;
             }
             starts.retain(|at| at.elapsed() < Duration::from_secs(300));
@@ -168,6 +172,7 @@ fn main() {
             folders::setup_choose_folder,
             folders::setup_create_workspace,
             folders::setup_save_workspace,
+            models::setup_models,
             setup::setup_finish,
             setup::setup_log,
             setup::setup_report

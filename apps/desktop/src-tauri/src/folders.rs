@@ -1,6 +1,7 @@
 //! The Workspace step's side of the computer: asking for the folders, looking in them, and picking or making one.
 use crate::setup::{self, Saved};
 use crate::workspace::{self, Found, Places, Why};
+use crate::{start_here, stop_here};
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -148,13 +149,28 @@ pub async fn setup_create_workspace(app: AppHandle, parent: String, name: String
 
 /// Keeps the pick. Only a real workspace: the page's word isn't enough.
 #[tauri::command]
-pub fn setup_save_workspace(app: AppHandle, path: String) -> Result<(), String> {
-    if !workspace::is_workspace(path.as_ref()) {
-        return Err("not a workspace".into());
-    }
-    let file = setup::saved_file(&app).ok_or("no app-data folder")?;
-    Saved { workspace: Some(path), ..Saved::read(&file) }.write(&file).map_err(|why| {
-        setup::note(&app, &format!("saving the workspace failed: {why}"));
-        why.to_string()
+pub async fn setup_save_workspace(app: AppHandle, path: String) -> Result<(), String> {
+    aside(move || {
+        if !workspace::is_workspace(path.as_ref()) {
+            return Err("not a workspace".into());
+        }
+        let file = setup::saved_file(&app).ok_or("no app-data folder")?;
+        let before = Saved::read(&file);
+        let moved = before.workspace.as_deref() != Some(path.as_str());
+        Saved { workspace: Some(path), ..before }.write(&file).map_err(|why| {
+            setup::note(&app, &format!("saving the workspace failed: {why}"));
+            why.to_string()
+        })?;
+        // The server reads its workspace as it starts. Started now, it's ready by the time the next step asks.
+        if moved {
+            stop_here(&app);
+        }
+        std::thread::spawn(move || {
+            if let Err(why) = start_here(&app) {
+                setup::note(&app, &format!("the server didn't start: {why}"));
+            }
+        });
+        Ok(())
     })
+    .await?
 }

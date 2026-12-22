@@ -11,6 +11,7 @@ fn main() {
         "setup_choose_folder",
         "setup_create_workspace",
         "setup_save_workspace",
+        "setup_models",
         "setup_finish",
         "setup_log",
         "setup_report",
