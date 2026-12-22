@@ -179,6 +179,22 @@ test("the slash menu lists the block kinds and Diagram, on Unicron's command lis
   await expect(menu).toHaveCount(0);
 });
 
+test("[[ offers the notes of the doc's project and writes the link as text", async ({ page }) => {
+  await open(page);
+  let asked = "";
+  await page.route("**/api/brain/suggest?*", (r) => {
+    asked = new URL(r.request().url()).search;
+    return r.fulfill({ json: { suggestions: [{ itemId: "n1", projectId: null, path: "notes/deploy.md", name: "deploy", alias: "Shipping", link: "deploy|Shipping" }] } });
+  });
+  await body(page).click();
+  await page.keyboard.type("See [[sh");
+  await expect(page.getByText("Shipping", { exact: true })).toBeVisible();
+  await expect.poll(() => asked).toBe("?project=me&prefix=sh");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("first");
+  await expect(body(page)).toContainText("See [[deploy|Shipping]] first");
+});
+
 test("the formatting toolbar shows on a selection, on Unicron's Toolbar, and formats", async ({ page }) => {
   await open(page);
   await body(page).click();

@@ -10,7 +10,7 @@ export type ProjectSignals = {
   id: string;
   name: string;
   folder: string;
-  /** Its tasks' repos, as remotes (`https://github.com/snds/warpcore.git`). */
+  /** Its own repos and its tasks', as remotes (`https://github.com/snds/warpcore.git`). */
   repos: string[];
   /** Its tasks' and docs' titles. */
   titles: string[];

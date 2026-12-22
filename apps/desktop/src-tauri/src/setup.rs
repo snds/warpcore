@@ -1,11 +1,12 @@
 //! The setup window's side of the computer: what it asks and changes, for that window only.
-use crate::{log, server, show_app, SETUP};
+use crate::{folders, log, server, show_app, SETUP};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_autostart::ManagerExt;
 
 /// Setup offers this computer. Not until its steps are here: Workspace, Models and Tools.
-const CAN_RUN_HERE: bool = false;
+const CAN_RUN_HERE: bool = true;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -29,6 +30,12 @@ pub enum Place {
 pub struct Saved {
     pub home: Option<Home>,
     pub server_url: Option<String>,
+    /// The person's workspace folder, for this computer.
+    pub workspace: Option<String>,
+    /// The person turned Synapse off for Warpcore. Otherwise it's used when it's here.
+    pub synapse_off: bool,
+    /// Open Warpcore when the person logs in. None until they've said.
+    pub at_login: Option<bool>,
     pub done: bool,
 }
 
@@ -59,6 +66,17 @@ impl Saved {
 
 pub fn saved_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|dir| dir.join("setup.json"))
+}
+
+/// Changes one thing setup keeps, and leaves the rest.
+pub fn change(app: &AppHandle, edit: impl FnOnce(&mut Saved)) -> Result<(), String> {
+    let file = saved_file(app).ok_or("no app-data folder")?;
+    let mut saved = Saved::read(&file);
+    edit(&mut saved);
+    saved.write(&file).map_err(|why| {
+        note(app, &format!("saving setup failed: {why}"));
+        why.to_string()
+    })
 }
 
 fn log_file(app: &AppHandle) -> Option<PathBuf> {
@@ -92,6 +110,8 @@ pub struct Status {
     can_run_here: bool,
     home: Option<Home>,
     server_url: Option<String>,
+    workspace: Option<String>,
+    open_at_login: bool,
 }
 
 fn versions(app: &AppHandle) -> String {
@@ -115,6 +135,9 @@ pub fn setup_status(app: AppHandle) -> Status {
         can_run_here: CAN_RUN_HERE,
         home: saved.home,
         server_url: saved.server_url,
+        workspace: saved.workspace,
+        // Synapse already opens then, and shows what needs the person.
+        open_at_login: saved.at_login.unwrap_or_else(|| !folders::has_synapse(&app)),
     }
 }
 
@@ -147,19 +170,31 @@ pub fn setup_save(app: AppHandle, home: Home, server_url: Option<String>) -> Res
         (Home::Here, _) => None,
     };
     let file = saved_file(&app).ok_or("no app-data folder")?;
-    // Setup run again keeps `done`: closing it part way must not lose a Warpcore that already opens.
-    let saved = Saved { home: Some(home), server_url, done: Saved::read(&file).done };
+    // Setup run again keeps the rest: closing it part way must not lose a Warpcore that already opens.
+    let saved = Saved { home: Some(home), server_url, ..Saved::read(&file) };
     saved.write(&file).map_err(|why| {
         note(&app, &format!("saving setup failed: {why}"));
         why.to_string()
     })
 }
 
+/// Has the system open Warpcore at login, or stop. Not being able to is no reason to keep the person in setup.
+fn open_at_login(app: &AppHandle, on: bool) {
+    let login = app.autolaunch();
+    // Turning off what was never on is an error on some systems.
+    if login.is_enabled().unwrap_or(!on) == on {
+        return;
+    }
+    if let Err(why) = if on { login.enable() } else { login.disable() } {
+        note(app, &format!("opening at login couldn't be turned {}: {why}", if on { "on" } else { "off" }));
+    }
+}
+
 /// Async, since building a window inside a plain command locks up on Windows.
 #[tauri::command]
-pub async fn setup_finish(app: AppHandle) -> Result<(), String> {
+pub async fn setup_finish(app: AppHandle, at_login: bool) -> Result<(), String> {
     let file = saved_file(&app).ok_or("no app-data folder")?;
-    let saved = Saved { done: true, ..Saved::read(&file) };
+    let saved = Saved { done: true, at_login: Some(at_login), ..Saved::read(&file) };
     let place = saved.place().ok_or("setup isn't finished")?;
     saved.write(&file).map_err(|why| why.to_string())?;
     // Its own window first: closing the last one would quit the app.
@@ -169,6 +204,7 @@ pub async fn setup_finish(app: AppHandle) -> Result<(), String> {
         note(&app, &format!("opening Warpcore failed: {why}"));
         why
     })?;
+    open_at_login(&app, at_login);
     note(&app, "setup done");
     if let Some(window) = app.get_webview_window(SETUP) {
         window.close().map_err(|why| why.to_string())?;
@@ -212,7 +248,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("warpcore-setup-{}", std::process::id()));
         let file = dir.join("setup.json");
         assert_eq!(Saved::read(&file), Saved::default());
-        let saved = Saved { home: Some(Home::Server), server_url: Some("https://warpcore.example.com/".into()), done: true };
+        let saved = Saved { home: Some(Home::Server), server_url: Some("https://warpcore.example.com/".into()), workspace: None, synapse_off: false, at_login: None, done: true };
         saved.write(&file).unwrap();
         assert_eq!(Saved::read(&file), saved);
         assert_eq!(saved.place(), Some(Place::At("https://warpcore.example.com/".parse().unwrap())));
@@ -223,7 +259,7 @@ mod tests {
 
     #[test]
     fn opens_nothing_until_done_or_from_an_edited_file() {
-        let saved = |url: &str, done| Saved { home: Some(Home::Server), server_url: Some(url.into()), done };
+        let saved = |url: &str, done| Saved { home: Some(Home::Server), server_url: Some(url.into()), workspace: None, synapse_off: false, at_login: None, done };
         assert!(saved("https://warpcore.example.com/", false).place().is_none());
         assert!(saved("file:///etc/passwd", true).place().is_none());
         assert!(saved("http://public.example.com/", true).place().is_none());
@@ -231,7 +267,7 @@ mod tests {
 
     #[test]
     fn this_computer_needs_no_address() {
-        let saved = Saved { home: Some(Home::Here), server_url: None, done: true };
+        let saved = Saved { home: Some(Home::Here), server_url: None, workspace: None, synapse_off: false, at_login: None, done: true };
         assert_eq!(saved.place(), Some(Place::Here));
         assert_eq!(Saved { done: false, ..saved }.place(), None);
     }

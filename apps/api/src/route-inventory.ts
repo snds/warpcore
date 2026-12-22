@@ -31,6 +31,26 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/pages": viewer,
   "GET /api/workspace/glance": hidden,
 
+  // Notifications: a viewer's own devices, by the sign-in, never by an id in the request.
+  "GET /api/push": viewer,
+  "PUT /api/push/device": viewer,
+  "DELETE /api/push/device": viewer,
+
+  // The desktop app's own server only. They start programs on the computer it runs on.
+  "GET /api/this-computer": owner,
+  "POST /api/this-computer/look": owner,
+  "POST /api/this-computer/claude-code/sign-in": owner,
+  "POST /api/this-computer/claude-code/install": owner,
+  "POST /api/this-computer/chatgpt/sign-in": owner,
+  "POST /api/this-computer/helper": owner,
+  "GET /api/this-computer/tools": owner,
+  "POST /api/this-computer/tools/look": owner,
+  "POST /api/this-computer/tools/github/sign-in": owner,
+  "PUT /api/this-computer/tools/github": owner,
+  "GET /api/this-computer/projects": owner,
+  "POST /api/this-computer/projects": owner,
+  "POST /api/this-computer/openrouter/sign-in": owner,
+
   "GET /api/automations": viewer,
   "POST /api/automations": viewer,
   "GET /api/automations/runs": viewer,
@@ -116,11 +136,15 @@ export const ROUTES: Record<string, RouteRule> = {
   "DELETE /api/projects/:id": viewer,
 
   // T2.3: the viewer's own notes, in their own folder.
+  "GET /api/recent": viewer,
   "GET /api/brain/notes": viewer,
   "GET /api/brain/items/:id": viewer,
+  "GET /api/brain/items/:id/links": viewer,
+  "GET /api/brain/suggest": viewer,
   "POST /api/brain/proposals": viewer,
   "POST /api/brain/proposals/:id/apply": viewer,
   "POST /api/brain/proposals/:id/undo": viewer,
+  "POST /api/brain/items/:id/rename": viewer,
   "POST /api/brain/context": viewer,
   "POST /api/brain/stale": viewer,
 

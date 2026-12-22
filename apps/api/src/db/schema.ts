@@ -37,6 +37,8 @@ export const projects = pgTable(
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     /** Marked unread by the person (TH.3); opening the project clears it. */
     unreadAt: timestamp("unread_at", { withTimezone: true }),
+    /** Where it stands, once the person says. Null: its workspace README's word, or active. */
+    status: text("status").$type<"active" | "planning" | "paused">(),
     /** The person's instructions for it (Project Settings): every chat in the project reads them first. Empty: none. */
     instructions: text("instructions").notNull().default(""),
     /** Its repos (Project Settings, Repos and folders), and the one new tasks here start in when they name none. */
@@ -466,6 +468,27 @@ export const linearConnection = pgTable("linear_connection", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Notifications on a phone or computer: the server's one signing key, and each device a person turned them on for.
+ * Both sealed with SOURCES_KEY, since a device's address and keys together are what it takes to write to it. The
+ * hash is only there so turning them on twice is one row.
+ */
+export const pushKey = pgTable("push_key", {
+  id: text("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateSealed: bytes("private_sealed").notNull(),
+});
+export const pushDevices = pgTable(
+  "push_devices",
+  {
+    endpointHash: text("endpoint_hash").primaryKey(),
+    ownerSub: text("owner_sub").notNull(),
+    deviceSealed: bytes("device_sealed").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("push_devices_owner").on(t.ownerSub)],
+);
 
 /**
  * T3: each task's place in Linear, as the mirror last left it. Ids and what was sent, never a token

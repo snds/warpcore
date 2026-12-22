@@ -11,10 +11,18 @@ import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
 import { createGateway, tracedGateway } from "./gateway";
 import { tracer, tracerFromEnv, useTracer } from "./telemetry";
-import { createLocal } from "./local/local";
+import { createLocal, SIGNED_IN } from "./local/local";
 import { createProviders } from "./providers";
+import { createChatGpt } from "./local/models/chatgpt";
+import { createClaudeCode } from "./local/models/claude-code";
+import { createHelper } from "./local/models/helper";
+import { createLocalModels } from "./local/models/models";
+import { createTools } from "./local/tools/tools";
+import { nameThePerson } from "./local/person";
+import { createWorkspaceProjects } from "./local/workspace-projects";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
+import { createPush } from "./push/push";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
 import { createClaudeCodeAdapter } from "./engines/claude-code";
@@ -93,7 +101,20 @@ await gamingSignal?.poll();
 const gaming = gamingSignal && config.gateway ? { signal: gamingSignal, lanes: lanesFrom(config.gateway.aliases, config.gaming!.migrateAliases) } : null;
 // Pick 1: traces go to OTEL_EXPORTER_OTLP_ENDPOINT (Phoenix) when it is set, and nowhere when it isn't.
 useTracer(tracerFromEnv(process.env, VERSION));
-const chatGateway = config.gateway ? tracedGateway(createGateway(config.gateway)) : null;
+// On one computer, its own programs and the person's keys answer. A server has its gateway.
+const localModels = local?.folder
+  ? createLocalModels({
+      file: join(local.folder, "models.json"),
+      sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null,
+      claudeCode: createClaudeCode({ folder: join(local.folder, "claude-code") }),
+      chatGpt: createChatGpt({ folder: join(local.folder, "chatgpt") }),
+      helper: createHelper({ folder: join(local.folder, "helper") }),
+      signedInUrl: `http://127.0.0.1:${config.port}${SIGNED_IN}`,
+    })
+  : null;
+const tools = local?.folder ? createTools({ file: join(local.folder, "tools.json"), synapseOff: process.env.SY_SERVICE_SOCKET === "off" }) : null;
+void localModels?.start().catch((err: unknown) => console.error("looking for models on this computer failed:", err instanceof Error ? err.name : "unknown"));
+const chatGateway = localModels ? tracedGateway(localModels.gateway) : config.gateway ? tracedGateway(createGateway(config.gateway)) : null;
 // T1.8: queued tasks wait while the model gateway can't be reached.
 const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: chatGateway?.reachable ?? null });
 await runner.recover();
@@ -169,11 +190,15 @@ const sessionStore = createSessionStore(db);
 // Pick 6: replies a restart cut off become interrupted messages, which Continue carries on.
 const recovered = await sessionStore.recoverDrafts().catch(() => 0);
 if (recovered) console.log(`kept ${recovered} reply${recovered === 1 ? "" : "s"} a restart cut off`);
+const profiles = dbProfiles(db);
+if (local) await nameThePerson(profiles).catch(() => undefined);
+const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null });
+const stopPush = push?.start();
 const app = createApp(
   auth,
   sessionStore,
   chatGateway,
-  config.providerAdmin && createProviders(config.providerAdmin),
+  localModels?.providers ?? (config.providerAdmin && createProviders(config.providerAdmin)),
   docs,
   sync.close,
   sources,
@@ -191,15 +216,17 @@ const app = createApp(
   linearPort,
   contextFolders,
   config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
-  dbProfiles(db),
+  profiles,
   config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null,
   // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
   findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
+  localModels && tools ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }) } : null,
+  push,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
 
-const server = serve({ fetch: local ? await local.serving(app) : app.fetch, port: config.port, hostname: config.host }, (info) => {
+const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn) : app.fetch, port: config.port, hostname: config.host }, (info) => {
   const mode = "devNoAuth" in config.access ? "DEV, no Access check" : "localKey" in config.access ? "this computer only" : `Access team ${config.access.team}`;
   // The desktop app waits for this line before it opens its window.
   console.log(`warpcore-api listening on ${info.address}:${info.port} (${mode})`);
@@ -223,6 +250,9 @@ const stop = () => {
   stopPausing();
   stopUpdates();
   stopAutomations();
+  stopPush?.();
+  localModels?.stop();
+  tools?.stop();
   internal?.close();
   void tracer().flush();
   setTimeout(() => void (local?.release(close) ?? Promise.resolve()).finally(() => process.exit(0)), 500);

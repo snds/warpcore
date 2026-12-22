@@ -32,4 +32,12 @@ describe("audit G1: a connector's sign-in running out", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(fine.result.current.connector).toBeNull();
   });
+
+  it("says nothing about a sign-in nobody here has needed yet", async () => {
+    const asked = answer([linear({ state: "needs_signin", inUse: false })]);
+    const { result } = renderHook(() => useConnectorExpiry(true));
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(result.current.connector).toBeNull();
+  });
 });

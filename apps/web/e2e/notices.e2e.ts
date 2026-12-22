@@ -367,15 +367,16 @@ test.describe("the states that close the whole app", () => {
       test("the first run asks for a model once, and Not now is kept on the device", async ({ page }) => {
         await serve(page, make({ aliases: [], tasks: [] }));
         await page.goto("/");
-        const welcome = page.getByRole("main", { name: "Welcome" });
-        await expect(welcome.getByText("Connect a model")).toBeVisible();
-        await expect(welcome.getByRole("button", { name: "Connect" })).toBeVisible();
+        // A phone opens as usual, with the step as a sheet over Home; elsewhere it's the whole window.
+        const phone = size === "phone";
+        const step = phone ? page.getByRole("dialog", { name: "No model yet" }) : page.getByRole("main", { name: "Welcome" });
+        await expect(step.getByRole("button", { name: phone ? "See all providers" : "Connect" })).toBeVisible();
         await expectNoBlockingViolations(page);
-        await welcome.getByRole("button", { name: "Not now" }).click();
+        await step.getByRole("button", { name: phone ? "Later" : "Not now" }).click();
         await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
         await page.reload();
         await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-        await expect(page.getByRole("main", { name: "Welcome" })).toHaveCount(0);
+        await expect(step).toHaveCount(0);
       });
     });
   }

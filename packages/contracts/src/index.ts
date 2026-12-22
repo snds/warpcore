@@ -135,8 +135,11 @@ export type SearchResult = z.infer<typeof SearchResult>;
 /** The words of a search, split the way the stored text is: punctuation separates them, so `tsx` finds `shell.tsx`. */
 export const searchWords = (text: string): string[] => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 8);
 
-/** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by their Ollama route. */
-export const isLocalModel = (model: string) => model.startsWith("ollama");
+/** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by the program that runs them. */
+export const isLocalModel = (model: string) => model.startsWith("ollama") || model.startsWith("lmstudio/");
+
+/** Whether a job group can answer without leaving the computer: its first model is there, or one after it is. */
+export const staysHere = (alias: { model: string; local?: string | undefined }) => alias.local !== undefined || isLocalModel(alias.model);
 
 /** A canvas is shared work, which models will read and edit (W3). A note is yours, and a model sees it only if you attach it. */
 export const DocKind = z.enum(["canvas", "note"]);
@@ -211,6 +214,8 @@ export const ConnectorView = z.object({
   source: z.enum(["warpcore", "synapse"]).nullable().default(null),
   /** G3: whether this viewer may connect or disconnect it here (owners, on a server that can keep a secret). */
   canConnect: z.boolean().default(false),
+  /** Whether anything here relies on it. False on a new install: no sign-in then is nothing to warn about. */
+  inUse: z.boolean().optional(),
 });
 export type ConnectorView = z.infer<typeof ConnectorView>;
 /** G4: the other app, found or not. `where` is null when it isn't set up or found. */
@@ -359,6 +364,8 @@ export const AliasInfo = z.object({
   fallback: z.string(),
   /** Connected cloud models tried before `fallback`, when the local model can't answer. */
   hosted: z.array(z.string()).optional(),
+  /** The desktop app's own gateway: the model on this computer that answers what may not leave it, whatever comes first. */
+  local: z.string().optional(),
 });
 export type AliasInfo = z.infer<typeof AliasInfo>;
 
@@ -543,6 +550,8 @@ export * from "./updates";
 export * from "./glossary";
 export * from "./brain";
 export * from "./brain-wire";
+export * from "./note-links";
+export * from "./note-rename";
 export { brainOpenApi } from "./brain-openapi";
 // The ask form is its own entry, "@warpcore/contracts/ask-form", so the app loads it only with a form.
 export * from "./projects";

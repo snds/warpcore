@@ -1,0 +1,466 @@
+import { createHash, randomBytes } from "node:crypto";
+import { tryOrder, type AliasInfo, type ProviderInfo, type ProviderPlan } from "@warpcore/contracts";
+import type { ThisComputer } from "@warpcore/contracts/this-computer";
+import { GatewayError, MAX_REPLY_TOKENS, readStream, toWire, type Gateway, type GatewayStream, type StreamOptions } from "../../gateway";
+import { ProviderError, type ProviderList, type Providers } from "../../providers";
+import type { Sealer } from "../../sources/seal";
+import { jobsFor, lookForApps, type ModelApp } from "./apps";
+import { CLOUD, JOBS, wireModel, type CloudProvider } from "./catalog";
+import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
+import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
+import type { Helper } from "./helper";
+import { createModelStore, type ModelState } from "./store";
+
+/** Printable, with no spaces or line breaks, so a key can't add a header. */
+const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
+const VERIFY_MS = 15_000;
+const APPS_STALE_MS = 30_000;
+const MAX_CUSTOM = 10;
+const SIGN_IN_MS = 10 * 60_000;
+/** What's on this computer goes first: Claude Code and a ChatGPT plan, then the models that run here. The person can change it in Settings. */
+const FIRST = [CLAUDE_CODE, CHATGPT, "ollama", "lmstudio"];
+
+/** One provider, one job: everything it takes to ask it. */
+type Route = {
+  provider: string;
+  alias: string;
+  model: string;
+  local: boolean;
+  /** An OpenAI-compatible address. Null: a program on this computer, Claude Code or Codex. */
+  http: { baseUrl: string; key: string | null; wire: string; plan: ProviderPlan; price: { input: number; output: number } | null } | null;
+};
+type View = { list: ProviderList; routes: Record<string, Route[]> };
+
+const HELPER_START_MS = 3_000;
+
+/**
+ * The model gateway of a Warpcore that runs on one computer. A server has LiteLLM and a service that holds its keys;
+ * here one person's own programs and keys answer, tried in order, behind the same two interfaces.
+ */
+export function createLocalModels({
+  file,
+  sealer,
+  claudeCode,
+  chatGpt,
+  helper,
+  signedInUrl,
+  fetchFn = fetch,
+  look = lookForApps,
+}: {
+  file: string;
+  sealer: Sealer | null;
+  claudeCode: ClaudeCode;
+  chatGpt: ChatGpt;
+  helper: Helper;
+  /** Where a sign-in in the person's own browser comes back to. */
+  signedInUrl: string;
+  fetchFn?: typeof fetch;
+  look?: (fetchFn: typeof fetch) => Promise<ModelApp[]>;
+}) {
+  const store = createModelStore(file, sealer);
+  let apps: ModelApp[] = [];
+  let appsAt = 0;
+  let view: View = { list: { providers: [], hidden: [] }, routes: {} };
+
+  const planOf = (it: CloudProvider, state: ModelState): ProviderPlan => {
+    const chosen = state.changes[it.id]?.plan;
+    return chosen && it.plans[chosen] ? chosen : (Object.keys(it.plans)[0] as ProviderPlan);
+  };
+
+  const build = (state: ModelState): View => {
+    const providers: ProviderInfo[] = [];
+    const routes: Route[] = [];
+    const base = { keysUrl: "", plans: [], trains: false, rateLimited: false, signIn: null, needsAccountId: false, custom: false } satisfies Partial<ProviderInfo>;
+    const on = (id: string) => !state.off.includes(id);
+    /** The person's own choice of model for each job, over what comes with the provider. */
+    const chosen = (id: string, jobs: { alias: string; model: string }[]) => {
+      const mine = state.changes[id]?.models ?? {};
+      const merged = new Map(jobs.map((it) => [it.alias, it.model]));
+      for (const [alias, model] of Object.entries(mine)) model === null ? merged.delete(alias) : merged.set(alias, model);
+      return [...merged].map(([alias, model]) => ({ alias, model }));
+    };
+
+    if (!state.hidden.includes(CLAUDE_CODE) && claudeCode.status().state !== "missing") {
+      const connected = claudeCode.ready() && on(CLAUDE_CODE);
+      providers.push({ ...base, id: CLAUDE_CODE, label: "Claude Code", connected, plan: "paid", aliases: claudeModels });
+      if (connected) for (const it of claudeModels) routes.push({ provider: CLAUDE_CODE, ...it, local: false, http: null });
+    }
+    // Listed only once it's signed in: a sign-in is the way to add it, not a key.
+    if (chatGpt.ready() && !state.hidden.includes(CHATGPT)) {
+      providers.push({ ...base, id: CHATGPT, label: "ChatGPT", connected: on(CHATGPT), plan: "paid", aliases: chatGptModels });
+      if (on(CHATGPT)) for (const it of chatGptModels) routes.push({ provider: CHATGPT, ...it, local: false, http: null });
+    }
+    for (const app of apps) {
+      if (state.hidden.includes(app.id) || app.state === "missing") continue;
+      const aliases = chosen(app.id, jobsFor(app));
+      const connected = app.state === "ready" && aliases.length > 0 && on(app.id);
+      providers.push({ ...base, id: app.id, label: app.label, connected, plan: "free", aliases, baseUrl: app.baseUrl });
+      if (connected) for (const it of aliases) routes.push({ provider: app.id, ...it, local: true, http: { baseUrl: app.baseUrl, key: null, wire: wireModel(it.model), plan: "free", price: null } });
+    }
+    for (const it of CLOUD) {
+      if (state.hidden.includes(it.id)) continue;
+      const plan = planOf(it, state);
+      const { trains, deployments } = it.plans[plan]!;
+      const aliases = chosen(it.id, deployments.map(({ alias, model }) => ({ alias, model })));
+      const kept = state.keys[it.id];
+      const key = kept ? store.open(it.id, kept.sealed) : null;
+      const { id, label, keysUrl, signIn, needsAccountId } = it;
+      providers.push({ ...base, id, label: state.changes[id]?.label ?? label, keysUrl, signIn, needsAccountId, connected: key !== null, plan, plans: Object.keys(it.plans) as ProviderPlan[], trains, aliases });
+      if (key === null) continue;
+      for (const { alias, model } of aliases) {
+        const cost = deployments.find((d) => d.model === model);
+        const price = cost?.inputCostPerToken ? { input: cost.inputCostPerToken, output: cost.outputCostPerToken ?? 0 } : null;
+        routes.push({ provider: id, alias, model, local: false, http: { baseUrl: it.baseUrl.replace("{accountId}", kept!.accountId ?? ""), key, wire: wireModel(model), plan, price } });
+      }
+    }
+    for (const [id, it] of Object.entries(state.custom)) {
+      const kept = state.keys[id];
+      const key = kept ? store.open(id, kept.sealed) : null;
+      const connected = on(id) && (!kept || key !== null);
+      const aliases = Object.entries(it.models).map(([alias, model]) => ({ alias, model }));
+      providers.push({ ...base, id, label: it.label, custom: true, baseUrl: it.baseUrl, connected, plan: "free", plans: ["free"], trains: it.trains, aliases });
+      if (connected) for (const { alias, model } of aliases) routes.push({ provider: id, alias, model, local: false, http: { baseUrl: it.baseUrl, key, wire: model, plan: "free", price: null } });
+    }
+
+    const order = Object.fromEntries(JOBS.map(({ alias }) => [alias, state.order[alias] ?? FIRST.filter((id) => providers.some((p) => p.id === id))]));
+    const label = new Map([...CLOUD.map((it) => [it.id, it.label] as const), [CLAUDE_CODE, "Claude Code"] as const, [CHATGPT, "ChatGPT"] as const, ...apps.map((it) => [it.id, it.label] as const)]);
+    return {
+      list: { providers, hidden: state.hidden.map((id) => ({ id, label: label.get(id) ?? id })), order },
+      routes: Object.fromEntries(
+        JOBS.map(({ alias }) => {
+          const tried = tryOrder(providers.filter((p) => p.connected), alias, order[alias] ?? []);
+          return [alias, tried.flatMap((p) => routes.filter((r) => r.provider === p.id && r.alias === alias))];
+        }),
+      ),
+    };
+  };
+
+  const rebuild = async () => (view = build(await store.read()));
+
+  /** Looks for what's on this computer again, if it has been a while. */
+  const refresh = async (now = false) => {
+    const stale = now || Date.now() - appsAt > APPS_STALE_MS;
+    await Promise.all([
+      now ? claudeCode.look() : claudeCode.refresh(),
+      now ? chatGpt.look() : chatGpt.refresh(),
+      stale &&
+        look(fetchFn).then((found) => {
+          apps = found;
+          appsAt = Date.now();
+        }),
+    ]);
+    await rebuild();
+  };
+
+  const change = async (edit: (state: ModelState) => void) => {
+    await store.change(edit);
+    await rebuild();
+    return view.list;
+  };
+
+  const askHttp = async (http: NonNullable<Route["http"]>, route: Route, messages: Parameters<Gateway["stream"]>[1], signal: AbortSignal, options?: StreamOptions): Promise<GatewayStream> => {
+    let response: Response;
+    try {
+      response = await fetchFn(`${http.baseUrl}/chat/completions`, {
+        method: "POST",
+        redirect: "error",
+        headers: { "content-type": "application/json", ...(http.key && { authorization: `Bearer ${http.key}` }) },
+        signal,
+        body: JSON.stringify({
+          model: http.wire,
+          messages: messages.map(toWire),
+          stream: true,
+          stream_options: { include_usage: true },
+          // A free plan counts the room asked for against its limit, so only a paid one gets a ceiling on what a reply can cost.
+          ...(http.plan === "paid" && { max_tokens: MAX_REPLY_TOKENS }),
+          ...(route.provider === "ollama" && options?.thinking === false && { reasoning_effort: "none" }),
+          ...(options?.tools?.length && { tools: options.tools.map((tool) => ({ type: "function", function: tool })) }),
+        }),
+      });
+    } catch (err) {
+      if (signal.aborted) throw err;
+      throw new GatewayError("unreachable");
+    }
+    if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new GatewayError("gateway_error");
+    }
+    const { price } = http;
+    async function* chunks(body: ReadableStream<Uint8Array>) {
+      for await (const chunk of readStream(body)) {
+        if ("usage" in chunk && chunk.usage.costUsd === null && price) {
+          yield { usage: { ...chunk.usage, costUsd: (chunk.usage.inputTokens ?? 0) * price.input + (chunk.usage.outputTokens ?? 0) * price.output } };
+        } else yield chunk;
+      }
+    }
+    return { model: route.model, routing: "primary", chunks: chunks(response.body) };
+  };
+
+  const gateway: Gateway = {
+    aliases(): AliasInfo[] {
+      // Asked on every page: a model server started since shows within the minute.
+      void refresh().catch(() => undefined);
+      return JOBS.flatMap(({ alias, description }) => {
+        const routes = view.routes[alias] ?? [];
+        const [first] = routes;
+        const local = routes.find((it) => it.local)?.model;
+        return first ? [{ alias, description, model: first.model, fallback: routes.at(-1)!.model, ...(local ? { local } : {}) }] : [];
+      });
+    },
+
+    async stream(alias, messages, signal, options) {
+      const routes = (view.routes[alias] ?? []).filter((it) => !options?.localOnly || it.local);
+      let failure = new GatewayError("gateway_error");
+      const helps = helper.ready() ? options?.helper : undefined;
+      if (helps === "first") {
+        try {
+          // With someone else to ask, it doesn't get to use up the job's time starting.
+          return await helper.stream(messages, signal, routes.length > 0 ? HELPER_START_MS : undefined);
+        } catch (err) {
+          if (signal.aborted) throw err;
+        }
+      }
+      for (const [at, route] of routes.entries()) {
+        try {
+          const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await (route.provider === CHATGPT ? chatGpt : claudeCode).stream(alias, messages, signal, { quick: options?.thinking === false });
+          return at === 0 ? opened : { ...opened, routing: "fallback" };
+        } catch (err) {
+          if (signal.aborted || !(err instanceof GatewayError)) throw err;
+          failure = err;
+        }
+      }
+      if (helps === "last") return { ...(await helper.stream(messages, signal)), routing: "fallback" };
+      throw failure;
+    },
+
+    // No spending limit of its own: a plan has its own limits, and what runs here is free.
+    spend: async () => null,
+    reachable: async () => Object.values(view.routes).some((it) => it.length > 0),
+  };
+
+  const verify = async (it: CloudProvider, key: string, accountId?: string) => {
+    let response: Response;
+    try {
+      response = await fetchFn(it.verifyUrl.replace("{accountId}", accountId ?? ""), {
+        redirect: "error",
+        headers: it.verifyAuth === "anthropic" ? { "x-api-key": key, "anthropic-version": "2023-06-01" } : { authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(VERIFY_MS),
+      });
+    } catch {
+      throw new ProviderError("provider_unreachable");
+    }
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status === 401 || response.status === 403) throw new ProviderError("key_rejected");
+    if (!response.ok) throw new ProviderError("provider_unreachable");
+  };
+
+  const known = (id: string) => {
+    if (!view.list.providers.some((p) => p.id === id)) throw new ProviderError("not_found");
+  };
+  const keep = (id: string, key: string) => {
+    if (!store.canKeepKeys) throw new ProviderError("unavailable");
+    if (!KEY_SHAPE.test(key)) throw new ProviderError("invalid");
+    return store.seal(id, key);
+  };
+  const without = (ids: string[], id: string) => ids.filter((it) => it !== id);
+  const pending = new Map<string, { verifier: string; expires: number }>();
+
+  const connect: Providers["connect"] = async (id, { apiKey, accountId }) => {
+    known(id);
+    const cloud = CLOUD.find((it) => it.id === id);
+    const custom = view.list.providers.find((p) => p.id === id)?.custom;
+    if (!cloud && !custom) throw new ProviderError("invalid");
+    if (cloud?.needsAccountId && !accountId) throw new ProviderError("invalid");
+    const sealed = keep(id, apiKey);
+    if (cloud) await verify(cloud, apiKey, accountId);
+    return change((state) => {
+      state.keys[id] = { sealed, ...(accountId && { accountId }) };
+      state.off = without(state.off, id);
+    });
+  };
+
+  const providers: Providers = {
+    list: async () => {
+      await refresh();
+      return view.list;
+    },
+    connect,
+    async edit(id, { label, plan, models }) {
+      known(id);
+      const cloud = CLOUD.find((it) => it.id === id);
+      if (id === CLAUDE_CODE || id === CHATGPT || (plan && !cloud?.plans[plan])) throw new ProviderError("invalid");
+      if (Object.keys(models ?? {}).some((alias) => !JOBS.some((it) => it.alias === alias))) throw new ProviderError("invalid");
+      return change((state) => {
+        const custom = state.custom[id];
+        if (custom) {
+          if (label) custom.label = label;
+          for (const [alias, model] of Object.entries(models ?? {})) model === null ? delete custom.models[alias] : (custom.models[alias] = model);
+          return;
+        }
+        const mine = (state.changes[id] ??= {});
+        if (label) mine.label = label;
+        // Another plan runs other models, so choices made for the last one go with it.
+        if (plan && plan !== mine.plan) Object.assign(mine, { plan, models: undefined });
+        if (models) mine.models = { ...mine.models, ...models };
+      });
+    },
+    async remove(id) {
+      known(id);
+      if (id === CHATGPT) await chatGpt.signOut();
+      return change((state) => {
+        delete state.keys[id];
+        if (state.custom[id]) delete state.custom[id];
+        else state.hidden = [...without(state.hidden, id), id];
+      });
+    },
+    async disconnect(id) {
+      known(id);
+      if (id === CHATGPT) {
+        await chatGpt.signOut();
+        await rebuild();
+        return view.list;
+      }
+      return change((state) => {
+        delete state.keys[id];
+        // What's on this computer has no key to take out, so it's remembered as off.
+        if (!CLOUD.some((it) => it.id === id)) state.off = [...without(state.off, id), id];
+      });
+    },
+    restore: async (id) =>
+      change((state) => {
+        state.hidden = id === undefined ? [] : without(state.hidden, id);
+        if (id === undefined) state.changes = {};
+        else state.off = without(state.off, id);
+      }),
+    async add({ label, baseUrl, apiKey, trains, allowLocal, models }) {
+      const url = new URL(baseUrl);
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) throw new ProviderError("invalid");
+      // Without the switch for a home network, only an encrypted address.
+      if (url.protocol === "http:" && !allowLocal) throw new ProviderError("local_address");
+      if (Object.keys(models).some((alias) => !JOBS.some((it) => it.alias === alias))) throw new ProviderError("invalid");
+      if (Object.keys((await store.read()).custom).length >= MAX_CUSTOM) throw new ProviderError("invalid");
+      const id = `c-${randomBytes(4).toString("hex")}`;
+      const sealed = apiKey ? keep(id, apiKey) : null;
+      return change((state) => {
+        state.custom[id] = { label, baseUrl: url.href.replace(/\/$/, ""), trains, models };
+        if (sealed) state.keys[id] = { sealed };
+      });
+    },
+    async reorder(alias, ids) {
+      if (!JOBS.some((it) => it.alias === alias) || new Set(ids).size !== ids.length) throw new ProviderError("invalid");
+      for (const id of ids) known(id);
+      return change((state) => void (state.order[alias] = ids));
+    },
+    // What runs here is added by itself, so there's nothing left to offer.
+    scan: async () => {
+      await refresh(true);
+      return { found: [] };
+    },
+    async startSignIn(callbackUrl) {
+      if (!store.canKeepKeys) throw new ProviderError("unavailable");
+      const now = Date.now();
+      for (const [state, it] of pending) if (it.expires < now) pending.delete(state);
+      const verifier = randomBytes(32).toString("base64url");
+      const state = randomBytes(16).toString("hex");
+      pending.set(state, { verifier, expires: now + SIGN_IN_MS });
+      const back = new URL(callbackUrl);
+      back.searchParams.set("state", state);
+      const url = new URL("https://openrouter.ai/auth");
+      url.searchParams.set("callback_url", back.href);
+      url.searchParams.set("code_challenge", createHash("sha256").update(verifier).digest("base64url"));
+      url.searchParams.set("code_challenge_method", "S256");
+      url.searchParams.set("key_label", "Warpcore");
+      return url.href;
+    },
+    async finishSignIn(state, code) {
+      const it = pending.get(state);
+      pending.delete(state);
+      if (!it || it.expires < Date.now()) throw new ProviderError("invalid");
+      let response: Response;
+      try {
+        response = await fetchFn("https://openrouter.ai/api/v1/auth/keys", {
+          method: "POST",
+          redirect: "error",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code, code_verifier: it.verifier, code_challenge_method: "S256" }),
+          signal: AbortSignal.timeout(VERIFY_MS),
+        });
+      } catch {
+        throw new ProviderError("provider_unreachable");
+      }
+      const key = response.ok ? ((await response.json().catch(() => null)) as { key?: unknown } | null)?.key : null;
+      if (typeof key !== "string") throw new ProviderError(response.ok ? "provider_unreachable" : "key_rejected");
+      return connect("openrouter", { apiKey: key });
+    },
+    hostedByAlias: async () => Object.fromEntries(Object.entries(view.routes).map(([alias, routes]) => [alias, routes.slice(1).map((it) => it.model)])),
+  };
+
+  /** Asking to sign in also takes back an earlier "not this one". */
+  const wanted = (id: string) =>
+    change((state) => {
+      state.off = without(state.off, id);
+      state.hidden = without(state.hidden, id);
+    });
+
+  const status = async (): Promise<ThisComputer> => {
+    const state = await store.read();
+    const claude = claudeCode.status();
+    const off = claude.state === "ready" && (state.off.includes(CLAUDE_CODE) || state.hidden.includes(CLAUDE_CODE));
+    const gpt = chatGpt.status();
+    const gptOff = gpt.state === "ready" && (state.off.includes(CHATGPT) || state.hidden.includes(CHATGPT));
+    return {
+      chatGpt: { ...gpt, state: gptOff ? "off" : gpt.state },
+      claudeCode: { ...claude, state: off ? "off" : claude.state },
+      apps: apps.map((it) => ({ id: it.id, state: it.state, models: it.models.length })),
+      helper: helper.status(),
+      answers: Object.values(view.routes).some((it) => it.length > 0),
+      canKeepKeys: store.canKeepKeys,
+    };
+  };
+
+  return {
+    gateway,
+    providers,
+    thisComputer: {
+      status: async () => {
+        await refresh();
+        return status();
+      },
+      look: async () => {
+        await refresh(true);
+        return status();
+      },
+      signIn: async () => {
+        await wanted(CLAUDE_CODE);
+        await claudeCode.signIn();
+        return status();
+      },
+      chatGpt: async () => {
+        await wanted(CHATGPT);
+        chatGpt.signIn();
+        return status();
+      },
+      install: async () => {
+        await claudeCode.install();
+        return status();
+      },
+      /** Tries the helper's download again now, instead of at its next turn. */
+      helper: () => {
+        helper.get();
+        return status();
+      },
+      /** OpenRouter's sign-in page, for the person's own browser. */
+      openRouter: () => providers.startSignIn(signedInUrl),
+    },
+    start: () => {
+      helper.get();
+      return refresh(true);
+    },
+    stop: () => {
+      claudeCode.stop();
+      chatGpt.stop();
+      helper.stop();
+    },
+  };
+}
+export type LocalModels = ReturnType<typeof createLocalModels>;

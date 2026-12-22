@@ -4,18 +4,24 @@ import { NEW_PATH } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { PageAction } from "../shell/page-action";
 import { useConversation } from "../chat/conversation-state";
-import { useProjects } from "../shell/projects";
+import { onThisComputer, useProjects } from "../shell/projects";
 import { greetingName, useProfile } from "../shell/profile";
 import { useViewer } from "../shell/status";
 import { useAllTasks } from "../tasks/tasks-state";
 import { HomeBoard } from "./home-board";
 import { useReminders } from "./reminders";
-import { SetupList } from "./setup-list";
+import "./install-offer";
+import { phoneAnswered, setupAnswered } from "./setup-answered";
 
 /** Synapse tray design G13: loads apart, so Warpcore alone pays nothing for it. */
 const WorkspaceOnHome = lazy(() =>
   import("../workspace/glance").then((m) => ({ default: m.WorkspaceOnHome })),
 );
+
+/** Below the board, and read after it, so Home's first paint doesn't wait for notes. */
+const RecentOnHome = lazy(() => import("./recent").then((m) => ({ default: m.RecentOnHome })));
+/** Only for the first days, so it loads apart: Home stays light for everyone after that. */
+const FirstDays = lazy(() => import("./first-days").then((m) => ({ default: m.FirstDays })));
 
 /** "Good morning", "Good afternoon" or "Good evening", by the device's clock. */
 export function greeting(now = new Date()): string {
@@ -59,6 +65,7 @@ export function Home({ composer }: { composer: ReactNode }) {
   const name = greetingName(profile, viewer);
 
   const { phone } = useAppFrame();
+  const here = onThisComputer(viewer);
   // A phone says the greeting alone, so it fits beside its actions (page review, Home on a phone).
   const title =
     name === undefined || phone ? greeting() : `${greeting()}, ${name}`;
@@ -114,8 +121,17 @@ export function Home({ composer }: { composer: ReactNode }) {
               reminders={reminders.runs}
               onReminderDone={reminders.dismiss}
               asking={asking}
-              setup={<SetupList />}
+              setup={
+                <Suspense fallback={null}>
+                  {(here || !setupAnswered() || (phone && !phoneAnswered())) && <FirstDays here={here} />}
+                </Suspense>
+              }
             />
+          )}
+          {all && (
+            <Suspense fallback={null}>
+              <RecentOnHome />
+            </Suspense>
           )}
           {/* Synapse tray design G13: with Synapse too, its items and its Workspace row join Home. Nothing without it. */}
           {all && (

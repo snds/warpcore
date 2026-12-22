@@ -5,10 +5,14 @@
 // a page shipped in the app, and the only one that may call the computer.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod asks;
+mod folders;
+mod keys;
 mod local;
 mod log;
 mod server;
 mod setup;
+mod workspace;
 
 use setup::Place;
 use std::sync::Mutex;
@@ -35,10 +39,10 @@ fn preview_url() -> Option<url::Url> {
 
 /// The app's own server, while it runs.
 #[derive(Default)]
-struct Here(Mutex<Option<local::Local>>);
+pub struct Here(Mutex<Option<local::Local>>);
 
 /// Starts this computer's server unless it's up, and gives the address that lets the window in.
-fn start_here(app: &AppHandle) -> Result<url::Url, String> {
+pub fn start_here(app: &AppHandle) -> Result<url::Url, String> {
     let here = app.state::<Here>();
     let mut here = here.0.lock().map_err(|why| why.to_string())?;
     if let Some(running) = here.as_mut() {
@@ -52,14 +56,16 @@ fn start_here(app: &AppHandle) -> Result<url::Url, String> {
     let parts = paths.resource_dir().ok().and_then(|it| local::Parts::find(&it)).ok_or("this build has no server of its own")?;
     let data = paths.app_data_dir().map_err(|why| why.to_string())?.join("server");
     let log = app.clone();
-    let running = local::Local::start(&parts, &data, move |line| setup::note(&log, line))?;
+    let saved = setup::saved_file(app).map(|file| setup::Saved::read(&file)).unwrap_or_default();
+    let seal = keys::sealing_key().inspect_err(|why| setup::note(app, &format!("no key store, so no keys are kept: {why}"))).ok();
+    let running = local::Local::start(&parts, &data, &local::With { workspace: saved.workspace.as_deref(), seal: seal.as_deref(), synapse: !saved.synapse_off }, move |line| setup::note(&log, line))?;
     let door = running.door();
     *here = Some(running);
     Ok(door)
 }
 
 /// Stops this computer's server, if it runs.
-fn stop_here(app: &AppHandle) {
+pub fn stop_here(app: &AppHandle) {
     let gone = app.state::<Here>().0.lock().ok().and_then(|mut it| it.take());
     drop(gone);
 }
@@ -73,7 +79,8 @@ fn keep_here(app: &AppHandle) {
         loop {
             std::thread::sleep(Duration::from_secs(2));
             let stopped = app.state::<Here>().0.lock().is_ok_and(|mut it| it.as_mut().is_some_and(|it| !it.is_up()));
-            if !stopped {
+            // During setup there is no window to take back in, and the next question starts the server again.
+            if !stopped || app.get_webview_window(APP).is_none() {
                 continue;
             }
             starts.retain(|at| at.elapsed() < Duration::from_secs(300));
@@ -153,11 +160,22 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_autostart::Builder::new().app_name("Warpcore").build())
+        .plugin(tauri_plugin_dialog::init())
         .manage(Here::default())
         .invoke_handler(tauri::generate_handler![
             setup::setup_status,
             setup::setup_check_server,
             setup::setup_save,
+            folders::setup_allow_folders,
+            folders::setup_find_workspaces,
+            folders::setup_synced,
+            folders::setup_fetch,
+            folders::setup_suggest_workspace,
+            folders::setup_choose_folder,
+            folders::setup_create_workspace,
+            folders::setup_save_workspace,
+            asks::setup_ask,
             setup::setup_finish,
             setup::setup_log,
             setup::setup_report

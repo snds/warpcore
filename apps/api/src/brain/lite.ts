@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { blake3 } from "@noble/hashes/blake3";
-import { BrainError, lineDiff, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
+import { BrainError, lineDiff, noteLinks, renameNote, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
 
 /**
  * The lite brain (T2.3; D15, D18, D19): Warpcore's own workspace, in plain files, laid out as Synapse's blank
@@ -70,6 +70,9 @@ function textOf(file: string): string {
   return line ? `---\n${file.slice(line[0].length)}` : file;
 }
 
+/** A file with new text, keeping the id line `withId` added when it has one. */
+const rewritten = (raw: string, text: string, itemId: string) => (textOf(raw) === raw ? text : withId(text, itemId));
+
 /** Kinds by where a file sits, following Synapse's layout map for the blank workspace. */
 function kindOf(path: string, text: string): BrainItemKind {
   if (/^type:\s*decision\s*$/m.test(text.split("\n---")[0] ?? "") || /(^|\/)decisions\/[^/]+\.md$/.test(path)) return "decision";
@@ -99,7 +102,7 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
 
   type Entry = { version: number; hash: string; text: string; at: string };
   /** What's kept of a proposal: what's shown, and whether applying it made the file (so Undo removes it). */
-  type Stored = BrainProposal & { createdFile: boolean };
+  type Stored = BrainProposal & { createdFile: boolean; /** The rename gave the file its id line, so Undo takes it out again. */ addedId?: boolean };
 
   let seedCache: string | null = null;
   async function seed(): Promise<string> {
@@ -172,7 +175,8 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
     const itemId = idIn(raw) ?? nodeId(await seed(), await workspacePath(projectId, path));
     const text = textOf(raw);
     const history = await settle(itemId, text);
-    return { itemId, projectId, kind: kindOf(path, text), path, text, version: history.at(-1)!.version, hash: contentHash(text) };
+    const changedAt = await stat(file).then((s) => s.mtime.toISOString(), () => undefined);
+    return { itemId, projectId, kind: kindOf(path, text), path, text, version: history.at(-1)!.version, hash: contentHash(text), changedAt };
   }
 
   /** Every note in a folder: Markdown only, skipping hidden folders, tools' folders and cloned repos. */
@@ -210,7 +214,7 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
   };
   const proposalOf = (id: string) =>
     /^[0-9a-f-]{36}$/.test(id) ? readFile(proposalFile(id), "utf8").then(parseProposal, () => null) : Promise.resolve(null);
-  const shown = ({ createdFile: _c, ...proposal }: Stored): BrainProposal => proposal;
+  const shown = ({ createdFile: _c, addedId: _a, ...proposal }: Stored): BrainProposal => proposal;
 
   const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9$]+/).filter((w) => w.length > 2 && !COMMON.has(w)));
 
@@ -229,6 +233,75 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
       start = i + 1;
     }
     return best;
+  }
+
+  async function resolve(itemId: BrainItemId): Promise<BrainNote | null> {
+    if (!/^n-[0-9a-z]{8}$/.test(itemId)) return null;
+    for (const scope of [null, ...(await options.projects()).map((p) => p.id)]) {
+      const found = (await notesIn(scope).catch(() => [])).find((n) => n.itemId === itemId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /** The id a new note at a path gets. A note that moved away keeps the id that path gave it, so this one gets the next. */
+  async function newId(projectId: string | null, path: string): Promise<string> {
+    const at = await workspacePath(projectId, path);
+    for (let n = 1; ; n++) {
+      const id = nodeId(await seed(), n === 1 ? at : `${at}\0${n}`);
+      const holder = await resolve(id);
+      if (!holder || (holder.projectId === projectId && holder.path === path)) return id;
+    }
+  }
+
+  /** A note with its scope's links, which are the only ones it can reach. */
+  async function linked(itemId: BrainItemId) {
+    const note = await resolve(itemId);
+    if (!note) throw new BrainError("not_found");
+    return { note, scope: noteLinks(await notesIn(note.projectId)) };
+  }
+
+  /**
+   * Makes a rename, or takes it back. Every note is checked first, so an edit made since stops all of it. The new file
+   * is written before the old one goes, so a stop part way never loses a note; a failed write puts the others back.
+   */
+  async function move(proposal: Stored, state: "applied" | "undone"): Promise<BrainNote> {
+    const on = state === "applied";
+    const [source, target] = on ? [proposal.from!, proposal.path] : [proposal.path, proposal.from!];
+    const now = (n: { before: string | null; after: string }) => (on ? n.before! : n.after);
+    const next = (n: { before: string | null; after: string }) => (on ? n.after : n.before!);
+    const [sourceFile, targetFile] = [await fileFor(proposal.projectId, source), await fileFor(proposal.projectId, target)];
+    if (await stat(targetFile).then(() => true, () => false)) throw new BrainError(on ? "taken" : "changed");
+    const raw = await readNote(sourceFile);
+    if (raw === null || textOf(raw) !== now(proposal)) throw new BrainError("changed");
+    const others: { itemId: string; file: string; raw: string; text: string; next: string }[] = [];
+    for (const n of proposal.also ?? []) {
+      const file = await fileFor(proposal.projectId, n.path);
+      const found = await readNote(file);
+      if (found === null || textOf(found) !== now(n)) throw new BrainError("changed");
+      others.push({ itemId: n.itemId, file, raw: found, text: textOf(found), next: next(n) });
+    }
+    const itemId = proposal.itemId!;
+    // Ids without a line come from the path, so a note that moves carries its own from here.
+    const addedId = on ? idIn(raw) === null : proposal.addedId;
+    const content = on && addedId ? withId(next(proposal), itemId) : !on && addedId ? next(proposal) : rewritten(raw, next(proposal), itemId);
+    await settle(itemId, now(proposal));
+    for (const o of others) await settle(o.itemId, o.text);
+    const written: typeof others = [];
+    try {
+      await atomicWrite(targetFile, content);
+      for (const o of others) {
+        await atomicWrite(o.file, rewritten(o.raw, o.next, o.itemId));
+        written.push(o);
+      }
+      await atomicWrite(proposalFile(proposal.id), JSON.stringify({ ...proposal, state, addedId }));
+    } catch (err) {
+      for (const o of written) await atomicWrite(o.file, o.raw).catch(() => undefined);
+      await rm(targetFile, { force: true }).catch(() => undefined);
+      throw err;
+    }
+    await rm(sourceFile);
+    return (await noteAt(proposal.projectId, target))!;
   }
 
   return {
@@ -258,16 +331,23 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
 
     async nameItem(projectId, path) {
       const raw = await readNote(await fileFor(projectId, path));
-      return (raw && idIn(raw)) ?? nodeId(await seed(), await workspacePath(projectId, path));
+      return (raw && idIn(raw)) ?? newId(projectId, path);
     },
 
-    async resolve(itemId: BrainItemId) {
-      if (!/^n-[0-9a-z]{8}$/.test(itemId)) return null;
-      for (const scope of [null, ...(await options.projects()).map((p) => p.id)]) {
-        const found = (await notesIn(scope).catch(() => [])).find((n) => n.itemId === itemId);
-        if (found) return found;
-      }
-      return null;
+    resolve,
+
+    async links(itemId) {
+      const { note, scope } = await linked(itemId);
+      return scope.links(note);
+    },
+
+    async backlinks(itemId) {
+      const { note, scope } = await linked(itemId);
+      return scope.backlinks(note);
+    },
+
+    async suggest(projectId, prefix) {
+      return noteLinks(await notesIn(projectId)).suggest(prefix);
     },
 
     async propose({ projectId, path, after }) {
@@ -275,6 +355,24 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
       const before = current?.text ?? null;
       const proposal: Stored = {
         id: randomUUID(), itemId: current?.itemId ?? null, projectId, path, before, after, diff: lineDiff(before, after),
+        state: "waiting", createdAt: new Date(clock()).toISOString(), createdFile: false,
+      };
+      await atomicWrite(proposalFile(proposal.id), JSON.stringify(proposal));
+      return shown(proposal);
+    },
+
+    async renames() {
+      return true;
+    },
+
+    async rename(itemId, path) {
+      const { note } = await linked(itemId);
+      cleanPath(path);
+      const plan = renameNote(await notesIn(note.projectId), itemId, path);
+      if (await stat(await fileFor(note.projectId, path)).then(() => true, () => false)) throw new BrainError("taken");
+      const [own, ...also] = plan.notes;
+      const proposal: Stored = {
+        id: randomUUID(), itemId, projectId: note.projectId, path, from: plan.from, before: own!.before, after: own!.after, diff: own!.diff, also,
         state: "waiting", createdAt: new Date(clock()).toISOString(), createdFile: false,
       };
       await atomicWrite(proposalFile(proposal.id), JSON.stringify(proposal));
@@ -296,11 +394,12 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
       const proposal = await proposalOf(proposalId);
       if (!proposal) throw new BrainError("not_found");
       if (proposal.state !== "waiting") throw new BrainError("not_waiting");
+      if (proposal.from !== undefined) return move(proposal, "applied");
       const file = await fileFor(proposal.projectId, proposal.path);
       const raw = await readNote(file);
       // Made against another text: applying it now would lose the edit made since.
       if ((raw === null ? null : textOf(raw)) !== proposal.before) throw new BrainError("changed");
-      const itemId = (raw && idIn(raw)) ?? nodeId(await seed(), await workspacePath(proposal.projectId, proposal.path));
+      const itemId = (raw && idIn(raw)) ?? (await newId(proposal.projectId, proposal.path));
       if (raw !== null) await settle(itemId, textOf(raw));
       // Keep the file's own id line where it was; a new note gets one the way Synapse's Create adds it.
       await atomicWrite(file, raw !== null && idIn(raw) ? withId(proposal.after, itemId) : raw !== null ? proposal.after : withId(proposal.after, itemId));
@@ -311,6 +410,7 @@ export function createLiteBrain(options: LiteOptions): BrainProvider {
     async undo(proposalId) {
       const proposal = await proposalOf(proposalId);
       if (proposal?.state !== "applied") return null;
+      if (proposal.from !== undefined) return move(proposal, "undone");
       const file = await fileFor(proposal.projectId, proposal.path);
       await atomicWrite(proposalFile(proposalId), JSON.stringify({ ...proposal, state: "undone" }));
       if (proposal.before === null) {

@@ -3,6 +3,8 @@ import { useOpenCreate } from "../shell/create";
 import { useProjects } from "../shell/projects";
 import { useConversation } from "./conversation-state";
 import { useRewrite } from "./rewrite-button";
+import { onThisComputer } from "../shell/projects";
+import { useViewer } from "../shell/status";
 
 /**
  * The composer's tools row, as the canvas draws it (New chat, page review): `+` first, then the project chip. The
@@ -28,6 +30,8 @@ function AddMenu() {
   const { session } = useConversation();
   const { can, rewrite } = useRewrite();
   const openCreate = useOpenCreate();
+  // Nothing runs a task on the desktop app's own server yet.
+  const here = onThisComputer(useViewer());
   return (
     <AdaptiveMenu title="Add" side="top" align="start" trigger={<IconButton icon="add" size="icon-sm" label="Add" />}>
       {session && (
@@ -39,7 +43,7 @@ function AddMenu() {
         </>
       )}
       <AdaptiveMenuItem icon="task" onSelect={() => openCreate("task")}>
-        Start a task
+        {here ? "Plan a task" : "Start a task"}
       </AdaptiveMenuItem>
       <AdaptiveMenuItem icon="document" onSelect={() => openCreate("doc")}>
         Write a doc

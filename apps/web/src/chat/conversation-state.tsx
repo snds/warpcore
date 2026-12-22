@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { isLocalModel, type AliasInfo, type ChecklistItem, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
+import { staysHere, type AliasInfo, type ChecklistItem, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
@@ -741,8 +741,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const newAfter = newMark && newMark.id === openId ? newMark.seq : null;
   const unread = useMemo(() => new Set(positions ? sessions.filter((s) => isUnread(s, positions)).map((s) => s.id) : []), [positions, sessions]);
 
-  // A work conversation can't reach a cloud account, so an alias that starts on one isn't on offer.
-  const offered = useMemo(() => (partition === "work" ? aliases.filter((a) => isLocalModel(a.model)) : aliases), [aliases, partition]);
+  // A work conversation can't reach a cloud account, so an alias with nothing on this computer isn't on offer.
+  const offered = useMemo(() => (partition === "work" ? aliases.filter(staysHere) : aliases), [aliases, partition]);
 
   // Strongest, chosen earlier, isn't available in a work conversation, which goes by Auto instead.
   const shownChoice = aliasChoice === AUTO || offered.some((a) => a.alias === aliasChoice) || aliases.length === 0 ? aliasChoice : AUTO;

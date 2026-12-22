@@ -3,11 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "Shared types and schemas between the Warpcore web app and its API.",
   "exports": {
     ".": "./src/index.ts",
     "./ask-form": "./src/ask-form.ts",
-    "./html-blocks": "./src/html-blocks.ts"
+    "./html-blocks": "./src/html-blocks.ts",
+    "./push": "./src/push.ts",
+    "./this-computer": "./src/this-computer.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

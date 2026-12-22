@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@warpcore/contracts";
-import { forgetSetupProjects, SETUP_KEY, SetupList, setupSteps } from "./setup-list";
+import { forgetSetupProjects, SetupList, setupSteps } from "./setup-list";
+import { SETUP_KEY } from "./setup-answered";
 import { CONNECTORS_CHANGED } from "../shell/ftu-setup";
 
 const project = (over: Partial<Project> = {}): Project =>
@@ -32,9 +33,9 @@ afterEach(() => {
 
 describe("G10: the setup steps", () => {
   it("tick themselves from what the projects say", () => {
-    expect(setupSteps([], { phone: false, standalone: false })).toMatchObject({ project: false, repo: false, linear: false, install: null });
-    const done = setupSteps([project({ repos: [{ remote: "git@x:y.git", baseRef: "main" }] as Project["repos"], linear: true })], { phone: true, standalone: true });
-    expect(done).toMatchObject({ project: true, repo: true, linear: true, install: true });
+    expect(setupSteps([])).toMatchObject({ project: false, repo: false, linear: false });
+    const done = setupSteps([project({ repos: [{ remote: "git@x:y.git", baseRef: "main" }] as Project["repos"], })], { linearSignedIn: true });
+    expect(done).toMatchObject({ project: true, repo: true, linear: true });
   });
 });
 
@@ -42,10 +43,12 @@ describe("G10: the setup list on Home", () => {
   it("shows what's left once the projects are read, and Hide keeps it gone", async () => {
     answer([]);
     render(<SetupList />);
-    expect(await screen.findByRole("region", { name: "Set up Warpcore" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Get started" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "New project" })).toBeTruthy();
+    // It goes on a project, so it waits for one.
+    expect(screen.queryByText("Add a repo")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Hide" }));
-    expect(screen.queryByRole("region", { name: "Set up Warpcore" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
     expect(localStorage.getItem(SETUP_KEY)).toBe("hidden");
   });
 
@@ -57,7 +60,7 @@ describe("G10: the setup list on Home", () => {
     server.linear = "connected";
     await new Promise((r) => setTimeout(r, 600));
     window.dispatchEvent(new Event(CONNECTORS_CHANGED));
-    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Set up Warpcore" })?.textContent ?? null).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Get started" })?.textContent ?? null).toBeNull());
     // Finished is for good.
     expect(localStorage.getItem(SETUP_KEY)).toBe("done");
   });
@@ -70,15 +73,22 @@ describe("G10: the setup list on Home", () => {
     await new Promise((r) => setTimeout(r, 600));
     window.dispatchEvent(new Event("focus"));
     await vi.waitFor(() => expect(screen.queryByRole("button", { name: "New project" })).toBeNull());
-    expect(screen.getByRole("region", { name: "Set up Warpcore" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Get started" })).toBeTruthy();
+  });
+
+  it("doesn't take a project's own Linear setting, on from the start, for a sign-in", async () => {
+    answer([project({ repos: [REPO], linear: true })]);
+    render(<SetupList />);
+    expect(await screen.findByRole("link", { name: "Connect Linear" })).toBeTruthy();
   });
 
   it("goes once every step is done", async () => {
+    server.linear = "connected";
     const fetched = answer([project({ repos: [REPO], linear: true })]);
     render(<SetupList />);
     await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByRole("region", { name: "Set up Warpcore" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
     expect(localStorage.getItem(SETUP_KEY)).toBe("done");
   });
 });
