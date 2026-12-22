@@ -46,8 +46,8 @@ type Host = {
   goes: Map<string, BrainLink["to"]> | null;
   /** The notes this page already holds, for a preview. */
   notes: Map<string, BrainNote>;
-  /** Starts a note under a name nothing has yet. */
-  onWrite: (path: string) => void;
+  /** Starts a note under a name nothing has yet. Null where notes can only be read. */
+  onWrite: ((path: string) => void) | null;
 };
 const HostContext = createContext<Host | null>(null);
 
@@ -81,10 +81,12 @@ function NoteLink({ written }: { written: Written }) {
   const press = useLongPress(only ? () => setPeek(true) : undefined);
 
   if (!to) return <span>{words}</span>;
+  const { onWrite } = host;
+  if (to.length === 0 && !onWrite) return <span>{words}</span>;
   if (to.length === 0)
     return (
       <HoverCard>
-        <HoverCardTrigger render={<button type="button" data-link="unwritten" className={UNWRITTEN} aria-label={`${words}, no note yet. Write it`} onClick={() => host.onWrite(pathFor(target))} />}>{words}</HoverCardTrigger>
+        <HoverCardTrigger render={<button type="button" data-link="unwritten" className={UNWRITTEN} aria-label={`${words}, no note yet. Write it`} onClick={() => onWrite?.(pathFor(target))} />}>{words}</HoverCardTrigger>
         <HoverCardContent side="bottom">
           <HoverCardTitle>No note yet</HoverCardTitle>
           <p className="text-text-secondary">Select it to write one.</p>
@@ -152,7 +154,7 @@ function NoteLink({ written }: { written: Written }) {
 }
 
 /** A note's text, with its `[[links]]` live. `links` is null until the brain has said where they go. */
-export function NoteText({ note, notes, links, onWrite }: { note: BrainNote; notes: BrainNote[]; links: BrainLink[] | null; onWrite: (path: string) => void }) {
+export function NoteText({ note, notes, links, onWrite }: { note: BrainNote; notes: BrainNote[]; links: BrainLink[] | null; onWrite: ((path: string) => void) | null }) {
   const host = useMemo<Host>(
     () => ({ note, notes: new Map(notes.map((n) => [n.itemId, n])), goes: links && new Map(links.map((l) => [l.target, l.to])), onWrite }),
     [note, notes, links, onWrite],

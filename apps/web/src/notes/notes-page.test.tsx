@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrainNote, BrainNotesResponse, BrainProposal } from "@warpcore/contracts";
-import { ApiFailure } from "../chat/api";
+import { ApiFailure, Offline } from "../chat/api";
+import { reportDown, reportUp, resetConnection } from "../chat/connection";
+import { resetOfflineStore } from "../chat/offline-store";
 import { notesApi as api } from "./notes-api";
 import { openLink } from "./link-menu";
 import { citedLines, NotesPage } from "./notes-page";
@@ -260,5 +262,59 @@ describe("Links between notes", () => {
     expect(openLink("a [[bo]] c", 10)).toBeNull();
     expect(openLink("a [[bo|x", 8)).toBeNull();
     expect(openLink("a [[bo\nx", 8)).toBeNull();
+  });
+});
+
+describe("With no connection (w7-02)", () => {
+  const plan = note("notes/plan.md", "The plan.\n\nSee [[home base]] and [[nowhere]].");
+  const home = note("notes/home base.md", "Home.");
+  const seen: BrainNotesResponse = { notes: [plan, home], proposals: [proposal("p1", "notes/plan.md", "waiting", "a", "b"), proposal("p2", "notes/home base.md", "applied", "a", "b")], renames: true, asOf: "2026-11-22T10:00:00.000Z" };
+  const lose = () => {
+    const gone = new Offline(new Error("gone"));
+    vi.spyOn(api, "notes").mockRejectedValue(gone);
+    vi.spyOn(api, "links").mockRejectedValue(gone);
+    vi.spyOn(api, "project").mockRejectedValue(gone);
+    act(() => reportDown());
+  };
+  afterEach(() => {
+    cleanup();
+    resetConnection();
+    resetOfflineStore();
+  });
+
+  it("opens the notes read here before, links and all, and offers no change", async () => {
+    reads(seen);
+    render(<NotesPage route={at()} />);
+    await screen.findByText("Board");
+    await screen.findByRole("list", { name: "Notes" });
+    cleanup();
+
+    lose();
+    render(<NotesPage route={at(null, plan.itemId)} />);
+    const open = await screen.findByRole("region", { name: "notes/plan.md" });
+    expect(screen.getByText("Board")).toBeInTheDocument();
+    await waitFor(() => expect(within(open).getByText("home base")).toHaveAttribute("data-link"));
+    // A name nothing has yet is only words here: there's no writing it.
+    expect(within(open).queryByRole("button", { name: /no note yet/ })).toBeNull();
+    for (const name of ["New note", "Edit", "Rename", "Accept", "Undo"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.queryByText("Notes couldn't be loaded.")).toBeNull();
+  });
+
+  it("says so when the project's notes were never read here", async () => {
+    lose();
+    render(<NotesPage route={at()} />);
+    expect(await screen.findByText("Notes couldn't be loaded.")).toBeInTheDocument();
+  });
+
+  it("reads them again once back, and they can be changed", async () => {
+    reads(seen);
+    render(<NotesPage route={at(null, plan.itemId)} />);
+    await screen.findByRole("button", { name: "Edit" });
+    lose();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Edit" })).toBeNull());
+    reads({ ...seen, notes: [note("notes/plan.md", "Changed elsewhere."), home] });
+    act(() => reportUp());
+    expect(await screen.findByText("Changed elsewhere.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
   });
 });

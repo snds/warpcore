@@ -15,8 +15,10 @@ import {
   TextField,
   useAppFrame,
 } from "@unicron/ui";
-import { fixedName, headingKey, noteName, type BrainItemKind, type BrainLinksResponse, type BrainNote, type BrainNotesResponse, type BrainProposal } from "@warpcore/contracts";
-import { ApiFailure } from "../chat/api";
+import { fixedName, headingKey, noteLinks, noteName, type BrainItemKind, type BrainLinksResponse, type BrainNote, type BrainNotesResponse, type BrainProposal } from "@warpcore/contracts";
+import { ApiFailure, Offline } from "../chat/api";
+import { useOnline } from "../chat/connection";
+import { offlineNotes } from "./offline-notes";
 import { notesApi } from "./notes-api";
 import { notesPath, type Route } from "../chat/route";
 import { meta } from "../shell/format";
@@ -56,10 +58,12 @@ export function citedLines(text: string, lines: { from: number; to: number }): s
  * What the project knows (T2.7): a project's notes, or the person's own workspace (`me`). Changes an agent proposed
  * wait at the top, each with its diff and Accept. A person's own edit is saved at once. Anything accepted or saved
  * can be undone, from the toast or from Changed lately. A citation's address opens its note at the cited lines.
+ * With no connection, the notes read here before still open, to read only (w7-02).
  */
 export function NotesPage({ route }: { route: NotesRoute }) {
   const { phone } = useAppFrame();
   const undoToast = useUndoToast();
+  const online = useOnline();
   const [read, setRead] = useState<BrainNotesResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [name, setName] = useState<string | null>(null);
@@ -70,24 +74,46 @@ export function NotesPage({ route }: { route: NotesRoute }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const load = useCallback(
-    () =>
-      notesApi.notes(route.project).then(
-        (next) => {
-          setRead(next);
-          setFailed(false);
-        },
-        () => setFailed(true),
-      ),
-    [route.project],
-  );
+  // The project on screen, so an answer for the one before it is dropped.
+  const project = useRef(route.project);
+  const naming = useRef<Promise<string | null>>(Promise.resolve(null));
+
+  const load = useCallback(async () => {
+    const asked = route.project;
+    try {
+      const next = await notesApi.notes(asked);
+      void naming.current.then((name) => offlineNotes.keepNotes(asked, next, name));
+      if (project.current !== asked) return;
+      setRead(next);
+      setFailed(false);
+    } catch (err) {
+      if (err instanceof ApiFailure && (err.status === 403 || err.status === 404)) void offlineNotes.forgetNotes(asked);
+      const kept = err instanceof Offline ? await offlineNotes.notes(asked) : undefined;
+      if (project.current !== asked) return;
+      if (kept) {
+        setRead(kept.read);
+        setName(kept.name);
+      }
+      setFailed(!kept);
+    }
+  }, [route.project]);
 
   useEffect(() => {
+    project.current = route.project;
     setRead(null);
+    setName(null);
+  }, [route.project]);
+
+  // Read again once the connection's back, so nothing kept outlives the server's answer. Losing it asks for nothing.
+  const lastAsked = useRef<string | null>(null);
+  useEffect(() => {
+    const asked = route.project;
+    if (!online && lastAsked.current === asked) return;
+    lastAsked.current = asked;
+    naming.current = asked === "me" ? Promise.resolve(null) : notesApi.project(asked).then((p) => p.name, () => null);
+    void naming.current.then((name) => name && project.current === asked && setName(name));
     void load();
-    if (route.project === "me") setName(null);
-    else notesApi.project(route.project).then((p) => setName(p.name), () => setName(null));
-  }, [load, route.project]);
+  }, [load, route.project, online]);
 
   // A link followed, or Back: the page stays, and the note it names opens.
   useEffect(() => {
@@ -156,7 +182,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
       size={phone ? "md" : "lg"}
       overline={meta(waiting.length > 0 && `${waiting.length} waiting`) || undefined}
       title={title}
-      actions={<PageAction phone={phone} icon="add" label="New note" primary onClick={() => startNew()} />}
+      actions={online && <PageAction phone={phone} icon="add" label="New note" primary onClick={() => startNew()} />}
     />
   );
 
@@ -216,9 +242,11 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                                 <Button variant="secondary" size="sm" aria-expanded={seen} onClick={toggle}>
                                   {seen ? "Hide diff" : "See diff"}
                                 </Button>
-                                <Button size="sm" disabled={busy} onClick={() => void accept(proposal)}>
-                                  Accept
-                                </Button>
+                                {online && (
+                                  <Button size="sm" disabled={busy} onClick={() => void accept(proposal)}>
+                                    Accept
+                                  </Button>
+                                )}
                               </>
                             }
                           />
@@ -235,15 +263,15 @@ export function NotesPage({ route }: { route: NotesRoute }) {
               </section>
             )}
 
-            {open && !editing && <OpenNote key={open.itemId} note={open} notes={notes} at={route.item === open.itemId ? (route.at ?? null) : null} onWrite={startNew} cited={cited} lines={route.item === open.itemId ? route.lines : null} busy={busy} onEdit={() => setEditing({ path: open.path, text: open.text, isNew: false })} onRename={read.renames && !fixedName(open.path) ? () => setRenaming(true) : null} />}
+            {open && !editing && <OpenNote key={open.itemId} note={open} notes={notes} at={route.item === open.itemId ? (route.at ?? null) : null} onWrite={online ? startNew : null} cited={cited} lines={route.item === open.itemId ? route.lines : null} busy={busy} onEdit={online ? () => setEditing({ path: open.path, text: open.text, isNew: false }) : null} onRename={online && read.renames && !fixedName(open.path) ? () => setRenaming(true) : null} />}
             {open && renaming && <RenameNote key={`rename ${open.itemId}`} note={open} notes={notes} onOpenChange={setRenaming} onRenamed={renamed} />}
 
             {notes.length === 0 && !editing ? (
               <EmptyState
                 title="No notes yet"
                 body="What you and your agents keep about this work shows here."
-                actionLabel="New note"
-                onAction={() => startNew()}
+                actionLabel={online ? "New note" : undefined}
+                onAction={online ? () => startNew() : undefined}
               />
             ) : (
               notes.length > 0 && (
@@ -283,9 +311,11 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                       metaStyle="plain"
                       meta={proposal.from ? `Renamed from ${proposal.from}` : proposal.before === null ? "Added" : "Changed"}
                       action={
-                        <Button variant="secondary" size="sm" disabled={busy} onClick={() => void undo(proposal)}>
-                          Undo
-                        </Button>
+                        online && (
+                          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void undo(proposal)}>
+                            Undo
+                          </Button>
+                        )
                       }
                     />
                   ))}
@@ -314,10 +344,11 @@ type OpenNoteProps = {
   cited: string | null;
   lines: { from: number; to: number } | null;
   busy: boolean;
-  onEdit: () => void;
+  /** Null with no connection: the note can be read, not changed. */
+  onEdit: (() => void) | null;
   /** Null when the notes can't be renamed here, or this one's name is fixed. */
   onRename: (() => void) | null;
-  onWrite: (path: string) => void;
+  onWrite: ((path: string) => void) | null;
 };
 
 /** One note, read: the cited lines first when a citation opened it, then the whole note, then what links to it. */
@@ -332,12 +363,17 @@ function OpenNote({ note, notes, at, cited, lines, busy, onEdit, onRename, onWri
     let live = true;
     notesApi.links(note.itemId).then(
       (next) => live && setLinks(next),
-      () => live && setLinks("failed"),
+      (err) => {
+        if (!live) return;
+        // The same rules the server uses, over the notes kept here.
+        const here = err instanceof Offline ? noteLinks(notes) : null;
+        setLinks(here ? { links: here.links(note), backlinks: here.backlinks(note) } : "failed");
+      },
     );
     return () => {
       live = false;
     };
-  }, [note.itemId, notes, tries]);
+  }, [note, notes, tries]);
 
   useEffect(() => {
     if (at && body.current) placeIn(body.current, at)?.scrollIntoView?.({ block: "start" });
@@ -358,9 +394,11 @@ function OpenNote({ note, notes, at, cited, lines, busy, onEdit, onRename, onWri
                   Rename
                 </Button>
               )}
-              <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
-                Edit
-              </Button>
+              {onEdit && (
+                <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
+                  Edit
+                </Button>
+              )}
             </span>
           }
         />
