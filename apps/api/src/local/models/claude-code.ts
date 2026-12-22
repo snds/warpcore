@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { ClaudeCodeState, ThisComputer } from "@warpcore/contracts";
+import type { ClaudeCodeState, ThisComputer } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
 import { ask, command, environment, findProgram } from "./programs";

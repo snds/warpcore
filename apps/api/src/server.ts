@@ -16,6 +16,7 @@ import { createProviders } from "./providers";
 import { createChatGpt } from "./local/models/chatgpt";
 import { createClaudeCode } from "./local/models/claude-code";
 import { createLocalModels } from "./local/models/models";
+import { createTools } from "./local/tools/tools";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
 import { createSealer } from "./sources/seal";
@@ -106,6 +107,7 @@ const localModels = local?.folder
       signedInUrl: `http://127.0.0.1:${config.port}${SIGNED_IN}`,
     })
   : null;
+const tools = local?.folder ? createTools({ file: join(local.folder, "tools.json"), synapseOff: process.env.SY_SERVICE_SOCKET === "off" }) : null;
 void localModels?.start().catch((err: unknown) => console.error("looking for models on this computer failed:", err instanceof Error ? err.name : "unknown"));
 const chatGateway = localModels ? tracedGateway(localModels.gateway) : config.gateway ? tracedGateway(createGateway(config.gateway)) : null;
 // T1.8: queued tasks wait while the model gateway can't be reached.
@@ -209,7 +211,7 @@ const app = createApp(
   config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null,
   // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
   findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
-  localModels?.thisComputer ?? null,
+  localModels && tools ? { models: localModels.thisComputer, tools } : null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
@@ -239,6 +241,7 @@ const stop = () => {
   stopUpdates();
   stopAutomations();
   localModels?.stop();
+  tools?.stop();
   internal?.close();
   void tracer().flush();
   setTimeout(() => void (local?.release(close) ?? Promise.resolve()).finally(() => process.exit(0)), 500);

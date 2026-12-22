@@ -30,8 +30,8 @@ if (host) show(host);
 // Only `pnpm dev:setup` has a stand-in, set up on "this computer" with `?here`, with no workspace with `?none`, with
 // the folder request closed with `?closed`, and with Claude Code's sign-in ended (`?expired`) or not finished (`?failed`). The built page outside the app has nothing to set up.
 else if (import.meta.env.DEV)
-  void import("./stand-in").then(({ standInHost, NOTHING, FAILED }) => {
+  void import("./stand-in").then(({ standInHost, NOTHING, FAILED, NO_TOOLS, TWO_ACCOUNTS }) => {
     const asked = new URLSearchParams(location.search);
-    const standIn = standInHost({ canRunHere: asked.has("here") }, asked.has("none") ? { found: [], computer: NOTHING } : asked.has("expired") ? { computer: { claudeCode: { state: "expired", signInUrl: null, failed: null } } } : asked.has("failed") ? { computer: FAILED, key: "key_rejected" } : {});
+    const standIn = standInHost({ canRunHere: asked.has("here") }, asked.has("none") ? { found: [], computer: NOTHING, tools: NO_TOOLS } : asked.has("expired") ? { computer: { claudeCode: { state: "expired", signInUrl: null, failed: null } } } : asked.has("failed") ? { computer: FAILED, key: "key_rejected", tools: TWO_ACCOUNTS } : {});
     show(asked.has("closed") ? { ...standIn, allowFolders: async () => false } : standIn);
   });

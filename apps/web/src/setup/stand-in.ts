@@ -1,4 +1,5 @@
-import type { ProviderInfo, ThisComputer } from "@warpcore/contracts";
+import type { ProviderInfo } from "@warpcore/contracts";
+import type { ThisComputer, ToolsHere } from "@warpcore/contracts/this-computer";
 import type { CreatedWorkspace, FoundWorkspace, LogPart, ServerCheck, SetupHost, SetupStatus } from "./host";
 
 export const FOUND: FoundWorkspace[] = [
@@ -13,8 +14,23 @@ const missing: ThisComputer["apps"] = [
 export const NOTHING: Partial<ThisComputer> = { claudeCode: { state: "missing", signInUrl: null, failed: null }, apps: missing, answers: false };
 export const FAILED: Partial<ThisComputer> = { claudeCode: { state: "signed-out", signInUrl: null, failed: "sign-in" }, apps: [{ id: "ollama", state: "off", models: 0 }], answers: false };
 
+const github: ToolsHere["github"] = { state: "ready", accounts: [{ login: "ana", kind: null, repos: 14, folder: "~/Projects" }], unmatched: [], code: null, canSignIn: true, failed: false };
+export const TOOLS: ToolsHere = { github, synapse: "on" };
+export const TWO_ACCOUNTS: ToolsHere = {
+  github: {
+    ...github,
+    accounts: [
+      { login: "ana", kind: "personal", repos: 14, folder: "~/Projects" },
+      { login: "ana-acme", kind: "work", repos: 6, folder: "~/Work" },
+    ],
+    unmatched: [{ repo: "lost/old-prototype", folder: "~/Projects/old-prototype" }],
+  },
+  synapse: "on",
+};
+export const NO_TOOLS: ToolsHere = { github: { ...github, state: "signed-out", accounts: [] }, synapse: "missing" };
+
 /** A computer that answers from memory: for the tests, and for looking at setup in a browser (`pnpm dev:setup`). */
-export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?: ServerCheck; log?: LogPart[]; found?: FoundWorkspace[]; created?: CreatedWorkspace; computer?: Partial<ThisComputer>; key?: string } = {}): SetupHost {
+export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?: ServerCheck; log?: LogPart[]; found?: FoundWorkspace[]; created?: CreatedWorkspace; computer?: Partial<ThisComputer>; tools?: ToolsHere; key?: string } = {}): SetupHost {
   const status: SetupStatus = { platform: "mac", versions: "Warpcore 0.0.0 · macOS 26.2", canRunHere: false, home: null, serverUrl: null, workspace: null, ...over };
   const computer: ThisComputer = {
     claudeCode: { state: "ready", signInUrl: null, failed: null },
@@ -27,6 +43,8 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
     canKeepKeys: true,
     ...answers.computer,
   };
+  let tools = structuredClone(answers.tools ?? TOOLS);
+  const nowHas = async (change: Partial<ToolsHere["github"]>) => (tools = { ...tools, github: { ...tools.github, ...change } });
   const connected = new Set<string>();
   const provider = (id: string, label: string) => ({ id, label, connected: connected.has(id), aliases: [], keysUrl: "", plan: "free", plans: ["free"], trains: false, rateLimited: false, signIn: null, needsAccountId: false, custom: false }) satisfies ProviderInfo;
   const claude = (state: ThisComputer["claudeCode"]["state"], signInUrl: string | null = null) => {
@@ -64,6 +82,14 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
       openRouter: async () => {},
       startApp: async () => {},
       getApp: async () => {},
+    },
+    tools: {
+      status: async () => tools,
+      look: async () => tools,
+      gitHubSignIn: () => nowHas({ state: "waiting", code: "AB12-34CD" }),
+      linkRepo: (repo) => nowHas({ unmatched: tools.github.unmatched.filter((it) => it.repo !== repo) }),
+      kinds: (kinds) => nowHas({ accounts: tools.github.accounts.map((it) => ({ ...it, kind: kinds[it.login] ?? it.kind })) }),
+      useSynapse: async (on) => (tools = { ...tools, synapse: on ? "on" : "off" }),
     },
     finish: async () => {},
     log: async () =>

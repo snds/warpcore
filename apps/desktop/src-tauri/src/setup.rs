@@ -31,6 +31,8 @@ pub struct Saved {
     pub server_url: Option<String>,
     /// The person's workspace folder, for this computer.
     pub workspace: Option<String>,
+    /// The person turned Synapse off for Warpcore. Otherwise it's used when it's here.
+    pub synapse_off: bool,
     pub done: bool,
 }
 
@@ -61,6 +63,17 @@ impl Saved {
 
 pub fn saved_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|dir| dir.join("setup.json"))
+}
+
+/// Changes one thing setup keeps, and leaves the rest.
+pub fn change(app: &AppHandle, edit: impl FnOnce(&mut Saved)) -> Result<(), String> {
+    let file = saved_file(app).ok_or("no app-data folder")?;
+    let mut saved = Saved::read(&file);
+    edit(&mut saved);
+    saved.write(&file).map_err(|why| {
+        note(app, &format!("saving setup failed: {why}"));
+        why.to_string()
+    })
 }
 
 fn log_file(app: &AppHandle) -> Option<PathBuf> {
@@ -216,7 +229,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("warpcore-setup-{}", std::process::id()));
         let file = dir.join("setup.json");
         assert_eq!(Saved::read(&file), Saved::default());
-        let saved = Saved { home: Some(Home::Server), server_url: Some("https://warpcore.example.com/".into()), workspace: None, done: true };
+        let saved = Saved { home: Some(Home::Server), server_url: Some("https://warpcore.example.com/".into()), workspace: None, synapse_off: false, done: true };
         saved.write(&file).unwrap();
         assert_eq!(Saved::read(&file), saved);
         assert_eq!(saved.place(), Some(Place::At("https://warpcore.example.com/".parse().unwrap())));
@@ -227,7 +240,7 @@ mod tests {
 
     #[test]
     fn opens_nothing_until_done_or_from_an_edited_file() {
-        let saved = |url: &str, done| Saved { home: Some(Home::Server), server_url: Some(url.into()), workspace: None, done };
+        let saved = |url: &str, done| Saved { home: Some(Home::Server), server_url: Some(url.into()), workspace: None, synapse_off: false, done };
         assert!(saved("https://warpcore.example.com/", false).place().is_none());
         assert!(saved("file:///etc/passwd", true).place().is_none());
         assert!(saved("http://public.example.com/", true).place().is_none());
@@ -235,7 +248,7 @@ mod tests {
 
     #[test]
     fn this_computer_needs_no_address() {
-        let saved = Saved { home: Some(Home::Here), server_url: None, workspace: None, done: true };
+        let saved = Saved { home: Some(Home::Here), server_url: None, workspace: None, synapse_off: false, done: true };
         assert_eq!(saved.place(), Some(Place::Here));
         assert_eq!(Saved { done: false, ..saved }.place(), None);
     }

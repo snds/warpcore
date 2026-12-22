@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { ChatGptState, ThisComputer } from "@warpcore/contracts";
+import type { ChatGptState, ThisComputer } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
 import { asPrompt } from "./claude-code";

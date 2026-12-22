@@ -1,6 +1,7 @@
-//! Setup's Models step. The finding, the sign-ins and the keys are the server's (apps/api/src/local/models/); this
-//! passes on a fixed set of questions from the setup window, and opens what belongs outside it.
-use crate::{setup, start_here, Here};
+//! What setup's Models and Tools steps ask of this computer's server. The finding, the sign-ins and the keys are the
+//! server's (apps/api/src/local/); this passes on a fixed set of questions from the setup window, and opens what
+//! belongs outside it.
+use crate::{setup, start_here, stop_here, Here};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::process::Command;
@@ -12,6 +13,13 @@ pub enum ModelApp {
     Ollama,
     #[serde(rename = "lmstudio")]
     LmStudio,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Personal,
+    Work,
 }
 
 #[derive(Deserialize)]
@@ -32,6 +40,15 @@ pub enum Ask {
     Connect { id: String, key: String },
     /// OpenRouter's sign-in, in the person's browser.
     OpenRouter,
+    /// The GitHub accounts and the Synapse on this computer.
+    Tools,
+    LookTools,
+    GithubSignIn,
+    /// Whose a repo is.
+    LinkRepo { repo: String, login: String },
+    /// Which GitHub account is for work.
+    Kinds { kinds: std::collections::BTreeMap<String, Kind> },
+    UseSynapse { on: bool },
     StartApp { id: ModelApp },
     GetApp { id: ModelApp },
 }
@@ -40,7 +57,7 @@ pub enum Ask {
 type Answer = Result<Value, String>;
 
 #[tauri::command]
-pub async fn setup_models(app: AppHandle, ask: Ask) -> Answer {
+pub async fn setup_ask(app: AppHandle, ask: Ask) -> Answer {
     tauri::async_runtime::spawn_blocking(move || answer(&app, ask)).await.map_err(|why| why.to_string())?
 }
 
@@ -58,6 +75,17 @@ fn answer(app: &AppHandle, ask: Ask) -> Answer {
         Ask::OpenRouter => {
             let page = call(app, "POST", "this-computer/openrouter/sign-in", None)?;
             page["url"].as_str().map_or(Err("no sign-in page".into()), browse)
+        }
+        Ask::Tools => call(app, "GET", "this-computer/tools", None),
+        Ask::LookTools => call(app, "POST", "this-computer/tools/look", None),
+        Ask::GithubSignIn => call(app, "POST", "this-computer/tools/github/sign-in", None),
+        Ask::LinkRepo { repo, login } => call(app, "PUT", "this-computer/tools/github", Some(json!({ "repo": repo, "login": login }))),
+        Ask::Kinds { kinds } => call(app, "PUT", "this-computer/tools/github", Some(json!({ "kinds": kinds }))),
+        Ask::UseSynapse { on } => {
+            setup::change(app, |saved| saved.synapse_off = !on)?;
+            // Read when the server starts, so it starts again with this question.
+            stop_here(app);
+            call(app, "GET", "this-computer/tools", None)
         }
         Ask::StartApp { id } => {
             start(id).map_err(|why| {
@@ -162,6 +190,8 @@ mod tests {
         assert!(matches!(read(r#"{"do":"start-app","id":"lmstudio"}"#), Ok(Ask::StartApp { id: ModelApp::LmStudio })));
         assert!(matches!(read(r#"{"do":"connect","id":"groq","key":"k"}"#), Ok(Ask::Connect { .. })));
         assert!(matches!(read(r#"{"do":"open-chat-gpt"}"#), Ok(Ask::OpenChatGpt)));
+        assert!(matches!(read(r#"{"do":"kinds","kinds":{"ana":"work"}}"#), Ok(Ask::Kinds { .. })));
+        assert!(matches!(read(r#"{"do":"github-sign-in"}"#), Ok(Ask::GithubSignIn)));
         assert!(read(r#"{"do":"get","path":"/api/sessions"}"#).is_err());
         assert!(read(r#"{"do":"start-app","id":"Terminal"}"#).is_err());
     }

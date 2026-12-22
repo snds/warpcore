@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Banner, Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, IconTile, ListRow, Skeleton, Spinner, StatusLabel, TextField, type IconName } from "@unicron/ui";
-import type { ProviderInfo, ThisComputer } from "@warpcore/contracts";
+import type { ProviderInfo } from "@warpcore/contracts";
+import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import { RowGroup } from "../shell/row-group";
 import type { ModelsHost, Platform } from "./host";
 import { StepPage } from "./step-page";
