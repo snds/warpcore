@@ -164,8 +164,11 @@ describe("models on this computer", () => {
     const it = await models({ claude: await claude(), apps: [ollama(["qwen3:8b"])], fetchFn });
     await it.providers.connect("groq", { apiKey: "gsk_test_key" });
     sent.length = 0;
+    // Claude Code comes first, and the chat can still be had here.
+    expect(it.gateway.aliases()[0]).toMatchObject({ model: "claude-code/sonnet", local: "ollama/qwen3:8b" });
     expect((await it.gateway.stream("general", hi, never, { localOnly: true })).model).toBe("ollama/qwen3:8b");
     await it.providers.disconnect("ollama");
+    expect(it.gateway.aliases()[0]).not.toHaveProperty("local");
     await expect(it.gateway.stream("general", hi, never, { localOnly: true })).rejects.toThrow("gateway_error");
     expect(sent).toEqual(["http://127.0.0.1:11434/v1/chat/completions"]);
   });

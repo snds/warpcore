@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isLocalModel, type Citation, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
+import { staysHere, type Citation, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import type { Brains } from "../brain/service";
 import { GatewayError, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
 import { DATA_RULE, QUOTED_SOURCES, quoteData } from "../prompt/quote";
@@ -438,7 +438,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       if (!session || !gateway) return null;
       const known = gateway.aliases().find((a) => a.alias === alias);
       if (!known) return null;
-      if (session.partition === "work" && !isLocalModel(known.model)) return "not_local";
+      if (session.partition === "work" && !staysHere(known)) return "not_local";
       return rewriteDraft(gateway, alias, draft, session.partition === "work");
     },
 
@@ -463,8 +463,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       if (!known) return { refused: "unknown_alias" };
       const session = await store.get(ownerSub, sessionId);
       if (!session) return { refused: "not_found" };
-      // Turning off fallbacks isn't enough: this alias's first choice is already a cloud account (dec-08).
-      if (session.partition === "work" && !isLocalModel(known.model)) return { refused: "not_local" };
+      // Turning off fallbacks isn't enough when this alias's first choice is a cloud account and nothing here can answer (dec-08).
+      if (session.partition === "work" && !staysHere(known)) return { refused: "not_local" };
       const messages = await store.messages(ownerSub, sessionId, { after: Math.max(0, session.lastSeq - CONTEXT_TURNS) });
       // Partial replies don't count, so a reply that was cut off or stopped can simply be tried again.
       if (messages?.filter((m) => m.status === "complete").at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
