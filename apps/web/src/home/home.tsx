@@ -18,6 +18,8 @@ const WorkspaceOnHome = lazy(() =>
   import("../workspace/glance").then((m) => ({ default: m.WorkspaceOnHome })),
 );
 
+/** Below the board, and read after it, so Home's first paint doesn't wait for notes. */
+const RecentOnHome = lazy(() => import("./recent").then((m) => ({ default: m.RecentOnHome })));
 /** Only for the first days, so it loads apart: Home stays light for everyone after that. */
 const FirstDays = lazy(() => import("./first-days").then((m) => ({ default: m.FirstDays })));
 
@@ -125,6 +127,11 @@ export function Home({ composer }: { composer: ReactNode }) {
                 </Suspense>
               }
             />
+          )}
+          {all && (
+            <Suspense fallback={null}>
+              <RecentOnHome />
+            </Suspense>
           )}
           {/* Synapse tray design G13: with Synapse too, its items and its Workspace row join Home. Nothing without it. */}
           {all && (

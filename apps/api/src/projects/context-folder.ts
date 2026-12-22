@@ -1,6 +1,6 @@
 import { copyFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
-import type { ContextFound, ContextItem, ContextReach, ProjectContextResponse } from "@warpcore/contracts";
+import type { ProjectStatus, ContextFound, ContextItem, ContextReach, ProjectContextResponse } from "@warpcore/contracts";
 import { personFolder } from "../brain/service";
 import type { ProjectRow } from "./store";
 
@@ -29,6 +29,9 @@ export type ContextFolderOptions = {
 };
 
 type Row = Pick<ProjectRow, "ownerSub" | "name" | "folder" | "repos" | "instructions" | "contextKind" | "contextPath" | "contextConfirmedAt" | "unsorted">;
+
+/** The workspace's words for where a project stands, as its READMEs write them. Any other word says nothing. */
+const STATUS_WORDS: Record<string, ProjectStatus> = { active: "active", building: "active", planning: "planning", paused: "paused", archived: "paused", done: "paused" };
 
 const DEFAULT_ITEMS: { role: ContextItem["role"]; name: string }[] = [
   { role: "context", name: "context.md" },
@@ -178,6 +181,15 @@ export function createContextFolders(opts: ContextFolderOptions) {
     return result;
   }
 
+  /** Where the project stands by its workspace README's `status:`, or null when the README doesn't say or can't be read. */
+  async function status(row: Row): Promise<ProjectStatus | null> {
+    const dir = row.contextKind === "workspace" ? serverDir(row) : null;
+    const text = dir && (await readFile(join(dir, "README.md"), "utf8").catch(() => null));
+    const front = text && /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1];
+    const word = front && /^status:[ \t]*["']?([a-z]+)/im.exec(front)?.[1];
+    return (word && STATUS_WORDS[word.toLowerCase()]) || null;
+  }
+
   function shown(row: Row): string {
     if (row.contextKind === "workspace") return `workspace / ${row.contextPath ?? ""}`;
     if (row.contextKind === "folder") return row.contextPath ?? "";
@@ -199,6 +211,7 @@ export function createContextFolders(opts: ContextFolderOptions) {
     defaultDir,
     serverDir,
     copyInto,
+    status,
     ensureDefault,
     async view(row: Row): Promise<ProjectContextResponse> {
       // The default folder is made the first time it's looked at, so "What's in it" shows real files.

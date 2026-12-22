@@ -34,7 +34,7 @@ export function tasksByProject(waiting: readonly TaskView[], all: readonly TaskV
  * the needs-you mark when something waits, and when it last moved. Home shows the first few; the
  * phone's Projects screen shows them all.
  */
-export function ProjectRows({ projects, label = "Projects", onLongPress }: { projects: readonly Project[]; label?: string; onLongPress?: (project: Project) => void }) {
+export function ProjectRows({ projects, label = "Projects", title = "Recent", onLongPress }: { projects: readonly Project[]; label?: string; title?: string; onLongPress?: (project: Project) => void }) {
   const { sessions } = useConversation();
   const { tasks: waiting } = useNeedsYou();
   const { tasks: all } = useAllTasks();
@@ -70,7 +70,7 @@ export function ProjectRows({ projects, label = "Projects", onLongPress }: { pro
   );
   // One rounded group under Recent on every size, with dividers (page review; visual QA, 2026-11-29).
   return (
-    <RowGroup label={label} title="Recent">
+    <RowGroup label={label} title={title}>
       {rows}
     </RowGroup>
   );

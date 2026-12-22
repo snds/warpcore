@@ -7,6 +7,7 @@ import { z } from "zod";
 import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, JobGroupOrderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse, type ScanResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import { brainRoutes } from "./brain/routes";
+import { recentRoutes } from "./recent";
 import type { Brains } from "./brain/service";
 import { docRoutes } from "./docs/routes";
 import type { DocStore } from "./docs/store";
@@ -170,6 +171,7 @@ export function createApp(
   if (importer) app.route("/imports", importRoutes(importer));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
+  if (docs) app.route("/recent", recentRoutes(docs, projects, brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   app.route("/skill-sources", skillSourceRoutes(skillSources, isOwner));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));

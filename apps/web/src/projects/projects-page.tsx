@@ -3,7 +3,7 @@ import type { Project } from "@warpcore/contracts";
 import { AdaptiveMenu, AppFrameColumn, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Icon, IconTile, ListRow, useAppFrame } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
 import { DOCS_PATH } from "../chat/route";
-import { ProjectRows } from "../home/project-rows";
+import { ProjectsByStatus } from "./by-status";
 import { projectsChanged, useInactiveProjects, useProjectsLoad } from "../shell/projects";
 import { useSectionRefresh } from "../shell/refresh";
 import { useProjectActions } from "./project-actions";
@@ -75,7 +75,7 @@ export function ProjectsPage() {
               )}
             </RowGroup>
             {projects.length > 0 ? (
-              <ProjectRows projects={projects} onLongPress={setPressed} />
+              <ProjectsByStatus projects={projects} onLongPress={setPressed} />
             ) : failed ? (
               // A failed read is not "no projects" (screen brief SCR-projects, state error).
               <EmptyState size="sm" tone="critical" title="Projects couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={projectsChanged} />
