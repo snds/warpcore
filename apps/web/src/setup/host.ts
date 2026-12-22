@@ -1,3 +1,5 @@
+import type { ProvidersResponse, ThisComputer } from "@warpcore/contracts";
+
 /**
  * What the setup window asks the computer it runs on. In the desktop app that is the Rust side
  * (apps/desktop/src-tauri/src/setup.rs), which answers only this window. Tests and `pnpm dev:setup`
@@ -41,6 +43,22 @@ export type ServerCheck = { ok: true; url: string } | { ok: false; why: "address
 /** The log as it would be sent. `removed` parts stand for a home folder, a name or a key. */
 export type LogPart = { text: string; removed: boolean };
 
+/** What can answer chats, asked of Warpcore's own server on this computer. A refusal rejects with the server's code (`key_rejected`). */
+export interface ModelsHost {
+  status(): Promise<ThisComputer>;
+  look(): Promise<ThisComputer>;
+  /** Starts Claude Code's own sign-in, which opens the browser. */
+  signIn(): Promise<ThisComputer>;
+  openSignIn(): Promise<void>;
+  install(): Promise<ThisComputer>;
+  providers(): Promise<ProvidersResponse>;
+  connect(id: string, key: string): Promise<void>;
+  /** Opens OpenRouter's sign-in in the browser. It comes back to the server by itself. */
+  openRouter(): Promise<void>;
+  startApp(id: "ollama" | "lmstudio"): Promise<void>;
+  getApp(id: "ollama" | "lmstudio"): Promise<void>;
+}
+
 export interface SetupHost {
   status(): Promise<SetupStatus>;
   checkServer(address: string): Promise<ServerCheck>;
@@ -56,6 +74,7 @@ export interface SetupHost {
   chooseFolder(): Promise<{ path: string; found: FoundWorkspace | null } | null>;
   createWorkspace(at: { parent: string; name: string }): Promise<CreatedWorkspace>;
   saveWorkspace(path: string): Promise<void>;
+  models: ModelsHost;
   /** Setup is over: Warpcore's own window opens and this one closes. */
   finish(): Promise<void>;
   log(): Promise<LogPart[]>;
@@ -69,6 +88,7 @@ type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
 export function desktopHost(): SetupHost | null {
   const invoke = (window as { __TAURI_INTERNALS__?: { invoke: Invoke } }).__TAURI_INTERNALS__?.invoke;
   if (!invoke) return null;
+  const ask = <T,>(what: string, more: Record<string, string> = {}) => invoke<T>("setup_models", { ask: { do: what, ...more } });
   return {
     status: () => invoke("setup_status"),
     checkServer: (address) => invoke("setup_check_server", { address }),
@@ -79,6 +99,18 @@ export function desktopHost(): SetupHost | null {
     chooseFolder: () => invoke("setup_choose_folder"),
     createWorkspace: (at) => invoke("setup_create_workspace", at),
     saveWorkspace: (path) => invoke("setup_save_workspace", { path }),
+    models: {
+      status: () => ask("status"),
+      look: () => ask("look"),
+      signIn: () => ask("sign-in"),
+      openSignIn: () => ask("open-sign-in"),
+      install: () => ask("install"),
+      providers: () => ask("providers"),
+      connect: (id, key) => ask("connect", { id, key }),
+      openRouter: () => ask("open-router"),
+      startApp: (id) => ask("start-app", { id }),
+      getApp: (id) => ask("get-app", { id }),
+    },
     finish: () => invoke("setup_finish"),
     log: () => invoke("setup_log"),
     report: (note) => invoke("setup_report", { note }),

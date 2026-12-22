@@ -1,0 +1,188 @@
+//! Setup's Models step. The finding, the sign-ins and the keys are the server's (apps/api/src/local/models/); this
+//! passes on a fixed set of questions from the setup window, and opens what belongs outside it.
+use crate::{setup, start_here, Here};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::process::Command;
+use tauri::{AppHandle, Manager};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelApp {
+    Ollama,
+    #[serde(rename = "lmstudio")]
+    LmStudio,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "do", rename_all = "kebab-case")]
+pub enum Ask {
+    /// What can answer chats now.
+    Status,
+    /// The same, looking again first.
+    Look,
+    SignIn,
+    Install,
+    /// The page Claude Code's sign-in is waiting on, again.
+    OpenSignIn,
+    Providers,
+    Connect { id: String, key: String },
+    /// OpenRouter's sign-in, in the person's browser.
+    OpenRouter,
+    StartApp { id: ModelApp },
+    GetApp { id: ModelApp },
+}
+
+/// An answer, or the server's own word for what went wrong (`key_rejected`), which the page turns into a sentence.
+type Answer = Result<Value, String>;
+
+#[tauri::command]
+pub async fn setup_models(app: AppHandle, ask: Ask) -> Answer {
+    tauri::async_runtime::spawn_blocking(move || answer(&app, ask)).await.map_err(|why| why.to_string())?
+}
+
+fn answer(app: &AppHandle, ask: Ask) -> Answer {
+    match ask {
+        Ask::Status => call(app, "GET", "this-computer", None),
+        Ask::Look => call(app, "POST", "this-computer/look", None),
+        Ask::SignIn => call(app, "POST", "this-computer/claude-code/sign-in", None),
+        Ask::Install => call(app, "POST", "this-computer/claude-code/install", None),
+        Ask::OpenSignIn => {
+            let now = call(app, "GET", "this-computer", None)?;
+            now["claudeCode"]["signInUrl"].as_str().map_or(Ok(Value::Null), browse)
+        }
+        Ask::Providers => call(app, "GET", "providers", None),
+        Ask::Connect { id, key } => call(app, "PUT", &format!("providers/{}", plain(&id)?), Some(json!({ "apiKey": key }))),
+        Ask::OpenRouter => {
+            let page = call(app, "POST", "this-computer/openrouter/sign-in", None)?;
+            page["url"].as_str().map_or(Err("no sign-in page".into()), browse)
+        }
+        Ask::StartApp { id } => {
+            start(id).map_err(|why| {
+                setup::note(app, &format!("starting {id:?} failed: {why}"));
+                "not-started".to_owned()
+            })?;
+            Ok(Value::Null)
+        }
+        Ask::GetApp { id } => browse(match id {
+            ModelApp::Ollama => "https://ollama.com/download",
+            ModelApp::LmStudio => "https://lmstudio.ai/download",
+        }),
+    }
+}
+
+/// A provider's id goes into an address, so it is only what an id can be.
+fn plain(id: &str) -> Result<&str, String> {
+    let fits = !id.is_empty() && id.len() <= 40 && id.bytes().all(|it| it.is_ascii_lowercase() || it.is_ascii_digit() || it == b'-');
+    if fits { Ok(id) } else { Err("invalid_request".into()) }
+}
+
+/// Opens a page in the person's browser, and only a page.
+fn browse(url: &str) -> Answer {
+    let url = url::Url::parse(url).ok().filter(|it| it.scheme() == "https").ok_or("not a page")?;
+    open::that_detached(url.as_str()).map_err(|_| "browser")?;
+    Ok(Value::Null)
+}
+
+#[cfg(target_os = "macos")]
+fn start(id: ModelApp) -> std::io::Result<()> {
+    let name = if id == ModelApp::Ollama { "Ollama" } else { "LM Studio" };
+    let started = Command::new("/usr/bin/open").args(["-g", "-a", name]).status()?;
+    if started.success() { Ok(()) } else { Err(std::io::ErrorKind::NotFound.into()) }
+}
+
+#[cfg(windows)]
+fn start(id: ModelApp) -> std::io::Result<()> {
+    let programs = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Programs");
+    let file = if id == ModelApp::Ollama { programs.join("Ollama").join("ollama app.exe") } else { programs.join("LM Studio").join("LM Studio.exe") };
+    Command::new(file).spawn().map(drop)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn start(id: ModelApp) -> std::io::Result<()> {
+    let (program, args) = if id == ModelApp::Ollama { ("ollama", ["serve"].as_slice()) } else { ("lms", ["server", "start"].as_slice()) };
+    Command::new(program).args(args).spawn().map(drop)
+}
+
+/// Asks this computer's server, starting it first if it isn't up.
+fn call(app: &AppHandle, method: &str, path: &str, body: Option<Value>) -> Answer {
+    start_here(app).map_err(|why| {
+        setup::note(app, &format!("the server didn't start for setup: {why}"));
+        "no-server".to_owned()
+    })?;
+    // The lock is let go before asking: looking for programs can take seconds.
+    let (base, cookie) = {
+        let here = app.state::<Here>();
+        let here = here.0.lock().map_err(|_| "no-server")?;
+        here.as_ref().ok_or("no-server")?.access()
+    };
+    let answer = send(method, &format!("{base}/api/{path}"), &cookie, body);
+    if let Err(why) = &answer {
+        setup::note(app, &format!("setup asked for {path}: {why}"));
+    }
+    answer
+}
+
+fn send(method: &str, url: &str, cookie: &str, body: Option<Value>) -> Answer {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(40)))
+        // This computer only: a proxy has no part in it.
+        .proxy(None)
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let text = body.map(|it| it.to_string()).unwrap_or_default();
+    let request = ureq::http::Request::builder().method(method).uri(url).header("cookie", cookie).header("content-type", "application/json");
+    let sent = if method == "GET" { agent.run(request.body(()).map_err(|_| "invalid_request")?) } else { agent.run(request.body(text).map_err(|_| "invalid_request")?) };
+    let mut response = sent.map_err(|_| "no-server")?;
+    let said = response.body_mut().read_to_string().ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()).unwrap_or(Value::Null);
+    if response.status().is_success() {
+        return Ok(said);
+    }
+    Err(said["error"]["code"].as_str().unwrap_or("failed").to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    #[test]
+    fn asks_are_a_fixed_set() {
+        let read = |text| serde_json::from_str::<Ask>(text);
+        assert!(matches!(read(r#"{"do":"start-app","id":"lmstudio"}"#), Ok(Ask::StartApp { id: ModelApp::LmStudio })));
+        assert!(matches!(read(r#"{"do":"connect","id":"groq","key":"k"}"#), Ok(Ask::Connect { .. })));
+        assert!(read(r#"{"do":"get","path":"/api/sessions"}"#).is_err());
+        assert!(read(r#"{"do":"start-app","id":"Terminal"}"#).is_err());
+    }
+
+    #[test]
+    fn an_id_cannot_reach_another_address_and_only_pages_open() {
+        assert_eq!(plain("openrouter"), Ok("openrouter"));
+        for bad in ["", "../sessions", "a/b", "a?b", "A", "%2e"] {
+            assert!(plain(bad).is_err(), "{bad}");
+        }
+        for bad in ["file:///etc/passwd", "javascript:alert(1)", "http://example.com", "-a Terminal"] {
+            assert!(browse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn sends_the_key_and_gives_back_the_servers_word() {
+        let server = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = server.local_addr().unwrap().port();
+        let heard = std::thread::spawn(move || {
+            let (mut to, _) = server.accept().unwrap();
+            let mut buffer = [0u8; 2048];
+            let read = to.read(&mut buffer).unwrap();
+            let body = r#"{"error":{"code":"key_rejected","message":"No."}}"#;
+            write!(to, "HTTP/1.1 422 No\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).unwrap();
+            String::from_utf8_lossy(&buffer[..read]).into_owned()
+        });
+        let answer = send("PUT", &format!("http://127.0.0.1:{port}/api/providers/groq"), "warpcore_local=k", Some(json!({ "apiKey": "x" })));
+        assert_eq!(answer, Err("key_rejected".into()));
+        let heard = heard.join().unwrap();
+        assert!(heard.starts_with("PUT /api/providers/groq") && heard.contains("cookie: warpcore_local=k"), "{heard}");
+    }
+}
