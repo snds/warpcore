@@ -1,3 +1,4 @@
+import { GatewayError } from "../../gateway";
 import { spawn } from "node:child_process";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,6 +10,7 @@ import { jobsFor, lookForApps, type ModelApp } from "./apps";
 import { CLOUD } from "./catalog";
 import { asPrompt, createClaudeCode, readLine, signInState } from "./claude-code";
 import { createChatGpt } from "./chatgpt";
+import { noHelper, type Helper } from "./helper";
 import { createLocalModels } from "./models";
 import { ask, command, environment } from "./programs";
 
@@ -66,12 +68,13 @@ const read = async (stream: GatewayStream) => {
   }
   return { text, usage };
 };
-const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean } = {}) => {
+const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean } = {}) => {
   const it = createLocalModels({
     file: join(dir, "models.json"),
     sealer: over.keys === false ? null : createSealer(secret),
     claudeCode: over.claude ?? (await claude("ok", false)),
     chatGpt: over.chatGpt ?? createChatGpt({ folder: join(dir, "chatgpt"), parts: { find: async () => null, own: async () => null, download: () => Promise.reject(new Error("no")) } }),
+    helper: over.helper ?? noHelper(),
     signedInUrl: "http://127.0.0.1:47310/signed-in/openrouter",
     fetchFn: over.fetchFn ?? (async () => words("hello")),
     look: async () => over.apps ?? [],
@@ -250,5 +253,40 @@ describe("cloud providers with a key", () => {
     const list = await it.providers.add({ ...own, allowLocal: true });
     expect(list.providers.find((p) => p.custom)).toMatchObject({ label: "Box", connected: true });
     expect((await it.gateway.stream("general", hi, never)).model).toBe("some-model");
+  });
+});
+
+describe("the built-in helper", () => {
+  const helper = (works = true): Helper => ({
+    ...noHelper(),
+    ready: () => true,
+    stream: async () => {
+      if (!works) throw new GatewayError("unreachable");
+      return { model: "helper", routing: "primary", chunks: (async function* () { yield { text: "from the helper" }; })() };
+    },
+  });
+  const ollama: ModelApp[] = [{ id: "ollama", state: "ready", models: ["llama3"] } as unknown as ModelApp];
+
+  it("does the small jobs, and gives way when it can't", async () => {
+    const it = await models({ helper: helper(), apps: ollama });
+    expect((await read(await it.gateway.stream("general", hi, never, { helper: "first", localOnly: true }))).text).toBe("from the helper");
+    const broken = await models({ helper: helper(false), apps: ollama });
+    expect((await read(await broken.gateway.stream("general", hi, never, { helper: "first" }))).text).toBe("hello");
+  });
+
+  it("is the last to ask for a summary", async () => {
+    const it = await models({ helper: helper(), apps: ollama });
+    expect((await read(await it.gateway.stream("general", hi, never, { helper: "last" }))).text).toBe("hello");
+    const down = await models({ helper: helper(), apps: ollama, fetchFn: async () => new Response("", { status: 500 }) });
+    const stream = await down.gateway.stream("general", hi, never, { helper: "last" });
+    expect(stream.routing).toBe("fallback");
+    expect((await read(stream)).text).toBe("from the helper");
+  });
+
+  it("never answers a chat, and isn't counted as something that can", async () => {
+    const it = await models({ helper: helper() });
+    await expect(it.gateway.stream("general", hi, never)).rejects.toThrow();
+    expect(it.gateway.aliases()).toEqual([]);
+    expect((await it.thisComputer.status()).answers).toBe(false);
   });
 });

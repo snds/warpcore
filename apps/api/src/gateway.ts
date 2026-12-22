@@ -22,6 +22,11 @@ export type StreamOptions = {
    * it for a model that has no such setting (CP-f, 2026-11-22).
    */
   thinking?: false;
+  /**
+   * A short background job the built-in helper model may do, on a Warpcore that has one: `first` when it does it well
+   * enough, `last` when the chat's own model should, and the helper only if none can. A server has no helper.
+   */
+  helper?: "first" | "last";
   /** Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. */
   tools?: ToolDefinition[];
 };

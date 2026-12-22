@@ -8,6 +8,7 @@ import { jobsFor, lookForApps, type ModelApp } from "./apps";
 import { CLOUD, JOBS, wireModel, type CloudProvider } from "./catalog";
 import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
 import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
+import type { Helper } from "./helper";
 import { createModelStore, type ModelState } from "./store";
 
 /** Printable, with no spaces or line breaks, so a key can't add a header. */
@@ -30,6 +31,8 @@ type Route = {
 };
 type View = { list: ProviderList; routes: Record<string, Route[]> };
 
+const HELPER_START_MS = 3_000;
+
 /**
  * The model gateway of a Warpcore that runs on one computer. A server has LiteLLM and a service that holds its keys;
  * here one person's own programs and keys answer, tried in order, behind the same two interfaces.
@@ -39,6 +42,7 @@ export function createLocalModels({
   sealer,
   claudeCode,
   chatGpt,
+  helper,
   signedInUrl,
   fetchFn = fetch,
   look = lookForApps,
@@ -47,6 +51,7 @@ export function createLocalModels({
   sealer: Sealer | null;
   claudeCode: ClaudeCode;
   chatGpt: ChatGpt;
+  helper: Helper;
   /** Where a sign-in in the person's own browser comes back to. */
   signedInUrl: string;
   fetchFn?: typeof fetch;
@@ -206,6 +211,15 @@ export function createLocalModels({
     async stream(alias, messages, signal, options) {
       const routes = (view.routes[alias] ?? []).filter((it) => !options?.localOnly || it.local);
       let failure = new GatewayError("gateway_error");
+      const helps = helper.ready() ? options?.helper : undefined;
+      if (helps === "first") {
+        try {
+          // With someone else to ask, it doesn't get to use up the job's time starting.
+          return await helper.stream(messages, signal, routes.length > 0 ? HELPER_START_MS : undefined);
+        } catch (err) {
+          if (signal.aborted) throw err;
+        }
+      }
       for (const [at, route] of routes.entries()) {
         try {
           const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await (route.provider === CHATGPT ? chatGpt : claudeCode).stream(alias, messages, signal, { quick: options?.thinking === false });
@@ -215,6 +229,7 @@ export function createLocalModels({
           failure = err;
         }
       }
+      if (helps === "last") return { ...(await helper.stream(messages, signal)), routing: "fallback" };
       throw failure;
     },
 
@@ -397,6 +412,7 @@ export function createLocalModels({
       chatGpt: { ...gpt, state: gptOff ? "off" : gpt.state },
       claudeCode: { ...claude, state: off ? "off" : claude.state },
       apps: apps.map((it) => ({ id: it.id, state: it.state, models: it.models.length })),
+      helper: helper.status(),
       answers: Object.values(view.routes).some((it) => it.length > 0),
       canKeepKeys: store.canKeepKeys,
     };
@@ -428,13 +444,22 @@ export function createLocalModels({
         await claudeCode.install();
         return status();
       },
+      /** Tries the helper's download again now, instead of at its next turn. */
+      helper: () => {
+        helper.get();
+        return status();
+      },
       /** OpenRouter's sign-in page, for the person's own browser. */
       openRouter: () => providers.startSignIn(signedInUrl),
     },
-    start: () => refresh(true),
+    start: () => {
+      helper.get();
+      return refresh(true);
+    },
     stop: () => {
       claudeCode.stop();
       chatGpt.stop();
+      helper.stop();
     },
   };
 }

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AliasInfo, ProviderInfo, ProvidersResponse } from "@warpcore/contracts";
+import { ViewerProvider } from "../../shell/status";
 import { api } from "../../chat/api";
 import { navigate } from "../../shell/navigation";
 import { ProviderSettings } from "./provider-settings";
@@ -197,6 +198,22 @@ describe("the Providers section", () => {
       }),
     );
     expect(helper.getByText("Not set up")).toBeTruthy();
+  });
+
+  it("shows the app's own helper on one computer, and goes back to downloading once there's room", async () => {
+    conversation.aliases = [];
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const now = (state: string, got: number, short: number) => ({ claudeCode: { state: "ready", signInUrl: null, failed: null }, chatGpt: { state: "off", signInUrl: null, failed: null, progress: null }, apps: [], helper: { state, got, size: 1_300_000_000, short }, answers: true, canKeepKeys: true });
+    const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => Response.json(String(url).endsWith("/helper") ? now("getting", 650_000_000, 0) : now("no-space", 0, 900_000_000)));
+    render(
+      <ViewerProvider value="you@this-computer.local">
+        <ProviderSettings />
+      </ViewerProvider>,
+    );
+    expect(await screen.findByText(/Free up 900 MB/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("50%")).toBeTruthy();
+    expect(fetched.mock.calls.some(([url, init]) => String(url).endsWith("/this-computer/helper") && init?.method === "POST")).toBe(true);
   });
 
   it("leaves Job groups out until the groups have loaded", async () => {

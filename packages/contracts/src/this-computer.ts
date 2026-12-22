@@ -30,6 +30,16 @@ export const ThisComputer = z.object({
   }),
   /** Ollama and LM Studio. `off`: installed, not running. */
   apps: z.array(z.object({ id: z.enum(["ollama", "lmstudio"]), state: z.enum(["ready", "off", "missing"]), models: z.number().int() })),
+  /** The small model Warpcore keeps here for its own background jobs. It comes by itself and never answers a chat. */
+  helper: z.object({
+    /** `missing`: none is made for this kind of computer. `paused`: no internet, and it goes on by itself. */
+    state: z.enum(["waiting", "getting", "paused", "no-space", "ready", "missing"]),
+    /** Bytes downloaded, of `size`. */
+    got: z.number(),
+    size: z.number(),
+    /** Bytes to free up first, with `no-space`. */
+    short: z.number(),
+  }),
   /** Something can answer a chat now. */
   answers: z.boolean(),
   /** False without this computer's key store: a pasted key has nowhere safe to go. */

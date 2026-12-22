@@ -4,7 +4,7 @@ import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import type { SetupHost } from "./host";
 import { Models } from "./models";
 import { Ready } from "./ready";
-import { FAILED, NOTHING, standInHost } from "./stand-in";
+import { FAILED, helperAt, NOTHING, standInHost } from "./stand-in";
 
 afterEach(() => {
   cleanup();
@@ -134,5 +134,38 @@ describe("setup's Models step", () => {
   it("is named on Ready", async () => {
     render(<Ready host={with_()} platform="mac" openAtLogin home="here" workspace={null} serverUrl={null} onBack={() => {}} />);
     await waitFor(() => expect(screen.getByText("Claude Code, Ollama")).toBeInTheDocument());
+  });
+
+  it("downloads the helper by itself, and never waits for it", async () => {
+    vi.useFakeTimers();
+    const host = with_(helperAt("getting", 412_000_000));
+    const { status } = host.models;
+    show(host);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByText(/412 MB of 1\.3 GB/)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Downloading the helper model" })).toHaveAttribute("aria-valuenow", "31");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    vi.spyOn(host.models, "status").mockImplementation(async () => ({ ...(await status()), ...helperAt("ready") }));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText("Names chats and sorts imports, free and private")).toBeInTheDocument();
+  });
+
+  it("says why the helper is waiting, and what to do when there's no room", async () => {
+    show(with_(helperAt("paused", 412_000_000)));
+    expect(await screen.findByText("Can't download right now. It goes on by itself.")).toBeInTheDocument();
+    cleanup();
+    const host = with_(helperAt("no-space", 0, 1_700_000_000));
+    const retry = vi.spyOn(host.models, "helper");
+    show(host);
+    const row = (await screen.findByText("Free up 1.7 GB on this Mac and it goes on by itself.")).closest<HTMLElement>("[role=listitem]")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(retry).toHaveBeenCalledOnce());
+    expect(await screen.findByText(/0 MB of 1\.3 GB/)).toBeInTheDocument();
+  });
+
+  it("leaves the helper out on a computer it isn't made for", async () => {
+    show(with_(helperAt("missing")));
+    await screen.findByText("Claude Code");
+    expect(screen.queryByText("Helper model")).toBeNull();
   });
 });
