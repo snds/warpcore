@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./ask-form": "./src/ask-form.ts",
     "./html-blocks": "./src/html-blocks.ts",
+    "./push": "./src/push.ts",
     "./this-computer": "./src/this-computer.ts"
   },
   "scripts": {

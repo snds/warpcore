@@ -468,6 +468,27 @@ export const linearConnection = pgTable("linear_connection", {
 });
 
 /**
+ * Notifications on a phone or computer: the server's one signing key, and each device a person turned them on for.
+ * Both sealed with SOURCES_KEY, since a device's address and keys together are what it takes to write to it. The
+ * hash is only there so turning them on twice is one row.
+ */
+export const pushKey = pgTable("push_key", {
+  id: text("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateSealed: bytes("private_sealed").notNull(),
+});
+export const pushDevices = pgTable(
+  "push_devices",
+  {
+    endpointHash: text("endpoint_hash").primaryKey(),
+    ownerSub: text("owner_sub").notNull(),
+    deviceSealed: bytes("device_sealed").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("push_devices_owner").on(t.ownerSub)],
+);
+
+/**
  * T3: each task's place in Linear, as the mirror last left it. Ids and what was sent, never a token
  * (TX16: the app token stays in sy-access). A row is behind once its task changed after `syncedAt`.
  */

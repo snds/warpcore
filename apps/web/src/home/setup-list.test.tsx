@@ -33,9 +33,9 @@ afterEach(() => {
 
 describe("G10: the setup steps", () => {
   it("tick themselves from what the projects say", () => {
-    expect(setupSteps([], { phone: false, standalone: false })).toMatchObject({ project: false, repo: false, linear: false, install: null });
-    const done = setupSteps([project({ repos: [{ remote: "git@x:y.git", baseRef: "main" }] as Project["repos"], })], { phone: true, standalone: true, linearSignedIn: true });
-    expect(done).toMatchObject({ project: true, repo: true, linear: true, install: true });
+    expect(setupSteps([])).toMatchObject({ project: false, repo: false, linear: false });
+    const done = setupSteps([project({ repos: [{ remote: "git@x:y.git", baseRef: "main" }] as Project["repos"], })], { linearSignedIn: true });
+    expect(done).toMatchObject({ project: true, repo: true, linear: true });
   });
 });
 

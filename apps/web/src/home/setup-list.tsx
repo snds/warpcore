@@ -12,23 +12,15 @@ import { projectSettingsPath, settingsPath } from "../chat/route";
 
 const NewProjectDialog = lazy(() => import("../shell/new-project").then((m) => ({ default: m.NewProjectDialog })));
 
-/** Opened from the Home Screen: no browser bar around it. */
-function installed(): boolean {
-  if (typeof window === "undefined") return false;
-  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone;
-  return standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true;
-}
-
 type Step = { id: string; icon: IconName; title: string; how: string; done: boolean; action: ReactNode; href?: string | null; onOpen?: () => void };
 
 /** The steps, each ticked from what the app already knows. Pure, so it can be tested without a screen. */
-export function setupSteps(projects: readonly Project[], { phone, standalone, linearSignedIn = false }: { phone: boolean; standalone: boolean; linearSignedIn?: boolean }) {
+export function setupSteps(projects: readonly Project[], { linearSignedIn = false }: { linearSignedIn?: boolean } = {}) {
   const first = projects[0];
   return {
     project: projects.length > 0,
     repo: projects.some((p) => (p.repos?.length ?? 0) > 0),
     linear: linearSignedIn,
-    install: phone ? standalone : null,
     first,
   };
 }
@@ -42,7 +34,8 @@ const link = (href: string, label: string, words: string) => (
 /**
  * G10: a short setup list on Home after the first run, for someone who has just connected a model.
  * Each step ticks itself from what the app knows, and opens where it's done. The list goes once
- * every step is done, or for good when the person hides it. Notifications join once they exist (G3).
+ * every step is done, or for good when the person hides it. What only
+ * this phone needs is its own list (on-this-phone).
  */
 // The last answers read, so the list draws at once when Home comes back instead of popping in (visual QA, 2026-11-29).
 let lastProjects: Project[] | null = null;
@@ -77,7 +70,7 @@ const readImports = sharedRead(() => apiRequest(z.object({ imports: z.array(z.un
  * What ticks each step (FTU setup, Sean 2026-11-30): real app state, read again when it can change.
  * Kept apart from Tasks on purpose: a step is a fact about the app, not work someone tracks.
  */
-export function setupSignals(phone: boolean): FtuStep[] {
+export function setupSignals(): FtuStep[] {
   return [
     { id: "project", check: async () => (await readProjects()).length > 0, listens: [PROJECTS_CHANGED] },
     { id: "repo", check: async () => (await readProjects()).some((p) => (p.repos?.length ?? 0) > 0), listens: [PROJECTS_CHANGED] },
@@ -92,7 +85,6 @@ export function setupSignals(phone: boolean): FtuStep[] {
       listens: [CONNECTORS_CHANGED, PROJECTS_CHANGED],
     },
     { id: "import", check: readImports },
-    ...(phone ? [{ id: "install", check: installed }] : []),
   ];
 }
 
@@ -101,13 +93,13 @@ export function SetupList({ workspace }: { workspace?: { count: number; onAdd: (
   const here = onThisComputer(useViewer());
   const { phone } = useAppFrame();
   const [making, setMaking] = useState(false);
-  const { done, ready, hidden, hide } = useFtuSetup(SETUP_KEY, setupSignals(phone), lastDone);
+  const { done, ready, hidden, hide } = useFtuSetup(SETUP_KEY, setupSignals(), lastDone);
   lastDone = done;
 
   // Nothing shows until every step has been read: no "Make a project" flashing past someone who has ten.
   if (hidden || !ready) return null;
   const projects = lastProjects ?? [];
-  const facts = { ...setupSteps(projects, { phone, standalone: installed(), linearSignedIn: done.linear === true }), ...done };
+  const facts = { ...setupSteps(projects, { linearSignedIn: done.linear === true }), ...done };
   const settingsOf = (section: "repos" | "connectors") => (facts.first ? projectSettingsPath(facts.first.id, section) : null);
   const steps: Step[] = [
     workspace
@@ -166,9 +158,6 @@ export function SetupList({ workspace }: { workspace?: { count: number; onAdd: (
       href: settingsPath("imports"),
       action: link(settingsPath("imports"), "Import past work", "Import"),
     },
-    ...(facts.install === null
-      ? []
-      : [{ id: "install", icon: "mobile" as const, title: "Add to Home Screen", how: "In Safari: Share, then Add to Home Screen.", done: facts.install, action: null }]),
   ];
 
   if (steps.every((s) => s.done)) return null;
