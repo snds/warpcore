@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Setup } from "./setup";
-import { standInHost } from "./stand-in";
+import type { SetupHost } from "./host";
+import { FOUND, standInHost } from "./stand-in";
 
 afterEach(cleanup);
 
@@ -80,5 +81,86 @@ describe("the setup window", () => {
     render(<Setup host={host} />);
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Welcome to Warpcore" })).toBeInTheDocument();
+  });
+});
+
+describe("the Workspace step", () => {
+  const start = async (host: SetupHost) => {
+    render(<Setup host={host} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Where your work lives" });
+  };
+  const here = (answers: Parameters<typeof standInHost>[1] = {}, platform: "mac" | "windows" = "mac") => standInHost({ canRunHere: true, platform }, answers);
+  const on = () => screen.getByRole("button", { name: "Continue" });
+
+  it("asks once by itself, then shows what it found with the best one picked and each one's whole path", async () => {
+    const host = here();
+    const ask = vi.spyOn(host, "allowFolders");
+    const save = vi.spyOn(host, "saveWorkspace");
+    await start(host);
+    const best = await screen.findByRole("radio", { name: "Documents › workspace" });
+    expect(ask).toHaveBeenCalledOnce();
+    expect(best).toBeChecked();
+    expect(best).toHaveAccessibleDescription(/14 projects · 9 skills · also used by Synapse.*Best match/);
+    for (const it of FOUND) expect(screen.getByText(it.path)).toHaveClass("type-code-inline");
+    fireEvent.click(screen.getByRole("radio", { name: "iCloud Drive › workspace-old" }));
+    fireEvent.click(on());
+    await waitFor(() => expect(save).toHaveBeenCalledWith(FOUND[1]!.path));
+    await waitFor(() => expect(rail().getAllByRole("listitem")[1]).toHaveTextContent("Workspace, done"));
+  });
+
+  it("brings the request back when it was closed", async () => {
+    const host = here();
+    vi.spyOn(host, "allowFolders").mockResolvedValueOnce(false);
+    const find = vi.spyOn(host, "findWorkspaces");
+    await start(host);
+    expect(screen.getByRole("heading", { name: "Allow Warpcore to read your filesystem" })).toBeInTheDocument();
+    expect(on()).toBeDisabled();
+    await waitFor(() => expect(find).not.toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Show the request again" }));
+    expect(await screen.findByRole("radio", { name: "Documents › workspace" })).toBeChecked();
+  });
+
+  it("makes a new one when there is none, and says what's wrong with a name in its field", async () => {
+    const host = here({ found: [] });
+    const create = vi.spyOn(host, "createWorkspace").mockResolvedValueOnce({ ok: false, why: "not-empty" });
+    const save = vi.spyOn(host, "saveWorkspace");
+    await start(host);
+    expect(await screen.findByRole("radio", { name: "Start a new workspace" })).toBeChecked();
+    fireEvent.click(on());
+    expect(await screen.findByText("/Users/ana/Documents/workspace")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/isn't empty/)).toBeInTheDocument();
+    expect(rail().getAllByRole("listitem")[1]).toHaveTextContent("Workspace, needs a fix");
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "mine" } });
+    expect(screen.queryByText(/isn't empty/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("/Users/ana/Documents/mine"));
+    expect(create).toHaveBeenLastCalledWith({ parent: "/Users/ana/Documents", name: "mine" });
+    fireEvent.click(await screen.findByRole("button", { name: "Workspace, done" }));
+    expect(screen.getByRole("radio", { name: "Documents › mine" })).toHaveAccessibleDescription(/^No projects yet · 6 skills/);
+  });
+
+  it("takes a folder the person picks, and starts a new one in a folder that isn't a workspace", async () => {
+    const host = here({}, "windows");
+    const picked = { ...FOUND[1]!, path: "D:\\work", label: ["work"] };
+    const choose = vi.spyOn(host, "chooseFolder").mockResolvedValueOnce({ path: picked.path, found: picked });
+    await start(host);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose another folder…" }));
+    expect(await screen.findByRole("radio", { name: "work" })).toBeChecked();
+    choose.mockResolvedValueOnce({ path: "D:\\empty", found: null });
+    fireEvent.click(screen.getByRole("button", { name: "Choose another folder…" }));
+    expect(await screen.findByText("D:\\empty\\workspace")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("radio", { name: "work" })).toBeChecked();
+  });
+
+  it("says so when the pick can't be used, and stays", async () => {
+    const host = here();
+    vi.spyOn(host, "saveWorkspace").mockRejectedValueOnce(new Error("gone"));
+    await start(host);
+    await screen.findByRole("radio", { name: "Documents › workspace" });
+    fireEvent.click(on());
+    expect(await screen.findByText("That folder couldn't be used.")).toBeInTheDocument();
   });
 });

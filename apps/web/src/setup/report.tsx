@@ -40,7 +40,7 @@ export function ReportDialog({ host, versions, onClose }: { host: SetupHost; ver
               {log === null ? (
                 <Skeleton variant="row" />
               ) : (
-                <pre tabIndex={0} aria-label="Log" className="type-code max-h-48 overflow-auto rounded-lg bg-surface-selected p-3 whitespace-pre-wrap">
+                <pre tabIndex={0} aria-label="Log" className="type-code-inline max-h-48 overflow-auto rounded-lg bg-surface-selected p-3 whitespace-pre-wrap">
                   {log.length === 0
                     ? "Nothing logged."
                     : log.map((part, at) =>
