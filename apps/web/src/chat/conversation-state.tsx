@@ -183,6 +183,12 @@ export function checklistFrom(args: string): ChecklistItem[] | null {
   }
 }
 
+/** A chat and its newest messages, from the server. */
+async function readConversation(sessionId: string): Promise<[Session, Message[]]> {
+  const session = await api.session(sessionId);
+  return [session, await api.messages(session)];
+}
+
 export function ConversationProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConversationState["status"]>("loading");
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -298,12 +304,16 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   /** The reply the queue started as the followed one ended: followed once that one's `done` arrives. */
   const handedOn = useRef<{ reply: Reply; message: Message } | null>(null);
 
+  /** The chat the app opened at, asked for beside the lists rather than after them. The first reload of it uses this up. */
+  const ahead = useRef<{ id: string; read: ReturnType<typeof readConversation> } | null>(null);
+
   const reload = useCallback(async (sessionId: string) => {
+    const early = ahead.current;
+    ahead.current = null;
     let fresh: Session;
     let list: Message[];
     try {
-      fresh = await api.session(sessionId);
-      list = await api.messages(fresh);
+      [fresh, list] = await (early?.id === sessionId ? early.read : readConversation(sessionId));
       void offline.keepConversation(fresh, list);
     } catch (err) {
       // With no connection, what this device kept will do for reading.
@@ -540,6 +550,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    // On a slow link, waiting for the lists first cost a chat's opening a whole round trip.
+    const opening = currentRoute();
+    if (opening.kind === "session") {
+      const read = readConversation(opening.id);
+      // Whoever reloads it hears of a failure. Nobody does when the app couldn't start, or went elsewhere first.
+      read.catch(() => {});
+      ahead.current = { id: opening.id, read };
+    }
     void (async () => {
       try {
         let list: Session[];
@@ -564,6 +582,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         void api.spend().then(setSpend, () => {});
         loaded.current = true;
         await showRoute();
+        // Unused when the app went elsewhere while starting: opening the chat later reads it again.
+        ahead.current = null;
         if (!cancelled) setStatus("ready");
       } catch (err) {
         if (err instanceof ApiFailure && err.status === 401) void offline.forgetAll();

@@ -174,6 +174,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("opening at a chat's address", () => {
+  it("asks for the chat without waiting for the lists, and only once", async () => {
+    const { calls } = fakeApi({ [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: [message({ content: "Said before" })] } } });
+    const answer = fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/sessions") await held;
+      return answer(url, init);
+    });
+    const asked = (path: string) => calls.filter((c) => c.method === "GET" && c.path === path).length;
+    showChat();
+    await waitFor(() => expect(asked(`/api/sessions/${SESSION_ID}/messages`)).toBe(1));
+    expect(asked("/api/sessions")).toBe(0);
+    release();
+    expect(await screen.findByText("Said before")).toBeTruthy();
+    expect(asked(`/api/sessions/${SESSION_ID}`)).toBe(1);
+    expect(asked(`/api/sessions/${SESSION_ID}/messages`)).toBe(1);
+  });
+});
+
 describe("sending", () => {
   it("creates a session titled from the message, then follows the reply", async () => {
     const { calls } = fakeApi();
