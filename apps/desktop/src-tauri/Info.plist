@@ -8,5 +8,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Said if a Mac asks about one of these by itself. Setup's own request covers them all (src/folders.rs). -->
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>This is a read-only search</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>This is a read-only search</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>This is a read-only search</string>
 </dict>
 </plist>

@@ -5,10 +5,12 @@
 // a page shipped in the app, and the only one that may call the computer.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod folders;
 mod local;
 mod log;
 mod server;
 mod setup;
+mod workspace;
 
 use setup::Place;
 use std::sync::Mutex;
@@ -52,7 +54,8 @@ fn start_here(app: &AppHandle) -> Result<url::Url, String> {
     let parts = paths.resource_dir().ok().and_then(|it| local::Parts::find(&it)).ok_or("this build has no server of its own")?;
     let data = paths.app_data_dir().map_err(|why| why.to_string())?.join("server");
     let log = app.clone();
-    let running = local::Local::start(&parts, &data, move |line| setup::note(&log, line))?;
+    let workspace = setup::saved_file(app).and_then(|file| setup::Saved::read(&file).workspace);
+    let running = local::Local::start(&parts, &data, workspace.as_deref(), move |line| setup::note(&log, line))?;
     let door = running.door();
     *here = Some(running);
     Ok(door)
@@ -153,11 +156,18 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_dialog::init())
         .manage(Here::default())
         .invoke_handler(tauri::generate_handler![
             setup::setup_status,
             setup::setup_check_server,
             setup::setup_save,
+            folders::setup_allow_folders,
+            folders::setup_find_workspaces,
+            folders::setup_suggest_workspace,
+            folders::setup_choose_folder,
+            folders::setup_create_workspace,
+            folders::setup_save_workspace,
             setup::setup_finish,
             setup::setup_log,
             setup::setup_report
