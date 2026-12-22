@@ -8,6 +8,7 @@ import { createSealer } from "../../sources/seal";
 import { jobsFor, lookForApps, type ModelApp } from "./apps";
 import { CLOUD } from "./catalog";
 import { asPrompt, createClaudeCode, readLine, signInState } from "./claude-code";
+import { createChatGpt } from "./chatgpt";
 import { createLocalModels } from "./models";
 import { ask, command, environment } from "./programs";
 
@@ -65,11 +66,12 @@ const read = async (stream: GatewayStream) => {
   }
   return { text, usage };
 };
-const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean } = {}) => {
+const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean } = {}) => {
   const it = createLocalModels({
     file: join(dir, "models.json"),
     sealer: over.keys === false ? null : createSealer(secret),
     claudeCode: over.claude ?? (await claude("ok", false)),
+    chatGpt: over.chatGpt ?? createChatGpt({ folder: join(dir, "chatgpt"), parts: { find: async () => null, own: async () => null, download: () => Promise.reject(new Error("no")) } }),
     signedInUrl: "http://127.0.0.1:47310/signed-in/openrouter",
     fetchFn: over.fetchFn ?? (async () => words("hello")),
     look: async () => over.apps ?? [],

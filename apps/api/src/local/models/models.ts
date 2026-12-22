@@ -5,6 +5,7 @@ import { ProviderError, type ProviderList, type Providers } from "../../provider
 import type { Sealer } from "../../sources/seal";
 import { jobsFor, lookForApps, type ModelApp } from "./apps";
 import { CLOUD, JOBS, wireModel, type CloudProvider } from "./catalog";
+import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
 import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
 import { createModelStore, type ModelState } from "./store";
 
@@ -14,8 +15,8 @@ const VERIFY_MS = 15_000;
 const APPS_STALE_MS = 30_000;
 const MAX_CUSTOM = 10;
 const SIGN_IN_MS = 10 * 60_000;
-/** What's on this computer goes first: Claude Code, then the models that run here. The person can change it in Settings. */
-const FIRST = [CLAUDE_CODE, "ollama", "lmstudio"];
+/** What's on this computer goes first: Claude Code and a ChatGPT plan, then the models that run here. The person can change it in Settings. */
+const FIRST = [CLAUDE_CODE, CHATGPT, "ollama", "lmstudio"];
 
 /** One provider, one job: everything it takes to ask it. */
 type Route = {
@@ -23,7 +24,7 @@ type Route = {
   alias: string;
   model: string;
   local: boolean;
-  /** An OpenAI-compatible address. Null: the Claude Code program. */
+  /** An OpenAI-compatible address. Null: a program on this computer, Claude Code or Codex. */
   http: { baseUrl: string; key: string | null; wire: string; plan: ProviderPlan; price: { input: number; output: number } | null } | null;
 };
 type View = { list: ProviderList; routes: Record<string, Route[]> };
@@ -36,6 +37,7 @@ export function createLocalModels({
   file,
   sealer,
   claudeCode,
+  chatGpt,
   signedInUrl,
   fetchFn = fetch,
   look = lookForApps,
@@ -43,6 +45,7 @@ export function createLocalModels({
   file: string;
   sealer: Sealer | null;
   claudeCode: ClaudeCode;
+  chatGpt: ChatGpt;
   /** Where a sign-in in the person's own browser comes back to. */
   signedInUrl: string;
   fetchFn?: typeof fetch;
@@ -75,6 +78,11 @@ export function createLocalModels({
       const connected = claudeCode.ready() && on(CLAUDE_CODE);
       providers.push({ ...base, id: CLAUDE_CODE, label: "Claude Code", connected, plan: "paid", aliases: claudeModels });
       if (connected) for (const it of claudeModels) routes.push({ provider: CLAUDE_CODE, ...it, local: false, http: null });
+    }
+    // Listed only once it's signed in: a sign-in is the way to add it, not a key.
+    if (chatGpt.ready() && !state.hidden.includes(CHATGPT)) {
+      providers.push({ ...base, id: CHATGPT, label: "ChatGPT", connected: on(CHATGPT), plan: "paid", aliases: chatGptModels });
+      if (on(CHATGPT)) for (const it of chatGptModels) routes.push({ provider: CHATGPT, ...it, local: false, http: null });
     }
     for (const app of apps) {
       if (state.hidden.includes(app.id) || app.state === "missing") continue;
@@ -109,7 +117,7 @@ export function createLocalModels({
     }
 
     const order = Object.fromEntries(JOBS.map(({ alias }) => [alias, state.order[alias] ?? FIRST.filter((id) => providers.some((p) => p.id === id))]));
-    const label = new Map([...CLOUD.map((it) => [it.id, it.label] as const), [CLAUDE_CODE, "Claude Code"] as const, ...apps.map((it) => [it.id, it.label] as const)]);
+    const label = new Map([...CLOUD.map((it) => [it.id, it.label] as const), [CLAUDE_CODE, "Claude Code"] as const, [CHATGPT, "ChatGPT"] as const, ...apps.map((it) => [it.id, it.label] as const)]);
     return {
       list: { providers, hidden: state.hidden.map((id) => ({ id, label: label.get(id) ?? id })), order },
       routes: Object.fromEntries(
@@ -128,6 +136,7 @@ export function createLocalModels({
     const stale = now || Date.now() - appsAt > APPS_STALE_MS;
     await Promise.all([
       now ? claudeCode.look() : claudeCode.refresh(),
+      now ? chatGpt.look() : chatGpt.refresh(),
       stale &&
         look(fetchFn).then((found) => {
           apps = found;
@@ -197,7 +206,7 @@ export function createLocalModels({
       let failure = new GatewayError("gateway_error");
       for (const [at, route] of routes.entries()) {
         try {
-          const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await claudeCode.stream(alias, messages, signal, { quick: options?.thinking === false });
+          const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await (route.provider === CHATGPT ? chatGpt : claudeCode).stream(alias, messages, signal, { quick: options?.thinking === false });
           return at === 0 ? opened : { ...opened, routing: "fallback" };
         } catch (err) {
           if (signal.aborted || !(err instanceof GatewayError)) throw err;
@@ -262,7 +271,7 @@ export function createLocalModels({
     async edit(id, { label, plan, models }) {
       known(id);
       const cloud = CLOUD.find((it) => it.id === id);
-      if (id === CLAUDE_CODE || (plan && !cloud?.plans[plan])) throw new ProviderError("invalid");
+      if (id === CLAUDE_CODE || id === CHATGPT || (plan && !cloud?.plans[plan])) throw new ProviderError("invalid");
       if (Object.keys(models ?? {}).some((alias) => !JOBS.some((it) => it.alias === alias))) throw new ProviderError("invalid");
       return change((state) => {
         const custom = state.custom[id];
@@ -280,6 +289,7 @@ export function createLocalModels({
     },
     async remove(id) {
       known(id);
+      if (id === CHATGPT) await chatGpt.signOut();
       return change((state) => {
         delete state.keys[id];
         if (state.custom[id]) delete state.custom[id];
@@ -288,6 +298,11 @@ export function createLocalModels({
     },
     async disconnect(id) {
       known(id);
+      if (id === CHATGPT) {
+        await chatGpt.signOut();
+        await rebuild();
+        return view.list;
+      }
       return change((state) => {
         delete state.keys[id];
         // What's on this computer has no key to take out, so it's remembered as off.
@@ -363,11 +378,21 @@ export function createLocalModels({
     hostedByAlias: async () => Object.fromEntries(Object.entries(view.routes).map(([alias, routes]) => [alias, routes.slice(1).map((it) => it.model)])),
   };
 
+  /** Asking to sign in also takes back an earlier "not this one". */
+  const wanted = (id: string) =>
+    change((state) => {
+      state.off = without(state.off, id);
+      state.hidden = without(state.hidden, id);
+    });
+
   const status = async (): Promise<ThisComputer> => {
     const state = await store.read();
     const claude = claudeCode.status();
     const off = claude.state === "ready" && (state.off.includes(CLAUDE_CODE) || state.hidden.includes(CLAUDE_CODE));
+    const gpt = chatGpt.status();
+    const gptOff = gpt.state === "ready" && (state.off.includes(CHATGPT) || state.hidden.includes(CHATGPT));
     return {
+      chatGpt: { ...gpt, state: gptOff ? "off" : gpt.state },
       claudeCode: { ...claude, state: off ? "off" : claude.state },
       apps: apps.map((it) => ({ id: it.id, state: it.state, models: it.models.length })),
       answers: Object.values(view.routes).some((it) => it.length > 0),
@@ -388,7 +413,13 @@ export function createLocalModels({
         return status();
       },
       signIn: async () => {
+        await wanted(CLAUDE_CODE);
         await claudeCode.signIn();
+        return status();
+      },
+      chatGpt: async () => {
+        await wanted(CHATGPT);
+        chatGpt.signIn();
         return status();
       },
       install: async () => {
@@ -399,7 +430,10 @@ export function createLocalModels({
       openRouter: () => providers.startSignIn(signedInUrl),
     },
     start: () => refresh(true),
-    stop: () => claudeCode.stop(),
+    stop: () => {
+      claudeCode.stop();
+      chatGpt.stop();
+    },
   };
 }
 export type LocalModels = ReturnType<typeof createLocalModels>;

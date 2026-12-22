@@ -51,6 +51,9 @@ export interface ModelsHost {
   signIn(): Promise<ThisComputer>;
   openSignIn(): Promise<void>;
   install(): Promise<ThisComputer>;
+  /** Starts OpenAI's sign-in for a ChatGPT plan. Its page is ready once `chatGpt.signInUrl` is there; `openChatGpt` opens it. */
+  chatGpt(): Promise<ThisComputer>;
+  openChatGpt(): Promise<void>;
   providers(): Promise<ProvidersResponse>;
   connect(id: string, key: string): Promise<void>;
   /** Opens OpenRouter's sign-in in the browser. It comes back to the server by itself. */
@@ -105,6 +108,8 @@ export function desktopHost(): SetupHost | null {
       signIn: () => ask("sign-in"),
       openSignIn: () => ask("open-sign-in"),
       install: () => ask("install"),
+      chatGpt: () => ask("chat-gpt"),
+      openChatGpt: () => ask("open-chat-gpt"),
       providers: () => ask("providers"),
       connect: (id, key) => ask("connect", { id, key }),
       openRouter: () => ask("open-router"),

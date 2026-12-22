@@ -36,6 +36,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/this-computer/look": owner,
   "POST /api/this-computer/claude-code/sign-in": owner,
   "POST /api/this-computer/claude-code/install": owner,
+  "POST /api/this-computer/chatgpt/sign-in": owner,
   "POST /api/this-computer/openrouter/sign-in": owner,
 
   "GET /api/automations": viewer,

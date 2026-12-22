@@ -14,6 +14,7 @@ export function thisComputerRoutes(models: LocalModels["thisComputer"], isOwner:
     .post("/look", async (c) => c.json<ThisComputer>(await models.look()))
     .post("/claude-code/sign-in", async (c) => c.json<ThisComputer>(await models.signIn()))
     .post("/claude-code/install", async (c) => c.json<ThisComputer>(await models.install()))
+    .post("/chatgpt/sign-in", async (c) => c.json<ThisComputer>(await models.chatGpt()))
     .post("/openrouter/sign-in", async (c) => {
       try {
         return c.json({ url: await models.openRouter() });
