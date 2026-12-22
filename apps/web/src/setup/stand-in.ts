@@ -31,7 +31,7 @@ export const NO_TOOLS: ToolsHere = { github: { ...github, state: "signed-out", a
 
 /** A computer that answers from memory: for the tests, and for looking at setup in a browser (`pnpm dev:setup`). */
 export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?: ServerCheck; log?: LogPart[]; found?: FoundWorkspace[]; created?: CreatedWorkspace; computer?: Partial<ThisComputer>; tools?: ToolsHere; key?: string } = {}): SetupHost {
-  const status: SetupStatus = { platform: "mac", versions: "Warpcore 0.0.0 · macOS 26.2", canRunHere: false, home: null, serverUrl: null, workspace: null, ...over };
+  const status: SetupStatus = { platform: "mac", versions: "Warpcore 0.0.0 · macOS 26.2", canRunHere: false, home: null, serverUrl: null, workspace: null, openAtLogin: true, ...over };
   const computer: ThisComputer = {
     claudeCode: { state: "ready", signInUrl: null, failed: null },
     chatGpt: { state: "signed-out", signInUrl: null, failed: null, progress: null },

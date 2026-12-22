@@ -21,6 +21,8 @@ export type SetupStatus = {
   serverUrl: string | null;
   /** The workspace folder picked before, when setup is run again. */
   workspace: string | null;
+  /** What the switch on Ready starts at: the person's last word, or on unless Synapse is here to open instead. */
+  openAtLogin: boolean;
 };
 
 /** A workspace on this computer (apps/desktop/src-tauri/src/workspace.rs). */
@@ -92,7 +94,7 @@ export interface SetupHost {
   models: ModelsHost;
   tools: ToolsHost;
   /** Setup is over: Warpcore's own window opens and this one closes. */
-  finish(): Promise<void>;
+  finish(openAtLogin: boolean): Promise<void>;
   log(): Promise<LogPart[]>;
   /** Opens a filled-in issue in the browser, with what `log` returned. */
   report(note: string): Promise<void>;
@@ -137,7 +139,7 @@ export function desktopHost(): SetupHost | null {
       kinds: (kinds) => ask("kinds", { kinds }),
       useSynapse: (on) => ask("use-synapse", { on }),
     },
-    finish: () => invoke("setup_finish"),
+    finish: (atLogin) => invoke("setup_finish", { atLogin }),
     log: () => invoke("setup_log"),
     report: (note) => invoke("setup_report", { note }),
   };

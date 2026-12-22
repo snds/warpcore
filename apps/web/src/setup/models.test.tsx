@@ -132,7 +132,7 @@ describe("setup's Models step", () => {
   });
 
   it("is named on Ready", async () => {
-    render(<Ready host={with_()} home="here" workspace={null} serverUrl={null} onBack={() => {}} />);
+    render(<Ready host={with_()} platform="mac" openAtLogin home="here" workspace={null} serverUrl={null} onBack={() => {}} />);
     await waitFor(() => expect(screen.getByText("Claude Code, Ollama")).toBeInTheDocument());
   });
 });

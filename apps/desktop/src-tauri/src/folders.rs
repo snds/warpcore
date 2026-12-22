@@ -7,6 +7,22 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+/// Where Synapse keeps its data, as it finds it itself: the `directories` crate's data folder for design/snds/sy.
+fn synapse_data(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().local_data_dir().ok()?;
+    Some(if cfg!(target_os = "macos") {
+        dir.join("design.snds.sy")
+    } else if cfg!(windows) {
+        dir.join("snds").join("sy").join("data")
+    } else {
+        dir.join("sy")
+    })
+}
+
+pub fn has_synapse(app: &AppHandle) -> bool {
+    synapse_data(app).is_some_and(|dir| dir.is_dir())
+}
+
 fn places(app: &AppHandle) -> Result<Places, String> {
     let paths = app.path();
     let home = paths.home_dir().map_err(|why| why.to_string())?;
@@ -19,18 +35,7 @@ fn places(app: &AppHandle) -> Result<Places, String> {
         cloud.extend(named("OneDrive", dir.into()));
     }
     cloud.extend(named("Dropbox", home.join("Dropbox")));
-    // As Synapse finds its own: the `directories` crate's data folder for design/snds/sy.
-    let synapse = paths.local_data_dir().ok().map(|dir| {
-        let dir = if cfg!(target_os = "macos") {
-            dir.join("design.snds.sy")
-        } else if cfg!(windows) {
-            dir.join("snds").join("sy").join("data")
-        } else {
-            dir.join("sy")
-        };
-        dir.join("settings.json")
-    });
-    Ok(Places { documents: paths.document_dir().ok(), desktop: paths.desktop_dir().ok(), cloud, synapse_settings: synapse, home })
+    Ok(Places { documents: paths.document_dir().ok(), desktop: paths.desktop_dir().ok(), cloud, synapse_settings: synapse_data(app).map(|dir| dir.join("settings.json")), home })
 }
 
 /// Off the main thread: reading many folders, or waiting on a dialog, would freeze the window.
