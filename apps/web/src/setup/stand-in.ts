@@ -12,6 +12,7 @@ const missing: ThisComputer["apps"] = [
   { id: "lmstudio", state: "missing", models: 0 },
 ];
 export const NOTHING: Partial<ThisComputer> = { claudeCode: { state: "missing", signInUrl: null, failed: null }, apps: missing, answers: false };
+export const helperAt = (state: ThisComputer["helper"]["state"], got = 0, short = 0): Partial<ThisComputer> => ({ helper: { state, got, size: 1_298_465_391, short } });
 export const FAILED: Partial<ThisComputer> = { claudeCode: { state: "signed-out", signInUrl: null, failed: "sign-in" }, apps: [{ id: "ollama", state: "off", models: 0 }], answers: false };
 
 const github: ToolsHere["github"] = { state: "ready", accounts: [{ login: "ana", kind: null, repos: 14, folder: "~/Projects" }], unmatched: [], code: null, canSignIn: true, failed: false };
@@ -40,6 +41,7 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
       { id: "ollama", state: "ready", models: 3 },
       { id: "lmstudio", state: "missing", models: 0 },
     ],
+    helper: { state: "ready", got: 1_300_000_000, size: 1_300_000_000, short: 0 },
     answers: true,
     canKeepKeys: true,
     ...answers.computer,
@@ -82,6 +84,10 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
         return structuredClone(computer);
       },
       openChatGpt: async () => {},
+      helper: async () => {
+        computer.helper = { ...computer.helper, state: "getting", short: 0 };
+        return structuredClone(computer);
+      },
       providers: async () => ({ providers: [provider("anthropic", "Claude"), provider("groq", "Groq"), provider("openrouter", "OpenRouter")], hidden: [], canEdit: true }),
       connect: async (id) => {
         if (answers.key) throw answers.key;

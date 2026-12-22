@@ -36,6 +36,8 @@ pub enum Ask {
     /// OpenAI's sign-in for a ChatGPT plan. Codex may have to be downloaded first, so its page comes later.
     ChatGpt,
     OpenChatGpt,
+    /// The helper model's download, tried again now.
+    Helper,
     Providers,
     Connect { id: String, key: String },
     /// OpenRouter's sign-in, in the person's browser.
@@ -70,6 +72,7 @@ fn answer(app: &AppHandle, ask: Ask) -> Answer {
         Ask::OpenSignIn => open_waiting(app, "claudeCode"),
         Ask::ChatGpt => call(app, "POST", "this-computer/chatgpt/sign-in", None),
         Ask::OpenChatGpt => open_waiting(app, "chatGpt"),
+        Ask::Helper => call(app, "POST", "this-computer/helper", None),
         Ask::Providers => call(app, "GET", "providers", None),
         Ask::Connect { id, key } => call(app, "PUT", &format!("providers/{}", plain(&id)?), Some(json!({ "apiKey": key }))),
         Ask::OpenRouter => {
@@ -190,6 +193,7 @@ mod tests {
         assert!(matches!(read(r#"{"do":"start-app","id":"lmstudio"}"#), Ok(Ask::StartApp { id: ModelApp::LmStudio })));
         assert!(matches!(read(r#"{"do":"connect","id":"groq","key":"k"}"#), Ok(Ask::Connect { .. })));
         assert!(matches!(read(r#"{"do":"open-chat-gpt"}"#), Ok(Ask::OpenChatGpt)));
+        assert!(matches!(read(r#"{"do":"helper"}"#), Ok(Ask::Helper)));
         assert!(matches!(read(r#"{"do":"kinds","kinds":{"ana":"work"}}"#), Ok(Ask::Kinds { .. })));
         assert!(matches!(read(r#"{"do":"github-sign-in"}"#), Ok(Ask::GithubSignIn)));
         assert!(read(r#"{"do":"get","path":"/api/sessions"}"#).is_err());
