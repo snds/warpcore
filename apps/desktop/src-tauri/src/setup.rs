@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
-/// This build carries Warpcore's own server. It doesn't yet (desktop plan, phase 3).
+/// Setup offers this computer. Not until its steps are here: Workspace, Models and Tools.
 const CAN_RUN_HERE: bool = false;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,6 +12,15 @@ const CAN_RUN_HERE: bool = false;
 pub enum Home {
     Here,
     Server,
+}
+
+/// Where to open Warpcore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// This computer, on the app's own server.
+    Here,
+    /// Someone's server.
+    At(url::Url),
 }
 
 /// What setup keeps, in `setup.json` in the app-data folder. Nothing secret goes in it.
@@ -39,12 +48,12 @@ impl Saved {
         std::fs::rename(part, file)
     }
 
-    /// The address to open, once setup is done. Checked again: the file is only a file.
-    pub fn address(&self) -> Option<url::Url> {
-        if !self.done || self.home != Some(Home::Server) {
-            return None;
+    /// Where Warpcore is, once setup is done. The address is checked again: the file is only a file.
+    pub fn place(&self) -> Option<Place> {
+        match self.home.filter(|_| self.done)? {
+            Home::Here => Some(Place::Here),
+            Home::Server => self.server_url.as_deref().and_then(|it| server::parse(it).ok()).map(Place::At),
         }
-        self.server_url.as_deref().and_then(|it| server::parse(it).ok())
     }
 }
 
@@ -151,12 +160,14 @@ pub fn setup_save(app: AppHandle, home: Home, server_url: Option<String>) -> Res
 pub async fn setup_finish(app: AppHandle) -> Result<(), String> {
     let file = saved_file(&app).ok_or("no app-data folder")?;
     let saved = Saved { done: true, ..Saved::read(&file) };
-    let url = saved.address().ok_or("setup isn't finished")?;
+    let place = saved.place().ok_or("setup isn't finished")?;
     saved.write(&file).map_err(|why| why.to_string())?;
     // Its own window first: closing the last one would quit the app.
-    show_app(&app, url).map_err(|why| {
+    let opening = app.clone();
+    // Starting this computer's server can take a few seconds.
+    tauri::async_runtime::spawn_blocking(move || show_app(&opening, &place)).await.map_err(|it| it.to_string())?.map_err(|why| {
         note(&app, &format!("opening Warpcore failed: {why}"));
-        why.to_string()
+        why
     })?;
     note(&app, "setup done");
     if let Some(window) = app.get_webview_window(SETUP) {
@@ -204,7 +215,7 @@ mod tests {
         let saved = Saved { home: Some(Home::Server), server_url: Some("https://warpcore.example.com/".into()), done: true };
         saved.write(&file).unwrap();
         assert_eq!(Saved::read(&file), saved);
-        assert_eq!(saved.address().unwrap().as_str(), "https://warpcore.example.com/");
+        assert_eq!(saved.place(), Some(Place::At("https://warpcore.example.com/".parse().unwrap())));
         std::fs::write(&file, "{ half").unwrap();
         assert_eq!(Saved::read(&file), Saved::default());
         std::fs::remove_dir_all(&dir).unwrap();
@@ -213,9 +224,16 @@ mod tests {
     #[test]
     fn opens_nothing_until_done_or_from_an_edited_file() {
         let saved = |url: &str, done| Saved { home: Some(Home::Server), server_url: Some(url.into()), done };
-        assert!(saved("https://warpcore.example.com/", false).address().is_none());
-        assert!(saved("file:///etc/passwd", true).address().is_none());
-        assert!(saved("http://public.example.com/", true).address().is_none());
+        assert!(saved("https://warpcore.example.com/", false).place().is_none());
+        assert!(saved("file:///etc/passwd", true).place().is_none());
+        assert!(saved("http://public.example.com/", true).place().is_none());
+    }
+
+    #[test]
+    fn this_computer_needs_no_address() {
+        let saved = Saved { home: Some(Home::Here), server_url: None, done: true };
+        assert_eq!(saved.place(), Some(Place::Here));
+        assert_eq!(Saved { done: false, ..saved }.place(), None);
     }
 
     #[test]
