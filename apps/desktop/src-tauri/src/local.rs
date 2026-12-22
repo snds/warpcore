@@ -1,0 +1,198 @@
+//! Warpcore's own server, for "Set up on this computer": started with the app, stopped with it, and reached only by the
+//! app's window. The server's side of this is apps/api/src/local/.
+use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
+
+/// Tried first, so the window keeps one address: what the page remembers belongs to its address, port included.
+const PORT: u16 = 47_310;
+/// The first start makes the database. A slow disk needs more than the 3 seconds a quick one takes.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// What the server may see of this computer's settings. The rest stays out, as a setting meant for something else, such
+/// as a `GITHUB_TOKEN` or a `DATABASE_URL`, would change what the server does.
+const PASSED_ON: &[&str] = &[
+    "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TZ", "TMPDIR", "TEMP", "TMP", "SSH_AUTH_SOCK", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+    "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "SystemRoot", "SystemDrive", "windir", "COMSPEC", "PATHEXT", "USERPROFILE", "USERNAME",
+    "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles",
+];
+
+/// Where the pieces are: Node beside the app's program, and the server's files in its resources.
+pub struct Parts {
+    pub node: PathBuf,
+    pub files: PathBuf,
+}
+
+impl Parts {
+    /// `None` in a build that doesn't carry the server.
+    pub fn find(resources: &Path) -> Option<Self> {
+        // A development run has no bundle, so it says where they are.
+        #[cfg(debug_assertions)]
+        if let (Some(node), Some(files)) = (std::env::var_os("WARPCORE_NODE"), std::env::var_os("WARPCORE_SERVER_DIR")) {
+            return Some(Self { node: node.into(), files: files.into() });
+        }
+        let node = std::env::current_exe().ok()?.with_file_name(if cfg!(windows) { "warpcore-server.exe" } else { "warpcore-server" });
+        let parts = Self { node, files: resources.join("server") };
+        (parts.node.is_file() && parts.entry().is_file()).then_some(parts)
+    }
+
+    fn entry(&self) -> PathBuf {
+        self.files.join("api").join("dist").join("server.js")
+    }
+}
+
+/// A line of the server's for the app's log. A database error quotes the query's values, which can be a person's words.
+fn worth_noting(line: &str) -> Option<String> {
+    let line = line.trim();
+    (!line.is_empty() && !line.starts_with("params")).then(|| format!("server: {}", line.chars().take(300).collect::<String>()))
+}
+
+/// A running server, for as long as this is kept.
+pub struct Local {
+    child: Child,
+    port: u16,
+    key: String,
+}
+
+impl Local {
+    /// The address that lets the window in. It holds the key, so it's never logged or saved.
+    pub fn door(&self) -> url::Url {
+        format!("http://127.0.0.1:{}/open?key={}", self.port, self.key).parse().expect("a well-formed address")
+    }
+
+    /// Starts the server on its data folder and waits until it answers.
+    pub fn start(parts: &Parts, data: &Path, log: impl Fn(&str) + Send + Sync + Clone + 'static) -> Result<Self, String> {
+        std::fs::create_dir_all(data).map_err(|why| format!("no data folder: {why}"))?;
+        let port = free_port()?;
+        let key = new_key()?;
+        let mut command = Command::new(&parts.node);
+        command
+            .arg(parts.entry())
+            .current_dir(data)
+            .env_clear()
+            .envs(PASSED_ON.iter().filter_map(|name| std::env::var_os(name).map(|value| (name, value))))
+            .env("NODE_ENV", "production")
+            .env("HOST", "127.0.0.1")
+            .env("PORT", port.to_string())
+            .env("WARPCORE_LOCAL_KEY", &key)
+            .env("DATABASE_URL", format!("pglite:{}", data.join("db").display()))
+            .env("WARPCORE_BRAIN_DIR", data.join("brain"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command.spawn().map_err(|why| format!("the server didn't start: {why}"))?;
+
+        // Both are read for as long as the server runs: a full pipe would stop it.
+        let (ready, started) = mpsc::channel();
+        let (out, err) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
+        let note = log.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if line.starts_with("warpcore-api listening") {
+                    let _ = ready.send(());
+                }
+                worth_noting(&line).inspect(|it| note(it));
+            }
+        });
+        std::thread::spawn(move || {
+            for line in BufReader::new(err).lines().map_while(Result::ok) {
+                worth_noting(&line).inspect(|it| log(it));
+            }
+        });
+
+        let mut local = Self { child, port, key };
+        match started.recv_timeout(PATIENCE) {
+            Ok(()) => Ok(local),
+            // Its output closed, so it is gone.
+            Err(RecvTimeoutError::Disconnected) => Err(format!("the server stopped while starting ({})", local.child.wait().map_or_else(|why| why.to_string(), |it| it.to_string()))),
+            Err(RecvTimeoutError::Timeout) => {
+                let _ = local.child.kill();
+                Err("the server took too long to start".into())
+            }
+        }
+    }
+
+    /// Whether the server is still there.
+    pub fn is_up(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+}
+
+impl Drop for Local {
+    /// Asks it to save and stop, and waits so an update or a restart doesn't meet it on the way out.
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while self.is_up() {
+            if std::time::Instant::now() > until {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+/// The usual port, or any free one when something else has it. Taken between here and the server's start, the server
+/// says so and stops, and starting again finds another.
+fn free_port() -> Result<u16, String> {
+    let bind = |port| TcpListener::bind(("127.0.0.1", port));
+    bind(PORT).or_else(|_| bind(0)).and_then(|it| it.local_addr()).map(|it| it.port()).map_err(|why| format!("no free port: {why}"))
+}
+
+/// 256 bits from the system, as hex.
+fn new_key() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|why| format!("no random key: {why}"))?;
+    Ok(bytes.iter().map(|it| format!("{it:02x}")).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_launch_has_its_own_key() {
+        let (one, two) = (new_key().unwrap(), new_key().unwrap());
+        assert_eq!(one.len(), 64);
+        assert_ne!(one, two);
+    }
+
+    #[test]
+    fn a_taken_port_is_stepped_around() {
+        let held = TcpListener::bind(("127.0.0.1", PORT));
+        let port = free_port().unwrap();
+        assert!(held.is_err() || port != PORT);
+    }
+
+    #[test]
+    fn a_query_s_values_stay_out_of_the_log() {
+        assert_eq!(worth_noting("params: my diary"), None);
+        assert_eq!(worth_noting(" up "), Some("server: up".into()));
+    }
+
+    #[test]
+    fn a_build_without_the_server_says_so() {
+        assert!(Parts::find(Path::new("/nowhere")).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_server_that_stops_while_starting_is_an_error_not_a_wait() {
+        let data = std::env::temp_dir().join(format!("warpcore-local-{}", std::process::id()));
+        let parts = Parts { node: "/bin/false".into(), files: "/nowhere".into() };
+        let why = Local::start(&parts, &data, |_| ()).err().unwrap();
+        assert!(why.contains("stopped while starting"), "{why}");
+        let _ = std::fs::remove_dir_all(data);
+    }
+}
