@@ -30,7 +30,8 @@ export const TWO_ACCOUNTS: ToolsHere = {
 export const NO_TOOLS: ToolsHere = { github: { ...github, state: "signed-out", accounts: [] }, synapse: "missing" };
 
 /** A computer that answers from memory: for the tests, and for looking at setup in a browser (`pnpm dev:setup`). */
-export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?: ServerCheck; log?: LogPart[]; found?: FoundWorkspace[]; created?: CreatedWorkspace; computer?: Partial<ThisComputer>; tools?: ToolsHere; key?: string } = {}): SetupHost {
+export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?: ServerCheck; log?: LogPart[]; found?: FoundWorkspace[]; closed?: string[]; away?: number; created?: CreatedWorkspace; computer?: Partial<ThisComputer>; tools?: ToolsHere; key?: string } = {}): SetupHost {
+  let away = answers.away ?? 0;
   const status: SetupStatus = { platform: "mac", versions: "Warpcore 0.0.0 · macOS 26.2", canRunHere: false, home: null, serverUrl: null, workspace: null, openAtLogin: true, ...over };
   const computer: ThisComputer = {
     claudeCode: { state: "ready", signInUrl: null, failed: null },
@@ -56,7 +57,15 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
     checkServer: async (address) => answers.server ?? { ok: true, url: `https://${address.replace(/^https?:\/\//, "")}` },
     save: async (choice) => void Object.assign(status, choice),
     allowFolders: async () => true,
-    findWorkspaces: async () => answers.found ?? FOUND,
+    findWorkspaces: async () => ({ found: answers.found ?? FOUND, closed: answers.closed ?? [] }),
+    synced: async () => ({ files: 860, away }),
+    fetch: async () => {
+      while (away > 0) {
+        await new Promise((done) => setTimeout(done, 400));
+        away = Math.max(0, away - 60);
+      }
+      return { files: 860, away };
+    },
     suggestWorkspace: async () => ({ parent: "/Users/ana/Documents", name: "workspace" }),
     chooseFolder: async () => null,
     createWorkspace: async ({ parent, name }) =>

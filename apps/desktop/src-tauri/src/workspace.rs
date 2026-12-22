@@ -139,11 +139,85 @@ impl Places {
         found
     }
 
+    /// The usual places the system wouldn't let the search read, by the names people know.
+    pub fn closed(&self) -> Vec<String> {
+        let known = [("Documents", &self.documents), ("Desktop", &self.desktop)].into_iter().filter_map(|(name, place)| Some((name.to_owned(), place.clone()?)));
+        let shut = |dir: &Path| std::fs::read_dir(dir).is_err_and(|why| why.kind() == std::io::ErrorKind::PermissionDenied);
+        known.chain(self.cloud.iter().cloned()).filter(|(_, place)| shut(place)).map(|(name, _)| name).collect()
+    }
+
     /// Where a new workspace goes unless the person says otherwise: Documents, under a name that's free.
     pub fn suggest(&self) -> PathBuf {
         let parent = self.documents.as_ref().unwrap_or(&self.home);
         (1..).map(|n| parent.join(if n == 1 { "workspace".to_owned() } else { format!("workspace-{n}") })).find(|it| !it.exists()).expect("a free name")
     }
+}
+
+/// How many files a folder holds, and how many of them a sync service still keeps to itself: listed here, with nothing in them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Synced {
+    pub files: usize,
+    pub away: usize,
+}
+
+/// More than any workspace has. A folder past it is shown as it was counted so far.
+const MANY: usize = 100_000;
+
+#[cfg(target_os = "macos")]
+fn is_away(about: &std::fs::Metadata) -> bool {
+    // SF_DATALESS (sys/stat.h): iCloud Drive's, and every other sync app's that uses the system's own way.
+    std::os::macos::fs::MetadataExt::st_flags(about) & 0x4000_0000 != 0
+}
+#[cfg(windows)]
+fn is_away(about: &std::fs::Metadata) -> bool {
+    // FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: OneDrive's "available when online".
+    std::os::windows::fs::MetadataExt::file_attributes(about) & 0x0040_0000 != 0
+}
+#[cfg(not(any(target_os = "macos", windows)))]
+fn is_away(_: &std::fs::Metadata) -> bool {
+    false
+}
+
+/// Every file below `dir`, links and downloaded packages left out, with whether it's away. Opens none of them.
+fn files_below(dir: &Path) -> Vec<(PathBuf, bool)> {
+    let mut files = Vec::new();
+    let mut open = vec![dir.to_path_buf()];
+    while let Some(dir) = open.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let Ok(about) = entry.metadata() else { continue };
+            if about.is_dir() && entry.file_name() != "node_modules" {
+                open.push(entry.path());
+            } else if about.is_file() {
+                files.push((entry.path(), is_away(&about)));
+            }
+            if files.len() >= MANY {
+                return files;
+            }
+        }
+    }
+    files
+}
+
+pub fn synced(dir: &Path) -> Synced {
+    let files = files_below(dir);
+    Synced { files: files.len(), away: files.iter().filter(|(_, away)| *away).count() }
+}
+
+/// Brings every file here. Reading a file's first byte makes the system fetch all of it, whichever sync app keeps it, and
+/// waits until it's here. A few at a time. What's still away at the end couldn't be fetched.
+pub fn fetch(dir: &Path) -> Synced {
+    let away = std::sync::Mutex::new(files_below(dir).into_iter().filter(|(_, away)| *away).map(|(path, _)| path));
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| loop {
+                let next = away.lock().map(|mut it| it.next());
+                let Ok(Some(path)) = next else { break };
+                let _ = std::fs::File::open(path).and_then(|mut file| std::io::Read::read(&mut file, &mut [0]));
+            });
+        }
+    });
+    synced(dir)
 }
 
 /// Why a folder can't become a workspace. The setup page has the words.
@@ -317,5 +391,31 @@ mod tests {
             assert_eq!(create(&documents, name, "", "d"), Err(Why::Name), "{name}");
         }
         assert_eq!(std::fs::read_dir(documents.join("taken")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn counts_a_workspaces_files_without_links_or_packages() {
+        let it = Computer::new("synced");
+        let dir = it.by_hand("Documents/workspace", 2);
+        std::fs::create_dir_all(dir.join("node_modules/pkg")).unwrap();
+        std::fs::write(dir.join("node_modules/pkg/index.js"), "").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&dir, dir.join("loop")).unwrap();
+        assert_eq!(synced(&dir), Synced { files: 2, away: 0 });
+        assert_eq!(fetch(&dir), Synced { files: 2, away: 0 });
+        assert_eq!(it.places.closed(), Vec::<String>::new());
+    }
+
+    /// A Mac's own refusal can't be made in a test; a folder with no rights gives the same error. Root is let in anywhere.
+    #[cfg(unix)]
+    #[test]
+    fn names_the_places_it_was_kept_out_of() {
+        use std::os::unix::fs::PermissionsExt;
+        let it = Computer::new("closed");
+        let desktop = it.places.desktop.clone().unwrap();
+        std::fs::set_permissions(&desktop, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let shut = std::fs::read_dir(&desktop).is_err();
+        assert_eq!(it.places.closed(), if shut { vec!["Desktop".to_owned()] } else { vec![] });
+        std::fs::set_permissions(&desktop, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
 }

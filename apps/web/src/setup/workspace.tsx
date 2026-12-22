@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Banner, Button, Icon, IconTile, RadioGroup, RadioRow, Skeleton, Spinner, TextField, type IconName } from "@unicron/ui";
-import type { CreatedWorkspace, FoundWorkspace, Platform, SetupHost } from "./host";
+import { Badge, Banner, Button, Icon, IconTile, Progress, RadioGroup, RadioRow, Skeleton, Spinner, TextField, type IconName } from "@unicron/ui";
+import type { CreatedWorkspace, FoundWorkspace, Platform, SetupHost, Synced } from "./host";
 import { StepPage } from "./step-page";
 
 const TITLE = "Where your work lives";
@@ -22,7 +22,7 @@ export function about(it: FoundWorkspace): string {
 export const named = (it: FoundWorkspace) => it.label.join(" › ") || it.path;
 
 /** What the step has learned, kept while the person goes Back and forth. */
-export type Looked = { found: FoundWorkspace[]; pick: string };
+export type Looked = { found: FoundWorkspace[]; pick: string; closed?: string[] };
 
 /**
  * The Workspace step. On a Mac the system's folder request opens by itself, and this page stands behind it with a way to
@@ -52,8 +52,8 @@ export function Workspace({
   const [parent, setParent] = useState<string | null>(null);
   const [saving, setSaving] = useState<"no" | "yes" | "failed">("no");
 
-  const show = (found: FoundWorkspace[], pick?: string) => {
-    onLooked({ found, pick: pick ?? found.find((it) => it.path === before)?.path ?? found[0]?.path ?? NEW });
+  const show = (found: FoundWorkspace[], pick?: string, closed = looked?.closed) => {
+    onLooked({ found, closed, pick: pick ?? found.find((it) => it.path === before)?.path ?? found[0]?.path ?? NEW });
     setView("list");
   };
 
@@ -61,7 +61,8 @@ export function Workspace({
     setView("asking");
     if (!(await host.allowFolders().catch(() => false))) return setView("closed");
     setView("looking");
-    show(await host.findWorkspaces().catch(() => []));
+    const search = await host.findWorkspaces().catch(() => ({ found: [], closed: [] }));
+    show(search.found, undefined, search.closed);
   };
 
   // Once, on the way in: a second request would open behind the first.
@@ -97,6 +98,9 @@ export function Workspace({
       onFailed(true);
     }
   };
+
+  const picked = view === "list" ? looked?.found.find((it) => it.path === looked.pick) : undefined;
+  const files = useFiles(host, picked?.path ?? null, onFailed);
 
   if (view === "asking" || view === "closed") {
     return (
@@ -145,16 +149,34 @@ export function Workspace({
 
   const looking = view === "looking" || !looked;
   const found = looked?.found ?? [];
-  const pick = found.find((it) => it.path === looked?.pick);
+  const closed = looked?.closed ?? [];
   return (
     <StepPage
       title={TITLE}
       line={looking ? ABOUT : found.length === 0 ? `${ABOUT} None found here yet.` : `${ABOUT} Warpcore found ${found.length === 1 ? "this" : "these"}.`}
       onBack={onBack}
-      next={{ label: "Continue", onClick: () => (pick ? void keep(pick) : setView("new")), disabled: looking, busy: saving === "yes" }}
+      next={{ label: "Continue", onClick: () => (picked ? void keep(picked) : setView("new")), disabled: looking || files.away, busy: saving === "yes" }}
     >
       {saving === "failed" && <Banner tone="critical" size="compact" title="That folder couldn't be used." body="It may have moved. Pick it again, or choose another." />}
-      <RadioGroup aria-label="Workspace" value={looking ? null : (looked?.pick ?? null)} onValueChange={(value) => looked && onLooked({ ...looked, pick: value as string })}>
+      {picked && files.away && <NotHere name={named(picked)} platform={platform} {...files} />}
+      {!looking && closed.length > 0 && (
+        <Banner
+          tone="info"
+          size="compact"
+          title={`${listed(closed)} ${closed.length === 1 ? "wasn't" : "weren't"} allowed.`}
+          body="Warpcore looked everywhere else. It only matters if your workspace is there."
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void look()}>
+              Ask again
+            </Button>
+          }
+        />
+      )}
+      <RadioGroup aria-label="Workspace" value={looking ? null : (looked?.pick ?? null)} onValueChange={(value) => {
+          onFailed(false);
+          setSaving("no");
+          if (looked) onLooked({ ...looked, pick: value as string });
+        }}>
         {looking ? (
           <>
             <GroupTitle>
@@ -196,6 +218,75 @@ export function Workspace({
         </div>
       )}
     </StepPage>
+  );
+}
+
+const listed = (names: string[]) => new Intl.ListFormat("en").format(names);
+
+/** Whether the picked workspace's files are on this computer, and bringing them here. Unknown counts as here: it's no reason to stop. */
+function useFiles(host: SetupHost, path: string | null, onFailed: (failed: boolean) => void) {
+  const [now, setNow] = useState<{ path: string; synced: Synced } | null>(null);
+  const [state, setState] = useState<"still" | "fetching" | "failed">("still");
+  const synced = now && now.path === path ? now.synced : null;
+  // Another folder can be picked while one downloads: its end is no news then.
+  const current = useRef(path);
+  current.current = path;
+
+  useEffect(() => {
+    if (path === null) return;
+    let here = true;
+    setState("still");
+    void host.synced(path).then((next) => here && setNow({ path, synced: next }), () => {});
+    return () => {
+      here = false;
+    };
+  }, [host, path]);
+
+  // Counted again while they come, for the bar.
+  useEffect(() => {
+    if (state !== "fetching" || path === null) return;
+    const timer = setInterval(() => void host.synced(path).then((next) => current.current === path && setNow({ path, synced: next }), () => {}), 1000);
+    return () => clearInterval(timer);
+  }, [host, path, state]);
+
+  const fetch = async () => {
+    if (path === null) return;
+    setState("fetching");
+    onFailed(false);
+    const end = await host.fetch(path).catch(() => null);
+    if (current.current !== path) return;
+    if (end) setNow({ path, synced: end });
+    const failed = !end || end.away > 0;
+    setState(failed ? "failed" : "still");
+    onFailed(failed);
+  };
+  return { away: (synced?.away ?? 0) > 0, synced, state, fetch };
+}
+
+/** The workspace is listed here, but a sync app still holds its files (canvas, failures). */
+function NotHere({ name, platform, synced, state, fetch }: { name: string; platform: Platform; synced: Synced | null; state: "still" | "fetching" | "failed"; fetch: () => Promise<void> }) {
+  if (!synced) return null;
+  const come = synced.files - synced.away;
+  const place = platform === "mac" ? "Mac" : "computer";
+  if (state === "fetching") {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="type-body">
+          Downloading {come} of {synced.files} files
+        </p>
+        <Progress aria-label={`Downloading ${name}`} value={come} max={synced.files} />
+      </div>
+    );
+  }
+  const button = (
+    <Button size="sm" variant="secondary" onClick={() => void fetch()}>
+      {state === "failed" ? "Try again" : "Download"}
+    </Button>
+  );
+  return state === "failed" ? (
+    <Banner tone="critical" size="compact" title={`${count(synced.away, "file")} didn't download.`} body="Check your connection and free space, or choose another folder." action={button} />
+  ) : (
+    <Banner tone="warning" size="compact" title={`${name} isn't all on this ${place} yet.`} body={`${synced.away} of ${synced.files} files are still in the cloud. Warpcore needs them here.`} action={button} />
   );
 }
 

@@ -7,6 +7,8 @@ fn main() {
         "setup_save",
         "setup_allow_folders",
         "setup_find_workspaces",
+        "setup_synced",
+        "setup_fetch",
         "setup_suggest_workspace",
         "setup_choose_folder",
         "setup_create_workspace",

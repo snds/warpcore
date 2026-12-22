@@ -169,6 +169,8 @@ fn main() {
             setup::setup_save,
             folders::setup_allow_folders,
             folders::setup_find_workspaces,
+            folders::setup_synced,
+            folders::setup_fetch,
             folders::setup_suggest_workspace,
             folders::setup_choose_folder,
             folders::setup_create_workspace,
