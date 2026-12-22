@@ -231,7 +231,6 @@ describe("the sidebar (T1.11)", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(quay.id, { unread: false }));
   });
 
-  // The hover card can take over 2 s to show on a CI runner (seen 2026-12-09), so it waits up to 5 s.
   it("marks a project whose task waits on the person, and its card says what runs and waits there (pi-desktop idea 7)", async () => {
     serve();
     const harbourId = "33333333-3333-4333-8333-333333333333";
@@ -258,8 +257,8 @@ describe("the sidebar (T1.11)", () => {
     fireEvent.pointerEnter(row, { pointerType: "mouse" });
     fireEvent.mouseEnter(row);
     fireEvent.mouseMove(row);
-    await waitFor(() => expect(screen.getByText("1 task running · 1 needs you")).toBeInTheDocument(), { timeout: 5000 });
-  }, 15_000);
+    await waitFor(() => expect(screen.getByText("1 task running · 1 needs you")).toBeInTheDocument());
+  });
 
   it("Recents folds from its heading, and stays folded on this device", async () => {
     serve({ sessions: [sessionOf("11111111-1111-4111-8111-111111111111", "Planning the shell")] });
