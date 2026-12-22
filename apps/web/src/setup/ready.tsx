@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Banner, Icon, ListRow, Switch } from "@unicron/ui";
-import type { ToolsHere } from "@warpcore/contracts/this-computer";
+import type { ThisComputer, ToolsHere } from "@warpcore/contracts/this-computer";
 import { RowGroup } from "../shell/row-group";
 import type { FoundWorkspace, Home, Platform, SetupHost } from "./host";
-import { answering } from "./models";
+import { HELPER_POLL_MS, helperComing } from "../settings/models/helper-words";
+import { answering, HELPER_ICON, HelperRow, PLACE } from "./models";
 import { StepPage } from "./step-page";
 import { about, named } from "./workspace";
 
@@ -11,15 +12,28 @@ import { about, named } from "./workspace";
 export function Ready({ host, platform, openAtLogin, home, workspace, serverUrl, onBack }: { host: SetupHost; platform: Platform; openAtLogin: boolean; home: Home; workspace: FoundWorkspace | null; serverUrl: string | null; onBack: () => void }) {
   const [state, setState] = useState<"idle" | "opening" | "failed">("idle");
   const [models, setModels] = useState<string[] | null>(null);
+  const [helper, setHelper] = useState<ThisComputer["helper"] | null>(null);
   const [tools, setTools] = useState<ToolsHere | null>(null);
   const [atLogin, setAtLogin] = useState(openAtLogin);
   const gitHub = tools?.github.accounts.map((it) => it.login).join(", ");
   useEffect(() => {
     if (home !== "here") return;
     // Without an answer the row is left out: nothing here depends on it.
-    void Promise.all([host.models.status(), host.models.providers()]).then(([now, { providers }]) => setModels(answering(now, providers)), () => {});
+    void Promise.all([host.models.status(), host.models.providers()]).then(
+      ([now, { providers }]) => {
+        setModels(answering(now, providers));
+        setHelper(now.helper);
+      },
+      () => {},
+    );
     void host.tools.status().then(setTools, () => {});
   }, [host, home]);
+  const coming = home === "here" && helper !== null && helperComing(helper);
+  useEffect(() => {
+    if (!coming) return;
+    const timer = setInterval(() => void host.models.status().then((now) => setHelper(now.helper), () => {}), HELPER_POLL_MS);
+    return () => clearInterval(timer);
+  }, [coming, host]);
   const open = async () => {
     setState("opening");
     await host.finish(atLogin).catch(() => setState("failed"));
@@ -33,6 +47,8 @@ export function Ready({ host, platform, openAtLogin, home, workspace, serverUrl,
         )}
         {home === "here" && workspace && <ListRow role="listitem" metaStyle="plain" title="Workspace" meta={`${named(workspace)} · ${about(workspace)}`} leading={<Icon name="folder" size={20} />} />}
         {models && <ListRow role="listitem" metaStyle="plain" title="Models" meta={models.join(", ") || "None yet. Chats can't answer until you add one in Settings."} leading={<Icon name="idea" size={20} />} />}
+        {/* Once it's here there is nothing to say about it. */}
+        {coming && <HelperRow leading={<Icon name={HELPER_ICON} size={20} />} helper={helper} place={PLACE[platform]} onRetry={() => void host.models.helper().then((now) => setHelper(now.helper), () => {})} />}
         {gitHub && <ListRow role="listitem" metaStyle="plain" title="GitHub" meta={gitHub} leading={<Icon name="git--repo" size={20} />} />}
         {tools?.synapse === "on" && <ListRow role="listitem" metaStyle="plain" title="Synapse" meta="Connected" leading={<Icon name="chart--relationship" size={20} />} />}
       </RowGroup>

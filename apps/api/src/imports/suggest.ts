@@ -65,7 +65,7 @@ export async function suggestProjects(gateway: Gateway, chats: readonly ImportCh
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const stream = await gateway.stream(ALIAS, messages, controller.signal, { localOnly: true, thinking: false });
+    const stream = await gateway.stream(ALIAS, messages, controller.signal, { localOnly: true, thinking: false, helper: "first" });
     let text = "";
     for await (const chunk of stream.chunks) if ("text" in chunk) text += chunk.text;
     return parseSuggestions(text, shown, projects);

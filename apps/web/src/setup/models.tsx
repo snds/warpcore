@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Banner, Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, IconTile, ListRow, Skeleton, Spinner, StatusLabel, TextField, type IconName } from "@unicron/ui";
+import { Banner, Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, IconTile, ListRow, Progress, Skeleton, Spinner, StatusLabel, TextField, type IconName } from "@unicron/ui";
 import type { ProviderInfo } from "@warpcore/contracts";
 import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import { RowGroup } from "../shell/row-group";
+import { helperComing, helperLine, helperShare } from "../settings/models/helper-words";
 import type { ModelsHost, Platform } from "./host";
 import { StepPage } from "./step-page";
 
-const PLACE: Record<Platform, string> = { mac: "this Mac", windows: "this PC", linux: "this computer" };
+export const PLACE: Record<Platform, string> = { mac: "this Mac", windows: "this PC", linux: "this computer" };
 const STORE: Record<Platform, string> = { mac: "this Mac's Keychain", windows: "Windows Credential Manager", linux: "this computer's key store" };
 const APP_NAMES = { ollama: "Ollama", lmstudio: "LM Studio" } as const;
 type AppId = keyof typeof APP_NAMES;
@@ -108,7 +109,7 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
   }, [page, host]);
 
   const gpt = now?.chatGpt.state;
-  const waiting = gpt === "signing-in" || gpt === "installing" || now?.claudeCode.state === "signing-in" || now?.claudeCode.state === "installing" || starting !== null || atOpenRouter;
+  const waiting = gpt === "signing-in" || gpt === "installing" || now?.claudeCode.state === "signing-in" || now?.claudeCode.state === "installing" || starting !== null || atOpenRouter || (now !== null && helperComing(now.helper));
   useEffect(() => {
     if (!waiting || broken) return;
     const timer = setInterval(() => {
@@ -255,9 +256,14 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
           }
         />
       </RowGroup>
+      {now.helper.state !== "missing" && (
+        <RowGroup label="Built in" title="Built in">
+          <HelperRow helper={now.helper} place={place} onRetry={() => void act(async () => setNow(await host.helper()), "The download didn't start. Try again.")} />
+        </RowGroup>
+      )}
       {!now.canKeepKeys && <Banner tone="warning" size="compact" title="Warpcore can't reach this computer's key store." body="Providers that need a key wait until it can." />}
       <p className="type-caption text-text-secondary">
-        {claudeCode.state === "signing-in" ? "This is Claude Code's own sign-in. Warpcore never sees it." : now.answers ? "Change any of these in Settings › Providers." : "You can go on without one. Chats can't answer until you add one."}
+        {claudeCode.state === "signing-in" ? "This is Claude Code's own sign-in. Warpcore never sees it." : now.answers ? "Change who answers in Settings › Providers." : "You can go on without one. Chats can't answer until you add one."}
       </p>
       {asking && (
         <KeyDialog
@@ -306,6 +312,22 @@ function chatGptRow({ state, signInUrl, failed, progress }: ThisComputer["chatGp
   if (state === "off") return { meta: "Turned off in Settings", end: <Small onClick={go.signIn}>Turn on</Small> };
   if (failed) return { meta: failed === "install" ? "OpenAI's Codex couldn't be downloaded. Check your connection." : "The sign-in didn't finish", end: <Small onClick={go.signIn}>Try again</Small> };
   return { meta: "Your ChatGPT plan pays · opens your browser", end: <Small onClick={go.signIn}>Sign in</Small> };
+}
+
+export const HELPER_ICON: IconName = "machine-learning-model";
+/** The model Warpcore brings for its own small jobs. It downloads by itself, never holds up a step, and can't be removed. */
+export function HelperRow({ helper, place, onRetry, leading = <IconTile icon={HELPER_ICON} size="m" /> }: { helper: ThisComputer["helper"]; place: string; onRetry: () => void; leading?: ReactNode }) {
+  const end =
+    helper.state === "ready" ? (
+      <Added />
+    ) : helper.state === "no-space" ? (
+      <Small onClick={onRetry}>Try again</Small>
+    ) : (
+      <span className="block w-24">
+        <Progress aria-label="Downloading the helper model" tone={helper.state === "paused" ? "paused" : "default"} value={helperShare(helper)} />
+      </span>
+    );
+  return <ListRow role="listitem" metaStyle="plain" leading={leading} title="Helper model" meta={helperLine(helper, place)} action={end} />;
 }
 
 const KEYS = {

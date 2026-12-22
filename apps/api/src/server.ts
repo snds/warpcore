@@ -15,6 +15,7 @@ import { createLocal, SIGNED_IN } from "./local/local";
 import { createProviders } from "./providers";
 import { createChatGpt } from "./local/models/chatgpt";
 import { createClaudeCode } from "./local/models/claude-code";
+import { createHelper } from "./local/models/helper";
 import { createLocalModels } from "./local/models/models";
 import { createTools } from "./local/tools/tools";
 import { nameThePerson } from "./local/person";
@@ -107,6 +108,7 @@ const localModels = local?.folder
       sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null,
       claudeCode: createClaudeCode({ folder: join(local.folder, "claude-code") }),
       chatGpt: createChatGpt({ folder: join(local.folder, "chatgpt") }),
+      helper: createHelper({ folder: join(local.folder, "helper") }),
       signedInUrl: `http://127.0.0.1:${config.port}${SIGNED_IN}`,
     })
   : null;
