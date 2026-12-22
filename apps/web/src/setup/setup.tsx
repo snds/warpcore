@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { AppLockup, Button, EmptyState, Icon, StepRail, StepRailItem } from "@unicron/ui";
-import type { Home, SetupHost, SetupStatus } from "./host";
+import type { FoundWorkspace, Home, SetupHost, SetupStatus } from "./host";
 import { Ready } from "./ready";
 import { ReportDialog } from "./report";
 import { STEP_NAMES, stepsFor, type StepId } from "./steps";
 import { Welcome } from "./welcome";
+import { Workspace, type Looked } from "./workspace";
 
 /**
  * The desktop app's setup window (canvas 2026-12-21, approved): a rail of named steps, one page at a
@@ -52,6 +53,8 @@ function Steps({ host, status, onReport }: { host: SetupHost; status: SetupStatu
   const [home, setHome] = useState<Home>(status.canRunHere ? (status.home ?? "here") : "server");
   const [serverUrl, setServerUrl] = useState(status.serverUrl);
   const [at, setAt] = useState<StepId>("welcome");
+  const [looked, setLooked] = useState<Looked | null>(null);
+  const [workspace, setWorkspace] = useState<FoundWorkspace | null>(null);
   const [fix, setFix] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   const steps = stepsFor(home);
@@ -114,7 +117,22 @@ function Steps({ host, status, onReport }: { host: SetupHost; status: SetupStatu
             }}
           />
         )}
-        {at === "ready" && <Ready host={host} home={home} serverUrl={serverUrl} onBack={() => go(steps[here - 1]!)} />}
+        {at === "workspace" && (
+          <Workspace
+            host={host}
+            platform={status.platform}
+            before={status.workspace}
+            looked={looked}
+            onLooked={setLooked}
+            onDone={(it) => {
+              setWorkspace(it);
+              go(steps[here + 1]!);
+            }}
+            onBack={() => go(steps[here - 1]!)}
+            onFailed={setFix}
+          />
+        )}
+        {at === "ready" && <Ready host={host} home={home} workspace={workspace} serverUrl={serverUrl} onBack={() => go(steps[here - 1]!)} />}
       </div>
     </div>
   );

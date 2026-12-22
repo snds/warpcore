@@ -29,6 +29,8 @@ pub enum Place {
 pub struct Saved {
     pub home: Option<Home>,
     pub server_url: Option<String>,
+    /// The person's workspace folder, for this computer.
+    pub workspace: Option<String>,
     pub done: bool,
 }
 
@@ -92,6 +94,7 @@ pub struct Status {
     can_run_here: bool,
     home: Option<Home>,
     server_url: Option<String>,
+    workspace: Option<String>,
 }
 
 fn versions(app: &AppHandle) -> String {
@@ -115,6 +118,7 @@ pub fn setup_status(app: AppHandle) -> Status {
         can_run_here: CAN_RUN_HERE,
         home: saved.home,
         server_url: saved.server_url,
+        workspace: saved.workspace,
     }
 }
 
@@ -147,8 +151,8 @@ pub fn setup_save(app: AppHandle, home: Home, server_url: Option<String>) -> Res
         (Home::Here, _) => None,
     };
     let file = saved_file(&app).ok_or("no app-data folder")?;
-    // Setup run again keeps `done`: closing it part way must not lose a Warpcore that already opens.
-    let saved = Saved { home: Some(home), server_url, done: Saved::read(&file).done };
+    // Setup run again keeps the rest: closing it part way must not lose a Warpcore that already opens.
+    let saved = Saved { home: Some(home), server_url, ..Saved::read(&file) };
     saved.write(&file).map_err(|why| {
         note(&app, &format!("saving setup failed: {why}"));
         why.to_string()
@@ -212,7 +216,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("warpcore-setup-{}", std::process::id()));
         let file = dir.join("setup.json");
         assert_eq!(Saved::read(&file), Saved::default());
-        let saved = Saved { home: Some(Home::Server), server_url: Some("https://warpcore.example.com/".into()), done: true };
+        let saved = Saved { home: Some(Home::Server), server_url: Some("https://warpcore.example.com/".into()), workspace: None, done: true };
         saved.write(&file).unwrap();
         assert_eq!(Saved::read(&file), saved);
         assert_eq!(saved.place(), Some(Place::At("https://warpcore.example.com/".parse().unwrap())));
@@ -223,7 +227,7 @@ mod tests {
 
     #[test]
     fn opens_nothing_until_done_or_from_an_edited_file() {
-        let saved = |url: &str, done| Saved { home: Some(Home::Server), server_url: Some(url.into()), done };
+        let saved = |url: &str, done| Saved { home: Some(Home::Server), server_url: Some(url.into()), workspace: None, done };
         assert!(saved("https://warpcore.example.com/", false).place().is_none());
         assert!(saved("file:///etc/passwd", true).place().is_none());
         assert!(saved("http://public.example.com/", true).place().is_none());
@@ -231,7 +235,7 @@ mod tests {
 
     #[test]
     fn this_computer_needs_no_address() {
-        let saved = Saved { home: Some(Home::Here), server_url: None, done: true };
+        let saved = Saved { home: Some(Home::Here), server_url: None, workspace: None, done: true };
         assert_eq!(saved.place(), Some(Place::Here));
         assert_eq!(Saved { done: false, ..saved }.place(), None);
     }

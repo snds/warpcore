@@ -3,12 +3,20 @@
   "identifier": "setup",
   "description": "The setup window, showing the page shipped in the app. No remote page is ever in this list, so a server's page can't call the computer.",
   "local": true,
-  "windows": ["setup"],
+  "windows": [
+    "setup"
+  ],
   "permissions": [
     "core:window:allow-start-dragging",
     "allow-setup-status",
     "allow-setup-check-server",
     "allow-setup-save",
+    "allow-setup-allow-folders",
+    "allow-setup-find-workspaces",
+    "allow-setup-suggest-workspace",
+    "allow-setup-choose-folder",
+    "allow-setup-create-workspace",
+    "allow-setup-save-workspace",
     "allow-setup-finish",
     "allow-setup-log",
     "allow-setup-report"

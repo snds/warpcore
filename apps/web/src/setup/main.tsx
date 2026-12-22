@@ -27,5 +27,11 @@ const show = (host: SetupHost) =>
 
 const host = desktopHost();
 if (host) show(host);
-// Only `pnpm dev:setup` has a stand-in. The built page outside the app has nothing to set up.
-else if (import.meta.env.DEV) void import("./stand-in").then(({ standInHost }) => show(standInHost()));
+// Only `pnpm dev:setup` has a stand-in, set up on "this computer" with `?here`, with no workspace with `?none`, and with
+// the folder request closed with `?closed`. The built page outside the app has nothing to set up.
+else if (import.meta.env.DEV)
+  void import("./stand-in").then(({ standInHost }) => {
+    const asked = new URLSearchParams(location.search);
+    const standIn = standInHost({ canRunHere: asked.has("here") }, asked.has("none") ? { found: [] } : {});
+    show(asked.has("closed") ? { ...standIn, allowFolders: async () => false } : standIn);
+  });
