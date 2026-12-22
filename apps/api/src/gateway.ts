@@ -43,7 +43,7 @@ export class GatewayError extends Error {
 }
 
 /** Covers even a long reply, and bounds what one can cost. Reasoning counts towards it. */
-const MAX_REPLY_TOKENS = 16_000;
+export const MAX_REPLY_TOKENS = 16_000;
 const SPEND_TIMEOUT_MS = 3_000;
 const PROBE_TIMEOUT_MS = 2_000;
 const PROBE_CACHE_MS = 10_000;
@@ -60,7 +60,7 @@ const toError = async (response: Response) => {
 };
 
 /** The gateway's stream, without its framing. Ending without `[DONE]` means it was cut off. */
-async function* parse(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayChunk> {
+export async function* readStream(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayChunk> {
   const decoder = new TextDecoder();
   const reader = body.getReader();
   let buffer = "";
@@ -105,7 +105,7 @@ async function* parse(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayC
 }
 
 /** A turn as the OpenAI API spells it. */
-function toWire(message: ChatMessage): Record<string, unknown> {
+export function toWire(message: ChatMessage): Record<string, unknown> {
   if (message.role === "tool") return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
   if (message.role === "assistant" && message.toolCalls?.length) {
     return {
@@ -157,7 +157,7 @@ export function createGateway(
       return {
         model: response.headers.get("x-litellm-model-name") ?? alias,
         routing: Number(response.headers.get("x-litellm-attempted-fallbacks") ?? 0) > 0 ? "fallback" : "primary",
-        chunks: parse(response.body),
+        chunks: readStream(response.body),
       };
     },
 

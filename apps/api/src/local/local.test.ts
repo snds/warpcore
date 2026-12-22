@@ -28,7 +28,9 @@ beforeAll(async () => {
   await writeFile(join(dir, "secret.json"), "secret");
   const local = createLocal({ key, port: 8931, databaseUrl: "postgres://unused", web });
   door = local.door;
-  const fetch = await local.serving(createApp({ verify: door.verify }, {} as SessionStore));
+  const fetch = await local.serving(createApp({ verify: door.verify }, {} as SessionStore), async (state) => {
+    if (state !== "made-here") throw new Error("invalid");
+  });
   send = async (path, headers = {}, method = "GET") => fetch(new Request(`http://${here}${path}`, { method, headers: { host: here, ...headers } }));
 });
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -49,6 +51,16 @@ describe("the door", () => {
     ["a page with no origin to name", { cookie, origin: "null" }, 403],
   ])("refuses %s", async (_name, headers, status) => {
     expect((await send("/api/me", headers as Record<string, string>)).status).toBe(status);
+  });
+
+  it("lets a provider's sign-in back in from the person's own browser, on its state alone", async () => {
+    const back = (query: string, headers = {}) => send(`/signed-in/openrouter?${query}`, headers);
+    const ok = await back("state=made-here&code=c");
+    expect([ok.status, ok.headers.get("set-cookie")]).toEqual([200, null]);
+    expect(await ok.text()).toContain("You can go back to Warpcore.");
+    expect((await back("state=guess&code=c")).status).toBe(400);
+    expect((await back("state=made-here")).status).toBe(400);
+    expect((await back("state=made-here&code=c", { host: "evil.test:8931" })).status).toBe(403);
   });
 
   it("trades the key for a cookie scripts can't read, once it's right", async () => {

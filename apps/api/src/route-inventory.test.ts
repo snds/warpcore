@@ -46,6 +46,10 @@ function fullApp() {
     null,
     null,
     stub("imports"),
+    null,
+    null,
+    null,
+    stub("thisComputer"),
   );
 }
 
