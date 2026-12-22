@@ -31,6 +31,11 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/pages": viewer,
   "GET /api/workspace/glance": hidden,
 
+  // Notifications: a viewer's own devices, by the sign-in, never by an id in the request.
+  "GET /api/push": viewer,
+  "PUT /api/push/device": viewer,
+  "DELETE /api/push/device": viewer,
+
   // The desktop app's own server only. They start programs on the computer it runs on.
   "GET /api/this-computer": owner,
   "POST /api/this-computer/look": owner,

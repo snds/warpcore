@@ -13,6 +13,8 @@ import { docRoutes } from "./docs/routes";
 import type { DocStore } from "./docs/store";
 import type { Gateway } from "./gateway";
 import { thisComputerRoutes, type ThisComputerParts } from "./local/routes";
+import type { Push } from "./push/push";
+import { pushRoutes } from "./push/routes";
 import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
@@ -107,6 +109,8 @@ export function createApp(
   skillSources: SourcesEngine | null = null,
   /** The desktop app's own server: the programs on this computer that can answer chats. */
   thisComputer: ThisComputerParts | null = null,
+  /** Notifications on the person's devices. Not in the desktop app: its server is only there while it is. */
+  push: Push | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -161,6 +165,7 @@ export function createApp(
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   app.route("/connectors", connectorRoutes(linear, isOwner));
+  if (push) app.route("/push", pushRoutes(push));
   if (thisComputer) app.route("/this-computer", thisComputerRoutes(thisComputer, isOwner));
   app.route("/workspace", glanceRoutes(glance, isOwner));
   if (importer) app.route("/imports", importRoutes(importer));

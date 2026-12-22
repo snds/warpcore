@@ -9,3 +9,14 @@ export function setupAnswered(): boolean {
     return false;
   }
 }
+
+/** On the device once its own steps ("On this phone") are done, or hidden. */
+export const PHONE_KEY = "warpcore.onThisPhone";
+
+export function phoneAnswered(): boolean {
+  try {
+    return localStorage.getItem(PHONE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}

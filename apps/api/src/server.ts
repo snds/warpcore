@@ -21,6 +21,7 @@ import { nameThePerson } from "./local/person";
 import { createWorkspaceProjects } from "./local/workspace-projects";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
+import { createPush } from "./push/push";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
 import { createClaudeCodeAdapter } from "./engines/claude-code";
@@ -189,6 +190,8 @@ const recovered = await sessionStore.recoverDrafts().catch(() => 0);
 if (recovered) console.log(`kept ${recovered} reply${recovered === 1 ? "" : "s"} a restart cut off`);
 const profiles = dbProfiles(db);
 if (local) await nameThePerson(profiles).catch(() => undefined);
+const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null });
+const stopPush = push?.start();
 const app = createApp(
   auth,
   sessionStore,
@@ -216,6 +219,7 @@ const app = createApp(
   // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
   findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
   localModels && tools ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }) } : null,
+  push,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
@@ -244,6 +248,7 @@ const stop = () => {
   stopPausing();
   stopUpdates();
   stopAutomations();
+  stopPush?.();
   localModels?.stop();
   tools?.stop();
   internal?.close();
