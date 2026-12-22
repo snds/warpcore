@@ -49,13 +49,14 @@ Every body carries:
 | `backlinks` (optional) | `itemId` | `{ backlinks: Backlink[] }` |
 | `suggest` (optional) | `prefix` | `{ suggestions: Suggestion[] }`, best first |
 | `propose` | `path`, `after` | `{ proposal: Proposal }` |
+| `rename` (optional) | `itemId`, `path` | `{ proposal: Proposal }`, waiting |
 | `proposals` | | `{ proposals: Proposal[] }`, newest first |
 | `apply` | `proposalId` | `{ note: Note }` |
 | `undo` | `proposalId` | `{ note: Note \| null }` |
 
 - **Note:** `itemId`, `projectId`, `kind` (`note`, `memory`, `decision`, `rule`, `skill` or `baton`), `path`, `text`, `version`, `hash`.
 - **Citation:** `itemId`, `projectId`, `path`, `lines: { from, to }`, `text`, `hash`. Cite only from the scope asked for.
-- **Proposal:** `id`, `itemId` (null for a new note), `projectId`, `path`, `before`, `after`, `diff`, `state` (`waiting`, `applied` or `undone`), `createdAt`.
+- **Proposal:** `id`, `itemId` (null for a new note), `projectId`, `path`, `before`, `after`, `diff`, `state` (`waiting`, `applied` or `undone`), `createdAt`. A rename adds `from`, the path it moves from, and `also`, the other notes it changes (`itemId`, `path`, `before`, `after`, `diff`).
 
 ### Links between notes
 
@@ -66,6 +67,10 @@ Notes link to each other with `[[name]]`. You don't have to do anything for this
 - **Suggestion:** `itemId`, `projectId`, `path`, `name`, `alias` (the other name that matched, or null), and `link`, what goes between the brackets.
 
 The rules are in [`note-links.ts`](../../packages/contracts/src/note-links.ts): a path first, then a file's name, a `SKILL.md`'s folder name, or a frontmatter alias.
+
+### Renaming a note
+
+Say `"rename": true` in `/v1/about` if your system can move a note and rewrite every link to it. Leave it out and Warpcore doesn't offer to rename. The rules are in [`note-rename.ts`](../../packages/contracts/src/note-rename.ts): each link keeps its own style, the note keeps its `itemId`, `apply` moves the note and changes the others together, and `undo` puts all of them back.
 
 ## The rules your service keeps
 
@@ -84,6 +89,7 @@ Answer a 4xx with `{ "error": { "code": "<code>" } }`:
 | `bad_path` | A path that isn't a plain `.md` name |
 | `not_waiting` | The proposal was already applied or undone |
 | `changed` | The note changed after the proposal was made |
+| `taken` | Another note already has the name a rename asked for |
 | `read_only` | A change, on a service that doesn't take them |
 
 ## Read-only is fine

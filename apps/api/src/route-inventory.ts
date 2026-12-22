@@ -123,6 +123,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/brain/proposals": viewer,
   "POST /api/brain/proposals/:id/apply": viewer,
   "POST /api/brain/proposals/:id/undo": viewer,
+  "POST /api/brain/items/:id/rename": viewer,
   "POST /api/brain/context": viewer,
   "POST /api/brain/stale": viewer,
 

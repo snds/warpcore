@@ -11,6 +11,7 @@ import {
   isStale,
   ProposeRequest,
   type ProposeResponse,
+  RenameRequest,
   StaleRequest,
   type StaleResponse,
 } from "@warpcore/contracts";
@@ -24,6 +25,7 @@ const REFUSED: Record<BrainError["code"], { status: 400 | 404 | 409 | 503; code:
   bad_path: { status: 400, code: "invalid_request", message: "A note's name ends in .md, with plain folder names." },
   not_waiting: { status: 409, code: "conflict", message: "That change isn't waiting any more." },
   changed: { status: 409, code: "conflict", message: "The note changed since. Look at it again first." },
+  taken: { status: 409, code: "conflict", message: "Another note has that name." },
   read_only: { status: 409, code: "conflict", message: "Your notes system doesn't take changes from Warpcore." },
   unavailable: { status: 503, code: "provider_unreachable", message: "Your notes system didn't answer. Try again shortly." },
 };
@@ -51,8 +53,8 @@ export function brainRoutes(brains: Brains) {
     if (!scope.success) return invalid(c, "Say whose notes: me, or a project.");
     try {
       const projectId = projectOf(scope.data);
-      const [notes, proposals] = await Promise.all([brain(c).notes(projectId), brain(c).proposals(projectId)]);
-      return c.json<BrainNotesResponse>({ notes, proposals, asOf: new Date().toISOString() });
+      const [notes, proposals, renames] = await Promise.all([brain(c).notes(projectId), brain(c).proposals(projectId), brain(c).renames()]);
+      return c.json<BrainNotesResponse>({ notes, proposals, renames, asOf: new Date().toISOString() });
     } catch (err) {
       return refused(c, err);
     }
@@ -68,6 +70,16 @@ export function brainRoutes(brains: Brains) {
       const id = c.req.param("id");
       const [links, backlinks] = await Promise.all([brain(c).links(id), brain(c).backlinks(id)]);
       return c.json<BrainLinksResponse>({ links, backlinks });
+    } catch (err) {
+      return refused(c, err);
+    }
+  });
+
+  app.post("/items/:id/rename", async (c) => {
+    const request = await body(c, RenameRequest);
+    if (!request.success) return invalid(c, "Say the note's new name.");
+    try {
+      return c.json<ProposeResponse>({ proposal: await brain(c).rename(c.req.param("id"), request.data.path), note: null }, 201);
     } catch (err) {
       return refused(c, err);
     }

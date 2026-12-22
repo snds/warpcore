@@ -51,6 +51,56 @@ const reads = (...answers: BrainNotesResponse[]) => {
 
 const at = (lines: { from: number; to: number } | null = null, item: string | null = null) => ({ kind: "notes" as const, project: PROJECT, item, lines });
 
+describe("Renaming a note (T2.7)", () => {
+  const plan = note("notes/plan.md", "# Plan");
+  const home = note("notes/home.md", "Filler\n\n\n\nSee [[plan]].", { itemId: "n-home0000" });
+  const made = (): BrainProposal => ({ ...proposal("p9", "work/road-map.md", "waiting", "# Plan", "# Plan"), itemId: plan.itemId, from: "notes/plan.md", diff: " # Plan", also: [{ itemId: home.itemId, path: home.path, before: home.text, after: "Filler\n\n\n\nSee [[road-map]].", diff: " Filler\n \n \n \n-See [[plan]].\n+See [[road-map]]." }] });
+  const open = async () => {
+    reads({ notes: [plan, home], proposals: [], renames: true, asOf: "2026-11-22T10:00:00.000Z" });
+    render(<NotesPage route={at(null, plan.itemId)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename or move" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "work/road-map.md" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "See diff" }));
+    return dialog;
+  };
+
+  it("shows every note it changes, then moves it on Accept, with Undo", async () => {
+    const rename = vi.spyOn(api, "rename").mockResolvedValue(made());
+    const apply = vi.spyOn(api, "apply").mockResolvedValue({ ...plan, path: "work/road-map.md" });
+    const undo = vi.spyOn(api, "undo").mockResolvedValue(plan);
+    const dialog = await open();
+    expect(await within(dialog).findByText("1 link follows it.")).toBeInTheDocument();
+    expect(within(dialog).getByText("See [[road-map]].")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Filler")).toBeNull();
+    expect(rename).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith("p9"));
+    await waitFor(() => expect(undoToast).toHaveBeenCalled());
+    expect(undoToast.mock.calls[0]![0].what).toBe("Renamed to work/road-map.md");
+    undoToast.mock.calls[0]![0].undo();
+    await waitFor(() => expect(undo).toHaveBeenCalledWith("p9"));
+  });
+
+  it("shows the server's plan instead of making one nobody saw", async () => {
+    vi.spyOn(api, "rename").mockResolvedValue({ ...made(), diff: "-# Plan\n+# Plan, newer" });
+    const apply = vi.spyOn(api, "apply").mockResolvedValue(plan);
+    const dialog = await open();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Accept" }));
+    expect(await within(dialog).findByText("A note changed since. Look again, then accept.")).toBeInTheDocument();
+    expect(apply).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith("p9"));
+  });
+
+  it("isn't offered when the notes system can't, or for a name agents look for", async () => {
+    reads({ notes: [plan], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });
+    render(<NotesPage route={at(null, plan.itemId)} />);
+    await screen.findByRole("button", { name: "Edit" });
+    expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
+  });
+});
+
 describe("What the project knows (T2.7)", () => {
   it("names the project and lists its notes, each with its kind", async () => {
     reads({ notes: [note("notes/plan.md", "Ship the board."), note("SESSION-STATE.md", "Next: T2.6", { kind: "baton" })], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });

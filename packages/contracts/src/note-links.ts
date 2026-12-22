@@ -33,7 +33,7 @@ export type WikiLink = {
 
 const blank = (code: string) => code.replace(/[^\n]/g, " ");
 /** Fenced and inline code as spaces, so places and lines still hold. */
-const stripCode = (text: string) => text.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank);
+export const stripCode = (text: string) => text.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank);
 
 /** Every link outside code, in order. */
 export function wikiLinks(text: string): WikiLink[] {
@@ -75,6 +75,17 @@ export function aliasesIn(text: string): string[] {
 }
 
 const folder = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+/** A path with its `.` and `..` steps taken, or null when it leaves the top. */
+function normalize(path: string): string | null {
+  const out: string[] = [];
+  for (const part of path.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part !== "..") out.push(part);
+    else if (out.pop() === undefined) return null;
+  }
+  return out.join("/");
+}
+export const linkPaths = { folder, normalize };
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** The name a note answers to on its own: its file without `.md`, or a SKILL.md's folder. */

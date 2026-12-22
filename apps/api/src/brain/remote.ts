@@ -123,6 +123,18 @@ export function createRemoteBrain(options: RemoteBrainOptions): BrainProvider & 
       await writable();
       return (await call("propose", { ...change, projectFolder: await folderOf(change.projectId) })).proposal;
     },
+    async renames() {
+      const { writes, rename } = await getAbout();
+      return writes && rename === true;
+    },
+    async rename(itemId, path) {
+      if (!(await this.renames())) throw new BrainError("read_only");
+      const note = await linked(itemId);
+      const { proposal } = await call("rename", { itemId, path });
+      // TX11: a rename stays in the note's own scope, whatever the service says.
+      if (proposal.projectId !== note.projectId) throw new BrainError("unavailable");
+      return proposal;
+    },
     async proposals(projectId) {
       if (!(await getAbout()).writes) return [];
       const { proposals } = await call("proposals", { projectId, projectFolder: await folderOf(projectId) });

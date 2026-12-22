@@ -19,6 +19,7 @@ const SUMMARY: Record<BrainWireCall, string> = {
   backlinks: "The notes that link to a note (needed only with `links: true`)",
   suggest: "Notes to link to, by name, alias or path (needed only with `links: true`)",
   propose: "Propose a change to a note, for the person to accept",
+  rename: "Propose moving a note, with every link to it (needed only with `rename: true`)",
   proposals: "The proposals waiting for the person",
   apply: "Accept a proposal: the note as it now is",
   undo: "Take an accepted proposal back",

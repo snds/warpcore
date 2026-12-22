@@ -20,6 +20,8 @@ export const BrainAbout = z.object({
   writes: z.boolean(),
   /** It answers `links`, `backlinks` and `suggest`. Left out or false, Warpcore works them out from `notes`. */
   links: z.boolean().optional(),
+  /** It answers `rename`. Left out or false, Warpcore never offers to rename a note. */
+  rename: z.boolean().optional(),
 });
 export type BrainAbout = z.infer<typeof BrainAbout>;
 
@@ -43,13 +45,14 @@ export const BRAIN_WIRE = {
   backlinks: { request: z.object({ ...Scope, itemId: BrainItemId }), response: z.object({ backlinks: z.array(BrainBacklink) }) },
   suggest: { request: z.object({ ...Scope, ...Project, prefix: z.string() }), response: z.object({ suggestions: z.array(BrainSuggestion) }) },
   propose: { request: z.object({ ...Scope, ...Project, path: z.string(), after: z.string() }), response: z.object({ proposal: BrainProposal }) },
+  rename: { request: z.object({ ...Scope, itemId: BrainItemId, path: z.string() }), response: z.object({ proposal: BrainProposal }) },
   proposals: { request: z.object({ ...Scope, ...Project }), response: z.object({ proposals: z.array(BrainProposal) }) },
   apply: { request: z.object({ ...Scope, proposalId: z.string() }), response: z.object({ note: BrainNote }) },
   undo: { request: z.object({ ...Scope, proposalId: z.string() }), response: z.object({ note: BrainNote.nullable() }) },
 } as const;
 export type BrainWireCall = keyof typeof BRAIN_WIRE;
 
-/** The calls a read-only brain answers. The other four answer 409 `read_only`. */
+/** The calls a read-only brain answers. The others answer 409 `read_only`. */
 export const BRAIN_READ_CALLS = ["context", "notes", "nameItem", "resolve", "links", "backlinks", "suggest"] as const satisfies readonly BrainWireCall[];
 
 /**
@@ -57,5 +60,5 @@ export const BRAIN_READ_CALLS = ["context", "notes", "nameItem", "resolve", "lin
  * unavailable. A 5xx, a timeout or a body that doesn't match is "unavailable" too.
  */
 export const BrainWireError = z.object({
-  error: z.object({ code: z.enum(["not_found", "bad_path", "not_waiting", "changed", "read_only"]) }),
+  error: z.object({ code: z.enum(["not_found", "bad_path", "not_waiting", "changed", "taken", "read_only"]) }),
 });

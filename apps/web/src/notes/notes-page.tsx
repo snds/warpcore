@@ -15,7 +15,7 @@ import {
   TextField,
   useAppFrame,
 } from "@unicron/ui";
-import { headingKey, noteName, type BrainItemKind, type BrainLinksResponse, type BrainNote, type BrainNotesResponse, type BrainProposal } from "@warpcore/contracts";
+import { fixedName, headingKey, noteName, type BrainItemKind, type BrainLinksResponse, type BrainNote, type BrainNotesResponse, type BrainProposal } from "@warpcore/contracts";
 import { ApiFailure } from "../chat/api";
 import { notesApi } from "./notes-api";
 import { notesPath, type Route } from "../chat/route";
@@ -25,6 +25,7 @@ import { useUndoToast } from "../shell/toasts";
 import { PageAction } from "../shell/page-action";
 import { NoteField } from "./link-menu";
 import { NoteText } from "./note-text";
+import { renameChanges, RenameDiffs, RenameNote } from "./rename-note";
 
 type NotesRoute = Extract<Route, { kind: "notes" }>;
 
@@ -65,6 +66,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
   const [openId, setOpenId] = useState<string | null>(route.item);
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -126,8 +128,14 @@ export function NotesPage({ route }: { route: NotesRoute }) {
     change(async () => {
       const note = await notesApi.apply(proposal.id);
       if (note) openNote(note.itemId, { replace: true });
-      undoToast({ what: `Changed ${proposal.path}`, undo: () => void undo(proposal) });
+      undoToast({ what: `${proposal.from ? "Renamed to" : "Changed"} ${proposal.path}`, undo: () => void undo(proposal) });
     });
+
+  const renamed = (proposal: BrainProposal) => {
+    setRenaming(false);
+    undoToast({ what: `Renamed to ${proposal.path}`, undo: () => void undo(proposal) });
+    void load();
+  };
 
   const save = (draft: Editing) =>
     change(async () => {
@@ -195,7 +203,8 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                         <li key={proposal.id} data-proposal={proposal.id}>
                           <DiffBlock
                             path={proposal.path}
-                            state={proposal.before === null ? "added" : "modified"}
+                            previousPath={proposal.from}
+                            state={proposal.from ? "renamed" : proposal.before === null ? "added" : "modified"}
                             diff={proposal.diff}
                             foldable
                             open={seen}
@@ -213,6 +222,11 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                               </>
                             }
                           />
+                          {seen && proposal.also && proposal.also.length > 0 && (
+                            <div className="pt-4">
+                              <RenameDiffs changes={renameChanges(proposal).slice(1)} />
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -221,7 +235,8 @@ export function NotesPage({ route }: { route: NotesRoute }) {
               </section>
             )}
 
-            {open && !editing && <OpenNote key={open.itemId} note={open} notes={notes} at={route.item === open.itemId ? (route.at ?? null) : null} onWrite={startNew} cited={cited} lines={route.item === open.itemId ? route.lines : null} busy={busy} onEdit={() => setEditing({ path: open.path, text: open.text, isNew: false })} />}
+            {open && !editing && <OpenNote key={open.itemId} note={open} notes={notes} at={route.item === open.itemId ? (route.at ?? null) : null} onWrite={startNew} cited={cited} lines={route.item === open.itemId ? route.lines : null} busy={busy} onEdit={() => setEditing({ path: open.path, text: open.text, isNew: false })} onRename={read.renames && !fixedName(open.path) ? () => setRenaming(true) : null} />}
+            {open && renaming && <RenameNote key={`rename ${open.itemId}`} note={open} notes={notes} onOpenChange={setRenaming} onRenamed={renamed} />}
 
             {notes.length === 0 && !editing ? (
               <EmptyState
@@ -266,7 +281,7 @@ export function NotesPage({ route }: { route: NotesRoute }) {
                       data-proposal={proposal.id}
                       title={proposal.path}
                       metaStyle="plain"
-                      meta={proposal.before === null ? "Added" : "Changed"}
+                      meta={proposal.from ? `Renamed from ${proposal.from}` : proposal.before === null ? "Added" : "Changed"}
                       action={
                         <Button variant="secondary" size="sm" disabled={busy} onClick={() => void undo(proposal)}>
                           Undo
@@ -300,11 +315,13 @@ type OpenNoteProps = {
   lines: { from: number; to: number } | null;
   busy: boolean;
   onEdit: () => void;
+  /** Null when the notes can't be renamed here, or this one's name is fixed. */
+  onRename: (() => void) | null;
   onWrite: (path: string) => void;
 };
 
 /** One note, read: the cited lines first when a citation opened it, then the whole note, then what links to it. */
-function OpenNote({ note, notes, at, cited, lines, busy, onEdit, onWrite }: OpenNoteProps) {
+function OpenNote({ note, notes, at, cited, lines, busy, onEdit, onRename, onWrite }: OpenNoteProps) {
   const { phone } = useAppFrame();
   const [links, setLinks] = useState<BrainLinksResponse | "failed" | null>(null);
   const [tries, setTries] = useState(0);
@@ -335,9 +352,16 @@ function OpenNote({ note, notes, at, cited, lines, busy, onEdit, onWrite }: Open
           level={2}
           inset={phone}
           action={
-            <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
-              Edit
-            </Button>
+            <span className="flex gap-2">
+              {onRename && (
+                <Button variant="secondary" size="sm" disabled={busy} onClick={onRename}>
+                  Rename
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" disabled={busy} onClick={onEdit}>
+                Edit
+              </Button>
+            </span>
           }
         />
         <AppFrameInset>
