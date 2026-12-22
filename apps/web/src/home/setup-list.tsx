@@ -164,17 +164,18 @@ export function SetupList({ workspace }: { workspace?: { count: number; onAdd: (
       how: "Claude projects, with their chats and files.",
       done: done.import === true,
       href: settingsPath("imports"),
-      action: link(settingsPath("imports"), "Bring in past work", "Import"),
+      action: link(settingsPath("imports"), "Import past work", "Import"),
     },
     ...(facts.install === null
       ? []
-      : [{ id: "install", icon: "phone" as const, title: "Add to Home Screen", how: "In Safari: Share, then Add to Home Screen.", done: facts.install, action: null }]),
+      : [{ id: "install", icon: "mobile" as const, title: "Add to Home Screen", how: "In Safari: Share, then Add to Home Screen.", done: facts.install, action: null }]),
   ];
 
   if (steps.every((s) => s.done)) return null;
 
   // Only what's left (page review, Home): a done step leaves the list. On a phone a row opens where it's done.
-  const open = steps.filter((s) => !s.done);
+  // A repo goes on a project, so that step waits for one.
+  const open = steps.filter((s) => !s.done && (s.id !== "repo" || facts.first));
   return (
     <>
       <RowGroup

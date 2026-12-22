@@ -84,6 +84,5 @@ describe("Home's offer of a workspace's projects", () => {
     server([]);
     show();
     expect(await screen.findByText("Make a project")).toBeInTheDocument();
-    expect(screen.getByText("The code a project is about.")).toBeInTheDocument();
   });
 });

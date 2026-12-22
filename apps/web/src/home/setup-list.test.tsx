@@ -45,6 +45,8 @@ describe("G10: the setup list on Home", () => {
     render(<SetupList />);
     expect(await screen.findByRole("region", { name: "Get started" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "New project" })).toBeTruthy();
+    // It goes on a project, so it waits for one.
+    expect(screen.queryByText("Add a repo")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Hide" }));
     expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
     expect(localStorage.getItem(SETUP_KEY)).toBe("hidden");
