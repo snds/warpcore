@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:setup": "vite build --config vite.setup.config.ts",
+    "dev:setup": "vite --config vite.setup.config.ts --open /setup.html",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -22,7 +24,7 @@
     "@blocknote/shadcn": "0.56.0",
     "@hocuspocus/provider": "4.7.1",
     "@unicron/tokens": "file:../../vendor/unicron/unicron-tokens-2.5.0.tgz",
-    "@unicron/ui": "file:../../vendor/unicron/unicron-ui-2.26.0.tgz",
+    "@unicron/ui": "file:../../vendor/unicron/unicron-ui-2.27.0.tgz",
     "@warpcore/contracts": "workspace:*",
     "mermaid": "12.2.0",
     "react": "^19.2.8",
