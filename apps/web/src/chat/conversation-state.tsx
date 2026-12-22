@@ -183,10 +183,11 @@ export function checklistFrom(args: string): ChecklistItem[] | null {
   }
 }
 
-/** A chat and its newest messages, from the server. */
+/** A chat and its newest messages, from the server, asked for together: one after the other costs a slow link a round trip. */
 async function readConversation(sessionId: string): Promise<[Session, Message[]]> {
-  const session = await api.session(sessionId);
-  return [session, await api.messages(session)];
+  const [session, list] = await Promise.all([api.session(sessionId), api.newestMessages(sessionId)]);
+  // One written between the two answers is counted but not here: read again, so nothing said goes missing.
+  return [session, (list.at(-1)?.seq ?? 0) < session.lastSeq ? await api.messages(session) : list];
 }
 
 export function ConversationProvider({ children }: { children: ReactNode }) {

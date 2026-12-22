@@ -131,8 +131,10 @@ export const api = {
   deleteSession: (id: string) => request(z.undefined(), `/sessions/${id}`, undefined, "DELETE"),
   messages: (session: Session) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${session.id}/messages?after=${Math.max(0, session.lastSeq - OPEN_PAGE)}`).then((r) => r.messages),
-  earlierMessages: (sessionId: string, before: number) =>
-    request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?before=${before}&limit=${EARLIER_PAGE}`).then((r) => r.messages),
+  /** The newest messages, for when the session isn't read yet: everything before the highest number a seq can have. */
+  newestMessages: (sessionId: string) => api.earlierMessages(sessionId, 2_147_483_647, OPEN_PAGE),
+  earlierMessages: (sessionId: string, before: number, limit = EARLIER_PAGE): Promise<Message[]> =>
+    request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?before=${before}&limit=${limit}`).then((r) => r.messages),
   /** One message by its seq (a page beside the chat whose reply isn't loaded), or null when there's none. */
   messageAt: (sessionId: string, seq: number) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?after=${Math.max(0, seq - 1)}&limit=1`).then((r) => r.messages.find((m) => m.seq === seq) ?? null),

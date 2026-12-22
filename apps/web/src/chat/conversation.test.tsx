@@ -193,6 +193,19 @@ describe("opening at a chat's address", () => {
     expect(asked(`/api/sessions/${SESSION_ID}`)).toBe(1);
     expect(asked(`/api/sessions/${SESSION_ID}/messages`)).toBe(1);
   });
+
+  it("reads the messages again when one was written between the two answers", async () => {
+    const first = message({ content: "Said before" });
+    const second = message({ content: "Said just now" });
+    let reads = 0;
+    fakeApi({
+      [`GET /api/sessions/${SESSION_ID}`]: { body: { session: session({ lastSeq: 2 }) } },
+      [`GET /api/sessions/${SESSION_ID}/messages`]: () => ({ body: { messages: reads++ ? [first, second] : [first] } }),
+    });
+    showChat();
+    expect(await screen.findByText("Said just now")).toBeTruthy();
+    expect(reads).toBe(2);
+  });
 });
 
 describe("sending", () => {
@@ -831,6 +844,7 @@ describe("editing and copying", () => {
   });
 });
 
+// An older page is asked for with limit=100; opening a chat asks for its newest 200.
 describe("reading back", () => {
   const page = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => message({ seq: from + i, id: `33333333-3333-4333-8333-${String(from + i).padStart(12, "0")}`, content: `m${from + i}` }));
 
@@ -839,7 +853,7 @@ describe("reading back", () => {
     const working = vi.mocked(fetch).getMockImplementation()!;
     const asked: string[] = [];
     vi.mocked(fetch).mockImplementation(async (url, init) => {
-      const before = /before=(\d+)/.exec(String(url))?.[1];
+      const before = /before=(\d+)&limit=100$/.exec(String(url))?.[1];
       if (before) {
         asked.push(before);
         return new Response(JSON.stringify({ messages: page(1, Number(before) - 1) }));
@@ -864,7 +878,7 @@ describe("reading back", () => {
   it("keeps what was read back when the newest page refreshes", async () => {
     fakeApi({ "GET /api/sessions": { body: { sessions: [session({ lastSeq: 260 })] } }, [`GET /api/sessions/${SESSION_ID}/messages`]: { body: { messages: page(61, 260) } } });
     const working = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (url, init) => (/before=/.test(String(url)) ? new Response(JSON.stringify({ messages: page(1, 60) })) : working(url as string, init)));
+    vi.mocked(fetch).mockImplementation(async (url, init) => (/before=\d+&limit=100$/.test(String(url)) ? new Response(JSON.stringify({ messages: page(1, 60) })) : working(url as string, init)));
     showChat();
     await screen.findByText("m260");
     const list = screen.getByRole("group", { name: "Messages" });

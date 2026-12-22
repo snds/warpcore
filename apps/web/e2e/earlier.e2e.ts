@@ -35,7 +35,8 @@ async function serve(page: Page) {
     if (path === `/api/sessions/${ID}`) return r.fulfill({ json: { session } });
     if (path === `/api/sessions/${ID}/messages`) {
       const before = url.searchParams.get("before");
-      if (!before) return r.fulfill({ json: { messages: range(101, 300) } });
+      // Opening asks for the newest 200; only an older page asks for 100.
+      if (!before || url.searchParams.get("limit") === "200") return r.fulfill({ json: { messages: range(101, 300) } });
       asked.push(Number(before));
       // Slow enough to see the place before the page lands.
       await new Promise((done) => setTimeout(done, 500));
