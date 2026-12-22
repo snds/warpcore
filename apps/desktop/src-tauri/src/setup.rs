@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Setup offers this computer. Not until its steps are here: Workspace, Models and Tools.
-const CAN_RUN_HERE: bool = false;
+const CAN_RUN_HERE: bool = true;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

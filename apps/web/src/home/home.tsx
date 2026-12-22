@@ -4,18 +4,22 @@ import { NEW_PATH } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { PageAction } from "../shell/page-action";
 import { useConversation } from "../chat/conversation-state";
-import { useProjects } from "../shell/projects";
+import { onThisComputer, useProjects } from "../shell/projects";
 import { greetingName, useProfile } from "../shell/profile";
 import { useViewer } from "../shell/status";
 import { useAllTasks } from "../tasks/tasks-state";
 import { HomeBoard } from "./home-board";
 import { useReminders } from "./reminders";
-import { SetupList } from "./setup-list";
+import { setupAnswered } from "./setup-answered";
 
 /** Synapse tray design G13: loads apart, so Warpcore alone pays nothing for it. */
 const WorkspaceOnHome = lazy(() =>
   import("../workspace/glance").then((m) => ({ default: m.WorkspaceOnHome })),
 );
+
+/** Both are for the first days, so they load apart: Home stays light for everyone after that. */
+const SetupList = lazy(() => import("./setup-list").then((m) => ({ default: m.SetupList })));
+const WorkspaceOffer = lazy(() => import("./workspace-offer").then((m) => ({ default: m.WorkspaceOffer })));
 
 /** "Good morning", "Good afternoon" or "Good evening", by the device's clock. */
 export function greeting(now = new Date()): string {
@@ -114,7 +118,11 @@ export function Home({ composer }: { composer: ReactNode }) {
               reminders={reminders.runs}
               onReminderDone={reminders.dismiss}
               asking={asking}
-              setup={<SetupList />}
+              setup={
+                <Suspense fallback={null}>
+                  {onThisComputer(viewer) ? <WorkspaceOffer /> : setupAnswered() ? null : <SetupList />}
+                </Suspense>
+              }
             />
           )}
           {/* Synapse tray design G13: with Synapse too, its items and its Workspace row join Home. Nothing without it. */}

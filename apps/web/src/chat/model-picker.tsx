@@ -11,6 +11,8 @@ import { useContextControls, useConversationPanel } from "./panel-state";
 import { useOpenCreate } from "../shell/create";
 import { navigate } from "../shell/navigation";
 import { SEARCH_PATH } from "./route";
+import { onThisComputer } from "../shell/projects";
+import { useViewer } from "../shell/status";
 
 /**
  * Model, said where the message is typed (Warpcore U-08): the model chips of a new chat, the
@@ -198,12 +200,13 @@ export function NewChatChoices() {
   // Model is the menu inside the box, beside Send (page review, 2026-11-28). The three ways to start come first
   // (page review, New chat on a phone), on every size since the visual QA (2026-11-29): desktop had only Work.
   const openCreate = useOpenCreate();
+  const here = onThisComputer(useViewer());
   return (
     <>
       <FilterChip kind="button" data-start="task" onClick={() => openCreate("task")}>
         <span className="inline-flex items-center gap-1">
           <Icon name="task" size="sm" />
-          Start a task
+          {here ? "Plan a task" : "Start a task"}
         </span>
       </FilterChip>
       <FilterChip kind="button" data-start="doc" onClick={() => openCreate("doc")}>

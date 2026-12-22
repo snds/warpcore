@@ -9,7 +9,14 @@ import { synapseDataDir } from "../../workspace/find-synapse";
 import { command, environment, findProgram, run } from "../models/programs";
 import { accountFor, findRepos, kindsOf, readGhHosts, readIncludes, readSshNames, type Repo } from "./github";
 
-const Kept = z.object({ repos: z.record(z.string(), z.string()).default({}), kinds: z.record(z.string(), AccountKind).default({}) });
+/** A repo the last look found, and whether its account is the work one. */
+const Seen = z.object({ repo: z.string(), dir: z.string(), kind: AccountKind.nullable() });
+export type SeenRepo = z.infer<typeof Seen>;
+const Kept = z.object({
+  repos: z.record(z.string(), z.string()).default({}),
+  kinds: z.record(z.string(), AccountKind).default({}),
+  seen: z.array(Seen).default([]),
+});
 type Kept = z.infer<typeof Kept>;
 
 /** Nothing here may open a window of its own: a look happens without the person asking for it. */
@@ -156,6 +163,9 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     const unmatched: Repo[] = [];
     for (const it of repos) (by.find(({ login }) => login === accountFor(it, signals))?.repos ?? unmatched).push(it);
     const kind = kindsOf(by, kinds);
+    await keep((kept) => {
+      kept.seen = by.flatMap(({ login, repos: mine }) => mine.map((it) => ({ repo: it.repo, dir: it.dir, kind: kind[login] ?? null }))).concat(unmatched.map((it) => ({ repo: it.repo, dir: it.dir, kind: null })));
+    }).catch(() => undefined);
     const short = (dir: string) => (relative(home, dir).startsWith("..") ? dir : join("~", relative(home, dir)));
     github = {
       state: accounts.length > 0 ? "ready" : "signed-out",
@@ -187,6 +197,9 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
       await look();
       return status();
     },
+
+    /** The repos the last look found, from what it kept: asking again could wake a keychain. */
+    repos: async (): Promise<SeenRepo[]> => (await read()).seen,
 
     link: async (change: LinkGitHubRequest) => {
       await keep((kept) => {
