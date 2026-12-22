@@ -59,10 +59,10 @@ export function ChatSheet({ open, onOpenChange, onWhoAnswers }: { open: boolean;
           <SheetTitle>{session ? (session.title ?? UNTITLED_CHAT) : "New chat"}</SheetTitle>
         </SheetHeader>
         <SheetBody>
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-8">
             <section aria-label="This chat" className="flex flex-col gap-2">
               <SectionHeader title="This chat" level={2} />
-              <div role="list" aria-label="This chat" className="flex flex-col">
+              <div role="list" aria-label="This chat" className="row-group">
                 <ListRow role="listitem" data-row="who-answers" title="Model" status={choiceLabel(aliasChoice, alias)} disabled={aliases.length === 0} disabledReason={aliases.length === 0 ? "No models connected." : undefined} onClick={onWhoAnswers} />
                 {session &&
                   ROWS.map(({ tab, label }) => {
@@ -74,7 +74,7 @@ export function ChatSheet({ open, onOpenChange, onWhoAnswers }: { open: boolean;
             <section aria-label="Chats" className="flex flex-col gap-2">
               <SectionHeader title="Chats" level={2} />
               <ChatRowHostProvider value={host}>
-                <div role="list" aria-label="Chats" className="flex flex-col">
+                <div role="list" aria-label="Chats" className="row-group">
                   {chats.map((chat) => (
                     <ChatRow key={chat.id} session={chat} href={sessionPath(chat.id)} />
                   ))}
@@ -116,7 +116,7 @@ export function ChatDetailsSheet({ open, onOpenChange }: { open: boolean; onOpen
           <SheetTitle>{session ? (session.title ?? UNTITLED_CHAT) : "New chat"}</SheetTitle>
         </SheetHeader>
         <SheetBody>
-          <div role="list" aria-label="Panes" className="flex flex-col">
+          <div role="list" aria-label="Panes" className="row-group">
             {tabs.map((tab) => (
               <ListRow
                 key={tab.value}

@@ -73,7 +73,7 @@ function ReadGroup({ task }: { task: TaskView }) {
           ))}
         </ul>
       )}
-      <div role="list" aria-label={`Read by ${task.title}`} className="flex flex-col">
+      <div role="list" aria-label={`Read by ${task.title}`} className="row-group">
         {context.files.map((file) => (
           <FileRow key={file.path} path={file.path} status={tokensWord(file.tokens)} />
         ))}
@@ -99,7 +99,7 @@ function ReadGroup({ task }: { task: TaskView }) {
 function ChangedGroup({ task, files }: { task: TaskView; files: FileChange[] }) {
   return (
     <TaskGroup task={task}>
-      <div role="list" aria-label={`Changed by ${task.title}`} className="flex flex-col">
+      <div role="list" aria-label={`Changed by ${task.title}`} className="row-group">
         {files.map((file) => (
           // Its task's diff, beside the chat; until the pane exists, the task's review screen.
           <FileRow key={file.path} path={file.path} status={CHANGE_WORD[file.change]} href={taskReviewPath(task.id)} onOpen={() => openBeside("diff", task.id)} />
@@ -136,7 +136,7 @@ export function FilesTab({ tasks, diffs }: { tasks: TaskView[] | null; diffs: Re
   }
 
   return (
-    <div data-tab="files" className="flex flex-col gap-6">
+    <div data-tab="files" className="flex flex-col gap-8">
       {read.length > 0 && (
         <section aria-label="Read by tasks" className="flex flex-col gap-4">
           <SectionHeader title="Read by tasks" level={3} />

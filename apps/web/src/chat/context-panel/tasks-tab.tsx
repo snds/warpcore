@@ -50,7 +50,7 @@ const endedOpenIn = new Set<string>();
 
 function Rows({ label, children, beside = true }: { label: string; children: ReactNode; beside?: boolean }) {
   return (
-    <div role="list" aria-label={label} className="flex flex-col" onClick={beside ? openTaskBeside : undefined}>
+    <div role="list" aria-label={label} className="row-group" onClick={beside ? openTaskBeside : undefined}>
       {children}
     </div>
   );
@@ -105,7 +105,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
     const open = rows.here.filter((task) => !isTaskEnded(task.state));
     const ended = rows.here.filter((task) => isTaskEnded(task.state));
     body = (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-8">
         {failed && <Banner tone="critical" size="compact" title="Tasks couldn't be loaded." body="These may be out of date." action={<Button variant="secondary" size="sm" onClick={reload}>Try again</Button>} />}
         {block && (
           <TaskBlockHostProvider value={host}>
@@ -171,7 +171,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
   }
 
   return (
-    <div data-tab="tasks" className="flex flex-col gap-6">
+    <div data-tab="tasks" className="flex flex-col gap-8">
       {!available && <Banner tone="info" size="compact" title="Tasks can't run on this server yet." />}
       {body}
       {/* The same form the top bar opens, started on this chat. */}
