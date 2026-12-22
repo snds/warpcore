@@ -53,7 +53,7 @@ export type Route =
   /** TH.6: the small jobs that run on a schedule. */
   | { kind: "automations" }
   /** T2.7: what a project knows (`project` an id) or what the person's own workspace holds (`me`); `item` and `lines` open a cited stretch. */
-  | { kind: "notes"; project: string; item: string | null; lines: { from: number; to: number } | null }
+  | { kind: "notes"; project: string; item: string | null; lines: { from: number; to: number } | null; at?: string }
   | { kind: "settings"; section: SettingsSection | null; provider: string | null };
 
 export type Section = "chat" | "docs" | "tasks";
@@ -112,12 +112,14 @@ export function routeFor(pathname: string, search = ""): Route {
   if (path === NOTES_PATH) {
     const project = query.get("project");
     const item = query.get("item");
+    const at = query.get("at");
     const lines = /^(\d{1,6})-(\d{1,6})$/.exec(query.get("lines") ?? "");
     return {
       kind: "notes",
       project: project && AN_ID.test(project) ? project.toLowerCase() : "me",
       item: item && /^[A-Za-z0-9:_-]{1,200}$/.test(item) ? item : null,
       lines: lines && Number(lines[1]) >= 1 && Number(lines[2]) >= Number(lines[1]) ? { from: Number(lines[1]), to: Number(lines[2]) } : null,
+      ...(item && at && at.length <= 200 && { at }),
     };
   }
   const settings = SETTINGS_PATH.exec(path);
@@ -145,12 +147,16 @@ export const SPEND_PATH = "/spend";
 export const WORKSPACE_PATH = "/workspace";
 export const AUTOMATIONS_PATH = "/automations";
 export const NOTES_PATH = "/notes";
-/** T2.7: a project's notes, or the person's own (`me`), opened at an item's cited lines when given. */
-export function notesPath(project: string, at?: { item: string; lines?: { from: number; to: number } | null }): string {
+/**
+ * T2.7: a project's notes, or the person's own (`me`), opened at an item's cited lines when given. `at` is the place a
+ * `[[link]]` points to inside it: a heading's words, or `^` and a marked block's id.
+ */
+export function notesPath(project: string, at?: { item: string; lines?: { from: number; to: number } | null; at?: string | null }): string {
   const query = new URLSearchParams();
   if (project !== "me") query.set("project", project);
   if (at) query.set("item", at.item);
   if (at?.lines) query.set("lines", `${at.lines.from}-${at.lines.to}`);
+  if (at?.at) query.set("at", at.at);
   const text = query.toString();
   return `${NOTES_PATH}${text ? `?${text}` : ""}`;
 }
@@ -206,7 +212,7 @@ export function pathFor(route: Route): string {
     case "automations":
       return AUTOMATIONS_PATH;
     case "notes":
-      return notesPath(route.project, route.item ? { item: route.item, lines: route.lines } : undefined);
+      return notesPath(route.project, route.item ? { item: route.item, lines: route.lines, at: route.at } : undefined);
     case "settings":
       return settingsPath(route.section, route.provider);
   }

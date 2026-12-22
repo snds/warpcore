@@ -302,7 +302,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
         </div>
         <div data-part="text" className={view === "doc" ? "contents" : "hidden"}>
           <Suspense fallback={<DocOpening />}>
-            <CanvasEditor key={doc.id} docId={doc.id} viewer={viewer ?? "You"} dark={isDark()} comments={doc.kind === "canvas"} onHandle={setHandle} mount={mount} />
+            <CanvasEditor key={doc.id} docId={doc.id} viewer={viewer ?? "You"} dark={isDark()} comments={doc.kind === "canvas"} project={doc.projectId ?? "me"} onHandle={setHandle} mount={mount} />
           </Suspense>
         </div>
         {view === "changes" && (

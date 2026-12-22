@@ -100,6 +100,40 @@ function excerpt(line: string): string {
   return words.length > 200 ? `${words.slice(0, 199).trimEnd()}…` : words;
 }
 
+/** How two headings compare: case, spacing and link brackets don't count. */
+export const headingKey = (heading: string) => heading.replaceAll("[[", "").replaceAll("]]", "").trim().split(/\s+/).join(" ").toLowerCase();
+
+const withoutFront = (text: string) => text.replaceAll("\r\n", "\n").replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, "");
+
+/**
+ * The first words a link leads to, for its preview: the note's opening, or the heading's section, or the marked
+ * block. An anchor that isn't there any more falls back to the opening. Empty for an empty note.
+ */
+export function notePreview(text: string, at: { heading?: string | null; block?: string | null } = {}): string {
+  const lines = withoutFront(text).split("\n");
+  const code = stripCode(lines.join("\n")).split("\n");
+  const isHeading = (line: string) => /^#{1,6}[ \t]/.test(line);
+  let from = 0;
+  if (at.block) {
+    const marked = code.findIndex((l) => new RegExp(`(?:^|\\s)\\^${at.block!.replace(/[^A-Za-z0-9-]/g, "")}[ \\t]*$`).test(l));
+    if (marked !== -1) return excerpt(lines[marked]!.replace(/\s*\^[A-Za-z0-9-]+[ \t]*$/, "") || (lines[marked - 1] ?? ""));
+  } else if (at.heading) {
+    const want = headingKey(at.heading);
+    from = code.findIndex((l) => isHeading(l) && headingKey(l.replace(/^#{1,6}[ \t]+/, "").replace(/[ \t#]*$/, "")) === want) + 1;
+  }
+  const words: string[] = [];
+  for (let i = from; i < lines.length; i++) {
+    if (isHeading(code[i]!)) {
+      if (words.length) break; // a preview is one section's opening, not two run together
+      continue;
+    }
+    if (!lines[i]!.trim() || /^(```|---$|\|[-: |]+\|$)/.test(lines[i]!.trim())) continue;
+    words.push(excerpt(lines[i]!));
+    if (words.join(" ").length > 200) break;
+  }
+  return excerpt(words.join(" "));
+}
+
 /** A set of notes (one project's, or the person's own) and the links between them. */
 export function noteLinks(notes: BrainNote[]) {
   const byPath = new Map(notes.map((n) => [n.path, n]));

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrainNote, BrainNotesResponse, BrainProposal } from "@warpcore/contracts";
 import { ApiFailure } from "../chat/api";
 import { notesApi as api } from "./notes-api";
+import { openLink } from "./link-menu";
 import { citedLines, NotesPage } from "./notes-page";
 
 const undoToast = vi.hoisted(() => vi.fn());
@@ -43,6 +44,7 @@ const reads = (...answers: BrainNotesResponse[]) => {
   const spy = vi.spyOn(api, "notes");
   for (const answer of answers) spy.mockResolvedValueOnce(answer);
   spy.mockResolvedValue(answers.at(-1)!);
+  vi.spyOn(api, "links").mockResolvedValue({ links: [], backlinks: [] });
   vi.spyOn(api, "project").mockResolvedValue({ id: PROJECT, name: "Board", folder: "board" } as never);
   return spy;
 };
@@ -134,5 +136,79 @@ describe("What the project knows (T2.7)", () => {
     expect(citedLines("a\nb\nc\nd", { from: 2, to: 3 })).toBe("b\nc");
     expect(citedLines("a\nb", { from: 2, to: 9 })).toBe("b");
     expect(citedLines("a", { from: 4, to: 5 })).toBeNull();
+  });
+});
+
+describe("Links between notes", () => {
+  const plan = note("notes/plan.md", "# Plan\n\nSee [[board|the board]], [[ghost]] and [[twin]].\n\n`[[board]]` stays code.");
+  const board = note("notes/board-1.md", "The board ships Friday.");
+  const ref = (n: BrainNote) => ({ itemId: n.itemId, projectId: n.projectId, path: n.path });
+  const link = (target: string, to: BrainNote[]) => ({ target, heading: null, block: null, alias: null, embed: false, line: 3, to: to.map(ref) });
+
+  const open = async (links = vi.fn()) => {
+    reads({ notes: [plan, board], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });
+    vi.spyOn(api, "links").mockImplementation(async (id) => {
+      links(id);
+      return { links: [link("board", [board]), link("ghost", []), link("twin", [plan, board])], backlinks: [{ ...ref(board), line: 1, text: "The board ships Friday." }] };
+    });
+    render(<NotesPage route={at(null, plan.itemId)} />);
+    return screen.findByRole("region", { name: "notes/plan.md" });
+  };
+
+  it("draws a link in its own words, going to its note, and leaves code alone", async () => {
+    const region = await open();
+    const go = await within(region).findByRole("link", { name: "the board" });
+    expect(go).toHaveAttribute("href", `/notes?project=${PROJECT}&item=${board.itemId}`);
+    fireEvent.click(go);
+    expect(window.location.search).toContain(board.itemId);
+    expect(within(region).getByText("[[board]]")).toBeInTheDocument();
+  });
+
+  it("starts the note a broken link names", async () => {
+    const region = await open();
+    fireEvent.click(await within(region).findByRole("button", { name: /ghost, no note yet/ }));
+    expect(await screen.findByRole("textbox", { name: /Name/ })).toHaveValue("notes/ghost.md");
+  });
+
+  it("asks which note when two share the name", async () => {
+    const region = await open();
+    fireEvent.click(await within(region).findByRole("button", { name: /twin, 2 notes/ }));
+    expect(await screen.findByRole("menuitem", { name: /board-1/ })).toBeInTheDocument();
+  });
+
+  it("lists what links to the note", async () => {
+    await open();
+    const list = await screen.findByRole("list", { name: "Linked from" });
+    expect(within(list).getByText("The board ships Friday.")).toBeInTheDocument();
+  });
+
+  it("says when the links can't be read, with a way to try again", async () => {
+    reads({ notes: [plan], proposals: [], asOf: "2026-11-22T10:00:00.000Z" });
+    const links = vi.spyOn(api, "links").mockRejectedValueOnce(new Error("down")).mockResolvedValue({ links: [link("ghost", [])], backlinks: [] });
+    render(<NotesPage route={at(null, plan.itemId)} />);
+    expect(await screen.findByText("Links couldn't be loaded.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: /ghost, no note yet/ })).toBeInTheDocument();
+    expect(links).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers notes after [[, by their other names too, and writes the picked one", async () => {
+    await open();
+    const suggest = vi.spyOn(api, "suggest").mockResolvedValue([{ ...ref(board), name: "board-1", alias: "Kanban", link: "board-1|Kanban" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const text = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
+    fireEvent.change(text, { target: { value: "See [[kan", selectionStart: 9, selectionEnd: 9 } });
+    expect(await screen.findByText("Kanban")).toBeInTheDocument();
+    expect(suggest).toHaveBeenCalledWith(PROJECT, "kan");
+    fireEvent.keyDown(text, { key: "Enter" });
+    expect(text).toHaveValue("See [[board-1|Kanban]]");
+    expect(screen.queryByText("Kanban")).not.toBeInTheDocument();
+  });
+
+  it("knows when the caret is in an open link", () => {
+    expect(openLink("a [[bo", 6)).toEqual({ from: 4, prefix: "bo" });
+    expect(openLink("a [[bo]] c", 10)).toBeNull();
+    expect(openLink("a [[bo|x", 8)).toBeNull();
+    expect(openLink("a [[bo\nx", 8)).toBeNull();
   });
 });

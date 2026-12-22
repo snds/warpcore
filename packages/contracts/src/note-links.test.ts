@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BrainNote } from "./brain";
-import { aliasesIn, noteLinks, noteName, wikiLinks } from "./note-links";
+import { aliasesIn, noteLinks, noteName, wikiLinks, notePreview } from "./note-links";
 
 const note = (path: string, text = ""): BrainNote => ({ itemId: `n:${path}`, projectId: null, kind: "note", path, text, version: 1, hash: "h" });
 
@@ -62,4 +62,13 @@ describe("where links go", () => {
     const found = noteLinks([note("_archive/plan.md"), note("floorplan.md"), note("the plan.md"), note("planning.md"), note("plans/x.md")]).suggest("plan");
     expect(found.map((s) => s.path)).toEqual(["planning.md", "the plan.md", "floorplan.md", "plans/x.md", "_archive/plan.md"]);
   });
+});
+
+describe("notePreview", () => {
+  const text = "---\naliases: [x]\n---\n# Plan\n\nShip the [[board|big board]] on **Friday**.\n\n## Next steps\n- Back up first\n- Then deploy ^go\n\n## Empty\n";
+  it("opens with the note's first words, past its frontmatter and title", () => expect(notePreview(text)).toBe("Ship the big board on **Friday**."));
+  it("opens with a heading's section, whatever its case", () => expect(notePreview(text, { heading: "next  Steps" })).toBe("Back up first Then deploy ^go"));
+  it("shows the marked block without its mark", () => expect(notePreview(text, { block: "go" })).toBe("Then deploy"));
+  it("falls back to the opening when the heading is gone", () => expect(notePreview(text, { heading: "Gone" })).toBe("Ship the big board on **Friday**."));
+  it("is empty for an empty note", () => expect(notePreview("")).toBe(""));
 });
