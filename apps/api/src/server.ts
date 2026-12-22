@@ -1,3 +1,4 @@
+import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
@@ -10,6 +11,7 @@ import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
 import { createGateway, tracedGateway } from "./gateway";
 import { tracer, tracerFromEnv, useTracer } from "./telemetry";
+import { createLocal } from "./local/local";
 import { createProviders } from "./providers";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
@@ -53,9 +55,12 @@ import { createBrains } from "./brain/service";
 import { createContinue } from "./projects/continue";
 
 const config = loadConfig();
+// In the desktop app this server is the app's own: one key, one window, one computer.
+const local = "localKey" in config.access ? createLocal({ key: config.access.localKey, port: config.port, databaseUrl: config.databaseUrl }) : null;
+await local?.claim();
 // Beside dist/ in the image, and beside src/ in development.
-const db = await connect(config.databaseUrl, fileURLToPath(new URL("../drizzle", import.meta.url)));
-const auth = "devNoAuth" in config.access ? ({ devNoAuth: true } as const) : { verify: createAccessVerifier(config.access) };
+const { db, close } = await connect(config.databaseUrl, fileURLToPath(new URL("../drizzle", import.meta.url)));
+const auth = "devNoAuth" in config.access ? ({ devNoAuth: true } as const) : "localKey" in config.access ? { verify: local!.door.verify } : { verify: createAccessVerifier(config.access) };
 const docs = createDocStore(db);
 const sync = createSync(docs, auth);
 await docs.backfillText();
@@ -141,7 +146,8 @@ const updates = serviceApp
       tasks: updateTasks,
       backups: backupsIn(config.updates.backupsDir),
     });
-const stopUpdates = await updates.start();
+// The desktop app updates itself, so its server neither checks nor shows them.
+const stopUpdates = local ? () => undefined : await updates.start();
 const internal = serviceApp
   ? serve({ fetch: internalUpdateRoutes({ token: serviceApp.token, tasks: updateTasks }).fetch, port: serviceApp.internalPort, hostname: config.host }, (info) =>
       console.log(`warpcore-api: the service app's calls on ${info.address}:${info.port}`),
@@ -174,7 +180,7 @@ const app = createApp(
   { store: taskStore, runner, workspace },
   { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
-  { service: updates, isOwner: ownersFrom(config.updates.owners) },
+  local ? null : { service: updates, isOwner: ownersFrom(config.updates.owners) },
   { isOwner: ownersFrom(config.updates.owners), appUrl: config.monitor.appUrl },
   projectStore,
   createContinue(db),
@@ -193,15 +199,21 @@ const app = createApp(
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
 
-const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
-  const mode = "devNoAuth" in config.access ? "DEV, no Access check" : `Access team ${config.access.team}`;
+const server = serve({ fetch: local ? await local.serving(app) : app.fetch, port: config.port, hostname: config.host }, (info) => {
+  const mode = "devNoAuth" in config.access ? "DEV, no Access check" : "localKey" in config.access ? "this computer only" : `Access team ${config.access.team}`;
+  // The desktop app waits for this line before it opens its window.
   console.log(`warpcore-api listening on ${info.address}:${info.port} (${mode})`);
 });
 
+// Before live editing's own check, which reads what this one leaves.
+if (local) server.prependListener("upgrade", (request: IncomingMessage) => local.door.admit(request.headers));
 sync.attach(server as never);
 
-// `docker stop` sends this. Node would otherwise exit with edits still waiting to be saved.
-process.on("SIGTERM", () => {
+// `docker stop` sends SIGTERM. Node would otherwise exit with edits still waiting to be saved.
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
   sync.shutDown();
   stopSweeping();
   stopFollowingGaming();
@@ -213,5 +225,8 @@ process.on("SIGTERM", () => {
   stopAutomations();
   internal?.close();
   void tracer().flush();
-  setTimeout(() => process.exit(0), 500);
-});
+  setTimeout(() => void (local?.release(close) ?? Promise.resolve()).finally(() => process.exit(0)), 500);
+};
+process.on("SIGTERM", stop);
+// The desktop app holds the other end. It closes however the app ends, a crash included.
+if (local) process.stdin.on("close", stop).on("error", stop).resume();

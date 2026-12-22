@@ -12,7 +12,7 @@ describe.skipIf(!url)("on a real Postgres server", () => {
   it("migrates twice without harm, and numbers simultaneous writers without a gap", async () => {
     const migrations = resolve(import.meta.dirname, "../../drizzle");
     await connect(url!, migrations);
-    const db = await connect(url!, migrations);
+    const { db } = await connect(url!, migrations);
     await db.execute(sql`truncate sessions cascade`);
     const store = createSessionStore(db);
     const session = await store.create("alice", { partition: "personal" });

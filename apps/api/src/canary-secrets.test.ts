@@ -18,9 +18,9 @@ const canaryFor = (name: string) => `${CANARY}-${name.toLowerCase()}`;
 const settingsInConfig = () =>
   [...readFileSync(new URL("./config.ts", import.meta.url), "utf8").matchAll(/^ {4}([A-Z][A-Z0-9_]+): z\./gm)].map((m) => m[1]!);
 
-/** Every secret setting holding its canary, in a shape the config accepts. */
+/** Every secret setting holding its canary, in a shape the config accepts. The local key is the sign-in: it allows no other. */
 function plantedEnv(): Record<string, string> {
-  const env: Record<string, string> = { CF_ACCESS_TEAM: "example", CF_ACCESS_AUD: "aud", GATEWAY_URL: "http://gateway.test", PROVIDER_ADMIN_URL: "http://admin.test", SANDBOX_URL: "http://sandbox.test" };
+  const env: Record<string, string> = { GATEWAY_URL: "http://gateway.test", PROVIDER_ADMIN_URL: "http://admin.test", SANDBOX_URL: "http://sandbox.test" };
   for (const name of SECRET_SETTINGS) env[name] = canaryFor(name);
   env.DATABASE_URL = `postgres://warpcore:${canaryFor("DATABASE_URL")}@db.test/warpcore`;
   env.GATEWAY_KEYS = JSON.stringify({ chat: canaryFor("GATEWAY_KEYS") });
