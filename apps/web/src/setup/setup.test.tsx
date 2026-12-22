@@ -138,6 +138,30 @@ describe("the Workspace step", () => {
     expect(await screen.findByRole("radio", { name: "Documents › workspace" })).toBeChecked();
   });
 
+  it("names the place that wasn't allowed, and asks again only when told to", async () => {
+    const host = here({ closed: ["Desktop"] });
+    const allow = vi.spyOn(host, "allowFolders");
+    await start(host);
+    expect(await screen.findByText("Desktop wasn't allowed.")).toBeInTheDocument();
+    expect(on()).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    await waitFor(() => expect(allow).toHaveBeenCalledTimes(2));
+  });
+
+  it("downloads a workspace that's still in the cloud before going on, and says when some didn't come", async () => {
+    const host = here({ away: 120 });
+    const fetched = vi.spyOn(host, "fetch").mockResolvedValueOnce({ files: 860, away: 3 });
+    await start(host);
+    expect(await screen.findByText("Documents › workspace isn't all on this Mac yet.")).toBeInTheDocument();
+    expect(on()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(await screen.findByText("3 files didn't download.")).toBeInTheDocument();
+    expect(rail().getAllByRole("listitem")[1]).toHaveTextContent("Workspace, needs a fix");
+    fetched.mockResolvedValueOnce({ files: 860, away: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(on()).toBeEnabled());
+  });
+
   it("makes a new one when there is none, and says what's wrong with a name in its field", async () => {
     const host = here({ found: [] });
     const create = vi.spyOn(host, "createWorkspace").mockResolvedValueOnce({ ok: false, why: "not-empty" });

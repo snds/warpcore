@@ -30,6 +30,7 @@ import { ToastsProvider } from "./toasts";
 
 // Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to,
 // and again once the device is back if the network dropped while it was on its way (./load-again.ts).
+const NoModelSheet = lazy(() => loadAgain(() => import("./no-model-sheet")).then((m) => ({ default: m.NoModelSheet })));
 const DocsSection = lazy(() => loadAgain(() => import("../docs/docs-section")).then((m) => ({ default: m.DocsSection })));
 const TasksSection = lazy(() => loadAgain(() => import("../tasks/tasks-section")).then((m) => ({ default: m.TasksSection })));
 const AutomationsPage = lazy(() => loadAgain(() => import("../automations/automations-page")).then((m) => ({ default: m.AutomationsPage })));
@@ -293,10 +294,11 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
   const { status } = useAppStatus();
   const route = useRoute();
   const firstRun = useFirstRun(route);
-  const { layout } = useAppFrame();
+  const { layout, phone } = useAppFrame();
   if (status === "signed-out") return <SignedOut />;
   if (status === "failed") return <CantReach />;
-  if (firstRun.show) return <FirstRun onDone={firstRun.done} />;
+  // A phone opens as usual, with the step as a sheet over it.
+  if (firstRun.show && !phone) return <FirstRun onDone={firstRun.done} later={firstRun.later} />;
   return (
     <WaitingTasksProvider>
       <ChatPanelsProvider viewer={viewer}>
@@ -311,6 +313,11 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
                     <CreateProvider>
                       <DetailChromeProvider>
                         <Frame viewer={viewer} />
+                        {firstRun.show && (
+                          <Suspense fallback={null}>
+                            <NoModelSheet onLeave={firstRun.done} onLater={firstRun.later} />
+                          </Suspense>
+                        )}
                       </DetailChromeProvider>
                     </CreateProvider>
                   </ViewerProvider>

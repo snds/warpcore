@@ -38,6 +38,11 @@ export type FoundWorkspace = {
   synapse: boolean;
 };
 
+/** `closed`: the usual places the search wasn't let into, by the names people know. */
+export type Search = { found: FoundWorkspace[]; closed: string[] };
+/** A workspace's files, and how many of them iCloud Drive or another sync app hasn't brought here. */
+export type Synced = { files: number; away: number };
+
 export type CreatedWorkspace = { ok: true; found: FoundWorkspace } | { ok: false; why: "name" | "not-empty" | "no-place" | "not-allowed" | "failed" };
 
 /** `not-warpcore`: something answered there, and it isn't Warpcore. `insecure`: http to a public address. */
@@ -84,7 +89,10 @@ export interface SetupHost {
   /** On a Mac, the system's own request to read the person's folders. False: they closed it. */
   allowFolders(): Promise<boolean>;
   /** The likeliest first. */
-  findWorkspaces(): Promise<FoundWorkspace[]>;
+  findWorkspaces(): Promise<Search>;
+  synced(path: string): Promise<Synced>;
+  /** Brings its files here. Answers once they've all come, or couldn't. */
+  fetch(path: string): Promise<Synced>;
   /** Where a new one would go. */
   suggestWorkspace(): Promise<{ parent: string; name: string }>;
   /** The system's folder dialog. Null: it was closed. `found` is null for a folder that isn't a workspace. */
@@ -113,6 +121,8 @@ export function desktopHost(): SetupHost | null {
     save: (choice) => invoke("setup_save", choice),
     allowFolders: () => invoke("setup_allow_folders"),
     findWorkspaces: () => invoke("setup_find_workspaces"),
+    synced: (path) => invoke("setup_synced", { path }),
+    fetch: (path) => invoke("setup_fetch", { path }),
     suggestWorkspace: () => invoke("setup_suggest_workspace"),
     chooseFolder: () => invoke("setup_choose_folder"),
     createWorkspace: (at) => invoke("setup_create_workspace", at),

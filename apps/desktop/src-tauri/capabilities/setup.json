@@ -13,6 +13,8 @@
     "allow-setup-save",
     "allow-setup-allow-folders",
     "allow-setup-find-workspaces",
+    "allow-setup-synced",
+    "allow-setup-fetch",
     "allow-setup-suggest-workspace",
     "allow-setup-choose-folder",
     "allow-setup-create-workspace",

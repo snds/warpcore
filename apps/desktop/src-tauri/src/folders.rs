@@ -1,6 +1,6 @@
 //! The Workspace step's side of the computer: asking for the folders, looking in them, and picking or making one.
 use crate::setup::{self, Saved};
-use crate::workspace::{self, Found, Places, Why};
+use crate::workspace::{self, Found, Places, Synced, Why};
 use crate::{start_here, stop_here};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -88,12 +88,33 @@ fn panel(home: &std::path::Path) -> bool {
     panel.runModal() == NSModalResponseOK
 }
 
+#[derive(Serialize)]
+pub struct Search {
+    found: Vec<Found>,
+    /// Places the person, or the system, kept closed.
+    closed: Vec<String>,
+}
+
 #[tauri::command]
-pub async fn setup_find_workspaces(app: AppHandle) -> Result<Vec<Found>, String> {
+pub async fn setup_find_workspaces(app: AppHandle) -> Result<Search, String> {
     let places = places(&app)?;
-    let found = aside(move || places.find()).await?;
-    setup::note(&app, &format!("workspaces found: {}", found.len()));
-    Ok(found)
+    let search = aside(move || Search { found: places.find(), closed: places.closed() }).await?;
+    setup::note(&app, &format!("workspaces found: {}, places not allowed: {}", search.found.len(), search.closed.join(", ")));
+    Ok(search)
+}
+
+/// How much of a workspace is on this computer. Only a real workspace is counted or fetched: the page's word isn't enough.
+#[tauri::command]
+pub async fn setup_synced(path: String) -> Result<Synced, String> {
+    aside(move || workspace::is_workspace(path.as_ref()).then(|| workspace::synced(path.as_ref())).ok_or("not a workspace".into())).await?
+}
+
+/// Answers once every file has come, or couldn't.
+#[tauri::command]
+pub async fn setup_fetch(app: AppHandle, path: String) -> Result<Synced, String> {
+    let now = aside(move || workspace::is_workspace(path.as_ref()).then(|| workspace::fetch(path.as_ref())).ok_or("not a workspace".to_owned())).await??;
+    setup::note(&app, &format!("workspace fetched: {} files, {} still away", now.files, now.away));
+    Ok(now)
 }
 
 /// Where a folder is, as the page shows it and sends it back.

@@ -31,7 +31,7 @@ export const scenes: Scene[] = [
     world: { ...EMPTY, aliases: NO_MODELS },
     draw: async (page) => {
       await page.goto("/");
-      await expect(page.getByRole("main", { name: "Welcome" }).getByText("Connect a model")).toBeVisible();
+      await expect(page.getByRole("main", { name: "Welcome" }).or(page.getByRole("dialog", { name: "No model yet" }))).toBeVisible();
     },
   },
   {
