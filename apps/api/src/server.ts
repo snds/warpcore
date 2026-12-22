@@ -13,6 +13,7 @@ import { createGateway, tracedGateway } from "./gateway";
 import { tracer, tracerFromEnv, useTracer } from "./telemetry";
 import { createLocal, SIGNED_IN } from "./local/local";
 import { createProviders } from "./providers";
+import { createChatGpt } from "./local/models/chatgpt";
 import { createClaudeCode } from "./local/models/claude-code";
 import { createLocalModels } from "./local/models/models";
 import { createSessionStore } from "./sessions/store";
@@ -101,6 +102,7 @@ const localModels = local?.folder
       file: join(local.folder, "models.json"),
       sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null,
       claudeCode: createClaudeCode({ folder: join(local.folder, "claude-code") }),
+      chatGpt: createChatGpt({ folder: join(local.folder, "chatgpt") }),
       signedInUrl: `http://127.0.0.1:${config.port}${SIGNED_IN}`,
     })
   : null;

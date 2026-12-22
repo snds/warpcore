@@ -18,6 +18,7 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
   const status: SetupStatus = { platform: "mac", versions: "Warpcore 0.0.0 · macOS 26.2", canRunHere: false, home: null, serverUrl: null, workspace: null, ...over };
   const computer: ThisComputer = {
     claudeCode: { state: "ready", signInUrl: null, failed: null },
+    chatGpt: { state: "signed-out", signInUrl: null, failed: null, progress: null },
     apps: [
       { id: "ollama", state: "ready", models: 3 },
       { id: "lmstudio", state: "missing", models: 0 },
@@ -49,6 +50,11 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
       signIn: async () => claude("signing-in", "https://claude.ai/oauth/authorize"),
       openSignIn: async () => {},
       install: async () => claude("installing"),
+      chatGpt: async () => {
+        computer.chatGpt = { state: "signing-in", signInUrl: "https://auth.openai.com/oauth/authorize", failed: null, progress: null };
+        return structuredClone(computer);
+      },
+      openChatGpt: async () => {},
       providers: async () => ({ providers: [provider("anthropic", "Claude"), provider("groq", "Groq"), provider("openrouter", "OpenRouter")], hidden: [], canEdit: true }),
       connect: async (id) => {
         if (answers.key) throw answers.key;

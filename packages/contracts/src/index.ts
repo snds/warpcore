@@ -463,6 +463,10 @@ export type ScanResponse = z.infer<typeof ScanResponse>;
 export const ClaudeCodeState = z.enum(["ready", "off", "signed-out", "expired", "signing-in", "missing", "installing"]);
 export type ClaudeCodeState = z.infer<typeof ClaudeCodeState>;
 
+/** The person's ChatGPT plan, through OpenAI's own Codex program. `installing`: getting that program first. */
+export const ChatGptState = z.enum(["ready", "off", "signed-out", "signing-in", "installing"]);
+export type ChatGptState = z.infer<typeof ChatGptState>;
+
 /** GET /api/this-computer, and what each POST under it returns: what can answer chats from this computer. Desktop app only. */
 export const ThisComputer = z.object({
   claudeCode: z.object({
@@ -471,6 +475,14 @@ export const ThisComputer = z.object({
     signInUrl: z.string().url().nullable(),
     /** What went wrong last: its sign-in ended without one, or it couldn't be installed. */
     failed: z.enum(["sign-in", "install"]).nullable(),
+  }),
+  chatGpt: z.object({
+    state: ChatGptState,
+    /** OpenAI's sign-in page, while it waits. Codex doesn't open it: whoever asked does. */
+    signInUrl: z.string().url().nullable(),
+    failed: z.enum(["sign-in", "install"]).nullable(),
+    /** How far the download is, 0 to 1, while installing. */
+    progress: z.number().nullable(),
   }),
   /** Ollama and LM Studio. `off`: installed, not running. */
   apps: z.array(z.object({ id: z.enum(["ollama", "lmstudio"]), state: z.enum(["ready", "off", "missing"]), models: z.number().int() })),

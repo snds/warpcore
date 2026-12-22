@@ -108,6 +108,29 @@ describe("setup's Models step", () => {
     expect(onFailed.mock.calls.map(([failed]) => failed)).toEqual([true, false]);
   });
 
+  it("signs in with ChatGPT: gets Codex first, then opens the page once by itself", async () => {
+    vi.useFakeTimers();
+    const host = with_(NOTHING);
+    const open = vi.spyOn(host.models, "openChatGpt");
+    const gpt = (over: Partial<ThisComputer["chatGpt"]>) => ({ ...computer, chatGpt: { state: "signed-out" as const, signInUrl: null, failed: null, progress: null, ...over } });
+    const computer = await host.models.status();
+    vi.spyOn(host.models, "chatGpt").mockResolvedValue(gpt({ state: "installing", progress: 0.42 }));
+    const status = vi.spyOn(host.models, "status").mockResolvedValue(gpt({ state: "signing-in", signInUrl: "https://auth.openai.com/x" }));
+    show(host);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(within(screen.getByText("ChatGPT").closest<HTMLElement>("[role=listitem]")!).getByRole("button", { name: "Sign in" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getAllByText("42%").length).toBeGreaterThan(0);
+    expect(open).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(open).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Open the page again" })).toBeInTheDocument();
+    status.mockResolvedValue({ ...gpt({ state: "ready" }), answers: true });
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText("Signed in · your ChatGPT plan pays")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
   it("is named on Ready", async () => {
     render(<Ready host={with_()} home="here" workspace={null} serverUrl={null} onBack={() => {}} />);
     await waitFor(() => expect(screen.getByText("Claude Code, Ollama")).toBeInTheDocument());

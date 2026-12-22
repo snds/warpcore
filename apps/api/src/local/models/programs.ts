@@ -28,10 +28,10 @@ export function command(file: string, args: string[]): { file: string; args: str
 }
 
 /**
- * What a program started from here may see: never this server's own keys, nor what would send Claude Code's calls
- * elsewhere or tell it that it's inside another run.
+ * What a program started from here may see: never this server's own keys, nor what would send Claude Code's or
+ * Codex's calls elsewhere, or tell one that it's inside another run.
  */
-const NOT_PASSED = /^(WARPCORE_|SOURCES_KEY$|DATABASE_URL$|CLAUDECODE$|CLAUDE_CODE_|ANTHROPIC_)/;
+const NOT_PASSED = /^(WARPCORE_|SOURCES_KEY$|DATABASE_URL$|CLAUDECODE$|CLAUDE_CODE_|ANTHROPIC_|OPENAI_|CODEX_)/;
 export const environment = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !NOT_PASSED.test(name)));
 
 /** What a program printed, or null if it failed. */

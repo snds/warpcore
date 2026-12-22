@@ -23,14 +23,21 @@ const KEY_WORDS: Record<string, string> = {
 };
 const keyWords = (why: unknown) => KEY_WORDS[String(why)] ?? "That didn't work. Try again.";
 
+const NO_BROWSER = "Your browser didn't open. Try again.";
+
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
+const foundHere = ({ claudeCode, apps }: ThisComputer) => [
+  ...(claudeCode.state === "ready" ? ["Claude Code"] : []),
+  ...apps.filter((it) => it.state === "ready" && it.models > 0).map((it) => APP_NAMES[it.id]),
+];
+
 /** Everything that answers chats now, by name. */
-export function answering({ claudeCode, apps }: ThisComputer, cloud: readonly ProviderInfo[]): string[] {
+export function answering(now: ThisComputer, cloud: readonly ProviderInfo[]): string[] {
   return [
-    ...(claudeCode.state === "ready" ? ["Claude Code"] : []),
-    ...apps.filter((it) => it.state === "ready" && it.models > 0).map((it) => APP_NAMES[it.id]),
-    ...cloud.filter((it) => it.connected && !["claude-code", "ollama", "lmstudio"].includes(it.id)).map((it) => it.label),
+    ...foundHere(now),
+    ...(now.chatGpt.state === "ready" ? ["ChatGPT"] : []),
+    ...cloud.filter((it) => it.connected && !["claude-code", "chatgpt", "ollama", "lmstudio"].includes(it.id)).map((it) => it.label),
   ];
 }
 
@@ -38,7 +45,7 @@ export function answering({ claudeCode, apps }: ThisComputer, cloud: readonly Pr
 export function summary(now: ThisComputer, place: string): string {
   const { claudeCode, apps } = now;
   if (claudeCode.state === "signing-in") return "Claude Code needs you to sign in. Its page is open in your browser.";
-  const ready = answering(now, []);
+  const ready = foundHere(now);
   if (ready.length > 0) return `${list(ready)} ${ready.length === 1 ? "was" : "were"} found on ${place} and ${ready.length === 1 ? "is" : "are"} added already.`;
   const off = apps.find((it) => it.state === "off");
   if (now.answers) return "You can add more here, or later in Settings.";
@@ -58,6 +65,8 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
   const [starting, setStarting] = useState<{ id: AppId; at: number } | null>(null);
   const [stuck, setStuck] = useState<AppId | null>(null);
   const [atOpenRouter, setAtOpenRouter] = useState(false);
+  /** Asked for here, and its page not opened yet. */
+  const wantsChatGpt = useRef(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const place = PLACE[platform];
 
@@ -90,7 +99,15 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
     });
   }, [host, read]);
 
-  const waiting = now?.claudeCode.state === "signing-in" || now?.claudeCode.state === "installing" || starting !== null || atOpenRouter;
+  const page = now?.chatGpt.signInUrl;
+  useEffect(() => {
+    if (!page || !wantsChatGpt.current) return;
+    wantsChatGpt.current = false;
+    void host.openChatGpt().catch(() => setTrouble(NO_BROWSER));
+  }, [page, host]);
+
+  const gpt = now?.chatGpt.state;
+  const waiting = gpt === "signing-in" || gpt === "installing" || now?.claudeCode.state === "signing-in" || now?.claudeCode.state === "installing" || starting !== null || atOpenRouter;
   useEffect(() => {
     if (!waiting || broken) return;
     const timer = setInterval(() => {
@@ -121,8 +138,6 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
       setTrouble(sorry);
     }
   };
-  const NO_BROWSER = "Your browser didn't open. Try again.";
-
   const provider = (id: string) => cloud.find((it) => it.id === id);
   const next = { label: "Continue", onClick: onDone, disabled: !now?.answers };
 
@@ -147,6 +162,13 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
     openAgain: () => void act(() => host.openSignIn(), NO_BROWSER),
     install: () => void act(async () => setNow(await host.install()), "The install didn't start. Try again."),
     fix: () => setAsking("claude"),
+  });
+  const chatGpt = chatGptRow(now.chatGpt, {
+    signIn: () => {
+      wantsChatGpt.current = true;
+      void act(async () => setNow(await host.chatGpt()), "The sign-in didn't start. Try again.");
+    },
+    openAgain: () => void act(() => host.openChatGpt(), NO_BROWSER),
   });
   const shown = apps.filter((it) => it.id === "ollama" || it.state !== "missing");
   const nothing = claudeCode.state === "missing" && apps.every((it) => it.state === "missing");
@@ -201,7 +223,8 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
           );
         })}
       </RowGroup>
-      <RowGroup label="Free cloud" title="Free cloud">
+      <RowGroup label="Online" title="Online">
+        <Row icon="chat" title="ChatGPT" meta={chatGpt.meta} end={chatGpt.end} />
         <Row
           icon="cloud"
           title="Groq"
@@ -273,6 +296,15 @@ function claudeRow(
   if (state === "off") return { meta: "Turned off in Settings", end: undefined };
   if (failed === "sign-in") return { meta: "The sign-in didn't finish", end: <Small onClick={go.fix}>Fix</Small> };
   return { meta: state === "expired" ? "Its sign-in ended" : `On ${place}, not signed in`, end: <Small onClick={go.signIn}>Sign in</Small> };
+}
+
+function chatGptRow({ state, signInUrl, failed, progress }: ThisComputer["chatGpt"], go: { signIn: () => void; openAgain: () => void }): { meta: string; end: ReactNode } {
+  if (state === "ready") return { meta: "Signed in · your ChatGPT plan pays", end: <Added /> };
+  if (state === "installing") return { meta: "Getting OpenAI's Codex, which signs you in", end: <Busy>{progress ? `${Math.round(progress * 100)}%` : "Starting"}</Busy> };
+  if (state === "signing-in") return { meta: "Finish in your browser", end: signInUrl ? <Small onClick={go.openAgain}>Open the page again</Small> : <Busy>Starting</Busy> };
+  if (state === "off") return { meta: "Turned off in Settings", end: <Small onClick={go.signIn}>Turn on</Small> };
+  if (failed) return { meta: failed === "install" ? "OpenAI's Codex couldn't be downloaded. Check your connection." : "The sign-in didn't finish", end: <Small onClick={go.signIn}>Try again</Small> };
+  return { meta: "Your ChatGPT plan pays · opens your browser", end: <Small onClick={go.signIn}>Sign in</Small> };
 }
 
 const KEYS = {

@@ -25,6 +25,9 @@ pub enum Ask {
     Install,
     /// The page Claude Code's sign-in is waiting on, again.
     OpenSignIn,
+    /// OpenAI's sign-in for a ChatGPT plan. Codex may have to be downloaded first, so its page comes later.
+    ChatGpt,
+    OpenChatGpt,
     Providers,
     Connect { id: String, key: String },
     /// OpenRouter's sign-in, in the person's browser.
@@ -47,10 +50,9 @@ fn answer(app: &AppHandle, ask: Ask) -> Answer {
         Ask::Look => call(app, "POST", "this-computer/look", None),
         Ask::SignIn => call(app, "POST", "this-computer/claude-code/sign-in", None),
         Ask::Install => call(app, "POST", "this-computer/claude-code/install", None),
-        Ask::OpenSignIn => {
-            let now = call(app, "GET", "this-computer", None)?;
-            now["claudeCode"]["signInUrl"].as_str().map_or(Ok(Value::Null), browse)
-        }
+        Ask::OpenSignIn => open_waiting(app, "claudeCode"),
+        Ask::ChatGpt => call(app, "POST", "this-computer/chatgpt/sign-in", None),
+        Ask::OpenChatGpt => open_waiting(app, "chatGpt"),
         Ask::Providers => call(app, "GET", "providers", None),
         Ask::Connect { id, key } => call(app, "PUT", &format!("providers/{}", plain(&id)?), Some(json!({ "apiKey": key }))),
         Ask::OpenRouter => {
@@ -69,6 +71,12 @@ fn answer(app: &AppHandle, ask: Ask) -> Answer {
             ModelApp::LmStudio => "https://lmstudio.ai/download",
         }),
     }
+}
+
+/// The page a sign-in is waiting on, if one still is.
+fn open_waiting(app: &AppHandle, whose: &str) -> Answer {
+    let now = call(app, "GET", "this-computer", None)?;
+    now[whose]["signInUrl"].as_str().map_or(Ok(Value::Null), browse)
 }
 
 /// A provider's id goes into an address, so it is only what an id can be.
@@ -153,6 +161,7 @@ mod tests {
         let read = |text| serde_json::from_str::<Ask>(text);
         assert!(matches!(read(r#"{"do":"start-app","id":"lmstudio"}"#), Ok(Ask::StartApp { id: ModelApp::LmStudio })));
         assert!(matches!(read(r#"{"do":"connect","id":"groq","key":"k"}"#), Ok(Ask::Connect { .. })));
+        assert!(matches!(read(r#"{"do":"open-chat-gpt"}"#), Ok(Ask::OpenChatGpt)));
         assert!(read(r#"{"do":"get","path":"/api/sessions"}"#).is_err());
         assert!(read(r#"{"do":"start-app","id":"Terminal"}"#).is_err());
     }
