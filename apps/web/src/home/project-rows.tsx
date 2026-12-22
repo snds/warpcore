@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { IconTile, ListRow, useAppFrame } from "@unicron/ui";
-import { isTaskActive, type Project, type ProjectStatus, type TaskView } from "@warpcore/contracts";
+import { isTaskActive, type Project, type TaskView } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { projectPath } from "../chat/route";
 import { meta } from "../shell/format";
-import { lastActive, PROJECT_STATUS, projectHref, projectMark } from "../shell/projects";
+import { lastActive, projectHref, projectMark } from "../shell/projects";
 import { useLongPress } from "../shell/long-press";
 import { When } from "../shell/when";
 import { RowChevron, RowGroup } from "../shell/row-group";
@@ -74,16 +74,6 @@ export function ProjectRows({ projects, label = "Projects", title = "Recent", on
       {rows}
     </RowGroup>
   );
-}
-
-/** The same rows, one group for each status that has projects. With every project active there's nothing to sort, so it's one list. */
-export function ProjectsByStatus({ projects, onLongPress }: { projects: readonly Project[]; onLongPress?: (project: Project) => void }) {
-  const of = (status: ProjectStatus) => projects.filter((p) => (p.status ?? "active") === status);
-  if (of("active").length === projects.length) return <ProjectRows projects={projects} onLongPress={onLongPress} />;
-  return (Object.keys(PROJECT_STATUS) as ProjectStatus[]).map((status) => {
-    const rows = of(status);
-    return rows.length > 0 && <ProjectRows key={status} projects={rows} label={`${PROJECT_STATUS[status]} projects`} title={PROJECT_STATUS[status]} onLongPress={onLongPress} />;
-  });
 }
 
 /** A row's long press (decision 3; audit G9): its menu as a sheet on a touch screen. Without one, the row as it is. */

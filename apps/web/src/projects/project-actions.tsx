@@ -5,7 +5,8 @@ import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { projectSettingsPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
-import { PROJECT_STATUS, projectsChanged } from "../shell/projects";
+import { projectsChanged } from "../shell/projects";
+import { PROJECT_STATUS } from "./status";
 import { useToast, useUndoToast } from "../shell/toasts";
 
 // Loaded on first use: its dialog parts stay out of the first load.
