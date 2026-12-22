@@ -211,6 +211,8 @@ export const ConnectorView = z.object({
   source: z.enum(["warpcore", "synapse"]).nullable().default(null),
   /** G3: whether this viewer may connect or disconnect it here (owners, on a server that can keep a secret). */
   canConnect: z.boolean().default(false),
+  /** Whether anything here relies on it. False on a new install: no sign-in then is nothing to warn about. */
+  inUse: z.boolean().optional(),
 });
 export type ConnectorView = z.infer<typeof ConnectorView>;
 /** G4: the other app, found or not. `where` is null when it isn't set up or found. */

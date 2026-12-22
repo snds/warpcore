@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WorkspaceFolder } from "./projects";
 
 /** What only the desktop app uses, on its own computer. Kept apart so the web app never downloads it. */
 
@@ -70,3 +71,20 @@ export type ToolsHere = z.infer<typeof ToolsHere>;
 /** PUT /api/this-computer/tools/github: whose a repo is, or which account is for work. */
 export const LinkGitHubRequest = z.union([z.object({ repo: GitHubRepoName, login: GitHubName }).strict(), z.object({ kinds: z.record(GitHubName, AccountKind) }).strict()]);
 export type LinkGitHubRequest = z.infer<typeof LinkGitHubRequest>;
+
+/** GET /api/this-computer/projects: the workspace's projects that aren't in Warpcore yet. */
+export const WorkspaceProject = z.object({
+  folder: WorkspaceFolder,
+  name: z.string(),
+  /** Its repo on this computer, and the folder that's in. */
+  repo: z.object({ name: GitHubRepoName, folder: z.string() }).nullable(),
+  notes: z.boolean(),
+  /** Its repo belongs to the work account, so the project keeps to the work side. */
+  work: z.boolean(),
+});
+export type WorkspaceProject = z.infer<typeof WorkspaceProject>;
+export const WorkspaceProjectsResponse = z.object({ projects: z.array(WorkspaceProject) });
+export type WorkspaceProjectsResponse = z.infer<typeof WorkspaceProjectsResponse>;
+/** POST /api/this-computer/projects: adds them, and answers with what's still left. */
+export const AddWorkspaceProjectsRequest = z.object({ folders: z.array(WorkspaceFolder).min(1).max(200) }).strict();
+export type AddWorkspaceProjectsRequest = z.infer<typeof AddWorkspaceProjectsRequest>;

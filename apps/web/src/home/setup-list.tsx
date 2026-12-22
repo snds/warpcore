@@ -1,16 +1,16 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { Button, buttonVariants, Icon, ListRow, useAppFrame } from "@unicron/ui";
+import { Button, buttonVariants, IconTile, ListRow, useAppFrame, type IconName } from "@unicron/ui";
 import { RowChevron, RowGroup } from "../shell/row-group";
 import { ConnectorsResponse, ProjectsResponse, type Project } from "@warpcore/contracts";
 import { apiRequest } from "../chat/api";
-import { PROJECTS_CHANGED } from "../shell/projects";
+import { z } from "zod";
+import { onThisComputer, PROJECTS_CHANGED } from "../shell/projects";
+import { useViewer } from "../shell/status";
 import { CONNECTORS_CHANGED, sharedRead, useFtuSetup, type FtuStep } from "../shell/ftu-setup";
+import { SETUP_KEY } from "./setup-answered";
 import { projectSettingsPath, settingsPath } from "../chat/route";
 
 const NewProjectDialog = lazy(() => import("../shell/new-project").then((m) => ({ default: m.NewProjectDialog })));
-
-/** On the device once the person hid the setup list, or finished it. */
-export const SETUP_KEY = "warpcore.setupList";
 
 /** Opened from the Home Screen: no browser bar around it. */
 function installed(): boolean {
@@ -19,7 +19,7 @@ function installed(): boolean {
   return standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true;
 }
 
-type Step = { id: string; title: string; how: string; done: boolean; action: ReactNode; href?: string | null; onOpen?: () => void };
+type Step = { id: string; icon: IconName; title: string; how: string; done: boolean; action: ReactNode; href?: string | null; onOpen?: () => void };
 
 /** The steps, each ticked from what the app already knows. Pure, so it can be tested without a screen. */
 export function setupSteps(projects: readonly Project[], { phone, standalone, linearSignedIn = false }: { phone: boolean; standalone: boolean; linearSignedIn?: boolean }) {
@@ -27,9 +27,7 @@ export function setupSteps(projects: readonly Project[], { phone, standalone, li
   return {
     project: projects.length > 0,
     repo: projects.some((p) => (p.repos?.length ?? 0) > 0),
-    // Done once Linear is signed in (Settings › Connectors, Warpcore's own or Synapse's), or a project already uses it.
-    linear: linearSignedIn || projects.some((p) => p.linear === true),
-    linearSignedIn,
+    linear: linearSignedIn,
     install: phone ? standalone : null,
     first,
   };
@@ -55,6 +53,7 @@ export function forgetSetupProjects() {
   lastDone = {};
   readProjects.forget();
   readLinear.forget();
+  readImports.forget();
 }
 
 const readProjects = sharedRead(() =>
@@ -65,8 +64,14 @@ const readProjects = sharedRead(() =>
 );
 // A sign-in that's about to run out still counts: Settings warns about that, not this list.
 const readLinear = sharedRead(() =>
-  apiRequest(ConnectorsResponse, "/connectors").then((r) => r.connectors.some((c) => c.id === "linear" && (c.state === "connected" || c.state === "expiring"))),
+  apiRequest(ConnectorsResponse, "/connectors").then((r) => {
+    const linear = r.connectors.find((c) => c.id === "linear");
+    return linear?.state === "connected" || linear?.state === "expiring" ? "yes" : linear?.state === "unknown" ? "unknown" : "no";
+  }),
 );
+
+// A server with nowhere to keep an import has none to offer.
+const readImports = sharedRead(() => apiRequest(z.object({ imports: z.array(z.unknown()) }), "/imports").then((r) => r.imports.length > 0, () => true));
 
 /**
  * What ticks each step (FTU setup, Sean 2026-11-30): real app state, read again when it can change.
@@ -78,15 +83,22 @@ export function setupSignals(phone: boolean): FtuStep[] {
     { id: "repo", check: async () => (await readProjects()).some((p) => (p.repos?.length ?? 0) > 0), listens: [PROJECTS_CHANGED] },
     {
       id: "linear",
-      // Signed in (Warpcore's own sign-in or Synapse's), or a project already uses it.
-      check: async () => (await readLinear()) || (await readProjects()).some((p) => p.linear === true),
+      // Signed in (Warpcore's own sign-in or Synapse's). A project's own setting is on from the start, so it only
+      // counts when an older Synapse can't say.
+      check: async () => {
+        const said = await readLinear();
+        return said === "yes" || (said === "unknown" && (await readProjects()).some((p) => p.linear === true));
+      },
       listens: [CONNECTORS_CHANGED, PROJECTS_CHANGED],
     },
+    { id: "import", check: readImports },
     ...(phone ? [{ id: "install", check: installed }] : []),
   ];
 }
 
-export function SetupList() {
+/** `workspace`: projects in the person's workspace they chose to add later. It takes the first row's place. */
+export function SetupList({ workspace }: { workspace?: { count: number; onAdd: () => void } }) {
+  const here = onThisComputer(useViewer());
   const { phone } = useAppFrame();
   const [making, setMaking] = useState(false);
   const { done, ready, hidden, hide } = useFtuSetup(SETUP_KEY, setupSignals(phone), lastDone);
@@ -98,28 +110,46 @@ export function SetupList() {
   const facts = { ...setupSteps(projects, { phone, standalone: installed(), linearSignedIn: done.linear === true }), ...done };
   const settingsOf = (section: "repos" | "connectors") => (facts.first ? projectSettingsPath(facts.first.id, section) : null);
   const steps: Step[] = [
-    {
-      id: "project",
-      title: "Make a project",
-      how: "Chats, tasks and docs about one thing stay together.",
-      done: facts.project,
-      onOpen: () => setMaking(true),
-      action: (
-        <Button variant="secondary" size="sm" onClick={() => setMaking(true)}>
-          New project
-        </Button>
-      ),
-    },
+    workspace
+      ? {
+          id: "workspace",
+          icon: "folder",
+          title: "Add your workspace's projects",
+          how: `${workspace.count} ${workspace.count === 1 ? "isn't" : "aren't"} in the sidebar yet.`,
+          done: false,
+          onOpen: workspace.onAdd,
+          action: (
+            <Button variant="secondary" size="sm" onClick={workspace.onAdd}>
+              Add
+            </Button>
+          ),
+        }
+      : {
+          id: "project",
+          icon: "folder",
+          title: "Make a project",
+          how: "Chats, tasks and docs about one thing stay together.",
+          done: facts.project,
+          onOpen: () => setMaking(true),
+          action: (
+            <Button variant="secondary" size="sm" onClick={() => setMaking(true)}>
+              New project
+            </Button>
+          ),
+        },
     {
       id: "repo",
+      icon: "git--repo",
       title: "Add a repo",
-      how: "Tasks work in it and push their changes.",
+      // Tasks don't run on the desktop app's own server yet, so it promises none.
+      how: here ? "The code a project is about." : "Tasks work in it and push their changes.",
       done: facts.repo,
       href: settingsOf("repos"),
       action: settingsOf("repos") ? link(settingsOf("repos")!, "Add a repo", "Add") : null,
     },
     {
       id: "linear",
+      icon: "plug",
       title: "Connect Linear",
       how: "Issues show as tasks, and tasks update their issues.",
       done: facts.linear,
@@ -127,9 +157,18 @@ export function SetupList() {
       href: settingsPath("connectors"),
       action: link(settingsPath("connectors"), "Connect Linear", "Connect"),
     },
+    {
+      id: "import",
+      icon: "workspace--import",
+      title: "Bring in past work",
+      how: "Claude projects, with their chats and files.",
+      done: done.import === true,
+      href: settingsPath("imports"),
+      action: link(settingsPath("imports"), "Bring in past work", "Import"),
+    },
     ...(facts.install === null
       ? []
-      : [{ id: "install", title: "Add to Home Screen", how: "In Safari: Share, then Add to Home Screen.", done: facts.install, action: null }]),
+      : [{ id: "install", icon: "phone" as const, title: "Add to Home Screen", how: "In Safari: Share, then Add to Home Screen.", done: facts.install, action: null }]),
   ];
 
   if (steps.every((s) => s.done)) return null;
@@ -139,8 +178,8 @@ export function SetupList() {
   return (
     <>
       <RowGroup
-        label="Set up Warpcore"
-        title="Set up Warpcore"
+        label="Get started"
+        title="Get started"
         data-setup-list=""
         action={
           <Button variant="ghost" size="sm" onClick={hide}>
@@ -156,8 +195,7 @@ export function SetupList() {
             metaStyle="plain"
             title={step.title}
             meta={step.how}
-            // A step still to do: its open circle at 24, to balance the title and its line (Sean, 2026-11-30).
-            leading={<Icon name="radio-button" tone="muted" size={24} />}
+            leading={<IconTile icon={step.icon} size="m" />}
             href={phone && step.href ? step.href : undefined}
             onClick={phone && !step.href ? step.onOpen : undefined}
             action={phone ? (step.href || step.onOpen ? <RowChevron /> : undefined) : (step.action ?? undefined)}

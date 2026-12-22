@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const read = vi.hoisted(() => ({ tasks: null as unknown[] | null, failed: true, load: vi.fn(() => Promise.resolve()), put: vi.fn() }));
 vi.mock("../tasks/tasks-state", () => ({ useAllTasks: () => read }));
 vi.mock("../chat/conversation-state", () => ({ useConversation: () => ({ sessions: [] }) }));
-vi.mock("../shell/projects", () => ({ useProjects: () => [] }));
+vi.mock("../shell/projects", () => ({ useProjects: () => [], onThisComputer: () => false }));
 vi.mock("../shell/profile", () => ({ useProfile: () => undefined, greetingName: () => undefined }));
 vi.mock("../shell/status", () => ({ useViewer: () => null }));
 vi.mock("./reminders", () => ({ useReminders: () => ({ runs: [], dismiss: vi.fn() }) }));

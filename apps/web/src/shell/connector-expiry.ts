@@ -39,7 +39,7 @@ export function useConnectorExpiry(enabled: boolean): { connector: ConnectorView
       clearInterval(timer);
     };
   }, [enabled]);
-  const lapsed = connectors.find((c) => c.state === "needs_signin");
+  const lapsed = connectors.find((c) => c.state === "needs_signin" && c.inUse !== false);
   const expiring = putOff === today() ? undefined : connectors.find((c) => c.state === "expiring");
   return {
     connector: lapsed ?? expiring ?? null,
