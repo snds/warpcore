@@ -227,15 +227,20 @@ mod tests {
         let port = server.local_addr().unwrap().port();
         let heard = std::thread::spawn(move || {
             let (mut to, _) = server.accept().unwrap();
-            let mut buffer = [0u8; 2048];
-            let read = to.read(&mut buffer).unwrap();
+            // The body can come after the headers. Closing before it's read would cut the answer off.
+            let (mut heard, mut buffer) = (Vec::new(), [0u8; 2048]);
+            while !heard.ends_with(b"}") {
+                let read = to.read(&mut buffer).unwrap();
+                assert!(read > 0, "the request ended early");
+                heard.extend_from_slice(&buffer[..read]);
+            }
             let body = r#"{"error":{"code":"key_rejected","message":"No."}}"#;
             write!(to, "HTTP/1.1 422 No\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).unwrap();
-            String::from_utf8_lossy(&buffer[..read]).into_owned()
+            String::from_utf8_lossy(&heard).into_owned()
         });
         let answer = send("PUT", &format!("http://127.0.0.1:{port}/api/providers/groq"), "warpcore_local=k", Some(json!({ "apiKey": "x" })));
         assert_eq!(answer, Err("key_rejected".into()));
         let heard = heard.join().unwrap();
-        assert!(heard.starts_with("PUT /api/providers/groq") && heard.contains("cookie: warpcore_local=k"), "{heard}");
+        assert!(heard.starts_with("PUT /api/providers/groq") && heard.contains("cookie: warpcore_local=k") && heard.contains(r#""apiKey":"x""#), "{heard}");
     }
 }
