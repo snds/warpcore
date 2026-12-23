@@ -34,12 +34,14 @@ fn draw_bar(window: &WebviewWindow, page_draws: bool) -> tauri::Result<()> {
 }
 
 /// Opens the app's window at `url`. It starts with no bar: nearly always the page is Warpcore's, and nothing moves.
-pub fn build(app: &AppHandle, label: &str, url: url::Url) -> tauri::Result<()> {
+pub fn build(app: &AppHandle, label: &'static str, url: url::Url) -> tauri::Result<()> {
+    let shell = app.clone();
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title("Warpcore")
         .inner_size(1440.0, 900.0)
         .min_inner_size(390.0, 600.0)
         .initialization_script(NAMED)
+        .on_navigation(move |url| crate::links::follow(&shell, label, url))
         .on_page_load(|window, load| {
             let claimed = &window.state::<Claimed>().0;
             match load.event() {

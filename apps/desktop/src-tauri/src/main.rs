@@ -1,13 +1,15 @@
 // T4.1 spike: Warpcore's web app in the computer's own web view (WKWebView on a Mac, WebView2 on
 // Windows). The window loads the deployed app, signed in through Cloudflare Access as in a browser.
 // It grants that page one native command, for the title bar it draws (window.rs): the shell adds nothing else the
-// browser couldn't do, until T4.2 adds the tray and sign-in on purpose. The first run opens the setup window instead (setup.rs):
+// browser couldn't do (it opens links to Synapse, links.rs, as a browser would), until
+// T4.2 adds the tray and sign-in on purpose. The first run opens the setup window instead (setup.rs):
 // a page shipped in the app, and the only one that may call the rest.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod asks;
 mod folders;
 mod keys;
+mod links;
 mod local;
 mod log;
 mod server;
