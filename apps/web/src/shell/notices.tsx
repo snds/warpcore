@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { resetClock } from "../spend/reset";
 import { createPortal } from "react-dom";
 import { Accessory, AppFrameAccessory, AppFrameInset, Banner, Button, useAppFrame, useViewport, type AccessoryProps } from "@unicron/ui";
-import { isTaskEnded, type ConnectorView, type TaskView } from "@warpcore/contracts";
+import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useAppStatus, useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
@@ -15,7 +15,6 @@ import { DeskToasts, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you"
 import { usePagePrimaryClaimed } from "./primary";
 import { navigate, useRoute, useSection } from "./navigation";
 import { useTooOld } from "./new-version";
-import { expiryWords, useConnectorExpiry } from "./connector-expiry";
 import { useRunningTasks } from "./running";
 import { useToastsPending } from "./toasts";
 
@@ -23,8 +22,8 @@ import { useToastsPending } from "./toasts";
  * The shell's notices (Warpcore U-04; cross-app decisions §1, five channels), as slots in the shell:
  *
  * - **Banners**, at the top of whichever section shows, one at a time: the expired sign-in, then
- *   the Monitor, then a copy too old to read its server, then a connector sign-in (`pickBanner`). A section's own failed list
- *   is its own banner (convention 4.0).
+ *   the Monitor, then a copy too old to read its server (`pickBanner`). A section's own failed list
+ *   is its own banner (convention 4.0). A connector's sign-in running out is a row on Home, never a banner (Sean, 2026-12-22).
  * - **Needs you** on a desktop and at medium width: the one `NeedsYou` block under the banner, on
  *   every screen (./needs-you.tsx).
  * - **The phone's status strip**, one at a time, by `pickStrip`'s order.
@@ -55,14 +54,14 @@ export function pickStrip(state: StripState): StripKind | null {
   return STRIP_ORDER.find((kind) => state[kind]) ?? null;
 }
 
-export type BannerKind = "sign-in" | "spend-paused" | "monitor" | "too-old" | "connector";
+export type BannerKind = "sign-in" | "spend-paused" | "monitor" | "too-old";
 
 /**
  * One banner at a time, in this order. With the keyboard up only the sign-in banner stays. Paid models paused is
  * a phone's banner: a desktop's top bar says it in its critical status. It was a critical strip until Unicron 1.1,
  * where a strip is never critical: something broken the person can fix is a critical Banner (Unicron 62, 67).
  */
-export const BANNER_ORDER: readonly BannerKind[] = ["sign-in", "spend-paused", "monitor", "too-old", "connector"];
+export const BANNER_ORDER: readonly BannerKind[] = ["sign-in", "spend-paused", "monitor", "too-old"];
 
 export type BannerState = Partial<Record<BannerKind, boolean>> & { keyboard?: boolean };
 
@@ -287,21 +286,6 @@ function OutOfDate({ compact, notNow }: { compact: boolean; notNow: () => void }
   );
 }
 
-/** Audit G1: a connector's sign-in running out (warning, Not now for the day) or run out (critical). */
-function ConnectorExpiry({ compact, connector, notNow }: { compact: boolean; connector: ConnectorView; notNow: () => void }) {
-  const lapsed = connector.state === "needs_signin";
-  return (
-    <Banner
-      tone={lapsed ? "critical" : "warning"}
-      size={compact ? "compact" : "default"}
-      title={expiryWords(connector)}
-      body="Run its sign-in again on the Synapse computer."
-      onDismiss={lapsed ? undefined : notNow}
-      dismissLabel={lapsed ? undefined : "Not now"}
-    />
-  );
-}
-
 /** What stands at the top of a section: one banner, then (on a desktop) the one needs-you block, or (a phone in a chat) its strip. */
 function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | null }) {
   const { signInExpired, spend } = useAppStatus();
@@ -310,11 +294,10 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
   const section = useSection();
   const monitor = useMonitorShowing();
   const tooOld = useTooOld();
-  const expiry = useConnectorExpiry(!signInExpired);
   const route = useRoute();
   // A phone's only word on paid models paused: a desktop's top bar says it, and the Spend page is about it.
   const paused = phone && spend?.state === "paused" && route.kind !== "spend";
-  const banner = pickBanner({ "sign-in": signInExpired, "spend-paused": paused, monitor, "too-old": tooOld.show, connector: expiry.connector !== null, keyboard: keyboardOpen });
+  const banner = pickBanner({ "sign-in": signInExpired, "spend-paused": paused, monitor, "too-old": tooOld.show, keyboard: keyboardOpen });
   // A chat ends in its composer: a strip at its foot would be a third bar there, so a phone shows it at the top (lane B moves it into the row).
   const chatStrip = phone && section === "chat" && strip && kind !== "running" && !keyboardOpen;
   // TH.12: notices never move the page. Off a phone, what waits is a Home row, the dot, and a corner toast as it begins.
@@ -326,7 +309,6 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
         {banner === "spend-paused" && <SpendPaused compact={short} />}
         {banner === "monitor" && <MonitorNotice compact={short} />}
         {banner === "too-old" && <OutOfDate compact={short} notNow={tooOld.notNow} />}
-        {banner === "connector" && expiry.connector && <ConnectorExpiry compact={short} connector={expiry.connector} notNow={expiry.notNow} />}
         {toasts && <DeskToasts />}
         {chatStrip && (
           <Accessory
@@ -379,11 +361,11 @@ export function ShellNoticesProvider({ phone, children }: { phone: boolean; chil
 }
 
 /**
- * Where the notices show in a section: first in its main column. A page whose content keeps to the reading column
- * passes `column="reading"`, so a desktop's needs-you block and banners keep to it rather than span the page
- * (Warpcore 8: Docs, whose list fills the page while it is empty, and Settings).
+ * Where the notices show in a section: first in its main column, at the reading width on every page, so a banner
+ * never changes size from one page to the next (Sean, 2026-12-22). Centred, as pages are; `align="start"` is for the
+ * pages whose own content keeps to the left (Settings, Spend).
  */
-export function ShellNotices({ column }: { column?: "reading" } = {}) {
+export function ShellNotices({ align = "center" }: { align?: "center" | "start" } = {}) {
   const host = useContext(HostContext);
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -394,7 +376,7 @@ export function ShellNotices({ column }: { column?: "reading" } = {}) {
       if (host.parentNode === el) el.removeChild(host);
     };
   }, [host]);
-  return <div ref={slot} className={column === "reading" ? "w-full max-w-(--c-app-frame-reading)" : "contents"} />;
+  return <div ref={slot} className={`w-full max-w-(--c-app-frame-reading) ${align === "center" ? "mx-auto" : ""}`} />;
 }
 
 /**

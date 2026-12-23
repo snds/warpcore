@@ -255,7 +255,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
         phoneTitle="bar"
       >
         <AppFrameInset>
-          {(split || section) && <ShellNotices column="reading" />}
+          {(split || section) && <ShellNotices align="start" />}
           {open === "profile" && <ProfileSettings viewer={viewer} />}
           {open === "models" && <ProviderSettings />}
           {open === "connectors" && <ConnectorSettings />}
