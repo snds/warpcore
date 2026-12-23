@@ -121,11 +121,11 @@ const sandboxes: SandboxClient = {
 const keys: TaskKeys = { issue: async () => "sk-task", revoke: async () => 0.01 };
 const SOURCE: TaskSource = { id: "src", scheme: "https", host: "gitlab.example.com", pathPrefix: "/team/" };
 
-function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: number; workspace?: WorkspaceContext; modelsUp?: () => Promise<boolean> } = {}) {
+function setup(options: { parts?: boolean; applier?: Applier; taskCapUsd?: number; workspace?: WorkspaceContext; modelsUp?: () => Promise<boolean>; blocked?: () => string | null } = {}) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
-    parts: options.parts === false ? null : { adapter: engine, sandboxes, keys },
+    parts: options.parts === false ? null : { adapter: engine, sandboxes, keys, ...(options.blocked && { blocked: options.blocked }) },
     sources: {
       forTask: async (owner, project) => {
         sourcesAsked.push({ owner, project });
@@ -512,6 +512,22 @@ describe("tasks", () => {
     expect(engine.calls).toHaveLength(0);
     up = true;
     await expect.poll(async () => (await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("needs_you");
+  });
+
+  it("says what to do when tasks can't run yet, keeps the plan, and starts once it's done", async () => {
+    let why: string | null = "Sign in to Claude Code.";
+    const { call } = setup({ blocked: () => why });
+    const sessionId = await newSession(call);
+    const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hello", repo: REPO })).body.task.id;
+    expect((await call("alice", "GET", "/tasks")).body).toMatchObject({ available: false, unavailable: why });
+    const refused = await call("alice", "POST", `/tasks/${id}/start`);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain(why);
+    expect((await call("alice", "GET", `/tasks/${id}`)).body.task.state).toBe("planned");
+    why = null;
+    engine.scripts.push(finishes);
+    expect((await call("alice", "POST", `/tasks/${id}/start`)).status).toBeLessThan(300);
+    expect((await call("alice", "GET", "/tasks")).body).not.toHaveProperty("unavailable");
   });
 
   it("fails plainly when the engine does, and on a restart mid-run", async () => {

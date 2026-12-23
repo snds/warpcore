@@ -15,7 +15,11 @@ export type SandboxClient = {
 
 export class SandboxError extends Error {
   override name = "SandboxError";
-  constructor(readonly code: "busy" | "invalid" | "unavailable") {
+  /** `said`: what went wrong, in words for the person. */
+  constructor(
+    readonly code: "busy" | "invalid" | "unavailable",
+    readonly said: string | null = null,
+  ) {
     super(code);
   }
 }

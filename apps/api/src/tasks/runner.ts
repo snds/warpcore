@@ -38,6 +38,8 @@ export type RunnerOptions = {
   gaming?: { signal: GamingSignal; lanes: Lanes } | null;
   /** T1.8: whether any model can answer. While none can, a queued task waits rather than starting and failing. */
   modelsUp?: (() => Promise<boolean>) | null;
+  /** What a run cut off by a restart says. */
+  cutOff?: string;
 };
 
 /** A run under way. `hold` is set when a game asked it to pause or move, with the checkpoint the engine gives up. */
@@ -90,9 +92,9 @@ export const answeredQuestion = (question: string, answer: string) => `You asked
 
 const failureMessage = (error: unknown) =>
   error instanceof SandboxError
-    ? error.code === "invalid"
+    ? error.said ?? (error.code === "invalid"
       ? "The sandbox refused this task's repo or settings."
-      : "The sandbox manager couldn't be reached."
+      : "The sandbox manager couldn't be reached.")
     : "The task couldn't run. The server's log has the detail.";
 
 /**
@@ -106,6 +108,7 @@ export function createTaskRunner(options: RunnerOptions) {
   const questionWaitMs = options.questionWaitMs ?? QUESTION_WAIT_MS;
   const busyRetryMs = options.busyRetryMs ?? 30_000;
   const cancelRetryMs = options.cancelRetryMs ?? 5_000;
+  const cutOff = options.cutOff ?? "The server restarted while this task ran.";
 
   const queue: string[] = [];
   const running = new Map<string, RunHandle>();
@@ -415,7 +418,13 @@ export function createTaskRunner(options: RunnerOptions) {
   }
 
   const runner = {
-    available: parts !== null,
+    get available() {
+      return parts !== null && !parts.blocked?.();
+    },
+    /** Why not, when the person can do something about it. */
+    get unavailable() {
+      return parts?.blocked?.() ?? null;
+    },
     /** The runner's clock, so what's shown agrees with when a question runs out. */
     now,
 
@@ -427,6 +436,8 @@ export function createTaskRunner(options: RunnerOptions) {
 
     async start(id: string, autonomy: TaskAutonomy = "ask") {
       if (!parts) throw new TaskConflict("Tasks aren't set up on this server.");
+      const blocked = parts.blocked?.();
+      if (blocked) throw new TaskConflict(blocked);
       if (held) throw new TaskConflict("Warpcore is updating. Start it once it's back.");
       const moved = await store.transition(id, ["planned"], { state: "queued", autonomy });
       if (!moved) {
@@ -484,7 +495,7 @@ export function createTaskRunner(options: RunnerOptions) {
       }
       if (row.state === "running") {
         // Left over from before a restart, so no run of it exists here to ask.
-        await end(id, ["running"], "failed", "The server restarted while this task ran.");
+        await end(id, ["running"], "failed", cutOff);
         return;
       }
       throw new TaskConflict("It has already ended.");
@@ -551,7 +562,7 @@ export function createTaskRunner(options: RunnerOptions) {
     /** At start: a run that was under way when the API stopped can't be picked up, and says so. Queued ones go again. */
     async recover() {
       for (const { id, state } of await store.unfinished()) {
-        if (state === "running") await end(id, ["running"], "failed", "The server restarted while this task ran.");
+        if (state === "running") await end(id, ["running"], "failed", cutOff);
         else enqueue(id);
       }
       // Held for a game that ended while the API was down.

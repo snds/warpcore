@@ -168,21 +168,43 @@ export class GitHubError extends Error {
   }
 }
 
+const REFUSED = "GitHub refused Warpcore's sign-in for this repo.";
+export const NO_SIGN_IN = "Sign in to GitHub in Settings, or save the patch to apply it yourself.";
+
 const Sha = z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/) });
 const RefBody = z.object({ object: Sha });
 const CommitBody = z.object({ sha: z.string(), tree: Sha });
 const ContentBody = z.object({ type: z.literal("file"), encoding: z.literal("base64"), content: z.string(), size: z.number() });
 const PullBody = z.object({ html_url: z.string().url(), number: z.number() });
 
+const HELD_MS = 60_000;
+/** One Accept asks GitHub many things. The sign-in is looked up once for all of them, and kept in memory only that long. */
+export function heldBriefly(find: (repo: string) => Promise<string | null>): (repo: string) => Promise<string | null> {
+  const held = new Map<string, Promise<string | null>>();
+  return (repo) => {
+    const known = held.get(repo);
+    if (known) return known;
+    const asked = find(repo).catch(() => null);
+    held.set(repo, asked);
+    setTimeout(() => held.delete(repo), HELD_MS).unref();
+    // None found: the next try looks again, since the person may have signed in.
+    void asked.then((token) => token === null && held.delete(repo));
+    return asked;
+  };
+}
+
 /** Just what applying needs, through GitHub's REST API. The token never leaves this object. */
-export function createGitHub(config: { token: string; apiUrl?: string }, fetchFn: typeof fetch = fetch) {
+export function createGitHub(config: { token: string | ((repo: string) => Promise<string | null>); apiUrl?: string }, fetchFn: typeof fetch = fetch) {
   const base = (config.apiUrl ?? "https://api.github.com").replace(/\/$/, "");
   const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> => {
     let response: Response;
+    // On one computer, each repo has the account that may push to it.
+    const token = typeof config.token === "string" ? config.token : await config.token(path.split("/").slice(2, 4).map(decodeURIComponent).join("/"));
+    if (!token) throw new GitHubError(0, NO_SIGN_IN);
     try {
       response = await fetchFn(`${base}${path}`, {
         method,
-        headers: { authorization: `Bearer ${config.token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(body === undefined ? {} : { "content-type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(30_000),
       });
@@ -194,7 +216,7 @@ export function createGitHub(config: { token: string; apiUrl?: string }, fetchFn
   };
   const ok = async (method: string, path: string, body?: unknown) => {
     const result = await call(method, path, body);
-    if (result.status === 401 || result.status === 403) throw new GitHubError(result.status, "GitHub refused the server's token for this repo.");
+    if (result.status === 401 || result.status === 403) throw new GitHubError(result.status, REFUSED);
     if (result.status === 404) throw new GitHubError(404, "GitHub couldn't find the repo or branch, or the token can't see it.");
     if (result.status >= 300) throw new GitHubError(result.status, `GitHub refused the change (${result.status}).`);
     return result.json;
@@ -213,7 +235,7 @@ export function createGitHub(config: { token: string; apiUrl?: string }, fetchFn
     async fileAt(r: RepoRef, path: string, commit: string): Promise<string | null> {
       const result = await call("GET", `${repoPath(r)}/contents/${encodePath(path)}?ref=${commit}`);
       if (result.status === 404) return null;
-      if (result.status === 401 || result.status === 403) throw new GitHubError(result.status, "GitHub refused the server's token for this repo.");
+      if (result.status === 401 || result.status === 403) throw new GitHubError(result.status, REFUSED);
       if (result.status >= 300) throw new GitHubError(result.status, `GitHub refused the change (${result.status}).`);
       const parsed = ContentBody.safeParse(result.json);
       if (!parsed.success) throw new PatchError(`${path} isn't an ordinary file in the repo.`);
@@ -239,7 +261,7 @@ export function createGitHub(config: { token: string; apiUrl?: string }, fetchFn
     async fastForward(r: RepoRef, branch: string, sha: string): Promise<boolean> {
       const result = await call("PATCH", `${repoPath(r)}/git/refs/heads/${encodePath(branch)}`, { sha, force: false });
       if (result.status === 422 || result.status === 409) return false;
-      if (result.status === 401 || result.status === 403) throw new GitHubError(result.status, "GitHub refused the server's token for this repo.");
+      if (result.status === 401 || result.status === 403) throw new GitHubError(result.status, REFUSED);
       if (result.status >= 300) throw new GitHubError(result.status, `GitHub refused the change (${result.status}).`);
       return true;
     },
