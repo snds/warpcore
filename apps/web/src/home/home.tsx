@@ -27,6 +27,12 @@ export function greeting(now = new Date()): string {
   return "Good evening";
 }
 
+/** On a phone the bell, New chat and the photo share its row, so the greeting is one word: "Afternoon". */
+export function phoneGreeting(now = new Date()): string {
+  const word = greeting(now).slice("Good ".length);
+  return word[0]!.toUpperCase() + word.slice(1);
+}
+
 /**
  * Home (the IA canvas, TH.4): where the app opens. A greeting with what needs the person and what
  * runs, then one board of every task across projects, by state, and the box to start something at the
@@ -43,7 +49,7 @@ export function HomeLoading() {
   const { phone } = useAppFrame();
   return (
     <div data-slot="home" aria-busy="true" className="flex min-h-0 flex-1 flex-col">
-      <AppFramePageHead size="phone" title={greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
+      <AppFramePageHead size="phone" title={phone ? phoneGreeting() : greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
     </div>
   );
 }
@@ -62,9 +68,7 @@ export function Home({ composer }: { composer: ReactNode }) {
 
   const { phone } = useAppFrame();
   const here = onThisComputer(viewer);
-  // A phone says the greeting alone, so it fits beside its actions (page review, Home on a phone).
-  const title =
-    name === undefined || phone ? greeting() : `${greeting()}, ${name}`;
+  const title = phone ? phoneGreeting() : name === undefined ? greeting() : `${greeting()}, ${name}`;
 
   return (
     <div data-slot="home" className="flex min-h-0 flex-1 flex-col">

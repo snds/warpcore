@@ -1,7 +1,10 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { MonitorAttention } from "@warpcore/contracts";
-import { MonitorReview } from "./monitor-review";
+import { loadAgain } from "../shell/load-again";
 import { usePolling } from "../tasks/tasks-state";
+
+/** Only while something is held, so it loads apart from every page's start. */
+const MonitorReview = lazy(() => loadAgain(() => import("./monitor-review")).then((m) => ({ default: m.MonitorReview })));
 
 /** Often enough that a pause shows on every open device within a minute. */
 const LOOK_MS = 30_000;
@@ -12,8 +15,6 @@ async function loadAttention(): Promise<MonitorAttention | null> {
   if (!response.ok) return null;
   return MonitorAttention.parse(await response.json());
 }
-
-export { openTriage } from "./monitor-review";
 
 type Monitor = { seen: MonitorAttention | null; review: () => void };
 
@@ -39,7 +40,11 @@ export function MonitorProvider({ children }: { children: ReactNode }) {
     <MonitorContext.Provider value={value}>
       {children}
       {/* Opened only while something is held; once open it stays, and says "Nothing held." if that all clears. */}
-      {seen && (some || open) && <MonitorReview seen={seen} open={open} onOpenChange={setOpen} />}
+      {seen && (some || open) && (
+        <Suspense fallback={null}>
+          <MonitorReview seen={seen} open={open} onOpenChange={setOpen} />
+        </Suspense>
+      )}
     </MonitorContext.Provider>
   );
 }
