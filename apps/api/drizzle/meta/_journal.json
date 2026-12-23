@@ -316,6 +316,13 @@
       "when": 1797988795619,
       "tag": "0044_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797995250242,
+      "tag": "0045_connected_apps",
+      "breakpoints": true
     }
   ]
 }

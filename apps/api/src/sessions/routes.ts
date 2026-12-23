@@ -2,6 +2,7 @@ import { agUiTranslator } from "./ag-ui";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { AnswerAskRequest } from "@warpcore/contracts/connected-apps";
 import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, RewriteRequest, SearchQuery, SendMessageRequest, SessionsQuery, StartReplyRequest, UpdateSessionRequest, type ApiError } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { Replies } from "./replies";
@@ -229,6 +230,13 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
   app.post("/:id/replies/:replyId/cancel", (c) => {
     const reply = replies.cancel(c.get("identity").sub, c.req.param("id"), c.req.param("replyId"));
     return reply ? c.json({ reply }) : notFound(c);
+  });
+
+  /** Allow, or don't, something the reply wants to do in another app. */
+  app.post("/:id/replies/:replyId/asks/:toolCallId", async (c) => {
+    const body = AnswerAskRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "`allow` must be true or false.");
+    return replies.answerAsk(c.get("identity").sub, c.req.param("id"), c.req.param("replyId"), c.req.param("toolCallId"), body.data.allow) ? c.json({ ok: true }) : notFound(c);
   });
 
   /**

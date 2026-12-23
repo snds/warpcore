@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ask-form": "./src/ask-form.ts",
+    "./connected-apps": "./src/connected-apps.ts",
     "./html-blocks": "./src/html-blocks.ts",
     "./notifications": "./src/notifications.ts",
     "./push": "./src/push.ts",

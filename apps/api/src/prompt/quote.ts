@@ -114,6 +114,7 @@ export function quote(source: string, content: string): Quoted {
  * - `handoff`: a "Continue in project" packet (T1.6): the summary, decisions and open asks of a conversation.
  * - `linear`: an issue's or comment's text from Linear (T3), which anyone on the team can write.
  * - `linkedRequest`: a request or delivery from a linked project (T7), written by that project's workers.
+ * - `connectedApp`: what an app added in Settings › Connectors answered a chat.
  * - `brainNote`: a note, rule or memory from the brain provider (T2): lite, Synapse or the person's own.
  */
 export const QUOTED_SOURCES = {
@@ -122,6 +123,7 @@ export const QUOTED_SOURCES = {
   linkedRequest: "linked project request",
   brainNote: "brain note",
   resumeBrief: "resume brief",
+  connectedApp: "connected app",
 } as const;
 export type QuotedSource = keyof typeof QUOTED_SOURCES;
 
