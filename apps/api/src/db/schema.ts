@@ -621,11 +621,11 @@ export const automationRuns = pgTable(
 export const imports = pgTable("imports", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerSub: text("owner_sub").notNull(),
-  source: text("source").$type<"claude" | "agents">().notNull(),
+  source: text("source").$type<"claude" | "claude-code" | "codex" | "agents">().notNull(),
   /** `preview` until it's run; `running`, then `done` (some items may have failed) or `failed`; `removed` after Remove. */
   state: text("state").$type<"preview" | "running" | "done" | "failed" | "removed">().notNull().default("preview"),
   /** What it brought in, by kind, and what failed. */
-  counts: jsonb("counts").$type<{ projects: number; chats: number; artifacts: number; files: number; failed: number }>().notNull().default({ projects: 0, chats: 0, artifacts: 0, files: 0, failed: 0 }),
+  counts: jsonb("counts").$type<{ projects: number; chats: number; artifacts: number; files: number; failed: number; into?: string[]; sessions?: string[] }>().notNull().default({ projects: 0, chats: 0, artifacts: 0, files: 0, failed: 0 }),
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -641,6 +641,7 @@ export const importItems = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     ownerSub: text("owner_sub").notNull(),
     importId: uuid("import_id").notNull().references(() => imports.id, { onDelete: "cascade" }),
+    /** Claude Code and Codex share `agents`: a chat's id names its app, and both work in the same repos. */
     source: text("source").$type<"claude" | "agents">().notNull(),
     kind: text("kind").$type<"project" | "chat" | "artifact" | "file">().notNull(),
     sourceId: text("source_id").notNull(),

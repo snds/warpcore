@@ -6,7 +6,7 @@ import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
-import { type ApiError, type ImportPreview, ImportPlan, type ImportResponse, type ImportsResponse, type ImportSuggestionsResponse } from "@warpcore/contracts";
+import { AgentApp, type ApiError, type ImportChatsResponse, type ImportPreview, ImportPlan, type ImportResponse, type ImportsResponse, type ImportSuggestionsResponse } from "@warpcore/contracts";
 import type { AccessVariables } from "../access";
 import type { Imports } from "./service";
 import { AgentAppsUnavailable } from "./agent-apps";
@@ -26,12 +26,18 @@ export function importRoutes(imports: Imports) {
   const notFound = () => ({ error: { code: "not_found", message: "No such import." } }) satisfies ApiError;
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
 
-  app.get("/", async (c) => c.json<ImportsResponse>({ imports: await imports.list(c.get("identity").sub) }));
+  app.get("/", async (c) => {
+    const sub = c.get("identity").sub;
+    const list = await imports.list(sub);
+    return c.json<ImportsResponse>({ imports: list, sources: await imports.totals(sub, list), synapse: imports.hasAgents() });
+  });
 
   // Agent apps on the Mac (Claude Code, Codex), read through Synapse there: only personal repositories' chats answer.
   app.post("/agents", async (c) => {
+    const body = z.object({ app: AgentApp }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json(invalid("Say which app to read."), 400);
     try {
-      const preview = await imports.previewAgents(c.get("identity").sub);
+      const preview = await imports.previewAgents(c.get("identity").sub, body.data.app);
       if (!preview) return c.json<ApiError>({ error: { code: "gateway_unavailable", message: "Connect Synapse on your Mac to read its agent apps." } }, 503);
       return c.json<ImportPreview>(preview, 201);
     } catch (err) {
@@ -143,6 +149,25 @@ export function importRoutes(imports: Imports) {
     const id = Id.safeParse(c.req.param("id"));
     const preview = id.success ? await imports.previewAgain(c.get("identity").sub, id.data) : null;
     return preview ? c.json<ImportPreview>(preview) : c.json(notFound(), 404);
+  });
+
+  app.get("/:id/chats", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const chats = id.success ? await imports.chats(c.get("identity").sub, id.data) : null;
+    return chats ? c.json<ImportChatsResponse>({ chats }) : c.json(notFound(), 404);
+  });
+
+  app.post("/:id/stop", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const done = id.success && (await imports.stop(c.get("identity").sub, id.data));
+    return done ? c.body(null, 204) : c.json<ApiError>({ error: { code: "conflict", message: "It isn't running." } }, 409);
+  });
+
+  // What didn't come in, again, from what was read then.
+  app.post("/:id/retry", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const started = id.success ? await imports.retry(c.get("identity").sub, id.data) : null;
+    return started ? c.json<ImportResponse>({ import: started }, 202) : c.json(notFound(), 404);
   });
 
   // Suggest projects for its loose chats (decision 9), on the local model. Slow, so asked for on its own.

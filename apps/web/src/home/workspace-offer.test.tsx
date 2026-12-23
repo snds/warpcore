@@ -18,7 +18,7 @@ const server = (projects: WorkspaceProject[], add = 200) =>
     }
     if (url.includes("/this-computer/projects")) return Response.json({ projects });
     if (url.includes("/connectors")) return Response.json({ connectors: [], apps: [] });
-    if (url.includes("/imports")) return Response.json({ imports: [] });
+    if (url.includes("/imports")) return Response.json({ imports: [], sources: [], synapse: false });
     return Response.json({ projects: [] });
   });
 const show = () =>
