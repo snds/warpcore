@@ -52,6 +52,7 @@ function fullApp() {
     stub("thisComputer"),
     stub("push"),
     stub("tray"),
+    { copies: stub("copies"), busy: () => false },
   );
 }
 

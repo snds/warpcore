@@ -6,11 +6,14 @@ import { createApp, VERSION } from "./app";
 import { createAccessVerifier } from "./access";
 import { loadConfig } from "./config";
 import { connect } from "./db/client";
+import { createChatCopies } from "./sessions/copies";
+import type { ChatCopying } from "./sessions/copy-routes";
 import { dbProfiles } from "./profiles";
 import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
 import { createGateway, tracedGateway } from "./gateway";
 import { tracer, tracerFromEnv, useTracer } from "./telemetry";
+import { LOCAL_IDENTITY } from "./local/door";
 import { createLocal, SIGNED_IN } from "./local/local";
 import { createProviders } from "./providers";
 import { createChatGpt } from "./local/models/chatgpt";
@@ -18,7 +21,6 @@ import { createClaudeCode } from "./local/models/claude-code";
 import { createHelper } from "./local/models/helper";
 import { createLocalModels } from "./local/models/models";
 import { createTools } from "./local/tools/tools";
-import { LOCAL_IDENTITY } from "./local/door";
 import { createPastWork } from "./local/past-work/past-work";
 import { nameThePerson, picturePerson } from "./local/person";
 import { createWorkspaceProjects } from "./local/workspace-projects";
@@ -200,8 +202,9 @@ if (local) {
   await nameThePerson(profiles).catch(() => undefined);
   await picturePerson(db, profiles).catch(() => undefined);
 }
+const chatCopies: ChatCopying = { copies: createChatCopies(db), busy: () => false };
 // The person's own server, when they sign in to one from the desktop app.
-const yourServer = local ? createYourServer({ db, profiles, projects: projectStore, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
+const yourServer = local ? createYourServer({ db, profiles, projects: projectStore, chats: { copies: chatCopies.copies, store: sessionStore, busy: (id) => chatCopies.busy(LOCAL_IDENTITY.sub, id) }, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
 await yourServer?.start().catch(() => undefined);
 const glance = config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null;
 const tray = createTray({
@@ -257,6 +260,7 @@ const app = createApp(
   localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork } : null,
   push,
   tray,
+  chatCopies,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

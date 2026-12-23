@@ -34,6 +34,12 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/pages": viewer,
   "GET /api/workspace/glance": hidden,
 
+  // The viewer's own chats, whole, for their desktop app to keep the same ones.
+  "GET /api/sync/chats": viewer,
+  "GET /api/sync/chats/:id/marks": viewer,
+  "GET /api/sync/chats/:id/messages": viewer,
+  "PUT /api/sync/chats/:id": viewer,
+
   // Notifications: a viewer's own devices, by the sign-in, never by an id in the request.
   "GET /api/push": viewer,
   "PUT /api/push/device": viewer,
