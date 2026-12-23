@@ -363,6 +363,33 @@ test.describe("Settings", () => {
     expect(await stored()).toBe("system");
   });
 
+  test("in the desktop app, opening at login says how the system has it", async ({ page }) => {
+    await open(page);
+    await page.goto("/settings/general");
+    await expect(page.getByRole("switch", { name: "Update automatically" })).toBeVisible();
+    // Not for a server's page, which can't reach the computer.
+    await expect(page.getByRole("switch", { name: "Open at login" })).toHaveCount(0);
+
+    let on = false;
+    let refuses = false;
+    await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "you@this-computer.local", sub: "local" } } }));
+    await page.route("**/api/this-computer/open-at-login", (r) => {
+      if (r.request().method() === "PUT" && !refuses) on = (r.request().postDataJSON() as { on: boolean }).on;
+      return r.fulfill({ json: { on } });
+    });
+    await page.reload();
+    const login = page.getByRole("switch", { name: "Open at login" });
+    await expect(login).toHaveAttribute("aria-checked", "false");
+    await login.click();
+    await expect(login).toHaveAttribute("aria-checked", "true");
+    expect(on).toBe(true);
+    refuses = true;
+    await login.click();
+    await expect(page.getByText("Your computer didn't let Warpcore turn that off.")).toBeVisible();
+    await expect(login).toHaveAttribute("aria-checked", "true");
+    await page.screenshot({ path: "/tmp/login.png" });
+  });
+
   test("the text size is kept, and is there before the app is", async ({ page }) => {
     await open(page);
     await page.goto("/settings/general");

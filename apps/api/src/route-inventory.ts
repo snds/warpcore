@@ -66,6 +66,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "DELETE /api/this-computer/server": owner,
   "GET /api/this-computer/projects": owner,
   "POST /api/this-computer/projects": owner,
+  "GET /api/this-computer/open-at-login": owner,
+  "PUT /api/this-computer/open-at-login": owner,
   "GET /api/this-computer/past-work": owner,
   "PUT /api/this-computer/past-work": owner,
   "POST /api/this-computer/past-work/preview": owner,

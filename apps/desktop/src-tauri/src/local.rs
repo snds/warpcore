@@ -1,10 +1,11 @@
 //! Warpcore's own server, for "Set up on this computer": started with the app, stopped with it, and reached only by the
 //! app's window. The server's side of this is apps/api/src/local/.
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// Tried first, so the window keeps one address: what the page remembers belongs to its address, port included.
@@ -59,9 +60,26 @@ fn worth_noting(line: &str) -> Option<String> {
     (!line.is_empty() && !line.starts_with("params")).then(|| format!("server: {}", line.chars().take(300).collect::<String>()))
 }
 
+/// What the server may ask of the app, and all it may: whether Warpcore opens at login, and to change that. The page
+/// asks its server and the server asks here, over the pipe the app made, so no page has a native command. The server's
+/// side is apps/api/src/local/shell.ts.
+#[derive(Debug, PartialEq, Eq)]
+pub struct AtLogin(pub Option<bool>);
+
+fn asked(line: &str) -> Option<AtLogin> {
+    match line.trim_end() {
+        "warpcore-app open-at-login" => Some(AtLogin(None)),
+        "warpcore-app open-at-login on" => Some(AtLogin(Some(true))),
+        "warpcore-app open-at-login off" => Some(AtLogin(Some(false))),
+        _ => None,
+    }
+}
+
 /// A running server, for as long as this is kept.
 pub struct Local {
     child: Child,
+    /// The server's input: the app's answers, and closing it asks the server to stop.
+    input: Arc<Mutex<Option<ChildStdin>>>,
     port: u16,
     key: String,
 }
@@ -77,8 +95,8 @@ impl Local {
         (format!("http://127.0.0.1:{}", self.port), format!("warpcore_local={}", self.key))
     }
 
-    /// Starts the server on its data folder and waits until it answers.
-    pub fn start(parts: &Parts, data: &Path, with: &With<'_>, log: impl Fn(&str) + Send + Sync + Clone + 'static) -> Result<Self, String> {
+    /// Starts the server on its data folder and waits until it answers. `at_login` answers with how the system has it.
+    pub fn start(parts: &Parts, data: &Path, with: &With<'_>, log: impl Fn(&str) + Send + Sync + Clone + 'static, at_login: impl Fn(AtLogin) -> bool + Send + 'static) -> Result<Self, String> {
         std::fs::create_dir_all(data).map_err(|why| format!("no data folder: {why}"))?;
         let port = free_port()?;
         let key = new_key()?;
@@ -112,11 +130,20 @@ impl Local {
         // Both are read for as long as the server runs: a full pipe would stop it.
         let (ready, started) = mpsc::channel();
         let (out, err) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
+        let input = Arc::new(Mutex::new(child.stdin.take()));
+        let answers = Arc::clone(&input);
         let note = log.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(out).lines().map_while(Result::ok) {
                 if line.starts_with("warpcore-api listening") {
                     let _ = ready.send(());
+                }
+                if let Some(ask) = asked(&line) {
+                    let answer = if at_login(ask) { "on" } else { "off" };
+                    if let Some(input) = answers.lock().ok().as_mut().and_then(|it| it.as_mut()) {
+                        let _ = writeln!(input, "open-at-login {answer}");
+                    }
+                    continue;
                 }
                 worth_noting(&line).inspect(|it| note(it));
             }
@@ -127,7 +154,7 @@ impl Local {
             }
         });
 
-        let mut local = Self { child, port, key };
+        let mut local = Self { child, input, port, key };
         match started.recv_timeout(PATIENCE) {
             Ok(()) => Ok(local),
             // Its output closed, so it is gone.
@@ -148,7 +175,7 @@ impl Local {
 impl Drop for Local {
     /// Asks it to save and stop, and waits so an update or a restart doesn't meet it on the way out.
     fn drop(&mut self) {
-        drop(self.child.stdin.take());
+        drop(self.input.lock().ok().and_then(|mut it| it.take()));
         let until = std::time::Instant::now() + Duration::from_secs(5);
         while self.is_up() {
             if std::time::Instant::now() > until {
@@ -200,6 +227,31 @@ mod tests {
     }
 
     #[test]
+    fn only_whole_lines_ask_about_login() {
+        assert_eq!(asked("warpcore-app open-at-login"), Some(AtLogin(None)));
+        assert_eq!(asked("warpcore-app open-at-login off\r"), Some(AtLogin(Some(false))));
+        assert_eq!(asked("said: warpcore-app open-at-login on"), None);
+        assert_eq!(asked("warpcore-app open-at-login on now"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_question_is_answered_on_the_server_s_input() {
+        // A server that asks, waits for the answer, and starts only when it's the right one.
+        let dir = std::env::temp_dir().join(format!("warpcore-ask-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("api/dist")).unwrap();
+        std::fs::write(dir.join("api/dist/server.js"), "echo 'warpcore-app open-at-login on'\nread answer\n[ \"$answer\" = 'open-at-login on' ] || exit 1\necho 'warpcore-api listening'\ncat > /dev/null\n").unwrap();
+        let parts = Parts { node: "/bin/sh".into(), files: dir.clone() };
+        let running = Local::start(&parts, &dir.join("data"), &With::default(), |_| (), |ask| ask == AtLogin(Some(true)));
+        assert!(running.is_ok(), "{:?}", running.as_ref().err());
+        // Letting go closes its input, which ends it.
+        let from = std::time::Instant::now();
+        drop(running);
+        assert!(from.elapsed() < Duration::from_secs(4));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_build_without_the_server_says_so() {
         assert!(Parts::find(Path::new("/nowhere")).is_none());
     }
@@ -209,7 +261,7 @@ mod tests {
     fn a_server_that_stops_while_starting_is_an_error_not_a_wait() {
         let data = std::env::temp_dir().join(format!("warpcore-local-{}", std::process::id()));
         let parts = Parts { node: "/bin/false".into(), files: "/nowhere".into() };
-        let why = Local::start(&parts, &data, &With::default(), |_| ()).err().unwrap();
+        let why = Local::start(&parts, &data, &With::default(), |_| (), |_| false).err().unwrap();
         assert!(why.contains("stopped while starting"), "{why}");
         let _ = std::fs::remove_dir_all(data);
     }

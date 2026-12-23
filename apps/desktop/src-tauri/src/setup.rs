@@ -190,6 +190,17 @@ fn open_at_login(app: &AppHandle, on: bool) {
     }
 }
 
+/// General's switch, through this computer's server (local.rs): changes it when asked to, and says how the system has it.
+pub fn at_login(app: &AppHandle, wanted: Option<bool>) -> bool {
+    if let Some(on) = wanted {
+        open_at_login(app, on);
+        if let Err(why) = change(app, |saved| saved.at_login = Some(on)) {
+            note(app, &format!("keeping the login choice failed: {why}"));
+        }
+    }
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
 /// Async, since building a window inside a plain command locks up on Windows.
 #[tauri::command]
 pub async fn setup_finish(app: AppHandle, at_login: bool) -> Result<(), String> {
