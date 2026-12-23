@@ -196,10 +196,15 @@ describe("the Claude import (import canvas)", { timeout: 60_000 }, () => {
       read: async (app, id) => (id === "cccc-3333" ? null : { session: listed.find((l) => l.id === id)!, turns: turns(app), cut: false }),
     };
     const { call, sessions, importer } = await setup(null, port);
-    const preview = await call("sean", "POST", "/imports/agents");
+    const other = await call("sean", "POST", "/imports/agents", { app: "codex" });
+    expect(other.body.projects.map((p: any) => [p.name, p.chats])).toEqual([["warpcore", 1]]);
+    await call("sean", "POST", `/imports/${other.body.id}/run`, { projects: [{ sourceId: "repo:warpcore", to: "new", partition: "personal" }], briefs: "off" });
+    await importer.settle(other.body.id);
+    const preview = await call("sean", "POST", "/imports/agents", { app: "claude-code" });
     expect(preview.status).toBe(201);
-    expect(preview.body.source).toBe("agents");
-    expect(preview.body.projects.map((p: any) => [p.name, p.chats])).toEqual([["warpcore", 2]]);
+    expect(preview.body.source).toBe("claude-code");
+    // The repo Codex worked in already has a project, and Claude Code's chats go there too.
+    expect(preview.body.projects.map((p: any) => [p.name, p.chats, p.match?.imported])).toEqual([["warpcore", 1, true]]);
     expect(preview.body.skipped).toEqual(["Gone since: couldn't be read"]);
     const ran = await call("sean", "POST", `/imports/${preview.body.id}/run`, { projects: [{ sourceId: "repo:warpcore", to: "new", partition: "personal" }], briefs: "off" });
     expect(ran.status).toBe(202);
@@ -211,10 +216,10 @@ describe("the Claude import (import canvas)", { timeout: 60_000 }, () => {
 
   it("says why agent apps can't be read: no Synapse here, or Synapse's door is off", async () => {
     const none = await setup();
-    const off = await none.call("sean", "POST", "/imports/agents");
+    const off = await none.call("sean", "POST", "/imports/agents", { app: "codex" });
     expect([off.status, off.body.error.message]).toEqual([503, "Connect Synapse on your Mac to read its agent apps."]);
     const closed = await setup(null, syTranscriptsRemote({ url: "http://voyager:7414", token: "t".repeat(32), fetchFn: async () => new Response("", { status: 404 }) }));
-    const said = await closed.call("sean", "POST", "/imports/agents");
+    const said = await closed.call("sean", "POST", "/imports/agents", { app: "codex" });
     expect([said.status, said.body.error.message]).toEqual([503, "Turn on agent apps in Synapse on your Mac."]);
   });
 

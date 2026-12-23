@@ -45,7 +45,7 @@ success_measure: "Danger zone actions are never done by mistake: zero undo reque
 out_of_scope:
   - "Per-person permissions"
 required_elements:
-  - nav: "General, Instructions, Repos and folders, Context, Connectors, Notifications, Import, Automations, Danger zone"
+  - nav: "General, Instructions, Repos and folders, Context, Connectors, Notifications, Automations, Danger zone"
 panels:
   - name: "Sections"
     decision: "Which part of this project am I changing?"

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ImportPreviewProject } from "@warpcore/contracts";
-import { firstChoice, planFor, upload } from "./import-dialog";
+import { firstChoice, placeFor, planFor } from "./plan";
+import { upload } from "./upload";
 
-const base: ImportPreviewProject = { sourceId: "p", name: "P", description: "", chats: 1, newChats: 1, artifacts: 0, files: 0, hasInstructions: false, updatedAt: null, work: { guess: "unclear", why: "" }, match: null };
+const base: ImportPreviewProject = { sourceId: "p", name: "P", description: "", kind: "project", skipped: false, chats: 1, newChats: 1, artifacts: 0, files: 0, hasInstructions: false, updatedAt: null, work: { guess: "unclear", why: "" }, match: null };
 const match = (partition: "personal" | "work", imported = false) => ({ projectId: "11111111-1111-4111-8111-111111111111", name: "Here", partition, imported });
 
 describe("where an imported project goes first (decision 3)", () => {
@@ -13,6 +14,15 @@ describe("where an imported project goes first (decision 3)", () => {
     expect(firstChoice({ ...base, work: { guess: "personal", why: "" }, match: match("personal") })).toBe("into");
     // Back where it went last time, whatever the guess.
     expect(firstChoice({ ...base, match: match("work", true) })).toBe("into");
+    // Left out last time: left out again.
+    expect(firstChoice({ ...base, skipped: true, work: { guess: "personal", why: "" } })).toBe("skip");
+  });
+
+  it("ticked, goes to its own side of the line", () => {
+    expect(placeFor(base)).toBe("personal");
+    expect(placeFor({ ...base, work: { guess: "work", why: "" }, match: match("personal") })).toBe("work");
+    expect(placeFor({ ...base, work: { guess: "work", why: "" }, match: match("work") })).toBe("into");
+    expect(placeFor({ ...base, match: match("personal") })).toBe("into");
   });
 
   it("makes the plan, keeping a project's own side of the line", () => {
@@ -27,7 +37,7 @@ describe("where an imported project goes first (decision 3)", () => {
 
 describe("suggested projects the person approves (decision 9)", () => {
   it("brings in only approved groups, into the project they named when it's here", async () => {
-    const { groupsFor } = await import("./import-dialog");
+    const { groupsFor } = await import("./plan");
     const id = "22222222-2222-4222-8222-222222222222";
     const suggestions = [
       { name: "Cooking", chats: ["a"], into: null },

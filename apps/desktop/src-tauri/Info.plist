@@ -13,6 +13,8 @@
 	<string>This is a read-only search</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>This is a read-only search</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>This is a read-only search</string>
 	<key>NSFileProviderDomainUsageDescription</key>
 	<string>This is a read-only search</string>
 </dict>

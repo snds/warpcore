@@ -437,7 +437,7 @@ test.describe("Settings", () => {
     // One kind of row: no drawn Budget or Review rows, and no provider rows ahead of Providers.
     await expect(page.getByRole("group", { name: "Before anything lands" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "Daily cap" })).toHaveCount(0);
-    await expect(sections(page).getByRole("button")).toHaveText([/^General/, /^Imports/, /^About/, /^Providers/, /^Connectors/, /^Tasks/, /^Spending/]);
+    await expect(sections(page).getByRole("button")).toHaveText([/^General/, /^Past work/, /^About/, /^Providers/, /^Connectors/, /^Tasks/, /^Spending/]);
     await expect(sections(page).getByRole("heading")).toHaveText(["App", "Agents"]);
     await sections(page).getByRole("button", { name: /^General/ }).click();
     await expect(page).toHaveURL("/settings/general");

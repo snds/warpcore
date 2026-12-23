@@ -38,6 +38,7 @@ const PLACES: [string, Route][] = [
   ["/settings/models", { kind: "settings", section: "models", provider: null }],
   ["/settings/tasks", { kind: "settings", section: "tasks", provider: null }],
   ["/settings/general", { kind: "settings", section: "general", provider: null }],
+  ["/settings/past-work", { kind: "settings", section: "past-work", provider: null }],
   ["/settings/about", { kind: "settings", section: "about", provider: null }],
   ["/settings/models/openrouter", { kind: "settings", section: "models", provider: "openrouter" }],
 ];
@@ -84,6 +85,7 @@ describe("old addresses", () => {
     ["/library", "", "/docs"],
     ["/library/", "", "/docs"],
     ["/settings/updates", "", "/settings/about"],
+    ["/settings/imports", "", "/settings/past-work"],
     ["/new", "?settings=providers&signin=connected", "/settings/models?signin=connected"],
     [`/c/${CHAT}`, "?settings=providers&signin=failed", "/settings/models?signin=failed"],
     ["/", "?settings=providers", "/settings/models"],

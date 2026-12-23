@@ -15,7 +15,7 @@ const bare = (folder: string) => basename(folder).replace(/^\d+-/, "");
 const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** The branch a clone starts from: what its remote called the main one. */
-async function mainBranch(dir: string): Promise<string> {
+export async function mainBranch(dir: string): Promise<string> {
   const head = await readFile(join(dir, ".git", "refs", "remotes", "origin", "HEAD"), "utf8").catch(() => "");
   const branch = /^ref: refs\/remotes\/origin\/([A-Za-z0-9._/-]+)\s*$/.exec(head)?.[1];
   return branch && !branch.startsWith("-") && !branch.includes("..") ? branch : "main";
