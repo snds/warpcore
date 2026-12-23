@@ -86,8 +86,8 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
     "Appearance",
     "About",
     "System",
-    "Stone",
-    "Graphite",
+    "Light",
+    "Dark",
     "Help",
     "Keyboard shortcuts",
     "Search everything for …",
@@ -134,14 +134,14 @@ test("the command menu goes to a place, starts something, opens a chat and chang
   await expect(page.getByRole("heading", { name: "Recipes" })).toBeVisible();
 
   // The theme rows write the stored choice: light, dark or system.
-  await run("graph", /^Graphite/);
+  await run("dark", /^Dark/);
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(await page.evaluate(() => localStorage.getItem("warpcore.theme"))).toBe("dark");
-  await run("stone", /^Stone/);
+  await run("light", /^Light/);
   await expect(page.locator("html")).not.toHaveClass(/dark/);
   expect(await page.evaluate(() => localStorage.getItem("warpcore.theme"))).toBe("light");
   await page.keyboard.press("ControlOrMeta+k");
-  await expect(option(page, /^Stone/)).toContainText("Current");
+  await expect(option(page, /^Light/)).toContainText("Current");
   await option(page, /^System/).click();
   expect(await page.evaluate(() => localStorage.getItem("warpcore.theme"))).toBe("system");
 
