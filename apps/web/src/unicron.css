@@ -16,6 +16,7 @@
 @source not "../node_modules/@unicron/ui/dist/components/ui/filter-bar.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/input-group.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/list-group.*";
+@source not "../node_modules/@unicron/ui/dist/components/ui/notification-row.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/rolling-number.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/scroll-area.*";
 @source not "../node_modules/@unicron/ui/dist/components/ui/steps.*";
