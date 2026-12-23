@@ -9,6 +9,8 @@ afterEach(cleanup);
 
 const TASK = "22222222-2222-4222-8222-222222222222";
 const HOURS = 3_600_000;
+// Read once, so every task in a test is from the same minute.
+const NOW = Date.now();
 
 const task = (over: Partial<TaskView> = {}): TaskView => ({
   id: TASK,
@@ -39,8 +41,8 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   resultUrl: null,
   context: null,
   elapsedMs: null,
-  createdAt: new Date(Date.now() - 5 * HOURS).toISOString(),
-  updatedAt: new Date(Date.now() - 3 * HOURS - 60_000).toISOString(),
+  createdAt: new Date(NOW - 5 * HOURS).toISOString(),
+  updatedAt: new Date(NOW - 3 * HOURS - 60_000).toISOString(),
   ...over,
 });
 
