@@ -8,7 +8,7 @@ import { holdReload, useReloadHold } from "../shell/can-reload";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft, takeAsk } from "./drafts";
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
-import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
+import { isUnread, readPositions, savePositions, seen, type ReadPositions } from "./read-position";
 import { outgoing, type Quote } from "./reply-quote";
 import { endOpen, stepEnded, stepStarted, type ReplyStep } from "./reply-steps";
 import { currentRoute, forgetLastChat, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
@@ -125,6 +125,8 @@ export type ConversationState = {
   start: (starter: Starter) => Promise<void>;
   /** Sends these words as the person's message, whatever is in the box: an ask form's answers. */
   answer: (words: string) => Promise<void>;
+  /** Opens a new chat and sends these words in it. Offline, or with no model to answer, they wait in its box. */
+  askNew: (words: string) => void;
   /** pi-desktop's agent checklist: the plan this chat's model keeps, newest first from a reply in progress. */
   checklist: ChecklistItem[] | null;
   /** pi-desktop's follow-up queue: what was sent while a reply was written, in the order it runs. */
@@ -280,7 +282,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const remember = useCallback((list: Session[], fromServer = true) => {
     if (fromServer) void offline.keepSessions(list);
     setSessions(list);
-    setPositions((current) => current ?? allRead(list));
+    setPositions((current) => seen(list, current));
     seenNewest.current = list[0] ? { id: list[0].id, updatedAt: list[0].updatedAt } : null;
   }, []);
 
@@ -964,6 +966,23 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     goTo(NEW_PATH, "push");
   }, [showNew]);
 
+  // The words wait for the new chat to be the open one: a send goes to whichever chat is open as it runs.
+  const [asked, setAsked] = useState<string | null>(null);
+  const askNew = useCallback(
+    (words: string) => {
+      startNew();
+      setAsked(words);
+    },
+    [startNew],
+  );
+  useEffect(() => {
+    if (asked === null || session || live) return;
+    setAsked(null);
+    if (alias && isOnline()) void sendWords(asked, true);
+    // After whatever was already waiting there, so nothing typed is lost.
+    else setDraft([readDraft(NEW_DRAFT).trim(), asked].filter(Boolean).join("\n\n"));
+  }, [alias, asked, live, sendWords, session, setDraft]);
+
   const changeSession = useCallback(
     async (sessionId: string, change: UpdateSessionRequest, { stay = false }: { stay?: boolean } = {}) => {
       const fresh = await api.updateSession(sessionId, change);
@@ -1037,8 +1056,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

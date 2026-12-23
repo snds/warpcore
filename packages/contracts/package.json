@@ -12,6 +12,7 @@
     "./notifications": "./src/notifications.ts",
     "./push": "./src/push.ts",
     "./starters": "./src/starters.ts",
+    "./sync": "./src/sync.ts",
     "./this-computer": "./src/this-computer.ts"
   },
   "scripts": {

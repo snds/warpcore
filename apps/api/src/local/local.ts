@@ -71,7 +71,7 @@ export function createLocal({ key, port, databaseUrl, web = WEB }: { key: string
       app.all("/api/*", async (c) => {
         const answer = await api.fetch(c.req.raw, c.env);
         // What the person's own server also keeps, changed here.
-        if (c.req.method !== "GET" && answer.ok && /^\/api\/(me|projects|this-computer\/projects)(\/|$)/.test(c.req.path)) server?.changed();
+        if (c.req.method !== "GET" && answer.ok && /^\/api\/(me|projects|sessions|this-computer\/projects)(\/|$)/.test(c.req.path)) server?.changed();
         return answer;
       });
       app.all("*", webFiles(web, () => artifacts.origin));

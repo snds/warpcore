@@ -331,6 +331,49 @@ describe("provenance", () => {
     expect(screen.getAllByText("$0.01")).toHaveLength(1);
   });
 
+  describe("a request from elsewhere in the app, in a chat of its own", () => {
+    const Asker = () => {
+      const { askNew } = useConversation();
+      return <button onClick={() => askNew("Fix my workspace")}>Ask</button>;
+    };
+    const showWithAsker = () =>
+      render(
+        <ConversationProvider>
+          <Asker />
+          <Conversation />
+        </ConversationProvider>,
+      );
+
+    it("opens a new chat over the one that's open and sends the words there", async () => {
+      const NEW_ID = "99999999-9999-4999-8999-999999999999";
+      const { calls } = fakeApi({
+        "GET /api/sessions": { body: { sessions: [session()] } },
+        "POST /api/sessions": { body: { session: session({ id: NEW_ID, title: "Fix my workspace" }) } },
+        [`POST /api/sessions/${NEW_ID}/messages`]: { body: { message: message({ role: "user", content: "Fix my workspace", alias: "draft" }) } },
+        [`POST /api/sessions/${NEW_ID}/replies`]: { body: { reply: { ...reply, sessionId: NEW_ID } } },
+      });
+      window.history.replaceState(null, "", `/c/${SESSION_ID}`);
+      showWithAsker();
+      await modelsReady();
+      fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+      await waitFor(() => expect(FakeSource.opened.length).toBeGreaterThan(0));
+      const sent = calls.filter((c) => c.method === "POST" && c.path.endsWith("/messages"));
+      expect(sent.map((c) => c.path)).toEqual([`/api/sessions/${NEW_ID}/messages`]);
+      expect(sent[0]!.body).toMatchObject({ content: "Fix my workspace" });
+      expect(window.location.pathname).toBe(`/c/${NEW_ID}`);
+    });
+
+    it("leaves the words in the box when no model can answer, after what was typed there", async () => {
+      const { calls } = fakeApi({ "GET /api/aliases": { body: { aliases: [] } } });
+      localStorage.setItem("warpcore.draft.new", "half a thought");
+      showWithAsker();
+      await screen.findByRole("textbox", { name: "Message" });
+      fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+      await waitFor(() => expect(localStorage.getItem("warpcore.draft.new")).toBe("half a thought\n\nFix my workspace"));
+      expect(calls.some((c) => c.method === "POST")).toBe(false);
+    });
+  });
+
   it("holds today's spend for the app's frame, and takes each reply's cost into it", async () => {
     // The frame's top bar shows this, wherever the person is. Here it's read the way the bar reads it.
     const Today = () => {
