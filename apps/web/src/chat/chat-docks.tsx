@@ -15,7 +15,7 @@ import type { ChatContext, ChecklistItem } from "@warpcore/contracts";
 import { usd } from "./provenance";
 import { api } from "./api";
 import { useConversation } from "./conversation-state";
-import { expiryWords, useConnectorExpiry } from "../shell/connector-expiry";
+import { useLapsedConnector } from "../shell/lapsed-connector";
 
 const NUMBER = new Intl.NumberFormat();
 
@@ -214,8 +214,8 @@ export function ContextMeter() {
  * above the composer. Its popover says how to reconnect: the sign-in runs again on the Synapse computer.
  */
 export function ConnectorDown() {
-  const { connector } = useConnectorExpiry(true);
-  if (connector?.state !== "needs_signin") return null;
+  const connector = useLapsedConnector();
+  if (!connector) return null;
   return (
     <AdaptivePopover
       overline="Connector"
@@ -228,7 +228,7 @@ export function ConnectorDown() {
         </FilterChip>
       }
     >
-      <p className="type-body">{expiryWords(connector)}</p>
+      <p className="type-body">{`${connector.name} isn't signed in. ${connector.usedBy} has stopped.`}</p>
       <p className="type-caption text-muted-foreground">To reconnect, run its sign-in again on the Synapse computer.</p>
     </AdaptivePopover>
   );

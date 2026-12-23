@@ -18,7 +18,7 @@ flowchart LR
   STEP_01_01 --> STEP_01_02
   STEP_01_02 --> STEP_01_03
   STEP_01_03 --> STEP_01_04
-  STEP_01_04 --> STEP_01_05
+  STEP_01_04 -.-> STEP_01_05
   classDef fail fill:#fde8e8,stroke:#c0392b
 ```
 

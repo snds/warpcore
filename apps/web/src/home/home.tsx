@@ -11,14 +11,9 @@ import { useViewer } from "../shell/status";
 import { useAllTasks } from "../tasks/tasks-state";
 import { HomeBoard } from "./home-board";
 import { useReminders } from "./reminders";
-import { useConnectorExpiry } from "../shell/connector-expiry";
+import { PhoneBell } from "../notifications/bell";
 import "./install-offer";
 import { phoneAnswered, setupAnswered } from "./setup-answered";
-
-/** Synapse tray design G13: loads apart, so Warpcore alone pays nothing for it. */
-const WorkspaceOnHome = lazy(() =>
-  import("../workspace/glance").then((m) => ({ default: m.WorkspaceOnHome })),
-);
 
 /** Below the board, and read after it, so Home's first paint doesn't wait for notes. */
 const RecentOnHome = lazy(() => import("./recent").then((m) => ({ default: m.RecentOnHome })));
@@ -31,6 +26,12 @@ export function greeting(now = new Date()): string {
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";
+}
+
+/** On a phone the bell, New chat and the photo share its row, so the greeting is one word: "Afternoon". */
+export function phoneGreeting(now = new Date()): string {
+  const word = greeting(now).slice("Good ".length);
+  return word[0]!.toUpperCase() + word.slice(1);
 }
 
 /**
@@ -50,7 +51,7 @@ export function HomeLoading() {
   return (
     <div data-slot="home" aria-busy="true" className={`flex min-h-0 flex-1 flex-col pt-(--page-top) ${MEASURE}`}>
       <div className={phone ? undefined : "px-3"}>
-        <AppFramePageHead size="phone" title={greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
+        <AppFramePageHead size="phone" title={phone ? phoneGreeting() : greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
       </div>
     </div>
   );
@@ -62,7 +63,6 @@ export function Home({ composer }: { composer: ReactNode }) {
   const { tasks: all, failed, load } = useAllTasks();
   const projects = useProjects(sessions);
   const reminders = useReminders();
-  const expiry = useConnectorExpiry(true);
 
   // Chats waiting on an ask form's answers count as needing the person (audit G4).
   const asking = sessions.filter((s) => s.asking && !s.archivedAt);
@@ -71,9 +71,7 @@ export function Home({ composer }: { composer: ReactNode }) {
 
   const { phone } = useAppFrame();
   const here = onThisComputer(viewer);
-  // A phone says the greeting alone, so it fits beside its actions (page review, Home on a phone).
-  const title =
-    name === undefined || phone ? greeting() : `${greeting()}, ${name}`;
+  const title = phone ? phoneGreeting() : name === undefined ? greeting() : `${greeting()}, ${name}`;
 
   return (
     <div data-slot="home" className="flex min-h-0 flex-1 flex-col">
@@ -93,12 +91,15 @@ export function Home({ composer }: { composer: ReactNode }) {
           title={title}
           actions={
             phone ? (
-              <PageAction
-                phone
-                icon="add"
-                label="New chat"
-                onClick={() => navigate(NEW_PATH)}
-              />
+              <>
+                <PhoneBell />
+                <PageAction
+                  phone
+                  icon="add"
+                  label="New chat"
+                  onClick={() => navigate(NEW_PATH)}
+                />
+              </>
             ) : undefined
           }
         />
@@ -126,11 +127,10 @@ export function Home({ composer }: { composer: ReactNode }) {
             <HomeBoard
               tasks={all}
               projects={projects}
-              reminders={reminders.runs}
+              // One that couldn't run is a notification: it needs nothing from the person until they open it.
+              reminders={reminders.runs.filter((run) => run.outcome !== "failed")}
               onReminderDone={reminders.dismiss}
               asking={asking}
-              connector={expiry.connector}
-              onConnectorLater={expiry.notNow}
               setup={
                 <Suspense fallback={null}>
                   {(here || !setupAnswered() || (phone && !phoneAnswered())) && <FirstDays here={here} />}
@@ -141,12 +141,6 @@ export function Home({ composer }: { composer: ReactNode }) {
           {(all || failed) && (
             <Suspense fallback={null}>
               <RecentOnHome />
-            </Suspense>
-          )}
-          {/* Synapse tray design G13: with Synapse too, its items and its Workspace row join Home. Nothing without it. */}
-          {all && (
-            <Suspense fallback={null}>
-              <WorkspaceOnHome />
             </Suspense>
           )}
         </div>

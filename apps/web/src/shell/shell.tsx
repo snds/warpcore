@@ -6,7 +6,9 @@ import { useChatTitleMenu } from "../chat/chat-title-menu";
 import { ChatPanelsProvider, useConversationPanel, useListPanel } from "../chat/panel-state";
 import { SEARCH_PATH, SETTINGS_PATH_ROOT } from "../chat/route";
 import { scopeFor } from "../search/hits";
-import { MonitorProvider } from "../monitor/monitor-banner";
+import { MonitorProvider } from "../monitor/monitor-state";
+import { Bell } from "../notifications/bell";
+import { NotificationsProvider } from "../notifications/tray-state";
 import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
 import { useTheme } from "../theme";
 import { CreateProvider, createKindFor } from "./create";
@@ -22,7 +24,7 @@ import { loadAgain } from "./load-again";
 import { PhoneChrome } from "./phone-chrome";
 import { FramePinProvider, PagePrimaryProvider, useFramePinned } from "./primary";
 import { RefreshProvider } from "./refresh";
-import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
+import { useViewer, ViewerProvider } from "./status";
 import { ShellSidebar, useSidebarCollapsed } from "./sidebar";
 import { OPEN_HELP } from "./help";
 import { useOfferedItem } from "../workspace/open-item";
@@ -35,6 +37,7 @@ import { ToastsProvider } from "./toasts";
 const NoModelSheet = lazy(() => loadAgain(() => import("./no-model-sheet")).then((m) => ({ default: m.NoModelSheet })));
 const DocsSection = lazy(() => loadAgain(() => import("../docs/docs-section")).then((m) => ({ default: m.DocsSection })));
 const TasksSection = lazy(() => loadAgain(() => import("../tasks/tasks-section")).then((m) => ({ default: m.TasksSection })));
+const TrayPage = lazy(() => loadAgain(() => import("../notifications/tray-page")).then((m) => ({ default: m.TrayPage })));
 const AutomationsPage = lazy(() => loadAgain(() => import("../automations/automations-page")).then((m) => ({ default: m.AutomationsPage })));
 const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then((m) => ({ default: m.SpendPage })));
 const ItemOffer = lazy(() => loadAgain(() => import("../workspace/item-offer")).then((m) => ({ default: m.ItemOffer })));
@@ -99,6 +102,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   // A phone: the bottom row along the foot, or the frame's trailing column on a short screen.
   const phone = layout === "phone" || layout === "rail";
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
+  const sidebarHidden = layout === "expanded" && sidebarCollapsed;
   // What runs now, for the phone's status strip, is read with the notices (./notices.tsx).
   const { reloadRunning } = useShellNotices();
   // The shell's own reads, run with a section's when it fetches again (a pull, Check again, a second tap on its tab).
@@ -133,7 +137,6 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const offeredItem = useOfferedItem();
   // Once the app has started: on a slow link, fetching them sooner held up the open chat's own reads.
   const started = status === "ready";
-  const serverUpdate = useServerUpdateOffer(started);
   useEffect(() => {
     if (!started) return;
     const fetchLayers = () => {
@@ -167,8 +170,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     keysList: () => openLayer("keys"),
   });
 
-  // One mark on the way into Settings while this app or its server has an update on offer. Never a toast or a strip.
-  const updateReady = Boolean(newerBuild || serverUpdate);
+  // One mark on the way into Settings while this app has a newer build. The server's own update is a notification.
+  const updateReady = Boolean(newerBuild);
   const update: NavMarkProp | undefined = updateReady ? { square: true, label: "update ready" } : undefined;
   // The same mark on the sidebar's Tasks and a phone's tab: the needs-you square, with the count in the name.
   // A drawn number is text the name would have to hold as drawn, which fails axe's label-content check.
@@ -206,8 +209,10 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             current={title.current}
             currentMenu={titleMenu?.items}
             sidebarToggle={
-              layout === "expanded" && sidebarCollapsed ? { label: "Show sidebar", onClick: () => setSidebarCollapsed(false), pressed: false } : undefined
+              sidebarHidden ? { label: "Show sidebar", onClick: () => setSidebarCollapsed(false), pressed: false } : undefined
             }
+            // The bell lives at the sidebar's foot. With the sidebar hidden, or down to icons, it stands at the row's start.
+            sidebarActions={sidebarHidden || layout === "medium" ? <Bell side="bottom" /> : undefined}
             panelToggle={
               // TH.5: no rail. The open chat's panel is shown or hidden from here (and ⌘.).
               route.kind === "session" && contextPanel.placement === "beside"
@@ -244,6 +249,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
               <SpendPage />
             ) : route.kind === "workspace" ? (
               <WorkspacePage />
+            ) : route.kind === "notifications" ? (
+              <TrayPage />
             ) : route.kind === "automations" ? (
               <AutomationsPage />
             ) : route.kind === "settings" ? (
@@ -311,24 +318,26 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
         <OwnNeedsYouProvider>
           <MonitorProvider>
             <ToastsProvider>
-              {/* Above the notices: their needs-you block is drawn from there, and claims the screen's primary too. */}
-              <PagePrimaryProvider>
-                <ShellNoticesProvider phone={layout === "phone" || layout === "rail"}>
-                  {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
-                  <ViewerProvider value={viewer}>
-                    <CreateProvider>
-                      <DetailChromeProvider>
-                        <Frame viewer={viewer} />
-                        {firstRun.show && (
-                          <Suspense fallback={null}>
-                            <NoModelSheet onLeave={firstRun.done} onLater={firstRun.later} />
-                          </Suspense>
-                        )}
-                      </DetailChromeProvider>
-                    </CreateProvider>
-                  </ViewerProvider>
-                </ShellNoticesProvider>
-              </PagePrimaryProvider>
+              <NotificationsProvider>
+                {/* Above the notices: their needs-you block is drawn from there, and claims the screen's primary too. */}
+                <PagePrimaryProvider>
+                  <ShellNoticesProvider phone={layout === "phone" || layout === "rail"}>
+                    {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
+                    <ViewerProvider value={viewer}>
+                      <CreateProvider>
+                        <DetailChromeProvider>
+                          <Frame viewer={viewer} />
+                          {firstRun.show && (
+                            <Suspense fallback={null}>
+                              <NoModelSheet onLeave={firstRun.done} onLater={firstRun.later} />
+                            </Suspense>
+                          )}
+                        </DetailChromeProvider>
+                      </CreateProvider>
+                    </ViewerProvider>
+                  </ShellNoticesProvider>
+                </PagePrimaryProvider>
+              </NotificationsProvider>
             </ToastsProvider>
           </MonitorProvider>
         </OwnNeedsYouProvider>

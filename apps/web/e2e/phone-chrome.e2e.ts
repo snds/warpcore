@@ -83,7 +83,10 @@ test.describe("on a phone", () => {
     // The other tabs' heads hold their own actions alone: at most two (page review, shared fix 11).
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
+    const greeting = page.getByRole("heading", { level: 1, name: /^(Morning|Afternoon|Evening)$/ });
+    await expect(greeting).toBeVisible();
+    // Whole, beside the bell, New chat and the photo.
+    expect(await greeting.evaluate((it) => it.scrollWidth <= it.clientWidth)).toBe(true);
     const head = page.locator('[data-slot="page-head"]');
     await expect(head).toHaveAttribute("data-size", "phone");
     await expect(page.locator('[data-slot="app-lockup"]')).toHaveCount(0);

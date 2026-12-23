@@ -6,6 +6,7 @@ import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
 import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, sessionPath, settingsPath, type Route, type Section } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
+import { Bell } from "../notifications/bell";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { ageWords, counted, meta } from "./format";
 import { useRunningTasks } from "./running";
@@ -197,6 +198,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             href: settingsPath("profile"),
             current: route.kind === "settings" && route.section === "profile",
           }}
+          secondAction={<Bell />}
           settings={{
             onClick: openSettings,
             current: route.kind === "settings" && route.section !== "profile",

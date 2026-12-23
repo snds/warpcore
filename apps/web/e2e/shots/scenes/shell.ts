@@ -5,7 +5,8 @@ import { EMPTY } from "../world";
 import { DOC } from "../world/docs";
 import { SIGNED_OUT, UPDATE_OFFERED } from "../world/settings";
 import { NEAR_CAP, PAUSED } from "../world/spend";
-import { MONITOR, TASKS_NOT_WAITING } from "../world/tasks";
+import { NOTIFICATIONS } from "../world/settings";
+import { TASKS_NOT_WAITING } from "../world/tasks";
 
 /** No model connected yet. */
 const NO_MODELS = AliasesResponse.parse({ aliases: [] });
@@ -100,19 +101,19 @@ export const scenes: Scene[] = [
     },
   },
   {
-    // U-04: the Monitor's banner, on every screen; warning while something is paused.
-    name: "shell-monitor",
+    // The notifications tray (canvas approved 2026-12-22): the bell's popover on a desktop, a screen of its own on a phone.
+    name: "shell-notifications",
     area: "shell",
-    screen: "monitor",
+    screen: "notifications",
     kind: "undrawn",
-    brief: "U-04",
     frames: [],
     sean: "after-merge",
-    world: { attention: MONITOR, tasks: TASKS_NOT_WAITING },
+    world: { notifications: NOTIFICATIONS, tasks: TASKS_NOT_WAITING },
     draw: async (page) => {
-      await page.goto("/docs");
-      await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      await expect(page.locator("[data-monitor-banner]")).toContainText("2 paused · 1 flagged");
+      await page.goto("/");
+      await page.getByRole("button", { name: /^Notifications, 4 new, something stopped/ }).filter({ visible: true }).click();
+      await expect(page.getByText("Linear signs out")).toBeVisible();
+      await expect(page.getByText("Morning brief didn't run")).toBeVisible();
     },
   },
   {
