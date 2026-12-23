@@ -49,11 +49,11 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
 
 const NEW: CreateKind[] = ["chat", "doc", "task"];
 
-/** The stored choice stays light, dark or system. The words are the grounds' names. */
+/** The stored choice, in the same words Settings › Appearance uses. */
 const THEMES: { theme: Theme; label: string; icon: IconName; also: string }[] = [
   { theme: "system", label: "System", icon: "screen", also: "theme auto" },
-  { theme: "light", label: "Stone", icon: "sun", also: "theme light" },
-  { theme: "dark", label: "Graphite", icon: "moon", also: "theme dark" },
+  { theme: "light", label: "Light", icon: "sun", also: "theme" },
+  { theme: "dark", label: "Dark", icon: "moon", also: "theme" },
 ];
 
 /**

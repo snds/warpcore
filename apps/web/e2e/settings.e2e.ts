@@ -347,30 +347,26 @@ test.describe("Settings", () => {
     const stored = () => page.evaluate(() => localStorage.getItem("warpcore.theme"));
     await expect(theme.getByRole("radio", { name: "System" })).toHaveAttribute("aria-checked", "true");
 
-    await theme.getByRole("radio", { name: "Graphite" }).click();
+    await theme.getByRole("radio", { name: "Dark" }).click();
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    await expect(theme.getByRole("radio", { name: "Graphite" })).toHaveAttribute("aria-checked", "true");
+    await expect(theme.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
     expect(await stored()).toBe("dark");
 
     await page.reload();
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    await theme.getByRole("radio", { name: "Stone" }).click();
+    await theme.getByRole("radio", { name: "Light" }).click();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
     expect(await stored()).toBe("light");
     // A radio group: the arrows move the choice.
     await page.keyboard.press("ArrowLeft");
     await expect(theme.getByRole("radio", { name: "System" })).toHaveAttribute("aria-checked", "true");
     expect(await stored()).toBe("system");
-    // Light and dark are in the tooltips only.
-    await theme.getByRole("radio", { name: "Graphite" }).hover();
-    // Base UI's popup has no tooltip role; the chip's own name stays Graphite.
-    await expect(page.locator("[data-slot=tooltip-content]")).toHaveText("Dark");
   });
 
   test("a saved setting says nothing: no toast, no banner", async ({ page }) => {
     await open(page);
     await page.goto("/settings/appearance");
-    await page.getByRole("radio", { name: "Graphite" }).click();
+    await page.getByRole("radio", { name: "Dark" }).click();
     await page.goto("/settings/about");
     await page.getByRole("switch", { name: "Update automatically" }).click();
     await expect(page.getByRole("switch", { name: "Update automatically" })).not.toBeChecked();
