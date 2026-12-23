@@ -313,7 +313,7 @@ function HomeEmpty({ setup, children }: { setup?: ReactNode; children?: ReactNod
     { id: "doc", icon: "document", title: "New doc", how: "Opens empty, ready to type in. Kept in your Library.", run: () => openCreate("doc") },
     { id: "reminder", icon: "timer", title: "Set a reminder", how: here ? "Warpcore nudges you on this computer." : "Warpcore nudges you here and on your phone.", run: () => setReminding(true) },
     // Get started has this one while it lasts.
-    ...(setupAnswered() ? [{ id: "import", icon: "download" as const, title: "Bring in your Claude projects", how: "Chats, artifacts and threads, in one go.", run: () => navigate(settingsPath("imports")) }] : []),
+    ...(setupAnswered() ? [{ id: "import", icon: "download" as const, title: "Bring in past work", how: "Your Claude, Claude Code, and Codex chats.", run: () => navigate(settingsPath("past-work")) }] : []),
   ];
   return (
     <section aria-label="Nothing needs you" data-home-empty="" className="flex flex-col gap-6">

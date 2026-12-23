@@ -58,10 +58,10 @@ pub fn start_here(app: &AppHandle) -> Result<url::Url, String> {
     let paths = app.path();
     let parts = paths.resource_dir().ok().and_then(|it| local::Parts::find(&it)).ok_or("this build has no server of its own")?;
     let data = paths.app_data_dir().map_err(|why| why.to_string())?.join("server");
-    let log = app.clone();
+    let (log, asks) = (app.clone(), app.clone());
     let saved = setup::saved_file(app).map(|file| setup::Saved::read(&file)).unwrap_or_default();
     let seal = keys::sealing_key().inspect_err(|why| setup::note(app, &format!("no key store, so no keys are kept: {why}"))).ok();
-    let running = local::Local::start(&parts, &data, &local::With { workspace: saved.workspace.as_deref(), seal: seal.as_deref(), synapse: !saved.synapse_off }, move |line| setup::note(&log, line))?;
+    let running = local::Local::start(&parts, &data, &local::With { workspace: saved.workspace.as_deref(), seal: seal.as_deref(), synapse: !saved.synapse_off }, move |line| setup::note(&log, line), move |ask| setup::at_login(&asks, ask.0))?;
     let door = running.door();
     *here = Some(running);
     Ok(door)

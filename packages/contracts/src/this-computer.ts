@@ -3,6 +3,10 @@ import { WorkspaceFolder } from "./projects";
 
 /** What only the desktop app uses, on its own computer. Kept apart so the web app never downloads it. */
 
+/** GET and PUT /api/this-computer/open-at-login: whether the system opens Warpcore when the person logs in. */
+export const OpenAtLogin = z.object({ on: z.boolean() }).strict();
+export type OpenAtLogin = z.infer<typeof OpenAtLogin>;
+
 /** What Warpcore knows of the Claude Code on this computer. It never sees the sign-in itself, only whether there is one. */
 export const ClaudeCodeState = z.enum(["ready", "off", "signed-out", "expired", "signing-in", "missing", "installing"]);
 export type ClaudeCodeState = z.infer<typeof ClaudeCodeState>;

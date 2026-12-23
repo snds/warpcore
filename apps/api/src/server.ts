@@ -21,8 +21,10 @@ import { createClaudeCode } from "./local/models/claude-code";
 import { createHelper } from "./local/models/helper";
 import { createLocalModels } from "./local/models/models";
 import { createTools } from "./local/tools/tools";
+import { createPastWork } from "./local/past-work/past-work";
 import { nameThePerson, picturePerson } from "./local/person";
 import { createWorkspaceProjects } from "./local/workspace-projects";
+import { createShell } from "./local/shell";
 import { createYourServer } from "./local/your-server";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
@@ -224,6 +226,13 @@ const tray = createTray({
 });
 const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, tray });
 const stopPush = push?.start();
+const importer = config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null;
+// What Claude Code, Codex, and Claude left on this computer. New chats come in on their own once an app is imported.
+const pastWork =
+  local?.folder && importer && tools
+    ? createPastWork({ imports: importer, sub: LOCAL_IDENTITY.sub, file: join(local.folder, "past-work.json"), repos: tools.repos, logins: async () => (await tools.status()).github.accounts })
+    : null;
+pastWork?.start();
 const app = createApp(
   auth,
   sessionStore,
@@ -245,15 +254,16 @@ const app = createApp(
   { askForms: config.askForms },
   linearPort,
   contextFolders,
-  config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
+  importer,
   profiles,
   glance,
   // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
   findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }) } : null,
   push,
   tray,
   chatCopies,
+  config.github !== null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
@@ -286,6 +296,7 @@ const stop = () => {
   localModels?.stop();
   yourServer?.stop();
   tools?.stop();
+  pastWork?.stop();
   internal?.close();
   void tracer().flush();
   setTimeout(() => void (local?.release(close) ?? Promise.resolve()).finally(() => process.exit(0)), 500);

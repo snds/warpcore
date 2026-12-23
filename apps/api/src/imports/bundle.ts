@@ -1,12 +1,16 @@
+import type { WorkGuess } from "./work-check";
+
 /**
  * What any source hands the importer (import canvas, decision 8): one importer, a small adapter per source. Every
  * adapter turns its source into this, and the importer only ever reads this.
  */
-export type ImportSourceKind = "claude" | "agents";
-/** The app a chat was in: an agent-apps import (Claude Code, Codex on the Mac, through Synapse) holds more than one. */
-export type ChatSource = "claude" | "claude-code" | "codex";
+export type ImportSourceKind = "claude" | "claude-code" | "codex";
+/** `agents`: Claude Code and Codex in one import, as they came until 2026-12. */
+export type StoredSource = ImportSourceKind | "agents";
+/** The app a chat was in. */
+export type ChatSource = ImportSourceKind;
 /** What to call each source to a person. */
-export const SOURCE_NAME: Record<ImportSourceKind | ChatSource, string> = { claude: "Claude", agents: "agent apps", "claude-code": "Claude Code", codex: "Codex" };
+export const SOURCE_NAME: Record<ImportSourceKind, string> = { claude: "Claude", "claude-code": "Claude Code", codex: "Codex" };
 
 export type ImportMessage = { role: "user" | "assistant"; text: string; at: string | null };
 
@@ -47,6 +51,12 @@ export type ImportProject = {
   files: { name: string; text: string }[];
   createdAt: string | null;
   updatedAt: string | null;
+  /** The repo or folder an agent app worked in; a project of the source's own otherwise. */
+  kind?: "repo" | "folder";
+  /** The repo's address, for the project it makes. */
+  repo?: { remote: string; baseRef: string };
+  /** Whose it is, when the source knows better than the words in it. */
+  work?: WorkGuess;
 };
 
 export type ImportBundle = {
@@ -56,4 +66,6 @@ export type ImportBundle = {
   artifacts: ImportArtifact[];
   /** What couldn't be read, each in a few words. A bad item never stops the rest (decision 12). */
   skipped: string[];
+  /** Chats that are there and couldn't be read: kept with the import, to try again. */
+  broken?: { sourceId: string; title: string; error: string }[];
 };

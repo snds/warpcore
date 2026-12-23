@@ -46,7 +46,7 @@ success_measure: "A newcomer connects a provider without help, checked 2027-02-1
 out_of_scope:
   - "Per-project settings (own page)"
 required_elements:
-  - nav: "Profile, General, Imports, About, Providers, Connectors, Tasks"
+  - nav: "Profile, General, Past work, About, Providers, Connectors, Tasks"
 panels:
   - name: "Sections"
     decision: "What am I setting up?"
