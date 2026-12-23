@@ -57,6 +57,8 @@ export const ConnectedAppView = z.object({
   rules: AbilityRules,
   abilities: z.array(AppAbility),
   addedAt: z.string().datetime(),
+  /** Moves when it's signed in to again, so a page waiting for that can tell. */
+  changedAt: z.string().datetime(),
 });
 export type ConnectedAppView = z.infer<typeof ConnectedAppView>;
 

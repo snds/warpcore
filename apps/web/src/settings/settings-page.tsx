@@ -39,7 +39,7 @@ const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["ico
   { value: "past-work", label: "Past work", icon: "download", description: "Chats and projects from the apps you used before Warpcore." },
   { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
   { value: "models", label: "Providers", icon: "machine-learning-model", description: "Where answers come from." },
-  { value: "connectors", label: "Connectors", icon: "plug", description: "Apps your tasks work with." },
+  { value: "connectors", label: "Connectors", icon: "plug", description: "Apps your chats and tasks can use." },
   { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
 ];
 

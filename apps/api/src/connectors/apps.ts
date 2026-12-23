@@ -32,6 +32,7 @@ const view = (row: Row): ConnectedAppView => ({
   rules: row.rules,
   abilities: row.tools.map(({ name, title, kind }) => ({ name, title, kind })),
   addedAt: row.createdAt.toISOString(),
+  changedAt: row.updatedAt.toISOString(),
 });
 
 const nameOf = (url: string, seen: Seen | null) => listedApp(url)?.name ?? seen?.name ?? new URL(url).hostname;

@@ -205,7 +205,7 @@ describe("/api/connectors/apps", () => {
     const call = routes(make(app));
     const { signIn } = (await (await call("/", "POST", { url: app.url })).json()) as { signIn: string };
     const back = await call(`/signed-in?${app.approve(signIn)}`);
-    expect([back.status, await back.text()]).toEqual([200, expect.stringContaining("You're signed in")]);
+    expect([back.status, back.headers.get("location")]).toEqual([303, "/settings/connectors"]);
     const { apps } = (await (await call("/")).json()) as { apps: { id: string }[] };
     const id = apps[0]!.id;
     expect(await (await call(`/${id}`, "PATCH", { enabled: false })).json()).toMatchObject({ app: { enabled: false } });

@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { AdaptiveDialog, Button, ConfirmDialog, DropdownMenuItem, EmptyState, Icon, type IconName, IconTile, ListRow, SecretField, Skeleton, StatusLabel, TextField, useAppFrame } from "@unicron/ui";
+import { AdaptiveDialog, Banner, Button, ConfirmDialog, DropdownMenuItem, EmptyState, FilterChip, FilterChipGroup, Icon, type IconName, IconTile, ListRow, SearchField, SecretField, Skeleton, StatusLabel, Switch, TextField, useAppFrame } from "@unicron/ui";
 import { ConnectorsResponse, type ConnectorView } from "@warpcore/contracts";
+import { AddAppResponse, ConnectedAppsResponse, LISTED_APPS, listedApp, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
 import { z } from "zod";
 import { apiRequest } from "../chat/api";
+import { AddApp, AddByAddress, changeApp, ManageApp, RemoveApp, WaitForSignIn } from "./connected-apps";
 import { wordsFor } from "./models/words";
 import { WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
@@ -102,11 +104,27 @@ export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone
   );
 }
 
-type Row = { id: string; name: string; icon: IconName; line: ReactNode; installed: boolean; act?: { label: string; urgent: boolean; onClick: () => void }; menu?: ReactNode };
+type Row = {
+  id: string;
+  name: string;
+  icon: IconName;
+  line: ReactNode;
+  installed: boolean;
+  act?: { label: string; urgent: boolean; onClick: () => void };
+  /** On or off, for an app that can be paused. */
+  power?: { on: boolean; onChange: (on: boolean) => void };
+  /** Its own dialog. */
+  onOpen?: () => void;
+  menu?: ReactNode;
+};
+/** The dialog that's open for another app. */
+type Doing = { at: "address" } | { at: "add"; found: FoundApp } | { at: "wait"; name: string; url: string; signIn: string; before: string | null } | { at: "manage" | "remove"; id: string };
+const SHOWS = { all: "All", installed: "Installed", not: "Not installed" } as const;
+type Shows = keyof typeof SHOWS;
 
 /**
  * Settings › Connectors (Settings canvas, approved 2026-12-22): what's installed, then what isn't. Linear's sign-in,
- * wherever it lives; GitHub, as this computer or the server has it; and Synapse. The catalog of others comes next.
+ * wherever it lives; GitHub, as this computer or the server has it; Synapse; and the person's other apps.
  */
 export function ConnectorSettings() {
   const here = onThisComputer(useViewer());
@@ -117,6 +135,18 @@ export function ConnectorSettings() {
   const [problem, setProblem] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [apps, setApps] = useState<ConnectedAppView[] | null>(null);
+  const [doing, setDoing] = useState<Doing | null>(null);
+  const [appProblem, setAppProblem] = useState<string | null>(null);
+  const [words, setWords] = useState("");
+  const [shows, setShows] = useState<Shows>("all");
+  // Null where they can't be added: someone who isn't an owner, or a server that can't keep a sign-in.
+  const readApps = async () => {
+    const answer = await apiRequest(ConnectedAppsResponse, "/connectors/apps").catch(() => null);
+    const now = answer?.available ? answer.apps : null;
+    setApps(now);
+    return now ?? [];
+  };
   const read = () =>
     apiRequest(ConnectorsResponse, "/connectors").then(
       (r) => {
@@ -132,6 +162,7 @@ export function ConnectorSettings() {
     );
   useEffect(() => {
     void read();
+    void readApps();
   }, []);
   useEffect(() => {
     if (here) void readGitHub();
@@ -193,12 +224,76 @@ export function ConnectorSettings() {
   const synapse = data.apps.find((a) => a.id === "synapse");
   if (synapse) rows.push({ id: "synapse", name: "Synapse", icon: "chart--relationship", line: synapse.where ? meta("Your workspace", synapse.where === "this-computer" ? "on this computer" : "on another computer") : "Your workspace, shared with other agents. Warpcore works without it.", installed: synapse.where !== null, act: glance ? { label: "Open", urgent: false, onClick: () => navigate(WORKSPACE_PATH) } : undefined });
 
+  const swap = (app: ConnectedAppView) => setApps((all) => all?.map((one) => (one.id === app.id ? app : one)) ?? null);
+  // A desktop app hands the page to the person's browser and waits; a server's own page goes there and comes back.
+  const signIn = (name: string, url: string, at: string) => {
+    if (here) setDoing({ at: "wait", name, url, signIn: at, before: apps?.find((app) => app.url === url)?.changedAt ?? null });
+    window.location.assign(at);
+  };
+  const reconnect = async (app: ConnectedAppView) => {
+    setAppProblem(null);
+    try {
+      const answer = await apiRequest(AddAppResponse, `/connectors/apps/${app.id}/sign-in`, {});
+      if ("signIn" in answer) return signIn(app.name, app.url, answer.signIn);
+      swap(answer.app);
+      setDoing(null);
+    } catch (err) {
+      setDoing(null);
+      setAppProblem(`${app.name}: ${wordsFor(err)}`);
+    }
+  };
+  const turn = (app: ConnectedAppView, enabled: boolean) => {
+    swap({ ...app, enabled });
+    setAppProblem(null);
+    changeApp(app.id, { enabled }).then(swap, (err) => {
+      swap(app);
+      setAppProblem(`${app.name}: ${wordsFor(err)}`);
+    });
+  };
+  for (const app of apps ?? []) {
+    const out = app.state === "needs_signin";
+    rows.push({
+      id: app.id,
+      name: app.name,
+      icon: "plug",
+      line: out ? <StatusLabel state="needs-you">Signed out</StatusLabel> : meta(listedApp(app.url)?.does ?? new URL(app.url).host, app.enabled ? null : "off"),
+      installed: true,
+      act: out ? { label: "Reconnect", urgent: true, onClick: () => void reconnect(app) } : undefined,
+      power: out ? undefined : { on: app.enabled, onChange: (on) => turn(app, on) },
+      onOpen: () => setDoing({ at: "manage", id: app.id }),
+      // A phone's row opens its sheet, which has both.
+      menu: phone ? undefined : (
+        <>
+          <DropdownMenuItem onClick={() => void reconnect(app)}>
+            <Icon name="renew" />
+            Reconnect
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => setDoing({ at: "remove", id: app.id })}>
+            <Icon name="trash-can" />
+            Remove
+          </DropdownMenuItem>
+        </>
+      ),
+    });
+  }
+  for (const app of apps ? LISTED_APPS : []) {
+    if (apps!.some((one) => one.url === app.url)) continue;
+    rows.push({ id: app.id, name: app.name, icon: "plug", line: app.does, installed: false, act: { label: "Add", urgent: false, onClick: () => setDoing({ at: "add", found: { name: app.name, url: app.url, listed: true, needsSignIn: true, abilities: [] } }) } });
+  }
+  const wanted = words.trim().toLowerCase();
+  const matching = rows.filter((it) => (shows === "all" || it.installed === (shows === "installed")) && it.name.toLowerCase().includes(wanted));
+  const managed = doing && (doing.at === "manage" || doing.at === "remove") ? apps?.find((app) => app.id === doing.id) : undefined;
+  const added = () => {
+    setDoing(null);
+    void readApps();
+  };
+
   const group = (title: string, installed: boolean) => {
-    const some = rows.filter((it) => it.installed === installed);
+    const some = matching.filter((it) => it.installed === installed);
     if (some.length === 0) return null;
     return (
       <RowGroup label={title} title={title}>
-        {some.map(({ id, name, icon, line, act, menu }) => (
+        {some.map(({ id, name, icon, line, act, power, onOpen, menu }) => (
           <ListRow
             key={id}
             role="listitem"
@@ -207,16 +302,17 @@ export function ConnectorSettings() {
             leading={<IconTile icon={icon} size="m" />}
             title={name}
             meta={line}
-            onClick={phone ? act?.onClick : undefined}
+            onClick={onOpen ?? (phone ? act?.onClick : undefined)}
             action={
-              act &&
-              (phone ? (
-                <RowChevron />
-              ) : (
+              phone ? (
+                (act || onOpen) && <RowChevron />
+              ) : power ? (
+                <Switch aria-label={name} checked={power.on} onCheckedChange={power.onChange} />
+              ) : act && (
                 <Button variant={act.urgent ? "default" : "secondary"} size="sm" aria-label={`${act.label}${act.label === "Sign in" ? " to" : ""} ${name}`} onClick={act.onClick}>
                   {act.label}
                 </Button>
-              ))
+              )
             }
             menuLabel="More"
             menu={menu}
@@ -229,8 +325,43 @@ export function ConnectorSettings() {
   return (
     <div className="flex flex-col gap-6">
       {rows.length === 0 && <EmptyState size="sm" icon="plug" title="No connectors here yet" body="This server isn't set up to keep a sign-in." />}
+      {apps && (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SearchField aria-label="Search connectors" placeholder="Search connectors" value={words} onValueChange={setWords} />
+            </div>
+            <Button variant="secondary" onClick={() => setDoing({ at: "address" })}>
+              <Icon name="add" />
+              Add by address
+            </Button>
+          </div>
+          <FilterChipGroup aria-label="Show" value={shows} onValueChange={(next) => setShows(next as Shows)}>
+            {(Object.keys(SHOWS) as Shows[]).map((it) => (
+              <FilterChip key={it} value={it}>
+                {SHOWS[it]}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+        </div>
+      )}
+      {appProblem && <Banner tone="critical" title={appProblem} />}
+      {rows.length > 0 && matching.length === 0 && <EmptyState size="sm" icon="search" title="Nothing matches" body="If the app has an MCP address, add it by address." />}
       {group("Installed", true)}
       {group("Not installed", false)}
+      {doing?.at === "address" && <AddByAddress onClose={() => setDoing(null)} onFound={(found) => setDoing({ at: "add", found })} />}
+      {doing?.at === "add" && <AddApp found={doing.found} onClose={() => setDoing(null)} onAdded={added} onSignIn={(at) => signIn(doing.found.name, doing.found.url, at)} />}
+      {doing?.at === "wait" && (
+        <WaitForSignIn
+          name={doing.name}
+          done={async () => (await readApps()).some((app) => app.url === doing.url && app.state === "connected" && app.changedAt !== doing.before)}
+          onClose={() => setDoing(null)}
+          onDone={() => setDoing(null)}
+          onAgain={() => window.location.assign(doing.signIn)}
+        />
+      )}
+      {doing?.at === "manage" && managed && <ManageApp app={managed} onClose={() => setDoing(null)} onChanged={swap} onReconnect={() => void reconnect(managed)} onRemove={() => setDoing({ at: "remove", id: managed.id })} />}
+      {doing?.at === "remove" && managed && <RemoveApp app={managed} onClose={() => setDoing(null)} onRemoved={added} />}
       {connecting && (
         <ConnectLinear
           onClose={() => setConnecting(false)}
