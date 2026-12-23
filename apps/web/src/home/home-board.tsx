@@ -3,7 +3,8 @@ import { Button, buttonVariants, DropdownMenuItem, EmptyState, Icon, IconTile, L
 import { useOpenCreate } from "../shell/create";
 import { navigate } from "../shell/navigation";
 import { forgetTask } from "../tasks/tasks-state";
-import { isTaskEnded, type AutomationRun, type Project, type Session, type TaskView } from "@warpcore/contracts";
+import { isTaskEnded, type AutomationRun, type ConnectorView, type Project, type Session, type TaskView } from "@warpcore/contracts";
+import { expiryWords } from "../shell/connector-expiry";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
 import { api } from "../chat/api";
@@ -113,12 +114,48 @@ function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string)
   );
 }
 
+/**
+ * A connector's sign-in that is running out, or has: one row here and on Settings › Connectors, not a banner on every
+ * page (Sean, 2026-12-22). One that has run out can't be put off, because what it does has stopped.
+ */
+function ConnectorRow({ connector, phone, onLater }: { connector: ConnectorView; phone: boolean; onLater: () => void }) {
+  const verb = connector.canConnect ? "Reconnect" : "Open";
+  const href = settingsPath("connectors");
+  return (
+    <ListRow
+      role="listitem"
+      data-connector-expiry={connector.id}
+      title={expiryWords(connector).replace(/\.$/, "")}
+      meta={connector.usedBy}
+      href={phone ? href : undefined}
+      action={
+        phone ? (
+          <RowChevron />
+        ) : (
+          <span className="flex items-center gap-2">
+            {connector.state === "expiring" && (
+              <Button variant="ghost" size="sm" aria-label={`Not now: ${connector.name}`} onClick={onLater}>
+                Not now
+              </Button>
+            )}
+            <a href={href} aria-label={`${verb}: ${connector.name}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              {verb}
+            </a>
+          </span>
+        )
+      }
+    />
+  );
+}
+
 export function HomeBoard({
   tasks,
   projects,
   reminders = [],
   onReminderDone = () => {},
   asking = [],
+  connector = null,
+  onConnectorLater = () => {},
   setup,
 }: {
   tasks: readonly TaskView[];
@@ -128,6 +165,9 @@ export function HomeBoard({
   onReminderDone?: (id: string) => void;
   /** Chats whose newest word is an ask form waiting on the person (audit G4). They sit in Needs you. */
   asking?: readonly Session[];
+  /** A connector whose sign-in is running out or has, if any, and its Not now. */
+  connector?: ConnectorView | null;
+  onConnectorLater?: () => void;
   /** The setup list, which stands after Working as the page review draws it. */
   setup?: ReactNode;
 }) {
@@ -206,7 +246,7 @@ export function HomeBoard({
   const needs = [...grouped.needs, ...grouped.review];
   // Nothing waits, runs or is coming: Home leads with the ways to start, and anything Done stays folded under them
   // (Sean, 2026-11-29: a Home holding only Done work showed no suggestions).
-  const quiet = needs.length + reminders.length + asking.length + grouped.working.length + grouped.coming.length === 0;
+  const quiet = needs.length + reminders.length + asking.length + (connector ? 1 : 0) + grouped.working.length + grouped.coming.length === 0;
 
   const done = grouped.done.length > 0 && (
     <section aria-label="Done">
@@ -243,7 +283,7 @@ export function HomeBoard({
 
   return (
     <section aria-label="All tasks" className="flex flex-col gap-6">
-      {needs.length + reminders.length + asking.length > 0 && (
+      {needs.length + reminders.length + asking.length + (connector ? 1 : 0) > 0 && (
         <RowGroup label="Needs you" title="Needs you">
           {reminders.map((run) => (
             <ReminderRow key={run.id} run={run} onDone={onReminderDone} />
@@ -270,6 +310,8 @@ export function HomeBoard({
             />
           ))}
           {needs.map((task) => rowOf(task, boardGroupOf(task)))}
+          {/* Last: work that waits comes before a sign-in that is days away. */}
+          {connector && <ConnectorRow connector={connector} phone={phone} onLater={onConnectorLater} />}
         </RowGroup>
       )}
 

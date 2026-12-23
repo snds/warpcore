@@ -37,7 +37,12 @@ export const Profile = z.object({
 export type Profile = z.infer<typeof Profile>;
 
 /** GET /api/me */
-export const MeResponse = z.object({ identity: Identity, profile: Profile.optional() });
+export const MeResponse = z.object({
+  identity: Identity,
+  profile: Profile.optional(),
+  /** In the desktop app: the address the person signed in to their own server with. */
+  signedInAs: z.string().optional(),
+});
 export type MeResponse = z.infer<typeof MeResponse>;
 
 /** Every error the API returns has this shape, so the app can show one kind of message. */

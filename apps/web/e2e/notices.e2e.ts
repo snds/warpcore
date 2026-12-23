@@ -44,6 +44,7 @@ type World = {
   down: boolean;
   /** The start itself answers this. */
   start: "ok" | "401" | "down" | "slow";
+  connectors: Record<string, unknown>[];
 };
 
 const make = (changes: Partial<World> = {}): World => ({
@@ -56,6 +57,7 @@ const make = (changes: Partial<World> = {}): World => ({
   signedOut: false,
   down: false,
   start: "ok",
+  connectors: [],
   ...changes,
 });
 
@@ -86,6 +88,8 @@ async function serve(page: Page, world: World) {
     if (path === "/providers") return json({ providers: [], hidden: [], canEdit: world.canEdit });
     if (path === "/sources") return json({ sources: [], keysAllowed: true });
     if (path === "/updates") return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
+    if (path === "/connectors") return json({ connectors: world.connectors, apps: [] });
+    if (path === "/pages") return json({ items: [], more: false });
     if (path === "/monitor/attention") return json(world.attention);
     if (path === "/sessions/search") return json({ results: [] });
     if (path === "/docs") return json({ items: [] });
@@ -260,6 +264,38 @@ test.describe("the phone's one strip", () => {
 });
 
 test.describe("banners", () => {
+  test("a banner keeps one width on every page of a desktop (Sean, 2026-12-22)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const world = make({ tasks: [], attention: ATTENTION });
+    await serve(page, world);
+    const widths: number[] = [];
+    for (const path of ["/", "/docs", "/automations", "/search", "/settings/appearance", "/spend"]) {
+      await page.goto(path);
+      const banner = page.locator("[data-monitor-banner]");
+      await expect(banner).toBeVisible();
+      widths.push(Math.round((await banner.boundingBox())!.width));
+    }
+    expect(Math.max(...widths) - Math.min(...widths), widths.join(", ")).toBeLessThanOrEqual(1);
+  });
+
+  test("a connector's sign-in running out is a row on Home, and nothing on any other page (Sean, 2026-12-22)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const linear = { id: "linear", name: "Linear", usedBy: "Task status mirror", state: "expiring", expiresAt: "2026-12-25T00:00:00.000Z", daysLeft: 4, source: "synapse", canConnect: true, inUse: true };
+    await serve(page, make({ tasks: [], connectors: [linear] }));
+    await page.goto("/");
+    const row = page.locator('[data-connector-expiry="linear"]');
+    await expect(row).toContainText("Linear's sign-in runs out in 4 days");
+    for (const path of ["/docs", "/automations", "/settings/appearance"]) {
+      await page.goto(path);
+      await expect(page.locator("main")).toBeVisible();
+      await expect(page.locator('[data-slot="banner"]')).toHaveCount(0);
+      await expect(page.getByText("Linear's sign-in runs out")).toHaveCount(0);
+    }
+    await page.goto("/");
+    await row.getByRole("button", { name: /^Not now/ }).click();
+    await expect(row).toHaveCount(0);
+  });
+
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("the Monitor shows on every screen, warning while something is paused, and stays away after Not now", async ({ page }) => {
