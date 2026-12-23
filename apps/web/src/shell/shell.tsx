@@ -26,6 +26,7 @@ import { RefreshProvider } from "./refresh";
 import { useViewer, ViewerProvider } from "./status";
 import { ShellSidebar, useSidebarCollapsed } from "./sidebar";
 import { OPEN_HELP } from "./help";
+import { useOfferedItem } from "../workspace/open-item";
 import { placeTitle } from "./place-title";
 import { useProjectNames } from "./projects";
 import { ToastsProvider } from "./toasts";
@@ -38,6 +39,7 @@ const TasksSection = lazy(() => loadAgain(() => import("../tasks/tasks-section")
 const TrayPage = lazy(() => loadAgain(() => import("../notifications/tray-page")).then((m) => ({ default: m.TrayPage })));
 const AutomationsPage = lazy(() => loadAgain(() => import("../automations/automations-page")).then((m) => ({ default: m.AutomationsPage })));
 const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then((m) => ({ default: m.SpendPage })));
+const ItemOffer = lazy(() => loadAgain(() => import("../workspace/item-offer")).then((m) => ({ default: m.ItemOffer })));
 const WorkspacePage = lazy(() => loadAgain(() => import("../workspace/glance")).then((m) => ({ default: m.WorkspacePage })));
 const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-page")).then((m) => ({ default: m.SettingsPage })));
 const NotesPage = lazy(() => loadAgain(() => import("../notes/notes-page")).then((m) => ({ default: m.NotesPage })));
@@ -130,6 +132,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     window.addEventListener(OPEN_HELP, show);
     return () => window.removeEventListener(OPEN_HELP, show);
   }, []);
+  // One of Synapse's items that couldn't open in Synapse: a fix here, over whichever screen it was opened from.
+  const offeredItem = useOfferedItem();
   // Once the app has started: on a slow link, fetching them sooner held up the open chat's own reads.
   const started = status === "ready";
   useEffect(() => {
@@ -280,6 +284,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       </Suspense>
       <Suspense fallback={null}>{used.keys && <KeysList open={layer === "keys"} onOpenChange={closeLayer("keys")} />}</Suspense>
       <Suspense fallback={null}>{help && <HelpPages key={help.page ?? ""} open={help.open} page={help.page} onOpenChange={(open) => setHelp((now) => (now ? { ...now, open } : now))} />}</Suspense>
+      <Suspense fallback={null}>{offeredItem && <ItemOffer item={offeredItem} />}</Suspense>
     </RefreshProvider>
   );
 }
