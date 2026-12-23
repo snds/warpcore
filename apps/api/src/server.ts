@@ -18,7 +18,7 @@ import { createClaudeCode } from "./local/models/claude-code";
 import { createHelper } from "./local/models/helper";
 import { createLocalModels } from "./local/models/models";
 import { createTools } from "./local/tools/tools";
-import { nameThePerson } from "./local/person";
+import { nameThePerson, picturePerson } from "./local/person";
 import { createWorkspaceProjects } from "./local/workspace-projects";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
@@ -191,7 +191,10 @@ const sessionStore = createSessionStore(db);
 const recovered = await sessionStore.recoverDrafts().catch(() => 0);
 if (recovered) console.log(`kept ${recovered} reply${recovered === 1 ? "" : "s"} a restart cut off`);
 const profiles = dbProfiles(db);
-if (local) await nameThePerson(profiles).catch(() => undefined);
+if (local) {
+  await nameThePerson(profiles).catch(() => undefined);
+  await picturePerson(db, profiles).catch(() => undefined);
+}
 const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null });
 const stopPush = push?.start();
 const app = createApp(

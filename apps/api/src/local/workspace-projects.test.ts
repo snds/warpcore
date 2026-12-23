@@ -6,11 +6,12 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../db/client";
+import { appSettings } from "../db/schema";
 import { memoryProfiles } from "../profiles";
 import { createContextFolders } from "../projects/context-folder";
 import { createProjectStore } from "../projects/store";
 import { LOCAL_IDENTITY } from "./door";
-import { nameThePerson, personName } from "./person";
+import { nameThePerson, personName, photoIn, picturePerson, withoutNotes } from "./person";
 import type { SeenRepo } from "./tools/tools";
 import { createWorkspaceProjects } from "./workspace-projects";
 
@@ -91,5 +92,39 @@ describe("what the app calls the person", () => {
     await profiles.put(SUB, { name: "Annie" });
     await nameThePerson(profiles, async () => "Ana Ruiz");
     expect(await profiles.get(SUB)).toEqual({ name: "Annie" });
+  });
+
+  it("takes the account's picture once, and never over the person's own choice", async () => {
+    const [mac, own] = ["data:image/jpeg;base64,bWFj", "data:image/png;base64,b3du"];
+    const profiles = memoryProfiles();
+    await profiles.put(SUB, { name: "Annie" });
+    await picturePerson(db, profiles, async () => mac);
+    expect(await profiles.get(SUB)).toEqual({ name: "Annie", image: mac });
+    // Removed since: it stays removed.
+    await profiles.put(SUB, { name: "Annie" });
+    await picturePerson(db, profiles, async () => mac);
+    expect(await profiles.get(SUB)).toEqual({ name: "Annie" });
+
+    await db.delete(appSettings);
+    await profiles.put(SUB, { image: own });
+    await picturePerson(db, profiles, async () => mac);
+    expect(await profiles.get(SUB)).toEqual({ image: own });
+
+    // One that's too big for a profile leaves the name as it was.
+    await db.delete(appSettings);
+    await profiles.put(SUB, { name: "Annie" });
+    await picturePerson(db, profiles, async () => `data:image/jpeg;base64,${"A".repeat(200_000)}`);
+    expect(await profiles.get(SUB)).toEqual({ name: "Annie" });
+  });
+
+  it("reads a picture out of what the Mac says", () => {
+    expect(photoIn("JPEGPhoto:\n ffd8ffe0 00104a46\n")).toEqual(Buffer.from("ffd8ffe000104a46", "hex"));
+    expect(photoIn("dsAttrTypeNative:JPEGPhoto:\n ffd8\n")).toEqual(Buffer.from("ffd8", "hex"));
+    expect(photoIn("No such key: JPEGPhoto\n")).toBeNull();
+  });
+
+  it("leaves out what a camera wrote in the photo", () => {
+    const jpeg = (hex: string) => Buffer.from(hex.replaceAll(" ", ""), "hex");
+    expect(withoutNotes(jpeg("ffd8 ffe0 0004 4a46 ffe1 0005 474e53 ffed 0003 01 ffdb 0003 07 ffda 0003 ffe1 ffd9"))).toEqual(jpeg("ffd8 ffe0 0004 4a46 ffdb 0003 07 ffda 0003 ffe1 ffd9"));
   });
 });
