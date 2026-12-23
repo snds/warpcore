@@ -43,7 +43,8 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
     const done = apps ? await apps.finish(new URL(c.req.url).searchParams, c.get("identity").sub).then(() => true, () => false) : false;
-    return c.html(signedInPage(done), done ? 200 : 400);
+    // On a server the sign-in took over Warpcore's own tab, so it goes straight back.
+    return done ? c.redirect("/settings/connectors", 303) : c.html(signedInPage(false, "/settings/connectors"), 400);
   });
   app.post("/look", with_(async (c, all) => {
     const asked = LookAtAppRequest.safeParse(await body(c));

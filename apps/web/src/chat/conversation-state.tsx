@@ -48,7 +48,11 @@ export type LiveReply = {
   steps: ReplyStep[];
   /** A quiet stretch the server named, and since when (pi-desktop: every wait has a name). Words or a tool end it. */
   wait: { phase: ReplyWait; attempt: number | null; since: number } | null;
+  /** What it wants to do in another app, until the person answers. */
+  ask: ReplyAsk | null;
 };
+
+export type ReplyAsk = { toolCallId: string; app: string; action: string; sends: string };
 
 export type ReplyWait = Extract<ReplyEvent, { type: "phase" }>["phase"];
 
@@ -376,7 +380,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const follow = useCallback(
     (reply: Reply) => {
       stopFollowing();
-      setLive({ reply, text: "", route: null, steps: [], wait: null });
+      setLive({ reply, text: "", route: null, steps: [], wait: null, ask: null });
       let pending = "";
       let paint: ReturnType<typeof setTimeout> | undefined;
       const flush = () => {
@@ -403,6 +407,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         void api.sessions().then(remember, () => {});
       };
 
+      // What each tool call sends, for the ones that ask first.
+      const calls = new Map<string, string>();
       const stop = followReply({
         url: api.eventsUrl(reply),
         onEvent: (event) => {
@@ -426,11 +432,20 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
               setLive((current) => (current?.reply.id === reply.id ? { ...current, wait: { phase: event.phase, attempt: event.attempt ?? null, since: Date.now() } } : current));
               break;
             case "tool_call":
+              calls.set(event.call.id, event.call.arguments);
               if (event.call.name === "update_checklist") {
                 const items = checklistFrom(event.call.arguments);
                 if (items) setLiveChecklist({ chat: reply.sessionId, items: items.length ? items : null });
               }
               setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepStarted(current.steps, event.call, Date.now()), wait: null } : current));
+              break;
+            case "ask": {
+              const { toolCallId, app, action } = event;
+              setLive((current) => (current?.reply.id === reply.id ? { ...current, ask: { toolCallId, app, action, sends: calls.get(toolCallId) ?? "" } } : current));
+              break;
+            }
+            case "ask_answered":
+              setLive((current) => (current?.reply.id === reply.id && current.ask?.toolCallId === event.toolCallId ? { ...current, ask: null } : current));
               break;
             case "tool_result":
               setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepEnded(current.steps, event.toolCallId, Date.now()) } : current));

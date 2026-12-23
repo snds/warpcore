@@ -154,6 +154,7 @@ export const api = {
   dequeue: (sessionId: string, id: string) => request(z.object({ queue: z.array(QueuedMessage) }), `/sessions/${sessionId}/queue/${id}`, undefined, "DELETE").then((r) => r.queue),
   queueNow: (sessionId: string, id: string) => request(QueueAnswer, `/sessions/${sessionId}/queue/${id}/now`, {}),
   activeReply: (sessionId: string) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies/active`).then((r) => r.reply),
+  answerAsk: (reply: Reply, toolCallId: string, allow: boolean) => request(z.object({ ok: z.literal(true) }), `/sessions/${reply.sessionId}/replies/${reply.id}/asks/${encodeURIComponent(toolCallId)}`, { allow }),
   cancelReply: (reply: Reply) => request(z.object({ reply: Reply }), `/sessions/${reply.sessionId}/replies/${reply.id}/cancel`, {}),
   /** TH.6: the person's automations and their runs. */
   automations: () => request(AutomationsResponse, "/automations").then((r) => r.automations),
