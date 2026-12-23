@@ -51,6 +51,11 @@ pub enum Ask {
     /// Which GitHub account is for work.
     Kinds { kinds: std::collections::BTreeMap<String, Kind> },
     UseSynapse { on: bool },
+    /// The person's own Warpcore server, for the same projects and chats as on their phone.
+    Server,
+    ServerSignIn { address: String },
+    ServerCancel,
+    ServerSignOut,
     StartApp { id: ModelApp },
     GetApp { id: ModelApp },
 }
@@ -90,6 +95,10 @@ fn answer(app: &AppHandle, ask: Ask) -> Answer {
             stop_here(app);
             call(app, "GET", "this-computer/tools", None)
         }
+        Ask::Server => call(app, "GET", "this-computer/server", None),
+        Ask::ServerSignIn { address } => call(app, "POST", "this-computer/server/sign-in", Some(json!({ "address": address }))),
+        Ask::ServerCancel => call(app, "POST", "this-computer/server/cancel", None),
+        Ask::ServerSignOut => call(app, "DELETE", "this-computer/server", None),
         Ask::StartApp { id } => {
             start(id).map_err(|why| {
                 setup::note(app, &format!("starting {id:?} failed: {why}"));
@@ -196,6 +205,7 @@ mod tests {
         assert!(matches!(read(r#"{"do":"helper"}"#), Ok(Ask::Helper)));
         assert!(matches!(read(r#"{"do":"kinds","kinds":{"ana":"work"}}"#), Ok(Ask::Kinds { .. })));
         assert!(matches!(read(r#"{"do":"github-sign-in"}"#), Ok(Ask::GithubSignIn)));
+        assert!(matches!(read(r#"{"do":"server-sign-in","address":"warpcore.example.com"}"#), Ok(Ask::ServerSignIn { .. })));
         assert!(read(r#"{"do":"get","path":"/api/sessions"}"#).is_err());
         assert!(read(r#"{"do":"start-app","id":"Terminal"}"#).is_err());
     }
@@ -217,15 +227,20 @@ mod tests {
         let port = server.local_addr().unwrap().port();
         let heard = std::thread::spawn(move || {
             let (mut to, _) = server.accept().unwrap();
-            let mut buffer = [0u8; 2048];
-            let read = to.read(&mut buffer).unwrap();
+            // The body can come after the headers. Closing before it's read would cut the answer off.
+            let (mut heard, mut buffer) = (Vec::new(), [0u8; 2048]);
+            while !heard.ends_with(b"}") {
+                let read = to.read(&mut buffer).unwrap();
+                assert!(read > 0, "the request ended early");
+                heard.extend_from_slice(&buffer[..read]);
+            }
             let body = r#"{"error":{"code":"key_rejected","message":"No."}}"#;
             write!(to, "HTTP/1.1 422 No\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).unwrap();
-            String::from_utf8_lossy(&buffer[..read]).into_owned()
+            String::from_utf8_lossy(&heard).into_owned()
         });
         let answer = send("PUT", &format!("http://127.0.0.1:{port}/api/providers/groq"), "warpcore_local=k", Some(json!({ "apiKey": "x" })));
         assert_eq!(answer, Err("key_rejected".into()));
         let heard = heard.join().unwrap();
-        assert!(heard.starts_with("PUT /api/providers/groq") && heard.contains("cookie: warpcore_local=k"), "{heard}");
+        assert!(heard.starts_with("PUT /api/providers/groq") && heard.contains("cookie: warpcore_local=k") && heard.contains(r#""apiKey":"x""#), "{heard}");
     }
 }

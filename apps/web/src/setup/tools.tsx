@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Badge, Banner, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, IconTile, ListRow, Skeleton, Spinner, StatusLabel, Switch, type IconName } from "@unicron/ui";
 import type { ToolsHere } from "@warpcore/contracts/this-computer";
 import { RowGroup } from "../shell/row-group";
+import { YourServerCard, type ServerHost } from "../settings/your-server";
 import type { Platform, ToolsHost } from "./host";
 import { StepPage } from "./step-page";
 
@@ -17,7 +18,7 @@ export function summary({ github }: ToolsHere): string {
 }
 
 /** The Tools step: what Warpcore found and already uses. It asks only about a repo that fits no account. */
-export function Tools({ host, platform, onDone, onBack, onFailed }: { host: ToolsHost; platform: Platform; onDone: () => void; onBack: () => void; onFailed: (failed: boolean) => void }) {
+export function Tools({ host, server, platform, onDone, onBack, onFailed }: { host: ToolsHost; server: ServerHost; platform: Platform; onDone: () => void; onBack: () => void; onFailed: (failed: boolean) => void }) {
   const [now, setNow] = useState<ToolsHere | null>(null);
   const [broken, setBroken] = useState(false);
   const place = PLACE[platform];
@@ -125,6 +126,7 @@ export function Tools({ host, platform, onDone, onBack, onFailed }: { host: Tool
           end={synapse === "missing" ? undefined : <Switch aria-label="Use Synapse" checked={synapse === "on"} onCheckedChange={(on) => void show(host.useSynapse(on))} />}
         />
       </RowGroup>
+      <YourServerCard host={server} folded level={2} leading={<IconTile icon="bare-metal-server" size="m" />} />
     </StepPage>
   );
 }

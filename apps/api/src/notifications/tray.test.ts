@@ -10,7 +10,7 @@ import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { automationRuns, automations, imports, notifications, notificationTrays, projects, tasks } from "../db/schema";
 import { createSessionStore } from "../sessions/store";
-import { automationSource, DOWN_MS, importSource, modelsSource, monitorSource, signinSource, spendingSource, synapseSource, taskSource, updateSource } from "./sources";
+import { automationSource, DOWN_MS, importSource, modelsSource, monitorSource, signinSource, spendingSource, synapseSource, taskSource, updateSource, yourServerSource } from "./sources";
 import { createTray, type Fact, type Source } from "./tray";
 
 let db: Db;
@@ -140,6 +140,14 @@ describe("what the tray is told", { timeout: 30_000 }, () => {
     answer = { signedIn: true, expiresAt: null };
     pass(2);
     expect(await source.read(look())).toEqual([]);
+  });
+
+  it("the person's own server: only once its sign-in ran out", async () => {
+    let state = "on";
+    const source = yourServerSource(() => ({ state, url: "https://warpcore.example.com" }));
+    expect(await source.read(look())).toEqual([]);
+    state = "expired";
+    expect(await source.read(look())).toMatchObject([{ tone: "stopped", title: "Signed out of warpcore.example.com", action: { kind: "open", path: "/settings/profile" } }]);
   });
 
   it("models: only once they've been gone a while", async () => {

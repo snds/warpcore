@@ -14,6 +14,8 @@ two keep in step. With no server, or with it out of reach, the desktop app works
 | 2 | Projects: name, mark, instructions, settings, repos, status | Built: `apps/api/src/local/projects-in-step.ts`. Two with one name are one project |
 | 3 | Chats: messages, name, project, pin, archive | Built: `apps/api/src/local/chats-in-step.ts`, and `/api/sync` on the server (`apps/api/src/sessions/copies.ts`). A server from before it still matches profile and projects |
 
+Setup offers the same sign-in on its Tools step. When it runs out, the notifications tray says so.
+
 ## Calls (Claude's; say if any is wrong)
 
 | # | Call | Why |
