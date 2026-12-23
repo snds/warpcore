@@ -45,7 +45,7 @@ it("on a Mac it takes the title bar, and its rows move the window while their bu
 it("on Windows it draws the three buttons, and the middle one follows the window", async () => {
   shell.__WARPCORE_WINDOW__ = "windows";
   shell.__TAURI_INTERNALS__ = { invoke };
-  document.body.innerHTML = "";
+  document.body.replaceChildren();
   render(<DesktopWindowControls />);
   fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
