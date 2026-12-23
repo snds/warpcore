@@ -132,9 +132,6 @@ const ROLE_MAILBOXES = new Set(["hello", "hi", "hey", "info", "contact", "mail",
 /** The desktop app running on its own: its server knows one person, whoever is at the computer. */
 export const onThisComputer = (viewer: string | null | undefined) => viewer?.endsWith("@this-computer.local") === true;
 
-/** The line under the person's name: the address they signed in with, or where Warpcore is when there was no sign-in. */
-export const accountLine = (viewer: string) => (onThisComputer(viewer) ? "On this computer" : viewer);
-
 /** A first name for a greeting, or nothing when the address doesn't hold one ("hello@" isn't a name). */
 export function greetingNameFrom(viewer: string | null | undefined): string | undefined {
   const local = viewer?.split("@")[0]?.split(/[._-]/)[0]?.toLowerCase() ?? "";

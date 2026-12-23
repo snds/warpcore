@@ -52,6 +52,7 @@ import type { WorkspaceContext } from "./workspace/context";
 import { updateRoutes } from "./updates/routes";
 import type { Updates } from "./updates/service";
 import type { Identity } from "@warpcore/contracts";
+import { connectRoutes } from "./devices/connect";
 import type { ProfileStore } from "./profiles";
 
 /** The version this build runs: the image's WARPCORE_VERSION (deploy/version.sh), or 0.0.0 for one built without it. */
@@ -127,7 +128,8 @@ export function createApp(
 
   app.get("/me", async (c) => {
     const identity = c.get("identity");
-    return c.json<MeResponse>({ identity, ...(profiles ? { profile: await profiles.get(identity.sub) } : {}) });
+    const signedInAs = thisComputer?.server.email();
+    return c.json<MeResponse>({ identity, ...(profiles ? { profile: await profiles.get(identity.sub) } : {}), ...(signedInAs ? { signedInAs } : {}) });
   });
   app.put("/me/profile", async (c) => {
     if (!profiles) return c.json<ApiError>({ error: { code: "not_found", message: "Profiles aren't kept on this server." } }, 404);
@@ -135,6 +137,7 @@ export function createApp(
     if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "A name up to 80 characters, and a PNG, JPEG or WebP photo." } }, 400);
     return c.json({ profile: await profiles.put(c.get("identity").sub, body.data) });
   });
+  app.route("/connect", connectRoutes({ off: thisComputer !== null }));
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
