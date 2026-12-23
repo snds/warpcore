@@ -6,7 +6,7 @@ const shell = window as unknown as Record<string, unknown>;
 const invoke = vi.fn<(command: string, args: { what: string }) => Promise<unknown>>();
 const asked = () => invoke.mock.calls.map(([, { what }]) => what);
 const page = (html: string) => {
-  document.body.innerHTML = html;
+  document.body.replaceChildren(...new DOMParser().parseFromString(html, "text/html").body.childNodes);
   return (selector: string) => document.querySelector(selector)!;
 };
 
