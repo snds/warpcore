@@ -173,13 +173,11 @@ export function ContextMeter() {
       trigger={
         <FilterChip
           kind="button"
+          icon="dashboard"
           data-context-meter=""
           aria-label={`Chat memory about ${percent} full. Show details`}
         >
-          <span className="inline-flex items-center gap-1">
-            <Icon name="dashboard" size="sm" />
-            {percent}
-          </span>
+          {percent}
         </FilterChip>
       }
     >
@@ -225,11 +223,8 @@ export function ConnectorDown() {
       side="top"
       align="start"
       trigger={
-        <FilterChip kind="button" data-connector-down="" aria-label={`${connector.name} unavailable. How to reconnect`}>
-          <span className="inline-flex items-center gap-1">
-            <Icon name="warning" size="sm" />
-            {`${connector.name} unavailable`}
-          </span>
+        <FilterChip kind="button" icon="warning" data-connector-down="" aria-label={`${connector.name} unavailable. How to reconnect`}>
+          {`${connector.name} unavailable`}
         </FilterChip>
       }
     >

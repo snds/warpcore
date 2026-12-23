@@ -183,11 +183,8 @@ export function WhoAnswersSheet({ open, onOpenChange }: { open: boolean; onOpenC
 function WorkToggle() {
   const { partition, setPartition } = useConversation();
   return (
-    <FilterChip active={partition === "work"} onActiveChange={(on) => setPartition(on ? "work" : "personal")}>
-      <span className="inline-flex items-center gap-1">
-        <Icon name="portfolio" size="sm" />
-        Work
-      </span>
+    <FilterChip active={partition === "work"} onActiveChange={(on) => setPartition(on ? "work" : "personal")} icon="portfolio">
+      Work
     </FilterChip>
   );
 }
@@ -203,23 +200,14 @@ export function NewChatChoices() {
   const here = onThisComputer(useViewer());
   return (
     <>
-      <FilterChip kind="button" data-start="task" onClick={() => openCreate("task")}>
-        <span className="inline-flex items-center gap-1">
-          <Icon name="task" size="sm" />
-          {here ? "Plan a task" : "Start a task"}
-        </span>
+      <FilterChip kind="button" data-start="task" onClick={() => openCreate("task")} icon="task">
+        {here ? "Plan a task" : "Start a task"}
       </FilterChip>
-      <FilterChip kind="button" data-start="doc" onClick={() => openCreate("doc")}>
-        <span className="inline-flex items-center gap-1">
-          <Icon name="document" size="sm" />
-          Write a doc
-        </span>
+      <FilterChip kind="button" data-start="doc" onClick={() => openCreate("doc")} icon="document">
+        Write a doc
       </FilterChip>
-      <FilterChip kind="button" data-start="search" onClick={() => navigate(SEARCH_PATH)}>
-        <span className="inline-flex items-center gap-1">
-          <Icon name="search" size="sm" />
-          Look something up
-        </span>
+      <FilterChip kind="button" data-start="search" onClick={() => navigate(SEARCH_PATH)} icon="search">
+        Look something up
       </FilterChip>
       <WorkToggle />
     </>

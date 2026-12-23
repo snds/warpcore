@@ -67,11 +67,8 @@ function ProjectChip() {
       align="start"
       height={projects.length > 6 ? "full" : undefined}
       trigger={
-        <FilterChip kind="button" data-project-chip="" aria-label={`Project: ${current?.name ?? "No project"}`}>
-          <span className="inline-flex min-w-0 items-center gap-1">
-            <Icon name="folder" size="sm" />
-            <span className="truncate">{current?.name ?? "No project"}</span>
-          </span>
+        <FilterChip kind="button" icon="folder" data-project-chip="" aria-label={`Project: ${current?.name ?? "No project"}`}>
+          {current?.name ?? "No project"}
         </FilterChip>
       }
     >

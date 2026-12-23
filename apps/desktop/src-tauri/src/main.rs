@@ -1,8 +1,8 @@
 // T4.1 spike: Warpcore's web app in the computer's own web view (WKWebView on a Mac, WebView2 on
 // Windows). The window loads the deployed app, signed in through Cloudflare Access as in a browser.
-// It grants that page no native commands: the shell adds nothing the browser couldn't do, until
-// T4.2 adds the tray and sign-in on purpose. The first run opens the setup window instead (setup.rs):
-// a page shipped in the app, and the only one that may call the computer.
+// It grants that page one native command, for the title bar it draws (window.rs): the shell adds nothing else the
+// browser couldn't do, until T4.2 adds the tray and sign-in on purpose. The first run opens the setup window instead (setup.rs):
+// a page shipped in the app, and the only one that may call the rest.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod asks;
@@ -12,12 +12,13 @@ mod local;
 mod log;
 mod server;
 mod setup;
+mod window;
 mod workspace;
 
 use setup::Place;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent};
 
 /// Warpcore's own window, and the setup window. Capabilities go by these names.
 const APP: &str = "main";
@@ -114,9 +115,10 @@ pub fn show_app(app: &AppHandle, place: &Place) -> Result<(), String> {
             start_here(app)?
         }
     };
+    window::allow(app, APP, &url).map_err(|why| why.to_string())?;
     let opened = match app.get_webview_window(APP) {
         Some(window) => window.navigate(url).and_then(|()| window.set_focus()),
-        None => WebviewWindowBuilder::new(app, APP, WebviewUrl::External(url)).title("Warpcore").inner_size(1440.0, 900.0).min_inner_size(390.0, 600.0).build().map(drop),
+        None => window::build(app, APP, url),
     };
     opened.map_err(|why| why.to_string())
 }
@@ -163,6 +165,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().app_name("Warpcore").build())
         .plugin(tauri_plugin_dialog::init())
         .manage(Here::default())
+        .manage(window::Claimed::default())
         .invoke_handler(tauri::generate_handler![
             setup::setup_status,
             setup::setup_check_server,
@@ -178,7 +181,8 @@ fn main() {
             asks::setup_ask,
             setup::setup_finish,
             setup::setup_log,
-            setup::setup_report
+            setup::setup_report,
+            window::window_controls
         ])
         .setup(|app| {
             let app = app.handle();
