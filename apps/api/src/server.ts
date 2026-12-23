@@ -25,6 +25,7 @@ import { createPastWork } from "./local/past-work/past-work";
 import { nameThePerson, picturePerson } from "./local/person";
 import { createWorkspaceProjects } from "./local/workspace-projects";
 import { createShell } from "./local/shell";
+import { createComputer, tasksFolder } from "./local/tasks/computer";
 import { createYourServer } from "./local/your-server";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
@@ -37,7 +38,7 @@ import { createClaudeCodeAdapter } from "./engines/claude-code";
 import { gatewaySpend } from "./engines/run-task";
 import { createSandboxClient } from "./engines/sandbox-client";
 import { createTaskKeys } from "./engines/task-keys";
-import { createApplier, createGitHub } from "./tasks/apply";
+import { createApplier, createGitHub, heldBriefly } from "./tasks/apply";
 import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
@@ -85,7 +86,7 @@ await docs.backfillText();
 const sources = createSourceStore(db, config.sourcesKey ? createSealer(config.sourcesKey) : null);
 const taskStore = createTaskStore(db);
 // Tasks need both a sandbox manager and the key service. Without them they can be planned, not run.
-const taskParts =
+const serverTasks =
   config.sandbox && config.providerAdmin
     ? {
         adapter: createClaudeCodeAdapter(),
@@ -95,8 +96,6 @@ const taskParts =
         ...(config.gateway ? { spendOf: gatewaySpend(config.gateway.url) } : {}),
       }
     : null;
-// Accept applies approved changes through GitHub, with a token only the server holds, never the VM.
-const applier = createApplier({ github: config.github ? createGitHub({ token: config.github.token }) : null, personalOwners: config.github?.personalOwners ?? [] });
 // w6-01: each task's workspace context, from Synapse: its local service beside this server, or its remote
 // context on another machine, scrubbed for customer data on arrival. Neither: no context, and no chip.
 const workspaceSource = config.syServiceSocket
@@ -125,8 +124,29 @@ const localModels = local?.folder
 const tools = local?.folder ? createTools({ file: join(local.folder, "tools.json"), synapseOff: process.env.SY_SERVICE_SOCKET === "off" }) : null;
 void localModels?.start().catch((err: unknown) => console.error("looking for models on this computer failed:", err instanceof Error ? err.name : "unknown"));
 const chatGateway = localModels ? tracedGateway(localModels.gateway) : config.gateway ? tracedGateway(createGateway(config.gateway)) : null;
+// On one computer there's no VM and no key service: the person's own Claude Code works in a copy of the repo.
+const computer =
+  local?.folder && localModels && tools
+    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null })
+    : null;
+const taskParts =
+  computer && localModels
+    ? {
+        adapter: createClaudeCodeAdapter({ place: computer.place }),
+        sandboxes: computer.sandboxes,
+        // The person's plan pays, so there's no key to make and nothing to count.
+        keys: { issue: async () => "", revoke: async () => null },
+        blocked: () => (localModels.claudeProgram() ? null : "Tasks run on Claude Code. Sign in to it in Settings, under Providers."),
+      }
+    : serverTasks;
+// Accept applies approved changes through GitHub: with a token only the server holds, never the VM, or with the
+// sign-in this computer has for the repo. From one computer it always opens a pull request, since no one said which owners are personal.
+const applier = createApplier({
+  github: tools ? createGitHub({ token: heldBriefly(tools.signInFor) }) : config.github ? createGitHub({ token: config.github.token }) : null,
+  personalOwners: tools ? [] : (config.github?.personalOwners ?? []),
+});
 // T1.8: queued tasks wait while the model gateway can't be reached.
-const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: chatGateway?.reachable ?? null });
+const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: computer ? async () => localModels?.claudeProgram() != null : (chatGateway?.reachable ?? null), ...(local && { cutOff: "Warpcore closed while this task ran. Start it again to try once more." }) });
 await runner.recover();
 const stopFollowingGaming = runner.followGaming();
 const stopGamingPoll = gamingSignal?.start() ?? (() => undefined);
@@ -303,6 +323,7 @@ const stop = () => {
   stopUpdates();
   stopAutomations();
   stopPush?.();
+  computer?.stop();
   localModels?.stop();
   yourServer?.stop();
   tools?.stop();

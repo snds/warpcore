@@ -70,7 +70,7 @@ export function taskRoutes(
     if (!query.success) return invalid(c, "Unknown filter.");
     const rows = await store.list(c.get("identity").sub, { ...(query.data.sessionId ? { sessionId: query.data.sessionId } : {}), ...(query.data.state ? { states: [STORED[query.data.state]] } : {}) });
     const tasks = rows.map(view).filter((task) => !query.data.state || task.state === query.data.state);
-    return c.json<TasksResponse>({ tasks, available: runner.available });
+    return c.json<TasksResponse>({ tasks, available: runner.available, ...(runner.unavailable ? { unavailable: runner.unavailable } : {}) });
   });
 
   app.get("/tasks/:id", async (c) => {

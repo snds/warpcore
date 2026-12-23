@@ -7,22 +7,23 @@ import { tasksNeedingDiff } from "./state";
 /** This chat's tasks, read once for the panel and the message stream together. */
 export type ChatTasks = {
   tasks: TaskView[] | null;
-  available: boolean;
+  /** Why tasks can't run here, or null when they can. */
+  blocked: string | null;
   failed: boolean;
   reload: () => void;
   put: (task: TaskView) => void;
 };
 
-const NONE: ChatTasks = { tasks: [], available: true, failed: false, reload: () => {}, put: () => {} };
-const LOADING: ChatTasks = { tasks: null, available: true, failed: false, reload: () => {}, put: () => {} };
+const NONE: ChatTasks = { tasks: [], blocked: null, failed: false, reload: () => {}, put: () => {} };
+const LOADING: ChatTasks = { tasks: null, blocked: null, failed: false, reload: () => {}, put: () => {} };
 const ChatTasksContext = createContext<ChatTasks>(NONE);
 
 /** Reads one chat's tasks (lane A's `useSessionTasks`, polled faster while one runs) and hands them up. */
 function SessionTasks({ sessionId, onRead }: { sessionId: string; onRead: (value: ChatTasks) => void }) {
-  const { tasks, available, failed, reload, put } = useSessionTasks(sessionId);
+  const { tasks, blocked, failed, reload, put } = useSessionTasks(sessionId);
   useEffect(() => {
-    onRead({ tasks, available, failed, reload, put });
-  }, [available, failed, onRead, put, reload, tasks]);
+    onRead({ tasks, blocked, failed, reload, put });
+  }, [blocked, failed, onRead, put, reload, tasks]);
   return null;
 }
 

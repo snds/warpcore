@@ -20,6 +20,8 @@ export const CLAUDE_CODE = "claude-code";
 /** Quick background jobs (names, summaries) go to the smallest one. */
 const MODELS: Record<string, string> = { general: "sonnet", coding: "sonnet", strongest: "opus" };
 const SMALL = "haiku";
+/** The model a job goes to, for a task too. */
+export const claudeModelFor = (alias: string): string => MODELS[alias] ?? MODELS.general!;
 export const claudeModels = Object.entries(MODELS).map(([alias, model]) => ({ alias, model: `${CLAUDE_CODE}/${model}` }));
 
 const AuthStatus = z.object({ loggedIn: z.boolean(), loginExpiresAt: z.union([z.string(), z.number()]).nullish() });
@@ -144,6 +146,8 @@ export function createClaudeCode({ folder, parts = { find: () => findProgram("cl
     look,
     status: () => ({ state, signInUrl, failed }),
     ready: () => state === "ready",
+    /** Where it is, once found. */
+    program: () => file,
     /** Looks again now and then, so a sign-in that ended elsewhere shows. */
     refresh: async () => {
       if (Date.now() - lookedAt > LOOK_AGAIN_MS) await look();
@@ -177,7 +181,7 @@ export function createClaudeCode({ folder, parts = { find: () => findProgram("cl
     async stream(alias: string, messages: ChatMessage[], signal: AbortSignal, { quick }: { quick: boolean }): Promise<GatewayStream> {
       if (!file) throw new GatewayError("unreachable");
       signal.throwIfAborted();
-      const model = quick ? SMALL : (MODELS[alias] ?? MODELS.general!);
+      const model = quick ? SMALL : claudeModelFor(alias);
       const { system, prompt } = asPrompt(messages);
       await mkdir(folder, { recursive: true });
       // In a file, since other programs can read a command line, and Windows cuts a long one.

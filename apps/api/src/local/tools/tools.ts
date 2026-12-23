@@ -9,8 +9,10 @@ import { synapseDataDir } from "../../workspace/find-synapse";
 import { command, environment, findProgram, run } from "../models/programs";
 import { accountFor, findRepos, kindsOf, readGhHosts, readIncludes, readSshNames, type Repo } from "./github";
 
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /** A repo the last look found, and whether its account is the work one. */
-const Seen = z.object({ repo: z.string(), dir: z.string(), kind: AccountKind.nullable() });
+const Seen = z.object({ repo: z.string(), dir: z.string(), kind: AccountKind.nullable(), login: z.string().optional() });
 export type SeenRepo = z.infer<typeof Seen>;
 const Kept = z.object({
   repos: z.record(z.string(), z.string()).default({}),
@@ -164,7 +166,7 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     for (const it of repos) (by.find(({ login }) => login === accountFor(it, signals))?.repos ?? unmatched).push(it);
     const kind = kindsOf(by, kinds);
     await keep((kept) => {
-      kept.seen = by.flatMap(({ login, repos: mine }) => mine.map((it) => ({ repo: it.repo, dir: it.dir, kind: kind[login] ?? null }))).concat(unmatched.map((it) => ({ repo: it.repo, dir: it.dir, kind: null })));
+      kept.seen = by.flatMap<SeenRepo>(({ login, repos: mine }) => mine.map((it) => ({ repo: it.repo, dir: it.dir, kind: kind[login] ?? null, login }))).concat(unmatched.map((it) => ({ repo: it.repo, dir: it.dir, kind: null })));
     }).catch(() => undefined);
     const short = (dir: string) => (relative(home, dir).startsWith("..") ? dir : join("~", relative(home, dir)));
     github = {
@@ -200,6 +202,17 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
 
     /** The repos the last look found, from what it kept: asking again could wake a keychain. */
     repos: async (): Promise<SeenRepo[]> => (await read()).seen,
+
+    /**
+     * The sign-in for one repo, for a change the person just accepted: its own account's, or the one this computer
+     * uses for GitHub when nothing says. Asked of gh or git each time, never kept in a file.
+     */
+    signInFor: async (repo: string): Promise<string | null> => {
+      const login = (await read()).seen.find((it) => same(it.repo, repo))?.login;
+      const [gh, git] = [await find("gh"), await findGit()];
+      const said = gh ? await ask(gh, ["auth", "token", "--hostname", "github.com", ...(login ? ["--user", login] : [])], { env: QUIET }) : null;
+      return (said?.ok && said.out.trim()) || (git ? ((login && (await fromGit(git, login))) || (login ? null : await fromGit(git))) : null);
+    },
 
     link: async (change: LinkGitHubRequest) => {
       await keep((kept) => {

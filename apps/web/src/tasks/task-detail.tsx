@@ -14,7 +14,7 @@ import { TaskBlockHostProvider, TaskNeedsYouBlock, wordsFor } from "./task-block
 import { TaskPlan } from "./task-plan";
 import { Changes, savePatch } from "./task-review";
 import { ORB_COPY, SpendBar, spendWords } from "./task-status";
-import { forgetTask, usePolling, useNeedsYou } from "./tasks-state";
+import { cantRun, forgetTask, usePolling, useNeedsYou } from "./tasks-state";
 import { DeleteTaskAsk } from "./task-cancel";
 import { activityOf, TERMINAL_LINES, terminalOf, traceOf, type TraceMark, type TraceStep } from "./trace";
 
@@ -265,7 +265,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   const [task, setTask] = useState<TaskView | null>(null);
   const [trace, setTrace] = useState<TaskTraceEntry[]>([]);
   const [receivedAt, setReceivedAt] = useState(0);
-  const [available, setAvailable] = useState(true);
+  const [blocked, setBlocked] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -300,7 +300,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   const lookAtServer = useCallback(() => {
     if (!sessionId) return;
     api.tasks({ sessionId }).then(
-      (r) => setAvailable(r.available),
+      (r) => setBlocked(cantRun(r)),
       () => undefined,
     );
   }, [sessionId]);
@@ -432,7 +432,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
     body = (
       <>
         {asked && pad(<Asked text={asked} />)}
-        <TaskPlan key={task.id} task={task} available={available} chrome={page && phone} inset={columnScrolls} onChange={changed} onBack={back} onOpenChat={openChat} />
+        <TaskPlan key={task.id} task={task} blocked={blocked} chrome={page && phone} inset={columnScrolls} onChange={changed} onBack={back} onOpenChat={openChat} />
       </>
     );
   } else if (task && ended) {

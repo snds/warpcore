@@ -267,7 +267,8 @@ export const TaskTraceEntry = z.object({
 });
 export type TaskTraceEntry = z.infer<typeof TaskTraceEntry>;
 
-export const TasksResponse = z.object({ tasks: z.array(TaskView), available: z.boolean() });
+/** `unavailable`: why tasks can't run here now, for the person, when there's something they can do about it. */
+export const TasksResponse = z.object({ tasks: z.array(TaskView), available: z.boolean(), unavailable: z.string().optional() });
 export type TasksResponse = z.infer<typeof TasksResponse>;
 export const TaskResponse = z.object({ task: TaskView, trace: z.array(TaskTraceEntry) });
 export type TaskResponse = z.infer<typeof TaskResponse>;

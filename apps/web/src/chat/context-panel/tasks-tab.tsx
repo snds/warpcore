@@ -58,7 +58,7 @@ function Rows({ label, children, beside = true }: { label: string; children: Rea
 
 /** The panel's Tasks tab (Warpcore U-09): what waits on the person, this chat's tasks, and what runs elsewhere. */
 export function TasksTab({ sessionId }: { sessionId: string }) {
-  const { tasks, available, failed, reload, put } = useChatTasks();
+  const { tasks, blocked, failed, reload, put } = useChatTasks();
   const { tasks: waitingAnywhere } = useNeedsYou();
   const { running } = useRunningTasks(true);
   const [adding, setAdding] = useState(false);
@@ -127,7 +127,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
           <EmptyState
             icon="task"
             title="No tasks in this chat"
-            body="Coding work, in a sandbox. You check the plan, then review the changes."
+            body="Coding work, on a copy of your repo. You check the plan, then review the changes."
             actionLabel="New task"
             actionIcon="add"
             onAction={newTask}
@@ -172,7 +172,7 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
 
   return (
     <div data-tab="tasks" className="flex flex-col gap-6">
-      {!available && <Banner tone="info" size="compact" title="Tasks can't run on this server yet." />}
+      {blocked && <Banner tone="info" size="compact" title={blocked} />}
       {body}
       {/* The same form the top bar opens, started on this chat. */}
       {formUsed && (

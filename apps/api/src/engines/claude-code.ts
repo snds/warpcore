@@ -27,7 +27,7 @@ export const PRINTED_TOOL_CALL = /<\/(?:tool_call|function)>\s*$/;
 export const QUESTION = /^[*_`\s]*NEEDS_INPUT[*_`\s]*:[*_`\s]*(.+?)[*_`\s]*$/;
 /** In the task itself as well as the system prompt, because not every model behind an alias heeds the system prompt. */
 /** Offered answers ride on the same line, so every engine's last-line reader gets them (structured asks). */
-const OPTIONS_NOTE = "If it has a few likely answers, end that line with [options: first | second], two to four short ones, with * after the one you recommend.";
+export const OPTIONS_NOTE = "If it has a few likely answers, end that line with [options: first | second], two to four short ones, with * after the one you recommend.";
 export const QUESTION_NOTE = `If you can't go on without an answer from me, stop, and make the last line of your final message exactly: NEEDS_INPUT: your question. ${OPTIONS_NOTE}`;
 /** A local model can end a finished reply on the opening tag of a tool call it never makes. */
 export const STRAY_TOOL_TAG = /\s*<tool_call>\s*$/;
@@ -57,7 +57,7 @@ export const judgePrompt = (task: string, reply: string): string =>
  * hundreds of times in a loop, started code-review skills and subagents, and scheduled a 30-minute wakeup that kept
  * the run open past its final result until the sandbox's deadline (2026-11-07).
  */
-const ENGINE_TOOLS = "Bash,Read,Edit,Write,Glob,Grep";
+export const ENGINE_TOOLS = "Bash,Read,Edit,Write,Glob,Grep";
 /** Claude Code waits for background work after its final result. Past this, the result stands and the run is stopped. */
 const AFTER_RESULT_MS = 10_000;
 
@@ -131,6 +131,40 @@ export async function writeFile(sandbox: SandboxHandle, path: string, text: stri
   if (written.code !== 0) throw new Error("couldn't write the task into the sandbox");
 }
 
+/** One command, and how to run it. */
+export type Launch = { command: string[]; options: NonNullable<Parameters<SandboxHandle["exec"]>[1]> };
+
+/** How Claude Code is started where a task runs: in a VM, or on the person's own computer (local/tasks/). */
+export type ClaudePlace = {
+  work(sandbox: SandboxHandle, alias: string, prompt: string): Promise<Launch>;
+  /** The second look at a finished reply: no tools, and no repo. */
+  judge(sandbox: SandboxHandle, alias: string, prompt: string, system: string): Promise<Launch>;
+  /** Puts earlier changes where git can read them. */
+  patch(sandbox: SandboxHandle, diff: string): Promise<{ path: string; remove: () => Promise<void> }>;
+};
+
+const IN_VM: ClaudePlace = {
+  async work(sandbox, alias, prompt) {
+    await writeFile(sandbox, TASK_PATH, prompt);
+    const command = [
+      "sh",
+      "-c",
+      // The guest's one MCP server is the browser (apps/sandbox/guest/browser-mcp.json); strict, so nothing in the repo adds one.
+      'p="$0"; exec claude -p --output-format stream-json --verbose --dangerously-skip-permissions --tools "$2" --mcp-config /opt/browser-mcp.json --strict-mcp-config --disable-slash-commands --append-system-prompt "$1" < "$p"',
+      TASK_PATH,
+      SYSTEM_NOTE,
+      ENGINE_TOOLS,
+    ];
+    return { command, options: { env: engineEnv(sandbox, alias), cwd: sandbox.workdir } };
+  },
+  async judge(sandbox, alias, prompt, system) {
+    await writeFile(sandbox, JUDGE_PATH, prompt);
+    const command = ["sh", "-c", 'p="$0"; exec timeout "$1" claude -p --tools "" --max-turns 1 --system-prompt "$2" < "$p"', JUDGE_PATH, JUDGE_SECONDS, system];
+    return { command, options: { env: engineEnv(sandbox, alias), cwd: JUDGE_DIR } };
+  },
+  patch: (sandbox, diff) => patchInVm(sandbox, diff),
+};
+
 type Change = "added" | "modified" | "deleted" | "renamed";
 
 /** What git says changed against the base. An engine's own account of its edits isn't used. */
@@ -161,8 +195,13 @@ export async function captureDiff(sandbox: SandboxHandle, base: string): Promise
   return { diff: diff.text, overLimit: diff.overLimit };
 }
 
+const patchInVm: ClaudePlace["patch"] = async (sandbox, diff) => {
+  await writeFile(sandbox, PATCH_PATH, diff);
+  return { path: PATCH_PATH, remove: async () => void (await collect(sandbox, ["rm", "-f", PATCH_PATH])) };
+};
+
 /** A resumed task's sandbox may be new, or the one it was already in. Returns the base to diff against. */
-export async function restoreWork(sandbox: SandboxHandle, work: { base: string; diff: string } | null): Promise<string> {
+export async function restoreWork(sandbox: SandboxHandle, work: { base: string; diff: string } | null, writePatch = patchInVm): Promise<string> {
   const head = (await collect(sandbox, ["git", "rev-parse", "HEAD"])).text.trim();
   if (!/^[0-9a-f]{7,64}$/.test(head)) throw new Error("the sandbox's repo has no commit to start from");
   if (!work) return head;
@@ -172,9 +211,9 @@ export async function restoreWork(sandbox: SandboxHandle, work: { base: string; 
   // Still in the same sandbox: the work is already here.
   if (known && (head !== work.base || dirty)) return work.base;
 
-  await writeFile(sandbox, PATCH_PATH, work.diff);
-  const applied = await collect(sandbox, ["git", "apply", "--index", "--whitespace=nowarn", PATCH_PATH]);
-  await collect(sandbox, ["rm", "-f", PATCH_PATH]);
+  const patch = await writePatch(sandbox, work.diff);
+  const applied = await collect(sandbox, ["git", "apply", "--index", "--whitespace=nowarn", patch.path]);
+  await patch.remove();
   if (applied.code !== 0) throw new Error("the earlier changes no longer apply to this repo");
   return head;
 }
@@ -190,18 +229,23 @@ const MIGHT_ASK =
 const ASK_TAIL = 600;
 export const mightAsk = (reply: string) => MIGHT_ASK.test(reply.slice(-ASK_TAIL));
 
-export async function judgedQuestion(sandbox: SandboxHandle, alias: string, task: string, reply: string, run: { stop: () => Promise<void> }): Promise<string | null> {
+export async function judgedQuestion(sandbox: SandboxHandle, alias: string, task: string, reply: string, run: { stop: () => Promise<void> }, place: Pick<ClaudePlace, "judge"> = IN_VM): Promise<string | null> {
   if (!mightAsk(reply)) return null;
   try {
-    await writeFile(sandbox, JUDGE_PATH, judgePrompt(task, reply));
-    const command = ["sh", "-c", 'p="$0"; exec timeout "$1" claude -p --tools "" --max-turns 1 --system-prompt "$2" < "$p"', JUDGE_PATH, JUDGE_SECONDS, JUDGE_SYSTEM];
-    const output = sandbox.exec(command, { env: engineEnv(sandbox, alias), cwd: JUDGE_DIR })[Symbol.asyncIterator]();
+    const { command, options } = await place.judge(sandbox, alias, judgePrompt(task, reply), JUDGE_SYSTEM);
+    const output = sandbox.exec(command, options)[Symbol.asyncIterator]();
     run.stop = async () => {
       await output.return?.();
     };
+    // The VM's command has its own limit, a little shorter. On the person's computer this is the only one.
+    const limit = setTimeout(() => void output.return?.(), (Number(JUDGE_SECONDS) + 15) * 1000);
     let text = "";
-    for (let next = await output.next(); !next.done && text.length < 64 * 1024; next = await output.next()) {
-      if (next.value.type === "stdout") text += next.value.text;
+    try {
+      for (let next = await output.next(); !next.done && text.length < 64 * 1024; next = await output.next()) {
+        if (next.value.type === "stdout") text += next.value.text;
+      }
+    } finally {
+      clearTimeout(limit);
     }
     return QUESTION.exec(text.replace(STRAY_TOOL_TAG, "").trim().split("\n").at(-1) ?? "")?.[1] ?? null;
   } catch {
@@ -232,10 +276,13 @@ export type AdapterOptions = {
   silence?: { modelMs?: number; toolMs?: number };
   /** How many repeats of one call, and failed retries of one call, end a run. */
   guard?: { loop?: number; retry?: number };
+  /** Where it runs. A VM, unless said. */
+  place?: ClaudePlace;
 };
 
 export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAdapter {
   const afterResultMs = options.afterResultMs ?? AFTER_RESULT_MS;
+  const place = options.place ?? IN_VM;
   const runs = new Map<string, Run>();
 
   async function* execute(input: RunInput, sandbox: SandboxHandle): AsyncGenerator<EngineEvent> {
@@ -296,25 +343,17 @@ export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAda
     }
 
     try {
+      let launch: Launch;
       try {
-        base = await restoreWork(sandbox, input.work);
+        base = await restoreWork(sandbox, input.work, place.patch);
         reported = new Map();
-        await writeFile(sandbox, TASK_PATH, resumePrompt(input.text, input.stepLog, input.work !== null));
+        launch = await place.work(sandbox, input.alias, resumePrompt(input.text, input.stepLog, input.work !== null));
       } catch (error) {
         yield { type: "failed", step: null, message: clip(error instanceof Error ? error.message : "the sandbox failed", 10_000), retryable: false };
         return;
       }
 
-      const command = [
-        "sh",
-        "-c",
-        // The guest's one MCP server is the browser (apps/sandbox/guest/browser-mcp.json); strict, so nothing in the repo adds one.
-        'p="$0"; exec claude -p --output-format stream-json --verbose --dangerously-skip-permissions --tools "$2" --mcp-config /opt/browser-mcp.json --strict-mcp-config --disable-slash-commands --append-system-prompt "$1" < "$p"',
-        TASK_PATH,
-        SYSTEM_NOTE,
-        ENGINE_TOOLS,
-      ];
-      const output = sandbox.exec(command, { env: engineEnv(sandbox, input.alias), cwd: sandbox.workdir })[Symbol.asyncIterator]();
+      const output = sandbox.exec(launch.command, launch.options)[Symbol.asyncIterator]();
       run.stop = async () => {
         await output.return?.();
       };
@@ -470,7 +509,7 @@ export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAda
 
       const lastLine = said.trim().split("\n").at(-1) ?? "";
       // A pause wants this stopped now, and the end of the resumed work gets its own look.
-      const question = QUESTION.exec(lastLine)?.[1] ?? (run.pauseAsked || halted ? null : await judgedQuestion(sandbox, input.alias, input.text, said, run));
+      const question = QUESTION.exec(lastLine)?.[1] ?? (run.pauseAsked || halted ? null : await judgedQuestion(sandbox, input.alias, input.text, said, run, place));
       if (run.cancelAsked) return;
       if (question) {
         yield* fileEvents(finalStep.step);

@@ -11,7 +11,8 @@ import { activityOf, runOf, traceOf } from "./trace";
 import { CancelTaskAsk, DeleteTaskAsk } from "./task-cancel";
 import { countsOf, inProject, leadingFor, orderTasks, tasksOverline, TasksPlace } from "./tasks-place";
 import { ALL_PROJECTS, chipOrder, openByProject, openWords, ProjectChips } from "./project-chips";
-import { CANT_RUN, EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
+import { CANT_RUN, cantRun } from "./tasks-state";
+import { EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
 
 // TaskDetail's New task from this one is checked by what it hands the form; the form itself, further down, is the real one.
 const newTaskOpened = vi.fn();
@@ -936,10 +937,10 @@ describe("New task (Warpcore U-11)", () => {
 });
 
 describe("plan review (Warpcore U-12)", () => {
-  const renderPlan = (over: Partial<TaskView> = {}, available = true) => {
+  const renderPlan = (over: Partial<TaskView> = {}, blocked: string | null = null) => {
     const onChange = vi.fn();
     const openChat = vi.fn();
-    render(<TaskPlan task={task({ plan: ["Find it", "Fix it", "Test it"], ...over })} available={available} chrome={false} inset={false} onChange={onChange} onBack={() => {}} onOpenChat={openChat} />);
+    render(<TaskPlan task={task({ plan: ["Find it", "Fix it", "Test it"], ...over })} blocked={blocked} chrome={false} inset={false} onChange={onChange} onBack={() => {}} onOpenChat={openChat} />);
     return { onChange, openChat, plan: screen.getByRole("list", { name: "Plan" }) };
   };
   const step = (n: number) => screen.getByRole("textbox", { name: `Step ${n}` });
@@ -1029,12 +1030,18 @@ describe("plan review (Warpcore U-12)", () => {
     expect(screen.getByRole("button", { name: "Start" })).toHaveAccessibleDescription(EVERY_STEP_EMPTY);
     cleanup();
     const start = vi.spyOn(api, "startTask");
-    renderPlan({}, false);
+    renderPlan({}, CANT_RUN);
     const off = screen.getByRole("button", { name: "Start" });
     expect(off).toHaveAttribute("aria-disabled", "true");
     expect(off).toHaveAccessibleDescription(CANT_RUN);
     fireEvent.click(off);
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("gives the server's own reason when there's something to do about it", () => {
+    expect(cantRun({ tasks: [], available: true })).toBeNull();
+    expect(cantRun({ tasks: [], available: false })).toBe(CANT_RUN);
+    expect(cantRun({ tasks: [], available: false, unavailable: "Sign in to Claude Code." })).toBe("Sign in to Claude Code.");
   });
 
   it("says a failed start in the server's words, and keeps the steps", async () => {

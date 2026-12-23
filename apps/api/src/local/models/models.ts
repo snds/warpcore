@@ -422,6 +422,8 @@ export function createLocalModels({
   return {
     gateway,
     providers,
+    /** The Claude Code that tasks run on: its file while it's signed in and in use here, or null. */
+    claudeProgram: () => (view.list.providers.some((it) => it.id === CLAUDE_CODE && it.connected) ? claudeCode.program() : null),
     thisComputer: {
       status: async () => {
         await refresh();

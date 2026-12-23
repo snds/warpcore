@@ -133,6 +133,10 @@ describe("the tools on this computer", () => {
     expect(calls.some((it) => it.startsWith("ssh"))).toBe(false);
     expect(JSON.stringify(github)).not.toMatch(/t-ana|t-work|gho_/);
 
+    // Accepting a task's changes uses the repo's own account, whatever its case.
+    expect(await tools.signInFor("acme/app")).toBe("t-work");
+    expect(await tools.signInFor("ANA/site")).toBe("t-ana");
+
     const after = await tools.link({ repo: "lost/old", login: "ana" });
     expect(after.github.unmatched).toEqual([]);
     expect(await readFile(join(home, "data", "tools.json"), "utf8")).not.toMatch(/t-ana|t-work|gho_/);
@@ -142,6 +146,8 @@ describe("the tools on this computer", () => {
     await repo("Projects/app", "https://github.com/acme/app.git");
     const { tools } = computer({ gh: false, stored: "t-ana" });
     expect((await tools.status()).github).toMatchObject({ state: "ready", accounts: [{ login: "ana", kind: null, repos: 1 }], unmatched: [], canSignIn: false });
+    expect(await tools.signInFor("acme/app")).toBe("t-ana");
+    expect(await computer({ gh: false }).tools.signInFor("acme/app")).toBeNull();
   });
 
   it("asks SSH only when nothing else knows", async () => {
