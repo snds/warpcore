@@ -10,6 +10,7 @@ import { useViewer } from "../shell/status";
 import { useAllTasks } from "../tasks/tasks-state";
 import { HomeBoard } from "./home-board";
 import { useReminders } from "./reminders";
+import { useConnectorExpiry } from "../shell/connector-expiry";
 import "./install-offer";
 import { phoneAnswered, setupAnswered } from "./setup-answered";
 
@@ -58,6 +59,7 @@ export function Home({ composer }: { composer: ReactNode }) {
   const { tasks: all, failed, load } = useAllTasks();
   const projects = useProjects(sessions);
   const reminders = useReminders();
+  const expiry = useConnectorExpiry(true);
 
   // Chats waiting on an ask form's answers count as needing the person (audit G4).
   const asking = sessions.filter((s) => s.asking && !s.archivedAt);
@@ -121,6 +123,8 @@ export function Home({ composer }: { composer: ReactNode }) {
               reminders={reminders.runs}
               onReminderDone={reminders.dismiss}
               asking={asking}
+              connector={expiry.connector}
+              onConnectorLater={expiry.notNow}
               setup={
                 <Suspense fallback={null}>
                   {(here || !setupAnswered() || (phone && !phoneAnswered())) && <FirstDays here={here} />}
