@@ -9,6 +9,7 @@ import { wordsFor } from "./models/words";
 import { WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
 import { connectorsChanged } from "../shell/ftu-setup";
+import { useFieldCheck } from "../layout/field-check";
 import { navigate } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
 import { RowChevron, RowGroup } from "../shell/row-group";
@@ -49,8 +50,9 @@ export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone
   const [draft, setDraft] = useState({ clientId: "", clientSecret: "", teamKey: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = draft.clientId.trim() && draft.clientSecret.trim() && draft.teamKey.trim();
+  const { asked, pass } = useFieldCheck(formId);
   const connect = async () => {
+    if (busy || !pass(Boolean(draft.clientId.trim() && draft.clientSecret.trim() && draft.teamKey.trim()))) return;
     setBusy(true);
     setError(null);
     try {
@@ -73,7 +75,7 @@ export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone
           <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} loading={busy} disabled={!ready} disabledReason="Fill in all three">
+          <Button type="submit" form={formId} loading={busy}>
             Connect
           </Button>
         </>
@@ -82,15 +84,16 @@ export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone
       <form
         id={formId}
         aria-label="Connect Linear"
+        noValidate
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           void connect();
         }}
       >
-        <TextField label="Client ID" autoFocus spellCheck={false} autoComplete="off" value={draft.clientId} onChange={(e) => setDraft({ ...draft, clientId: e.target.value })} disabled={busy} required />
-        <SecretField mode="edit" label="Client secret" value={draft.clientSecret} onChange={(clientSecret) => setDraft({ ...draft, clientSecret })} disabled={busy} />
-        <TextField label="Team key" placeholder="The letters before each issue number, like ENG" spellCheck={false} autoComplete="off" maxLength={10} value={draft.teamKey} onChange={(e) => setDraft({ ...draft, teamKey: e.target.value.toUpperCase() })} disabled={busy} required />
+        <TextField label="Client ID" autoFocus spellCheck={false} autoComplete="off" value={draft.clientId} onChange={(e) => setDraft({ ...draft, clientId: e.target.value })} disabled={busy} required error={asked && !draft.clientId.trim() ? "Enter the client ID." : undefined} />
+        <SecretField mode="edit" label="Client secret" value={draft.clientSecret} onChange={(clientSecret) => setDraft({ ...draft, clientSecret })} disabled={busy} required error={asked && !draft.clientSecret.trim() ? "Enter the client secret." : undefined} />
+        <TextField label="Team key" placeholder="The letters before each issue number, like ENG" spellCheck={false} autoComplete="off" maxLength={10} value={draft.teamKey} onChange={(e) => setDraft({ ...draft, teamKey: e.target.value.toUpperCase() })} disabled={busy} required error={asked && !draft.teamKey.trim() ? "Enter the team key." : undefined} />
         {error && (
           <p role="alert" className="type-caption text-critical-text">
             {error}

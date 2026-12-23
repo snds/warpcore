@@ -241,15 +241,18 @@ describe("the Providers section", () => {
     ).toBeNull();
   });
 
-  it("asks for the account ID where it's needed, says why Connect is off, and sends both", async () => {
+  it("asks for the account ID where it's needed, says what is missing on the fields, and sends both", async () => {
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     const connect = vi.spyOn(api, "connectProvider").mockResolvedValue(LIST);
     render(<ProviderSettings />);
     const dialog = await detail("Connect Cloudflare Workers AI");
     expect(dialog.getByText("Providers · Free")).toBeTruthy();
-    expect(dialog.getByText("Needs a Cloudflare Workers AI API key.")).toBeTruthy();
+    expect(dialog.queryByText("Enter your Cloudflare Workers AI API key.")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+    expect(dialog.getByText("Enter your Cloudflare Workers AI API key.")).toBeTruthy();
+    expect(connect).not.toHaveBeenCalled();
     fireEvent.change(dialog.getByLabelText("Cloudflare Workers AI API key", { exact: true }), { target: { value: "cf-token-value" } });
-    expect(dialog.getByText("Needs an account ID: 32 characters, 0 to 9 and a to f.")).toBeTruthy();
+    expect(dialog.getByText("Enter the account ID: 32 characters, 0 to 9 and a to f.")).toBeTruthy();
     fireEvent.change(dialog.getByLabelText("Account ID"), {
       target: { value: "0123456789abcdef0123456789abcdef" },
     });
@@ -445,7 +448,9 @@ describe("the Providers section", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Any OpenAI-compatible address/ }));
     const form = within(await screen.findByRole("form", { name: "Add endpoint" }));
-    expect(screen.getByText("Needs a name, an http or https address, and one model.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    for (const words of ["Enter a name.", "Enter an http or https address.", "Enter a model here or below."]) expect(form.getByText(words)).toBeTruthy();
+    expect(add).not.toHaveBeenCalled();
     fireEvent.change(form.getByLabelText("Name"), {
       target: { value: "LAN box" },
     });

@@ -3,6 +3,7 @@ import { AdaptiveDialog, Banner, Button, ConfirmDialog, FilterChip, FilterChipGr
 import type { Session, UpdateSessionRequest } from "@warpcore/contracts";
 import { api, wordsFor } from "./api";
 import { UNTITLED_CHAT } from "./title";
+import { useFieldCheck, NAME_NEEDED } from "../layout/field-check";
 
 /** Keeps a layer open when what it asked for didn't work, and says why inside it. */
 export function useAttempt(onDone: () => void) {
@@ -35,8 +36,7 @@ export function OneFieldLayer({
   changed,
   busy,
   problem,
-  saveOff,
-  saveReason,
+  missing = false,
   saveLabel = "Save",
   onSave,
   onClose,
@@ -47,19 +47,21 @@ export function OneFieldLayer({
   changed: boolean;
   busy: boolean;
   problem: string | null;
-  saveOff: boolean;
-  saveReason?: string;
+  /** The field is empty and has to be filled in: Save marks it instead of saving. */
+  missing?: boolean;
   /** The primary's words. Default "Save". */
   saveLabel?: string;
   onSave: () => void;
   onClose: () => void;
-  children: ReactNode;
+  /** The fields. `asked` is whether Save was pressed while something was missing: the field shows its error. */
+  children: (asked: boolean) => ReactNode;
 }) {
   const formId = useId();
+  const { asked, pass } = useFieldCheck(formId);
   const [asking, setAsking] = useState(false);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!saveOff && !busy) onSave();
+    if (!busy && pass(!missing)) onSave();
   };
   return (
     <>
@@ -78,14 +80,14 @@ export function OneFieldLayer({
             <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" form={formId} loading={busy} disabled={saveOff} focusableWhenDisabled disabledReason={saveOff ? saveReason : undefined}>
+            <Button type="submit" form={formId} loading={busy}>
               {saveLabel}
             </Button>
           </>
         }
       >
         <form id={formId} className="flex flex-col gap-4" onSubmit={submit}>
-          {children}
+          {children(asked)}
           {problem && <Banner tone="critical" size="compact" body={problem} />}
         </form>
       </AdaptiveDialog>
@@ -103,7 +105,7 @@ export function OneFieldLayer({
   );
 }
 
-/** Rename (Warpcore U-06): the name filled in and selected, 200 characters at most, Save off while it's empty. */
+/** Rename (Warpcore U-06): the name filled in and selected, 200 characters at most. Saving it empty says so on the field. */
 export function RenameDialog({ session, onClose, onChange }: DialogProps) {
   const was = session.title ?? "";
   const [title, setTitle] = useState(was);
@@ -121,12 +123,11 @@ export function RenameDialog({ session, onClose, onChange }: DialogProps) {
       changed={title !== was}
       busy={busy}
       problem={problem}
-      saveOff={!trimmed}
-      saveReason="A name is needed."
+      missing={!trimmed}
       onSave={() => void attempt(() => onChange(session.id, { title: trimmed }))}
       onClose={onClose}
     >
-      <TextField ref={field} label="Name" autoFocus maxLength={200} disabled={busy} value={title} onChange={(e) => setTitle(e.target.value)} />
+      {(asked) => <TextField ref={field} label="Name" autoFocus maxLength={200} disabled={busy} value={title} error={asked && !trimmed ? NAME_NEEDED : undefined} onChange={(e) => setTitle(e.target.value)} />}
     </OneFieldLayer>
   );
 }
@@ -149,10 +150,11 @@ export function ProjectDialog({ session, projects, onClose, onChange }: DialogPr
       changed={project !== was}
       busy={busy}
       problem={problem}
-      saveOff={false}
       onSave={() => void attempt(() => onChange(session.id, { projectTag: trimmed || null }))}
       onClose={onClose}
     >
+      {() => (
+        <>
       <TextField label="Project" autoFocus maxLength={100} disabled={busy} value={project} onChange={(e) => setProject(e.target.value)} />
       {offered.length > 0 && (
         <FilterChipGroup type="single" label="Your projects" value={offered.includes(trimmed) ? trimmed : null} onValueChange={(name) => setProject(name)}>
@@ -162,6 +164,8 @@ export function ProjectDialog({ session, projects, onClose, onChange }: DialogPr
             </FilterChip>
           ))}
         </FilterChipGroup>
+      )}
+        </>
       )}
     </OneFieldLayer>
   );

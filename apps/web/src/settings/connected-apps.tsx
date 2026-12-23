@@ -4,6 +4,7 @@ import { AbilityRule, AddAppResponse, AppAddress, ConnectedAppView, FoundApp, li
 import { z } from "zod";
 import { apiRequest } from "../chat/api";
 import { RowGroup } from "../shell/row-group";
+import { useFieldCheck } from "../layout/field-check";
 import { wordsFor } from "./models/words";
 
 /** Settings › Connectors, for the person's other apps: add, sign in, manage, and remove (canvas approved 2026-12-22). */
@@ -66,7 +67,9 @@ export function AddByAddress({ onClose, onFound }: { onClose: () => void; onFoun
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { asked, pass } = useFieldCheck(formId);
   const look = async () => {
+    if (busy || !pass(url.trim() !== "")) return;
     const address = AppAddress.safeParse(url);
     if (!address.success) return setError("Use an https address on the internet, with no login or ? in it.");
     setBusy(true);
@@ -90,7 +93,7 @@ export function AddByAddress({ onClose, onFound }: { onClose: () => void; onFoun
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} loading={busy} disabled={!url.trim()} disabledReason="Type an address">
+          <Button type="submit" form={formId} loading={busy}>
             Continue
           </Button>
         </>
@@ -113,7 +116,7 @@ export function AddByAddress({ onClose, onFound }: { onClose: () => void; onFoun
           autoComplete="off"
           placeholder="https://tools.example.com/mcp"
           helper="The MCP address, from the app's own help page."
-          error={error ?? undefined}
+          error={error ?? (asked && !url.trim() ? "Enter an address." : undefined)}
           value={url}
           onChange={(e) => {
             setUrl(e.target.value);

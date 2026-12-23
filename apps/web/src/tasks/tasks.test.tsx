@@ -790,7 +790,7 @@ describe("New task (Warpcore U-11)", () => {
   }
   const field = (dialog: HTMLElement, name: string) => within(dialog).getByRole("textbox", { name });
 
-  it("asks for the task first, then the chat, the repo and branch, the alias, the cap and the fixed review, with Plan off until a task", async () => {
+  it("asks for the task first, then the chat, the repo and branch, the alias, the cap and the fixed review, and Plan with no task says so on the field", async () => {
     const { dialog } = await openForm();
     await waitFor(() => expect(field(dialog, "Task")).toHaveFocus());
     const names = within(dialog).getAllByRole("textbox").map((el) => el.getAttribute("aria-label") ?? document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent ?? (el as HTMLInputElement).labels?.[0]?.textContent);
@@ -804,8 +804,10 @@ describe("New task (Warpcore U-11)", () => {
     expect(within(dialog).getByRole("group", { name: "Review" }).textContent).toContain("Always");
     expect(within(dialog).queryByRole("switch")).toBeNull();
     const plan = screen.getByRole("button", { name: "Plan" });
-    expect(plan).toHaveAttribute("aria-disabled", "true");
-    expect(plan).toHaveAccessibleDescription("Needs a task.");
+    expect(field(dialog, "Task")).not.toHaveAttribute("aria-invalid");
+    fireEvent.click(plan);
+    expect(field(dialog, "Task")).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByText("Enter a task.")).toBeTruthy();
   });
 
   it("mirrors the task's first line in the title, and names the repo in the overline once it's a good one", async () => {
@@ -840,8 +842,8 @@ describe("New task (Warpcore U-11)", () => {
     fireEvent.change(field(dialog, "Repo"), { target: { value: "https://github.com/snds/x.git" } });
     for (const bad of ["12", "1.234", "-1", "two"]) {
       fireEvent.change(field(dialog, "Budget cap"), { target: { value: bad } });
-      expect(screen.getByRole("button", { name: "Plan" })).toHaveAccessibleDescription("From $0 to $10, in whole cents.");
       fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+      expect(field(dialog, "Budget cap")).toHaveAccessibleDescription(/From \$0 to \$10, in whole cents\./);
       fireEvent.keyDown(field(dialog, "Task"), { key: "Enter", ctrlKey: true });
     }
     fireEvent.blur(field(dialog, "Budget cap"));

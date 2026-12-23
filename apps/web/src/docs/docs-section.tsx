@@ -1,6 +1,7 @@
 import { AppFrameDetail, AppFrameList, EmptyState, useAppFrame } from "@unicron/ui";
 import { DOCS_PATH, type Route } from "../chat/route";
 import { goBack } from "../shell/navigation";
+import { PAGE_TOP } from "../layout/measure";
 import { ShellNotices } from "../shell/notices";
 import { scrollContentToTop, useReselect, useSectionRefresh } from "../shell/refresh";
 import { DocReader } from "./doc-reader";
@@ -15,7 +16,7 @@ import { docsShape, DocsList, DocsListsReload, useDocsLists } from "./docs-list"
  * - Narrower, the list is the screen and a doc is pushed over it; Back returns to the list.
  */
 export function DocsSection({ route }: { route: Route }) {
-  const { split } = useAppFrame();
+  const { split, phone } = useAppFrame();
   const lists = useDocsLists();
   const refresh = useSectionRefresh(lists.load);
   // A second press on the Docs tab: the list, its top, and every read again (the shell's defaults).
@@ -32,13 +33,18 @@ export function DocsSection({ route }: { route: Route }) {
         <DocsList lists={lists} openId={id} />
       </AppFrameList>
       {reader && (
-        <AppFrameDetail open={id !== null} size="fill" onBack={() => goBack(DOCS_PATH)} backLabel="Back to Library" aria-label="Doc">
-          {/* The wider of the two: a banner keeps the width it has on every other page (Sean, 2026-12-22). */}
-          <ShellNotices />
+        <AppFrameDetail bleed={id !== null} open={id !== null} size="fill" onBack={() => goBack(DOCS_PATH)} backLabel="Back to Library" aria-label="Doc">
           {id ? (
-            <DocReader key={id} docId={id} layout="page" />
+            <div className={phone ? undefined : `flex h-full min-h-0 flex-col ${PAGE_TOP} ${split ? "" : "ps-4"}`}>
+              {/* The wider of the two: a banner keeps the width it has on every other page (Sean, 2026-12-22). */}
+              <ShellNotices />
+              <DocReader key={id} docId={id} layout="page" />
+            </div>
           ) : (
-            <EmptyState icon="document" title="Nothing open" body="Pick a doc to see it here." />
+            <>
+              <ShellNotices />
+              <EmptyState icon="document" title="Nothing open" body="Pick a doc to see it here." />
+            </>
           )}
         </AppFrameDetail>
       )}

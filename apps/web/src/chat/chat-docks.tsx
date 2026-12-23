@@ -54,7 +54,7 @@ export function Checklist({ items }: { items: ChecklistItem[] }) {
         <CollapsibleContent>
           <ul
             aria-label="Plan"
-            className="flex max-h-40 flex-col gap-1 overflow-y-auto px-3 pb-2"
+            className="flex max-h-40 flex-col gap-1 overflow-y-auto px-3 pb-2 pointer-fine:fade-y"
           >
             {items.map((item, i) => (
               <li

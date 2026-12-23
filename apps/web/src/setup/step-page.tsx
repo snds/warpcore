@@ -20,7 +20,7 @@ export function StepPage({
 }) {
   return (
     <main className="flex h-full min-w-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-8 pt-10 pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-8 pt-10 pb-6 pointer-fine:fade-y">
         <div className="flex max-w-xl flex-col gap-5">
           <div className="flex flex-col gap-1.5">
             {/* Focused when the step changes, so a screen reader starts from the new page. */}

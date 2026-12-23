@@ -82,7 +82,7 @@ function Steps({ host, status, onReport }: { host: SetupHost; status: SetupStatu
         <div className="px-3">
           <AppLockup name="Warpcore" size="s" />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto pointer-fine:fade-y">
           <StepRail aria-label="Setup steps">
             {steps.map((step, i) => (
               <StepRailItem

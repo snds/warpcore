@@ -40,7 +40,7 @@ export function AppAsk({ reply, ask }: { reply: Reply; ask: ReplyAsk }) {
           <Collapsible>
             <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>What it sends</CollapsibleTrigger>
             <CollapsibleContent>
-              <ul aria-label="What it sends" className="flex max-h-64 flex-col gap-1 overflow-y-auto pt-1">
+              <ul aria-label="What it sends" className="flex max-h-64 flex-col gap-1 overflow-y-auto pt-1 pointer-fine:fade-y">
                 {lines.map((line, i) => (
                   <li key={i} className="type-meta whitespace-pre-wrap break-words text-text-secondary">
                     {line}

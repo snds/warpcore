@@ -650,7 +650,7 @@ test.describe("this chat's tasks and canvases", () => {
     // The chat's last task says where its work happens.
     await expect(form.getByRole("textbox", { name: "Repo" })).toHaveValue("https://github.com/snds/earlier.git");
     await expect(form.getByRole("textbox", { name: "Branch" })).toHaveValue("dev");
-    await expect(form.getByRole("button", { name: "Plan" })).toBeDisabled();
+    await expect(form.getByRole("button", { name: "Plan" })).toBeEnabled();
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
     await form.getByRole("button", { name: "Plan" }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=task:${TASK}$`));

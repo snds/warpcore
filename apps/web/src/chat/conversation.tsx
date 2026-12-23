@@ -50,6 +50,7 @@ import { quoteLine } from "./reply-quote";
 import { foldedLine, stepTime, type ReplyStep } from "./reply-steps";
 import { usd } from "./provenance";
 import { count, meta, counted } from "../shell/format";
+import { MEASURE } from "../layout/measure";
 import { useShellNotices } from "../shell/notices";
 import { usePinScrolledFrame } from "../shell/primary";
 import { goBack, openBeside, useRoute } from "../shell/navigation";
@@ -459,12 +460,14 @@ function FoldedSteps({ steps }: { steps: ReplyStep[] }) {
 /** Opening a chat: three messages' worth of skeleton, a reply, the person's, a reply. */
 function OpeningMessages() {
   return (
-    <div aria-busy="true" aria-label="Opening the chat" role="group" className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden p-3">
+    <div aria-busy="true" aria-label="Opening the chat" role="group" className={`flex min-h-0 flex-1 flex-col overflow-hidden pt-(--page-top) ${MEASURE}`}>
+      <div className="flex flex-col gap-5 p-3">
       <Skeleton variant="row" />
       <div className="w-full max-w-(--c-chat-bubble-max) self-end">
         <Skeleton variant="row" />
       </div>
       <Skeleton variant="row" />
+      </div>
     </div>
   );
 }
@@ -649,7 +652,9 @@ function MessageList({ stopping }: { stopping: boolean }) {
         // the phone's column something to scroll. `overscroll-contain` keeps iOS's bounce from carrying on to the page.
         // `overflow-x-hidden`: a row's hit area reached 4 px past the edge, and iOS let the whole thread be dragged
         // sideways (phone QA, 2026-11-27). Code blocks and tables scroll inside their own boxes.
-        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-3 outline-none pointer-fine:fade-y"
+        // The scroller is as wide as the column, so its bar stands at the far edge; the messages keep to the measure inside.
+        // The bar's room is kept on both sides, so they stay in line with the box under them.
+        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pt-(--page-top) outline-none pointer-fine:fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
         onWheel={stopSkipping}
@@ -666,7 +671,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
           nearTop(el);
         }}
       >
-
+        <div className={MEASURE}>
+        <div className="flex flex-col gap-4 p-3">
         {placed.before.length > 0 && <InlineTasks tasks={placed.before} />}
         {messages.map((message, at) => (
           <Fragment key={message.id}>
@@ -707,6 +713,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
             {notice}
           </p>
         )}
+        </div>
+        </div>
       </div>
       {!phoneFrame && <MessageMinimap messages={messages} list={list} />}
       {/* Over the list, not in it, so nothing being read moves while it shows. */}
@@ -947,7 +955,7 @@ export function Conversation() {
   // The address names a chat the server doesn't have (U-07).
   if (missing && route.kind === "session" && route.id === missing) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col p-3">
+      <div className={`flex min-h-0 flex-1 flex-col pt-(--page-top) ${MEASURE}`}>
         <EmptyState
           title="This chat isn't here"
           body="It may have been deleted on another device."
@@ -993,7 +1001,7 @@ export function Conversation() {
       <FoldPanes split="rows" className="flex-col">
         {fresh ? (
           // The greeting stands just above the box, where the first message will go, on every size (page review, New chat).
-          <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden pt-4">
+          <div className={`flex min-h-0 flex-1 flex-col justify-end overflow-hidden pt-4 ${MEASURE}`}>
             <div className="w-full px-3">
               <NewChat canConnect={canConnect} headed={list.phoneHead} />
             </div>
@@ -1003,7 +1011,7 @@ export function Conversation() {
         ) : (
           <MessageList stopping={stopping} />
         )}
-        <div className="flex flex-col">
+        <div className={`flex flex-col ${MEASURE}`}>
           {/* The composer and its room below: where the chat's foot stands on a phone's bottom row. */}
           <div data-chat-composer="" className="flex w-full flex-col gap-2 px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
             {!fresh && <ContinueChip />}

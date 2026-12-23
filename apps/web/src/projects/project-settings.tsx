@@ -146,9 +146,6 @@ function ProjectInstructions({ project }: { project: Project }) {
           loading={busy}
           disabled={!changed}
           focusableWhenDisabled
-          disabledReason={
-            changed ? undefined : "Change the instructions first."
-          }
           onClick={() => void save()}
         >
           Save

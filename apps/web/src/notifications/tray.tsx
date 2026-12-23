@@ -259,7 +259,7 @@ export function TrayPanel({ onLeave = () => {}, page = false, head }: { onLeave?
           <FilterChip value="snoozed">Snoozed</FilterChip>
         </FilterChipGroup>
       </div>
-      <div className={page ? "flex flex-col" : "flex max-h-140 min-h-0 flex-col overflow-y-auto rule-t"}>
+      <div className={page ? "flex flex-col" : "flex max-h-140 min-h-0 flex-col overflow-y-auto rule-t pointer-fine:fade-y"}>
         {show === "snoozed" ? (
           away.length ? (
             <ul aria-label="Snoozed" className={list}>

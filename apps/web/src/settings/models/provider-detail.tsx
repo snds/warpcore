@@ -26,6 +26,7 @@ import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
 import { applyProviders, useProviders } from "./providers-store";
 import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, SIGN_IN_LINE, TRAINS, wordsFor } from "./words";
+import { useFieldCheck, NAME_NEEDED } from "../../layout/field-check";
 
 type Busy = null | "connect" | "save" | "signin";
 type Asking = null | "disconnect" | "remove" | "discard";
@@ -87,7 +88,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   const keyShown = mode === "connect" ? !provider.signIn || pasting : replacing;
   const accountOk = !provider.needsAccountId || ACCOUNT_ID.test(account.trim());
   const keyReady = key.trim() !== "" && accountOk;
-  const keyReason = keyReady ? undefined : !key.trim() ? `Needs a ${provider.label} API key.` : "Needs an account ID: 32 characters, 0 to 9 and a to f.";
+  const { asked, pass } = useFieldCheck(formId);
 
   /** Only what changed: a new name, and each alias whose model changed (emptied is off). */
   const changes = (): EditProviderRequest | null => {
@@ -105,7 +106,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   };
   const typed = key !== "" || account !== "";
   const dirty = typed || (mode === "edit" && changes() !== null);
-  const saveReason = label.trim() ? (replacing && key.trim() && !accountOk ? keyReason : undefined) : "Needs a name.";
+  const canSave = label.trim() !== "" && !(replacing && key.trim() && !accountOk);
 
   const done = (next: ProvidersResponse) => {
     applyProviders(next);
@@ -124,7 +125,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   };
 
   const connect = async () => {
-    if (!keyReady || busy) return;
+    if (busy || !pass(keyReady)) return;
     setBusy("connect");
     setKeyError(null);
     try {
@@ -138,7 +139,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   };
 
   const save = async () => {
-    if (busy || saveReason) return;
+    if (busy || !pass(canSave)) return;
     const change = changes();
     const withKey = replacing && key.trim() !== "";
     if (!change && !withKey) return close();
@@ -212,7 +213,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
           maxLength={32}
           disabled={busy !== null}
           helper="32 characters, 0 to 9 and a to f."
-          error={account.trim().length === 32 && !accountOk ? "Only 0 to 9 and a to f." : undefined}
+          error={account.trim().length === 32 && !accountOk ? "Only 0 to 9 and a to f." : asked && !accountOk ? "Enter the account ID: 32 characters, 0 to 9 and a to f." : undefined}
         />
       )}
       <SecretField
@@ -222,7 +223,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         onChange={setKey}
         disabled={busy !== null}
         required
-        error={keyError ?? undefined}
+        error={keyError ?? (asked && mode === "connect" && !key.trim() ? `Enter your ${provider.label} API key.` : undefined)}
         description={
           provider.keysUrl ? (
             <a className="underline" href={provider.keysUrl} target="_blank" rel="noreferrer noopener">
@@ -235,7 +236,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   );
 
   const connectButton = (block: boolean) => (
-    <Button type="submit" form={formId} block={block} loading={busy === "connect"} disabled={!keyReady} disabledReason={keyReason}>
+    <Button type="submit" form={formId} block={block} loading={busy === "connect"}>
       Connect
     </Button>
   );
@@ -326,7 +327,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         )}
       </div>
       {replacing && keyFields}
-      <TextField ref={nameField} label="Name" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} disabled={busy !== null} required />
+      <TextField ref={nameField} label="Name" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} disabled={busy !== null} required error={asked && !label.trim() ? NAME_NEEDED : undefined} />
       {provider.aliases.map(({ alias }) => (
         <TextField
           key={alias}
@@ -348,6 +349,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
       id={formId}
       aria-label={canEdit ? (mode === "edit" ? `Edit ${provider.label}` : `Connect ${provider.label}`) : provider.label}
       data-provider-detail={provider.id}
+      noValidate
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
@@ -367,7 +369,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   );
   const primary =
     mode === "edit" ? (
-      <Button type="submit" form={formId} loading={busy === "save"} disabled={Boolean(saveReason)} disabledReason={saveReason}>
+      <Button type="submit" form={formId} loading={busy === "save"}>
         Save
       </Button>
     ) : keyShown ? (
@@ -432,7 +434,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         <DetailChrome
           back={{ onBack: tryClose, label: "Back to Providers" }}
           actions={
-            canEdit && mode === "edit" ? <FloatButton size="l" kind="primary" icon="checkmark" label="Save" disabled={busy !== null || Boolean(saveReason)} onClick={() => void save()} /> : undefined
+            canEdit && mode === "edit" ? <FloatButton size="l" kind="primary" icon="checkmark" label="Save" disabled={busy !== null} onClick={() => void save()} /> : undefined
           }
         />
         <AppFrameColumn aria-label={provider.label}>
