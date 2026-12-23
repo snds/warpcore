@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage, Button, TextField } from "@unicron/ui";
+import { onThisComputer } from "../shell/projects";
 import { displayName, initialsOf, photoFrom, saveProfile, useProfile } from "../shell/profile";
+import { YourServerSettings } from "./your-server";
 
 /**
  * Profile (Sean, 2026-11-28): the name the app calls you by and your photo, so it never makes a name out of a
@@ -84,7 +86,7 @@ export function ProfileSettings({ viewer }: { viewer: string | null | undefined 
           maxLength={80}
           autoComplete="name"
           placeholder={displayName(undefined, viewer)}
-          helper={viewer ? `Signed in as ${viewer}` : undefined}
+          helper={viewer && !onThisComputer(viewer) ? `Signed in as ${viewer}` : undefined}
           error={error ?? undefined}
           disabled={busy}
         />
@@ -96,6 +98,7 @@ export function ProfileSettings({ viewer }: { viewer: string | null | undefined 
           </div>
         ) : null}
       </form>
+      {onThisComputer(viewer) ? <YourServerSettings /> : null}
     </div>
   );
 }

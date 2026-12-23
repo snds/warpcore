@@ -1,15 +1,14 @@
-import { FieldRow, FilterChip, FilterChipGroup, Tooltip, TooltipContent, TooltipTrigger, useAppFrame } from "@unicron/ui";
+import { FieldRow, FilterChip, FilterChipGroup, useAppFrame } from "@unicron/ui";
 import type { Theme } from "../theme";
 
 /**
- * The three choices, named after the grounds (decisions §5, Warpcore U-24). The stored values stay
- * light, dark and system in `warpcore.theme`, so nothing already saved changes; light and dark show
- * only in the tooltips.
+ * The three choices, in the words people know (Sean, 2026-12-22; they were the grounds' names, Stone and
+ * Graphite). The same words are stored in `warpcore.theme`.
  */
-export const THEME_CHOICES: { value: Theme; label: string; tip?: string }[] = [
+export const THEME_CHOICES: { value: Theme; label: string }[] = [
   { value: "system", label: "System" },
-  { value: "light", label: "Stone", tip: "Light" },
-  { value: "dark", label: "Graphite", tip: "Dark" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
 ];
 
 const isTheme = (value: string): value is Theme => value === "light" || value === "dark" || value === "system";
@@ -24,18 +23,11 @@ export function AppearanceSettings({ theme, onTheme }: { theme: Theme; onTheme: 
   return (
     <FieldRow size={phone ? "stacked" : "default"} label="Theme">
       <FilterChipGroup type="single" label="Theme" value={theme} onValueChange={(next) => isTheme(next) && onTheme(next)}>
-        {THEME_CHOICES.map((choice) =>
-          choice.tip ? (
-            <Tooltip key={choice.value}>
-              <TooltipTrigger render={<FilterChip value={choice.value}>{choice.label}</FilterChip>} />
-              <TooltipContent>{choice.tip}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <FilterChip key={choice.value} value={choice.value}>
-              {choice.label}
-            </FilterChip>
-          ),
-        )}
+        {THEME_CHOICES.map((choice) => (
+          <FilterChip key={choice.value} value={choice.value}>
+            {choice.label}
+          </FilterChip>
+        ))}
       </FilterChipGroup>
     </FieldRow>
   );

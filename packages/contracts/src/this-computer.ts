@@ -98,3 +98,23 @@ export type WorkspaceProjectsResponse = z.infer<typeof WorkspaceProjectsResponse
 /** POST /api/this-computer/projects: adds them, and answers with what's still left. */
 export const AddWorkspaceProjectsRequest = z.object({ folders: z.array(WorkspaceFolder).min(1).max(200) }).strict();
 export type AddWorkspaceProjectsRequest = z.infer<typeof AddWorkspaceProjectsRequest>;
+
+/** `not-warpcore`: something else answers there. `sign-in`: the browser came back without one, or never did. */
+export const ServerTrouble = z.enum(["address", "unreachable", "not-warpcore", "sign-in"]);
+export type ServerTrouble = z.infer<typeof ServerTrouble>;
+/** GET /api/this-computer/server: the person's own Warpcore server, which the desktop app keeps in step with. */
+export const YourServer = z.object({
+  state: z.enum(["off", "waiting", "on", "expired"]),
+  url: z.string().url().nullable(),
+  email: z.string().nullable(),
+  /** While waiting: what the page in the browser should show too. */
+  code: z.string().nullable(),
+  signInUrl: z.string().url().nullable(),
+  /** False when it didn't answer last time. This computer catches up later. */
+  reached: z.boolean(),
+  failed: ServerTrouble.nullable(),
+});
+export type YourServer = z.infer<typeof YourServer>;
+/** POST /api/this-computer/server/sign-in */
+export const ServerSignInRequest = z.object({ address: z.string().max(300) }).strict();
+export type ServerSignInRequest = z.infer<typeof ServerSignInRequest>;

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AutomationRun, Project, TaskView } from "@warpcore/contracts";
+import type { AutomationRun, ConnectorView, Project, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { HomeBoard } from "./home-board";
 
@@ -146,5 +146,25 @@ describe("Home with only Done work (Sean, 2026-11-29)", () => {
     expect(screen.getByRole("menuitem", { name: "Open chat" })).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(await screen.findByRole("alertdialog", { name: "Delete this task?" }).catch(() => screen.findByRole("dialog", { name: "Delete this task?" }))).toBeTruthy();
+  });
+});
+
+describe("a connector's sign-in running out (Sean, 2026-12-22)", () => {
+  const linear: ConnectorView = { id: "linear", name: "Linear", usedBy: "Task status mirror", state: "expiring", expiresAt: "2026-12-25T00:00:00.000Z", daysLeft: 3, source: "synapse", canConnect: true };
+
+  it("is one row under Needs you, with Reconnect and Not now", async () => {
+    const later = vi.fn();
+    render(<HomeBoard tasks={[]} projects={[]} connector={linear} onConnectorLater={later} />);
+    const needs = within(screen.getByRole("list", { name: "Needs you" }));
+    expect(await needs.findByText("Linear's sign-in runs out in 3 days")).toBeTruthy();
+    expect(needs.getByRole("link", { name: "Reconnect: Linear" }).getAttribute("href")).toBe("/settings/connectors");
+    fireEvent.click(needs.getByRole("button", { name: /^Not now/ }));
+    expect(later).toHaveBeenCalled();
+  });
+
+  it("can't be put off once it has run out, and only opens where this person can't reconnect it", async () => {
+    render(<HomeBoard tasks={[]} projects={[]} connector={{ ...linear, state: "needs_signin", daysLeft: 0, canConnect: false }} />);
+    expect(await screen.findByRole("link", { name: "Open: Linear" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Not now/ })).toBeNull();
   });
 });

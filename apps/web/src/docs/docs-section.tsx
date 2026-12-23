@@ -28,12 +28,12 @@ export function DocsSection({ route }: { route: Route }) {
     <DocsListsReload.Provider value={lists.load}>
       {/* With nothing at all, the empty list has the room: a reader beside it would have nothing to pick. */}
       <AppFrameList size={empty && !id ? "fill" : "default"} onRefresh={refresh.onRefresh}>
-        {!pushed && <ShellNotices column="reading" />}
+        {!pushed && <ShellNotices />}
         <DocsList lists={lists} openId={id} />
       </AppFrameList>
       {(id || (split && !empty)) && (
         <AppFrameDetail open={id !== null} size="fill" onBack={() => goBack(DOCS_PATH)} backLabel="Back to Library" aria-label="Doc">
-          {pushed && <ShellNotices column="reading" />}
+          {pushed && <ShellNotices />}
           {id ? (
             <DocReader key={id} docId={id} layout="page" />
           ) : (

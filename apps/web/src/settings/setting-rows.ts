@@ -5,7 +5,7 @@ import type { SettingsSection } from "../chat/route";
  * its page and briefly marks the row. `label` is the row's own words, which is how the page finds it.
  */
 export const SETTING_ROWS: { label: string; section: SettingsSection; also?: string }[] = [
-  { label: "Theme", section: "appearance", also: "dark light graphite stone system" },
+  { label: "Theme", section: "appearance", also: "dark light system" },
   { label: "Before anything lands", section: "tasks", also: "review approve" },
   { label: "Download sources", section: "tasks", also: "registry npm" },
   { label: "Version", section: "about", also: "reload" },

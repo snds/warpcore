@@ -290,7 +290,7 @@ export function SpendPage() {
 
   return (
     <AppFrameColumn id="settings-spend" aria-label="Spend">
-      <ShellNotices />
+      <ShellNotices align="start" />
       {phone && (spend !== null || !failed) ? (
         <div className="flex flex-col gap-4 pb-6">
           {/* A phone names the page in the top bar, as every pushed screen does (phone review G1); wider screens name it in the shell. */}
