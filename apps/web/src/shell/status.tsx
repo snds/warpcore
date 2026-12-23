@@ -27,7 +27,7 @@ export function useViewer() {
         const me = body ? MeResponse.parse(body) : null;
         // The name and photo come with the answer, for everything that shows the person. With neither, the
         // address stands in, as it does before the answer: nothing to tell.
-        if (me?.profile?.name || me?.profile?.image) setProfile(me.profile);
+        if (me?.profile?.name || me?.profile?.image || me?.signedInAs) setProfile(me.profile, me.signedInAs);
         setViewer(me ? me.identity.email : null);
       })
       .catch(() => setViewer(null));

@@ -84,8 +84,14 @@ function useProjectRowsLoad(which: boolean | "all"): { projects: Project[]; fail
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const again = () => setVersion((v) => v + 1);
+    // Back on this page: another device may have changed one.
+    const back = () => document.visibilityState === "visible" && again();
     window.addEventListener(PROJECTS_CHANGED, again);
-    return () => window.removeEventListener(PROJECTS_CHANGED, again);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener(PROJECTS_CHANGED, again);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, []);
   useEffect(() => {
     let live = true;
@@ -131,9 +137,6 @@ const ROLE_MAILBOXES = new Set(["hello", "hi", "hey", "info", "contact", "mail",
 
 /** The desktop app running on its own: its server knows one person, whoever is at the computer. */
 export const onThisComputer = (viewer: string | null | undefined) => viewer?.endsWith("@this-computer.local") === true;
-
-/** The line under the person's name: the address they signed in with, or where Warpcore is when there was no sign-in. */
-export const accountLine = (viewer: string) => (onThisComputer(viewer) ? "On this computer" : viewer);
 
 /** A first name for a greeting, or nothing when the address doesn't hold one ("hello@" isn't a name). */
 export function greetingNameFrom(viewer: string | null | undefined): string | undefined {

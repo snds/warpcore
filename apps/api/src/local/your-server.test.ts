@@ -1,0 +1,224 @@
+import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Profile } from "@warpcore/contracts";
+import { ACCESS_HEADER } from "../access";
+import { createApp } from "../app";
+import type { Db } from "../db/client";
+import { appSettings } from "../db/schema";
+import { makeDeviceKey, openWith, sealFor } from "../devices/envelope";
+import { memoryProfiles, type ProfileStore } from "../profiles";
+import { createProjectStore } from "../projects/store";
+import { createSealer } from "../sources/seal";
+import { LOCAL_IDENTITY } from "./door";
+import { createYourServer, joinProfiles, serverAddress } from "./your-server";
+
+const HERE = LOCAL_IDENTITY.sub;
+const URL_ = "https://warpcore.example.com";
+const TOKEN = "ana.access.token";
+const none = undefined as never;
+let db: Db;
+
+/** A Warpcore server with Cloudflare Access in front: the token comes in one header and reaches the API in another. */
+function server() {
+  const profiles = memoryProfiles();
+  const at = { profiles, tokens: new Set([TOKEN]), up: true };
+  const ask = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (!at.up) throw new TypeError("fetch failed");
+    const url = new URL(String(input));
+    const token = new Headers(init?.headers).get("cf-access-token");
+    if (url.pathname === "/build.json" || !token || !at.tokens.has(token)) return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/login" } });
+    const sub = token === "other.token" ? "bo" : "ana";
+    if (url.pathname === "/api/projects") return Response.json({ projects: [] });
+    if (url.pathname === "/api/me/profile") return Response.json({ profile: await profiles.put(sub, JSON.parse(String(init?.body)) as Profile) });
+    return Response.json({ identity: { email: `${sub}@example.com`, sub }, profile: await profiles.get(sub) });
+  }) as typeof fetch;
+  return { profiles, tokens: at.tokens, at, ask };
+}
+
+/** The server's own pages, on a real app. */
+const pages = (off = false) => createApp({ verify: async (token) => ({ email: "ana@example.com", sub: token }) }, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, off ? ({ server: { email: () => null } } as never) : null);
+
+beforeAll(async () => {
+  const client = new PGlite();
+  await migrate(drizzle(client), { migrationsFolder: resolve(import.meta.dirname, "../../drizzle") });
+  db = drizzle(client) as unknown as Db;
+}, 60_000);
+beforeEach(async () => void (await db.delete(appSettings)));
+
+const sealer = createSealer(randomBytes(32).toString("base64"));
+const link = (there: ReturnType<typeof server>, profiles: ProfileStore, over = {}) => {
+  const opened: string[] = [];
+  const it = createYourServer({ db, profiles, projects: createProjectStore(db), sealer, port: 47310, ask: there.ask, open: async (url) => void opened.push(url), ...over });
+  return { ...it, opened };
+};
+/** The person's press of Connect, as the server's page does it. */
+async function connect(it: ReturnType<typeof link>, token = TOKEN) {
+  await it.signIn("warpcore.example.com");
+  const ask = new URL(it.opened.at(-1)!);
+  await it.finish(ask.searchParams.get("state")!, sealFor(ask.searchParams.get("key")!, ask.searchParams.get("state")!, token));
+}
+
+describe("the person's own server, from the desktop app", () => {
+  it("signs in through the browser, and both show the same person", async () => {
+    const there = server();
+    await there.profiles.put("ana", { name: "Ana Ruiz", image: "data:image/png;base64,cGhvbmU=" });
+    const here = memoryProfiles();
+    await here.put(HERE, { name: "ana-mac" });
+    const it = link(there, here);
+    expect(it.status().state).toBe("off");
+    const waiting = await it.signIn("warpcore.example.com");
+    expect(waiting).toMatchObject({ state: "waiting", url: URL_ });
+    expect(waiting.code).toMatch(/^[0-9A-F]{4}$/);
+    await connect(it);
+    expect(it.status()).toMatchObject({ state: "on", url: URL_, email: "ana@example.com", reached: true, failed: null });
+    // First time, what the server has stands.
+    expect(await here.get(HERE)).toEqual({ name: "Ana Ruiz", image: "data:image/png;base64,cGhvbmU=" });
+
+    await here.put(HERE, { name: "Annie", image: "data:image/png;base64,cGhvbmU=" });
+    await it.sync();
+    expect((await there.profiles.get("ana")).name).toBe("Annie");
+    await there.profiles.put("ana", { name: "Annie" });
+    await it.sync();
+    expect(await here.get(HERE)).toEqual({ name: "Annie" });
+  });
+
+  it("gives an empty server this computer's name and photo", async () => {
+    const there = server();
+    const here = memoryProfiles();
+    await here.put(HERE, { name: "Ana", image: "data:image/png;base64,bWFj" });
+    await connect(link(there, here));
+    expect(await there.profiles.get("ana")).toEqual({ name: "Ana", image: "data:image/png;base64,bWFj" });
+  });
+
+  it("keeps working with the server out of reach, and catches up", async () => {
+    const there = server();
+    const here = memoryProfiles();
+    const it = link(there, here);
+    await connect(it);
+    there.at.up = false;
+    await here.put(HERE, { name: "Offline Ana" });
+    await it.sync();
+    expect(it.status()).toMatchObject({ state: "on", reached: false });
+    there.at.up = true;
+    await it.sync();
+    expect(it.status().reached).toBe(true);
+    expect((await there.profiles.get("ana")).name).toBe("Offline Ana");
+  });
+
+  it("asks for the sign-in again when it runs out, and loses no change made meanwhile", async () => {
+    const there = server();
+    const here = memoryProfiles();
+    const it = link(there, here);
+    await connect(it);
+    there.tokens.clear();
+    await here.put(HERE, { name: "Later" });
+    await it.sync();
+    expect(it.status()).toMatchObject({ state: "expired", email: "ana@example.com" });
+    there.tokens.add("ana.second.token");
+    await connect(it, "ana.second.token");
+    expect(it.status().state).toBe("on");
+    expect((await there.profiles.get("ana")).name).toBe("Later");
+  });
+
+  it("is still signed in at the next start, with the sign-in sealed where it's kept", async () => {
+    const there = server();
+    await connect(link(there, memoryProfiles()));
+    expect(JSON.stringify(await db.select().from(appSettings))).not.toContain(TOKEN);
+    const next = link(there, memoryProfiles());
+    await next.start();
+    await next.sync();
+    expect(next.status().state).toBe("on");
+    next.stop();
+    // Without the key store the sign-in can't be read: it asks, and forgets nothing else.
+    const locked = link(there, memoryProfiles(), { sealer: null });
+    await locked.start();
+    expect(locked.status()).toMatchObject({ state: "expired", url: URL_ });
+    locked.stop();
+    expect((await locked.signOut()).state).toBe("off");
+    expect(await db.select().from(appSettings)).toEqual([]);
+  });
+
+  it("takes a sign-in only once, only for its own ask, and only in time", async () => {
+    const there = server();
+    let time = 0;
+    const it = link(there, memoryProfiles(), { now: () => time });
+    await it.signIn("warpcore.example.com");
+    const { state, key } = Object.fromEntries(new URL(it.opened[0]!).searchParams) as { state: string; key: string };
+    await expect(it.finish("x".repeat(43), sealFor(key, state, TOKEN))).rejects.toThrow();
+    expect(it.status().state).toBe("waiting");
+    await it.finish(state, sealFor(key, state, TOKEN));
+    await expect(it.finish(state, sealFor(key, state, TOKEN))).rejects.toThrow();
+    await it.signIn("warpcore.example.com");
+    time = 11 * 60_000;
+    expect(it.status()).toMatchObject({ state: "on", failed: "sign-in" });
+  });
+
+  it("says when the address isn't one, isn't there, or isn't Warpcore", async () => {
+    const there = server();
+    const it = link(there, memoryProfiles());
+    expect((await it.signIn("not an address")).failed).toBe("address");
+    there.at.up = false;
+    expect((await it.signIn("warpcore.example.com")).failed).toBe("unreachable");
+    expect((await link(there, memoryProfiles(), { ask: async () => new Response("<html>") }).signIn("example.com")).failed).toBe("not-warpcore");
+    expect(it.opened).toEqual([]);
+  });
+
+  it("never sends a sign-in over plain http outside the home", () => {
+    expect(serverAddress("warpcore.example.com/chats?x=1")).toBe("https://warpcore.example.com");
+    expect(serverAddress("192.168.1.20:8080")).toBe("http://192.168.1.20:8080");
+    expect(serverAddress("tower.local:8080")).toBe("http://tower.local:8080");
+    for (const bad of ["http://warpcore.example.com", "https://a:b@example.com", "file:///etc/passwd", "", "javascript:alert(1)"]) expect(serverAddress(bad), bad).toBeNull();
+  });
+
+  it("joins each field by who changed it", () => {
+    expect(joinProfiles({ name: "A", image: "i" }, { name: "B", image: "i" }, { name: "A", image: "j" })).toEqual({ name: "B", image: "j" });
+    expect(joinProfiles({ name: "A" }, { name: "B" }, { name: "C" })).toEqual({ name: "C" });
+    expect(joinProfiles({ name: "A", image: "i" }, { name: "A" }, { name: "A", image: "i" })).toEqual({ name: "A" });
+  });
+});
+
+describe("the server's page that connects a computer", () => {
+  const key = makeDeviceKey();
+  const state = randomBytes(32).toString("base64url");
+  const query = new URLSearchParams({ state, key: key.publicKey, port: "47310", name: "<b>Mac</b>" });
+  const signedIn = { [ACCESS_HEADER]: TOKEN };
+  const press = (headers: Record<string, string>, fields: Record<string, string> = {}) =>
+    pages().request("/api/connect", { method: "POST", headers: { ...signedIn, ...headers }, body: new URLSearchParams({ state, key: key.publicKey, port: "47310", ...fields }) });
+
+  it("asks first, says who and which computer, and can't be framed or run a script", async () => {
+    const res = await pages().request(`/api/connect?${query}`, { headers: signedIn });
+    const text = await res.text();
+    expect(text).toContain("ana@example.com");
+    expect(text).toContain("&lt;b&gt;Mac");
+    expect(text).not.toContain(TOKEN);
+    expect(res.headers.get("content-security-policy")).toMatch(/default-src 'none'.*frame-ancestors 'none'/);
+  });
+
+  it("sends the sign-in to this computer only, closed to all but the app that asked", async () => {
+    const res = await press({ "sec-fetch-site": "same-origin" });
+    expect(res.status).toBe(303);
+    const to = new URL(res.headers.get("location")!);
+    expect(to.origin + to.pathname).toBe("http://127.0.0.1:47310/signed-in/server");
+    expect(to.href).not.toContain(TOKEN);
+    const sealed = to.searchParams.get("sealed")!;
+    expect(openWith(key, state, sealed)).toBe(TOKEN);
+    expect(() => openWith(makeDeviceKey(), state, sealed)).toThrow();
+    expect(() => openWith(key, "another", sealed)).toThrow();
+  });
+
+  it("does nothing for another site's form, or a port or key that isn't one", async () => {
+    expect((await press({ "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await press({})).status).toBe(403);
+    expect((await press({ "sec-fetch-site": "same-origin" }, { port: "80" })).status).toBe(400);
+    expect((await press({ "sec-fetch-site": "same-origin" }, { port: "47310@evil.example" })).status).toBe(400);
+    expect((await press({ "sec-fetch-site": "same-origin" }, { key: "short" })).status).toBe(400);
+  });
+
+  it("isn't there in the desktop app's own server, whose key it would give away", async () => {
+    expect((await pages(true).request(`/api/connect?${query}`, { headers: signedIn })).status).toBe(404);
+  });
+});

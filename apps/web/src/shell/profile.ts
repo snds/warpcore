@@ -2,28 +2,35 @@ import { useSyncExternalStore } from "react";
 import { Profile } from "@warpcore/contracts";
 import { z } from "zod";
 import { apiRequest } from "../chat/api";
-import { greetingNameFrom, nameFrom } from "./projects";
+import { greetingNameFrom, nameFrom, onThisComputer } from "./projects";
 
 /**
  * The signed-in person's name and photo (Settings, Profile), shared by every place that shows them: the
  * sidebar's account row, Home's greeting and Settings' account card. `/api/me` fills it as the app starts.
  */
 let current: Profile | undefined;
+/** In the desktop app, the address the person signed in to their own server with. */
+let account: string | undefined;
 const listeners = new Set<() => void>();
 
-export function setProfile(next: Profile | undefined) {
+/** `signedInAs`: null for none. Left out, it stays as it was. */
+export function setProfile(next: Profile | undefined, signedInAs?: string | null) {
   current = next;
+  if (signedInAs !== undefined) account = signedInAs ?? undefined;
   listeners.forEach((listener) => listener());
 }
 
-export function useProfile(): Profile | undefined {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => current,
-  );
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+export const useProfile = (): Profile | undefined => useSyncExternalStore(subscribe, () => current);
+
+/** The line under the person's name: the address they signed in with, or where Warpcore is when there was no sign-in. */
+export function useAccountLine(viewer: string | null | undefined): string | null {
+  const own = useSyncExternalStore(subscribe, () => account);
+  return !viewer ? null : onThisComputer(viewer) ? (own ?? "On this computer") : viewer;
 }
 
 /** Keeps a new name and photo; everything showing them changes at once. */
