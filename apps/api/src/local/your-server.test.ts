@@ -12,6 +12,8 @@ import { appSettings } from "../db/schema";
 import { makeDeviceKey, openWith, sealFor } from "../devices/envelope";
 import { memoryProfiles, type ProfileStore } from "../profiles";
 import { createProjectStore } from "../projects/store";
+import { createChatCopies } from "../sessions/copies";
+import { createSessionStore } from "../sessions/store";
 import { createSealer } from "../sources/seal";
 import { LOCAL_IDENTITY } from "./door";
 import { createYourServer, joinProfiles, serverAddress } from "./your-server";
@@ -25,13 +27,14 @@ let db: Db;
 /** A Warpcore server with Cloudflare Access in front: the token comes in one header and reaches the API in another. */
 function server() {
   const profiles = memoryProfiles();
-  const at = { profiles, tokens: new Set([TOKEN]), up: true };
+  const at = { profiles, tokens: new Set([TOKEN]), up: true, chats: async (_path: string, _init?: RequestInit): Promise<Response> => Response.json({ chats: [] }) };
   const ask = (async (input: string | URL | Request, init?: RequestInit) => {
     if (!at.up) throw new TypeError("fetch failed");
     const url = new URL(String(input));
     const token = new Headers(init?.headers).get("cf-access-token");
     if (url.pathname === "/build.json" || !token || !at.tokens.has(token)) return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/login" } });
     const sub = token === "other.token" ? "bo" : "ana";
+    if (url.pathname.startsWith("/api/sync/")) return at.chats(url.pathname.slice("/api/sync".length) + url.search, init);
     if (url.pathname === "/api/projects") return Response.json({ projects: [] });
     if (url.pathname === "/api/me/profile") return Response.json({ profile: await profiles.put(sub, JSON.parse(String(init?.body)) as Profile) });
     return Response.json({ identity: { email: `${sub}@example.com`, sub }, profile: await profiles.get(sub) });
@@ -52,7 +55,7 @@ beforeEach(async () => void (await db.delete(appSettings)));
 const sealer = createSealer(randomBytes(32).toString("base64"));
 const link = (there: ReturnType<typeof server>, profiles: ProfileStore, over = {}) => {
   const opened: string[] = [];
-  const it = createYourServer({ db, profiles, projects: createProjectStore(db), sealer, port: 47310, ask: there.ask, open: async (url) => void opened.push(url), ...over });
+  const it = createYourServer({ db, profiles, projects: createProjectStore(db), chats: { copies: createChatCopies(db), store: createSessionStore(db), busy: () => false }, sealer, port: 47310, ask: there.ask, open: async (url) => void opened.push(url), ...over });
   return { ...it, opened };
 };
 /** The person's press of Connect, as the server's page does it. */
@@ -92,6 +95,45 @@ describe("the person's own server, from the desktop app", () => {
     await here.put(HERE, { name: "Ana", image: "data:image/png;base64,bWFj" });
     await connect(link(there, here));
     expect(await there.profiles.get("ana")).toEqual({ name: "Ana", image: "data:image/png;base64,bWFj" });
+  });
+
+  it("matches the chats after the browser has its answer, and goes on where it stopped", async () => {
+    const there = server();
+    const store = createSessionStore(db);
+    const chat = await store.create(HERE, { title: "Tide tables", partition: "personal" });
+    await store.append(HERE, chat.id, { role: "user", content: "When is high tide?" });
+    let open = () => {};
+    const held = new Promise<void>((go) => (open = go));
+    const heads: { id: string }[] = [];
+    there.at.chats = async (path, init) => {
+      await held;
+      if (init?.method !== "PUT") return Response.json({ chats: heads });
+      heads.push({ ...JSON.parse(String(init.body)).chat, busy: false });
+      return new Response(null, { status: 204 });
+    };
+    const it = link(there, memoryProfiles());
+    await connect(it);
+    expect(it.status().state).toBe("on");
+    expect(heads).toEqual([]);
+    open();
+    await it.sync();
+    expect(heads.map((head) => head.id)).toEqual([chat.id]);
+    await it.sync();
+    expect(heads.length).toBe(1);
+    expect(it.status().reached).toBe(true);
+    await store.remove(HERE, chat.id);
+  });
+
+  it("still matches the person with a server from before chats did", async () => {
+    const there = server();
+    there.at.chats = async () => Response.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+    const here = memoryProfiles();
+    const it = link(there, here);
+    await connect(it);
+    await here.put(HERE, { name: "Ana" });
+    await it.sync();
+    expect((await there.profiles.get("ana")).name).toBe("Ana");
+    expect(it.status()).toMatchObject({ state: "on", reached: true });
   });
 
   it("keeps working with the server out of reach, and catches up", async () => {

@@ -78,7 +78,7 @@ export function YourServerSettings() {
             value={address ?? ""}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="warpcore.example.com"
-            helper="Sign in for the same profile and projects as on your phone."
+            helper="Sign in for the same profile, projects and chats as on your phone."
             error={trouble}
             inputMode="url"
             autoCapitalize="none"
