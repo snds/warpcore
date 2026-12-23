@@ -251,7 +251,7 @@ export function taskSource(db: Db): Source {
   };
 }
 
-const IMPORT_FROM = { claude: "Claude import", agents: "Agent apps import" } as const;
+const IMPORT_FROM = { claude: "Claude import", "claude-code": "Claude Code import", codex: "Codex import", agents: "Agent apps import" } as const;
 
 /** Imports that ended, either way. */
 export function importSource(db: Db): Source {
@@ -276,7 +276,7 @@ export function importSource(db: Db): Source {
           title: `${IMPORT_FROM[it.source]} ${failed ? "stopped" : "finished"}`,
           body: failed ? (it.error ?? "") : `${brought || "Nothing new"} brought in${it.counts.failed ? `, ${it.counts.failed} couldn't be` : ""}.`,
           at: it.finishedAt!,
-          action: { kind: "open", path: "/settings/imports" },
+          action: { kind: "open", path: "/settings/past-work" },
         };
       });
     },
