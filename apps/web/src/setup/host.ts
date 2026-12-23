@@ -1,4 +1,5 @@
 import type { ProvidersResponse } from "@warpcore/contracts";
+import type { ServerHost } from "../settings/your-server";
 import type { AccountKind, ThisComputer, ToolsHere } from "@warpcore/contracts/this-computer";
 
 /**
@@ -103,6 +104,8 @@ export interface SetupHost {
   saveWorkspace(path: string): Promise<void>;
   models: ModelsHost;
   tools: ToolsHost;
+  /** The person's own server, for the same projects and chats as on their phone. */
+  server: ServerHost;
   /** Setup is over: Warpcore's own window opens and this one closes. */
   finish(openAtLogin: boolean): Promise<void>;
   log(): Promise<LogPart[]>;
@@ -151,6 +154,12 @@ export function desktopHost(): SetupHost | null {
       linkRepo: (repo, login) => ask("link-repo", { repo, login }),
       kinds: (kinds) => ask("kinds", { kinds }),
       useSynapse: (on) => ask("use-synapse", { on }),
+    },
+    server: {
+      status: () => ask("server"),
+      signIn: (address) => ask("server-sign-in", { address }),
+      cancel: () => ask("server-cancel"),
+      signOut: () => ask("server-sign-out"),
     },
     finish: (atLogin) => invoke("setup_finish", { atLogin }),
     log: () => invoke("setup_log"),

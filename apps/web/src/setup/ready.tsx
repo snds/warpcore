@@ -14,6 +14,7 @@ export function Ready({ host, platform, openAtLogin, home, workspace, serverUrl,
   const [models, setModels] = useState<string[] | null>(null);
   const [helper, setHelper] = useState<ThisComputer["helper"] | null>(null);
   const [tools, setTools] = useState<ToolsHere | null>(null);
+  const [server, setServer] = useState<string | null>(null);
   const [atLogin, setAtLogin] = useState(openAtLogin);
   const gitHub = tools?.github.accounts.map((it) => it.login).join(", ");
   useEffect(() => {
@@ -26,6 +27,7 @@ export function Ready({ host, platform, openAtLogin, home, workspace, serverUrl,
       },
       () => {},
     );
+    void host.server.status().then((now) => setServer(now.state === "on" && now.url ? new URL(now.url).host : null), () => {});
     void host.tools.status().then(setTools, () => {});
   }, [host, home]);
   const coming = home === "here" && helper !== null && helperComing(helper);
@@ -50,6 +52,7 @@ export function Ready({ host, platform, openAtLogin, home, workspace, serverUrl,
         {/* Once it's here there is nothing to say about it. */}
         {coming && <HelperRow leading={<Icon name={HELPER_ICON} size={20} />} helper={helper} place={PLACE[platform]} onRetry={() => void host.models.helper().then((now) => setHelper(now.helper), () => {})} />}
         {gitHub && <ListRow role="listitem" metaStyle="plain" title="GitHub" meta={gitHub} leading={<Icon name="git--repo" size={20} />} />}
+        {server && <ListRow role="listitem" metaStyle="plain" title="Your server" meta={server} leading={<Icon name="bare-metal-server" size={20} />} />}
         {tools?.synapse === "on" && <ListRow role="listitem" metaStyle="plain" title="Synapse" meta="Connected" leading={<Icon name="chart--relationship" size={20} />} />}
       </RowGroup>
       <RowGroup label="Opening">

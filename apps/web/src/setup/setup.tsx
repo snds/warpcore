@@ -135,7 +135,7 @@ function Steps({ host, status, onReport }: { host: SetupHost; status: SetupStatu
           />
         )}
         {at === "models" && <Models host={host.models} platform={status.platform} onDone={() => go(steps[here + 1]!)} onBack={() => go(steps[here - 1]!)} onFailed={setFix} />}
-        {at === "tools" && <Tools host={host.tools} platform={status.platform} onDone={() => go(steps[here + 1]!)} onBack={() => go(steps[here - 1]!)} onFailed={setFix} />}
+        {at === "tools" && <Tools host={host.tools} server={host.server} platform={status.platform} onDone={() => go(steps[here + 1]!)} onBack={() => go(steps[here - 1]!)} onFailed={setFix} />}
         {at === "ready" && <Ready host={host} openAtLogin={status.openAtLogin} platform={status.platform} home={home} workspace={workspace} serverUrl={serverUrl} onBack={() => go(steps[here - 1]!)} />}
       </div>
     </div>

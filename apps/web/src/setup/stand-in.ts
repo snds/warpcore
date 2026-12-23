@@ -1,5 +1,5 @@
 import type { ProviderInfo } from "@warpcore/contracts";
-import type { ThisComputer, ToolsHere } from "@warpcore/contracts/this-computer";
+import type { ThisComputer, ToolsHere, YourServer } from "@warpcore/contracts/this-computer";
 import type { CreatedWorkspace, FoundWorkspace, LogPart, ServerCheck, SetupHost, SetupStatus } from "./host";
 
 export const FOUND: FoundWorkspace[] = [
@@ -48,6 +48,8 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
   };
   let tools = structuredClone(answers.tools ?? TOOLS);
   const nowHas = async (change: Partial<ToolsHere["github"]>) => (tools = { ...tools, github: { ...tools.github, ...change } });
+  let server: YourServer = { state: "off", url: null, email: null, code: null, signInUrl: null, reached: true, failed: null };
+  const off = server;
   const connected = new Set<string>();
   const provider = (id: string, label: string) => ({ id, label, connected: connected.has(id), aliases: [], keysUrl: "", plan: "free", plans: ["free"], trains: false, rateLimited: false, signIn: null, needsAccountId: false, custom: false }) satisfies ProviderInfo;
   const claude = (state: ThisComputer["claudeCode"]["state"], signInUrl: string | null = null) => {
@@ -105,6 +107,13 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
       linkRepo: (repo) => nowHas({ unmatched: tools.github.unmatched.filter((it) => it.repo !== repo) }),
       kinds: (kinds) => nowHas({ accounts: tools.github.accounts.map((it) => ({ ...it, kind: kinds[it.login] ?? it.kind })) }),
       useSynapse: async (on) => (tools = { ...tools, synapse: on ? "on" : "off" }),
+    },
+    server: {
+      // The browser's part takes one look.
+      status: async () => (server = server.state === "waiting" ? { ...off, state: "on", url: server.url, email: "ana@example.com" } : server),
+      signIn: async (address) => (server = { ...off, state: "waiting", url: `https://${address.replace(/^https?:\/\//, "")}`, code: "A1B2" }),
+      cancel: async () => (server = off),
+      signOut: async () => (server = off),
     },
     finish: async () => {},
     log: async () =>
