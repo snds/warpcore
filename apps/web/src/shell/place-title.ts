@@ -44,6 +44,8 @@ export function placeTitle(route: Route, session: Session | null | undefined, pr
       return { current: "Spend" };
     case "workspace":
       return { current: "Workspace" };
+    case "notifications":
+      return { current: "Notifications" };
     case "automations":
       return { current: "Automations" };
     case "notes":

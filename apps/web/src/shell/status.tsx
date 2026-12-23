@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { MeResponse } from "@warpcore/contracts";
-import { api } from "../chat/api";
 import { setProfile } from "./profile";
 
 /** Not asked yet, as against "asked, and nobody is signed in" (null). */
@@ -33,47 +32,4 @@ export function useViewer() {
       .catch(() => setViewer(null));
   }, [ask]);
   return provided === NOT_PROVIDED ? viewer : provided;
-}
-
-/** Returning fires several events at once: visible, focus, pageshow. One look is enough. */
-const RETURN_THROTTLE_MS = 2_000;
-
-/**
- * Whether the server has an update on offer, for the mark on the way into Settings. It looks once
- * the app's start is done (`started`: sooner, on a slow phone link, it held up the start's own reads)
- * and again whenever the window comes back into view. Only the server's owners are told about its
- * updates: everyone else gets a 404, which means no offer, as does any failure.
- */
-export function useServerUpdateOffer(started: boolean): boolean {
-  const [offered, setOffered] = useState(false);
-  useEffect(() => {
-    if (!started) return;
-    let current = true;
-    let last = 0;
-    const look = () => {
-      if (document.visibilityState !== "visible") return;
-      const now = Date.now();
-      if (now - last < RETURN_THROTTLE_MS) return;
-      last = now;
-      api.updates().then(
-        (status) => {
-          if (current) setOffered(status.enabled && status.state === "available");
-        },
-        () => {
-          if (current) setOffered(false);
-        },
-      );
-    };
-    look();
-    document.addEventListener("visibilitychange", look);
-    window.addEventListener("pageshow", look);
-    window.addEventListener("focus", look);
-    return () => {
-      current = false;
-      document.removeEventListener("visibilitychange", look);
-      window.removeEventListener("pageshow", look);
-      window.removeEventListener("focus", look);
-    };
-  }, [started]);
-  return offered;
 }

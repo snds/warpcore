@@ -120,9 +120,10 @@ test.describe("on a laptop", () => {
     await f.click(page.getByRole("list", { name: "Sources" }).getByRole("button", { name: /^Open deploy\.md/ }));
     await expect(page.getByRole("region", { name: "deploy.md", exact: true })).toContainText("A failed backup stops it.");
     f.reached("STEP-03.04");
-    // Workspace has no way in from a note: Home's Workspace group (Synapse's glance) is the way.
-    await f.click(go(page, /^Home/));
-    await f.click(page.locator('[data-glance="workspace"]').getByRole("link").or(page.locator('a[data-glance="workspace"]')).first());
+    // Workspace has no way in from a note: Synapse's row in Settings, Connectors is the way.
+    await page.route("**/api/connectors", (r) => r.fulfill({ json: { connectors: [], apps: [{ id: "synapse", name: "Synapse", where: "this-computer" }] } }));
+    await page.goto("/settings/connectors");
+    await f.click(page.getByRole("button", { name: /^Open/ }));
     await expect(page).toHaveURL("/workspace");
     f.reached("STEP-03.05");
   });

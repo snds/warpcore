@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonitorAttention } from "@warpcore/contracts";
-import { MonitorNotice, MonitorProvider } from "./monitor-banner";
+import { MonitorProvider, useMonitorEntry, useMonitorReview } from "./monitor-state";
 import { rowTime } from "../shell/format";
 
 const TASK = "11111111-1111-4111-8111-111111111111";
@@ -26,10 +26,15 @@ function answer(seen: MonitorAttention | null) {
   });
 }
 
-const show = (compact = false) =>
+function Entry() {
+  const entry = useMonitorEntry();
+  const review = useMonitorReview();
+  return entry ? <button onClick={() => review?.()}>{`Monitor, ${entry.count}`}</button> : null;
+}
+const show = () =>
   render(
     <MonitorProvider>
-      <MonitorNotice compact={compact} />
+      <Entry />
     </MonitorProvider>,
   );
 
@@ -44,27 +49,21 @@ afterEach(() => {
   assign.mockReset();
 });
 
-describe("MonitorNotice", () => {
-  it("shows nothing when the monitor has nothing, or isn't there", async () => {
-    answer({ paused: [], flagged: [] });
-    const { container } = show();
-    await waitFor(() => expect(calls).toContain("GET /api/monitor/attention"));
-    expect(container.querySelector("[data-monitor-banner]")).toBeNull();
-    cleanup();
-    answer(null);
-    const second = show();
-    await waitFor(() => expect(calls).toContain("GET /api/monitor/attention"));
-    expect(second.container.querySelector("[data-monitor-banner]")).toBeNull();
+describe("the monitor's review", () => {
+  it("has no way in when the monitor has nothing, or isn't there", async () => {
+    for (const seen of [{ paused: [], flagged: [] }, null]) {
+      answer(seen);
+      show();
+      await waitFor(() => expect(calls).toContain("GET /api/monitor/attention"));
+      expect(screen.queryByRole("button")).toBeNull();
+      cleanup();
+    }
   });
 
-  it("shows counts, not sentences, in the warning tone while something is paused, and opens the review", async () => {
+  it("opens from anywhere, and lists what's paused, then what's flagged", async () => {
     answer(SEEN);
     show();
-    const banner = await screen.findByRole("status");
-    expect(banner.textContent).toContain("Monitor");
-    expect(banner.textContent).toContain("1 paused · 2 flagged");
-    expect(banner.getAttribute("data-tone")).toBe("warning");
-    fireEvent.click(within(banner).getByRole("button", { name: "Review" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Monitor, 3" }));
     const review = await screen.findByRole("dialog", { name: "Monitor" });
     expect(review.textContent).toContain("Monitor · 1 paused · 2 flagged");
     const paused = within(review).getByRole("list", { name: "Paused" });
@@ -84,7 +83,7 @@ describe("MonitorNotice", () => {
   it("opens a triage session in Desktop, tells the monitor, and marks it opened", async () => {
     answer(SEEN);
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Monitor, 3" }));
     const flagged = within(await screen.findByRole("dialog", { name: "Monitor" })).getByRole("list", { name: "Flagged" });
     fireEvent.click(within(flagged).getByRole("button", { name: "Triage BND-001" }));
     expect(assign).toHaveBeenCalledWith("claude://claude.ai/new?q=Triage%20MON-0007");
@@ -96,33 +95,10 @@ describe("MonitorNotice", () => {
     answer(SEEN);
     const push = vi.spyOn(window.history, "pushState");
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Monitor, 3" }));
     const paused = within(await screen.findByRole("dialog", { name: "Monitor" })).getByRole("list", { name: "Paused" });
     fireEvent.click(within(paused).getByRole("button", { name: "Secret in a log" }));
     expect(push).toHaveBeenCalledWith(expect.anything(), "", `/tasks/${TASK}`);
     push.mockRestore();
-  });
-
-  it("stays out of the way after Not now, until something new turns up", async () => {
-    answer(SEEN);
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("stays off the page for a flag that can wait for the next review, like a fallback model", async () => {
-    answer({ paused: [], flagged: [SEEN.flagged[1]!] });
-    const { container } = show();
-    await waitFor(() => expect(calls).toContain("GET /api/monitor/attention"));
-    expect(container.querySelector("[data-monitor-banner]")).toBeNull();
-  });
-
-  it("shows for an urgent flag alone, compact when asked", async () => {
-    answer({ paused: [], flagged: [SEEN.flagged[0]!] });
-    show(true);
-    const banner = await screen.findByRole("status");
-    expect(banner.textContent).toContain("1 flagged");
-    expect(banner.textContent).not.toContain("paused");
-    expect(banner.getAttribute("data-size")).toBe("compact");
   });
 });

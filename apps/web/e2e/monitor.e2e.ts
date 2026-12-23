@@ -3,7 +3,7 @@ import { expectNoBlockingViolations } from "./support/axe";
 
 /**
  * The Monitor's review (Warpcore U-05) in a real browser, against a fake API: a review-size dialog on a desktop and a
- * full-height sheet on a phone, opened from the banner's Review or the Tasks page head. The monitor's own tests cover
+ * full-height sheet on a phone, opened from the notifications tray's Review or the Tasks page head. The monitor's own tests cover
  * the server. Runs in CI, never on Windows.
  */
 const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -17,6 +17,22 @@ const ATTENTION = {
     { issueId: "MON-0009", code: "PATH-002", title: "The harness path keeps missing", severity: "urgent", sessions: 3, lastSeen: new Date(Date.now() - 2 * 3_600_000).toISOString(), triage: "claude://claude.ai/new?q=Triage%20MON-0009", triageOpenedAt: null },
     { issueId: "MON-0010", code: "LOG-003", title: "A noisy log line", severity: "next_review", sessions: 1, lastSeen: NOW, triage: "claude://claude.ai/new?q=Triage%20MON-0010", triageOpenedAt: NOW },
   ],
+};
+
+/** The monitor's one notification, as the server words it. */
+const NOTE = {
+  id: "44444444-4444-4444-8444-444444444444",
+  kind: "monitor",
+  tone: "soon",
+  title: "The monitor found 3 things",
+  body: "1 paused, 2 flagged.",
+  at: NOW,
+  dueAt: null,
+  unread: true,
+  fresh: true,
+  snoozedUntil: null,
+  canSnooze: false,
+  action: { kind: "review" },
 };
 
 const task = {
@@ -56,6 +72,8 @@ async function open(page: Page, path: string): Promise<Fake> {
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [] } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
+  await page.route(/\/api\/notifications(\?.*)?$/, (r) => r.fulfill({ json: { notifications: [NOTE] } }));
+  await page.route("**/api/notifications/*", (r) => r.fulfill({ status: 204 }));
   await page.route("**/api/monitor/attention", (r) => r.fulfill({ json: fake.attention }));
   await page.route(/\/api\/monitor\/issues\/[^/]+\/triage\/opened$/, (r) => {
     fake.opened.push(decodeURIComponent(r.request().url().split("/issues/")[1]!.split("/")[0]!));
@@ -74,15 +92,17 @@ async function open(page: Page, path: string): Promise<Fake> {
 }
 
 const review = (page: Page) => page.getByRole("dialog", { name: "Monitor" });
+async function reviewFromTray(page: Page) {
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await page.getByRole("dialog", { name: "Notifications" }).getByRole("button", { name: /^Review/ }).click();
+}
 
 test.describe("laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the banner's Review opens the review: overline, both lists, Triage on each row, the foot line, no primary", async ({ page }) => {
+  test("the tray's Review opens the review: overline, both lists, Triage on each row, the foot line, no primary", async ({ page }) => {
     await open(page, "/docs");
-    const banner = page.locator("[data-monitor-banner]");
-    await expect(banner).toContainText("1 paused · 2 flagged");
-    await banner.getByRole("button", { name: "Review" }).click();
+    await reviewFromTray(page);
     const layer = review(page);
     await expect(layer).toBeVisible();
     await expect(layer.getByText("Monitor · 1 paused · 2 flagged")).toBeVisible();
@@ -107,17 +127,15 @@ test.describe("laptop", () => {
 
   test("Triage tells the monitor and marks the row opened", async ({ page }) => {
     const fake = await open(page, "/docs");
-    await page.locator("[data-monitor-banner]").getByRole("button", { name: "Review" }).click();
+    await reviewFromTray(page);
     const flagged = review(page).getByRole("list", { name: "Flagged" });
     await flagged.getByRole("button", { name: "Triage PATH-002" }).click();
     await expect.poll(() => fake.opened).toEqual(["MON-0009"]);
     await expect(flagged.getByRole("button", { name: "Triage PATH-002, opened" })).toBeVisible();
   });
 
-  test("a paused row opens its task, and the page head's entry stays after Not now", async ({ page }) => {
+  test("a paused row opens its task, from the page head's way in", async ({ page }) => {
     await open(page, "/tasks");
-    await page.locator("[data-monitor-banner]").getByRole("button", { name: "Not now" }).click();
-    await expect(page.locator("[data-monitor-banner]")).toHaveCount(0);
     // On a desktop the Board's head actions stand in the title row (page review, 2026-11-28).
     await page.locator('[data-slot="title-row"]').getByRole("button", { name: "Monitor · 3" }).click();
     const layer = review(page);
@@ -128,7 +146,7 @@ test.describe("laptop", () => {
 
   test("when everything clears while it's open, it says nothing is held", async ({ page }) => {
     const fake = await open(page, "/docs");
-    await page.locator("[data-monitor-banner]").getByRole("button", { name: "Review" }).click();
+    await reviewFromTray(page);
     await expect(review(page).getByRole("list", { name: "Paused" })).toBeVisible();
     fake.attention = { paused: [], flagged: [] };
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

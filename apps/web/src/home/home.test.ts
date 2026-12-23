@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { greeting } from "./home";
+import { greeting, phoneGreeting } from "./home";
 import { boardGroupOf, inBoardProject, NO_PROJECT } from "./home-board";
 import { projectState } from "./project-rows";
 import { greetingNameFrom } from "../shell/projects";
@@ -9,6 +9,7 @@ describe("Home's words", () => {
     expect(greeting(new Date(2026, 10, 24, 8))).toBe("Good morning");
     expect(greeting(new Date(2026, 10, 24, 13))).toBe("Good afternoon");
     expect(greeting(new Date(2026, 10, 24, 19))).toBe("Good evening");
+    expect(phoneGreeting(new Date(2026, 10, 24, 13))).toBe("Afternoon");
   });
 
   it("greets by a first name only when the address holds one", () => {

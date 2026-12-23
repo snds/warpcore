@@ -21,19 +21,20 @@ export function DocsSection({ route }: { route: Route }) {
   // A second press on the Docs tab: the list, its top, and every read again (the shell's defaults).
   useReselect("docs", () => scrollContentToTop());
   const id = route.kind === "doc" ? route.id : null;
-  const pushed = id !== null && !split;
   const empty = docsShape(lists).empty;
+  const reader = id !== null || (split && !empty);
 
   return (
     <DocsListsReload.Provider value={lists.load}>
       {/* With nothing at all, the empty list has the room: a reader beside it would have nothing to pick. */}
       <AppFrameList size={empty && !id ? "fill" : "default"} onRefresh={refresh.onRefresh}>
-        {!pushed && <ShellNotices />}
+        {!reader && <ShellNotices />}
         <DocsList lists={lists} openId={id} />
       </AppFrameList>
-      {(id || (split && !empty)) && (
+      {reader && (
         <AppFrameDetail open={id !== null} size="fill" onBack={() => goBack(DOCS_PATH)} backLabel="Back to Library" aria-label="Doc">
-          {pushed && <ShellNotices />}
+          {/* The wider of the two: a banner keeps the width it has on every other page (Sean, 2026-12-22). */}
+          <ShellNotices />
           {id ? (
             <DocReader key={id} docId={id} layout="page" />
           ) : (

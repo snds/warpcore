@@ -8,22 +8,20 @@ import { useAppStatus, useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
 import { SPEND_PATH, taskPath, type Route, type Section } from "../chat/route";
 import { UNTITLED } from "../chat/title";
-import { MonitorNotice, useMonitorShowing } from "../monitor/monitor-banner";
 import { reload } from "./focus-frame";
 import { clockTime, count, meta, runMinutes } from "./format";
 import { DeskToasts, screenTaskOf, useNeedsYouStrip, useNow } from "./needs-you";
 import { usePagePrimaryClaimed } from "./primary";
 import { navigate, useRoute, useSection } from "./navigation";
-import { useTooOld } from "./new-version";
 import { useRunningTasks } from "./running";
 import { useToastsPending } from "./toasts";
 
 /**
  * The shell's notices (Warpcore U-04; cross-app decisions §1, five channels), as slots in the shell:
  *
- * - **Banners**, at the top of whichever section shows, one at a time: the expired sign-in, then
- *   the Monitor, then a copy too old to read its server (`pickBanner`). A section's own failed list
- *   is its own banner (convention 4.0). A connector's sign-in running out is a row on Home, never a banner (Sean, 2026-12-22).
+ * - **Banners**, at the top of whichever section shows, one at a time, only while Warpcore itself can't work: the
+ *   expired sign-in, then a phone's paid models paused (`pickBanner`). A section's own failed list is its own banner
+ *   (convention 4.0). Everything else worth knowing is a notification (../notifications; Sean, 2026-12-22).
  * - **Needs you** on a desktop and at medium width: the one `NeedsYou` block under the banner, on
  *   every screen (./needs-you.tsx).
  * - **The phone's status strip**, one at a time, by `pickStrip`'s order.
@@ -54,14 +52,14 @@ export function pickStrip(state: StripState): StripKind | null {
   return STRIP_ORDER.find((kind) => state[kind]) ?? null;
 }
 
-export type BannerKind = "sign-in" | "spend-paused" | "monitor" | "too-old";
+export type BannerKind = "sign-in" | "spend-paused";
 
 /**
  * One banner at a time, in this order. With the keyboard up only the sign-in banner stays. Paid models paused is
  * a phone's banner: a desktop's top bar says it in its critical status. It was a critical strip until Unicron 1.1,
  * where a strip is never critical: something broken the person can fix is a critical Banner (Unicron 62, 67).
  */
-export const BANNER_ORDER: readonly BannerKind[] = ["sign-in", "spend-paused", "monitor", "too-old"];
+export const BANNER_ORDER: readonly BannerKind[] = ["sign-in", "spend-paused"];
 
 export type BannerState = Partial<Record<BannerKind, boolean>> & { keyboard?: boolean };
 
@@ -269,35 +267,16 @@ function SpendPaused({ compact }: { compact: boolean }) {
   );
 }
 
-function OutOfDate({ compact, notNow }: { compact: boolean; notNow: () => void }) {
-  return (
-    <Banner
-      tone="info"
-      size={compact ? "compact" : "default"}
-      title="This copy of Warpcore is out of date."
-      action={
-        <Button variant="secondary" size="sm" onClick={reload}>
-          Reload app
-        </Button>
-      }
-      onDismiss={notNow}
-      dismissLabel="Not now"
-    />
-  );
-}
-
 /** What stands at the top of a section: one banner, then (on a desktop) the one needs-you block, or (a phone in a chat) its strip. */
 function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | null }) {
   const { signInExpired, spend } = useAppStatus();
   const { short, keyboardOpen } = useViewport();
   const { phone } = useAppFrame();
   const section = useSection();
-  const monitor = useMonitorShowing();
-  const tooOld = useTooOld();
   const route = useRoute();
   // A phone's only word on paid models paused: a desktop's top bar says it, and the Spend page is about it.
   const paused = phone && spend?.state === "paused" && route.kind !== "spend";
-  const banner = pickBanner({ "sign-in": signInExpired, "spend-paused": paused, monitor, "too-old": tooOld.show, keyboard: keyboardOpen });
+  const banner = pickBanner({ "sign-in": signInExpired, "spend-paused": paused, keyboard: keyboardOpen });
   // A chat ends in its composer: a strip at its foot would be a third bar there, so a phone shows it at the top (lane B moves it into the row).
   const chatStrip = phone && section === "chat" && strip && kind !== "running" && !keyboardOpen;
   // TH.12: notices never move the page. Off a phone, what waits is a Home row, the dot, and a corner toast as it begins.
@@ -307,8 +286,6 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
       <div className="flex flex-col gap-4 pb-6 empty:hidden">
         {banner === "sign-in" && <SignInExpired compact={short} />}
         {banner === "spend-paused" && <SpendPaused compact={short} />}
-        {banner === "monitor" && <MonitorNotice compact={short} />}
-        {banner === "too-old" && <OutOfDate compact={short} notNow={tooOld.notNow} />}
         {toasts && <DeskToasts />}
         {chatStrip && (
           <Accessory

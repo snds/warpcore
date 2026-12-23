@@ -91,11 +91,17 @@ nav:
     serves: JOB-06
     parent: NAV-settings
     label_source: ASM-0001
+  - id: NAV-notifications
+    route: "/notifications"
+    label: "Notifications"
+    serves: JOB-03
+    parent: NAV-home
+    label_source: INS-0002
   - id: NAV-workspace
     route: "/workspace"
     label: "Workspace"
     serves: JOB-01
-    parent: null
+    parent: NAV-settings
     label_source: INS-0006
   - id: NAV-automations
     route: "/automations"

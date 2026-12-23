@@ -453,17 +453,16 @@ for (const size of [DESKTOP, MEDIUM]) {
         await serve(page, { spend: { todayUsd: 10, capUsd: 10, warning: true, state: "paused" }, update: true });
         await page.goto("/tasks");
         await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
-        // How many tasks need you, the spend paused, and an update on offer.
+        // How many tasks need you, and the spend paused. An update on offer is the tray's to say.
         await expect(tab(page, "Home")).toHaveAccessibleName("Home, 1 needs you");
         await expect(tab(page, "Home").locator('[data-slot="nav-mark"][data-tone="needs-you"]')).toBeVisible();
-        await expect(settingsButton(page).locator('[data-slot="indicator"]')).toBeVisible();
         await expect(create(page, "New task")).toBeVisible();
         if (!medium) {
           await expect(page.locator('[data-slot="sidebar-foot-status"]')).toHaveText("Paid models paused");
           await expect(accountLink(page)).toContainText("$10.00 today");
         }
         // Nothing in the sidebar is cut off.
-        for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Home"), tab(page, "Library"), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
+        for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Home"), tab(page, "Library"), page.getByRole("button", { name: /^Notifications/ }), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
         await page.evaluate(() => document.fonts.ready);
         await expectNoBlockingViolations(page);
       });

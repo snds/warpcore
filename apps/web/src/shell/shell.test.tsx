@@ -326,36 +326,6 @@ describe("the sidebar's foot", () => {
     go("/spend");
     expect(settings()).not.toHaveAttribute("aria-current");
   });
-
-  it("puts a dot on Settings while the server has an update on offer, and none for someone who isn't an owner", async () => {
-    serve({ updates: Promise.resolve(UPDATE) });
-    render(<Shell />);
-    await waitFor(() => expect(settings().querySelector('[data-slot="indicator"]')).not.toBeNull());
-    cleanup();
-    serve();
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    await waitFor(() => expect(api.updates).toHaveBeenCalled());
-    expect(settings().querySelector('[data-slot="indicator"]')).toBeNull();
-  });
-
-  it("looks for a server update once at the start, and again when the window comes back into view", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      serve();
-      render(<Shell />);
-      await screen.findByRole("textbox", { name: "Message" });
-      // The start's look runs in an effect, which a slow runner can finish after the box draws.
-      await waitFor(() => expect(api.updates).toHaveBeenCalledTimes(1));
-      vi.setSystemTime(Date.now() + 60_000);
-      act(() => {
-        window.dispatchEvent(new Event("focus"));
-      });
-      expect(api.updates).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });
 
 describe("the create button", () => {

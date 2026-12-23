@@ -52,7 +52,7 @@ export function createPush({ db, sealer, tray = null, fetchFn = fetch, now = Dat
     trayAt = now();
     for (const sub of owners) {
       for (const it of await tray.look({ sub, owner: null })) {
-        if (it.tone === "stopped") await send(sub, { title: it.title, body: short(it.body), path: "/", tag: `notification:${it.id}` });
+        if (it.tone === "stopped") await send(sub, { title: it.title, body: short(it.body), path: "/notifications", tag: `notification:${it.id}` });
       }
     }
   };
