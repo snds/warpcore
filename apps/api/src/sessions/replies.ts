@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { starterOf } from "@warpcore/contracts/starters";
+import { starterRule } from "./starter-rule";
 import { staysHere, type Citation, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
 import type { Brains } from "../brain/service";
 import { GatewayError, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
@@ -164,8 +166,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const session = await store.get(reply.ownerSub, reply.sessionId);
       if (!session || session.namedBy !== null) return;
       const turns = ((await store.messages(reply.ownerSub, reply.sessionId)) ?? []).filter((m) => m.status === "complete");
-      const firstAsk = turns.find((m) => m.role === "user");
-      const firstAnswer = turns.find((m) => m.role === "assistant");
+      // A chip's bare words say nothing about the subject, so the name waits for the person's own.
+      const firstAsk = turns.find((m) => m.role === "user" && starterOf(m.content)?.typed !== "");
+      const firstAnswer = turns.find((m) => m.role === "assistant" && firstAsk && m.seq > firstAsk.seq);
       if (!firstAsk || !firstAnswer) return;
       const title = await nameFor(gateway, { taskTitle: null, firstAsk: firstAsk.content, firstAnswer: firstAnswer.content, alias: reply.alias, localOnly: reply.localOnly });
       if (title) await store.autoName(reply.ownerSub, reply.sessionId, title);
@@ -234,6 +237,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     // Project Settings: the person's own instructions for this project come right after Chat's rules.
     const instructions = reply.projectId ? await store.projectInstructions(reply.ownerSub, reply.projectId).catch(() => null) : null;
     const head: ChatMessage[] = instructions ? [RULES, { role: "system", content: projectInstructionsText(instructions) }] : [RULES];
+    // A chip above the box began this chat: how to help the person begin.
+    const starting = starterRule(messages);
+    if (starting) head.push({ role: "system", content: starting });
     // Continue: the cut-off words go back in as the model's own, with the rule to carry on after them.
     const resumed: ChatMessage[] = reply.resumeFrom ? [{ role: "assistant", content: reply.resumeFrom }, { role: "system", content: CONTINUE_RULE }] : [];
     return [...head, ...prompt, ...resumed];

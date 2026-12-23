@@ -153,6 +153,20 @@ export const scenes: Scene[] = [
     },
   },
   {
+    name: "chat--project-picker",
+    area: "chat",
+    screen: "project-picker",
+    kind: "undrawn",
+    frames: [],
+    sizes: ["phone", "desktop"],
+    world: QUIET,
+    draw: async (page) => {
+      await page.goto("/new");
+      await page.getByRole("button", { name: /^Project: / }).click();
+      await expect(page.getByRole("option", { name: "New project" })).toBeVisible();
+    },
+  },
+  {
     name: "chat--new-typing",
     area: "chat",
     screen: "new-typing",

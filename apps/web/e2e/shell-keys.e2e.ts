@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
 import { serve, WORLD } from "./support/found";
+import { makesDocs } from "./support/makes-docs";
 
 /**
  * The keys that work from anywhere, and the two layers they open: `/` and Cmd or Ctrl + K open the
@@ -109,6 +110,7 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
 
 test("the command menu goes to a place, starts something, opens a chat and changes the theme", async ({ page }) => {
   await open(page);
+  await makesDocs(page);
   const run = async (words: string, row: string | RegExp) => {
     await page.keyboard.press("ControlOrMeta+k");
     await typing(page).fill(words);
@@ -127,8 +129,7 @@ test("the command menu goes to a place, starts something, opens a chat and chang
   await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
   await page.keyboard.press("Escape");
   await run("doc", "New doc");
-  await expect(page.getByRole("dialog", { name: "New doc" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/docs\/[0-9a-f-]{36}$/);
 
   await run("rec", "Recipes");
   await expect(page).toHaveURL(`/c/${RECIPES!.id}`);

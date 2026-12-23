@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { DOC_CHANGES, searchWords, type Doc, type DocChange, type DocKind, type LibraryItem, type LibraryPage } from "@warpcore/contracts";
+import { DOC_CHANGES, searchWords, type Doc, type DocChange, type DocKind, type LibraryItem, type LibraryPage, type UpdateDocRequest } from "@warpcore/contracts";
 import { htmlBlocksIn } from "@warpcore/contracts/html-blocks";
 import type { Db } from "../db/client";
-import { docs, docVersions, messages, searchVector, sessions } from "../db/schema";
+import { docs, docVersions, messages, projects, searchVector, sessions } from "../db/schema";
 import { createProjectStore } from "../projects/store";
 import { snippetFor } from "../sessions/store";
 import { textOfState } from "./text";
@@ -55,10 +55,48 @@ export function createDocStore(db: Db) {
       return toDoc(row!);
     },
 
-    async rename(ownerSub: string, id: string, title: string): Promise<Doc | null> {
-      if (!(await owns(ownerSub, id))) return null;
-      const [row] = await db.update(docs).set({ title, updatedAt: sql`now()` }).where(eq(docs.id, id)).returning(COLUMNS);
+    /** A doc made on its own, in no chat yet: it waits in Unsorted until it's put in one. */
+    async createLoose(ownerSub: string, title: string, kind: DocKind = "canvas"): Promise<Doc> {
+      const projectId = (await projectStore.unsorted(ownerSub)).id;
+      const [row] = await db.insert(docs).values({ ownerSub, projectId, sessionId: null, title, kind }).returning(COLUMNS);
+      return toDoc(row!);
+    },
+
+    /**
+     * Its title, its kind, or its chat. Put in a chat, it takes that chat's project; taken out of one, it stays in
+     * the project it's in. A work doc only moves to another work chat, so its words never cross to a side where a
+     * cloud model could be given them ("work_side").
+     */
+    async update(ownerSub: string, id: string, change: UpdateDocRequest): Promise<Doc | "work_side" | null> {
+      const [now] = await db
+        .select({ sessionId: docs.sessionId, chatSide: sessions.partition, projectSide: projects.partition })
+        .from(docs)
+        .innerJoin(projects, eq(projects.id, docs.projectId))
+        .leftJoin(sessions, eq(sessions.id, docs.sessionId))
+        .where(and(eq(docs.id, id), eq(docs.ownerSub, ownerSub)));
+      if (!now) return null;
+      let place: { sessionId: string | null; projectId?: string } | null = null;
+      if (change.sessionId !== undefined && change.sessionId !== now.sessionId) {
+        const [chat] = change.sessionId ? await db.select({ projectId: sessions.projectId, side: sessions.partition }).from(sessions).where(ownedSession(ownerSub, change.sessionId)) : [];
+        if (change.sessionId && !chat) return null;
+        if ((now.chatSide === "work" || now.projectSide === "work") && chat?.side !== "work") return "work_side";
+        place = chat ? { sessionId: change.sessionId, projectId: chat.projectId ?? (await projectStore.unsorted(ownerSub)).id } : { sessionId: null };
+      }
+      const [row] = await db
+        .update(docs)
+        .set({ ...(change.title !== undefined && { title: change.title }), ...(change.kind !== undefined && { kind: change.kind }), ...place, updatedAt: sql`now()` })
+        .where(eq(docs.id, id))
+        .returning(COLUMNS);
       return row ? toDoc(row) : null;
+    },
+
+    /** Removes a doc only while nothing has been written in it: one opened with New doc and left as it was. */
+    async removeIfEmpty(ownerSub: string, id: string): Promise<boolean> {
+      const rows = await db
+        .delete(docs)
+        .where(and(eq(docs.id, id), eq(docs.ownerSub, ownerSub), sql`coalesce(btrim(${docs.text}), '') = ''`))
+        .returning({ id: docs.id });
+      return rows.length > 0;
     },
 
     async remove(ownerSub: string, id: string): Promise<boolean> {
