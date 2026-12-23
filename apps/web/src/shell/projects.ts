@@ -84,8 +84,14 @@ function useProjectRowsLoad(which: boolean | "all"): { projects: Project[]; fail
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const again = () => setVersion((v) => v + 1);
+    // Back on this page: another device may have changed one.
+    const back = () => document.visibilityState === "visible" && again();
     window.addEventListener(PROJECTS_CHANGED, again);
-    return () => window.removeEventListener(PROJECTS_CHANGED, again);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener(PROJECTS_CHANGED, again);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, []);
   useEffect(() => {
     let live = true;

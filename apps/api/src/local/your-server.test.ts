@@ -11,6 +11,7 @@ import type { Db } from "../db/client";
 import { appSettings } from "../db/schema";
 import { makeDeviceKey, openWith, sealFor } from "../devices/envelope";
 import { memoryProfiles, type ProfileStore } from "../profiles";
+import { createProjectStore } from "../projects/store";
 import { createSealer } from "../sources/seal";
 import { LOCAL_IDENTITY } from "./door";
 import { createYourServer, joinProfiles, serverAddress } from "./your-server";
@@ -31,6 +32,7 @@ function server() {
     const token = new Headers(init?.headers).get("cf-access-token");
     if (url.pathname === "/build.json" || !token || !at.tokens.has(token)) return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/login" } });
     const sub = token === "other.token" ? "bo" : "ana";
+    if (url.pathname === "/api/projects") return Response.json({ projects: [] });
     if (url.pathname === "/api/me/profile") return Response.json({ profile: await profiles.put(sub, JSON.parse(String(init?.body)) as Profile) });
     return Response.json({ identity: { email: `${sub}@example.com`, sub }, profile: await profiles.get(sub) });
   }) as typeof fetch;
@@ -50,7 +52,7 @@ beforeEach(async () => void (await db.delete(appSettings)));
 const sealer = createSealer(randomBytes(32).toString("base64"));
 const link = (there: ReturnType<typeof server>, profiles: ProfileStore, over = {}) => {
   const opened: string[] = [];
-  const it = createYourServer({ db, profiles, sealer, port: 47310, ask: there.ask, open: async (url) => void opened.push(url), ...over });
+  const it = createYourServer({ db, profiles, projects: createProjectStore(db), sealer, port: 47310, ask: there.ask, open: async (url) => void opened.push(url), ...over });
   return { ...it, opened };
 };
 /** The person's press of Connect, as the server's page does it. */
