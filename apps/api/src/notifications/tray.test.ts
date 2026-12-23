@@ -193,7 +193,10 @@ describe("what the tray is told", { timeout: 30_000 }, () => {
 
   it("the monitor's urgent flags, not what it paused", async () => {
     const seen = { paused: [{ taskId: "t" }], flagged: [{ issueId: "MON-1", title: "Loops", severity: "urgent" }, { issueId: "MON-2", title: "Slow", severity: "next_review" }] } as unknown as MonitorAttention;
-    expect(await monitorSource(async () => seen).read(look())).toMatchObject([{ id: "MON-1", action: { kind: "review" } }]);
+    expect(await monitorSource(async () => seen).read(look())).toMatchObject([{ id: "urgent", title: "Loops", count: 1, action: { kind: "review" } }]);
+    // Several open the same review, so they're one notification that says how many.
+    seen.flagged.unshift({ ...seen.flagged[0]!, issueId: "MON-3", title: "Stuck" });
+    expect(await monitorSource(async () => seen).read(look())).toMatchObject([{ stamp: "MON-3", title: "2 urgent problems to triage", body: "The newest: Stuck", count: 2 }]);
   });
 
   it("an automation that didn't run, until it does", async () => {

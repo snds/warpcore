@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * otherwise a fix in a chat. Anything that lists the items calls `openWorkspaceItem`; the shell draws the offer.
  */
 export type WorkspaceItem = {
-  /** Synapse's kind: `signin`, `checks`, `proposals`, or one added later. */
+  /** Synapse's kind: `signin`, `checks`, `proposals`, `harness`, or one added later. */
   kind: string;
   title: string;
   detail?: string;
@@ -15,6 +15,15 @@ export type WorkspaceItem = {
 
 /** Synapse's upkeep (its Health, at the Upkeep chip), by Synapse's own link scheme (D107). */
 export const SYNAPSE_UPKEEP = "sy-app://health?show=upkeep";
+
+/** Where one of Synapse's links goes, by the name that page has there: `Harnesses in Synapse`. */
+export function synapsePlace(link?: string | null): string {
+  const at = link && URL.canParse(link) ? new URL(link) : null;
+  const tab = at?.searchParams.get("tab");
+  const page =
+    at?.host === "harnesses" ? "Harnesses" : at?.host === "settings" ? "Settings" : at?.host === "health" ? (tab === "fixes" ? "Fixes" : tab ? null : "Checks") : null;
+  return page ? `${page} in Synapse` : "Synapse";
+}
 
 /** What the desktop app says once it has tried a link (apps/desktop/src-tauri/src/links.rs). */
 const OPENED = "warpcore:synapse-opened";

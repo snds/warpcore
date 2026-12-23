@@ -127,7 +127,7 @@ export const NOTIFICATIONS: AppNotification[] = [
   note(1, { kind: "models", tone: "stopped", title: "Claude can't be reached", body: "Chats use your other models until it's back.", action: { kind: "retry" } }),
   note(2, { kind: "signin", tone: "soon", title: "Linear signs out", body: "Task status stops showing in Linear.", dueAt: ago(-3 * DAY), action: { kind: "reconnect", connector: "linear" } }),
   note(3, { kind: "automation", tone: "soon", title: "Morning brief didn't run", body: "The model stopped answering.", action: { kind: "run", automationId: id(3, 990) } }),
-  note(5, { kind: "workspace", tone: "info", title: "2 fixes to review", body: "Broken links in your workspace.", action: { kind: "synapse", item: "fixes", link: "sy-app://health?show=upkeep" } }),
+  note(5, { kind: "workspace", tone: "info", title: "1 harness has 4 changes to choose from", body: "They change the same file, so approve one at most", action: { kind: "synapse", item: "harness", link: "sy-app://harnesses?tab=review" } }),
   note(26, { kind: "import", tone: "info", title: "Import finished", body: "14 chats and 6 documents.", unread: false, fresh: false, canSnooze: false, action: { kind: "open", path: "/docs" } }),
 ];
 
