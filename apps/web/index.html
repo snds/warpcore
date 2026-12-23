@@ -22,6 +22,15 @@
         try {
           theme = localStorage.getItem("warpcore.theme");
         } catch (e) {}
+        // The chosen text size too (src/text-size.ts), so the page doesn't jump as it loads.
+        try {
+          var size = localStorage.getItem("warpcore.textSize");
+          var scale = { small: "93.75%", large: "112.5%" }[size];
+          if (scale) {
+            document.documentElement.style.fontSize = scale;
+            document.documentElement.dataset.textSize = size;
+          }
+        } catch (e) {}
         var dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
         var color = dark ? "#101010" : "#f6f6f7";
         var root = document.documentElement;

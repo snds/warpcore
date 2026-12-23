@@ -38,6 +38,10 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/push": viewer,
   "PUT /api/push/device": viewer,
   "DELETE /api/push/device": viewer,
+  "GET /api/notifications": viewer,
+  "POST /api/notifications/opened": viewer,
+  "POST /api/notifications/read": viewer,
+  "POST /api/notifications/:id/snooze": viewer,
 
   // The desktop app's own server only. They start programs on the computer it runs on.
   "GET /api/this-computer": owner,

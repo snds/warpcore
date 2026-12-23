@@ -233,8 +233,9 @@ export function createLocalModels({
       throw failure;
     },
 
-    // No spending limit of its own: a plan has its own limits, and what runs here is free.
+    // Nothing counted here: a plan and a key have their own limits, and what runs here is free.
     spend: async () => null,
+    untracked: true,
     reachable: async () => Object.values(view.routes).some((it) => it.length > 0),
   };
 

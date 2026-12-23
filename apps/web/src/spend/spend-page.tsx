@@ -3,7 +3,9 @@ import { resetClock } from "./reset";
 import { RowGroup } from "../shell/row-group";
 import { AppFrameColumn, AppFrameInset, StatusLabel, Banner, Button, EmptyState, FieldRow, FieldRowAction, ListRow, Metric, Progress, SectionHeader, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useAppFrame, type ProgressTone } from "@unicron/ui";
 import { SPEND_WARN_AT, type AliasSpend, type Spend, type SpendCaps, type SpendState } from "@warpcore/contracts";
-import { api } from "../chat/api";
+import { api, ApiFailure } from "../chat/api";
+import { settingsPath } from "../chat/route";
+import { navigate } from "../shell/navigation";
 import { aliasLabel } from "../chat/auto-alias";
 import { useAppStatus } from "../chat/conversation-state";
 import { clockTime, meta } from "../shell/format";
@@ -251,6 +253,8 @@ export function SpendPage() {
   const { layout, phone } = useAppFrame();
   const [spend, setSpend] = useState<Spend | null>(null);
   const [failed, setFailed] = useState(false);
+  /** A Warpcore on one computer counts no spending: nothing failed, and there are no caps to set. */
+  const [untracked, setUntracked] = useState(false);
   const [caps, setCaps] = useState<SpendCaps | null>(null);
   const [capsFailed, setCapsFailed] = useState(false);
   const [changing, setChanging] = useState<CapsField | null>(null);
@@ -263,7 +267,7 @@ export function SpendPage() {
         setSpend(read);
         setFailed(false);
       },
-      () => setFailed(true),
+      (err) => (err instanceof ApiFailure && err.status === 404 ? setUntracked(true) : setFailed(true)),
     ).finally(() => setChecking(false));
   }, []);
 
@@ -288,8 +292,17 @@ export function SpendPage() {
       <TodayLoading hero={hero} />
     );
 
+  if (untracked)
+    return (
+      <AppFrameColumn id="settings-spend" aria-label="Spend" list={!phone}>
+        <ShellNotices align="start" />
+        <h1 className="sr-only">Spend</h1>
+        <EmptyState icon="money" title="Spending isn't tracked here" body="Your plans and keys have their own limits." actionLabel="Open Providers" onAction={() => navigate(settingsPath("models"))} />
+      </AppFrameColumn>
+    );
+
   return (
-    <AppFrameColumn id="settings-spend" aria-label="Spend">
+    <AppFrameColumn id="settings-spend" aria-label="Spend" list={!phone}>
       <ShellNotices align="start" />
       {phone && (spend !== null || !failed) ? (
         <div className="flex flex-col gap-4 pb-6">
@@ -330,7 +343,8 @@ export function SpendPage() {
           }
         >
           {aliases.length > 0 && <ByAlias aliases={aliases} inset={phone} />}
-          <Caps caps={caps} failed={capsFailed} phone={phone} onChange={setChanging} />
+          {/* With nothing loaded at all, the page says so once. */}
+          {!(spend === null && failed && capsFailed) && <Caps caps={caps} failed={capsFailed} phone={phone} onChange={setChanging} />}
         </div>
       </div>
       )}
