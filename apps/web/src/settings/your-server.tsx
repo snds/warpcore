@@ -4,6 +4,7 @@ import { MeResponse } from "@warpcore/contracts";
 import { YourServer, type ServerTrouble } from "@warpcore/contracts/this-computer";
 import { apiRequest } from "../chat/api";
 import { setProfile } from "../shell/profile";
+import { projectsChanged } from "../shell/projects";
 
 const POLL_MS = 1_500;
 const TROUBLE: Record<ServerTrouble, string> = {
@@ -53,6 +54,7 @@ export function YourServerSettings() {
     if (state === undefined || state === "waiting") return;
     let left = false;
     apiRequest(MeResponse, "/me").then((me) => !left && setProfile(me.profile, me.signedInAs ?? null), () => {});
+    projectsChanged();
     return () => void (left = true);
   }, [state]);
 
@@ -76,7 +78,7 @@ export function YourServerSettings() {
             value={address ?? ""}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="warpcore.example.com"
-            helper="Sign in to show the same name and photo as on your phone."
+            helper="Sign in for the same profile and projects as on your phone."
             error={trouble}
             inputMode="url"
             autoCapitalize="none"
