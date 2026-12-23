@@ -1,6 +1,7 @@
 // T4.1 spike: Warpcore's web app in the computer's own web view (WKWebView on a Mac, WebView2 on
 // Windows). The window loads the deployed app, signed in through Cloudflare Access as in a browser.
-// It grants that page no native commands: the shell adds nothing the browser couldn't do, until
+// It grants that page no native commands: the shell adds nothing the browser couldn't do (it opens links to Synapse,
+// links.rs, as a browser would), until
 // T4.2 adds the tray and sign-in on purpose. The first run opens the setup window instead (setup.rs):
 // a page shipped in the app, and the only one that may call the computer.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -8,6 +9,7 @@
 mod asks;
 mod folders;
 mod keys;
+mod links;
 mod local;
 mod log;
 mod server;
@@ -116,7 +118,11 @@ pub fn show_app(app: &AppHandle, place: &Place) -> Result<(), String> {
     };
     let opened = match app.get_webview_window(APP) {
         Some(window) => window.navigate(url).and_then(|()| window.set_focus()),
-        None => WebviewWindowBuilder::new(app, APP, WebviewUrl::External(url)).title("Warpcore").inner_size(1440.0, 900.0).min_inner_size(390.0, 600.0).build().map(drop),
+        None => {
+            let shell = app.clone();
+            let window = WebviewWindowBuilder::new(app, APP, WebviewUrl::External(url)).title("Warpcore").inner_size(1440.0, 900.0).min_inner_size(390.0, 600.0);
+            window.on_navigation(move |url| links::follow(&shell, APP, url)).build().map(drop)
+        }
     };
     opened.map_err(|why| why.to_string())
 }
