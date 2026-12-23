@@ -1,5 +1,6 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isTaskEnded, type Message, type TaskView } from "@warpcore/contracts";
+import { starterOf } from "@warpcore/contracts/starters";
 import {
   Accessory,
   ComposerQuote,
@@ -31,7 +32,9 @@ import { refocusIfLost, refocusSoon } from "../shell/focus";
 import { LoadingRows } from "../shell/focus-frame";
 import { useContextControls, useListPanel } from "./panel-state";
 import { ChatFacts, ModelPicker, NewChatChoices, WhoAnswersSheet } from "./model-picker";
-import { api } from "./api";
+import { api, wordsFor } from "./api";
+import { DOC_WORDS } from "../canvas/canvases";
+import { docFrom, markFresh } from "../docs/fresh";
 import { QueueDock } from "./queue-dock";
 import { MessageMinimap } from "./message-minimap";
 import { ComposerTools } from "./composer-tools";
@@ -547,6 +550,23 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const [atEnd, setAtEnd] = useState(true);
   const skipping = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // A chat that began with Write a doc: each of its replies can be opened as one, beside the chat.
+  const began = messages[0];
+  const writingDoc = began?.seq === 1 && starterOf(began.content)?.starter === "doc";
+  const openAsDoc = useCallback(
+    (message: Message) => {
+      const { title, text } = docFrom(message.content);
+      api.createDoc(message.sessionId, title ?? DOC_WORDS.canvas.title, "canvas").then(
+        (doc) => {
+          markFresh(doc.id, text);
+          openBeside("canvas", doc.id);
+        },
+        (err: unknown) => toast("Couldn't make a doc", { description: wordsFor(err) }),
+      );
+    },
+    [toast],
+  );
+
   const stopSkipping = () => {
     if (skipping.current) clearTimeout(skipping.current);
     skipping.current = null;
@@ -650,6 +670,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
                 message={message}
                 onEdit={message.id === lastMine ? edit : undefined}
                 onReply={reply}
+                onOpenAsDoc={writingDoc && message.role === "assistant" && message.status === "complete" ? openAsDoc : undefined}
                 onLongPress={longPress}
                 error={message.id === unanswered && (notice || !stoppedByThem) ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
                 retry={message.id === unanswered ? retryButton : undefined}
@@ -670,6 +691,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
             onClose={() => setPressed(null)}
             onReply={(m) => reply(m)}
             onEdit={pressed.id === lastMine ? edit : undefined}
+            onOpenAsDoc={writingDoc && pressed.role === "assistant" && pressed.status === "complete" ? () => openAsDoc(pressed) : undefined}
             onCopied={(ok) => toast(ok ? "Copied" : "Couldn't copy")}
           />
         )}
