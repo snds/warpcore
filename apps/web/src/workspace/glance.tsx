@@ -18,7 +18,6 @@ import {
   type WorkspaceGlance,
 } from "@warpcore/contracts";
 import { apiRequest } from "../chat/api";
-import { WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
 import { RowChevron, RowGroup } from "../shell/row-group";
 
@@ -29,7 +28,7 @@ let kept: WorkspaceGlance | null = null;
 
 /**
  * Synapse tray design G13 (D3): Synapse's glance, when it's set up for this server and the viewer is its owner. Kept
- * between visits so Home doesn't redraw. Null hides everything: Warpcore alone shows nothing of Synapse.
+ * between visits so the page doesn't redraw. Null hides everything: Warpcore alone shows nothing of Synapse.
  */
 export function useGlance(): WorkspaceGlance | null {
   const [glance, setGlance] = useState(kept);
@@ -164,33 +163,6 @@ function ForYouRow({
         </p>
       </AdaptiveDialog>
     </>
-  );
-}
-
-/**
- * Home's part (the tray canvas, Phone, "Together: Warpcore Home"): Synapse's items join For you, and the Workspace row
- * opens its section.
- */
-export function WorkspaceOnHome() {
-  const glance = useGlance();
-  const { phone } = useAppFrame();
-  if (!glance) return null;
-  return (
-    <RowGroup label="Workspace" title="Workspace" data-slot="home-workspace">
-      {glance.forYou.map((row) => (
-        <ForYouRow key={row.kind} row={row} glance={glance} />
-      ))}
-      <ListRow
-        role="listitem"
-        data-glance="workspace"
-        metaStyle="plain"
-        href={WORKSPACE_PATH}
-        title={glance.state.words}
-        meta={meta(glance.app, glance.workspace)}
-        statusMark={glance.state.dot ? MARK[glance.state.dot] : undefined}
-        action={phone ? <RowChevron /> : undefined}
-      />
-    </RowGroup>
   );
 }
 

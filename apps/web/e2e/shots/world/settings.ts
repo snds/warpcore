@@ -1,3 +1,4 @@
+import { AppNotification } from "@warpcore/contracts/notifications";
 import { HealthResponse, MeResponse, ProvidersResponse, SourcesResponse, UpdateStatus } from "@warpcore/contracts";
 import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
@@ -119,18 +120,34 @@ export const UPDATE_BLOCKED = UpdateStatus.parse({
 /** Nobody signed in: who's asking is answered 401, as Cloudflare Access's server does once a sign-in runs out. */
 export const SIGNED_OUT = null;
 
-export type SettingsWorld = { me: MeResponse | null; health: HealthResponse; updates: UpdateStatus; providers: ProvidersResponse; sources: SourcesResponse };
+/** The tray with one of each weight in it. The times are the world's own clock's. */
+const note = (n: number, it: Partial<AppNotification> & Pick<AppNotification, "kind" | "tone" | "title" | "body">): AppNotification =>
+  AppNotification.parse({ id: id(3, 900 + n), at: ago(n * HOUR), dueAt: null, unread: true, fresh: true, snoozedUntil: null, canSnooze: true, action: null, ...it });
+export const NOTIFICATIONS: AppNotification[] = [
+  note(1, { kind: "models", tone: "stopped", title: "Claude can't be reached", body: "Chats use your other models until it's back.", action: { kind: "retry" } }),
+  note(2, { kind: "signin", tone: "soon", title: "Linear signs out", body: "Task status stops showing in Linear.", dueAt: ago(-3 * DAY), action: { kind: "reconnect", connector: "linear" } }),
+  note(3, { kind: "automation", tone: "soon", title: "Morning brief didn't run", body: "The model stopped answering.", action: { kind: "run", automationId: id(3, 990) } }),
+  note(5, { kind: "workspace", tone: "info", title: "2 fixes to review", body: "Broken links in your workspace.", action: { kind: "synapse", item: "fixes", link: "sy-app://health?show=upkeep" } }),
+  note(26, { kind: "import", tone: "info", title: "Import finished", body: "14 chats and 6 documents.", unread: false, fresh: false, canSnooze: false, action: { kind: "open", path: "/docs" } }),
+];
+
+export type SettingsWorld = { me: MeResponse | null; health: HealthResponse; updates: UpdateStatus; providers: ProvidersResponse; sources: SourcesResponse; notifications: AppNotification[] };
 
 export const settings: Area<SettingsWorld> = {
-  world: { me: ME, health: HEALTH, updates: UPDATES, providers: PROVIDERS, sources: SOURCES },
+  world: { me: ME, health: HEALTH, updates: UPDATES, providers: PROVIDERS, sources: SOURCES, notifications: [] },
   handlers: {
     "GET /me": ({ world }) => world.me ?? answer(401, { error: { code: "unauthenticated", message: "Sign in through Cloudflare Access." } }),
     "GET /health": ({ world }) => world.health,
     "GET /updates": ({ world }) => ({ status: world.updates }),
     "GET /providers": ({ world }) => world.providers,
     "GET /sources": ({ world }) => world.sources,
-    // The shell asks on every screen whether a connector's sign-in is running out (shell/connector-expiry.ts). None is.
+    // The chat asks whether a connector it uses has stopped (shell/lapsed-connector.ts). None has.
     "GET /connectors": () => ({ connectors: [], apps: [] }),
+    // What Home asks beside its board: nothing new since last time, and no import made.
+    "GET /recent": () => ({ items: [] }),
+    "GET /imports": () => ({ imports: [] }),
+    "GET /notifications": ({ world }) => ({ notifications: world.notifications }),
+    "POST /notifications/opened": () => answer(204),
     // Synapse's workspace glance: none here, so the Workspace parts show nothing.
     "GET /workspace/glance": () => ({ glance: null }),
   },

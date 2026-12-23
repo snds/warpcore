@@ -59,18 +59,16 @@ describe("the phone's one strip", () => {
 });
 
 describe("the one banner", () => {
-  it("is sign-in, then paid models paused, then the Monitor, then a copy too old", () => {
-    expect(BANNER_ORDER).toEqual(["sign-in", "spend-paused", "monitor", "too-old"]);
-    expect(pickBanner({ "sign-in": true, "spend-paused": true, monitor: true, "too-old": true })).toBe("sign-in");
-    expect(pickBanner({ "spend-paused": true, monitor: true, "too-old": true })).toBe("spend-paused");
-    expect(pickBanner({ monitor: true, "too-old": true })).toBe("monitor");
-    expect(pickBanner({ "too-old": true })).toBe("too-old");
+  it("shows only while Warpcore itself can't work: the sign-in, then paid models paused", () => {
+    expect(BANNER_ORDER).toEqual(["sign-in", "spend-paused"]);
+    expect(pickBanner({ "sign-in": true, "spend-paused": true })).toBe("sign-in");
+    expect(pickBanner({ "spend-paused": true })).toBe("spend-paused");
     expect(pickBanner({})).toBeNull();
   });
 
   it("with the keyboard open, only the sign-in banner stays", () => {
-    expect(pickBanner({ "sign-in": true, monitor: true, keyboard: true })).toBe("sign-in");
-    expect(pickBanner({ monitor: true, "too-old": true, keyboard: true })).toBeNull();
+    expect(pickBanner({ "sign-in": true, keyboard: true })).toBe("sign-in");
+    expect(pickBanner({ "spend-paused": true, keyboard: true })).toBeNull();
   });
 });
 

@@ -18,7 +18,7 @@ import { ATTENTION_ORDER, GROUP_LABEL, isTaskEnded, type AttentionGroup, type Ta
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { sessionPath, taskPath, TASKS_PATH, taskReviewPath } from "../chat/route";
-import { useMonitorEntry } from "../monitor/monitor-banner";
+import { useMonitorEntry } from "../monitor/monitor-state";
 import { useOpenCreate } from "../shell/create";
 import { count, meta } from "../shell/format";
 import { navigate } from "../shell/navigation";

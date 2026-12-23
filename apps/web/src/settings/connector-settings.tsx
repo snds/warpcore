@@ -4,7 +4,10 @@ import { ConnectorsResponse, type ConnectedApp, type ConnectorView } from "@warp
 import { z } from "zod";
 import { apiRequest } from "../chat/api";
 import { wordsFor } from "./models/words";
+import { WORKSPACE_PATH } from "../chat/route";
 import { connectorsChanged } from "../shell/ftu-setup";
+import { navigate } from "../shell/navigation";
+import { useGlance } from "../workspace/glance";
 
 const Ok = z.object({ ok: z.literal(true) });
 
@@ -50,7 +53,7 @@ const APP_WHERE: Record<NonNullable<ConnectedApp["where"]> | "none", string> = {
 };
 
 /** Connect (or reconnect): a Linear OAuth app's client id and secret, and the team its tasks go to. */
-function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const formId = useId();
   const [draft, setDraft] = useState({ clientId: "", clientSecret: "", teamKey: "" });
   const [busy, setBusy] = useState(false);
@@ -115,6 +118,7 @@ function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () =>
 export function ConnectorSettings() {
   const [connectors, setConnectors] = useState<ConnectorView[] | null>(null);
   const [apps, setApps] = useState<ConnectedApp[]>([]);
+  const glance = useGlance();
   const [connecting, setConnecting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const read = () =>
@@ -136,7 +140,7 @@ export function ConnectorSettings() {
       {connectors !== null && (
         <>
           <SectionHeader title="Apps" level={3} />
-          <FieldRow label="Synapse" description={APP_WHERE[synapse?.where ?? "none"]} meta={synapse?.where ? "Connected" : undefined} />
+          <FieldRow label="Synapse" description={APP_WHERE[synapse?.where ?? "none"]} meta={synapse?.where ? "Connected" : undefined} action={glance ? <FieldRowAction onClick={() => navigate(WORKSPACE_PATH)}>Open</FieldRowAction> : undefined} />
         </>
       )}
       <SectionHeader title="Connected" level={3} />

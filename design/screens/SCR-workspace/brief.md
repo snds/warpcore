@@ -30,7 +30,7 @@ states:
   partial: "Items Synapse returned show; the rest say they're unknown"
   no_permission: "Not applicable: one person's own workspace"
 entry:
-  - NAV-home
+  - NAV-settings
 exit:
   - NAV-notes
 failures:

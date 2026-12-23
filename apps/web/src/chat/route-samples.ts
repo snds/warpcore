@@ -24,6 +24,7 @@ export const ROUTE_SAMPLES: { [K in Route["kind"]]: Extract<Route, { kind: K }> 
   search: { kind: "search", q: "", in: null },
   spend: { kind: "spend" },
   workspace: { kind: "workspace" },
+  notifications: { kind: "notifications" },
   automations: { kind: "automations" },
   notes: { kind: "notes", project: "me", item: null, lines: null },
   settings: { kind: "settings", section: null, provider: null },
@@ -36,7 +37,7 @@ export function routeShape(path: string): string {
 
 /**
  * Places that open as a layer over another place on a laptop, by the layer's name. `/tasks/new` is the
- * Board with New task over it; the address only stays on a phone. The crawl counts the layer opening as
+ * Board with New task over it, and `/notifications` is the bell's popover; the address only stays on a phone. The crawl counts the layer opening as
  * reaching the place.
  */
-export const LAYERS: Partial<Record<Route["kind"], string>> = { "task-new": "New task" };
+export const LAYERS: Partial<Record<Route["kind"], string>> = { "task-new": "New task", notifications: "Notifications" };

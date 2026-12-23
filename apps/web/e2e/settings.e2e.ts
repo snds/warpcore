@@ -405,7 +405,7 @@ test.describe("Settings", () => {
     await expect(anyBanner(page)).toHaveCount(0);
   });
 
-  test("a server update on offer marks the way into Settings and About, and About says what's ready", async ({ page }) => {
+  test("a server update on offer marks About, and About says what's ready", async ({ page }) => {
     await page.route("**/api/updates", (r) =>
       r.fulfill({
         json: {
@@ -414,7 +414,8 @@ test.describe("Settings", () => {
       }),
     );
     await open(page);
-    await expect(mark(page)).toBeVisible();
+    // The tray says it, so the way into Settings needs no mark of its own.
+    await expect(mark(page)).toHaveCount(0);
     await openSettings(page);
     await expect(sections(page).getByRole("button", { name: "About, update ready" })).toBeVisible();
     await openSection(page, "About");

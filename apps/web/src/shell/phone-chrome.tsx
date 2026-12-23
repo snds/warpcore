@@ -157,7 +157,7 @@ export function PhoneChrome({
 
   const strip = <ShellStrip />;
 
-  if (route.kind === "spend" || route.kind === "workspace" || inSettings) {
+  if (route.kind === "spend" || route.kind === "workspace" || route.kind === "notifications" || inSettings) {
     return (
       <>
         <DetailChrome
