@@ -51,6 +51,7 @@ function fullApp() {
     null,
     stub("thisComputer"),
     stub("push"),
+    stub("tray"),
   );
 }
 

@@ -37,7 +37,7 @@ const PLACES: [string, Route][] = [
   ["/settings", { kind: "settings", section: null, provider: null }],
   ["/settings/models", { kind: "settings", section: "models", provider: null }],
   ["/settings/tasks", { kind: "settings", section: "tasks", provider: null }],
-  ["/settings/appearance", { kind: "settings", section: "appearance", provider: null }],
+  ["/settings/general", { kind: "settings", section: "general", provider: null }],
   ["/settings/about", { kind: "settings", section: "about", provider: null }],
   ["/settings/models/openrouter", { kind: "settings", section: "models", provider: "openrouter" }],
 ];

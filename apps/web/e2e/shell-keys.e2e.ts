@@ -83,7 +83,7 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
     "Profile",
     "Providers",
     "Tasks settings",
-    "Appearance",
+    "General",
     "About",
     "System",
     "Light",
@@ -117,8 +117,8 @@ test("the command menu goes to a place, starts something, opens a chat and chang
 
   await run("spend", "Spend");
   await expect(page).toHaveURL("/spend");
-  await run("app", "Appearance");
-  await expect(page).toHaveURL("/settings/appearance");
+  await run("gen", "General");
+  await expect(page).toHaveURL("/settings/general");
   await run("mod", "Providers");
   await expect(page).toHaveURL("/settings/models");
 

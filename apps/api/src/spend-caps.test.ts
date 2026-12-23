@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SpendCaps } from "@warpcore/contracts";
 import { createApp } from "./app";
+import type { Gateway } from "./gateway";
 import type { SessionStore } from "./sessions/store";
 import { createSpendCaps, SpendCapsError, type SpendCapsClient } from "./spend-caps";
 
@@ -31,6 +32,18 @@ describe("the caps client", () => {
     ).rejects.toMatchObject({ code: "unavailable" });
     // Something that isn't a pair of caps is an outage, not a value to show.
     await expect(createSpendCaps(CONFIG, async () => Response.json({ dailyUsd: 99, taskUsd: 2 })).get()).rejects.toMatchObject({ code: "unavailable" });
+  });
+});
+
+describe("a Warpcore that counts no spending", () => {
+  it("says so for both, rather than that something is down", async () => {
+    const gateway = { aliases: () => [], stream: async () => Promise.reject(new Error("unused")), spend: async () => null, untracked: true } satisfies Gateway;
+    const app = createApp({ devNoAuth: true }, {} as SessionStore, gateway);
+    for (const path of ["/api/spend", "/api/spend/caps"]) {
+      const answer = await app.request(path);
+      expect(answer.status).toBe(404);
+      expect(await answer.json()).toMatchObject({ error: { code: "not_found" } });
+    }
   });
 });
 

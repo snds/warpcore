@@ -50,7 +50,7 @@ export function createLocal({ key, port, databaseUrl, web = WEB }: { key: string
       held = await holdFolder(folder);
     },
     /** The app and its API on one address, behind the door. */
-    serving: async (api: Api, finishSignIn: Finish | null = null, finishServer: Finish | null = null) => {
+    serving: async (api: Api, finishSignIn: Finish | null = null, server: { finish: Finish; changed: () => void } | null = null) => {
       const artifacts = await startArtifactHost(`http://127.0.0.1:${port}`);
       artifacts.server.unref();
       const app = new Hono();
@@ -65,10 +65,15 @@ export function createLocal({ key, port, databaseUrl, web = WEB }: { key: string
         return c.html(page(done ? "You're signed in" : "That sign-in didn't finish", done ? "You can go back to Warpcore." : "Go back to Warpcore and try again."), done ? 200 : 400);
       };
       app.get(SIGNED_IN, back(finishSignIn, "code"));
-      app.get(CONNECTED, back(finishServer, "sealed"));
+      app.get(CONNECTED, back(server?.finish ?? null, "sealed"));
       app.use("*", door.guard);
       app.get("/open", door.open);
-      app.all("/api/*", (c) => api.fetch(c.req.raw, c.env));
+      app.all("/api/*", async (c) => {
+        const answer = await api.fetch(c.req.raw, c.env);
+        // What the person's own server also keeps, changed here.
+        if (c.req.method !== "GET" && answer.ok && /^\/api\/(me|projects|this-computer\/projects)(\/|$)/.test(c.req.path)) server?.changed();
+        return answer;
+      });
       app.all("*", webFiles(web, () => artifacts.origin));
       return app.fetch;
     },

@@ -24,6 +24,8 @@ import { createYourServer } from "./local/your-server";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
 import { createPush } from "./push/push";
+import { automationSource, importSource, modelsSource, monitorSource, signinSource, spendingSource, taskSource, updateSource, synapseSource } from "./notifications/sources";
+import { createTray } from "./notifications/tray";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
 import { createClaudeCodeAdapter } from "./engines/claude-code";
@@ -197,9 +199,25 @@ if (local) {
   await picturePerson(db, profiles).catch(() => undefined);
 }
 // The person's own server, when they sign in to one from the desktop app.
-const yourServer = local ? createYourServer({ db, profiles, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
+const yourServer = local ? createYourServer({ db, profiles, projects: projectStore, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
 await yourServer?.start().catch(() => undefined);
-const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null });
+const glance = config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null;
+const tray = createTray({
+  db,
+  sources: [
+    signinSource(linearPort),
+    // The desktop app has no gateway of its own to lose: with no model connected, setup says so.
+    ...(chatGateway?.reachable && !local ? [modelsSource(chatGateway.reachable)] : []),
+    ...(chatGateway && !local ? [spendingSource(chatGateway.spend)] : []),
+    ...(local ? [] : [updateSource(updates.status)]),
+    monitorSource((sub) => ledger.attention(sub, config.monitor.appUrl, workLedger !== null)),
+    ...(glance ? [synapseSource(glance, async () => (await linearPort.source()) === "synapse")] : []),
+    automationSource(db),
+    taskSource(db),
+    importSource(db),
+  ],
+});
+const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, tray });
 const stopPush = push?.start();
 const app = createApp(
   auth,
@@ -223,17 +241,18 @@ const app = createApp(
   linearPort,
   contextFolders,
   config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
-  yourServer ? { ...profiles, put: (sub, next) => profiles.put(sub, next).then((it) => (void yourServer.sync(), it)) } : profiles,
-  config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null,
+  profiles,
+  glance,
   // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
   findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
   localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer } : null,
   push,
+  tray,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
 
-const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn, yourServer?.finish) : app.fetch, port: config.port, hostname: config.host }, (info) => {
+const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn, yourServer) : app.fetch, port: config.port, hostname: config.host }, (info) => {
   const mode = "devNoAuth" in config.access ? "DEV, no Access check" : "localKey" in config.access ? "this computer only" : `Access team ${config.access.team}`;
   // The desktop app waits for this line before it opens its window.
   console.log(`warpcore-api listening on ${info.address}:${info.port} (${mode})`);

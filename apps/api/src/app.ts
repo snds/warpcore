@@ -15,6 +15,8 @@ import type { Gateway } from "./gateway";
 import { thisComputerRoutes, type ThisComputerParts } from "./local/routes";
 import type { Push } from "./push/push";
 import { pushRoutes } from "./push/routes";
+import { notificationRoutes } from "./notifications/routes";
+import type { Tray } from "./notifications/tray";
 import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
@@ -112,6 +114,8 @@ export function createApp(
   thisComputer: ThisComputerParts | null = null,
   /** Notifications on the person's devices. Not in the desktop app: its server is only there while it is. */
   push: Push | null = null,
+  /** The notifications tray. */
+  tray: Tray | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -169,6 +173,7 @@ export function createApp(
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   app.route("/connectors", connectorRoutes(linear, isOwner));
   if (push) app.route("/push", pushRoutes(push));
+  if (tray) app.route("/notifications", notificationRoutes(tray, isOwner));
   if (thisComputer) app.route("/this-computer", thisComputerRoutes(thisComputer, isOwner));
   app.route("/workspace", glanceRoutes(glance, isOwner));
   if (importer) app.route("/imports", importRoutes(importer));
@@ -256,7 +261,11 @@ export function createApp(
     }
   });
 
+  /** Not a fault, so not a 503: the page says it isn't counted instead of offering to try again. */
+  const untracked = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "Spending isn't tracked on this computer." } }, 404);
+
   app.get("/spend", async (c) => {
+    if (gateway?.untracked) return untracked(c);
     const spend = (await gateway?.spend()) ?? null;
     if (spend) return c.json({ spend });
     return c.json<ApiError>({ error: { code: "gateway_unavailable", message: "The model gateway can't say right now." } }, 503);
@@ -266,6 +275,7 @@ export function createApp(
     c.json<ApiError>({ error: { code: "gateway_unavailable", message: "Caps can't be changed right now. Try again in a moment." } }, 503);
 
   app.get("/spend/caps", async (c) => {
+    if (gateway?.untracked) return untracked(c);
     if (!caps) return capsUnavailable(c);
     try {
       return c.json({ caps: await caps.get() });

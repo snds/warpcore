@@ -3,12 +3,15 @@ import { PushDevice, type PushWords } from "@warpcore/contracts/push";
 import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { automationRuns, automations, projects, pushDevices, pushKey, sessions, tasks } from "../db/schema";
+import type { Tray } from "../notifications/tray";
 import type { Sealer } from "../sources/seal";
 import { authorization, encrypt, isPushService, makeSigningKey, type SigningKey } from "./message";
 
 const KEY = "server";
 const DEVICES_MAX = 20;
 const LOOK_MS = 10_000;
+/** The tray asks other services, so it's looked at less often. */
+const TRAY_MS = 60_000;
 /** A change can be saved a moment after its own time, so each look reaches back a little past the last one. */
 const SLACK_MS = 60_000;
 /** How long a push service holds one for a device that's off. After a day it's no news. */
@@ -31,16 +34,28 @@ export function wordsFor(task: { id: string; title: string; state: string; waiti
 
 /**
  * Notifications when something needs the person: a task that asks, fails or has work to review, a check-in's answer
- * they asked for, a reminder. A look every few seconds, not a hook in every place that can change one, so nothing is
+ * they asked for, a reminder, something in the tray that stopped working. A look every few seconds, not a hook in every place that can change one, so nothing is
  * missed and an ask that answers itself says nothing. What the person already saw in the app stays quiet.
  */
-export function createPush({ db, sealer, fetchFn = fetch, now = Date.now }: { db: Db; sealer: Sealer | null; fetchFn?: typeof fetch; now?: () => number }) {
+export function createPush({ db, sealer, tray = null, fetchFn = fetch, now = Date.now }: { db: Db; sealer: Sealer | null; tray?: Pick<Tray, "look"> | null; fetchFn?: typeof fetch; now?: () => number }) {
   let signing: Promise<SigningKey> | null = null;
   /** What each open task last said, so it's said once. Null until the first look, which only learns. */
   let said: Map<string, string> | null = null;
   const began = now();
   let since = began;
   let toldRuns = new Set<string>();
+  let trayAt = 0;
+
+  /** What stopped working since the last look at each person's tray. Anything less waits in the tray. */
+  const lookAtTrays = async (owners: string[]) => {
+    if (!tray || now() - trayAt < TRAY_MS) return;
+    trayAt = now();
+    for (const sub of owners) {
+      for (const it of await tray.look({ sub, owner: null })) {
+        if (it.tone === "stopped") await send(sub, { title: it.title, body: short(it.body), path: "/", tag: `notification:${it.id}` });
+      }
+    }
+  };
 
   const signingKey = () =>
     (signing ??= (async () => {
@@ -97,6 +112,7 @@ export function createPush({ db, sealer, fetchFn = fetch, now = Date.now }: { db
     const saying = new Map(rows.map((it) => [it.id, JSON.stringify([it.state, it.waiting])]));
     said = saying;
     since = next;
+    await lookAtTrays(owners);
     // The first look since the server started: what waits already was said, or is on the screen.
     if (!before) return;
     for (const it of rows) {

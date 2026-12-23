@@ -10,14 +10,18 @@ import { appSettings } from "../db/schema";
 import { codeFor } from "../devices/connect";
 import { makeDeviceKey, openWith, type DeviceKey } from "../devices/envelope";
 import type { ProfileStore } from "../profiles";
+import type { ProjectStore } from "../projects/store";
 import type { Sealer } from "../sources/seal";
 import { LOCAL_IDENTITY } from "./door";
 import { findProgram, run } from "./models/programs";
+import { joinProjects, Pair } from "./projects-in-step";
 
 const ROW = "local:server";
 const BINDING = "local:server";
 const WAIT_MS = 10 * 60_000;
-const SYNC_MS = 5 * 60_000;
+const SYNC_MS = 60_000;
+/** After a change here: long enough that a burst goes as one. */
+const SETTLE_MS = 1_000;
 const PATIENCE_MS = 15_000;
 
 const Kept = z.object({
@@ -28,6 +32,7 @@ const Kept = z.object({
   token: z.string().nullable(),
   /** The profile as both sides last had it, which says who changed what since. */
   base: Profile,
+  projects: z.array(Pair).default([]),
 });
 type Kept = z.infer<typeof Kept>;
 
@@ -81,9 +86,10 @@ class SignedOut extends Error {}
  * The person's own Warpcore server, joined from the desktop app so both show the same person. Optional: with none, or
  * with it out of reach, this computer works as before and catches up later.
  */
-export function createYourServer({ db, profiles, sealer, port, open = openBrowser, ask = fetch, now = Date.now }: {
+export function createYourServer({ db, profiles, projects, sealer, port, open = openBrowser, ask = fetch, now = Date.now }: {
   db: Db;
   profiles: ProfileStore;
+  projects: ProjectStore;
   sealer: Sealer | null;
   port: number;
   open?: (url: string) => Promise<void>;
@@ -98,6 +104,7 @@ export function createYourServer({ db, profiles, sealer, port, open = openBrowse
   let waiting: { url: string; state: string; key: DeviceKey; page: string; until: number } | null = null;
   let turn: Promise<unknown> = Promise.resolve();
   let timer: NodeJS.Timeout | undefined;
+  let soon: NodeJS.Timeout | undefined;
 
   /** One at a time: a save, the timer and a sign-in may all ask at once. */
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -113,15 +120,17 @@ export function createYourServer({ db, profiles, sealer, port, open = openBrowse
   };
 
   /** Asks the server as the person. Never follows a redirect: Access's way of saying the sign-in ran out, and the token stays on this address. */
-  const call = async (url: string, as: string, path: string, body?: unknown): Promise<unknown> => {
+  const call = async (url: string, as: string, path: string, body?: unknown, method = body === undefined ? "GET" : "PUT"): Promise<unknown> => {
     const answer = await ask(`${url}/api${path}`, {
-      method: body === undefined ? "GET" : "PUT",
+      method,
       redirect: "manual",
       signal: AbortSignal.timeout(PATIENCE_MS),
       headers: { "cf-access-token": as, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if ((answer.status >= 300 && answer.status < 400) || answer.status === 401 || answer.status === 403) throw new SignedOut();
+    // Gone, or a name in use: an answer about that one thing, not about the server.
+    if (answer.status === 404 || answer.status === 409) return null;
     if (!answer.ok) throw new Error(`the server said ${answer.status}`);
     return answer.json();
   };
@@ -139,6 +148,8 @@ export function createYourServer({ db, profiles, sealer, port, open = openBrowse
       // Changed here while the server answered: left as it is, for the next turn.
       if (!alike(both, mine) && alike(await profiles.get(LOCAL_IDENTITY.sub), mine)) await profiles.put(LOCAL_IDENTITY.sub, both);
       if (!alike(both, was.base)) await save({ ...was, base: both });
+      const joined = await joinProjects({ store: projects, sub: LOCAL_IDENTITY.sub, pairs: was.projects, ask: (path, send) => call(was.url, as, path, send?.body, send?.method) });
+      if (JSON.stringify(joined) !== JSON.stringify(was.projects)) await save({ ...was, base: both, projects: joined });
       expired = false;
       reached = true;
     } catch (err) {
@@ -190,8 +201,18 @@ export function createYourServer({ db, profiles, sealer, port, open = openBrowse
       timer.unref();
       void sync();
     },
-    stop: () => clearInterval(timer),
+    stop: () => {
+      clearInterval(timer);
+      clearTimeout(soon);
+    },
     sync,
+    /** Something here changed: the server hears of it in a moment. */
+    changed: () => {
+      if (!kept) return;
+      clearTimeout(soon);
+      soon = setTimeout(() => void sync(), SETTLE_MS);
+      soon.unref();
+    },
     /** Opens the server's own page in the person's browser. Google refuses to sign anyone in inside an app's window. */
     signIn: async (typed: string): Promise<YourServer> => {
       waiting = null;
@@ -220,7 +241,7 @@ export function createYourServer({ db, profiles, sealer, port, open = openBrowse
       await inTurn(async () => {
         const { identity } = MeResponse.parse(await call(mine.url, as, "/me"));
         const same = kept?.url === mine.url && kept.sub === identity.sub;
-        await save({ url: mine.url, email: identity.email, sub: identity.sub, token: sealer ? Buffer.from(sealer.seal(as, BINDING)).toString("base64") : null, base: same ? kept!.base : {} });
+        await save({ url: mine.url, email: identity.email, sub: identity.sub, token: sealer ? Buffer.from(sealer.seal(as, BINDING)).toString("base64") : null, base: same ? kept!.base : {}, projects: same ? kept!.projects : [] });
         token = as;
         expired = false;
         failed = null;

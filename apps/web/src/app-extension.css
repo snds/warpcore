@@ -28,6 +28,8 @@
   /* With comments beside it (U-18): text 600, a 32 gap with its rule, the 240 column. */
   --c-docs-reading-comments: 54.5rem;
   --c-comments-column: 15rem;
+  /* The smallest a field's text can be before an iPhone zooms into it. In px, as Safari measures it. */
+  --c-touch-field-text: max(16px, 1em);
   /* A phone's dock: half the screen at most, as the page scrolls rather than the editor. */
   --c-comments-dock-phone: 50dvh;
 }
@@ -314,5 +316,12 @@
   [data-slot="toggle-row"],
   [data-slot="section-header"] {
     transition: none;
+  }
+}
+
+/* An iPhone zooms the whole page into a field whose text is under 16px. At the Small text size (Settings › General) fields would be. */
+@media (pointer: coarse) {
+  html[data-text-size="small"] :is(input, textarea, select, [contenteditable="true"]) {
+    font-size: var(--c-touch-field-text);
   }
 }
