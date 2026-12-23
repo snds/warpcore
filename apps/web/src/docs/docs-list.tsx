@@ -222,7 +222,7 @@ export function DocsList({ lists, openId }: { lists: DocsLists; openId: string |
 
   // A phone pulls to fetch again (decisions §8), so its head holds only New doc: a phone has no sidebar to make
   // a doc from (Warpcore canvas, Phone; page review, 2026-11-28: at most two icons in a phone head).
-  const headActions = phone ? <FloatButton size="m" icon="add" label="New doc" onClick={() => openCreate("doc")} /> : undefined;
+  const headActions = phone ? <FloatButton size="l" icon="add" label="New doc" onClick={() => openCreate("doc")} /> : undefined;
 
   // Empty, the page still has its head (Warpcore 27): every section shows one, so it says where you are.
   // Its New doc is the empty state's own, so the head doesn't repeat it.

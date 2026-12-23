@@ -381,8 +381,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
                 // Search and New on a phone (page review, Chats): the Search tab finds by project or word, and the chips
                 // below take Unread and Archived, so the view menu stays on wider screens.
                 <>
-                  <FloatButton size="m" icon="search" label="Search chats" onClick={() => navigate(pathFor({ kind: "search", q: "", in: "chats" }))} />
-                  <FloatButton size="m" icon="add" label="New chat" onClick={startNew} />
+                  <FloatButton size="l" icon="search" label="Search chats" onClick={() => navigate(pathFor({ kind: "search", q: "", in: "chats" }))} />
+                  <FloatButton size="l" icon="add" label="New chat" onClick={startNew} />
                 </>
               ) : (
                 <>
