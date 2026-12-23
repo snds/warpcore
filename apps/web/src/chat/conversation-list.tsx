@@ -291,7 +291,8 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
             {/* On a phone, each day's chats sit in one rounded group (page review, Chats on a phone). */}
             <div role="list" className={placement !== "column" ? "row-group" : undefined}>
               {section.sessions.map((s) => (
-                <ChatRow key={s.id} session={s} selected={s.id === session?.id} href={sessionPath(s.id)} />
+                // All chats is a page of its own: no chat is open beside it, so no row is the current one.
+                <ChatRow key={s.id} session={s} selected={placement !== "screen" && s.id === session?.id} href={sessionPath(s.id)} />
               ))}
             </div>
           </div>
@@ -421,7 +422,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div ref={start} className="flex shrink-0 items-center justify-between gap-2">
+      <div ref={start} className={`flex shrink-0 items-center justify-between gap-2 ${placement === "column" ? "pe-3" : ""}`}>
         {/* In a sheet the sheet's own title says Chats; the count still belongs to the list. */}
         <h2 className="type-overline text-muted-foreground">{"Chats"}</h2>
         <div className="flex items-center gap-2">
@@ -430,12 +431,12 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
         </div>
       </div>
       {(filterLine || problem || refreshFailed) && (
-        <div className="flex shrink-0 flex-col gap-2">
+        <div className={`flex shrink-0 flex-col gap-2 ${placement === "column" ? "pe-3" : ""}`}>
           {filterLine}
           {notices}
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto pointer-fine:fade-y">{list}</div>
+      <div className={`min-h-0 flex-1 overflow-y-auto pointer-fine:fade-y ${placement === "column" ? "pe-3 pb-6" : ""}`}>{list}</div>
       {layers}
     </div>
   );

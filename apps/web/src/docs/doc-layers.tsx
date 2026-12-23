@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { AdaptiveDialog, Button, ConfirmDialog, TextField } from "@unicron/ui";
 import type { Doc, DocKind } from "@warpcore/contracts";
 import { api, ApiFailure } from "../chat/api";
+import { useFieldCheck, NAME_NEEDED } from "../layout/field-check";
 
 /**
  * The doc reader's layers (Warpcore U-17 "Layers"): Rename, a question-size form, and Delete, a
@@ -12,8 +13,8 @@ const WORD: Record<DocKind, string> = { canvas: "canvas", note: "note" };
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
 
 /**
- * Rename canvas or Rename note: one field, "Name", filled in and selected. Save is off while it's
- * empty, and says why. Cancel drops the change; closing any other way with a changed name asks
+ * Rename canvas or Rename note: one field, "Name", filled in and selected. Saving it empty says so
+ * on the field. Cancel drops the change; closing any other way with a changed name asks
  * "Discard changes?" first (4.0).
  */
 export function RenameDocLayer({ doc, open, onOpenChange, onRenamed }: { doc: Doc; open: boolean; onOpenChange: (open: boolean) => void; onRenamed: (doc: Doc) => void }) {
@@ -22,16 +23,18 @@ export function RenameDocLayer({ doc, open, onOpenChange, onRenamed }: { doc: Do
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const { asked, pass, clear } = useFieldCheck(formId);
   const trimmed = name.trim();
   const changed = name !== doc.title;
 
   const close = () => {
+    clear();
     setName(doc.title);
     setProblem(null);
     onOpenChange(false);
   };
   const save = async () => {
-    if (!trimmed || busy) return;
+    if (busy || !pass(trimmed !== "")) return;
     if (trimmed === doc.title) return close();
     setBusy(true);
     setProblem(null);
@@ -65,7 +68,7 @@ export function RenameDocLayer({ doc, open, onOpenChange, onRenamed }: { doc: Do
             <Button type="button" variant="secondary" disabled={busy} onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" form={formId} loading={busy} disabled={!trimmed} disabledReason={trimmed ? undefined : "A name is needed."}>
+            <Button type="submit" form={formId} loading={busy}>
               Save
             </Button>
           </>
@@ -79,7 +82,7 @@ export function RenameDocLayer({ doc, open, onOpenChange, onRenamed }: { doc: Do
             void save();
           }}
         >
-          <TextField label="Name" autoFocus maxLength={200} value={name} disabled={busy} error={problem ?? undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setName(e.target.value)} />
+          <TextField label="Name" autoFocus maxLength={200} value={name} disabled={busy} error={problem ?? (asked && !trimmed ? NAME_NEEDED : undefined)} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setName(e.target.value)} />
         </form>
       </AdaptiveDialog>
       <ConfirmDialog

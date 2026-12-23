@@ -571,11 +571,11 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         content
       ) : (
         <>
-          <div data-detail-scroller className={`min-h-0 flex-1 overflow-y-auto pointer-fine:fade-y ${page ? "pe-1" : "px-4"} pb-6`}>
+          <div data-detail-scroller className={`min-h-0 flex-1 overflow-y-auto pointer-fine:fade-y ${page ? "pt-(--page-top) pe-4" : "px-3"} pb-6`}>
             {content}
           </div>
           {!blockInline && block && (
-            <div data-detail-foot className={`shrink-0 pt-4 ${page ? "" : "px-4"}`}>
+            <div data-detail-foot className={`shrink-0 pt-4 pb-6 ${page ? "pe-4" : "px-3"}`}>
               <TaskBlockHostProvider value={host}>{block}</TaskBlockHostProvider>
             </div>
           )}

@@ -56,10 +56,10 @@ test("won't save an empty name, and keeps the dialog when a save fails", async (
   const state = await open(page, [make(1, "Old name")]);
   await act(page, "Old name", "Rename");
   await page.getByRole("textbox", { name: "Name" }).fill("   ");
-  // Off, with its reason, and still in reach.
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save" })).toHaveAccessibleDescription("A name is needed.");
-  await expect(page.getByText("A name is needed.")).toBeVisible();
+  // Save says so on the field, and the cursor goes there.
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveAccessibleDescription("Enter a name.");
+  await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
 
   state.failNext = true;
   await page.getByRole("textbox", { name: "Name" }).fill("New");

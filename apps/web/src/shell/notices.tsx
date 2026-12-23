@@ -304,7 +304,7 @@ function TopOfSection({ strip, kind }: { strip: Strip | null; kind: StripKind | 
   const toasts = !phone;
   return (
     <AppFrameInset data-shell-notices="">
-      <div className="flex flex-col gap-4 pb-6 empty:hidden">
+      <div className="flex flex-col gap-4 pt-(--page-top) pb-6 empty:hidden">
         {banner === "sign-in" && <SignInExpired compact={short} />}
         {banner === "spend-paused" && <SpendPaused compact={short} />}
         {banner === "monitor" && <MonitorNotice compact={short} />}

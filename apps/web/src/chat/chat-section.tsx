@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AppFrameColumn, AppFrameList, Sheet, SheetContent, SheetHeader, SheetTitle, useAppFrame } from "@unicron/ui";
 import { navigate, useRoute } from "../shell/navigation";
+import { PAGE_TOP } from "../layout/measure";
 import { ShellNotices } from "../shell/notices";
 import { useReselect } from "../shell/refresh";
 import { Conversation } from "./conversation";
@@ -70,10 +71,10 @@ export function ChatSection() {
   const { layout, split } = useAppFrame();
   const phone = layout === "phone" || layout === "rail";
   const { mode, show } = list;
-  // With the context panel beside the chat, the column runs the frame's full height, so the panel and the rules
-  // reach its top and bottom edges; the chat workspace keeps its content where it was (`EDGE`).
+  // The chat scrolls inside itself, so its column keeps no room of its own: the messages, the panel and the rules
+  // reach its edges, and the chat workspace keeps the content where it was.
   const { placement } = useConversationPanel();
-  const bleed = !phone && placement === "beside";
+  const bleed = !phone && placement !== "fold";
   const listScreen = route.kind === "chats";
   // A second press on the Chat tab (decisions §8): a chat's root is the end of it, so it goes to the newest message.
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -114,9 +115,9 @@ export function ChatSection() {
 
       {/* A project's threads are its panel's Threads tab (TH.5), so no column of their own. */}
       {mode === "pinned" && list.open && !list.overlay && !projectId && (
-        <AppFrameList size="narrow" role="complementary" aria-label="Conversation list">
+        <AppFrameList bleed size="narrow" role="complementary" aria-label="Conversation list">
           {/* The list scrolls inside itself, under its head, so it needs the column's height. */}
-          <div className="flex h-full min-h-0 flex-col">
+          <div className="flex h-full min-h-0 flex-col pt-8">
             <Suspense fallback={null}>
               <ConversationList placement="column" onCollapse={list.toggle} />
             </Suspense>
@@ -130,7 +131,7 @@ export function ChatSection() {
           message list: the clip keeps anything that hangs past the screen from giving the column a scroll, so
           dragging on the composer never moves the conversation.
         */}
-        <div ref={sectionRef} className={`flex h-full min-h-0 min-w-0 flex-col ${mode === "pushed" ? ALONE : ""} ${phone ? "overflow-clip [--app-frame-below:var(--app-frame-bottom-clear)]" : "[--app-frame-below:--spacing(6)]"}`}>
+        <div ref={sectionRef} className={`flex h-full min-h-0 min-w-0 flex-col ${mode === "pushed" && !bleed ? ALONE : ""} ${bleed ? PAGE_TOP : ""} ${phone ? "overflow-clip [--app-frame-below:var(--app-frame-bottom-clear)]" : "[--app-frame-below:--spacing(6)]"}`}>
           <ShellNotices />
           <div className="flex min-h-0 min-w-0 flex-1">
             <ConversationArea />

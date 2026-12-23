@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Banner, Button, DropdownMenuItem, FieldRow, FieldRowValue, FilterChip, FilterChipGroup, Icon, type IconName, ListRow, NativeSelect, NativeSelectOption, RadioGroup, RadioRow, SectionHeader, Skeleton, TextField, ToggleRow } from "@unicron/ui";
 import {
   DeviceFolder,
@@ -19,6 +19,7 @@ import { navigate } from "../shell/navigation";
 import { projectsChanged } from "../shell/projects";
 import { useToast, useUndoToast } from "../shell/toasts";
 import { wordsFor } from "../tasks/task-block";
+import { useFieldCheck } from "../layout/field-check";
 
 /** One change to the project, then every list that shows it reads it again. A failure says why. */
 function useProjectChange(project: Project) {
@@ -56,8 +57,10 @@ export function ProjectRepos({ project }: { project: Project }) {
   const [branch, setBranch] = useState("main");
   const parsed = TaskRepo.safeParse({ remote: address.trim(), baseRef: branch.trim() || "main" });
   const typed = address.trim() !== "";
+  const formId = useId();
+  const { asked, pass } = useFieldCheck(formId);
   const add = async () => {
-    if (!parsed.success) return;
+    if (!pass(parsed.success) || !parsed.success) return;
     const first = repos.length === 0;
     if (await change({ repos: [...repos, parsed.data], ...(first ? { defaultRepo: parsed.data.remote } : {}) })) {
       setAddress("");
@@ -113,6 +116,7 @@ export function ProjectRepos({ project }: { project: Project }) {
           <p className="type-body text-muted-foreground">No repos yet. Tasks here start in an empty folder unless they name one.</p>
         )}
         <form
+          id={formId}
           aria-label="Add a repo"
           className="flex flex-wrap items-end gap-3"
           onSubmit={(event) => {
@@ -128,15 +132,15 @@ export function ProjectRepos({ project }: { project: Project }) {
               autoComplete="off"
               value={address}
               disabled={busy}
-              invalid={typed && !parsed.success}
-              error={typed && !parsed.success ? "An https address, and a branch name." : undefined}
+              invalid={(typed || asked) && !parsed.success}
+              error={(typed || asked) && !parsed.success ? "An https address, and a branch name." : undefined}
               onChange={(event) => setAddress(event.target.value)}
             />
           </div>
           <div className="min-w-0 flex-[1_1_8rem]">
             <TextField label="Branch" autoComplete="off" value={branch} disabled={busy} onChange={(event) => setBranch(event.target.value)} />
           </div>
-          <Button type="submit" variant="secondary" loading={busy} disabled={!parsed.success} focusableWhenDisabled disabledReason={parsed.success ? undefined : "Type a repo's https address first."}>
+          <Button type="submit" variant="secondary" loading={busy}>
             Add
           </Button>
         </form>

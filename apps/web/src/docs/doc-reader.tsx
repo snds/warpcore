@@ -188,7 +188,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
     return (
       <>
         {chrome()}
-        <Column phone={phonePage}>
+        <Column phone={phonePage} page={page}>
           <DocOpening />
         </Column>
       </>
@@ -197,7 +197,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
     return (
       <>
         {chrome()}
-        <Column phone={phonePage}>
+        <Column phone={phonePage} page={page}>
           <EmptyState tone="critical" title="This doc couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={look} />
         </Column>
       </>
@@ -206,7 +206,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
     return (
       <>
         {chrome()}
-        <Column phone={phonePage}>
+        <Column phone={phonePage} page={page}>
           <EmptyState
             data-part="gone"
             title="This doc isn't here any more"
@@ -339,7 +339,8 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
           {menu}
         </>,
       )}
-      <Column phone={phonePage} reading={wide && columnShown ? "comments" : "text"} measure={box.measure} data-doc={doc.id} data-layout={layout} data-editing={editable || undefined}>
+      <Column phone={phonePage} page={page} measure={box.measure} data-doc={doc.id} data-layout={layout} data-editing={editable || undefined}>
+        <div className={READING}>
         {head}
         {problem && (
           <AppFrameInset>
@@ -358,16 +359,19 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
           </Tabs>
           </AppFrameInset>
         </div>
+        </div>
         <div data-part="text" className={view === "doc" ? "contents" : "hidden"}>
           <Suspense fallback={<DocOpening />}>
             <CanvasEditor key={doc.id} docId={doc.id} viewer={viewer ?? "You"} dark={isDark()} comments={doc.kind === "canvas"} project={doc.projectId ?? "me"} onHandle={setHandle} mount={mount} />
           </Suspense>
         </div>
         {view === "changes" && (
-          <div data-part="changes-panel" className={phonePage ? "" : "min-h-0 flex-1 overflow-y-auto"}>
-            <Suspense fallback={null}>
-              <DocChanges docId={doc.id} />
-            </Suspense>
+          <div data-part="changes-panel" className={phonePage ? "" : "min-h-0 flex-1 overflow-y-auto pb-6 pointer-fine:fade-y"}>
+            <div className={READING}>
+              <Suspense fallback={null}>
+                <DocChanges docId={doc.id} />
+              </Suspense>
+            </div>
           </div>
         )}
       </Column>
@@ -386,21 +390,23 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   );
 }
 
+/** A doc's own measure: from the column's start, no wider than its text reads well. */
+const READING = "w-full max-w-(--c-docs-reading) px-(--page-gutter)";
+
 /**
  * The reader's box. On a phone the page's column scrolls, under the floating chrome, with the 16 the
- * frames draw at each side. Elsewhere it fills the column and keeps to the doc's reading width, its
- * head fixed and its text scrolling under it.
+ * frames draw at each side. Elsewhere it fills the column, its head fixed and its text scrolling under it at the
+ * column's full width; the head and the text each keep to the doc's reading width (`READING`).
  */
 function Column({
   phone,
-  reading,
+  page,
   measure,
   children,
   ...rest
-}: { phone: boolean; reading?: "text" | "comments"; measure?: (el: HTMLElement | null) => void; children: ReactNode } & Record<`data-${string}`, unknown>) {
-  const max = reading === "comments" ? "max-w-(--c-docs-reading-comments)" : reading === "text" ? "max-w-(--c-docs-reading)" : "";
+}: { phone: boolean; page?: boolean; measure?: (el: HTMLElement | null) => void; children: ReactNode } & Record<`data-${string}`, unknown>) {
   return (
-    <div {...rest} ref={measure} className={phone ? "flex flex-col pb-6" : `flex h-full min-h-0 w-full min-w-0 flex-col ${max}`}>
+    <div {...rest} ref={measure} className={phone ? "flex flex-col pb-6" : `flex min-h-0 w-full min-w-0 flex-1 flex-col ${page ? "pt-(--page-top)" : "[--page-gutter:--spacing(3)]"}`}>
       {children}
     </div>
   );

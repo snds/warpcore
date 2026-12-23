@@ -5,6 +5,7 @@ import { useAllTasks } from "../tasks/tasks-state";
 import { api, wordsFor } from "../chat/api";
 import { OneFieldLayer, useAttempt } from "../chat/list-dialogs";
 import { DEFAULT_PROJECT_ICON, defaultSwatch, projectMark, projectsChanged, useInactiveProjects } from "../shell/projects";
+import { NAME_NEEDED } from "../layout/field-check";
 
 /** Glyphs that are a control's own (a chevron, a close, a panel toggle), never a project's mark. */
 const CHROME = /^(arrow|arrows|caret|chevron|close|checkmark|overflow-menu|open-panel|side-panel|radio-button|text--align|subtract|add--alt|maximize|minimize|fit-to-screen|redo|undo|unfold)/;
@@ -75,7 +76,7 @@ export function ProjectMarkDialog({ project, onClose }: { project: Project; onCl
           <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" loading={busy} disabled={!changed} focusableWhenDisabled disabledReason={changed ? undefined : "Pick an icon or a colour first."} onClick={() => save({ icon, swatch })}>
+          <Button type="button" loading={busy} onClick={() => (changed ? save({ icon, swatch }) : onClose())}>
             Save
           </Button>
         </>
@@ -110,7 +111,7 @@ export function ProjectMarkDialog({ project, onClose }: { project: Project; onCl
             Icon
           </p>
           {found.length ? (
-            <div role="radiogroup" aria-labelledby={iconsLabel} className="flex max-h-64 flex-wrap gap-1 overflow-y-auto">
+            <div role="radiogroup" aria-labelledby={iconsLabel} className="flex max-h-64 flex-wrap gap-1 overflow-y-auto pointer-fine:fade-y">
               {found.map((name) => (
                 <Choice key={name} checked={icon === name} label={iconWords(name)} onPick={() => setIcon(name)}>
                   <Icon name={name} />
@@ -128,7 +129,7 @@ export function ProjectMarkDialog({ project, onClose }: { project: Project; onCl
   );
 }
 
-/** Rename (TH.3): the name filled in, Save off while it's empty or the same. */
+/** Rename (TH.3): the name filled in, Saving it empty says so on the field. */
 export function RenameProjectDialog({ project, onClose }: { project: Project; onClose: () => void }) {
   const [name, setName] = useState(project.name);
   const { problem, busy, attempt } = useAttempt(onClose);
@@ -139,17 +140,19 @@ export function RenameProjectDialog({ project, onClose }: { project: Project; on
       changed={name !== project.name}
       busy={busy}
       problem={problem}
-      saveOff={!trimmed || trimmed === project.name}
-      saveReason={trimmed ? "Change the name first." : "A name is needed."}
+      missing={!trimmed}
       onSave={() =>
         void attempt(async () => {
+          if (trimmed === project.name) return;
           await api.updateProject(project.id, { name: trimmed });
           projectsChanged();
         })
       }
       onClose={onClose}
     >
-      <TextField label="Name" autoFocus onFocus={(e) => e.currentTarget.select()} maxLength={120} disabled={busy} value={name} onChange={(e) => setName(e.target.value)} />
+      {(asked) => (
+        <TextField label="Name" autoFocus onFocus={(e) => e.currentTarget.select()} maxLength={120} disabled={busy} value={name} error={asked && !trimmed ? NAME_NEEDED : undefined} onChange={(e) => setName(e.target.value)} />
+      )}
     </OneFieldLayer>
   );
 }
@@ -188,7 +191,6 @@ export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project
       confirmIcon="trash-can"
       tone="destructive"
       confirmDisabled={!armed || running.length > 0}
-      disabledReason={running.length > 0 ? "Stop its running tasks first." : armed ? undefined : "Type the project's name to turn this on."}
       error={problem}
       onConfirm={async () => {
         setProblem(null);

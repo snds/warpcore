@@ -499,7 +499,9 @@ test.describe("New task, on a laptop", () => {
     await makingChats(page, fake);
     const form = page.getByRole("dialog", { name: "New task" });
     const plan = form.getByRole("button", { name: "Plan", exact: true });
-    await expect(plan).toHaveAccessibleDescription("Needs a task.");
+    await plan.click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveAccessibleDescription("Enter a task.");
+    await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
     const repo = form.getByRole("textbox", { name: "Repo" });
     await repo.fill("http://localhost/hello.git");
@@ -514,11 +516,12 @@ test.describe("New task, on a laptop", () => {
     await cap.fill("12");
     await cap.press("Tab");
     await expect(cap).toHaveAttribute("aria-invalid", "true");
-    await expect(plan).toHaveAccessibleDescription("From $0 to $10, in whole cents.");
-    // Off, but still in the tab order with its reason; pressing it sends nothing.
+    await expect(form.getByText("From $0 to $10, in whole cents.")).toBeVisible();
+    // Plan stays on. Pressing it sends nothing, and the cursor goes to the field to fix.
     await plan.focus();
     await expect(plan).toBeFocused();
     await page.keyboard.press("Enter");
+    await expect(cap).toBeFocused();
     await page.keyboard.press("ControlOrMeta+Enter");
     await page.waitForTimeout(300);
     expect(fake.sent).toEqual([]);
@@ -711,7 +714,8 @@ test.describe("New task and the plan, on a phone", () => {
     await expect(top).toContainText("New task");
     const plan = top.getByRole("button", { name: "Plan" });
     await expect(plan).toHaveAttribute("data-kind", "primary");
-    await expect(plan).toHaveAccessibleDescription("Needs a task.");
+    await plan.click();
+    await expect(form.getByRole("textbox", { name: "Task" })).toHaveAccessibleDescription("Enter a task.");
     // The chat picker is a sheet here.
     await form.getByRole("button", { name: "Chat New chat" }).click();
     await expect(page.getByRole("dialog", { name: "Chat" })).toBeVisible();

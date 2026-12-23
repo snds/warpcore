@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { AppFramePageHead, EmptyState, useAppFrame } from "@unicron/ui";
 import { NEW_PATH } from "../chat/route";
+import { MEASURE } from "../layout/measure";
 import { navigate } from "../shell/navigation";
 import { PageAction } from "../shell/page-action";
 import { useConversation } from "../chat/conversation-state";
@@ -47,8 +48,10 @@ export function greeting(now = new Date()): string {
 export function HomeLoading() {
   const { phone } = useAppFrame();
   return (
-    <div data-slot="home" aria-busy="true" className="flex min-h-0 flex-1 flex-col">
-      <AppFramePageHead size="phone" title={greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
+    <div data-slot="home" aria-busy="true" className={`flex min-h-0 flex-1 flex-col pt-(--page-top) ${MEASURE}`}>
+      <div className={phone ? undefined : "px-3"}>
+        <AppFramePageHead size="phone" title={greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
+      </div>
     </div>
   );
 }
@@ -76,13 +79,15 @@ export function Home({ composer }: { composer: ReactNode }) {
     <div data-slot="home" className="flex min-h-0 flex-1 flex-col">
       <div
         data-slot="home-scroll"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto pointer-fine:fade-y"
+        className="min-h-0 flex-1 overflow-y-auto pt-(--page-top) pointer-fine:fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
       >
+        <div className={`flex flex-col ${MEASURE}`}>
         {/*
           The greeting is the page's head (page review, Home): on a phone it takes the lockup's place, with New chat
           on its row; no line of counts under it (shared fix 3).
         */}
         {/* One line at the phone's title size on every screen (page review, Home: "Good morning, Sean" about 28 px). */}
+        <div className={phone ? undefined : "px-3"}>
         <AppFramePageHead
           size="phone"
           title={title}
@@ -97,6 +102,7 @@ export function Home({ composer }: { composer: ReactNode }) {
             ) : undefined
           }
         />
+        </div>
         <div className="flex w-full flex-col gap-6 px-3 pt-4 pb-8">
           {/*
             One tree, drawn once the tasks are known (kept between visits): the setup list used to draw alone first and
@@ -144,13 +150,16 @@ export function Home({ composer }: { composer: ReactNode }) {
             </Suspense>
           )}
         </div>
+        </div>
       </div>
       {/* The box stands at the foot, in the same place as in a chat, so it never moves when the first message goes (page review). */}
+      <div className={MEASURE}>
       <div
         data-slot="home-composer"
         className="flex w-full flex-col px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2"
       >
         {composer}
+      </div>
       </div>
     </div>
   );

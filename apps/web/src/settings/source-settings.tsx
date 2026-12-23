@@ -20,6 +20,7 @@ import { type DownloadSourceView, parseSourceUrl, sourceRisk } from "@warpcore/c
 import { api, ApiFailure } from "../chat/api";
 import { count, meta, riskWord } from "../shell/format";
 import { useUndoToast } from "../shell/toasts";
+import { useFieldCheck, NAME_NEEDED } from "../layout/field-check";
 
 const FALLBACK_ERROR = "That didn't go through. Check your connection and try again.";
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : FALLBACK_ERROR);
@@ -99,11 +100,12 @@ function AddSource({ open, keysAllowed, onClose, onAdded }: { open: boolean; key
   const httpKey = draft.withKey && address?.scheme === "http";
   const badAddress = draft.url.trim().length > 8 && !address;
   const ready = Boolean(draft.name.trim() && address && (!draft.withKey || (draft.key.trim() && draft.header.trim() && !httpKey)));
-  const reason = ready ? undefined : !draft.name.trim() || !address ? "Needs a name and an http or https address." : httpKey ? "A key needs an https address." : "Needs a key header and a key.";
+  const { asked, pass, clear } = useFieldCheck(formId);
   const typed = draft.name !== "" || draft.url !== EMPTY_DRAFT.url || draft.projects !== "" || draft.key !== "" || draft.header !== EMPTY_DRAFT.header;
 
   // Whatever was typed, the key above all, goes when the form closes.
   const close = () => {
+    clear();
     setDraft(EMPTY_DRAFT);
     setError(null);
     setBusy(false);
@@ -112,7 +114,7 @@ function AddSource({ open, keysAllowed, onClose, onAdded }: { open: boolean; key
   const tryClose = () => (typed && !busy ? setDiscarding(true) : close());
 
   const add = async () => {
-    if (!ready || busy) return;
+    if (busy || !pass(ready)) return;
     setBusy(true);
     setError(null);
     try {
@@ -130,13 +132,14 @@ function AddSource({ open, keysAllowed, onClose, onAdded }: { open: boolean; key
     <form
       id={formId}
       aria-label="Add source"
+      noValidate
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         void add();
       }}
     >
-      <TextField label="Name" autoFocus value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Company registry" maxLength={80} disabled={busy} required />
+      <TextField label="Name" autoFocus value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Company registry" maxLength={80} disabled={busy} required error={asked && !draft.name.trim() ? NAME_NEEDED : undefined} />
       <TextField
         label="Address"
         value={draft.url}
@@ -144,7 +147,7 @@ function AddSource({ open, keysAllowed, onClose, onAdded }: { open: boolean; key
         inputMode="url"
         disabled={busy}
         required
-        error={badAddress ? "An http or https address of a host outside this server, with no query and no login." : undefined}
+        error={badAddress || (asked && !address) ? "An http or https address of a host outside this server, with no query and no login." : undefined}
       />
       <TextField label="Projects" value={draft.projects} onChange={(e) => set({ projects: e.target.value })} placeholder="All projects" disabled={busy} />
       {keysAllowed && !draft.withKey && (
@@ -156,8 +159,8 @@ function AddSource({ open, keysAllowed, onClose, onAdded }: { open: boolean; key
       )}
       {draft.withKey && (
         <>
-          <TextField label="Key header" value={draft.header} onChange={(e) => set({ header: e.target.value })} disabled={busy} />
-          <SecretField mode="edit" label="Key" value={draft.key} onChange={(key) => set({ key })} disabled={busy} required error={httpKey ? "A key needs an https address." : undefined} />
+          <TextField label="Key header" value={draft.header} onChange={(e) => set({ header: e.target.value })} disabled={busy} error={asked && !draft.header.trim() ? "Enter the header the key goes in." : undefined} />
+          <SecretField mode="edit" label="Key" value={draft.key} onChange={(key) => set({ key })} disabled={busy} required error={httpKey ? "A key needs an https address." : asked && !draft.key.trim() ? "Enter the key." : undefined} />
         </>
       )}
       <div aria-live="polite">
@@ -206,7 +209,7 @@ function AddSource({ open, keysAllowed, onClose, onAdded }: { open: boolean; key
             <Button type="button" variant="secondary" disabled={busy} onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" form={formId} loading={busy} disabled={!ready} disabledReason={reason}>
+            <Button type="submit" form={formId} loading={busy}>
               Add
             </Button>
           </>

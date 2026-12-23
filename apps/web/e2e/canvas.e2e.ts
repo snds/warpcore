@@ -230,11 +230,12 @@ test("Rename is a layer: the name filled in and selected, Save off with its reas
   await expect(name).toHaveValue("The plan");
   expect(await name.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 8]);
   await expect(name).toHaveAttribute("maxlength", "200");
-  // Empty: Save is off, says why, and stays in reach.
+  // Empty: Save says so on the field, and the cursor goes there.
   await name.fill("");
   const save = layer.getByRole("button", { name: "Save" });
-  await expect(save).toHaveAttribute("aria-disabled", "true");
-  await expect(layer).toContainText("A name is needed.");
+  await save.click();
+  await expect(name).toHaveAccessibleDescription("Enter a name.");
+  await expect(name).toBeFocused();
   await name.fill("A better plan");
   await save.click();
   await expect.poll(() => state.renamed).toEqual(["A better plan"]);
@@ -440,7 +441,7 @@ test("a comment sits beside the text at 1440 × 900, reaches the other device, t
   const text = (await body(two!).boundingBox())!;
   const side = (await column.boundingBox())!;
   expect(side.x).toBeGreaterThanOrEqual(text.x + text.width);
-  expect(Math.round(side.width)).toBe(256);
+  expect(Math.round(side.width)).toBe(272);
 
   await commentOn(one!, "Words to discuss", "Is this right?");
   await expect(one!.locator(".bn-thread-mark")).toHaveText("Words to discuss");

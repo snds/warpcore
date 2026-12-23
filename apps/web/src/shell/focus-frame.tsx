@@ -3,6 +3,7 @@ import { AppFrameColumn, AppFrameFocus, AppFrameInset, AppFramePageHead, AppLock
 import { api, probeServer } from "../chat/api";
 import { useAppStatus } from "../chat/conversation-state";
 import { settingsPath, type Route } from "../chat/route";
+import { MEASURE } from "../layout/measure";
 import { navigate } from "./navigation";
 import { placeTitle } from "./place-title";
 
@@ -226,7 +227,7 @@ function Rows({ title }: { title: string }) {
 export function LoadingRows({ route }: { route: Route }) {
   const title = loadingTitle(route);
   return (
-    <div aria-busy="true" className="flex flex-col gap-4 pt-6">
+    <div aria-busy="true" className={`flex flex-col gap-4 pt-6 ${MEASURE}`}>
       <AppFrameInset>
         <PageHead title={title} />
       </AppFrameInset>

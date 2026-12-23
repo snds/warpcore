@@ -122,6 +122,12 @@ export type EditorMount = {
 /** Comment authors are stored by name, as there's nobody to look up. */
 const resolveUsers = (ids: string[]) => Promise.resolve(ids.map((id) => ({ id, username: id, avatarUrl: "" })));
 
+/**
+ * The soft fade at the text's edges. The editor draws its toolbar and its menus inside the scroller, reaching past
+ * its edge, and a fade is a mask, which would cut them there and take their clicks: it steps aside while one is open.
+ */
+const FADE = "pointer-fine:fade-y has-[[role=toolbar],[role=listbox],[role=menu]]:[mask-image:none]";
+
 function Editor({
   connection,
   viewer,
@@ -201,8 +207,10 @@ function Editor({
   const beside = threadStore !== null && layout.kind === "column";
   const text = (
     // The reader places the text itself (flush with its head, inset on a phone); the panel's editor keeps a gutter of its own.
-    <div data-editor-place={placed ? "reader" : "panel"} className={mount.scroll === "column" ? "py-2" : beside ? "min-h-0 min-w-0 flex-1 overflow-y-auto py-2" : "min-h-0 flex-1 overflow-y-auto py-2"}>
+    <div data-editor-place={placed ? "reader" : "panel"} className={mount.scroll === "column" ? "py-2" : beside ? `min-h-0 min-w-0 flex-1 overflow-y-auto pt-2 pb-6 ${FADE}` : `min-h-0 flex-1 overflow-y-auto pt-2 pb-6 ${FADE}`}>
+      {/* The scroller takes the column's width, so its bar stands at the edge; the text keeps to the reading width. */}
       <AppFrameInset>
+        <div className={mount.scroll === "column" ? undefined : "max-w-(--c-docs-reading) px-(--page-gutter)"}>
         <BlockNoteView editor={editor} editable={mount.editable ?? true} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} formattingToolbar={false} comments={false}>
           <SuggestionMenuController
             triggerCharacter="/"
@@ -213,6 +221,7 @@ function Editor({
           <SuggestionMenuController triggerCharacter="[[" suggestionMenuComponent={EditorNoteLinks} getItems={(query) => noteLinkItems(project, query, (link) => editor.insertInlineContent(`[[${link}]] `))} />
           <FormattingToolbarController formattingToolbar={EditorFormatting} />
         </BlockNoteView>
+        </div>
       </AppFrameInset>
     </div>
   );

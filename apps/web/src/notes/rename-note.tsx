@@ -3,6 +3,7 @@ import { AdaptiveDialog, Banner, Button, DiffBlock, TextField } from "@unicron/u
 import { BrainError, renameNote, type BrainNote, type BrainProposal } from "@warpcore/contracts";
 import { ApiFailure } from "../chat/api";
 import { notesApi } from "./notes-api";
+import { useFieldCheck } from "../layout/field-check";
 
 /** What a rename does to other notes' links, in one line. */
 const linkWords = (links: number) => (links === 0 ? "No links to change." : `${links} ${links === 1 ? "link follows" : "links follow"} it.`);
@@ -57,10 +58,11 @@ export function RenameNote({ note, notes, onOpenChange, onRenamed }: { note: Bra
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const to = path.trim();
+  const { asked, pass } = useFieldCheck(formId);
   const same = to === "" || to === note.path;
 
   const review = () => {
-    if (same) return;
+    if (!pass(!same)) return;
     try {
       const plan = renameNote(notes, note.itemId, to);
       const [own, ...also] = plan.notes;
@@ -114,7 +116,7 @@ export function RenameNote({ note, notes, onOpenChange, onRenamed }: { note: Bra
             <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" form={formId} disabled={same} disabledReason={same ? "Type a new name first." : undefined}>
+            <Button type="submit" form={formId}>
               See diff
             </Button>
           </>
@@ -135,7 +137,7 @@ export function RenameNote({ note, notes, onOpenChange, onRenamed }: { note: Bra
             review();
           }}
         >
-          <TextField label="Name" helper="Change the folder to move it" autoFocus spellCheck={false} maxLength={300} value={path} error={problem ?? undefined} onChange={(event) => (setPath(event.target.value), setProblem(null))} />
+          <TextField label="Name" helper="Change the folder to move it" autoFocus spellCheck={false} maxLength={300} value={path} error={problem ?? (asked && same ? "Enter a new name." : undefined)} onChange={(event) => (setPath(event.target.value), setProblem(null))} />
         </form>
       )}
     </AdaptiveDialog>

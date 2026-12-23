@@ -4,6 +4,7 @@ import { useAppStatus } from "../chat/conversation-state";
 import { TASKS_PATH, taskPath, type Route } from "../chat/route";
 import { useOpenCreate } from "../shell/create";
 import { goBack, navigate } from "../shell/navigation";
+import { PAGE_TOP } from "../layout/measure";
 import { ShellNotices } from "../shell/notices";
 import { scrollContentToTop, useReselect, useSectionRefresh } from "../shell/refresh";
 import { TaskDetail } from "./task-detail";
@@ -62,8 +63,8 @@ export function TasksSection({ route }: { route: Route }) {
   // Side by side, the review takes the whole content (Desktop 02): its files and its diff are the two columns.
   if (review && id && split) {
     return (
-      <AppFrameColumn aria-label="Task">
-        <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <AppFrameColumn bleed aria-label="Task">
+        <div className={`flex h-full min-h-0 min-w-0 flex-col ${PAGE_TOP}`}>
           <ShellNotices />
           <TaskReview key={id} taskId={id} layout="page" />
         </div>
@@ -77,9 +78,9 @@ export function TasksSection({ route }: { route: Route }) {
         <TasksPlace read={read} project={project} onProject={setProject} selectedId={selectedId} />
       </AppFrameList>
       {!id && split && ordered !== null && ordered.length > 0 && (
-        <AppFrameDetail open={first !== null} size="narrow" aria-label="Task">
+        <AppFrameDetail bleed={first !== null} open={first !== null} size="narrow" aria-label="Task">
           {first ? (
-            <div className="flex h-full min-h-0 min-w-0 flex-col">
+            <div className={`flex h-full min-h-0 min-w-0 flex-col ${PAGE_TOP}`}>
               <TaskDetail key={first} taskId={first} layout="page" auto />
             </div>
           ) : (
@@ -95,8 +96,8 @@ export function TasksSection({ route }: { route: Route }) {
         </AppFrameDetail>
       )}
       {id && (
-        <AppFrameDetail open size="narrow" onBack={back} aria-label="Task">
-          <div className={`flex h-full min-h-0 min-w-0 flex-col ${barHasBack ? "[&_button[aria-label^='Back_to']]:hidden" : ""}`}>
+        <AppFrameDetail bleed open size="narrow" onBack={back} aria-label="Task">
+          <div className={`flex h-full min-h-0 min-w-0 flex-col ${phone ? "" : PAGE_TOP} ${barHasBack ? "ps-4" : ""} ${barHasBack ? "[&_button[aria-label^='Back_to']]:hidden" : ""}`}>
             {pushed && <ShellNotices />}
             {review ? <TaskReview key={id} taskId={id} layout="page" /> : <TaskDetail key={id} taskId={id} layout="page" />}
           </div>
