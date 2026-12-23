@@ -119,6 +119,8 @@ export function createApp(
   tray: Tray | null = null,
   /** Whole chats, for the person's desktop app to keep the same ones. */
   chatCopies: ChatCopying | null = null,
+  /** The server has a GitHub token, for Settings › Connectors to say so. */
+  gitHub = false,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -179,7 +181,7 @@ export function createApp(
     automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
-  app.route("/connectors", connectorRoutes(linear, isOwner));
+  app.route("/connectors", connectorRoutes(linear, isOwner, gitHub));
   if (push) app.route("/push", pushRoutes(push));
   if (tray) app.route("/notifications", notificationRoutes(tray, isOwner));
   if (thisComputer) app.route("/this-computer", thisComputerRoutes(thisComputer, isOwner));

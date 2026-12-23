@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FieldRow, RadioGroup, RadioGroupItem, SectionHeader, SegmentedToggle, SegmentedToggleItem, ToggleRow, useAppFrame } from "@unicron/ui";
 import { onTouch, readSendKey, saveSendKey, sendKeys, type SendKey } from "../chat/send-key";
+import { apiRequest } from "../chat/api";
 import { modKey } from "../shell/keys";
 import { readAutoUpdate, saveAutoUpdate } from "../shell/new-version";
+import { onThisComputer } from "../shell/projects";
+import { useViewer } from "../shell/status";
+import { useToast } from "../shell/toasts";
 import { isTextSize, useTextSize, type TextSize } from "../text-size";
 import type { Theme } from "../theme";
+import { z } from "zod";
 
 /**
  * The three choices, in the words people know (Sean, 2026-12-22; they were the grounds' names, Stone and
@@ -62,6 +67,38 @@ function ThemeChoice({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme)
   );
 }
 
+/** As `OpenAtLogin` in contracts' this-computer, which the web app doesn't download. */
+const AtLogin = z.object({ on: z.boolean() });
+
+/** Only in the desktop app on its own server, and only once it says how the system has it. */
+function OpenAtLoginRow() {
+  const toast = useToast();
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    apiRequest(AtLogin, "/this-computer/open-at-login").then(
+      (now) => live && setOn(now.on),
+      () => {},
+    );
+    return () => void (live = false);
+  }, []);
+  if (on === null) return null;
+  const change = (next: boolean) => {
+    setOn(next);
+    apiRequest(AtLogin, "/this-computer/open-at-login", { on: next }, "PUT").then(
+      (now) => {
+        setOn(now.on);
+        if (now.on !== next) toast(`Your computer didn't let Warpcore turn that ${next ? "on" : "off"}.`);
+      },
+      () => {
+        setOn(!next);
+        toast("That didn't save. Try again.");
+      },
+    );
+  };
+  return <ToggleRow label="Open at login" description="Warpcore starts when you log in to this computer." checked={on} onCheckedChange={change} />;
+}
+
 /**
  * General (Settings canvas, option A, Sean 2026-12-22): what belongs to no one part of Warpcore. How it looks, how
  * a message is sent, and updating by itself. A pick applies at once and silently (decisions §5: a saved setting
@@ -69,6 +106,7 @@ function ThemeChoice({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme)
  */
 export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
   const { phone } = useAppFrame();
+  const here = onThisComputer(useViewer());
   const [textSize, setTextSize] = useTextSize();
   const [touch] = useState(onTouch);
   const [sendKey, setSendKey] = useState(() => readSendKey(touch));
@@ -124,6 +162,7 @@ export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (th
             saveAutoUpdate(on);
           }}
         />
+        {here && <OpenAtLoginRow />}
       </div>
     </div>
   );
