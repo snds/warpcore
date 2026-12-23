@@ -37,11 +37,17 @@ export type ChatTool = ToolDefinition & {
   allowed?: (session: Session) => boolean;
   /** Whether this call is kept on the saved message, for the app to draw from (the ask form). Default: not kept. */
   keepCall?: (args: string) => boolean;
-  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null }): Promise<string>;
+  /** The person allows each call first: the app it goes to, and what it does there. */
+  ask?: { app: string; action: string };
+  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal }): Promise<string>;
 };
 
 /** Rounds of tool calls in one reply. Enough to start a task and say so; a model that keeps calling is stopped. */
 const MAX_TOOL_ROUNDS = 3;
+/** With other apps connected: looking something up often takes a search, a read or two, and a change. */
+const MAX_APP_ROUNDS = 8;
+/** How long a reply waits to be allowed something. After that it carries on without. */
+const ASK_MS = 10 * 60 * 1000;
 
 type Running = Reply & {
   ownerSub: string;
@@ -62,6 +68,8 @@ type Running = Reply & {
   drafts: Promise<void>;
   draftedAt: number;
   waiting: Set<() => void>;
+  /** Tool calls waiting for the person, by their id. */
+  asks: Map<string, (allow: boolean) => void>;
   abort: AbortController;
   /** Settles once the reply has stopped and anything it had to save is saved. */
   settled: Promise<void>;
@@ -115,7 +123,7 @@ export function sourcesBlock(sources: Citation[]): string {
   return sources.map((s, i) => `[${i + 1}] ${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
-export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = []) {
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Suggested next steps still being written, by the reply's message id: asked for, they're waited on. */
@@ -142,6 +150,27 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     reply.events.push(event);
     for (const wake of reply.waiting) wake();
   };
+
+  /** Waits for the person to allow a tool call. Stopping the reply ends the wait. */
+  async function allowed(reply: Running, toolCallId: string, ask: NonNullable<ChatTool["ask"]>): Promise<"allowed" | "refused" | "no_answer"> {
+    const { signal } = reply.abort;
+    let stop = () => {};
+    let timer: NodeJS.Timeout | undefined;
+    const answer = await new Promise<"allowed" | "refused" | "no_answer">((resolve) => {
+      stop = () => resolve("no_answer");
+      timer = setTimeout(stop, ASK_MS);
+      signal.addEventListener("abort", stop, { once: true });
+      reply.asks.set(toolCallId, (allow) => resolve(allow ? "allowed" : "refused"));
+      emit(reply, { type: "ask", toolCallId, ...ask });
+      if (signal.aborted) stop();
+    });
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+    reply.asks.delete(toolCallId);
+    signal.throwIfAborted();
+    emit(reply, { type: "ask_answered", toolCallId, answer });
+    return answer;
+  }
 
   const finish = (reply: Running, state: Reply["state"], last: ReplyEvent) => {
     reply.state = state;
@@ -281,10 +310,18 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       usage = { inputTokens: sum(usage?.inputTokens, more.inputTokens), outputTokens: sum(usage?.outputTokens, more.outputTokens), costUsd: sum(usage?.costUsd, more.costUsd) };
     };
     let tools = reply.tools;
+    let rounds = MAX_TOOL_ROUNDS;
 
     try {
+      // Read now, not when the server started: the person may have just added one.
+      const session = appTools ? await store.get(reply.ownerSub, reply.sessionId) : null;
+      const more = session ? await appTools!(reply.ownerSub, session, reply.identity !== null).catch(() => []) : [];
+      if (more.length) {
+        tools = [...tools, ...more];
+        rounds = MAX_APP_ROUNDS;
+      }
       for (let round = 0; ; round++) {
-        const offered = round < MAX_TOOL_ROUNDS ? tools : [];
+        const offered = round < rounds ? tools : [];
         const options = { localOnly: reply.localOnly, ...(offered.length ? { tools: offered.map(({ name, description, parameters }) => ({ name, description, parameters })) } : {}) };
         let stream;
         emit(reply, { type: "phase", phase: "model" });
@@ -320,8 +357,10 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
           const tool = offered.find((t) => t.name === call.name);
           if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: call.arguments });
+          const answer = tool?.ask ? await allowed(reply, id, tool.ask) : "allowed";
+          const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
-            tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
+            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
           );
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });
@@ -500,6 +539,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         drafts: Promise.resolve(),
         draftedAt: 0,
         waiting: new Set(),
+        asks: new Map(),
         abort: new AbortController(),
       };
       replies.set(reply.id, reply);
@@ -560,6 +600,13 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       if (!reply) return null;
       if (reply.state === "running") reply.abort.abort();
       return publicReply(reply);
+    },
+
+    /** The person's answer to a tool call that waits for them. False when nothing waits under that id. */
+    answerAsk(ownerSub: string, sessionId: string, replyId: string, toolCallId: string, allow: boolean): boolean {
+      const waits = find(ownerSub, sessionId, replyId)?.asks.get(toolCallId);
+      waits?.(allow);
+      return waits !== undefined;
     },
 
     /** The reply's events after `after`, how to wait for more, and whether more can come. */

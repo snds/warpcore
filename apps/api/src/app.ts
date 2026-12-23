@@ -1,3 +1,6 @@
+import { connectedAppRoutes } from "./connectors/app-routes";
+import { appTools } from "./connectors/app-tools";
+import type { ConnectedApps } from "./connectors/apps";
 import { connectorRoutes } from "./connectors/routes";
 import { type GlancePort, glanceRoutes } from "./workspace/glance";
 import type { LinearHub } from "./linear/connection";
@@ -119,6 +122,10 @@ export function createApp(
   tray: Tray | null = null,
   /** Whole chats, for the person's desktop app to keep the same ones. */
   chatCopies: ChatCopying | null = null,
+  /** The server has a GitHub token, for Settings › Connectors to say so. */
+  gitHub = false,
+  /** Settings › Connectors: other apps each person's chats can use. */
+  connectedApps: ConnectedApps | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -161,7 +168,7 @@ export function createApp(
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
   ];
-  const replies = createReplies(store, gateway, brains, chatTools);
+  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)));
   app.route("/sessions", sessionRoutes(store, replies));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
@@ -179,7 +186,8 @@ export function createApp(
     automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
-  app.route("/connectors", connectorRoutes(linear, isOwner));
+  app.route("/connectors/apps", connectedAppRoutes(connectedApps, isOwner));
+  app.route("/connectors", connectorRoutes(linear, isOwner, gitHub));
   if (push) app.route("/push", pushRoutes(push));
   if (tray) app.route("/notifications", notificationRoutes(tray, isOwner));
   if (thisComputer) app.route("/this-computer", thisComputerRoutes(thisComputer, isOwner));

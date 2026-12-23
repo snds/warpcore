@@ -28,15 +28,15 @@ const isHub = (linear: LinearPort | LinearHub): linear is LinearHub => "source" 
  * that can't be reached, is `unknown`. No token, secret or scope is ever part of an answer. Owners connect
  * Linear here (POST) and disconnect it (DELETE); a shared sign-in is managed in Synapse.
  */
-export function connectorRoutes(linear: LinearPort | LinearHub | null, isOwner: (identity: Identity) => boolean = () => false) {
+export function connectorRoutes(linear: LinearPort | LinearHub | null, isOwner: (identity: Identity) => boolean = () => false, github = false) {
   const app = new Hono<{ Variables: AccessVariables }>();
   app.get("/", async (c) => {
-    if (!linear) return c.json({ connectors: [] as ConnectorView[], apps: [] });
+    if (!linear) return c.json({ connectors: [] as ConnectorView[], apps: [], github });
     const answer = linear.signin ? await linear.signin().catch(() => null) : null;
     const source = isHub(linear) ? await linear.source().catch(() => null) : "synapse";
     const canConnect = isHub(linear) && linear.connect !== null && isOwner(c.get("identity"));
     const apps = [{ id: "synapse", name: "Synapse", where: isHub(linear) ? linear.synapseAt : "this-computer" }] as const;
-    return c.json({ connectors: [{ ...linearView(answer), source, canConnect, inUse: !isHub(linear) || linear.owners().length > 0 }], apps });
+    return c.json({ connectors: [{ ...linearView(answer), source, canConnect, inUse: !isHub(linear) || linear.owners().length > 0 }], apps, github });
   });
   app.post("/linear", async (c) => {
     if (!isOwner(c.get("identity"))) return c.json({ error: { code: "forbidden", message: "Only the server's owners can connect Linear." } }, 403);

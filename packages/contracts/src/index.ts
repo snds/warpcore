@@ -226,7 +226,7 @@ export type ConnectorView = z.infer<typeof ConnectorView>;
 /** G4: the other app, found or not. `where` is null when it isn't set up or found. */
 export const ConnectedApp = z.object({ id: z.literal("synapse"), name: z.string(), where: z.enum(["this-computer", "another-computer"]).nullable() });
 export type ConnectedApp = z.infer<typeof ConnectedApp>;
-export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView), apps: z.array(ConnectedApp).default([]) });
+export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView), apps: z.array(ConnectedApp).default([]), /** The server has a GitHub token, so tasks can read repos and open pull requests. */ github: z.boolean().default(false) });
 /**
  * GET /api/workspace/glance (Synapse tray design G13, D3): with Synapse too, Warpcore's phone app is the one phone app,
  * and its Workspace section shows this. Synapse sends words and counts only, never a title, file name or path.
@@ -527,6 +527,9 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("phase"), phase: z.enum(["starting", "model", "retrying", "compacting", "next_step"]), attempt: z.number().int().positive().optional() }),
   z.object({ type: z.literal("tool_call"), call: ToolCall }),
   z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),
+  /** The reply waits for the person to allow this tool call: the app it goes to, and what it does there. */
+  z.object({ type: z.literal("ask"), toolCallId: z.string(), app: z.string(), action: z.string() }),
+  z.object({ type: z.literal("ask_answered"), toolCallId: z.string(), answer: z.enum(["allowed", "refused", "no_answer"]) }),
   /** `spend` is null if the gateway couldn't say, and can lag the newest reply by up to a minute. */
   z.object({
     type: z.literal("cost"),

@@ -1,0 +1,66 @@
+import { Hono, type Context } from "hono";
+import type { ApiError, Identity } from "@warpcore/contracts";
+import { AddAppRequest, ChangeAppRequest, LookAtAppRequest, type AddAppResponse, type ConnectedAppsResponse } from "@warpcore/contracts/connected-apps";
+import type { AccessVariables } from "../access";
+import { AppError, type AppRefusal, type ConnectedApps } from "./apps";
+import { signedInPage } from "./signed-in-page";
+
+const SAID: Record<AppRefusal, { status: 404 | 409 | 422; message: string }> = {
+  not_found: { status: 404, message: "That app isn't in your list." },
+  no_answer: { status: 422, message: "No app Warpcore can use answers there." },
+  too_many: { status: 409, message: "That's as many as fit. Remove one first." },
+  unavailable: { status: 409, message: "This server can't keep a sign-in. Set SOURCES_KEY first." },
+};
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** /api/connectors/apps: the owner's other apps. A sign-in is never part of an answer. */
+export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identity: Identity) => boolean) {
+  const app = new Hono<{ Variables: AccessVariables }>();
+  type C = Context<{ Variables: AccessVariables }>;
+  const says = (c: C, status: 400 | 403 | 404 | 409 | 422, code: ApiError["error"]["code"], message: string) => c.json<ApiError>({ error: { code, message } }, status);
+
+  app.use("*", async (c, next) => {
+    if (!isOwner(c.get("identity"))) return says(c, 403, "forbidden", "Only the server's owners can connect apps.");
+    await next();
+  });
+  const with_ = (work: (c: C, apps: ConnectedApps, sub: string) => Promise<Response>) => async (c: C) => {
+    try {
+      if (!apps) throw new AppError("unavailable");
+      const id = c.req.param("id");
+      if (id !== undefined && !UUID.test(id)) throw new AppError("not_found");
+      return await work(c, apps, c.get("identity").sub);
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      return says(c, SAID[err.code].status, err.code === "not_found" ? "not_found" : "conflict", SAID[err.code].message);
+    }
+  };
+  const body = (c: C) => c.req.json().catch(() => null);
+  const BAD_ADDRESS = "An https address outside this server, with no login or query in it.";
+
+  app.get("/", async (c) => c.json<ConnectedAppsResponse>(apps ? { available: apps.available, apps: await apps.list(c.get("identity").sub) } : { available: false, apps: [] }));
+  // Before `/:id`. Where an app's sign-in sends the person's browser back to, on a server.
+  app.get("/signed-in", async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    const done = apps ? await apps.finish(new URL(c.req.url).searchParams, c.get("identity").sub).then(() => true, () => false) : false;
+    return c.html(signedInPage(done), done ? 200 : 400);
+  });
+  app.post("/look", with_(async (c, all) => {
+    const asked = LookAtAppRequest.safeParse(await body(c));
+    return asked.success ? c.json(await all.look(asked.data.url)) : says(c, 400, "invalid_request", BAD_ADDRESS);
+  }));
+  app.post("/", with_(async (c, all, sub) => {
+    const asked = AddAppRequest.safeParse(await body(c));
+    return asked.success ? c.json<AddAppResponse>(await all.add(sub, asked.data.url, asked.data.rules)) : says(c, 400, "invalid_request", BAD_ADDRESS);
+  }));
+  app.post("/:id/sign-in", with_(async (c, all, sub) => c.json<AddAppResponse>(await all.signInAgain(sub, c.req.param("id")!))));
+  app.patch("/:id", with_(async (c, all, sub) => {
+    const asked = ChangeAppRequest.safeParse(await body(c));
+    return asked.success ? c.json({ app: await all.change(sub, c.req.param("id")!, asked.data) }) : says(c, 400, "invalid_request", "On or off, and always, ask, or never for each.");
+  }));
+  app.delete("/:id", with_(async (c, all, sub) => {
+    await all.remove(sub, c.req.param("id")!);
+    return c.json({ ok: true });
+  }));
+  return app;
+}

@@ -1,21 +1,22 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, LinkGitHubRequest, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, LinkGitHubRequest, OpenAtLogin, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
 import type { Tools } from "./tools/tools";
 import type { PastWorkHere } from "./past-work/past-work";
+import type { Shell } from "./shell";
 import type { LocalModels } from "./models/models";
 import type { WorkspaceProjects } from "./workspace-projects";
 import type { YourServerLink } from "./your-server";
 
-export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null };
+export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell };
 
 /**
  * What can answer chats from this computer, and the tools on it, for setup and Settings. Only the desktop app's own server has these, behind
  * its door, so whoever asks is the person at this computer.
  */
-export function thisComputerRoutes({ models, tools, projects, server, pastWork }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const gone = (message: string) => ({ error: { code: "not_found", message } }) satisfies ApiError;
   const past = new Hono<{ Variables: AccessVariables }>()
@@ -61,6 +62,17 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork }
       return c.json<WorkspaceProjectsResponse>({ projects: await projects.add(c.get("identity").sub, body.data.folders) });
     })
     .route("/past-work", past)
+    .get("/open-at-login", async (c) => {
+      const on = await shell.openAtLogin();
+      return on === null ? c.json(gone("This app can't say."), 404) : c.json<OpenAtLogin>({ on });
+    })
+    .put("/open-at-login", async (c) => {
+      const body = OpenAtLogin.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("Say on or off."), 400);
+      const on = await shell.openAtLogin(body.data.on);
+      // Said as the system has it, which may not be what was asked.
+      return on === null ? c.json(gone("This app can't change that."), 404) : c.json<OpenAtLogin>({ on });
+    })
     .get("/server", (c) => c.json<YourServer>(server.status()))
     .post("/server/sign-in", async (c) => {
       const body = ServerSignInRequest.safeParse(await c.req.json().catch(() => null));

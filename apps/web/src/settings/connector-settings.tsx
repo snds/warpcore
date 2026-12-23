@@ -1,54 +1,43 @@
-import { useEffect, useId, useState } from "react";
-import { AdaptiveDialog, Button, ConfirmDialog, FieldRow, FieldRowAction, HoverCard, HoverCardContent, HoverCardTrigger, Icon, SecretField, SectionHeader, Skeleton, TextField } from "@unicron/ui";
-import { ConnectorsResponse, type ConnectedApp, type ConnectorView } from "@warpcore/contracts";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { AdaptiveDialog, Button, ConfirmDialog, DropdownMenuItem, EmptyState, Icon, type IconName, IconTile, ListRow, SecretField, Skeleton, StatusLabel, TextField, useAppFrame } from "@unicron/ui";
+import { ConnectorsResponse, type ConnectorView } from "@warpcore/contracts";
 import { z } from "zod";
 import { apiRequest } from "../chat/api";
 import { wordsFor } from "./models/words";
+import { meta } from "../shell/format";
 import { connectorsChanged } from "../shell/ftu-setup";
 import { useFieldCheck } from "../layout/field-check";
+import { onThisComputer } from "../shell/projects";
+import { RowChevron, RowGroup } from "../shell/row-group";
+import { useViewer } from "../shell/status";
 
 const Ok = z.object({ ok: z.literal(true) });
 
 /** The day a sign-in ends, on the viewer's clock (`Dec 25`). */
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
-/** Whose sign-in it is, in the row's second line (Synapse tray design, Warpcore board). */
-function whose(c: ConnectorView): string {
-  if (c.state === "needs_signin" && c.source !== "synapse") return "Not connected";
-  if (c.source === "synapse") return "Shared with Synapse";
-  if (c.source === "warpcore") return "Signed in from Warpcore";
-  return c.usedBy;
+/** A sign-in that ends soon, or has, says so. The rest is what the app is for and whose sign-in it is. */
+function linearLine(c: ConnectorView): ReactNode {
+  if (c.state === "expiring" && c.expiresAt) return <StatusLabel state="needs-you">{`Signs out ${day(c.expiresAt)} · issues and projects`}</StatusLabel>;
+  if (c.state === "needs_signin" && c.expiresAt) return <StatusLabel state="needs-you">{`Signed out ${day(c.expiresAt)}`}</StatusLabel>;
+  if (c.state === "unknown") return <StatusLabel state="idle">Synapse isn't answering</StatusLabel>;
+  return meta("Issues and projects", c.source === "synapse" ? "shared with Synapse" : null);
 }
 
-/** The sign-out date: in a hovercard while it's far off, in the row itself once it's near (touch never opens a hovercard). */
-function Ends({ c }: { c: ConnectorView }) {
-  if (!c.expiresAt || c.state !== "connected") return null;
-  const where = c.source === "synapse" ? " Kept by Synapse; reconnect here or there." : "";
-  return (
-    <HoverCard>
-      <HoverCardTrigger render={<button type="button" aria-label="Sign-in details" className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-accent" />}>
-        <Icon name="information" />
-      </HoverCardTrigger>
-      <HoverCardContent>
-        Signs out {day(c.expiresAt)}.{where}
-      </HoverCardContent>
-    </HoverCard>
-  );
-}
+/** Only what this page reads of `ToolsHere`, which the web app doesn't download. Desktop app only. */
+const GitHubHere = z.object({
+  github: z.object({ state: z.enum(["ready", "signed-out", "waiting", "no-git"]), accounts: z.array(z.object({ login: z.string() })), code: z.string().nullable(), canSignIn: z.boolean(), failed: z.boolean() }),
+});
+type GitHubHere = z.infer<typeof GitHubHere>["github"];
+/** How often a sign-in open in the browser is looked at. */
+const WAIT_MS = 2_000;
 
-function detail(c: ConnectorView): string {
-  if (c.state === "expiring" && c.expiresAt) return `${whose(c)} · signs out ${day(c.expiresAt)}`;
-  if (c.state === "needs_signin" && c.expiresAt) return `Signed out ${day(c.expiresAt)}`;
-  if (c.state === "unknown") return "Synapse isn't answering";
-  return whose(c);
+function gitHubLine(it: GitHubHere): ReactNode {
+  if (it.state === "ready") return meta("Repos and pull requests", it.accounts.map((a) => a.login).join(", "));
+  if (it.state === "waiting") return it.code ? `Type ${it.code} on GitHub's page` : "Finish in your browser";
+  if (it.state === "no-git") return "Repos and pull requests. Needs git on this computer.";
+  return it.failed ? <StatusLabel state="failed">That sign-in didn't finish</StatusLabel> : "Repos and pull requests";
 }
-
-/** G4: where Synapse is. Found on its own when it runs on this computer; nothing breaks without it. */
-const APP_WHERE: Record<NonNullable<ConnectedApp["where"]> | "none", string> = {
-  "this-computer": "On this computer · workspace context for tasks",
-  "another-computer": "On another computer · workspace context for tasks",
-  none: "Not on this computer. Tasks work without it.",
-};
 
 /** Connect (or reconnect): a Linear OAuth app's client id and secret, and the team its tasks go to. */
 function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -110,66 +99,134 @@ function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () =>
   );
 }
 
+type Row = { id: string; name: string; icon: IconName; line: ReactNode; installed: boolean; act?: { label: string; urgent: boolean; onClick: () => void }; menu?: ReactNode };
+
 /**
- * Settings › Connectors (G3, Synapse tray design approved 2026-11-28): Linear's sign-in, wherever it lives.
- * Warpcore alone signs in here; beside Synapse the row says the sign-in is shared. Actions sit on the right,
- * the sign-out date in a hovercard until it's near (Sean, canvas comments).
+ * Settings › Connectors (Settings canvas, approved 2026-12-22): what's installed, then what isn't. Linear's sign-in,
+ * wherever it lives; GitHub, as this computer or the server has it; and Synapse. The catalog of others comes next.
  */
 export function ConnectorSettings() {
-  const [connectors, setConnectors] = useState<ConnectorView[] | null>(null);
-  const [apps, setApps] = useState<ConnectedApp[]>([]);
+  const here = onThisComputer(useViewer());
+  const { phone } = useAppFrame();
+  const [data, setData] = useState<z.infer<typeof ConnectorsResponse> | null>(null);
+  const [gitHub, setGitHub] = useState<GitHubHere | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const read = () =>
     apiRequest(ConnectorsResponse, "/connectors").then(
       (r) => {
-        setConnectors(r.connectors);
-        setApps(r.apps);
+        setData(r);
+        setProblem(null);
       },
-      () => setConnectors([]),
+      (err) => setProblem(wordsFor(err)),
+    );
+  const readGitHub = () =>
+    apiRequest(GitHubHere, "/this-computer/tools").then(
+      (r) => setGitHub(r.github),
+      () => {},
     );
   useEffect(() => {
     void read();
   }, []);
-  const linear = connectors?.find((c) => c.id === "linear");
-  const own = linear?.source === "warpcore";
-  const synapse = apps.find((a) => a.id === "synapse");
-  return (
-    <div className="flex flex-col gap-2">
-      {connectors !== null && (
-        <>
-          <SectionHeader title="Apps" level={3} />
-          <FieldRow label="Synapse" description={APP_WHERE[synapse?.where ?? "none"]} meta={synapse?.where ? "Connected" : undefined} />
-        </>
-      )}
-      <SectionHeader title="Connected" level={3} />
-      {connectors === null ? (
+  useEffect(() => {
+    if (here) void readGitHub();
+  }, [here]);
+  const waiting = gitHub?.state === "waiting";
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => void readGitHub(), WAIT_MS);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
+  if (!data) {
+    return problem ? (
+      <EmptyState size="sm" tone="critical" title="Connectors couldn't be loaded" body={problem} actionLabel="Try again" onAction={() => void read()} />
+    ) : (
+      <div role="status" aria-label="Loading connectors" className="flex flex-col gap-2">
         <Skeleton variant="row" />
-      ) : (
-        <FieldRow
-          label={
-            <span className="inline-flex items-center gap-1">
-              Linear
-              {linear && <Ends c={linear} />}
-            </span>
-          }
-          description={linear ? detail(linear) : "Not connected"}
-          action={
-            linear?.canConnect ? (
-              <span className="flex items-center gap-2">
-                <FieldRowAction variant={linear.state === "connected" ? "secondary" : "default"} onClick={() => setConnecting(true)}>
-                  {own || linear.source === "synapse" ? "Reconnect" : "Connect"}
-                </FieldRowAction>
-                {own && (
-                  <FieldRowAction variant="ghost" onClick={() => setConfirming(true)}>
-                    Disconnect
-                  </FieldRowAction>
-                )}
-              </span>
-            ) : undefined
-          }
-        />
-      )}
+        <Skeleton variant="row" />
+      </div>
+    );
+  }
+
+  const rows: Row[] = [];
+  const linear = data.connectors.find((c) => c.id === "linear");
+  if (linear) {
+    // Once signed in, even if that has ended: it stays where the person looks for it.
+    const installed = linear.source !== null || linear.state !== "needs_signin" || linear.expiresAt !== null;
+    const settled = linear.state === "connected" || linear.state === "unknown";
+    rows.push({
+      id: "linear",
+      name: "Linear",
+      icon: "task",
+      line: linearLine(linear),
+      installed,
+      act: linear.canConnect && !(installed && settled) ? { label: installed ? "Reconnect" : "Connect", urgent: installed, onClick: () => setConnecting(true) } : undefined,
+      menu:
+        linear.canConnect && installed ? (
+          <>
+            <DropdownMenuItem onClick={() => setConnecting(true)}>
+              <Icon name="renew" />
+              Reconnect
+            </DropdownMenuItem>
+            {linear.source === "warpcore" && (
+              <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
+                <Icon name="trash-can" />
+                Disconnect
+              </DropdownMenuItem>
+            )}
+          </>
+        ) : undefined,
+    });
+  }
+  if (gitHub) {
+    const signIn = () => void apiRequest(GitHubHere, "/this-computer/tools/github/sign-in", {}).then((r) => setGitHub(r.github), () => void readGitHub());
+    rows.push({ id: "github", name: "GitHub", icon: "branch", line: gitHubLine(gitHub), installed: gitHub.state === "ready", act: gitHub.state === "signed-out" && gitHub.canSignIn ? { label: "Sign in", urgent: false, onClick: signIn } : undefined });
+  } else if (data.github) {
+    rows.push({ id: "github", name: "GitHub", icon: "branch", line: "Repos and pull requests · the server's own sign-in", installed: true });
+  }
+  const synapse = data.apps.find((a) => a.id === "synapse");
+  if (synapse) rows.push({ id: "synapse", name: "Synapse", icon: "chart--relationship", line: synapse.where ? meta("Your workspace", synapse.where === "this-computer" ? "on this computer" : "on another computer") : "Your workspace, shared with other agents. Warpcore works without it.", installed: synapse.where !== null });
+
+  const group = (title: string, installed: boolean) => {
+    const some = rows.filter((it) => it.installed === installed);
+    if (some.length === 0) return null;
+    return (
+      <RowGroup label={title} title={title}>
+        {some.map(({ id, name, icon, line, act, menu }) => (
+          <ListRow
+            key={id}
+            role="listitem"
+            data-connector={id}
+            metaStyle="plain"
+            leading={<IconTile icon={icon} size="m" />}
+            title={name}
+            meta={line}
+            onClick={phone ? act?.onClick : undefined}
+            action={
+              act &&
+              (phone ? (
+                <RowChevron />
+              ) : (
+                <Button variant={act.urgent ? "default" : "secondary"} size="sm" aria-label={`${act.label}${act.label === "Sign in" ? " to" : ""} ${name}`} onClick={act.onClick}>
+                  {act.label}
+                </Button>
+              ))
+            }
+            menuLabel="More"
+            menu={menu}
+          />
+        ))}
+      </RowGroup>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      {rows.length === 0 && <EmptyState size="sm" icon="plug" title="No connectors here yet" body="This server isn't set up to keep a sign-in." />}
+      {group("Installed", true)}
+      {group("Not installed", false)}
       {connecting && (
         <ConnectLinear
           onClose={() => setConnecting(false)}
