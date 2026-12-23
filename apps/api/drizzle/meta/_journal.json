@@ -309,6 +309,13 @@
       "when": 1797926570100,
       "tag": "0043_project_status",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797988795619,
+      "tag": "0044_notifications",
+      "breakpoints": true
     }
   ]
 }

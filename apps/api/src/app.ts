@@ -15,6 +15,8 @@ import type { Gateway } from "./gateway";
 import { thisComputerRoutes, type ThisComputerParts } from "./local/routes";
 import type { Push } from "./push/push";
 import { pushRoutes } from "./push/routes";
+import { notificationRoutes } from "./notifications/routes";
+import type { Tray } from "./notifications/tray";
 import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
@@ -111,6 +113,8 @@ export function createApp(
   thisComputer: ThisComputerParts | null = null,
   /** Notifications on the person's devices. Not in the desktop app: its server is only there while it is. */
   push: Push | null = null,
+  /** The notifications tray. */
+  tray: Tray | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -166,6 +170,7 @@ export function createApp(
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   app.route("/connectors", connectorRoutes(linear, isOwner));
   if (push) app.route("/push", pushRoutes(push));
+  if (tray) app.route("/notifications", notificationRoutes(tray, isOwner));
   if (thisComputer) app.route("/this-computer", thisComputerRoutes(thisComputer, isOwner));
   app.route("/workspace", glanceRoutes(glance, isOwner));
   if (importer) app.route("/imports", importRoutes(importer));

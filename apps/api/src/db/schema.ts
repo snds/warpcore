@@ -2,6 +2,7 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Citation, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
 export const messageRole = pgEnum("message_role", ["system", "user", "assistant", "tool"]);
@@ -489,6 +490,46 @@ export const pushDevices = pgTable(
   },
   (t) => [index("push_devices_owner").on(t.ownerSub)],
 );
+
+/**
+ * The notifications tray. `key` is what it's about (`signin:linear`), so one thing is one row; `stamp` is which time it
+ * happened, so happening again makes it new again. `clearedAt`: it stopped being true, and the row leaves the tray.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    key: text("key").notNull(),
+    stamp: text("stamp").notNull(),
+    kind: text("kind").$type<NotificationKind>().notNull(),
+    tone: text("tone").$type<NotificationTone>().notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** How many things it stands for, when it counts any: more of them makes it new again. */
+    count: integer("count"),
+    action: jsonb("action").$type<NotificationAction>(),
+    canSnooze: boolean("can_snooze").notNull().default(false),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    /** When it happened. */
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    /** When the tray first had it, which is what "since you last looked" is measured by. */
+    raisedAt: timestamp("raised_at", { withTimezone: true }).notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
+    clearedAt: timestamp("cleared_at", { withTimezone: true }),
+    /** When the person last marked it, either way: what they chose stands over what the app could tell. */
+    markedAt: timestamp("marked_at", { withTimezone: true }),
+  },
+  (t) => [unique("notifications_key").on(t.ownerSub, t.key)],
+);
+
+/** Per person: when their tray began (what finished before is no news) and when they last opened it, on any device. */
+export const notificationTrays = pgTable("notification_trays", {
+  ownerSub: text("owner_sub").primaryKey(),
+  since: timestamp("since", { withTimezone: true }).notNull(),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+});
 
 /**
  * T3: each task's place in Linear, as the mirror last left it. Ids and what was sent, never a token
