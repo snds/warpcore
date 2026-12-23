@@ -37,7 +37,7 @@ export function PhoneBell() {
   const mark = bellMark(items);
   return (
     <FloatButton
-      size="m"
+      size="l"
       icon="notification"
       label={LABEL}
       data-bell=""
