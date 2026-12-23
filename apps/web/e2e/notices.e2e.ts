@@ -180,7 +180,7 @@ test.describe("needs you on a desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("no block pushes any screen down: what waits is Home's and the dot's (TH.12)", async ({ page }) => {
-    for (const path of ["/docs", "/settings/appearance", "/search", `/c/${HERE.id}`]) {
+    for (const path of ["/docs", "/settings/general", "/search", `/c/${HERE.id}`]) {
       await open(page, path);
       await expect(page.locator('[data-slot="app-frame"]')).toBeVisible();
       await page.waitForTimeout(500);

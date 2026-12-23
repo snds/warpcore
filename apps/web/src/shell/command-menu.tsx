@@ -43,13 +43,13 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "Profile", icon: "user--avatar", path: settingsPath("profile"), also: "settings name photo picture account" },
   { label: "Providers", icon: "machine-learning-model", path: settingsPath("models"), also: "settings models api key sign in endpoint" },
   { label: "Tasks settings", icon: "settings--adjust", path: settingsPath("tasks"), also: "download sources" },
-  { label: "Appearance", icon: "color-palette", path: settingsPath("appearance"), also: "settings theme" },
+  { label: "General", icon: "settings", path: settingsPath("general"), also: "settings appearance theme text size send return" },
   { label: "About", icon: "information", path: settingsPath("about"), also: "settings updates version" },
 ];
 
 const NEW: CreateKind[] = ["chat", "doc", "task"];
 
-/** The stored choice, in the same words Settings › Appearance uses. */
+/** The stored choice, in the same words Settings › General uses. */
 const THEMES: { theme: Theme; label: string; icon: IconName; also: string }[] = [
   { theme: "system", label: "System", icon: "screen", also: "theme auto" },
   { theme: "light", label: "Light", icon: "sun", also: "theme" },

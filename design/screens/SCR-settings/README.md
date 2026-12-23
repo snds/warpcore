@@ -22,7 +22,7 @@
 ## What's on it
 
 - **Sections** helps answer: What am I setting up?
-- Must have: Profile, Models, Connectors, Tasks, Appearance, Imports, About (nav)
+- Must have: Profile, General, Imports, About, Providers, Connectors, Tasks (nav)
 - Computers (how many): typical 3
 - Project (how many): for imports
 

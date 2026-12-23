@@ -35,6 +35,8 @@ export type Gateway = {
   aliases: () => AliasInfo[];
   stream: (alias: string, messages: ChatMessage[], signal: AbortSignal, options?: StreamOptions) => Promise<GatewayStream>;
   spend: () => Promise<Spend | null>;
+  /** Spending is never counted here (a Warpcore on one computer), as against `spend` being null for now. */
+  untracked?: boolean;
   /** T1.8: whether the gateway answers at all. False means no model, fallbacks included, can reply. */
   reachable?: () => Promise<boolean>;
 };

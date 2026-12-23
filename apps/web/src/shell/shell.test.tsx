@@ -292,14 +292,14 @@ describe("the sidebar (T1.11)", () => {
 });
 
 describe("the sidebar's foot", () => {
-  it("is today's spend, a link to Spend, marked while Spend shows", async () => {
+  it("is who is signed in and today's spend, a link to Profile, marked while Profile shows", async () => {
     serve();
     render(<Shell />);
-    const spend = await within(places()).findByRole("link", { name: /Sean.*\$3\.40 today/ });
-    expect(spend).toHaveAttribute("href", "/spend");
+    const account = await within(places()).findByRole("link", { name: /Sean.*\$3\.40 today/ });
+    expect(account).toHaveAttribute("href", "/settings/profile");
     expect(within(places()).getByText("Sean")).toBeInTheDocument();
-    fireEvent.click(spend);
-    expect(window.location.pathname).toBe("/spend");
+    fireEvent.click(account);
+    expect(window.location.pathname).toBe("/settings/profile");
     expect(within(places()).getByRole("link", { name: /Sean.*\$3\.40 today/ })).toHaveAttribute("aria-current", "page");
   });
 

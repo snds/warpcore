@@ -253,7 +253,11 @@ export function createApp(
     }
   });
 
+  /** Not a fault, so not a 503: the page says it isn't counted instead of offering to try again. */
+  const untracked = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "Spending isn't tracked on this computer." } }, 404);
+
   app.get("/spend", async (c) => {
+    if (gateway?.untracked) return untracked(c);
     const spend = (await gateway?.spend()) ?? null;
     if (spend) return c.json({ spend });
     return c.json<ApiError>({ error: { code: "gateway_unavailable", message: "The model gateway can't say right now." } }, 503);
@@ -263,6 +267,7 @@ export function createApp(
     c.json<ApiError>({ error: { code: "gateway_unavailable", message: "Caps can't be changed right now. Try again in a moment." } }, 503);
 
   app.get("/spend/caps", async (c) => {
+    if (gateway?.untracked) return untracked(c);
     if (!caps) return capsUnavailable(c);
     try {
       return c.json({ caps: await caps.get() });

@@ -36,6 +36,7 @@ import { QueueDock } from "./queue-dock";
 import { MessageMinimap } from "./message-minimap";
 import { ComposerTools } from "./composer-tools";
 import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
+import { readSendKey } from "./send-key";
 import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { MessageMenu } from "./message-menu";
@@ -762,8 +763,8 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
     if (onItsButton) box.current?.focus({ preventScroll: true });
     else refocusIfLost(box.current);
   }, [replying, waitingToSend]);
-  // On a touch keyboard, Return makes a new line and the button sends.
-  const [sendKey] = useState(() => (window.matchMedia("(pointer: coarse)").matches ? "none" : "enter") as "none" | "enter");
+  // Settings › General, Send with. Until then Return sends, but on a touch keyboard it makes a new line.
+  const [sendKey] = useState(() => readSendKey());
   const noAlias = !alias;
   // The waiting line is why Send hasn't sent: tied to the clock button for a screen reader on it. Unicron's
   // Composer gives that button no description of its own (a gap, in the B3 hand-off), so it's set here.
