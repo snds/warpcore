@@ -90,6 +90,7 @@ async function serve(page: Page, world: World) {
     if (path === "/updates") return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
     if (path === "/connectors") return json({ connectors: world.connectors, apps: [] });
     if (path === "/pages") return json({ items: [], more: false });
+    if (path === "/notifications") return json({ notifications: [] });
     if (path === "/monitor/attention") return json(world.attention);
     if (path === "/sessions/search") return json({ results: [] });
     if (path === "/docs") return json({ items: [] });
@@ -264,55 +265,42 @@ test.describe("the phone's one strip", () => {
 });
 
 test.describe("banners", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
   test("a banner keeps one width on every page of a desktop (Sean, 2026-12-22)", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const world = make({ tasks: [], attention: ATTENTION });
-    await serve(page, world);
+    const world = make({ tasks: [] });
+    await open(page, "/", world);
+    world.signedOut = true;
+    const banner = page.locator('[data-shell-notices] [data-slot="banner"]');
     const widths: number[] = [];
-    for (const path of ["/", "/docs", "/automations", "/search", "/settings/appearance", "/spend"]) {
-      await page.goto(path);
-      const banner = page.locator("[data-monitor-banner]");
+    for (const name of [/^Library/, /^Automations/, /^Search/, /^Home/]) {
+      await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name }).first().click();
       await expect(banner).toBeVisible();
       widths.push(Math.round((await banner.boundingBox())!.width));
     }
     expect(Math.max(...widths) - Math.min(...widths), widths.join(", ")).toBeLessThanOrEqual(1);
   });
 
-  test("a connector's sign-in running out is a row on Home, and nothing on any other page (Sean, 2026-12-22)", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+  test("what the tray says takes no banner anywhere: a connector running out, the Monitor, a copy too old", async ({ page }) => {
     const linear = { id: "linear", name: "Linear", usedBy: "Task status mirror", state: "expiring", expiresAt: "2026-12-25T00:00:00.000Z", daysLeft: 4, source: "synapse", canConnect: true, inUse: true };
-    await serve(page, make({ tasks: [], connectors: [linear] }));
-    await page.goto("/");
-    const row = page.locator('[data-connector-expiry="linear"]');
-    await expect(row).toContainText("Linear's sign-in runs out in 4 days");
-    for (const path of ["/docs", "/automations", "/settings/appearance"]) {
+    await page.route("**/build.json", (r) => r.fulfill({ json: { build: "newbuild" }, headers: { "cache-control": "no-cache" } }));
+    // An answer this copy can't read: today's spend in a shape it doesn't know.
+    await serve(page, make({ tasks: [], connectors: [linear], attention: ATTENTION, spend: { today: "a lot" } }));
+    for (const path of ["/", "/docs", "/automations", "/settings/appearance"]) {
       await page.goto(path);
-      await expect(page.locator("main")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Notifications, 1 new" })).toBeVisible();
       await expect(page.locator('[data-slot="banner"]')).toHaveCount(0);
-      await expect(page.getByText("Linear's sign-in runs out")).toHaveCount(0);
+      await expect(page.locator("main").getByText("Linear's sign-in")).toHaveCount(0);
     }
-    await page.goto("/");
-    await row.getByRole("button", { name: /^Not now/ }).click();
-    await expect(row).toHaveCount(0);
+    // Only this copy knows it's too old, so it says so in the tray itself. Opening the tray keeps it seen for that build.
+    await page.getByRole("button", { name: /^Notifications/ }).click();
+    const tray = page.getByRole("dialog", { name: "Notifications" });
+    await expect(tray.getByRole("button", { name: /^Reload: This copy of Warpcore is out of date/ })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   });
 
-  test.use({ viewport: { width: 1440, height: 900 } });
-
-  test("the Monitor shows on every screen, warning while something is paused, and stays away after Not now", async ({ page }) => {
-    await open(page, "/docs", make({ tasks: [], attention: ATTENTION }));
-    const banner = page.locator("[data-monitor-banner]");
-    await expect(banner).toHaveAttribute("data-tone", "warning");
-    await expect(banner).toContainText("1 paused · 1 flagged");
-    await page.getByRole("link", { name: /^Home/ }).first().click();
-    await expect(banner).toBeVisible();
-    await banner.getByRole("button", { name: "Not now" }).click();
-    await expect(banner).toHaveCount(0);
-    await page.getByRole("link", { name: /^Library/ }).first().click();
-    await expect(page).toHaveURL("/docs");
-    await expect(banner).toHaveCount(0);
-  });
-
-  test("an expired sign-in is one critical banner on every screen, over the Monitor, and nothing yellow shows", async ({ page }) => {
+  test("an expired sign-in is one critical banner on every screen, and nothing yellow shows", async ({ page }) => {
     const world = make({ attention: ATTENTION });
     await open(page, "/docs", world);
     world.signedOut = true;
@@ -324,26 +312,10 @@ test.describe("banners", () => {
     await expect(alert).toContainText("Your sign-in has expired.");
     await expect(alert).toContainText("Your draft is saved.");
     await expect(alert.getByRole("button", { name: "Sign in" })).toBeVisible();
-    await expect(page.locator("[data-monitor-banner]")).toHaveCount(0);
     await expect(block(page)).toHaveCount(0);
     expect(await yellowShapes(page)).toBe(0);
     await page.getByRole("link", { name: /^Library/ }).first().click();
     await expect(alert).toContainText("Your sign-in has expired.");
-  });
-
-  test("a copy too old to read its server says so once, and Not now is kept for that build", async ({ page }) => {
-    await page.route("**/build.json", (r) => r.fulfill({ json: { build: "newbuild" }, headers: { "cache-control": "no-cache" } }));
-    // An answer this copy can't read: today's spend in a shape it doesn't know.
-    await open(page, "/docs", make({ tasks: [], spend: { today: "a lot" } }));
-    const banner = page.locator('[data-slot="banner"][data-tone="info"]');
-    await expect(banner).toContainText("This copy of Warpcore is out of date.");
-    await expect(banner.getByRole("button", { name: "Reload app" })).toBeVisible();
-    await banner.getByRole("button", { name: "Not now" }).click();
-    await expect(banner).toHaveCount(0);
-    await page.reload();
-    await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
-    await page.waitForTimeout(500);
-    await expect(banner).toHaveCount(0);
   });
 });
 

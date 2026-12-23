@@ -94,6 +94,7 @@ export async function serve(
     if (path === "/sources") return json({ sources: [{ id: "eeeeeeee-eeee-4eee-8eee-000000000001", name: "npm", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: "2026-11-20T10:00:00.000Z" }], keysAllowed: false });
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
+    if (path === "/notifications") return json({ notifications: [] });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
     if (path === "/automations") return json({ automations: [] });
     if (path === `/tasks/${QUESTION.id}/answer`) {

@@ -37,7 +37,7 @@
 
 ## Where it sits
 
-- Reached from: Home (`/`)
+- Reached from: Settings (`/settings`)
 - Leads to: Notes (`/notes`)
 
 ## How we'll know it works

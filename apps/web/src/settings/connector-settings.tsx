@@ -6,11 +6,14 @@ import { z } from "zod";
 import { apiRequest } from "../chat/api";
 import { AddApp, AddByAddress, changeApp, ManageApp, RemoveApp, WaitForSignIn } from "./connected-apps";
 import { wordsFor } from "./models/words";
+import { WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
 import { connectorsChanged } from "../shell/ftu-setup";
+import { navigate } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
 import { RowChevron, RowGroup } from "../shell/row-group";
 import { useViewer } from "../shell/status";
+import { useGlance } from "../workspace/glance";
 
 const Ok = z.object({ ok: z.literal(true) });
 
@@ -41,7 +44,7 @@ function gitHubLine(it: GitHubHere): ReactNode {
 }
 
 /** Connect (or reconnect): a Linear OAuth app's client id and secret, and the team its tasks go to. */
-function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const formId = useId();
   const [draft, setDraft] = useState({ clientId: "", clientSecret: "", teamKey: "" });
   const [busy, setBusy] = useState(false);
@@ -123,6 +126,7 @@ type Shows = keyof typeof SHOWS;
 export function ConnectorSettings() {
   const here = onThisComputer(useViewer());
   const { phone } = useAppFrame();
+  const glance = useGlance();
   const [data, setData] = useState<z.infer<typeof ConnectorsResponse> | null>(null);
   const [gitHub, setGitHub] = useState<GitHubHere | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -215,7 +219,7 @@ export function ConnectorSettings() {
     rows.push({ id: "github", name: "GitHub", icon: "branch", line: "Repos and pull requests · the server's own sign-in", installed: true });
   }
   const synapse = data.apps.find((a) => a.id === "synapse");
-  if (synapse) rows.push({ id: "synapse", name: "Synapse", icon: "chart--relationship", line: synapse.where ? meta("Your workspace", synapse.where === "this-computer" ? "on this computer" : "on another computer") : "Your workspace, shared with other agents. Warpcore works without it.", installed: synapse.where !== null });
+  if (synapse) rows.push({ id: "synapse", name: "Synapse", icon: "chart--relationship", line: synapse.where ? meta("Your workspace", synapse.where === "this-computer" ? "on this computer" : "on another computer") : "Your workspace, shared with other agents. Warpcore works without it.", installed: synapse.where !== null, act: glance ? { label: "Open", urgent: false, onClick: () => navigate(WORKSPACE_PATH) } : undefined });
 
   const swap = (app: ConnectedAppView) => setApps((all) => all?.map((one) => (one.id === app.id ? app : one)) ?? null);
   // A desktop app hands the page to the person's browser and waits; a server's own page goes there and comes back.
