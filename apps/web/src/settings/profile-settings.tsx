@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage, Button, TextField } from "@unicron/ui";
+import { onThisComputer } from "../shell/projects";
 import { displayName, initialsOf, photoFrom, saveProfile, useProfile } from "../shell/profile";
 
 /**
@@ -84,7 +85,7 @@ export function ProfileSettings({ viewer }: { viewer: string | null | undefined 
           maxLength={80}
           autoComplete="name"
           placeholder={displayName(undefined, viewer)}
-          helper={viewer ? `Signed in as ${viewer}` : undefined}
+          helper={viewer && !onThisComputer(viewer) ? `Signed in as ${viewer}` : undefined}
           error={error ?? undefined}
           disabled={busy}
         />

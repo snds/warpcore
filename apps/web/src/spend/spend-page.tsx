@@ -295,7 +295,7 @@ export function SpendPage() {
   if (untracked)
     return (
       <AppFrameColumn id="settings-spend" aria-label="Spend" list={!phone}>
-        <ShellNotices />
+        <ShellNotices align="start" />
         <h1 className="sr-only">Spend</h1>
         <EmptyState icon="money" title="Spending isn't tracked here" body="Your plans and keys have their own limits." actionLabel="Open Providers" onAction={() => navigate(settingsPath("models"))} />
       </AppFrameColumn>
@@ -303,7 +303,7 @@ export function SpendPage() {
 
   return (
     <AppFrameColumn id="settings-spend" aria-label="Spend" list={!phone}>
-      <ShellNotices />
+      <ShellNotices align="start" />
       {phone && (spend !== null || !failed) ? (
         <div className="flex flex-col gap-4 pb-6">
           {/* A phone names the page in the top bar, as every pushed screen does (phone review G1); wider screens name it in the shell. */}

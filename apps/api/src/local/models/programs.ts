@@ -43,10 +43,10 @@ export function ask(file: string, args: string[], timeout = 10_000): Promise<str
 }
 
 /** Runs a program to its end with something to read, and gives back all it said. Null: it couldn't be started. */
-export function run(file: string, args: string[], { input = "", env = {}, timeout = 10_000 }: { input?: string; env?: Record<string, string>; timeout?: number } = {}): Promise<{ ok: boolean; out: string; err: string } | null> {
+export function run(file: string, args: string[], { input = "", env = {}, timeout = 10_000, most = 1024 * 1024 }: { input?: string; env?: Record<string, string>; timeout?: number; most?: number } = {}): Promise<{ ok: boolean; out: string; err: string } | null> {
   const it = command(file, args);
   return new Promise((resolve) => {
-    const child = execFile(it.file, it.args, { ...it.options, env: { ...environment(), ...env }, timeout, maxBuffer: 1024 * 1024 }, (err, out, said) =>
+    const child = execFile(it.file, it.args, { ...it.options, env: { ...environment(), ...env }, timeout, maxBuffer: most }, (err, out, said) =>
       resolve(err && typeof err.code === "string" ? null : { ok: !err, out, err: said }),
     );
     child.stdin?.on("error", () => undefined);
