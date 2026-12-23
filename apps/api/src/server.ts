@@ -27,6 +27,8 @@ import { createYourServer } from "./local/your-server";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
 import { createPush } from "./push/push";
+import { automationSource, importSource, modelsSource, monitorSource, signinSource, spendingSource, taskSource, updateSource, synapseSource } from "./notifications/sources";
+import { createTray } from "./notifications/tray";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
 import { createClaudeCodeAdapter } from "./engines/claude-code";
@@ -203,7 +205,23 @@ const chatCopies: ChatCopying = { copies: createChatCopies(db), busy: () => fals
 // The person's own server, when they sign in to one from the desktop app.
 const yourServer = local ? createYourServer({ db, profiles, projects: projectStore, chats: { copies: chatCopies.copies, store: sessionStore, busy: (id) => chatCopies.busy(LOCAL_IDENTITY.sub, id) }, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
 await yourServer?.start().catch(() => undefined);
-const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null });
+const glance = config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null;
+const tray = createTray({
+  db,
+  sources: [
+    signinSource(linearPort),
+    // The desktop app has no gateway of its own to lose: with no model connected, setup says so.
+    ...(chatGateway?.reachable && !local ? [modelsSource(chatGateway.reachable)] : []),
+    ...(chatGateway && !local ? [spendingSource(chatGateway.spend)] : []),
+    ...(local ? [] : [updateSource(updates.status)]),
+    monitorSource((sub) => ledger.attention(sub, config.monitor.appUrl, workLedger !== null)),
+    ...(glance ? [synapseSource(glance, async () => (await linearPort.source()) === "synapse")] : []),
+    automationSource(db),
+    taskSource(db),
+    importSource(db),
+  ],
+});
+const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, tray });
 const stopPush = push?.start();
 const app = createApp(
   auth,
@@ -228,11 +246,12 @@ const app = createApp(
   contextFolders,
   config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
   profiles,
-  config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null,
+  glance,
   // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
   findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
   localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer } : null,
   push,
+  tray,
   chatCopies,
 );
 // After createApp, which fills in what runs check-ins.

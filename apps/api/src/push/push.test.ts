@@ -130,3 +130,17 @@ describe("notifications", () => {
     expect(wordsFor({ ...base, work: false, state: "needs_you", waiting: { kind: "proposal", summary: "x" } })).toMatchObject({ title: "Changes to review", body: "Secret plan", path: "/tasks/1/review" });
   });
 });
+
+describe("what stopped working in the tray", () => {
+  it("is sent; anything less waits in the tray", async () => {
+    const row = (id: string, tone: "stopped" | "soon") => ({ id, tone, title: id, body: "" });
+    const look = vi.fn(async () => [row("red", "stopped"), row("amber", "soon")] as never);
+    const push = createPush({ db, sealer, tray: { look }, fetchFn: fetchFn as unknown as typeof fetch });
+    await push.add("ana", device("a"));
+    await push.look();
+    await push.look();
+    expect(look).toHaveBeenCalledTimes(1);
+    expect(look).toHaveBeenCalledWith({ sub: "ana", owner: null });
+    expect(sent).toEqual(["a"]);
+  });
+});

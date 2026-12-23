@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./ask-form": "./src/ask-form.ts",
     "./html-blocks": "./src/html-blocks.ts",
+    "./notifications": "./src/notifications.ts",
     "./push": "./src/push.ts",
     "./sync": "./src/sync.ts",
     "./this-computer": "./src/this-computer.ts"
