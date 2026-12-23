@@ -7,7 +7,7 @@ import { holdReload, useReloadHold } from "../shell/can-reload";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft, takeAsk } from "./drafts";
 import { followReply } from "./follow-reply";
 import { offline } from "./offline-store";
-import { allRead, isUnread, readPositions, savePositions, type ReadPositions } from "./read-position";
+import { isUnread, readPositions, savePositions, seen, type ReadPositions } from "./read-position";
 import { outgoing, type Quote } from "./reply-quote";
 import { endOpen, stepEnded, stepStarted, type ReplyStep } from "./reply-steps";
 import { currentRoute, forgetLastChat, goTo, isChatRoute, NEW_PATH, onRouteChange, sessionPath } from "./route";
@@ -277,7 +277,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const remember = useCallback((list: Session[], fromServer = true) => {
     if (fromServer) void offline.keepSessions(list);
     setSessions(list);
-    setPositions((current) => current ?? allRead(list));
+    setPositions((current) => seen(list, current));
     seenNewest.current = list[0] ? { id: list[0].id, updatedAt: list[0].updatedAt } : null;
   }, []);
 

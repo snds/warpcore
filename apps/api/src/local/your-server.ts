@@ -11,9 +11,12 @@ import { codeFor } from "../devices/connect";
 import { makeDeviceKey, openWith, type DeviceKey } from "../devices/envelope";
 import type { ProfileStore } from "../profiles";
 import type { ProjectStore } from "../projects/store";
+import type { ChatCopies } from "../sessions/copies";
+import type { SessionStore } from "../sessions/store";
 import type { Sealer } from "../sources/seal";
 import { LOCAL_IDENTITY } from "./door";
 import { findProgram, run } from "./models/programs";
+import { ChatPair, joinChats } from "./chats-in-step";
 import { joinProjects, Pair } from "./projects-in-step";
 
 const ROW = "local:server";
@@ -23,6 +26,8 @@ const SYNC_MS = 60_000;
 /** After a change here: long enough that a burst goes as one. */
 const SETTLE_MS = 1_000;
 const PATIENCE_MS = 15_000;
+/** A piece of a long chat, on a slow line. */
+const PIECE_PATIENCE_MS = 60_000;
 
 const Kept = z.object({
   url: z.string().url(),
@@ -33,6 +38,7 @@ const Kept = z.object({
   /** The profile as both sides last had it, which says who changed what since. */
   base: Profile,
   projects: z.array(Pair).default([]),
+  chats: z.array(ChatPair).default([]),
 });
 type Kept = z.infer<typeof Kept>;
 
@@ -86,20 +92,24 @@ class SignedOut extends Error {}
  * The person's own Warpcore server, joined from the desktop app so both show the same person. Optional: with none, or
  * with it out of reach, this computer works as before and catches up later.
  */
-export function createYourServer({ db, profiles, projects, sealer, port, open = openBrowser, ask = fetch, now = Date.now }: {
+export function createYourServer({ db, profiles, projects, chats, sealer, port, open = openBrowser, ask = fetch, now = Date.now }: {
   db: Db;
   profiles: ProfileStore;
   projects: ProjectStore;
+  /** `busy`: a reply is being written in it here. */
+  chats: { copies: ChatCopies; store: Pick<SessionStore, "remove">; busy: (id: string) => boolean };
   sealer: Sealer | null;
   port: number;
   open?: (url: string) => Promise<void>;
   ask?: typeof fetch;
   now?: () => number;
 }) {
+  const computer = hostname().replace(/\.local$/, "").slice(0, 60) || "this computer";
   let kept: Kept | null = null;
   let token: string | null = null;
   let expired = false;
   let reached = true;
+  let leaving = false;
   let failed: ServerTrouble | null = null;
   let waiting: { url: string; state: string; key: DeviceKey; page: string; until: number } | null = null;
   let turn: Promise<unknown> = Promise.resolve();
@@ -121,24 +131,37 @@ export function createYourServer({ db, profiles, projects, sealer, port, open = 
 
   /** Asks the server as the person. Never follows a redirect: Access's way of saying the sign-in ran out, and the token stays on this address. */
   const call = async (url: string, as: string, path: string, body?: unknown, method = body === undefined ? "GET" : "PUT"): Promise<unknown> => {
+    if (leaving) throw new Error("signing out");
     const answer = await ask(`${url}/api${path}`, {
       method,
       redirect: "manual",
-      signal: AbortSignal.timeout(PATIENCE_MS),
+      signal: AbortSignal.timeout(path.startsWith("/sync/") ? PIECE_PATIENCE_MS : PATIENCE_MS),
       headers: { "cf-access-token": as, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if ((answer.status >= 300 && answer.status < 400) || answer.status === 401 || answer.status === 403) throw new SignedOut();
-    // Gone, or a name in use: an answer about that one thing, not about the server.
-    if (answer.status === 404 || answer.status === 409) return null;
+    // Gone, a name in use, or one too large to take: an answer about that one thing, not about the server.
+    if ([400, 404, 409, 413].includes(answer.status)) return null;
     if (!answer.ok) throw new Error(`the server said ${answer.status}`);
-    return answer.json();
+    return answer.status === 204 ? {} : answer.json();
   };
 
-  const syncNow = async () => {
-    if (!kept || !token) return;
-    const [was, as] = [kept, token];
+  const attempt = async (work: (was: Kept, as: string) => Promise<void>): Promise<boolean> => {
+    if (!kept || !token) return false;
     try {
+      await work(kept, token);
+      expired = false;
+      reached = true;
+      return true;
+    } catch (err) {
+      if (err instanceof SignedOut) expired = true;
+      else reached = false;
+      return false;
+    }
+  };
+
+  const syncPerson = () =>
+    attempt(async (was, as) => {
       const there = MeResponse.parse(await call(was.url, as, "/me"));
       if (there.identity.sub !== was.sub) throw new SignedOut();
       const theirs = there.profile ?? {};
@@ -148,16 +171,25 @@ export function createYourServer({ db, profiles, projects, sealer, port, open = 
       // Changed here while the server answered: left as it is, for the next turn.
       if (!alike(both, mine) && alike(await profiles.get(LOCAL_IDENTITY.sub), mine)) await profiles.put(LOCAL_IDENTITY.sub, both);
       if (!alike(both, was.base)) await save({ ...was, base: both });
+    });
+
+  const syncWork = () =>
+    attempt(async (was, as) => {
       const joined = await joinProjects({ store: projects, sub: LOCAL_IDENTITY.sub, pairs: was.projects, ask: (path, send) => call(was.url, as, path, send?.body, send?.method) });
-      if (JSON.stringify(joined) !== JSON.stringify(was.projects)) await save({ ...was, base: both, projects: joined });
-      expired = false;
-      reached = true;
-    } catch (err) {
-      if (err instanceof SignedOut) expired = true;
-      else reached = false;
-    }
-  };
-  const sync = () => inTurn(syncNow);
+      if (JSON.stringify(joined) !== JSON.stringify(was.projects)) await save({ ...kept!, projects: joined });
+      await joinChats({
+        ...chats,
+        sub: LOCAL_IDENTITY.sub,
+        computer,
+        projects: joined,
+        pairs: was.chats,
+        ask: (path, send) => call(was.url, as, path, send?.body, send?.method),
+        keep: async (pairs) => {
+          if (JSON.stringify(pairs) !== JSON.stringify(kept!.chats)) await save({ ...kept!, chats: pairs });
+        },
+      });
+    });
+  const sync = () => inTurn(async () => void ((await syncPerson()) && (await syncWork())));
 
   /** Is it a Warpcore? Behind Access all it says before a sign-in is where to sign in. */
   const look = async (url: string): Promise<ServerTrouble | null> => {
@@ -221,8 +253,7 @@ export function createYourServer({ db, profiles, projects, sealer, port, open = 
       failed = url ? await look(url) : "address";
       if (!url || failed) return status();
       const [state, key] = [randomBytes(32).toString("base64url"), makeDeviceKey()];
-      const name = hostname().replace(/\.local$/, "").slice(0, 60) || "this computer";
-      waiting = { url, state, key, page: `${url}/api/connect?${new URLSearchParams({ state, key: key.publicKey, port: String(port), name })}`, until: now() + WAIT_MS };
+      waiting = { url, state, key, page: `${url}/api/connect?${new URLSearchParams({ state, key: key.publicKey, port: String(port), name: computer })}`, until: now() + WAIT_MS };
       await open(waiting.page);
       return status();
     },
@@ -241,20 +272,25 @@ export function createYourServer({ db, profiles, projects, sealer, port, open = 
       await inTurn(async () => {
         const { identity } = MeResponse.parse(await call(mine.url, as, "/me"));
         const same = kept?.url === mine.url && kept.sub === identity.sub;
-        await save({ url: mine.url, email: identity.email, sub: identity.sub, token: sealer ? Buffer.from(sealer.seal(as, BINDING)).toString("base64") : null, base: same ? kept!.base : {}, projects: same ? kept!.projects : [] });
+        await save({ url: mine.url, email: identity.email, sub: identity.sub, token: sealer ? Buffer.from(sealer.seal(as, BINDING)).toString("base64") : null, base: same ? kept!.base : {}, projects: same ? kept!.projects : [], chats: same ? kept!.chats : [] });
         token = as;
         expired = false;
         failed = null;
-        await syncNow();
+        await syncPerson();
       });
+      // The first time can be long. The browser needn't wait for it.
+      void sync();
     },
     /** Forgets the server. This computer keeps the name and photo it has. */
-    signOut: () =>
-      inTurn(async () => {
+    signOut: () => {
+      leaving = true;
+      return inTurn(async () => {
+        leaving = false;
         await save(null);
         [token, waiting, expired, reached, failed] = [null, null, false, true, null];
         return status();
-      }),
+      });
+    },
   };
 }
 export type YourServerLink = ReturnType<typeof createYourServer>;

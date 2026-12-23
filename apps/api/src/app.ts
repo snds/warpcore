@@ -21,6 +21,7 @@ import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { checklistTool } from "./sessions/checklist-tool";
 import { askFormTool } from "./sessions/ask-form-tool";
 import { sessionRoutes } from "./sessions/routes";
+import { chatCopyRoutes, type ChatCopying } from "./sessions/copy-routes";
 import { projectRoutes } from "./projects/routes";
 import type { ContextFolders } from "./projects/context-folder";
 import { importRoutes } from "./imports/routes";
@@ -112,6 +113,8 @@ export function createApp(
   thisComputer: ThisComputerParts | null = null,
   /** Notifications on the person's devices. Not in the desktop app: its server is only there while it is. */
   push: Push | null = null,
+  /** Whole chats, for the person's desktop app to keep the same ones. */
+  chatCopies: ChatCopying | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -156,6 +159,11 @@ export function createApp(
   ];
   const replies = createReplies(store, gateway, brains, chatTools);
   app.route("/sessions", sessionRoutes(store, replies));
+  if (chatCopies) {
+    chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
+    // The desktop app's own server asks, and is never asked.
+    app.route("/sync", chatCopyRoutes(chatCopies, { off: thisComputer !== null }));
+  }
   if (automationRuntime && gateway) {
     const alias = () => {
       const known = gateway.aliases().map((a) => a.alias);
