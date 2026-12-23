@@ -2,7 +2,8 @@ import { lazy, Suspense, useState } from "react";
 import type { Project } from "@warpcore/contracts";
 import { AdaptiveMenu, AppFrameColumn, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Icon, IconTile, ListRow, useAppFrame } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
-import { DOCS_PATH } from "../chat/route";
+import { DOCS_PATH, settingsPath } from "../chat/route";
+import { navigate } from "../shell/navigation";
 import { ProjectsByStatus } from "./by-status";
 import { projectsChanged, useInactiveProjects, useProjectsLoad } from "../shell/projects";
 import { useSectionRefresh } from "../shell/refresh";
@@ -11,7 +12,6 @@ import { PageAction } from "../shell/page-action";
 import { RowChevron, RowGroup } from "../shell/row-group";
 
 const InactiveProjectsDialog = lazy(() => import("./project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
-const ImportDialog = lazy(() => import("../imports/import-dialog").then((m) => ({ default: m.ImportDialog })));
 const NewProjectDialog = lazy(() => import("../shell/new-project").then((m) => ({ default: m.NewProjectDialog })));
 
 /**
@@ -36,7 +36,6 @@ export function ProjectsPage() {
   const inactive = useInactiveProjects();
   const [showingInactive, setShowingInactive] = useState(false);
   // Import canvas, Entry: bringing work in from Claude starts beside New project, not only in a project's settings.
-  const [importing, setImporting] = useState(false);
 
   return (
     <AppFrameColumn aria-label="Projects" list={!phone} onRefresh={refresh.onRefresh}>
@@ -49,7 +48,7 @@ export function ProjectsPage() {
             phone ? (
               // Import beside New project on a phone's head (page review, Projects): two actions, no more.
               <>
-                <PageAction phone icon="download" label="Import" onClick={() => setImporting(true)} />
+                <PageAction phone icon="download" label="Bring in past work" onClick={() => navigate(settingsPath("past-work"))} />
                 <PageAction phone icon="add" label="New project" primary onClick={() => setMaking(true)} />
               </>
             ) : (
@@ -67,9 +66,9 @@ export function ProjectsPage() {
                 <ListRow
                   role="listitem"
                   metaStyle="plain"
-                  onClick={() => setImporting(true)}
+                  href={settingsPath("past-work")}
                   leading={<IconTile icon="download" size="m" />}
-                  title="Import"
+                  title="Past work"
                   meta="From Claude, Claude Code, or Codex"
                 />
               )}
@@ -112,11 +111,6 @@ export function ProjectsPage() {
       {showingInactive && (
         <Suspense fallback={null}>
           <InactiveProjectsDialog onClose={() => setShowingInactive(false)} onReactivated={() => void refreshSessions()} />
-        </Suspense>
-      )}
-      {importing && (
-        <Suspense fallback={null}>
-          <ImportDialog onClose={() => setImporting(false)} />
         </Suspense>
       )}
       {making && (

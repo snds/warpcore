@@ -46,8 +46,6 @@ import {
 import { useToast, useUndoToast } from "../shell/toasts";
 import { wordsFor } from "../tasks/task-block";
 
-const ImportsList = lazy(() => import("../imports/imports-list").then((m) => ({ default: m.ImportsList })));
-const ImportDialog = lazy(() => import("../imports/import-dialog").then((m) => ({ default: m.ImportDialog })));
 const ProjectMarkDialog = lazy(() =>
   import("./project-mark").then((m) => ({ default: m.ProjectMarkDialog })),
 );
@@ -86,10 +84,6 @@ const ABOUT: Record<
   notifications: {
     icon: "notification",
     description: "What it tells you about.",
-  },
-  import: {
-    icon: "workspace--import",
-    description: "Bring in a Claude project, or refresh it.",
   },
   automations: {
     icon: "timer",
@@ -269,7 +263,7 @@ export function ProjectSettingsPage({
   const { sessions, refreshSessions } = useConversation();
   const projects = useProjects(sessions);
   const project = projects.find((p) => p.id === id);
-  const [acting, setActing] = useState<"rename" | "mark" | "delete" | "import" | null>(
+  const [acting, setActing] = useState<"rename" | "mark" | "delete" | null>(
     null,
   );
   const toast = useToast();
@@ -415,21 +409,6 @@ export function ProjectSettingsPage({
           {open === "notifications" && (
             <ProjectNotifications project={project} />
           )}
-          {open === "import" && (
-            <>
-              <SectionHeader title="Imports" />
-              <Suspense fallback={<Skeleton variant="row" />}>
-                <ImportsList refresh={acting === null ? 1 : 0} />
-              </Suspense>
-              <FieldRow
-                label="Import"
-                description="Brings in Claude projects, or Claude Code and Codex chats from your Mac, or what's new since last time. The source's copy isn't changed."
-                action={<FieldRowAction onClick={() => setActing("import")}>Import</FieldRowAction>}
-              >
-                {" "}
-              </FieldRow>
-            </>
-          )}
           {open === "automations" && (
             <ProjectAutomations
               projectId={project.id}
@@ -466,9 +445,7 @@ export function ProjectSettingsPage({
       </SettingsFrame>
       {acting && (
         <Suspense fallback={null}>
-          {acting === "import" ? (
-            <ImportDialog onClose={() => setActing(null)} />
-          ) : acting === "rename" ? (
+          {acting === "rename" ? (
             <RenameProjectDialog
               project={project}
               onClose={() => setActing(null)}

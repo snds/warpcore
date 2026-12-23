@@ -1,19 +1,43 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
 import { AddWorkspaceProjectsRequest, LinkGitHubRequest, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
 import type { Tools } from "./tools/tools";
+import type { PastWorkHere } from "./past-work/past-work";
 import type { LocalModels } from "./models/models";
 import type { WorkspaceProjects } from "./workspace-projects";
 import type { YourServerLink } from "./your-server";
 
-export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink };
+export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null };
 
 /**
  * What can answer chats from this computer, and the tools on it, for setup and Settings. Only the desktop app's own server has these, behind
  * its door, so whoever asks is the person at this computer.
  */
-export function thisComputerRoutes({ models, tools, projects, server }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+export function thisComputerRoutes({ models, tools, projects, server, pastWork }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+  const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
+  const gone = (message: string) => ({ error: { code: "not_found", message } }) satisfies ApiError;
+  const past = new Hono<{ Variables: AccessVariables }>()
+    .get("/", async (c) => (pastWork ? c.json<PastWork>(await pastWork.status(c.get("identity").sub)) : c.json(gone("There's nowhere to keep past work here."), 404)))
+    .put("/", async (c) => {
+      const body = PastWorkSettings.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("Say on or off."), 400);
+      await pastWork?.set(body.data.auto);
+      return c.body(null, 204);
+    })
+    .post("/preview", async (c) => {
+      const body = PastWorkSource.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("Say which app to read."), 400);
+      const preview = await pastWork?.preview(c.get("identity").sub, body.data.source);
+      return preview ? c.json<ImportPreview>(preview, 201) : c.json(gone("That file isn't there anymore."), 404);
+    })
+    .post("/retry", async (c) => {
+      const body = PastWorkRetry.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("Say which app to read."), 400);
+      const started = await pastWork?.retry(c.get("identity").sub, body.data.app);
+      return started ? c.json<ImportResponse>({ import: started }, 202) : c.body(null, 204);
+    });
   return new Hono<{ Variables: AccessVariables }>()
     .use("*", async (c, next) => (isOwner(c.get("identity")) ? next() : c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can see this." } }, 403)))
     .get("/", async (c) => c.json<ThisComputer>(await models.status()))
@@ -36,6 +60,7 @@ export function thisComputerRoutes({ models, tools, projects, server }: ThisComp
       if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "Say which projects to add." } }, 400);
       return c.json<WorkspaceProjectsResponse>({ projects: await projects.add(c.get("identity").sub, body.data.folders) });
     })
+    .route("/past-work", past)
     .get("/server", (c) => c.json<YourServer>(server.status()))
     .post("/server/sign-in", async (c) => {
       const body = ServerSignInRequest.safeParse(await c.req.json().catch(() => null));

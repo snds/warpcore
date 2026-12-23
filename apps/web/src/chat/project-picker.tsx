@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { AdaptivePopover, FilterChip, Icon, Skeleton } from "@unicron/ui";
+import { AdaptivePopover, FilterChip, Skeleton } from "@unicron/ui";
 import { ProjectsResponse, type Project } from "@warpcore/contracts";
 import { WorkspaceProjectsResponse, type WorkspaceProject } from "@warpcore/contracts/this-computer";
 import { projectsChanged, useProjects } from "../shell/projects";
@@ -60,11 +60,8 @@ export function ProjectChip() {
         side="top"
         align="start"
         trigger={
-          <FilterChip kind="button" keepCase={current !== null} data-project-chip="" aria-label={`Project: ${current?.name ?? "No project"}`}>
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <Icon name="folder" size="sm" />
-              <span className="truncate">{current?.name ?? "No project"}</span>
-            </span>
+          <FilterChip kind="button" icon="folder" keepCase={current !== null} data-project-chip="" aria-label={`Project: ${current?.name ?? "No project"}`}>
+            {current?.name ?? "No project"}
           </FilterChip>
         }
       >

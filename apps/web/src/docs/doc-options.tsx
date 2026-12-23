@@ -92,9 +92,8 @@ function KindChip({ doc, onChange }: { doc: Doc; onChange: (change: UpdateDocReq
       title="Kind"
       align="start"
       trigger={
-        <FilterChip kind="button" aria-label={`Kind: ${label}`}>
+        <FilterChip kind="button" icon={doc.kind === "note" ? "notebook" : "document"} aria-label={`Kind: ${label}`}>
           <span className="inline-flex items-center gap-1">
-            <Icon name={doc.kind === "note" ? "notebook" : "document"} size="sm" />
             {label}
             <Icon name="chevron--down" size="sm" />
           </span>
@@ -132,9 +131,8 @@ function ChatChip({ doc, chatTitle, onChange }: { doc: Doc; chatTitle: string | 
       title="Chat"
       align="start"
       trigger={
-        <FilterChip kind="button" keepCase aria-label={`Chat: ${label}`}>
+        <FilterChip kind="button" icon="chat" keepCase aria-label={`Chat: ${label}`}>
           <span className="inline-flex min-w-0 items-center gap-1">
-            <Icon name="chat" size="sm" />
             <span className="max-w-(--c-chat-bubble-max) truncate">{label}</span>
             <Icon name="chevron--down" size="sm" />
           </span>

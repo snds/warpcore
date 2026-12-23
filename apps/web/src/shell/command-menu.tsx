@@ -44,6 +44,7 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "Providers", icon: "machine-learning-model", path: settingsPath("models"), also: "settings models api key sign in endpoint" },
   { label: "Tasks settings", icon: "settings--adjust", path: settingsPath("tasks"), also: "download sources" },
   { label: "General", icon: "settings", path: settingsPath("general"), also: "settings appearance theme text size send return" },
+  { label: "Past work", icon: "download", path: settingsPath("past-work"), also: "settings import claude code codex export history" },
   { label: "About", icon: "information", path: settingsPath("about"), also: "settings updates version" },
 ];
 
