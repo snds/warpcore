@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import {
-  AdaptiveDialog,
   AppFrameColumn,
   AppFrameInset,
   AppFramePageHead,
   Button,
-  buttonVariants,
   EmptyState,
   Icon,
   ListRow,
@@ -21,6 +19,7 @@ import { apiRequest } from "../chat/api";
 import { WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
 import { RowChevron, RowGroup } from "../shell/row-group";
+import { openWorkspaceItem } from "./open-item";
 
 /** Read again every few minutes: Synapse checks on its own schedule, not by the second. */
 const EVERY_MS = 5 * 60_000;
@@ -66,54 +65,19 @@ const day = (seconds: number) =>
     day: "numeric",
   });
 
-/**
- * Synapse's upkeep (its Health, at the Upkeep chip), opened on this computer. Synapse's own link scheme
- * (D107), so it only works where Synapse is installed: a computer, never a phone.
- */
-export const SYNAPSE_UPKEEP = "sy-app://health?show=upkeep";
-
 /** A row's title, with a sign-in's day in place of "soon". */
 const rowTitle = (row: GlanceRow) =>
   row.kind === "signin" && row.endsAt && row.title.endsWith("soon")
     ? row.title.replace("soon", day(row.endsAt))
     : row.title;
 
-/** The computer Synapse runs on, by name, for "Do this on …". */
-const synapseComputer = (glance: WorkspaceGlance) =>
+/** The computer Synapse runs on, by name. */
+export const synapseComputer = (glance: WorkspaceGlance) =>
   glance.devices.find((d) => d.this)?.name ?? "the computer that runs it";
 
-/** Open Synapse: a real link (it goes somewhere), drawn as a button, so the browser hands its scheme to the app. */
-function OpenInSynapse({
-  link,
-  app,
-  variant = "default",
-  size = "default",
-}: {
-  link: string;
-  app: string;
-  variant?: "default" | "secondary";
-  size?: "default" | "sm";
-}) {
-  return (
-    <a
-      data-part="open-synapse"
-      href={link}
-      className={buttonVariants({ variant, size })}
-    >
-      <Icon
-        name="launch"
-        size={size === "sm" ? "sm" : undefined}
-        data-icon="inline-start"
-      />
-      Open {app}
-    </a>
-  );
-}
-
 /**
- * One of Synapse's rows (SCR-workspace, "Open an item that needs attention"). Each is done in Synapse, on a
- * computer, so the row opens a short layer: what it is, where to do it, and on a computer Open Synapse at
- * the item. A phone can't open Synapse, so there the layer only says where.
+ * One of Synapse's rows (SCR-workspace, "Open an item that needs attention"). One click opens the item in Synapse.
+ * Where Synapse isn't (a phone, another computer), the shell offers a fix here instead (./item-offer).
  */
 function ForYouRow({
   row,
@@ -123,47 +87,25 @@ function ForYouRow({
   glance: WorkspaceGlance;
 }) {
   const { phone } = useAppFrame();
-  const [open, setOpen] = useState(false);
   const title = rowTitle(row);
-  const where = `Do this in ${glance.app}, on ${synapseComputer(glance)}.`;
   return (
-    <>
-      <ListRow
-        role="listitem"
-        data-glance={row.kind}
-        metaStyle="plain"
-        title={title}
-        meta={meta(glance.app, row.detail)}
-        statusMark={MARK[row.tone]}
-        onClick={() => setOpen(true)}
-        action={phone ? <RowChevron /> : undefined}
-      />
-      <AdaptiveDialog
-        open={open}
-        onOpenChange={setOpen}
-        size="question"
-        overline={glance.app}
-        title={title}
-        description={row.detail}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>
-              Close
-            </Button>
-            {!phone && (
-              <OpenInSynapse
-                link={row.link ?? SYNAPSE_UPKEEP}
-                app={glance.app}
-              />
-            )}
-          </>
-        }
-      >
-        <p data-part="where" className="type-body text-muted-foreground">
-          {where}
-        </p>
-      </AdaptiveDialog>
-    </>
+    <ListRow
+      role="listitem"
+      data-glance={row.kind}
+      metaStyle="plain"
+      title={title}
+      meta={meta(glance.app, row.detail)}
+      statusMark={MARK[row.tone]}
+      onClick={() =>
+        void openWorkspaceItem({
+          kind: row.kind,
+          title,
+          detail: row.detail,
+          link: row.link,
+        })
+      }
+      action={phone ? <RowChevron /> : undefined}
+    />
   );
 }
 
@@ -212,12 +154,19 @@ export function WorkspacePage() {
           // Upkeep is done in Synapse, on a computer (SCR-workspace, "Go to Synapse for upkeep"). A phone can't open it.
           actions={
             glance && !phone ? (
-              <OpenInSynapse
-                link={SYNAPSE_UPKEEP}
-                app={glance.app}
+              <Button
                 variant="secondary"
                 size="sm"
-              />
+                onClick={() =>
+                  void openWorkspaceItem({
+                    kind: "upkeep",
+                    title: glance.state.words,
+                  })
+                }
+              >
+                <Icon name="launch" size="sm" data-icon="inline-start" />
+                Open {glance.app}
+              </Button>
             ) : undefined
           }
         />
@@ -262,9 +211,9 @@ export function WorkspacePage() {
                 )}
                 {glance.devices.length > 0 && (
                   <RowGroup label="Devices" title="Devices">
-                    {glance.devices.map((d) => (
+                    {glance.devices.map((d, i) => (
                       <ListRow
-                        key={d.name}
+                        key={`${i} ${d.name}`}
                         role="listitem"
                         metaStyle="plain"
                         title={d.name}
