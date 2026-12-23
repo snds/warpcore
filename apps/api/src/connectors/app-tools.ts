@@ -1,0 +1,52 @@
+import type { Session } from "@warpcore/contracts";
+import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
+import type { ChatTool } from "../sessions/replies";
+import type { ConnectedApps } from "./apps";
+
+const safe = (text: string) => text.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+
+/** `notion_search`: what models accept as a name, and no two alike. */
+export function toolName(app: string, tool: string, taken: Set<string>): string {
+  const base = `${safe(app).slice(0, 20) || "app"}_${safe(tool) || "tool"}`.slice(0, 60);
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base}_${n}`;
+  taken.add(name);
+  return name;
+}
+
+/**
+ * What a chat's model may do in the person's other apps. A work chat gets none, since it stays on this server
+ * (dec-08). With nobody there to ask, only what never asks.
+ */
+export async function appTools(apps: ConnectedApps, ownerSub: string, session: Session, attended: boolean): Promise<ChatTool[]> {
+  if (session.partition === "work") return [];
+  const taken = new Set<string>();
+  return (await apps.usable(ownerSub))
+    .filter((one) => attended || !one.ask)
+    .map(({ id, app, tool, ask }) => ({
+      name: toolName(app, tool.name, taken),
+      // An app's own words, so they're held to a line that says whose they are.
+      description: `In ${app}: ${tool.description || tool.title}`,
+      parameters: tool.parameters,
+      ...(ask ? { ask: { app, action: tool.title } } : {}),
+      async run(args, call) {
+        let input: unknown;
+        try {
+          input = JSON.parse(args || "{}");
+        } catch {
+          input = null;
+        }
+        if (typeof input !== "object" || input === null || Array.isArray(input)) return JSON.stringify({ error: "The arguments must be a JSON object." });
+        try {
+          const answer = await apps.use(call.ownerSub, id, tool.name, input as Record<string, unknown>, ask, call.signal);
+          if (answer === "off") return JSON.stringify({ error: `${app} is turned off for this, or was removed. Tell the person.` });
+          if (answer === "needs_signin") return JSON.stringify({ error: `${app} needs a new sign-in. Tell the person to reconnect it in Settings › Connectors.` });
+          const text = quoteData(`${QUOTED_SOURCES.connectedApp}: ${app}`, answer.text || "(nothing)");
+          return answer.failed ? `${app} said this failed:\n${text}` : text;
+        } catch (err) {
+          console.error(`an app's tool failed: ${err instanceof Error ? err.name : "unknown"}`);
+          return JSON.stringify({ error: `${app} didn't answer. It may or may not have done it, so check before trying again.` });
+        }
+      },
+    }));
+}
