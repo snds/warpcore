@@ -27,16 +27,16 @@ import { GeneralSettings, THEME_CHOICES } from "./general";
 import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/provider-settings";
 import { loadProviders, useProviders } from "./models/providers-store";
 import { TaskSettings } from "./source-settings";
-import { ImportSettings } from "./import-settings";
+import { PastWorkSettings } from "./past-work";
 import { ConnectorSettings } from "./connector-settings";
 import { ProfileSettings } from "./profile-settings";
 import { displayName, initialsOf, useAccountLine, useProfile } from "../shell/profile";
 
-/** The sections (Warpcore U-21; Imports from the import canvas, decision 18), in order, with the one line under each title. */
+/** The sections (Warpcore U-21), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
   { value: "profile", label: "Profile", icon: "user--avatar", description: "Your name and photo." },
   { value: "general", label: "General", icon: "settings", description: "How Warpcore looks and behaves on this device." },
-  { value: "imports", label: "Imports", icon: "download", description: "What you brought in from other apps." },
+  { value: "past-work", label: "Past work", icon: "download", description: "Chats and projects from the apps you used before Warpcore." },
   { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
   { value: "models", label: "Providers", icon: "machine-learning-model", description: "Where answers come from." },
   { value: "connectors", label: "Connectors", icon: "plug", description: "Apps your tasks work with." },
@@ -181,7 +181,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     general: `${THEME_CHOICES.find((c) => c.value === theme)?.label} theme`,
     about: offered || newerBuild ? "Update ready" : undefined,
   };
-  const group: Record<string, string> = { general: "App", imports: "App", about: "App", models: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents" };
+  const group: Record<string, string> = { general: "App", "past-work": "App", about: "App", models: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents" };
   // Grouped the same on a phone and a desktop. Profile has no row: the account row above the list opens it.
   // No counts on rows (page review issue 3): only About's update mark, which needs the person.
   const sections: FrameSection[] = [...SECTIONS, SPENDING].map((s) => ({
@@ -238,7 +238,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
           {open === "models" && <ProviderSettings />}
           {open === "connectors" && <ConnectorSettings />}
           {open === "tasks" && <TaskSettings />}
-          {open === "imports" && <ImportSettings />}
+          {open === "past-work" && <PastWorkSettings />}
           {open === "general" && <GeneralSettings theme={theme} onTheme={onTheme} />}
           {open === "about" && <AboutSettings newerBuild={newerBuild} />}
         </AppFrameInset>

@@ -64,7 +64,7 @@ const readLinear = sharedRead(() =>
 );
 
 // A server with nowhere to keep an import has none to offer.
-const readImports = sharedRead(() => apiRequest(z.object({ imports: z.array(z.unknown()) }), "/imports").then((r) => r.imports.length > 0, () => true));
+const readImports = sharedRead(() => apiRequest(z.object({ sources: z.array(z.unknown()) }), "/imports").then((r) => r.sources.length > 0, () => true));
 
 /**
  * What ticks each step (FTU setup, Sean 2026-11-30): real app state, read again when it can change.
@@ -153,10 +153,10 @@ export function SetupList({ workspace }: { workspace?: { count: number; onAdd: (
       id: "import",
       icon: "workspace--import",
       title: "Bring in past work",
-      how: "Claude projects, with their chats and files.",
+      how: "Your Claude, Claude Code, and Codex chats.",
       done: done.import === true,
-      href: settingsPath("imports"),
-      action: link(settingsPath("imports"), "Import past work", "Import"),
+      href: settingsPath("past-work"),
+      action: link(settingsPath("past-work"), "Import past work", "Import"),
     },
   ];
 

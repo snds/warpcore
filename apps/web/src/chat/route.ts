@@ -9,11 +9,11 @@ export type Beside =
   | { kind: "canvas" | "note"; id: string }
   | { kind: "diff" | "task"; id: string };
 
-export const SETTINGS_SECTIONS = ["profile", "general", "imports", "about", "models", "connectors", "tasks"] as const;
+export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "models", "connectors", "tasks"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** A project's settings sections, in order. */
-export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "connectors", "notifications", "import", "automations", "danger"] as const;
+export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "connectors", "notifications", "automations", "danger"] as const;
 export type ProjectSettingsSection = (typeof PROJECT_SETTINGS_SECTIONS)[number];
 export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   general: "General",
@@ -22,7 +22,6 @@ export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   context: "Context",
   connectors: "Connectors",
   notifications: "Notifications",
-  import: "Import",
   automations: "Automations",
   danger: "Danger zone",
 };
@@ -64,7 +63,7 @@ const PROJECT_PATH = new RegExp(`^/projects/(${UUID})$`, "i");
 const PROJECT_SETTINGS_PATH = new RegExp(`^/projects/(${UUID})/settings(?:/([a-z]+))?$`, "i");
 const DOC_PATH = new RegExp(`^/docs/(${UUID})$`, "i");
 const TASK_PATH = new RegExp(`^/tasks/(${UUID})(/review)?$`, "i");
-const SETTINGS_PATH = /^\/settings(?:\/([a-z]+)(?:\/([^/]+))?)?$/;
+const SETTINGS_PATH = /^\/settings(?:\/([a-z-]+)(?:\/([^/]+))?)?$/;
 const AN_ID = new RegExp(`^${UUID}$`, "i");
 
 function besideFrom(value: string | null): Beside | null {
@@ -252,6 +251,7 @@ export function redirectFor(pathname: string, search = ""): string | null {
   const query = new URLSearchParams(search);
   if (path === "/library") return DOCS_PATH;
   if (path === "/settings/appearance") return settingsPath("general");
+  if (path === "/settings/imports") return settingsPath("past-work");
   if (path === "/settings/updates") return settingsPath("about");
   if (path === "/settings/providers") return settingsPath("models");
   if (path === "/settings/spend") return SPEND_PATH;

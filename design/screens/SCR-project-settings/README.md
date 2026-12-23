@@ -21,7 +21,7 @@
 ## What's on it
 
 - **Sections** helps answer: Which part of this project am I changing?
-- Must have: General, Instructions, Repos and folders, Context, Connectors, Notifications, Import, Automations, Danger zone (nav)
+- Must have: General, Instructions, Repos and folders, Context, Connectors, Notifications, Automations, Danger zone (nav)
 - Project (how many): one
 - Automations (how many): typical 0 to 5
 
