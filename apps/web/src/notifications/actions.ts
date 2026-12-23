@@ -3,7 +3,7 @@ import { api, ApiFailure } from "../chat/api";
 import { useMonitorReview } from "../monitor/monitor-state";
 import { reload } from "../shell/focus-frame";
 import { navigate } from "../shell/navigation";
-import { openSynapseItem } from "./synapse-item";
+import { openWorkspaceItem } from "../workspace/open-item";
 import { useTray, type RowState, type TrayItem } from "./tray-state";
 
 const NO_ANSWER = "That didn't go through. Check your connection.";
@@ -64,7 +64,7 @@ async function followUpdate(tell: (busy: string) => void): Promise<string | null
  * Does what a notification offers, in place where it can: the row says it's busy, then how it went. `reconnect` opens
  * the sign-in, which is the tray's to draw.
  */
-export function useTrayActions({ phone, index, leave, reconnect }: { phone: boolean; index: (id: string) => number; leave: () => void; reconnect: (item: TrayItem) => void }) {
+export function useTrayActions({ index, leave, reconnect }: { index: (id: string) => number; leave: () => void; reconnect: (item: TrayItem) => void }) {
   const { look, mark, setState } = useTray();
   const review = useMonitorReview();
 
@@ -84,7 +84,9 @@ export function useTrayActions({ phone, index, leave, reconnect }: { phone: bool
         return review?.();
       case "synapse":
         mark([item.id], true);
-        return openSynapseItem(item, { phone });
+        // In Synapse where it is; elsewhere the shell offers a fix in a chat, over the page and not under the tray.
+        leave();
+        return openWorkspaceItem({ kind: action.item, title: item.title, detail: item.body || undefined, link: action.link });
       case "reload":
         return reload();
       case "reconnect":

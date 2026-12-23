@@ -153,7 +153,6 @@ export function TrayPanel({ onLeave = () => {}, page = false, head }: { onLeave?
   const away = all.filter((it) => it.snoozedUntil).sort((a, b) => a.snoozedUntil!.localeCompare(b.snoozedUntil!));
 
   const act = useTrayActions({
-    phone,
     index: (id) => all.findIndex((it) => it.id === id),
     leave: onLeave,
     reconnect: (item) => {

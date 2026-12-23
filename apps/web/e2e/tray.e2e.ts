@@ -173,6 +173,16 @@ test.describe("on a desktop", () => {
     await expect(fresh(page)).toHaveCount(3);
   });
 
+  test("one of Synapse's opens in Synapse, and offers a fix here where Synapse isn't", async ({ page }) => {
+    await open(page);
+    await bell(page).click();
+    await fresh(page).filter({ hasText: "2 fixes to review" }).getByRole("button", { name: /^Open Synapse/ }).click();
+    // The desktop app says at once that nothing took the link; a browser waits a few seconds.
+    await page.evaluate(() => window.dispatchEvent(new Event("warpcore:synapse-missing")));
+    await expect(tray(page)).toHaveCount(0);
+    await expect(page.getByRole("dialog").filter({ hasText: "2 fixes to review" })).toBeVisible();
+  });
+
   test("nothing in it: caught up", async ({ page }) => {
     await open(page, "/", []);
     await expect(bell(page)).toHaveAccessibleName("Notifications");
