@@ -226,7 +226,7 @@ export type ConnectorView = z.infer<typeof ConnectorView>;
 /** G4: the other app, found or not. `where` is null when it isn't set up or found. */
 export const ConnectedApp = z.object({ id: z.literal("synapse"), name: z.string(), where: z.enum(["this-computer", "another-computer"]).nullable() });
 export type ConnectedApp = z.infer<typeof ConnectedApp>;
-export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView), apps: z.array(ConnectedApp).default([]) });
+export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView), apps: z.array(ConnectedApp).default([]), /** The server has a GitHub token, so tasks can read repos and open pull requests. */ github: z.boolean().default(false) });
 /**
  * GET /api/workspace/glance (Synapse tray design G13, D3): with Synapse too, Warpcore's phone app is the one phone app,
  * and its Workspace section shows this. Synapse sends words and counts only, never a title, file name or path.
