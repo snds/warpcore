@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
-import type { Doc, DocKind, LibraryItem } from "@warpcore/contracts";
+import type { Doc, DocKind, LibraryItem, UpdateDocRequest } from "@warpcore/contracts";
 import type { DocHandle, EditorMount, SyncState } from "../canvas/canvas-editor";
 import type { CommentsLayout, CommentsReport } from "../canvas/comments-dock";
 import { DocOpening } from "../canvas/opening";
@@ -14,7 +14,9 @@ import { clockTime, markCount, meta } from "../shell/format";
 import { goBack, navigate, useRoute } from "../shell/navigation";
 import { useViewer } from "../shell/status";
 import { useToast } from "../shell/toasts";
-import { DeleteDocLayer, RenameDocLayer, takeFresh } from "./doc-layers";
+import { DeleteDocLayer, RenameDocLayer } from "./doc-layers";
+import { DocEditHead, isUntitled } from "./doc-options";
+import { takeFresh } from "./fresh";
 import { DocsListsReload } from "./docs-list";
 
 const CanvasEditor = lazy(() => import("../canvas/canvas-editor"));
@@ -85,6 +87,8 @@ const isDark = () => document.documentElement.classList.contains("dark");
  *   editable and becomes Done.
  * - Two tabs under the head: Doc, the text, and Changes, what each sitting changed (SCR-doc). The
  *   editor stays mounted behind Changes, so its connection and any unsaved typing carry on.
+ * - Its name is typed in place, and chips under it hold its kind and its chat: what New doc's form asked
+ *   first is set here instead (Sean, 2026-12-22). A new doc left with nothing in it isn't kept.
  * - The overflow menu holds Rename (a question-size form), Add to message (a note), Open chat and
  *   Delete (a ConfirmDialog). A canvas's comments stand beside the text when the reader has 880 px,
  *   else docked under it (U-18).
@@ -102,7 +106,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   const [comments, setComments] = useState<CommentsReport | null>(null);
   // A doc New doc just made opens ready to type in, on a phone too (U-16).
   const [fresh] = useState(() => takeFresh(docId));
-  const [editing, setEditing] = useState(fresh);
+  const [editing, setEditing] = useState(fresh !== null);
   const [renaming, setRenaming] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -116,14 +120,51 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
     saveColumnChoice(shown);
   }, []);
   const handle = useRef<DocHandle | null>(null);
-  const focusWhenLive = useRef(fresh);
+  const focusWhenLive = useRef(fresh !== null);
+  const startWith = useRef(fresh?.text);
   const setHandle = useCallback((next: DocHandle | null) => {
     handle.current = next;
+    if (next && startWith.current) {
+      const text = startWith.current;
+      startWith.current = undefined;
+      focusWhenLive.current = false;
+      void next.setMarkdown(text);
+      return;
+    }
     if (next && focusWhenLive.current) {
       focusWhenLive.current = false;
       requestAnimationFrame(() => next.focus());
     }
   }, []);
+
+  // A doc opened with New doc and left as it was: nobody wants an empty one in the Library. Anything typed, named or
+  // set keeps it, and the server checks again that it's empty.
+  const untouched = useRef(fresh !== null && fresh.text === undefined);
+  const onEmpty = useCallback((empty: boolean) => {
+    if (!empty) untouched.current = false;
+  }, []);
+  const here = useRef(false);
+  const latestReload = useRef(reloadList);
+  latestReload.current = reloadList;
+  // The list beside it was read before this one was made.
+  useEffect(() => {
+    if (fresh) latestReload.current?.();
+  }, [fresh]);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      // After this turn, so a remount in place isn't taken for leaving.
+      setTimeout(() => {
+        if (here.current || !untouched.current) return;
+        untouched.current = false;
+        api.discardDoc(docId).then(
+          () => latestReload.current?.(),
+          () => {},
+        );
+      }, 0);
+    };
+  }, [docId]);
 
   const look = useCallback(() => {
     let current = true;
@@ -180,9 +221,24 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   const { doc } = found;
   const words = KIND_WORD[doc.kind];
   const chatTitle = found.chatTitle !== undefined ? found.chatTitle : sessions.find((s) => s.id === doc.sessionId)?.title;
-  const overline = meta(words.overline, chatTitle === undefined ? null : (chatTitle ?? UNTITLED), `edited ${editedAt(doc.updatedAt)}`);
   // A phone reads until Edit. Everywhere else the text can be typed in at once.
   const editable = !phonePage || editing;
+  const edited = `edited ${editedAt(doc.updatedAt)}`;
+  // Where it can be typed in, its chips say its kind and chat; read on a phone, the line does.
+  const overline = editable ? edited[0]!.toUpperCase() + edited.slice(1) : meta(words.overline, doc.sessionId ? chatTitle === undefined ? null : (chatTitle ?? UNTITLED) : null, edited);
+
+  const change = (what: UpdateDocRequest, chatTitleNow?: string | null) => {
+    untouched.current = false;
+    setProblem(null);
+    api.updateDoc(doc.id, what).then(
+      (next) => {
+        // Only this doc's own answer: another may be open by now.
+        setFound((now) => (now.state === "open" && now.doc.id === next.id ? { ...now, doc: next, ...(what.sessionId !== undefined && { chatTitle: chatTitleNow ?? null }) } : now));
+        reloadList?.();
+      },
+      (err: unknown) => setProblem(wordsFor(err)),
+    );
+  };
 
   // Into its chat's message box, unsent. Beside its own chat, the box is on screen. From Docs, that chat opens with the text in its box.
   const addToMessage = async () => {
@@ -263,15 +319,17 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   );
 
   // Beside a chat the pane draws the head (overline, title, Close): the reader keeps only its actions.
-  const head = page ? (
-    <AppFramePageHead size={phone ? "sm" : "md"} gap="sm" overline={overline} title={doc.title} actions={actions} />
-  ) : (
+  const head = !page ? (
     <div data-part="actions" className="flex justify-end pb-2">
       {actions}
     </div>
+  ) : editable ? (
+    <DocEditHead doc={doc} chatTitle={chatTitle} overline={overline} actions={actions} onChange={change} onEnter={() => handle.current?.focus()} />
+  ) : (
+    <AppFramePageHead size={phone ? "sm" : "md"} gap="sm" overline={overline} title={doc.title} actions={actions} />
   );
 
-  const mount: EditorMount = { editable, scroll: phonePage ? "column" : "self", onState: setSync, onComments: setComments, comments: commentsLayout };
+  const mount: EditorMount = { editable, scroll: phonePage ? "column" : "self", onState: setSync, onEmpty, onComments: setComments, comments: commentsLayout };
 
   return (
     <>

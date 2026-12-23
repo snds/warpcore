@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { STARTERS } from "@warpcore/contracts/starters";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Message, Reply, ReplyEvent, Session, Spend } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
@@ -198,6 +199,31 @@ describe("a reply", () => {
       { role: "user", content: "again" },
     ]);
     fake.feed("end");
+  });
+
+  it("helps a chat a chip began, and names it only once the person has said something of their own", async () => {
+    const fake = fakeGateway();
+    const { call, startReply } = setup(fake.gateway);
+    const session = Session.parse(((await (await call(ALICE, "/sessions", {})).json()) as { session: unknown }).session);
+    const title = async () => ((await (await call(ALICE, `/sessions/${session.id}`)).json()) as { session: Session }).session.title;
+    await call(ALICE, `/sessions/${session.id}/messages`, { content: STARTERS.doc });
+    await startReply(session.id);
+    await expect.poll(() => fake.received.length).toBe(1);
+    expect(fake.received[0]!.map((m) => m.role)).toEqual(["system", "system", "user"]);
+    expect(fake.received[0]![1]!.content).toContain("write a doc");
+    fake.feed({ text: "What's it about?" });
+    fake.feed("end");
+    await expect.poll(async () => ((await (await call(ALICE, `/sessions/${session.id}/messages`)).json()) as { messages: unknown[] }).messages.length).toBe(2);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await title()).toBeNull();
+    await call(ALICE, `/sessions/${session.id}/messages`, { content: "Moving house" });
+    await startReply(session.id);
+    await expect.poll(() => fake.received.length).toBe(2);
+    // The help lasts for the whole chat.
+    expect(fake.received[1]![1]!.content).toContain("write a doc");
+    fake.feed({ text: "# Moving house" });
+    fake.feed("end");
+    await expect.poll(title).toBe("A name");
   });
 
   it("gives a project's chats its instructions, right after Chat's rules (Project Settings)", async () => {

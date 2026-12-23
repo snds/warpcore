@@ -8,9 +8,6 @@ import { useConversation } from "./conversation-state";
 import { useChatTasks } from "./context-panel/data";
 import { FOCUS } from "./context-panel/workspace";
 import { useContextControls, useConversationPanel } from "./panel-state";
-import { useOpenCreate } from "../shell/create";
-import { navigate } from "../shell/navigation";
-import { SEARCH_PATH } from "./route";
 import { onThisComputer } from "../shell/projects";
 import { useViewer } from "../shell/status";
 
@@ -183,11 +180,8 @@ export function WhoAnswersSheet({ open, onOpenChange }: { open: boolean; onOpenC
 function WorkToggle() {
   const { partition, setPartition } = useConversation();
   return (
-    <FilterChip active={partition === "work"} onActiveChange={(on) => setPartition(on ? "work" : "personal")}>
-      <span className="inline-flex items-center gap-1">
-        <Icon name="portfolio" size="sm" />
-        Work
-      </span>
+    <FilterChip active={partition === "work"} onActiveChange={(on) => setPartition(on ? "work" : "personal")} icon="portfolio">
+      Work
     </FilterChip>
   );
 }
@@ -199,27 +193,19 @@ function WorkToggle() {
 export function NewChatChoices() {
   // Model is the menu inside the box, beside Send (page review, 2026-11-28). The three ways to start come first
   // (page review, New chat on a phone), on every size since the visual QA (2026-11-29): desktop had only Work.
-  const openCreate = useOpenCreate();
+  // Each starts the chat and the reply helps from there; no form opens (Sean, 2026-12-22).
+  const { start, alias } = useConversation();
   const here = onThisComputer(useViewer());
   return (
     <>
-      <FilterChip kind="button" data-start="task" onClick={() => openCreate("task")}>
-        <span className="inline-flex items-center gap-1">
-          <Icon name="task" size="sm" />
-          {here ? "Plan a task" : "Start a task"}
-        </span>
+      <FilterChip kind="button" data-start="task" disabled={!alias} onClick={() => void start("task")} icon="task">
+        {here ? "Plan a task" : "Start a task"}
       </FilterChip>
-      <FilterChip kind="button" data-start="doc" onClick={() => openCreate("doc")}>
-        <span className="inline-flex items-center gap-1">
-          <Icon name="document" size="sm" />
-          Write a doc
-        </span>
+      <FilterChip kind="button" data-start="doc" disabled={!alias} onClick={() => void start("doc")} icon="document">
+        Write a doc
       </FilterChip>
-      <FilterChip kind="button" data-start="search" onClick={() => navigate(SEARCH_PATH)}>
-        <span className="inline-flex items-center gap-1">
-          <Icon name="search" size="sm" />
-          Look something up
-        </span>
+      <FilterChip kind="button" data-start="search" disabled={!alias} onClick={() => void start("search")} icon="search">
+        Look something up
       </FilterChip>
       <WorkToggle />
     </>

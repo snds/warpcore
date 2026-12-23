@@ -11,13 +11,6 @@ import { api, ApiFailure } from "../chat/api";
 const WORD: Record<DocKind, string> = { canvas: "canvas", note: "note" };
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
 
-/** A doc made here, this session, to open ready to type in (U-16): New doc marks it, and the reader takes the mark. */
-const fresh = new Set<string>();
-export const markFresh = (docId: string) => void fresh.add(docId);
-export function takeFresh(docId: string): boolean {
-  return fresh.delete(docId);
-}
-
 /**
  * Rename canvas or Rename note: one field, "Name", filled in and selected. Save is off while it's
  * empty, and says why. Cancel drops the change; closing any other way with a changed name asks
@@ -43,7 +36,7 @@ export function RenameDocLayer({ doc, open, onOpenChange, onRenamed }: { doc: Do
     setBusy(true);
     setProblem(null);
     try {
-      const next = await api.renameDoc(doc.id, trimmed);
+      const next = await api.updateDoc(doc.id, { title: trimmed });
       onRenamed(next);
       onOpenChange(false);
     } catch (err) {

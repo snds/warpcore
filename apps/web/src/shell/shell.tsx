@@ -12,6 +12,7 @@ import { NotificationsProvider } from "../notifications/tray-state";
 import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
 import { useTheme } from "../theme";
 import { CreateProvider, createKindFor } from "./create";
+import { DesktopWindowControls, windowControls } from "./desktop-window";
 import { DetailChromeHost, DetailChromeProvider } from "./detail-chrome";
 import { useShellKeys } from "./keys";
 import { navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
@@ -349,8 +350,9 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
 function Framed({ children, widthClass, fold }: { children: ReactNode; widthClass: string; fold: boolean }) {
   const pinned = useFramePinned();
   return (
-    <AppFrame data-width={widthClass} layout={fold ? "phone" : undefined} minimized={pinned ? true : undefined}>
+    <AppFrame data-width={widthClass} layout={fold ? "phone" : undefined} minimized={pinned ? true : undefined} windowControls={windowControls()}>
       {children}
+      <DesktopWindowControls />
     </AppFrame>
   );
 }

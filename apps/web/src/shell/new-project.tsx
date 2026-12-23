@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FilterChip, FilterChipGroup, TextField } from "@unicron/ui";
-import { ProjectResponse } from "@warpcore/contracts";
+import { ProjectResponse, type Project } from "@warpcore/contracts";
 import { apiRequest } from "../chat/api";
 import { OneFieldLayer, useAttempt } from "../chat/list-dialogs";
 import { navigate } from "./navigation";
@@ -13,16 +13,16 @@ const KINDS = [
 ] as const;
 type Kind = (typeof KINDS)[number]["value"];
 
-/** New project (TH.2): a name and its kind, then Create. It opens the new project; a name in use says so. */
-export function NewProjectDialog({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<Kind>("personal");
+/** New project (TH.2): a name and its kind, then Create. It opens the new project, or hands it to `onMade` (the chat box puts the chat in it); a name in use says so. */
+export function NewProjectDialog({ onClose, onMade, startName = "", startKind = "personal" }: { onClose: () => void; onMade?: (project: Project) => void; startName?: string; startKind?: Kind }) {
+  const [name, setName] = useState(startName);
+  const [kind, setKind] = useState<Kind>(startKind);
   const { problem, busy, attempt } = useAttempt(onClose);
   const trimmed = name.trim();
   return (
     <OneFieldLayer
       title="New project"
-      changed={name !== ""}
+      changed={name !== startName}
       busy={busy}
       problem={problem}
       saveOff={!trimmed}
@@ -32,7 +32,8 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
         void attempt(async () => {
           const { project } = await apiRequest(ProjectResponse, "/projects", { name: trimmed, partition: kind });
           projectsChanged();
-          navigate(projectHref(project, []));
+          if (onMade) onMade(project);
+          else navigate(projectHref(project, []));
         })
       }
       onClose={onClose}

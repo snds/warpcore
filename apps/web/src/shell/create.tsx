@@ -1,10 +1,13 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { NEW_PATH, type Section } from "../chat/route";
+import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { DOC_WORDS } from "../canvas/canvases";
+import { api, wordsFor } from "../chat/api";
+import { docPath, NEW_PATH, type Section } from "../chat/route";
+import { markFresh } from "../docs/fresh";
 import { navigate, useRoute } from "./navigation";
+import { useToast } from "./toasts";
 
-// The forms load when one is first asked for, not with the app.
+// The form loads when it is first asked for, not with the app.
 const NewTaskLayer = lazy(() => import("../tasks/new-task").then((m) => ({ default: m.NewTaskLayer })));
-const NewDocLayer = lazy(() => import("../docs/new-doc").then((m) => ({ default: m.NewDocLayer })));
 
 /** What the create button makes. It follows the section: a chat, a doc, a task. */
 export type CreateKind = "chat" | "doc" | "task";
@@ -21,14 +24,16 @@ const CreateContext = createContext<OpenCreate>((kind, how) => {
 });
 
 /**
- * Holds the two forms that make things from anywhere: New task and New doc. Each is a layer over
- * whatever is on screen, so opening one adds no step to go back through. A form stays mounted once
- * it has opened, which is what keeps a half-typed task or title for the session.
+ * Makes things from anywhere. New task is a form over whatever is on screen, so opening it adds no step to go back
+ * through; it stays mounted once it has opened, which keeps a half-typed task for the session. New doc has no form
+ * (Sean, 2026-12-22): it opens an empty doc, ready to type in, and its name, kind and chat are set there.
  */
 export function CreateProvider({ children }: { children: ReactNode }) {
   const route = useRoute();
-  const [open, setOpen] = useState<"doc" | "task" | null>(null);
-  const [used, setUsed] = useState({ doc: false, task: false });
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [used, setUsed] = useState(false);
+  const making = useRef(false);
   // A task or a doc made from inside a chat starts on that chat. From anywhere else the form says.
   const chat = route.kind === "session" ? route.id : undefined;
 
@@ -37,20 +42,34 @@ export function CreateProvider({ children }: { children: ReactNode }) {
       navigate(NEW_PATH, how);
       return;
     }
-    setUsed((now) => (now[kind] ? now : { ...now, [kind]: true }));
-    setOpen(kind);
-  }, []);
-  const close = useCallback((next: boolean) => {
-    if (!next) setOpen(null);
-  }, []);
+    if (kind === "task") {
+      setUsed(true);
+      setOpen(true);
+      return;
+    }
+    // A second press while the first is on its way makes no second doc.
+    if (making.current) return;
+    making.current = true;
+    api
+      .createDoc(chat ?? null, DOC_WORDS.canvas.title, "canvas")
+      .then(
+        (doc) => {
+          markFresh(doc.id);
+          navigate(docPath(doc.id));
+        },
+        (err: unknown) => toast("Couldn't make a doc", { description: wordsFor(err) }),
+      )
+      .finally(() => {
+        making.current = false;
+      });
+  }, [chat, toast]);
   const layers = useMemo(
     () => (
       <Suspense fallback={null}>
-        {used.task && <NewTaskLayer open={open === "task"} onOpenChange={close} sessionId={chat} />}
-        {used.doc && <NewDocLayer open={open === "doc"} onOpenChange={close} />}
+        {used && <NewTaskLayer open={open} onOpenChange={setOpen} sessionId={chat} />}
       </Suspense>
     ),
-    [chat, close, open, used.doc, used.task],
+    [chat, open, used],
   );
 
   return (
@@ -62,8 +81,8 @@ export function CreateProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Starts making something, from anywhere. A chat opens at `/new`. A doc and a task each open their
- * form, as a layer over what's on screen: New doc, New task.
+ * Starts making something, from anywhere. A chat opens at `/new`, a doc opens empty in the editor, and a task opens
+ * its form, as a layer over what's on screen.
  */
 export function useOpenCreate(): OpenCreate {
   return useContext(CreateContext);
