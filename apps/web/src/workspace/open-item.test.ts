@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixWords } from "./fix-words";
-import { closeOffer, openSynapse, openWorkspaceItem, PATIENCE_MS, SYNAPSE_UPKEEP, useOfferedItem } from "./open-item";
+import { closeOffer, openSynapse, openWorkspaceItem, PATIENCE_MS, SYNAPSE_UPKEEP, synapsePlace, useOfferedItem } from "./open-item";
 
 const ITEM = { kind: "proposals", title: "4 fixes to review", link: "sy-app://health?tab=fixes" };
 let clicked: string[] = [];
@@ -61,11 +61,21 @@ describe("opening one of Synapse's items", () => {
   });
 });
 
+it("names the page a link opens, so the button can say where it goes", () => {
+  expect(synapsePlace("sy-app://health")).toBe("Checks in Synapse");
+  expect(synapsePlace("sy-app://health?tab=fixes")).toBe("Fixes in Synapse");
+  expect(synapsePlace("sy-app://harnesses?tab=review")).toBe("Harnesses in Synapse");
+  expect(synapsePlace("sy-app://settings?section=access")).toBe("Settings in Synapse");
+  // A page it doesn't know by name, and no link at all: only the app.
+  expect(synapsePlace("sy-app://health?tab=digest")).toBe("Synapse");
+  expect(synapsePlace(null)).toBe("Synapse");
+});
+
 describe("the chat's request when Synapse isn't here", () => {
   it("asks for Synapse's kind of fix, and for a yes before any change", () => {
-    const words = fixWords({ kind: "checks", title: "22 problems to fix" }, "brain");
+    const words = fixWords({ kind: "checks", title: "9 checks need a fix" }, "brain");
     expect(words.split("\n")[0]).toBe("Fix the problems in my workspace");
-    expect(words).toContain('"22 problems to fix"');
+    expect(words).toContain('"9 checks need a fix"');
     expect(words).toContain("Before changing anything");
     expect(words).toContain('called "brain"');
   });

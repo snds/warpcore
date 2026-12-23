@@ -19,8 +19,8 @@ export function ItemOffer({ item }: { item: WorkspaceItem }) {
   const why = phone ? `Synapse opens on ${where || "a computer"}.` : "Synapse didn't open on this computer.";
   const instead = signIn
     ? "You can connect it in Warpcore instead."
-    : item.kind === "proposals"
-      ? "Its drafts stay there. A chat here can draft its own."
+    : item.kind === "proposals" || item.kind === "harness"
+      ? item.kind === "harness" ? "The changes stay there. A chat here can help you decide." : "Its drafts stay there. A chat here can draft its own."
       : "A chat here can fix it the same way.";
   return (
     <AdaptiveDialog
@@ -41,7 +41,7 @@ export function ItemOffer({ item }: { item: WorkspaceItem }) {
               else askNew(fixWords(item, glance?.workspace));
             }}
           >
-            {signIn ? "Open Connectors" : "Fix in a chat"}
+            {signIn ? "Open Connectors" : item.kind === "harness" ? "Ask in a chat" : "Fix in a chat"}
           </Button>
         </>
       }

@@ -26,7 +26,7 @@ const BRIEF = "eeeeeeee-eeee-4eee-8eee-000000000001";
 const items = () => [
   note(1, { kind: "automation", tone: "stopped", title: "Morning brief stopped", body: "The model stopped answering.", action: { kind: "run", automationId: BRIEF } }),
   note(2, { kind: "signin", tone: "soon", title: "Linear signs out", body: "Task status stops showing in Linear.", dueAt: new Date(Date.now() + 4 * 24 * HOUR).toISOString(), action: { kind: "reconnect", connector: "linear" } }),
-  note(3, { kind: "workspace", tone: "info", title: "2 fixes to review", body: "Broken links in your workspace.", action: { kind: "synapse", item: "fixes", link: "sy-app://health?show=upkeep" } }),
+  note(3, { kind: "workspace", tone: "info", title: "1 harness has 4 changes to choose from", body: "They change the same file, so approve one at most", action: { kind: "synapse", item: "harness", link: "sy-app://harnesses?tab=review" } }),
   note(4, { kind: "import", tone: "info", title: "Import finished", body: "14 chats and 6 documents.", unread: false, fresh: false, canSnooze: false, action: { kind: "open", path: "/docs" } }),
 ];
 
@@ -109,7 +109,7 @@ test.describe("on a desktop", () => {
 
   test("one row turns read and unread, and Linear and Synapse have nothing on Home", async ({ page }) => {
     await open(page);
-    await expect(page.locator("main").getByText(/Linear|fixes to review/)).toHaveCount(0);
+    await expect(page.locator("main").getByText(/Linear|1 harness has/)).toHaveCount(0);
     await bell(page).click();
     await fresh(page).filter({ hasText: "Linear signs out" }).getByRole("button", { name: /^Mark as read/ }).click();
     await expect(earlier(page).filter({ hasText: "Linear signs out" })).toBeVisible();
@@ -176,11 +176,11 @@ test.describe("on a desktop", () => {
   test("one of Synapse's opens in Synapse, and offers a fix here where Synapse isn't", async ({ page }) => {
     await open(page);
     await bell(page).click();
-    await fresh(page).filter({ hasText: "2 fixes to review" }).getByRole("button", { name: /^Open Synapse/ }).click();
+    await fresh(page).filter({ hasText: "1 harness has 4 changes" }).getByRole("button", { name: /^Open Harnesses in Synapse/ }).click();
     // The desktop app says at once that nothing took the link; a browser waits a few seconds.
     await page.evaluate(() => window.dispatchEvent(new Event("warpcore:synapse-missing")));
     await expect(tray(page)).toHaveCount(0);
-    await expect(page.getByRole("dialog").filter({ hasText: "2 fixes to review" })).toBeVisible();
+    await expect(page.getByRole("dialog").filter({ hasText: "1 harness has 4 changes" })).toBeVisible();
   });
 
   test("nothing in it: caught up", async ({ page }) => {

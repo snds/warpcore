@@ -151,15 +151,29 @@ export function updateSource(status: () => Promise<UpdateStatus>, clock = Date.n
   };
 }
 
-/** What the monitor flags as urgent. What it paused waits on the person's answer, so that's Home's. */
+/** What the monitor flags as urgent, as one: they all open in its one review. What it paused waits on the person's answer, so that's Home's. */
 export function monitorSource(attention: (sub: string) => Promise<MonitorAttention>): Source {
   return {
     name: "monitor",
     async read({ sub }) {
       const { flagged } = await attention(sub);
-      return flagged
-        .filter((it) => it.severity === "urgent")
-        .map((it): Fact => ({ id: it.issueId, stamp: "open", kind: "monitor", tone: "soon", title: it.title, body: "Flagged by the monitor.", canSnooze: true, action: { kind: "review" } }));
+      const urgent = flagged.filter((it) => it.severity === "urgent");
+      const [first] = urgent;
+      if (!first) return [];
+      return [
+        {
+          id: "urgent",
+          // A newer one is news, even when another was settled in the meantime.
+          stamp: urgent.map((it) => it.issueId).sort().at(-1)!,
+          kind: "monitor",
+          tone: "soon",
+          title: urgent.length === 1 ? first.title : `${urgent.length} urgent problems to triage`,
+          body: urgent.length === 1 ? "Flagged as urgent in Monitor." : `The newest: ${first.title}`,
+          count: urgent.length,
+          canSnooze: true,
+          action: { kind: "review" },
+        },
+      ];
     },
   };
 }

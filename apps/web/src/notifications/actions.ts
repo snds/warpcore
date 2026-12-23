@@ -3,7 +3,7 @@ import { api, ApiFailure } from "../chat/api";
 import { useMonitorReview } from "../monitor/monitor-state";
 import { reload } from "../shell/focus-frame";
 import { navigate } from "../shell/navigation";
-import { openWorkspaceItem } from "../workspace/open-item";
+import { openWorkspaceItem, synapsePlace } from "../workspace/open-item";
 import { useTray, type RowState, type TrayItem } from "./tray-state";
 
 const NO_ANSWER = "That didn't go through. Check your connection.";
@@ -15,11 +15,18 @@ const UPDATING = new Set<UpdateStatus["state"]>(["updating", "reloading", "waiti
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const why = (error: unknown) => (error instanceof ApiFailure ? error.message : NO_ANSWER);
 
-/** What the one button says. */
+/** The page a path opens, by the name it has there. */
+const PAGES: Record<string, string> = { "/spend": "Spend", "/settings/profile": "Profile", "/settings/about": "About", "/settings/past-work": "Past work" };
+
+/**
+ * What the one button says: where it goes, by the name that place has, or what it does here (Sean, 2026-12-22: a
+ * person knows where they're going and what needs them before they click).
+ */
 export function actionLabel(action: NonNullable<TrayItem["action"]>, phone: boolean): string {
   switch (action.kind) {
     case "open":
-      return action.path === "/spend" ? "Open Spend" : "Open";
+      if (action.path.startsWith("/tasks/")) return "Open task";
+      return action.path in PAGES ? `Open ${PAGES[action.path]}` : "Open";
     case "reconnect":
       return "Reconnect";
     case "run":
@@ -29,11 +36,12 @@ export function actionLabel(action: NonNullable<TrayItem["action"]>, phone: bool
     case "restart":
       return "Restart";
     case "review":
-      return "Review";
+      return "Open Monitor";
     case "reload":
       return "Reload";
     case "synapse":
-      return phone ? "Open" : "Open Synapse";
+      // Synapse isn't on a phone: there it says how to fix it here.
+      return phone ? "How to fix" : `Open ${synapsePlace(action.link)}`;
   }
 }
 

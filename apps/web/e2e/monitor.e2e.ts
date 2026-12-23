@@ -3,7 +3,7 @@ import { expectNoBlockingViolations } from "./support/axe";
 
 /**
  * The Monitor's review (Warpcore U-05) in a real browser, against a fake API: a review-size dialog on a desktop and a
- * full-height sheet on a phone, opened from the notifications tray's Review or the Tasks page head. The monitor's own tests cover
+ * full-height sheet on a phone, opened from the notifications tray's Open Monitor or the Tasks page head. The monitor's own tests cover
  * the server. Runs in CI, never on Windows.
  */
 const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -94,13 +94,13 @@ async function open(page: Page, path: string): Promise<Fake> {
 const review = (page: Page) => page.getByRole("dialog", { name: "Monitor" });
 async function reviewFromTray(page: Page) {
   await page.getByRole("button", { name: /^Notifications/ }).click();
-  await page.getByRole("dialog", { name: "Notifications" }).getByRole("button", { name: /^Review/ }).click();
+  await page.getByRole("dialog", { name: "Notifications" }).getByRole("button", { name: /^Open Monitor/ }).click();
 }
 
 test.describe("laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the tray's Review opens the review: overline, both lists, Triage on each row, the foot line, no primary", async ({ page }) => {
+  test("the tray's Open Monitor opens the review: overline, both lists, Triage on each row, the foot line, no primary", async ({ page }) => {
     await open(page, "/docs");
     await reviewFromTray(page);
     const layer = review(page);
