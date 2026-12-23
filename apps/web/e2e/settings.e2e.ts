@@ -264,7 +264,7 @@ test.describe("turning it off", () => {
   test("it stays off through a reload, and then it only asks", async ({ page }) => {
     await open(page);
     await openSettings(page);
-    await openSection(page, "About");
+    await openSection(page, "General");
     const toggle = page.getByRole("switch", { name: "Update automatically" });
     await expect(toggle).toBeChecked();
     await toggle.click();
@@ -272,7 +272,7 @@ test.describe("turning it off", () => {
 
     // Settings is a page with its own address, so a reload comes back to it.
     await page.reload();
-    await expect(page).toHaveURL("/settings/about");
+    await expect(page).toHaveURL("/settings/general");
     await expect(page.getByRole("switch", { name: "Update automatically" })).not.toBeChecked();
     await page.goBack();
     await page.goBack();
@@ -313,7 +313,7 @@ test.describe("Settings", () => {
     await open(page);
     await openSettings(page);
     await expect(page).toHaveURL("/settings");
-    await expect(sectionHeading(page, "Providers")).toBeVisible();
+    await expect(sectionHeading(page, "General")).toBeVisible();
     // No page title: the title row names Settings, and the list starts with who is signed in, a link to Profile.
     const account = page.getByRole("link", { name: /viewer@example\.com/ });
     await expect(account).toBeVisible();
@@ -324,7 +324,7 @@ test.describe("Settings", () => {
     await expect(sections(page).getByRole("button", { name: "Profile" })).toHaveCount(0);
     for (const [name, address] of [
       ["Tasks", "/settings/tasks"],
-      ["Appearance", "/settings/appearance"],
+      ["General", "/settings/general"],
       ["About", "/settings/about"],
     ] as const) {
       await sections(page).getByRole("button", { name }).click();
@@ -338,11 +338,11 @@ test.describe("Settings", () => {
     await expect(page.getByText("You review every task's changes.")).toBeVisible();
   });
 
-  test("the theme chips store light, dark and system, and the choice sticks", async ({ page }) => {
+  test("the theme pictures store light, dark and system, and the choice sticks", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await open(page);
     await expect(page.locator("header").getByRole("button", { name: /Theme/ })).toHaveCount(0);
-    await page.goto("/settings/appearance");
+    await page.goto("/settings/general");
     const theme = page.getByRole("radiogroup", { name: "Theme" });
     const stored = () => page.evaluate(() => localStorage.getItem("warpcore.theme"));
     await expect(theme.getByRole("radio", { name: "System" })).toHaveAttribute("aria-checked", "true");
@@ -363,11 +363,41 @@ test.describe("Settings", () => {
     expect(await stored()).toBe("system");
   });
 
-  test("a saved setting says nothing: no toast, no banner", async ({ page }) => {
+  test("the text size is kept, and is there before the app is", async ({ page }) => {
+    await open(page);
+    await page.goto("/settings/general");
+    const size = () => page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+    expect(await size()).toBe("16px");
+    await page.getByRole("radiogroup", { name: "Text size" }).getByRole("radio", { name: "Large" }).click();
+    expect(await size()).toBe("18px");
+    // Without the app's own script, so it's the page's inline one that sets it.
+    await page.route("**/assets/*.js", (r) => r.abort());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    expect(await size()).toBe("18px");
+  });
+
+  test("Send with moves sending to Cmd or Ctrl + Return, and Return makes a line", async ({ page }) => {
+    await open(page);
+    await page.goto("/settings/general");
+    await page.getByRole("radiogroup", { name: "Send with" }).getByRole("radio", { name: /^(Command|Control)/ }).click();
+    await page.goto("/new");
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("One");
+    await box.press("Enter");
+    await box.pressSequentially("Two");
+    await expect(box).toHaveValue("One\nTwo");
+  });
+
+  test("the old Appearance address opens General", async ({ page }) => {
     await open(page);
     await page.goto("/settings/appearance");
+    await expect(page).toHaveURL("/settings/general");
+  });
+
+  test("a saved setting says nothing: no toast, no banner", async ({ page }) => {
+    await open(page);
+    await page.goto("/settings/general");
     await page.getByRole("radio", { name: "Dark" }).click();
-    await page.goto("/settings/about");
     await page.getByRole("switch", { name: "Update automatically" }).click();
     await expect(page.getByRole("switch", { name: "Update automatically" })).not.toBeChecked();
     await page.waitForTimeout(300);
@@ -407,12 +437,11 @@ test.describe("Settings", () => {
     // One kind of row: no drawn Budget or Review rows, and no provider rows ahead of Providers.
     await expect(page.getByRole("group", { name: "Before anything lands" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "Daily cap" })).toHaveCount(0);
-    await expect(sections(page).getByRole("button")).toHaveText([/^Providers/, /^Connectors/, /^Tasks/, /^Spending/, /^Appearance/, /^Imports/, /^About/]);
-    await expect(sections(page).getByRole("heading")).toHaveText(["Agents", "This device", "Warpcore"]);
-    await expect(sections(page).getByRole("switch", { name: "Update automatically" })).toBeVisible();
-    await sections(page).getByRole("button", { name: /^Appearance/ }).click();
-    await expect(page).toHaveURL("/settings/appearance");
-    await expect(sectionHeading(page, "Appearance")).toBeFocused();
+    await expect(sections(page).getByRole("button")).toHaveText([/^General/, /^Imports/, /^About/, /^Providers/, /^Connectors/, /^Tasks/, /^Spending/]);
+    await expect(sections(page).getByRole("heading")).toHaveText(["App", "Agents"]);
+    await sections(page).getByRole("button", { name: /^General/ }).click();
+    await expect(page).toHaveURL("/settings/general");
+    await expect(sectionHeading(page, "General")).toBeFocused();
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await expect(page).toHaveURL("/settings");
     await sections(page).getByRole("button", { name: /^Spending/ }).click();
@@ -456,7 +485,7 @@ test.describe("Settings", () => {
       await openSettings(page);
       await expectNoBlockingViolations(page);
       for (const [address, control] of [
-        ["/settings/appearance", page.getByRole("radio", { name: "System" })],
+        ["/settings/general", page.getByRole("radio", { name: "System" })],
         ["/settings/about", page.getByRole("button", { name: "Reload app" })],
         ["/settings/tasks", page.getByRole("button", { name: "Add source" })],
       ] as const) {

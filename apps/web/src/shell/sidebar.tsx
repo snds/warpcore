@@ -4,7 +4,7 @@ import type { Project, Session, Spend } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
-import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, SPEND_PATH, sessionPath, type Route, type Section } from "../chat/route";
+import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, sessionPath, settingsPath, type Route, type Section } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { useNeedsYou } from "../tasks/tasks-state";
 import { ageWords, counted, meta } from "./format";
@@ -193,13 +193,13 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             initials: initialsOf(name),
             src: profile?.image,
             meta: today,
-            // Named by what it shows (axe: label in name); the title row says Spend once it's open.
-            href: SPEND_PATH,
-            current: route.kind === "spend",
+            // The person's own row, so it opens Profile (Sean, 2026-12-22). Spending is in Settings and ⌘K.
+            href: settingsPath("profile"),
+            current: route.kind === "settings" && route.section === "profile",
           }}
           settings={{
             onClick: openSettings,
-            current: route.kind === "settings",
+            current: route.kind === "settings" && route.section !== "profile",
             shortcut: "⌘,",
             indicator: update ? { kind: "unread", said: "update ready" } : undefined,
           }}

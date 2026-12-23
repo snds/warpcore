@@ -91,6 +91,14 @@ describe("Spend (Warpcore U-20)", () => {
     expect(await screen.findByRole("progressbar", { name: "Today" })).toBeInTheDocument();
   });
 
+  it("says it isn't tracked, with no caps and nothing to retry, on a Warpcore that counts none", async () => {
+    open(new ApiFailure(404, "no"), new ApiFailure(404, "no"));
+    expect(await screen.findByText("Spending isn't tracked here")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Providers" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Caps" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("still shows spend when the caps can't be read, with no rows to change", async () => {
     open(spendAt(3.4, "ok"), new ApiFailure(503, "no"));
     expect(await screen.findByText("Caps can't be changed right now.")).toBeInTheDocument();

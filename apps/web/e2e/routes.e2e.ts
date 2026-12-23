@@ -121,8 +121,8 @@ const places = (page: Page) => page.getByRole("navigation", { name: "Places", ex
 const tab = (page: Page, name: string) => places(page).getByRole("link", { name: new RegExp(`^${name}`) });
 const settingsButton = (page: Page) => places(page).getByRole("button", { name: /^Settings/ });
 const searchButton = (page: Page) => tab(page, "Search");
-/** The foot's account row, the way into Spend. The rail at medium width has the tile alone, which opens Settings. */
-const spendLink = (page: Page) => page.locator('[data-slot="sidebar-foot"] a');
+/** The foot's account row, the way into Profile. The rail at medium width has the tile alone, which opens Settings. */
+const accountLink = (page: Page) => page.locator('[data-slot="sidebar-foot"] a');
 const create = (page: Page, name: string) => places(page).getByRole("button", { name, exact: true });
 /** The title row's parent: a link up, or on a pushed screen the way back. */
 const crumbs = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
@@ -134,8 +134,8 @@ const homeBoard = (page: Page) => page.getByRole("region", { name: "All tasks" }
 const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
 
 type Section = "Chat" | "Library" | "Home" | null;
-/** Where the sidebar says the person is. Docs and Home (which holds the board) mark their row; Search, Spend and Settings mark their own way in. */
-async function expectPlace(page: Page, section: Section, also: "settings" | "spend" | "search" | null = null) {
+/** Where the sidebar says the person is. Docs and Home (which holds the board) mark their row; Search, Profile and Settings mark their own way in. */
+async function expectPlace(page: Page, section: Section, also: "settings" | "profile" | "search" | null = null) {
   for (const name of ["Library", "Home"] as const) {
     if (section === name) await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
     else await expect(tab(page, name)).not.toHaveAttribute("aria-current");
@@ -145,16 +145,16 @@ async function expectPlace(page: Page, section: Section, also: "settings" | "spe
   if (also === "search") await expect(searchButton(page)).toHaveAttribute("aria-current", "page");
   else await expect(searchButton(page)).not.toHaveAttribute("aria-current");
   // Only the full sidebar has the account row.
-  if (await spendLink(page).count()) {
-    if (also === "spend") await expect(spendLink(page)).toHaveAttribute("aria-current", "page");
-    else await expect(spendLink(page)).not.toHaveAttribute("aria-current");
+  if (await accountLink(page).count()) {
+    if (also === "profile") await expect(accountLink(page)).toHaveAttribute("aria-current", "page");
+    else await expect(accountLink(page)).not.toHaveAttribute("aria-current");
   }
 }
 
-/** Into Spend from the sidebar's foot: at medium width the rail opens to its full self first. */
-async function openSpend(page: Page) {
-  if (!(await spendLink(page).count())) await places(page).getByRole("button", { name: "Expand sidebar" }).click();
-  await spendLink(page).click();
+/** Into Profile from the sidebar's foot: at medium width the rail opens to its full self first. */
+async function openProfile(page: Page) {
+  if (!(await accountLink(page).count())) await places(page).getByRole("button", { name: "Expand sidebar" }).click();
+  await accountLink(page).click();
 }
 
 const focused = (heading: Locator) => expect(heading).toBeFocused();
@@ -166,7 +166,7 @@ for (const size of [DESKTOP, MEDIUM]) {
     test.use({ viewport: { width: size.width, height: size.height } });
 
     /** Every address: where it lands, what proves it's there, and which section is marked. */
-    const PLACES: { address: string; lands: string | RegExp; section: Section; also?: "settings" | "spend" | "search"; /** It opens the chat's panel, which is a sheet at medium width. */ panel?: true; /** It opens this form over the place. */ layer?: string; there: (page: Page) => Promise<unknown> }[] = [
+    const PLACES: { address: string; lands: string | RegExp; section: Section; also?: "settings" | "profile" | "search"; /** It opens the chat's panel, which is a sheet at medium width. */ panel?: true; /** It opens this form over the place. */ layer?: string; there: (page: Page) => Promise<unknown> }[] = [
       { address: "/", lands: "/", section: "Home", there: (page) => expect(homeBoard(page).getByRole("link", { name: /Say hello/ }).first()).toBeVisible() },
       { address: "/new", lands: "/new", section: "Chat", there: (page) => expect(page.getByText("What's next?")).toBeVisible() },
       { address: `/c/${OLDER}`, lands: `/c/${OLDER}`, section: "Chat", there: (page) => expect(page.getByText("Inside An older chat")).toBeVisible() },
@@ -195,11 +195,11 @@ for (const size of [DESKTOP, MEDIUM]) {
       // Search is a place under no section: its own button is the one marked.
       { address: "/search?q=plan&in=docs", lands: "/search?q=plan&in=docs", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveValue("plan") },
       { address: "/search", lands: "/search", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toBeFocused() },
-      { address: "/spend", lands: "/spend", section: null, also: "spend", there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00") },
+      { address: "/spend", lands: "/spend", section: null, there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
       { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Providers", exact: true })) },
       { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Tasks", exact: true })) },
-      { address: "/settings/appearance", lands: "/settings/appearance", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Appearance", exact: true })) },
+      { address: "/settings/appearance", lands: "/settings/general", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "General", exact: true })) },
       { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "About", exact: true })) },
       { address: "/settings/models/openrouter", lands: "/settings/models/openrouter", section: null, also: "settings", layer: "OpenRouter", there: (page) => expect(page.getByRole("dialog", { name: "OpenRouter" })).toBeVisible() },
     ];
@@ -284,15 +284,15 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible();
       await settingsButton(page).click();
       await expect(page).toHaveURL("/settings");
-      await openSpend(page);
-      await expect(page).toHaveURL("/spend");
+      await openProfile(page);
+      await expect(page).toHaveURL("/settings/profile");
       await tab(page, "Library").click();
       await expect(page).toHaveURL("/docs");
       await expectPlace(page, "Library");
 
       await page.goBack();
-      await expect(page).toHaveURL("/spend");
-      await expectPlace(page, null, "spend");
+      await expect(page).toHaveURL("/settings/profile");
+      await expectPlace(page, null, "profile");
       await page.goBack();
       await expect(page).toHaveURL("/settings");
       await expectPlace(page, null, "settings");
@@ -461,7 +461,7 @@ for (const size of [DESKTOP, MEDIUM]) {
         await expect(create(page, "New task")).toBeVisible();
         if (!medium) {
           await expect(page.locator('[data-slot="sidebar-foot-status"]')).toHaveText("Paid models paused");
-          await expect(spendLink(page)).toContainText("$10.00 today");
+          await expect(accountLink(page)).toContainText("$10.00 today");
         }
         // Nothing in the sidebar is cut off.
         for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Home"), tab(page, "Library"), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });

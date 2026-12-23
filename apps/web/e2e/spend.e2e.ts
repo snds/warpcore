@@ -7,16 +7,11 @@ import { WCAG_TAGS, open } from "./support/spend-api";
  * Spend caps (inf-06, dec-02) on the Spend page, in a real browser, against a fake API. The API's own tests cover
  * the server. What the top bar's status shows near and at the cap is in conversation.e2e.ts.
  */
-/** Spend opens from the sidebar's foot, the account row with today's spend. A phone has none: there it's Spending, in Settings, from Home. */
+/** Spend is Spending in Settings: from the sidebar's gear, or on a phone from Home. */
 const openSpend = async (page: Page, phone: boolean) => {
-  if (phone) {
-    await page.goto("/");
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeAttached();
-    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Spending" }).click();
-  } else {
-    await page.locator('[data-slot="sidebar-foot"] a').click();
-  }
+  if (phone) await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Spending" }).click();
   await expect(page).toHaveURL("/spend");
   await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
 };
@@ -63,9 +58,9 @@ for (const viewport of [
       await expect(cap(page, "daily")).toContainText("$10.00");
       await expect(cap(page, "task")).toContainText("$2.00");
       await expect(spend.getByText(/^Warns at 80%\. Paid models wait at 100% until \d{1,2}(:\d\d)? [AP]M\.$/)).toBeVisible();
-      // No section is marked here; on a desktop the sidebar's foot says where the person is.
+      // No section is marked here, and neither is the person's own row, which is Profile.
       await expect(page.locator('[aria-current="page"]').filter({ hasText: /Chat|Docs|Tasks/ })).toHaveCount(0);
-      if (!phone) await expect(page.locator('[data-slot="sidebar-foot"] a')).toHaveAttribute("aria-current", "page");
+      if (!phone) await expect(page.locator('[data-slot="sidebar-foot"] a')).not.toHaveAttribute("aria-current", "page");
       // One primary shape: the bar. No primary button on the page.
       await expect(spend.locator('[data-slot="button"][data-variant="default"]')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

@@ -172,8 +172,9 @@ test.describe("on a laptop", () => {
     await f.click(detail(page).getByRole("button", { name: "Push to main" }));
     await expect.poll(() => fake.sent.map((s) => s.path)).toContain("approve");
     f.reached("STEP-05.04");
-    // What it cost: today's spend sits on the account chip at the sidebar's foot.
-    await f.click(page.getByRole("link", { name: / today$/ }));
+    // What it cost: Settings, then Spending. (The account chip shows today's spend, and opens Profile.)
+    await f.click(page.getByRole("button", { name: /^Settings/ }).first());
+    await f.click(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Spending/ }));
     await expect(page).toHaveURL("/spend");
     f.reached("STEP-05.05");
   });
