@@ -31,6 +31,14 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/connectors": viewer,
   "POST /api/connectors/linear": owner,
   "DELETE /api/connectors/linear": owner,
+  // Other apps: an owner's own, by the sign-in. Adding one makes this server call an address they typed.
+  "GET /api/connectors/apps": owner,
+  "GET /api/connectors/apps/signed-in": owner,
+  "POST /api/connectors/apps/look": owner,
+  "POST /api/connectors/apps": owner,
+  "POST /api/connectors/apps/:id/sign-in": owner,
+  "PATCH /api/connectors/apps/:id": owner,
+  "DELETE /api/connectors/apps/:id": owner,
   "GET /api/pages": viewer,
   "GET /api/workspace/glance": hidden,
 
@@ -133,6 +141,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/sessions/:id/replies": viewer,
   "GET /api/sessions/:id/replies/active": viewer,
   "POST /api/sessions/:id/replies/:replyId/cancel": viewer,
+  "POST /api/sessions/:id/replies/:replyId/asks/:toolCallId": viewer,
   "GET /api/sessions/:id/replies/:replyId/events": viewer,
 
   "GET /api/imports": viewer,

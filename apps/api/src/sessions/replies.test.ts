@@ -918,4 +918,53 @@ describe("tools", () => {
     expect(tool.calls).toHaveLength(3);
     expect(fake.offered).toEqual([["start_task"], ["start_task"], ["start_task"], undefined]);
   });
+
+  describe("that ask first (another app's)", () => {
+    const ask = async (answer: (replies: ReturnType<typeof createReplies>, sessionId: string, replyId: string) => void) => {
+      const fake = fakeGateway();
+      const calls: string[] = [];
+      const seen: boolean[] = [];
+      const tool: ChatTool = { name: "notion_make_page", description: "Make a page.", parameters: { type: "object" }, ask: { app: "Notion", action: "Make a page" }, run: async (args) => (calls.push(args), "made") };
+      const replies = createReplies(store, fake.gateway, null, [], async (_owner, _session, attended) => (seen.push(attended), [tool]));
+      const session = await store.create(ALICE, { title: "x", partition: "personal" });
+      await store.append(ALICE, session.id, { role: "user", content: "Make a page" });
+      const started = await replies.start(ALICE, session.id, "draft", { sub: ALICE, email: "a@example.com" });
+      if (!("reply" in started)) throw new Error("refused");
+      const { id } = started.reply;
+      fake.feed({ toolCalls: [{ id: "c1", name: tool.name, arguments: "{}" }] }, "end");
+      const events = () => replies.follow(ALICE, session.id, id)!.eventsAfter(0);
+      await expect.poll(() => events().find((e) => e.type === "ask"), { timeout: 5_000 }).toEqual({ type: "ask", toolCallId: "c1", app: "Notion", action: "Make a page" });
+      expect(calls).toEqual([]);
+      answer(replies, session.id, id);
+      return { fake, calls, seen, session, events, replies, id };
+    };
+
+    it("waits, runs it once allowed, and takes one answer, from its own person", async () => {
+      const { fake, calls, seen, session, events } = await ask((replies, sessionId, id) => {
+        expect(replies.answerAsk(BOB, sessionId, id, "c1", true)).toBe(false);
+        expect(replies.answerAsk(ALICE, sessionId, id, "other", true)).toBe(false);
+        expect(replies.answerAsk(ALICE, sessionId, id, "c1", true)).toBe(true);
+      });
+      fake.feed({ text: "Made it." }, "end");
+      expect((await answered(session.id))[0]!.content).toBe("Made it.");
+      expect(calls).toEqual(["{}"]);
+      expect(seen).toEqual([true]);
+      expect(events()).toContainEqual({ type: "ask_answered", toolCallId: "c1", answer: "allowed" });
+    });
+
+    it("doesn't run it when the person says no, and tells the model so", async () => {
+      const { fake, calls, session } = await ask((replies, sessionId, id) => replies.answerAsk(ALICE, sessionId, id, "c1", false));
+      fake.feed({ text: "Left it." }, "end");
+      await answered(session.id);
+      expect(calls).toEqual([]);
+      expect(fake.received[1]!.at(-1)).toMatchObject({ role: "tool", content: expect.stringContaining("The person said no") });
+    });
+
+    it("stopping the reply ends the wait without running it", async () => {
+      const { calls, replies, session, events } = await ask((replies, sessionId, id) => void replies.cancel(ALICE, sessionId, id));
+      await expect.poll(() => events().at(-1), { timeout: 5_000 }).toEqual({ type: "done", message: null });
+      expect(calls).toEqual([]);
+      expect(replies.active(ALICE, session.id)).toBeNull();
+    });
+  });
 });

@@ -14,7 +14,7 @@ import { createSync } from "./docs/sync";
 import { createGateway, tracedGateway } from "./gateway";
 import { tracer, tracerFromEnv, useTracer } from "./telemetry";
 import { LOCAL_IDENTITY } from "./local/door";
-import { createLocal, SIGNED_IN } from "./local/local";
+import { APP_SIGNED_IN, createLocal, SIGNED_IN } from "./local/local";
 import { createProviders } from "./providers";
 import { createChatGpt } from "./local/models/chatgpt";
 import { createClaudeCode } from "./local/models/claude-code";
@@ -47,6 +47,8 @@ import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
 import { findEngine } from "./skill-sources/engine";
 import { glanceLocal, glanceRemote } from "./workspace/glance";
+import { createConnectedApps } from "./connectors/apps";
+import { outsideFetch } from "./connectors/reach";
 import { createLinearMirror } from "./linear/mirror";
 import { createLinearHub } from "./linear/connection";
 import { syLinearLocal, syLinearRemote } from "./linear/sy-linear";
@@ -233,6 +235,13 @@ const pastWork =
     ? createPastWork({ imports: importer, sub: LOCAL_IDENTITY.sub, file: join(local.folder, "past-work.json"), repos: tools.repos, logins: async () => (await tools.status()).github.accounts })
     : null;
 pastWork?.start();
+// The person's other apps. A sign-in comes back to this address: the app's own on one computer, the server's otherwise.
+const connectedApps = createConnectedApps({
+  db,
+  sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null,
+  redirectUrl: local ? `http://127.0.0.1:${config.port}${APP_SIGNED_IN}` : new URL("/api/connectors/apps/signed-in", config.monitor.appUrl).href,
+  fetchFn: outsideFetch(),
+});
 const app = createApp(
   auth,
   sessionStore,
@@ -264,11 +273,12 @@ const app = createApp(
   tray,
   chatCopies,
   config.github !== null,
+  connectedApps,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
 
-const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn, yourServer) : app.fetch, port: config.port, hostname: config.host }, (info) => {
+const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn, yourServer, (back) => connectedApps.finish(back, LOCAL_IDENTITY.sub)) : app.fetch, port: config.port, hostname: config.host }, (info) => {
   const mode = "devNoAuth" in config.access ? "DEV, no Access check" : "localKey" in config.access ? "this computer only" : `Access team ${config.access.team}`;
   // The desktop app waits for this line before it opens its window.
   console.log(`warpcore-api listening on ${info.address}:${info.port} (${mode})`);
