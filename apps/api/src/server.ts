@@ -20,6 +20,7 @@ import { createLocalModels } from "./local/models/models";
 import { createTools } from "./local/tools/tools";
 import { nameThePerson, picturePerson } from "./local/person";
 import { createWorkspaceProjects } from "./local/workspace-projects";
+import { createYourServer } from "./local/your-server";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
 import { createPush } from "./push/push";
@@ -197,6 +198,9 @@ if (local) {
   await nameThePerson(profiles).catch(() => undefined);
   await picturePerson(db, profiles).catch(() => undefined);
 }
+// The person's own server, when they sign in to one from the desktop app.
+const yourServer = local ? createYourServer({ db, profiles, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
+await yourServer?.start().catch(() => undefined);
 const glance = config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null;
 const tray = createTray({
   db,
@@ -237,18 +241,18 @@ const app = createApp(
   linearPort,
   contextFolders,
   config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
-  profiles,
+  yourServer ? { ...profiles, put: (sub, next) => profiles.put(sub, next).then((it) => (void yourServer.sync(), it)) } : profiles,
   glance,
   // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
   findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
-  localModels && tools ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }) } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer } : null,
   push,
   tray,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
 
-const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn) : app.fetch, port: config.port, hostname: config.host }, (info) => {
+const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn, yourServer?.finish) : app.fetch, port: config.port, hostname: config.host }, (info) => {
   const mode = "devNoAuth" in config.access ? "DEV, no Access check" : "localKey" in config.access ? "this computer only" : `Access team ${config.access.team}`;
   // The desktop app waits for this line before it opens its window.
   console.log(`warpcore-api listening on ${info.address}:${info.port} (${mode})`);
@@ -274,6 +278,7 @@ const stop = () => {
   stopAutomations();
   stopPush?.();
   localModels?.stop();
+  yourServer?.stop();
   tools?.stop();
   internal?.close();
   void tracer().flush();

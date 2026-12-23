@@ -24,6 +24,9 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/health": { who: "open", test: "access.test.ts › keeps health open" },
   "GET /api/me": viewer,
   "PUT /api/me/profile": viewer,
+  // Hands the viewer's own sign-in to the desktop app on their computer, sealed for it, once they press Connect.
+  "GET /api/connect": viewer,
+  "POST /api/connect": viewer,
 
   "GET /api/connectors": viewer,
   "POST /api/connectors/linear": owner,
@@ -51,6 +54,10 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/this-computer/tools/look": owner,
   "POST /api/this-computer/tools/github/sign-in": owner,
   "PUT /api/this-computer/tools/github": owner,
+  "GET /api/this-computer/server": owner,
+  "POST /api/this-computer/server/sign-in": owner,
+  "POST /api/this-computer/server/cancel": owner,
+  "DELETE /api/this-computer/server": owner,
   "GET /api/this-computer/projects": owner,
   "POST /api/this-computer/projects": owner,
   "POST /api/this-computer/openrouter/sign-in": owner,

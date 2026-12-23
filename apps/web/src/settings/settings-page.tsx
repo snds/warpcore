@@ -32,8 +32,7 @@ import { TaskSettings } from "./source-settings";
 import { ImportSettings } from "./import-settings";
 import { ConnectorSettings } from "./connector-settings";
 import { ProfileSettings } from "./profile-settings";
-import { accountLine } from "../shell/projects";
-import { displayName, initialsOf, useProfile } from "../shell/profile";
+import { displayName, initialsOf, useAccountLine, useProfile } from "../shell/profile";
 
 /** The sections (Warpcore U-21; Imports from the import canvas, decision 18), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
@@ -86,6 +85,7 @@ function PhoneOverview({ viewer, section }: { viewer: string | null | undefined;
   const { phone } = useAppFrame();
   const profile = useProfile();
   const name = displayName(profile, viewer);
+  const line = useAccountLine(viewer);
   return (
     <>
       {/* The page's name for a screen reader; the top bar shows it, as drawn. */}
@@ -106,8 +106,8 @@ function PhoneOverview({ viewer, section }: { viewer: string | null | undefined;
                 <AvatarFallback>{initialsOf(name)}</AvatarFallback>
               </Avatar>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="type-body truncate">{profile?.name ?? (viewer && accountLine(viewer)) ?? "Not signed in"}</span>
-                {viewer ? <span className="type-caption truncate text-muted-foreground">{profile?.name ? accountLine(viewer) : "Add your name and photo"}</span> : null}
+                <span className="type-body truncate">{profile?.name ?? line ?? "Not signed in"}</span>
+                {viewer ? <span className="type-caption truncate text-muted-foreground">{profile?.name ? line : "Add your name and photo"}</span> : null}
               </span>
               <Icon name="chevron--right" tone="muted" />
             </a>
@@ -124,6 +124,7 @@ function PhoneOverview({ viewer, section }: { viewer: string | null | undefined;
  */
 function DesktopAccount({ viewer, current }: { viewer: string | null | undefined; current: boolean }) {
   const profile = useProfile();
+  const line = useAccountLine(viewer);
   if (viewer === undefined) return null;
   const name = displayName(profile, viewer);
   return (
@@ -138,8 +139,8 @@ function DesktopAccount({ viewer, current }: { viewer: string | null | undefined
           <AvatarFallback>{initialsOf(name)}</AvatarFallback>
         </Avatar>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="type-label truncate">{profile?.name ?? (viewer && accountLine(viewer)) ?? "Not signed in"}</span>
-          {viewer ? <span className="type-caption truncate text-muted-foreground">{profile?.name ? accountLine(viewer) : "Add your name and photo"}</span> : null}
+          <span className="type-label truncate">{profile?.name ?? line ?? "Not signed in"}</span>
+          {viewer ? <span className="type-caption truncate text-muted-foreground">{profile?.name ? line : "Add your name and photo"}</span> : null}
         </span>
       </a>
     </AppFrameInset>
