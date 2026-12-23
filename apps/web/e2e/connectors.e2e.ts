@@ -92,3 +92,158 @@ test.describe("phone", () => {
     await expect(page.getByRole("dialog", { name: "Connect Linear" })).toBeVisible();
   });
 });
+
+/** The person's other apps, kept by a fake API that signs in when the test says the browser is done. */
+type App = { id: string; name: string; url: string; listed: boolean; enabled: boolean; state: string; rules: Record<string, string>; abilities: object[]; addedAt: string; changedAt: string };
+const NOTION = "https://mcp.notion.com/mcp";
+const app = (more: Partial<App> = {}): App => ({
+  id: "11111111-1111-4111-8111-111111111111", name: "Notion", url: NOTION, listed: true, enabled: true, state: "connected",
+  rules: { read: "always", change: "ask", delete: "never" },
+  abilities: [{ name: "search", title: "Search", kind: "read" }, { name: "fetch", title: "Open a page", kind: "read" }, { name: "create", title: "Create pages", kind: "change" }],
+  addedAt: "2026-12-23T10:00:00Z", changedAt: "2026-12-23T10:00:00Z", ...more,
+});
+async function withApps(page: Page, apps: App[], more: Partial<World> = {}) {
+  const sent: { method: string; path: string; body: unknown }[] = [];
+  const kept = { apps, sent, available: true };
+  await page.route("https://mcp.notion.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Notion</title>Allow Warpcore?" }));
+  const world = await open(page, more);
+  await page.route("**/api/connectors/apps**", (r) => {
+    const path = new URL(r.request().url()).pathname.replace("/api/connectors/apps", "");
+    const method = r.request().method();
+    const body = r.request().postDataJSON() as Record<string, unknown> | null;
+    if (method !== "GET") sent.push({ method, path, body });
+    const one = kept.apps.find((it) => path.startsWith(`/${it.id}`));
+    if (method === "GET") return r.fulfill({ json: { available: kept.available, apps: kept.apps } });
+    if (path === "/look") return String(body!.url).includes("nothing") ? r.fulfill({ status: 422, json: { error: { code: "conflict", message: "No app Warpcore can use answers there." } } }) : r.fulfill({ json: { name: "Example Tools", url: body!.url, listed: false, needsSignIn: false, abilities: [{ name: "find", title: "Find things", kind: "read" }] } });
+    if (path === "" || path.endsWith("/sign-in")) {
+      if (one || body!.url === NOTION) return r.fulfill({ json: { signIn: "https://mcp.notion.com/authorize?state=x" } });
+      const added = app({ id: "22222222-2222-4222-8222-222222222222", name: "Example Tools", url: String(body!.url), listed: false, rules: body!.rules as Record<string, string>, abilities: [{ name: "find", title: "Find things", kind: "read" }] });
+      kept.apps = [...kept.apps, added];
+      return r.fulfill({ json: { app: added } });
+    }
+    if (method === "PATCH") {
+      Object.assign(one!, body);
+      return r.fulfill({ json: { app: one } });
+    }
+    kept.apps = kept.apps.filter((it) => it !== one);
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.reload();
+  await expect(page.getByRole("searchbox", { name: "Search connectors" })).toBeVisible();
+  return Object.assign(world, kept, { kept });
+}
+
+test.describe("other apps, desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("one from the list: what it may do first, then its own sign-in in this tab", async ({ page }) => {
+    const { sent } = await withApps(page, [], { here: false });
+    await expect(group(page, "Not installed").locator('[data-connector="notion"]')).toContainText("Pages and databases");
+    await clean(page);
+    await page.getByRole("button", { name: "Add Notion" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Notion?" });
+    await expect(dialog.getByRole("combobox", { name: "Read" })).toContainText("Always");
+    await expect(dialog.getByRole("combobox", { name: "Delete" })).toContainText("Never");
+    await clean(page);
+    await dialog.getByRole("combobox", { name: "Read" }).click();
+    await page.getByRole("option", { name: "Ask first" }).click();
+    await dialog.getByRole("button", { name: "Sign in to Notion" }).click();
+    await expect(page).toHaveURL(/mcp\.notion\.com\/authorize/);
+    expect(sent).toEqual([{ method: "POST", path: "", body: { url: NOTION, rules: { read: "ask", change: "ask", delete: "never" } } }]);
+  });
+
+  test("the desktop app waits for the browser, and closes itself once it's done", async ({ page }) => {
+    const { kept } = await withApps(page, []);
+    // The desktop app keeps its page and hands the address to the person's browser.
+    await page.route("https://mcp.notion.com/**", (r) => r.abort("aborted"));
+    await page.getByRole("button", { name: "Add Notion" }).click();
+    await page.getByRole("button", { name: "Sign in to Notion" }).click();
+    const waiting = page.getByRole("dialog", { name: "Sign in to Notion" });
+    await expect(waiting).toContainText("Waiting for your browser");
+    await clean(page);
+    kept.apps = [app()];
+    await expect(waiting).toBeHidden();
+    await expect(group(page, "Installed").locator(`[data-connector="${app().id}"]`)).toContainText("Notion");
+  });
+
+  test("by address: a wrong one says so at the field, and one nobody checked says that", async ({ page }) => {
+    const { sent } = await withApps(page, []);
+    await page.getByRole("button", { name: "Add by address" }).click();
+    const field = page.getByRole("textbox", { name: "Address" });
+    await field.fill("http://192.168.1.4/mcp");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Use an https address on the internet")).toBeVisible();
+    expect(sent).toEqual([]);
+    await field.fill("https://nothing.example.com/mcp");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("No app Warpcore can use answers there.")).toBeVisible();
+    await clean(page);
+    await field.fill("https://tools.example.com/mcp");
+    await page.getByRole("button", { name: "Continue" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Example Tools?" });
+    await expect(dialog).toContainText("Nobody has checked this app");
+    await expect(dialog).toContainText("Find things");
+    await expect(dialog.getByRole("combobox")).toHaveCount(1);
+    await clean(page);
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(group(page, "Installed")).toContainText("Example Tools");
+  });
+
+  test("an installed one turns off, changes its rules, and is removed; one signed out asks for that alone", async ({ page }) => {
+    const { sent, kept } = await withApps(page, [app()]);
+    const path = `/${app().id}`;
+    await row(page, app().id).getByRole("switch", { name: "Notion" }).click();
+    await expect(row(page, app().id)).toContainText("off");
+    await row(page, app().id).getByRole("button", { name: /^Notion/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Notion" });
+    await expect(dialog).toContainText("Search, Open a page");
+    await clean(page);
+    await dialog.getByRole("combobox", { name: "Add and change" }).click();
+    await page.getByRole("option", { name: "Never" }).click();
+    await expect.poll(() => sent).toEqual([
+      { method: "PATCH", path, body: { enabled: false } },
+      { method: "PATCH", path, body: { rules: { read: "always", change: "never", delete: "never" } } },
+    ]);
+    await dialog.getByRole("button", { name: "Remove…" }).click();
+    const sure = page.getByRole("alertdialog", { name: "Remove Notion?" }).or(page.getByRole("dialog", { name: "Remove Notion?" }));
+    await expect(sure).toContainText("Chats stop using it.");
+    await clean(page);
+    await sure.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(group(page, "Not installed").locator('[data-connector="notion"]')).toBeVisible();
+    kept.apps = [app({ state: "needs_signin" })];
+    await page.reload();
+    await expect(row(page, app().id)).toContainText("Signed out");
+    await expect(row(page, app().id).getByRole("switch")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reconnect Notion" })).toBeVisible();
+  });
+
+  test("search and the filters narrow the list, and nothing is offered where nothing can be kept", async ({ page }) => {
+    const { kept } = await withApps(page, [app()]);
+    await page.getByRole("radio", { name: "Not installed" }).click();
+    await expect(group(page, "Installed")).toHaveCount(0);
+    await page.getByRole("radio", { name: "All", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Search connectors" }).fill("sen");
+    await expect(page.locator("[data-connector]")).toHaveCount(1);
+    await page.getByRole("searchbox", { name: "Search connectors" }).fill("zzz");
+    await expect(page.getByText("Nothing matches")).toBeVisible();
+    kept.available = false;
+    await page.reload();
+    await expect(row(page, "synapse")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add by address" })).toHaveCount(0);
+    await expect(row(page, "notion")).toHaveCount(0);
+  });
+});
+
+test.describe("other apps, phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a row opens its sheet, with everything it can do there", async ({ page }) => {
+    await withApps(page, [app()], { here: false });
+    await clean(page);
+    await row(page, app().id).getByRole("button", { name: /^Notion/ }).tap();
+    const sheet = page.getByRole("dialog", { name: "Notion" });
+    await expect(sheet.getByRole("switch", { name: "On" })).toBeChecked();
+    await expect(sheet.getByRole("button", { name: "Remove…" })).toBeVisible();
+    await clean(page);
+  });
+});

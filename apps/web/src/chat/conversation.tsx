@@ -82,6 +82,7 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 }
 
 // The Chat sheet loads on its first opening: most visits never open it.
+const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
@@ -363,14 +364,19 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
   const doing = open ? `${open.label} · ${stepTime(now - open.startedAt)}` : null;
   // pi-desktop: every quiet stretch is named, with its own time, so a wait never reads as stuck.
   const waiting = !doing && wait ? `${waitWords(wait.phase, wait.attempt)} · ${stepTime(waitNow - wait.since)}` : null;
-  const phase = stopping ? "stopping" : (doing ?? waiting ?? (!route ? "waiting" : live.text === "" ? "thinking" : "writing"));
-  const orb = !route && !doing ? "queued" : phase === "thinking" ? "thinking" : "working";
+  const phase = stopping ? "stopping" : live.ask ? "waiting for you" : (doing ?? waiting ?? (!route ? "waiting" : live.text === "" ? "thinking" : "writing"));
+  const orb = live.ask ? "needs-you" : !route && !doing ? "queued" : phase === "thinking" ? "thinking" : "working";
   const provenance = route
     ? { alias: route.alias, model: route.model, routing: route.routing, inputTokens: null, outputTokens: null, costUsd: null }
     : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
   return (
     <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq}>
       <FoldedSteps steps={live.steps} />
+      {live.ask && !stopping && (
+        <Suspense fallback={null}>
+          <AppAsk key={live.ask.toolCallId} reply={live.reply} ask={live.ask} />
+        </Suspense>
+      )}
     </LiveChatMessage>
   );
 }
