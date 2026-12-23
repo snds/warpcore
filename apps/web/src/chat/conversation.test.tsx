@@ -278,7 +278,7 @@ describe("sending", () => {
     show();
     await modelsReady();
     fireEvent.click(screen.getByRole("button", { name: "Project: No project" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Harbour" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Harbour" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Project: Harbour" })).toBeInTheDocument());
     // Nothing is made until the first message.
     expect(calls.some((c) => c.method !== "GET")).toBe(false);

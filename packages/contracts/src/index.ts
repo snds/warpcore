@@ -145,10 +145,10 @@ export const staysHere = (alias: { model: string; local?: string | undefined }) 
 export const DocKind = z.enum(["canvas", "note"]);
 export type DocKind = z.infer<typeof DocKind>;
 
-/** A canvas or a note, without its content, which moves over the sync connection. It always belongs to a conversation. */
+/** A canvas or a note, without its content, which moves over the sync connection. */
 export const Doc = z.object({
   id: z.string().uuid(),
-  /** The conversation it was made in, or null once that's deleted: the doc stays, in its project (D17). */
+  /** The conversation it belongs to, or null: it was made on its own, or that chat was deleted and the doc stayed (D17). */
   sessionId: z.string().uuid().nullable(),
   projectId: z.string().uuid().nullable().default(null),
   kind: DocKind.default("canvas"),
@@ -259,8 +259,14 @@ export const PagesQuery = z.object({ before: z.string().datetime({ offset: true 
 
 /** POST /api/sessions/:id/docs */
 export const CreateDocRequest = z.object({ title: storableText(200), kind: DocKind.default("canvas") });
-/** PATCH /api/docs/:id */
-export const UpdateDocRequest = z.object({ title: storableText(200) }).strict();
+/** POST /api/docs: a doc made on its own. With a chat it's filed there; without one it waits in the Library until it's put in one. */
+export const NewDocRequest = CreateDocRequest.extend({ sessionId: z.string().uuid().nullable().default(null) }).strict();
+/** PATCH /api/docs/:id: its title, its kind, or the chat it belongs to (null: none). */
+export const UpdateDocRequest = z
+  .object({ title: storableText(200).optional(), kind: DocKind.optional(), sessionId: z.string().uuid().nullable().optional() })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, "nothing to change");
+export type UpdateDocRequest = z.infer<typeof UpdateDocRequest>;
 
 export const ToolCall = z.object({
   id: z.string(),

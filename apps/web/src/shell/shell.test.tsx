@@ -385,25 +385,20 @@ describe("the create button", () => {
     expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
   });
 
-  it("opens the New task and New doc forms over the section, as layers that add no step to go back through", async () => {
+  it("opens the New task form over the section, as a layer that adds no step to go back through", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
-    for (const [path, name] of [
-      ["/tasks", "New task"],
-      ["/docs", "New doc"],
-    ] as const) {
-      go(path);
-      const steps = window.history.length;
-      fireEvent.click(createButton());
-      const form = await screen.findByRole("dialog", { name }, { timeout: 5000 });
-      expect(window.location.pathname).toBe(path);
-      expect(window.history.length).toBe(steps);
-      // With no chat to put it in, the form starts on a new one.
-      expect(within(form).getByRole("button", { name: "Chat New chat" })).toBeInTheDocument();
-      fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
-      await waitFor(() => expect(screen.queryByRole("dialog", { name })).toBeNull());
-    }
+    go("/tasks");
+    const steps = window.history.length;
+    fireEvent.click(createButton());
+    const form = await screen.findByRole("dialog", { name: "New task" }, { timeout: 5000 });
+    expect(window.location.pathname).toBe("/tasks");
+    expect(window.history.length).toBe(steps);
+    // With no chat to put it in, the form starts on a new one.
+    expect(within(form).getByRole("button", { name: "Chat New chat" })).toBeInTheDocument();
+    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).toBeNull());
   });
 });
 

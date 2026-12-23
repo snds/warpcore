@@ -310,7 +310,7 @@ function HomeEmpty({ setup, children }: { setup?: ReactNode; children?: ReactNod
       ? // The desktop app's own server has nothing to run a task with yet, and says so before the person writes one.
         { id: "task", icon: "task", title: "Plan a task", how: "Write the steps down. Tasks can't run on this computer yet.", run: () => openCreate("task") }
       : { id: "task", icon: "task", title: "Start a task", how: "An agent works on it while you do something else.", run: () => openCreate("task") },
-    { id: "doc", icon: "document", title: "Write a doc", how: "Notes, plans and canvases, kept in your Library.", run: () => openCreate("doc") },
+    { id: "doc", icon: "document", title: "New doc", how: "Opens empty, ready to type in. Kept in your Library.", run: () => openCreate("doc") },
     { id: "reminder", icon: "timer", title: "Set a reminder", how: here ? "Warpcore nudges you on this computer." : "Warpcore nudges you here and on your phone.", run: () => setReminding(true) },
     // Get started has this one while it lasts.
     ...(setupAnswered() ? [{ id: "import", icon: "download" as const, title: "Bring in your Claude projects", how: "Chats, artifacts and threads, in one go.", run: () => navigate(settingsPath("imports")) }] : []),

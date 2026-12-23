@@ -4,7 +4,7 @@ import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /** Docs' part of the stand-in: canvases and notes, the list of every one, and searching it. */
 
-export const DOC = { migration: id(4, 1), rollback: id(4, 2), thresholds: id(4, 3), plan: id(4, 4), reminder: id(4, 5), policy: id(4, 6) };
+export const DOC = { migration: id(4, 1), rollback: id(4, 2), thresholds: id(4, 3), plan: id(4, 4), reminder: id(4, 5), policy: id(4, 6), fresh: id(4, 7) };
 
 /** A doc, and a line of what's written in it, which is all a search here can match beyond the title. */
 export type DocEntry = { doc: Doc; written: string };
@@ -36,6 +36,17 @@ export const docs: Area<DocsWorld, DocsWorld & Pick<ChatWorld, "sessions">> = {
   world: { docs: DOCS },
   empty: { docs: [] },
   handlers: {
+    // New doc: kept for as long as the picture takes.
+    "POST /docs": ({ world, body }) => {
+      const made = Doc.parse({ ...(body as object), id: DOC.fresh, createdAt: ago(0), updatedAt: ago(0) });
+      world.docs.unshift({ doc: made, written: "" });
+      return answer(201, { doc: made });
+    },
+    "PATCH /docs/:id": ({ world, params, body }) => {
+      const found = world.docs.find(({ doc: d }) => d.id === params.id)!;
+      found.doc = Doc.parse({ ...found.doc, ...(body as object) });
+      return { doc: found.doc };
+    },
     "GET /docs": ({ world, query }) => ({ items: library(world, query.get("q"), query.get("kind")) }),
     // Pages made in conversations, for the Library and the doc slash menu. This world has none.
     "GET /pages": () => ({ items: [], more: false }),

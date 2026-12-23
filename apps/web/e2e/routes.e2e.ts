@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
 import { DESKTOP, MEDIUM } from "./support/sizes";
+import { makesDocs } from "./support/makes-docs";
 
 /**
  * Every place has an address. Each one loads by itself, the sidebar marks the place it's really in,
@@ -387,8 +388,9 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(page.getByText("Inside An older chat")).toBeVisible();
     });
 
-    test("the create button follows the section, and opens the form that makes each", async ({ page }) => {
+    test("the create button follows the section, and makes each", async ({ page }) => {
       await serve(page);
+      await makesDocs(page);
       await page.goto(`/c/${OLDER}`);
       const create = (name: string) => places(page).getByRole("button", { name, exact: true });
       await expect(create("New chat")).toBeVisible();
@@ -400,7 +402,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       await settingsButton(page).click();
       await expect(create("New chat")).toBeVisible();
 
-      // A task and a doc each have a form, which opens over the section and adds no step to go back through.
+      // A task has a form, which opens over the section and adds no step to go back through.
       await page.goto("/tasks");
       const steps = await page.evaluate(() => window.history.length);
       await create("New task").click();
@@ -415,12 +417,9 @@ for (const size of [DESKTOP, MEDIUM]) {
 
       await tab(page, "Library").click();
       await create("New doc").click();
-      const newDoc = page.getByRole("dialog", { name: "New doc" });
-      await expect(newDoc.getByRole("button", { name: "Create canvas" })).toBeVisible();
-      await expect(page).toHaveURL("/docs");
-      await newDoc.getByRole("button", { name: "Cancel" }).click();
-      await expect(newDoc).toHaveCount(0);
-      expect(await page.evaluate(() => window.history.length)).toBe(steps + 1);
+      // A doc has none: it opens empty, ready to type in.
+      await expect(page).toHaveURL(/\/docs\/[0-9a-f-]{36}$/);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
 
       await settingsButton(page).click();
       await create("New chat").click();
