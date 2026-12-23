@@ -14,7 +14,7 @@ const show = (tools?: ToolsHere) => {
   const host = standInHost({ canRunHere: true }, { tools });
   const onDone = vi.fn();
   const onFailed = vi.fn();
-  render(<Tools host={host.tools} platform="mac" onDone={onDone} onBack={() => {}} onFailed={onFailed} />);
+  render(<Tools host={host.tools} server={host.server} platform="mac" onDone={onDone} onBack={() => {}} onFailed={onFailed} />);
   return { host: host.tools, onDone, onFailed };
 };
 const row = async (name: string) => within((await screen.findByText(name)).closest<HTMLElement>("[role=listitem]")!);
@@ -65,9 +65,26 @@ describe("setup's Tools step", () => {
   it("can be tried again, or passed, when the server doesn't answer", async () => {
     const host = standInHost({ canRunHere: true });
     vi.spyOn(host.tools, "look").mockRejectedValueOnce("no-server");
-    render(<Tools host={host.tools} platform="mac" onDone={() => {}} onBack={() => {}} onFailed={() => {}} />);
+    render(<Tools host={host.tools} server={host.server} platform="mac" onDone={() => {}} onBack={() => {}} onFailed={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByText("ana")).toBeInTheDocument();
+  });
+
+  it("signs in to the person's own server, asks for no address until then, and Ready says so", async () => {
+    render(<Setup host={standInHost({ canRunHere: true })} />);
+    for (const title of ["Welcome to Warpcore", "Where your work lives", "Who answers your chats", "Your tools on this Mac"]) {
+      await screen.findByRole("heading", { name: title });
+      await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+      if (title !== "Your tools on this Mac") fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    }
+    const offer = await row("Already on your phone?");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(offer.getByRole("button", { name: "Sign in to your server" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Server address" }), { target: { value: "warpcore.example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Signed in as ana@example.com", undefined, { timeout: 4_000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("warpcore.example.com")).toBeInTheDocument();
   });
 
   it("is reached from Welcome with Continue alone, and leads to Ready", async () => {

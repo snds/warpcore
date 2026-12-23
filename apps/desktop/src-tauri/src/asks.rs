@@ -51,6 +51,11 @@ pub enum Ask {
     /// Which GitHub account is for work.
     Kinds { kinds: std::collections::BTreeMap<String, Kind> },
     UseSynapse { on: bool },
+    /// The person's own Warpcore server, for the same projects and chats as on their phone.
+    Server,
+    ServerSignIn { address: String },
+    ServerCancel,
+    ServerSignOut,
     StartApp { id: ModelApp },
     GetApp { id: ModelApp },
 }
@@ -90,6 +95,10 @@ fn answer(app: &AppHandle, ask: Ask) -> Answer {
             stop_here(app);
             call(app, "GET", "this-computer/tools", None)
         }
+        Ask::Server => call(app, "GET", "this-computer/server", None),
+        Ask::ServerSignIn { address } => call(app, "POST", "this-computer/server/sign-in", Some(json!({ "address": address }))),
+        Ask::ServerCancel => call(app, "POST", "this-computer/server/cancel", None),
+        Ask::ServerSignOut => call(app, "DELETE", "this-computer/server", None),
         Ask::StartApp { id } => {
             start(id).map_err(|why| {
                 setup::note(app, &format!("starting {id:?} failed: {why}"));
@@ -196,6 +205,7 @@ mod tests {
         assert!(matches!(read(r#"{"do":"helper"}"#), Ok(Ask::Helper)));
         assert!(matches!(read(r#"{"do":"kinds","kinds":{"ana":"work"}}"#), Ok(Ask::Kinds { .. })));
         assert!(matches!(read(r#"{"do":"github-sign-in"}"#), Ok(Ask::GithubSignIn)));
+        assert!(matches!(read(r#"{"do":"server-sign-in","address":"warpcore.example.com"}"#), Ok(Ask::ServerSignIn { .. })));
         assert!(read(r#"{"do":"get","path":"/api/sessions"}"#).is_err());
         assert!(read(r#"{"do":"start-app","id":"Terminal"}"#).is_err());
     }

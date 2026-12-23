@@ -27,7 +27,7 @@ import { createYourServer } from "./local/your-server";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
 import { createPush } from "./push/push";
-import { automationSource, importSource, modelsSource, monitorSource, signinSource, spendingSource, taskSource, updateSource, synapseSource } from "./notifications/sources";
+import { automationSource, importSource, modelsSource, monitorSource, signinSource, spendingSource, taskSource, updateSource, synapseSource, yourServerSource } from "./notifications/sources";
 import { createTray } from "./notifications/tray";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
@@ -210,6 +210,7 @@ const tray = createTray({
   db,
   sources: [
     signinSource(linearPort),
+    ...(yourServer ? [yourServerSource(yourServer.status)] : []),
     // The desktop app has no gateway of its own to lose: with no model connected, setup says so.
     ...(chatGateway?.reachable && !local ? [modelsSource(chatGateway.reachable)] : []),
     ...(chatGateway && !local ? [spendingSource(chatGateway.spend)] : []),

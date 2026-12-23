@@ -67,6 +67,18 @@ export function signinSource(linear: LinearPort | LinearHub, clock = Date.now): 
   };
 }
 
+/** The desktop app's sign-in to the person's own server ran out, so the two have stopped matching. */
+export function yourServerSource(server: () => { state: string; url: string | null }): Source {
+  return {
+    name: "your-server",
+    async read() {
+      const { state, url } = server();
+      if (state !== "expired" || !url) return [];
+      return [{ id: "sign-in", stamp: url, kind: "signin", tone: "stopped", title: `Signed out of ${new URL(url).host}`, body: "Projects and chats have stopped matching your phone's.", action: { kind: "open", path: "/settings/profile" } }];
+    },
+  };
+}
+
 /** The model gateway can't be reached, so nothing answers. */
 export function modelsSource(reachable: () => Promise<boolean>, clock = Date.now): Source {
   const ask = kept(reachable, clock);
