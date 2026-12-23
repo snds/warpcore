@@ -527,6 +527,9 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("phase"), phase: z.enum(["starting", "model", "retrying", "compacting", "next_step"]), attempt: z.number().int().positive().optional() }),
   z.object({ type: z.literal("tool_call"), call: ToolCall }),
   z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),
+  /** The reply waits for the person to allow this tool call: the app it goes to, and what it does there. */
+  z.object({ type: z.literal("ask"), toolCallId: z.string(), app: z.string(), action: z.string() }),
+  z.object({ type: z.literal("ask_answered"), toolCallId: z.string(), answer: z.enum(["allowed", "refused", "no_answer"]) }),
   /** `spend` is null if the gateway couldn't say, and can lag the newest reply by up to a minute. */
   z.object({
     type: z.literal("cost"),

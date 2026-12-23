@@ -2,6 +2,7 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Citation, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
@@ -176,6 +177,9 @@ export const messageSummaries = pgTable(
 );
 
 export const docKind = pgEnum("doc_kind", ["canvas", "note"]);
+
+/** An app's ability, with what a model needs to use it. */
+export type StoredTool = AppAbility & { description: string; parameters: Record<string, unknown> };
 
 const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 
@@ -659,4 +663,27 @@ export const importItems = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("import_items_source").on(t.ownerSub, t.source, t.kind, t.sourceId)],
+);
+
+/**
+ * Settings › Connectors: other apps a person's chats can use. The sign-in (its registration and tokens) is one value
+ * sealed with SOURCES_KEY and bound to the row. Null: the app needs none.
+ */
+export const connectedApps = pgTable(
+  "connected_apps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    needsSignIn: boolean("needs_sign_in").notNull().default(false),
+    rules: jsonb("rules").$type<AbilityRules>().notNull(),
+    /** What the app said it can do, when last asked. */
+    tools: jsonb("tools").$type<StoredTool[]>().notNull(),
+    signInSealed: bytes("sign_in_sealed"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("connected_apps_url").on(t.ownerSub, t.url)],
 );
