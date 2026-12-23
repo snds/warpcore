@@ -2,8 +2,8 @@ import { useId, useMemo, useState } from "react";
 import { AdaptiveDialog, AdaptiveMenuItem, Banner, Button, ConfirmDialog, EmptyState, ICON_TILE_SWATCHES, Icon, IconTile, ListRow, SearchField, TextField, iconNames, type IconName } from "@unicron/ui";
 import { isTaskActive, type Project } from "@warpcore/contracts";
 import { useAllTasks } from "../tasks/tasks-state";
-import { api } from "../chat/api";
-import { OneFieldLayer, useAttempt, wordsFor } from "../chat/list-dialogs";
+import { api, wordsFor } from "../chat/api";
+import { OneFieldLayer, useAttempt } from "../chat/list-dialogs";
 import { DEFAULT_PROJECT_ICON, defaultSwatch, projectMark, projectsChanged, useInactiveProjects } from "../shell/projects";
 
 /** Glyphs that are a control's own (a chevron, a close, a panel toggle), never a project's mark. */

@@ -11,12 +11,14 @@ export function MessageMenu({
   onClose,
   onReply,
   onEdit,
+  onOpenAsDoc,
   onCopied,
 }: {
   message: Message;
   onClose: () => void;
   onReply: (message: Message) => void;
   onEdit?: () => void;
+  onOpenAsDoc?: () => void;
   onCopied: (ok: boolean) => void;
 }) {
   const who = message.role === "user" ? "You" : message.alias ? aliasLabel(message.alias) : "Reply";
@@ -42,6 +44,11 @@ export function MessageMenu({
       <AdaptiveMenuItem icon="copy" onSelect={copy}>
         Copy
       </AdaptiveMenuItem>
+      {onOpenAsDoc && (
+        <AdaptiveMenuItem icon="document" onSelect={onOpenAsDoc}>
+          Open as a doc
+        </AdaptiveMenuItem>
+      )}
       {onEdit && (
         <AdaptiveMenuItem icon="edit" onSelect={onEdit}>
           Edit

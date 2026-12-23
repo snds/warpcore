@@ -126,7 +126,7 @@ async function open(page: Page, { path = `/c/${FIRST}`, theme, kept, has = {} }:
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { session: SESSIONS.find((s) => r.request().url().endsWith(s.id)) } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages/, (r) => r.fulfill({ json: { messages: MESSAGES[r.request().url().split("/sessions/")[1]!.slice(0, 36)] } }));
   await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
-  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/docs$/, (r) => {
+  await page.route(/\/api\/(sessions\/[0-9a-f-]{36}\/)?docs$/, (r) => {
     if (r.request().method() !== "POST") return r.fulfill({ json: { docs: r.request().url().includes(FIRST) ? state.docs : [] } });
     const asked = r.request().postDataJSON() as { title: string; kind: string };
     state.madeDocs.push(asked);
@@ -676,8 +676,8 @@ test.describe("this chat's tasks and canvases", () => {
     await body(page).getByRole("region", { name: "Notes" }).getByRole("button", { name: "New note" }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=note:55555555-5555-4555-8555-555555555555$`));
     expect(state.madeDocs).toEqual([
-      { title: "Untitled canvas", kind: "canvas" },
-      { title: "Untitled note", kind: "note" },
+      { sessionId: FIRST, title: "Untitled canvas", kind: "canvas" },
+      { sessionId: FIRST, title: "Untitled note", kind: "note" },
     ]);
   });
 

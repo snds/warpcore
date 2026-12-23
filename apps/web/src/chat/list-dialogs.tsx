@@ -1,12 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AdaptiveDialog, Banner, Button, ConfirmDialog, FilterChip, FilterChipGroup, TextField } from "@unicron/ui";
 import type { Session, UpdateSessionRequest } from "@warpcore/contracts";
-import { api, ApiFailure, Offline } from "./api";
+import { api, wordsFor } from "./api";
 import { UNTITLED_CHAT } from "./title";
-
-/** A failed action, in the server's words when it sent any (Warpcore 4.0). */
-export const wordsFor = (err: unknown) =>
-  err instanceof ApiFailure ? err.message : err instanceof Offline ? "You're offline. Try again when you're back." : "That didn't go through. Check your connection and try again.";
 
 /** Keeps a layer open when what it asked for didn't work, and says why inside it. */
 export function useAttempt(onDone: () => void) {

@@ -95,7 +95,7 @@ const cursorColor = () => getComputedStyle(document.documentElement).getProperty
 type Connection = { document: Y.Doc; provider: HocuspocusProvider };
 
 /** What the panel can ask of an open document, without knowing about the editor. */
-export type DocHandle = { toMarkdown: () => Promise<string>; focus: () => void };
+export type DocHandle = { toMarkdown: () => Promise<string>; focus: () => void; /** Puts this Markdown in place of what it says. */ setMarkdown: (text: string) => Promise<void> };
 
 /** Where the connection to the sync server is: opening, open, lost for now, or refused (the doc is gone). */
 /** How long a doc may take to open before it says so and offers Try again (audit G14). */
@@ -113,6 +113,8 @@ export type EditorMount = {
   onState?: (state: SyncState) => void;
   /** Hears the comments' open count and the dock's state, and gets a way to open or close it. */
   onComments?: (report: CommentsReport | null) => void;
+  /** Hears whether anything is written in it, each time it changes. */
+  onEmpty?: (empty: boolean) => void;
   /** Where a canvas's comments sit: beside the text, or docked under it (the default, with no grabber). */
   comments?: CommentsLayout;
 };
@@ -178,9 +180,22 @@ function Editor({
         editor.focus();
         editor.setTextCursorPosition(editor.document.at(-1)!, "end");
       },
+      setMarkdown: async (text) => {
+        const blocks = await editor.tryParseMarkdownToBlocks(text);
+        editor.replaceBlocks(editor.document, blocks);
+      },
     });
     return () => onHandle?.(null);
   }, [editor, onHandle]);
+
+  const onEmpty = mount.onEmpty;
+  useEffect(() => {
+    if (!onEmpty) return;
+    return editor.onChange(() => {
+      const [first, ...more] = editor.document;
+      onEmpty(more.length === 0 && (!first || (first.type === "paragraph" && first.children.length === 0 && Array.isArray(first.content) && first.content.length === 0)));
+    });
+  }, [editor, onEmpty]);
 
   const layout: CommentsLayout = mount.comments ?? { kind: "dock" };
   const beside = threadStore !== null && layout.kind === "column";

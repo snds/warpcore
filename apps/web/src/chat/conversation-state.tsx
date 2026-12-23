@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { staysHere, type AliasInfo, type ChecklistItem, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
+import { starterMessage, starterOf, type Starter } from "@warpcore/contracts/starters";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
@@ -120,6 +121,8 @@ export type ConversationState = {
   setReplyTo: (quote: Quote | null) => void;
   setAlias: (alias: string) => void;
   send: () => Promise<void>;
+  /** A chip above the box: starts the chat with its words, and anything already typed. */
+  start: (starter: Starter) => Promise<void>;
   /** Sends these words as the person's message, whatever is in the box: an ask form's answers. */
   answer: (words: string) => Promise<void>;
   /** Opens a new chat and sends these words in it. Offline, or with no model to answer, they wait in its box. */
@@ -779,7 +782,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     try {
       let current = session;
       if (!current) {
-        current = await api.createSession(content.slice(0, TITLE_LENGTH), partition);
+        // A chip's words don't name a chat: it gets its name once the person has said what it's about.
+        current = await api.createSession(starterOf(content) ? undefined : content.slice(0, TITLE_LENGTH), partition);
         // Picked on the composer's project chip before the first message.
         if (newProjectId) {
           current = await api.updateSession(current.id, { projectId: newProjectId }).catch(() => current!);
@@ -811,6 +815,22 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     }
   }, [alias, fail, live, newProjectId, partition, remember, replyTo, session, setNotice, startReply]);
   const send = useCallback(() => sendWords(draft, true), [draft, sendWords]);
+  const starting = useRef(false);
+  const start = useCallback(
+    async (starter: Starter) => {
+      if (starting.current) return;
+      starting.current = true;
+      // Through the box, so a failed send or a dropped connection leaves the words there, as for any message.
+      const words = starterMessage(starter, starterOf(draft)?.typed ?? draft);
+      setDraft(words);
+      try {
+        await sendWords(words, true);
+      } finally {
+        starting.current = false;
+      }
+    },
+    [draft, sendWords, setDraft],
+  );
   // An ask form's answers: the box keeps whatever the person was typing.
   const answer = useCallback((words: string) => sendWords(words, false), [sendWords]);
 
@@ -1036,8 +1056,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
