@@ -158,7 +158,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
         {monitor &&
           (phone ? (
             // On a phone the words left "Board" two letters (phone QA, 2026-11-28): the monitor's icon, its count as the mark.
-            <FloatButton size="m" icon="security" label="Monitor" mark={{ count: monitor.count, label: `${count(monitor.count)} to review` }} onClick={monitor.review} />
+            <FloatButton size="l" icon="security" label="Monitor" mark={{ count: monitor.count, label: `${count(monitor.count)} to review` }} onClick={monitor.review} />
           ) : (
             <Button variant="ghost" size="sm" onClick={monitor.review}>
               {`Monitor · ${count(monitor.count)}`}
@@ -168,7 +168,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
         {phone ? (
           // A phone has no create button at its foot (Warpcore canvas, Phone): New task stands here.
           <>
-            <FloatButton size="m" icon="add" label="New task" onClick={() => openCreate("task")} />
+            <FloatButton size="l" icon="add" label="New task" onClick={() => openCreate("task")} />
           </>
         ) : (
           <Button variant="secondary" size="sm" onClick={() => openCreate("task")}>
