@@ -9,7 +9,6 @@ import {
   AvatarImage,
   Icon,
   SettingsFrame,
-  Switch,
   useAppFrame,
   type NavMarkProp,
   type SettingsSection as FrameSection,
@@ -24,8 +23,7 @@ import { useNewerBuild } from "../shell/new-version";
 import { ShellNotices } from "../shell/notices";
 import type { Theme } from "../theme";
 import { AboutSettings } from "./about";
-import { AppearanceSettings, THEME_CHOICES } from "./appearance";
-import { readAutoUpdate, saveAutoUpdate } from "../shell/new-version";
+import { GeneralSettings, THEME_CHOICES } from "./general";
 import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/provider-settings";
 import { loadProviders, useProviders } from "./models/providers-store";
 import { TaskSettings } from "./source-settings";
@@ -37,12 +35,12 @@ import { displayName, initialsOf, useAccountLine, useProfile } from "../shell/pr
 /** The sections (Warpcore U-21; Imports from the import canvas, decision 18), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
   { value: "profile", label: "Profile", icon: "user--avatar", description: "Your name and photo." },
+  { value: "general", label: "General", icon: "settings", description: "How Warpcore looks and behaves on this device." },
+  { value: "imports", label: "Imports", icon: "download", description: "What you brought in from other apps." },
+  { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
   { value: "models", label: "Providers", icon: "machine-learning-model", description: "Where answers come from." },
   { value: "connectors", label: "Connectors", icon: "plug", description: "Apps your tasks work with." },
   { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
-  { value: "appearance", label: "Appearance", icon: "color-palette", description: "How Warpcore looks on this device." },
-  { value: "imports", label: "Imports", icon: "download", description: "What you brought in from other apps." },
-  { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
 ];
 
 /**
@@ -151,7 +149,7 @@ function DesktopAccount({ viewer, current }: { viewer: string | null | undefined
  * Settings, as a page of its own (Warpcore U-21, Desktop 12, Mobile 15), in Unicron's `SettingsFrame`
  * (decisions §5): its sections, each at its own address. From 1024 px the section list stands beside
  * the open section; narrower, the list is the screen and a section is pushed over it. `/settings` opens
- * Models on a desktop. Opening a section moves focus to its heading, so a screen reader starts where
+ * General on a desktop, the first in the list. Opening a section moves focus to its heading, so a screen reader starts where
  * the eye does. Spend is its own page; a phone reaches it from the first row here.
  */
 export function SettingsPage({ section, theme, onTheme, viewer }: { section: SettingsSection | null; theme: Theme; onTheme: (theme: Theme) => void; viewer?: string | null }) {
@@ -160,8 +158,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   const newerBuild = useNewerBuild();
   const connected = useConnected();
   const provider = useProviderAddress();
-  const [auto, setAuto] = useState(readAutoUpdate);
-  const open = section ?? (split ? "models" : null);
+  const open = section ?? (split ? "general" : null);
 
   // A provider's detail takes focus itself, as a layer or a pushed screen.
   // A row the command menu asked for: marked once this section has drawn it.
@@ -181,10 +178,10 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   const detail: Partial<Record<string, string>> = {
     models: connected ? (connected.length ? `${count(connected.length)} connected` : "None connected") : undefined,
     tasks: "You review changes",
-    appearance: THEME_CHOICES.find((c) => c.value === theme)?.label,
+    general: `${THEME_CHOICES.find((c) => c.value === theme)?.label} theme`,
     about: offered || newerBuild ? "Update ready" : undefined,
   };
-  const group: Record<string, string> = { models: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents", imports: "Warpcore", appearance: "This device", about: "Warpcore" };
+  const group: Record<string, string> = { general: "App", imports: "App", about: "App", models: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents" };
   // Grouped the same on a phone and a desktop. Profile has no row: the account row above the list opens it.
   // No counts on rows (page review issue 3): only About's update mark, which needs the person.
   const sections: FrameSection[] = [...SECTIONS, SPENDING].map((s) => ({
@@ -197,26 +194,6 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     detail: split ? undefined : detail[s.value],
     mark: s.value === "about" ? update : undefined,
   }));
-  if (!split) {
-    // Flipped in place on a phone's landing; on a desktop it lives in About.
-    const at = sections.findIndex((s) => s.value === "appearance") + 1;
-    sections.splice(at, 0, {
-      value: "auto-update",
-      label: "Update automatically",
-      icon: "renew",
-      group: "This device",
-      control: (
-        <Switch
-          aria-label="Update automatically"
-          checked={auto}
-          onCheckedChange={(on: boolean) => {
-            setAuto(on);
-            saveAutoUpdate(on);
-          }}
-        />
-      ),
-    });
-  }
   const current = SECTIONS.find((s) => s.value === open);
 
   // A phone pushes a provider's detail as its own screen, in place of Settings (U-22).
@@ -262,7 +239,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
           {open === "connectors" && <ConnectorSettings />}
           {open === "tasks" && <TaskSettings />}
           {open === "imports" && <ImportSettings />}
-          {open === "appearance" && <AppearanceSettings theme={theme} onTheme={onTheme} />}
+          {open === "general" && <GeneralSettings theme={theme} onTheme={onTheme} />}
           {open === "about" && <AboutSettings newerBuild={newerBuild} />}
         </AppFrameInset>
       </SettingsFrame>

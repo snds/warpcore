@@ -9,7 +9,7 @@ export type Beside =
   | { kind: "canvas" | "note"; id: string }
   | { kind: "diff" | "task"; id: string };
 
-export const SETTINGS_SECTIONS = ["profile", "models", "connectors", "tasks", "appearance", "imports", "about"] as const;
+export const SETTINGS_SECTIONS = ["profile", "general", "imports", "about", "models", "connectors", "tasks"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** A project's settings sections, in order. */
@@ -251,6 +251,7 @@ export function redirectFor(pathname: string, search = ""): string | null {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   const query = new URLSearchParams(search);
   if (path === "/library") return DOCS_PATH;
+  if (path === "/settings/appearance") return settingsPath("general");
   if (path === "/settings/updates") return settingsPath("about");
   if (path === "/settings/providers") return settingsPath("models");
   if (path === "/settings/spend") return SPEND_PATH;
