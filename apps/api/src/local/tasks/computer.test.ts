@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TaskSpec, engineStreamProblems, taskStateAfter, type EngineEvent } from "@warpcore/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClaudeCodeAdapter } from "../../engines/claude-code";
 import { runTask } from "../../engines/run-task";
 import { createComputer, isNewEnough, NO_REPO_HERE, settingsFor, tasksFolder, TOO_OLD } from "./computer";
@@ -146,6 +146,32 @@ describe.runIf(posix)("a task on this computer", () => {
     await expect.poll(() => existsSync(join(t.dir, "seen.json")), { timeout: 10_000 }).toBe(true);
     t.computer.stop();
     expect((await running).at(-1)).toMatchObject({ type: "failed" });
+  });
+
+  it.runIf(posix)("fetches a repo it has no copy of with the account's sign-in, which the task never gets", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "signed-"));
+    const claude = join(dir, "claude");
+    const git = join(dir, "git");
+    writeFileSync(claude, CLAUDE);
+    // Real git, but for a fetch: GitHub's answer is to refuse one with no sign-in.
+    writeFileSync(git, `#!/bin/sh\ncase "$1" in fetch) printf '%s|%s\\n' "$(env | grep '^GIT_CONFIG_' | tr '\\n' ' ')" "$*" >> ${join(dir, "fetches")}; exit 1;; esac\nexec git "$@"\n`);
+    chmodSync(claude, 0o755);
+    chmodSync(git, 0o755);
+    const computer = createComputer(join(dir, "tasks"), { claude: () => claude, find: async (name) => (name === "git" ? git : `/usr/bin/${name}`), platform: "linux", signIn: async (repo) => (repo === "a/new" ? "t-secret" : null) });
+    stops.push(computer.stop);
+    for (const [name, value] of [["COUNT", "1"], ["KEY_0", "http.proxyAuthMethod"], ["VALUE_0", "basic"]]) vi.stubEnv(`GIT_CONFIG_${name}`, value!);
+    await expect(computer.sandboxes.create({ repo: { remote: "https://github.com/a/new", baseRef: "main" } })).rejects.toMatchObject({ said: NO_REPO_HERE });
+    vi.unstubAllEnvs();
+    const [plain, signed, ...more] = readFileSync(join(dir, "fetches"), "utf8").trim().split("\n");
+    const secret = Buffer.from("x-access-token:t-secret").toString("base64");
+    expect(plain).not.toContain(secret);
+    // After the settings git already had from the environment, and never on its command line.
+    expect(signed).toContain("GIT_CONFIG_COUNT=3");
+    expect(signed).toContain("GIT_CONFIG_KEY_0=http.proxyAuthMethod");
+    expect(signed).toContain("GIT_CONFIG_KEY_1=http.https://github.com/.extraHeader");
+    expect(signed).toContain(`GIT_CONFIG_VALUE_1=Authorization: Basic ${secret}`);
+    expect(signed!.split("|")[1]).toMatch(/^fetch .* https:\/\/github\.com\/a\/new main$/);
+    expect(more).toEqual([]);
   });
 
   it("says what's missing, in words for the person", async () => {

@@ -119,6 +119,7 @@ describe("the tools on this computer", () => {
     await repo("Work/app", "https://github.com/acme/app.git");
     await repo("Projects/elsewhere", "https://gitlab.com/ana/x.git");
     vi.stubEnv("XDG_CONFIG_HOME", join(home, ".config"));
+    vi.stubEnv("GH_CONFIG_DIR", undefined);
     const { tools, calls } = computer({ push: { "open/lib": ["ana"] } });
     const { github } = await tools.status();
     vi.unstubAllEnvs();
@@ -140,6 +141,46 @@ describe("the tools on this computer", () => {
     const after = await tools.link({ repo: "lost/old", login: "ana" });
     expect(after.github.unmatched).toEqual([]);
     expect(await readFile(join(home, "data", "tools.json"), "utf8")).not.toMatch(/t-ana|t-work|gho_/);
+  });
+
+  it("lists each repo once with its branch, and makes a new one only in the account picked", async () => {
+    vi.stubEnv("GH_CONFIG_DIR", join(home, ".config", "gh"));
+    await put(".config/gh/hosts.yml", GH);
+    await repo("Projects/site", "https://github.com/ana/site.git");
+    await repo("Projects/site-two", "git@github.com:Ana/Site.git");
+    await put("Projects/site-two/.git/refs/remotes/origin/HEAD", "ref: refs/remotes/origin/trunk\n");
+    await repo("Work/app", "https://github.com/acme/app.git");
+    const { tools, fetchFn } = computer();
+    const here = await tools.reposHere();
+    vi.unstubAllEnvs();
+    expect(here.repos.map((it) => it.repo.toLowerCase())).toEqual(["acme/app", "ana/site"]);
+    expect(here.accounts).toEqual([{ login: "ana", kind: "personal" }, { login: "ana-acme", kind: "work" }]);
+    expect(JSON.stringify(here)).not.toMatch(/t-ana|t-work|gho_/);
+
+    const plain = fetchFn.getMockImplementation()!;
+    let answer = () => Response.json({ full_name: "ana-acme/new-thing", default_branch: "main" }, { status: 201 });
+    fetchFn.mockImplementation(async (url, init) => (init?.method === "POST" ? answer() : plain(url, init)));
+    const ask = { login: "ana-acme", name: "new-thing", private: true };
+    expect(await tools.createRepo(ask)).toEqual({ repo: "ana-acme/new-thing", branch: "main" });
+    const [url, sent] = fetchFn.mock.calls.at(-1)!;
+    expect(String(url)).toBe("https://api.github.com/user/repos");
+    expect(new Headers(sent?.headers).get("authorization")).toBe("Bearer t-work");
+    expect(JSON.parse(String(sent?.body))).toEqual({ name: "new-thing", private: true, auto_init: true });
+    // It has no copy here, so what a task signs in with is remembered by name.
+    expect(await tools.signInFor("ana-acme/new-thing")).toBe("t-work");
+    expect(await readFile(join(home, "data", "tools.json"), "utf8")).not.toMatch(/t-ana|t-work/);
+
+    for (const [status, trouble] of [[422, "taken"], [403, "refused"], [502, "unknown"]] as const) {
+      answer = () => Response.json({}, { status });
+      expect(await tools.createRepo(ask)).toEqual({ trouble });
+    }
+  });
+
+  it("never makes a repo with another account's sign-in", async () => {
+    await repo("Projects/app", "https://github.com/ana/app.git");
+    const { tools, fetchFn } = computer({ gh: false, stored: "t-ana" });
+    expect(await tools.createRepo({ login: "ana-acme", name: "x", private: true })).toEqual({ trouble: "signed-out" });
+    expect(fetchFn.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 
   it("uses git's own sign-in without gh, and one account needs no name for what it's for", async () => {

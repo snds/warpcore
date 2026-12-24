@@ -90,11 +90,26 @@ const claudeEnv = (scratch: string) => ({
   CLAUDE_CODE_DISABLE_CRON: "1",
 });
 
+/** A sign-in for one git command, in its environment only: never on its command line, in a file, or sent anywhere but github.com. */
+const withToken = (token: string, env: Record<string, string | undefined>): Record<string, string> => {
+  // After any settings the environment already gives git, such as a proxy's.
+  const at = Number(env.GIT_CONFIG_COUNT) || 0;
+  return {
+    GIT_CONFIG_COUNT: String(at + 2),
+    [`GIT_CONFIG_KEY_${at}`]: "http.https://github.com/.extraHeader",
+    [`GIT_CONFIG_VALUE_${at}`]: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+    [`GIT_CONFIG_KEY_${at + 1}`]: "http.followRedirects",
+    [`GIT_CONFIG_VALUE_${at + 1}`]: "false",
+  };
+};
+
 export type ComputerParts = {
   /** Claude Code's file, once it's known to be here and signed in. */
   claude: () => string | null;
   /** The person's own copy of a repo, by `owner/name`, for when the network is away. */
   repoDir?: (repo: string) => Promise<string | null>;
+  /** This computer's GitHub sign-in for a repo, by `owner/name`, for one git can't reach by itself. */
+  signIn?: (repo: string) => Promise<string | null>;
   find?: typeof findProgram;
   ask?: typeof ask;
   platform?: NodeJS.Platform;
@@ -102,7 +117,7 @@ export type ComputerParts = {
   env?: Record<string, string>;
 };
 
-export function createComputer(root: string, { claude, repoDir = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; place: ClaudePlace; stop: () => void } {
+export function createComputer(root: string, { claude, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; place: ClaudePlace; stop: () => void } {
   const open = new Map<string, { stop: () => Promise<void>; kill: () => void }>();
   // Left by a run that ended with the app. One server holds this computer's folder, so nothing here is in use.
   const swept = rm(root, { recursive: true, force: true }).catch(() => undefined);
@@ -147,8 +162,8 @@ export function createComputer(root: string, { claude, repoDir = async () => nul
         void it.done.then(() => running.delete(it));
         return it;
       };
-      const runGit = async (args: string[]): Promise<boolean> => {
-        const it = track(start(git, args, { cwd: workdir, env: gitEnv }));
+      const runGit = async (args: string[], more: Record<string, string> = {}): Promise<boolean> => {
+        const it = track(start(git, args, { cwd: workdir, env: { ...gitEnv, ...more } }));
         const timer = setTimeout(it.stop, FETCH_MS);
         let code = -1;
         try {
@@ -189,13 +204,18 @@ export function createComputer(root: string, { claude, repoDir = async () => nul
         if (repo) {
           const name = /^https:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(repo.remote)?.[1];
           const here = name ? await repoDir(name) : null;
-          const fetched = async (from: string, ref: string) => runGit(["fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", from, ref]);
+          const fetched = async (from: string, ref: string, more?: Record<string, string>) => runGit(["fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", from, ref], more);
+          const signedIn = async () => {
+            const token = name ? await signIn(name) : null;
+            return token !== null && fetched(repo.remote, repo.baseRef, withToken(token, gitEnv));
+          };
           const own = here ? ((await said(git, ["-C", here, "config", "--get", "remote.origin.url"]))?.trim() ?? null) : null;
           const base = repo.baseRef.replace(/^refs\/heads\//, "");
-          // The repo's own address first. Then as git reaches it from the person's copy, such as an SSH name, and last the
+          // The repo's own address first, then with the sign-in Warpcore knows is its account's. Then as git reaches it from the person's copy, such as an SSH name, and last the
           // branch as that copy last saw it.
           const got =
             (await fetched(repo.remote, repo.baseRef)) ||
+            (await signedIn()) ||
             (own !== null && own !== repo.remote && (await fetched(own, repo.baseRef))) ||
             (here !== null && ((await fetched(here, `refs/remotes/origin/${base}`)) || (await fetched(here, `refs/heads/${base}`))));
           if (!got) throw new SandboxError("invalid", NO_REPO_HERE);

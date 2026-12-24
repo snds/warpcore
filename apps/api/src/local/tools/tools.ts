@@ -3,10 +3,11 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { AccountKind, type LinkGitHubRequest, type ToolsHere } from "@warpcore/contracts/this-computer";
+import { AccountKind, GitHubRepoName, type LinkGitHubRequest, type NewRepoRequest, type NewRepoResponse, type ReposHere, type ToolsHere } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { synapseDataDir } from "../../workspace/find-synapse";
 import { command, environment, findProgram, run } from "../models/programs";
+import { mainBranch } from "../workspace-projects";
 import { accountFor, findRepos, kindsOf, readGhHosts, readIncludes, readSshNames, type Repo } from "./github";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -25,8 +26,14 @@ type Kept = z.infer<typeof Kept>;
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ASKPASS: "", SSH_ASKPASS: "", GH_PROMPT_DISABLED: "1" };
 const SIGN_IN_MS = 10 * 60_000;
 const API_MS = 8_000;
+const CREATE_MS = 20_000;
 /** Owners asked about in one look. Past this, the rest ask the person. */
 const MAX_OWNERS = 12;
+
+/** GitHub's answer to a new repo, as far as it's read. */
+const Made = z.object({ full_name: GitHubRepoName, default_branch: z.string().min(1).max(255) });
+/** `taken`: the account has one by that name. `refused`: the sign-in may not make repos. `unknown`: no answer, so it may be there. */
+export type NewRepoTrouble = "signed-out" | "taken" | "refused" | "unknown";
 
 export type ToolParts = { find: typeof findProgram; run: typeof run; spawn: typeof spawn; home: string; platform: NodeJS.Platform };
 
@@ -73,6 +80,8 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
       return null;
     }
   };
+
+  const short = (dir: string) => (relative(home, dir).startsWith("..") ? dir : join("~", relative(home, dir)));
 
   /** What git's own keeper has for github.com. */
   const fromGit = async (git: string, username?: string) => {
@@ -168,7 +177,6 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     await keep((kept) => {
       kept.seen = by.flatMap<SeenRepo>(({ login, repos: mine }) => mine.map((it) => ({ repo: it.repo, dir: it.dir, kind: kind[login] ?? null, login }))).concat(unmatched.map((it) => ({ repo: it.repo, dir: it.dir, kind: null })));
     }).catch(() => undefined);
-    const short = (dir: string) => (relative(home, dir).startsWith("..") ? dir : join("~", relative(home, dir)));
     github = {
       state: accounts.length > 0 ? "ready" : "signed-out",
       accounts: by.map(({ login, repos: mine }) => {
@@ -203,12 +211,48 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     /** The repos the last look found, from what it kept: asking again could wake a keychain. */
     repos: async (): Promise<SeenRepo[]> => (await read()).seen,
 
+    /** The same repos, one row each, for a list to pick from. */
+    reposHere: async (): Promise<ReposHere> => {
+      const { accounts } = (await status()).github;
+      const each = new Map((await read()).seen.map((it) => [it.repo.toLowerCase(), it] as const));
+      const repos = await Promise.all([...each.values()].map(async (it) => ({ repo: it.repo, branch: await mainBranch(it.dir), folder: short(it.dir), kind: it.kind })));
+      return { repos: repos.sort((a, b) => a.repo.localeCompare(b.repo)), accounts: accounts.map(({ login, kind }) => ({ login, kind })) };
+    },
+
+    /** Makes a repo in one of the accounts signed in here. Only on the person's own press: it's real, on GitHub. */
+    createRepo: async ({ login, name, private: hidden }: NewRepoRequest): Promise<NewRepoResponse | { trouble: NewRepoTrouble }> => {
+      const [gh, git] = [await find("gh"), await findGit()];
+      const said = gh ? await ask(gh, ["auth", "token", "--hostname", "github.com", "--user", login], { env: QUIET }) : null;
+      const token = (said?.ok && said.out.trim()) || (git ? await fromGit(git, login) : null);
+      // git's keeper may answer with another account's: a repo must never land in the wrong one.
+      const who = token ? (await askGitHub("/user", token))?.login : null;
+      if (!token || typeof who !== "string" || !same(who, login)) return { trouble: "signed-out" };
+      try {
+        const response = await fetchFn("https://api.github.com/user/repos", {
+          method: "POST",
+          redirect: "error",
+          headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "warpcore", "content-type": "application/json" },
+          body: JSON.stringify({ name, private: hidden, auto_init: true }),
+          signal: AbortSignal.timeout(CREATE_MS),
+        });
+        if (response.status === 422) return { trouble: "taken" };
+        if (!response.ok) return { trouble: response.status < 500 ? "refused" : "unknown" };
+        const made = Made.parse(await response.json());
+        // Whose it is, for the tasks that work in it: it has no copy here to tell from.
+        await keep((kept) => void (kept.repos[made.full_name] = login)).catch(() => undefined);
+        return { repo: made.full_name, branch: made.default_branch };
+      } catch {
+        return { trouble: "unknown" };
+      }
+    },
+
     /**
      * The sign-in for one repo, for a change the person just accepted: its own account's, or the one this computer
      * uses for GitHub when nothing says. Asked of gh or git each time, never kept in a file.
      */
     signInFor: async (repo: string): Promise<string | null> => {
-      const login = (await read()).seen.find((it) => same(it.repo, repo))?.login;
+      const kept = await read();
+      const login = kept.seen.find((it) => same(it.repo, repo))?.login ?? Object.entries(kept.repos).find(([name]) => same(name, repo))?.[1];
       const [gh, git] = [await find("gh"), await findGit()];
       const said = gh ? await ask(gh, ["auth", "token", "--hostname", "github.com", ...(login ? ["--user", login] : [])], { env: QUIET }) : null;
       return (said?.ok && said.out.trim()) || (git ? ((login && (await fromGit(git, login))) || (login ? null : await fromGit(git))) : null);

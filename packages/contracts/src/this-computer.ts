@@ -86,6 +86,18 @@ export type ToolsHere = z.infer<typeof ToolsHere>;
 export const LinkGitHubRequest = z.union([z.object({ repo: GitHubRepoName, login: GitHubName }).strict(), z.object({ kinds: z.record(GitHubName, AccountKind) }).strict()]);
 export type LinkGitHubRequest = z.infer<typeof LinkGitHubRequest>;
 
+/** GET /api/this-computer/tools/repos: the GitHub repos on this computer, to pick one from, and the accounts a new one can go in. */
+export const ReposHere = z.object({
+  repos: z.array(z.object({ repo: GitHubRepoName, /** The branch a copy starts from. */ branch: z.string(), folder: z.string(), kind: AccountKind.nullable() })),
+  accounts: z.array(z.object({ login: GitHubName, kind: AccountKind.nullable() })),
+});
+export type ReposHere = z.infer<typeof ReposHere>;
+/** POST /api/this-computer/tools/repos: makes a repo on GitHub, with a README so there's a branch to start from. */
+export const NewRepoRequest = z.object({ login: GitHubName, name: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/), private: z.boolean() }).strict();
+export type NewRepoRequest = z.infer<typeof NewRepoRequest>;
+export const NewRepoResponse = z.object({ repo: GitHubRepoName, branch: z.string() });
+export type NewRepoResponse = z.infer<typeof NewRepoResponse>;
+
 /** GET /api/this-computer/projects: the workspace's projects that aren't in Warpcore yet. */
 export const WorkspaceProject = z.object({
   folder: WorkspaceFolder,

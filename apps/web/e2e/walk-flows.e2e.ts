@@ -5,6 +5,7 @@ import { flow, recordFlows } from "./support/flow";
 import { calls, HARBOUR, MADE_PROJECT, NEW_CHAT, PLANS, QUESTION, said, serve } from "./support/home-api";
 import { KEY, open as openProviders, row as providerRow } from "./support/providers-api";
 import { askQuestion, baseTask, BLOCKED, detail, LIST, listId, makingChats, newFake, open as openTask, openList, propose, row as taskRow, TASK } from "./support/tasks-api";
+import { pickRepo } from "./support/pick-repo";
 
 /**
  * Each flow in design/flows/ walked end to end in one tab (design harness G1, UX-17), and each step
@@ -157,7 +158,8 @@ test.describe("on a laptop", () => {
     f.reached("STEP-05.01");
     const form = page.getByRole("dialog", { name: "New task" });
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt");
-    await f.submit(form.getByRole("textbox", { name: "Repo" }), "https://github.com/snds/hello.git", form.getByRole("button", { name: "Plan" }));
+    await pickRepo(form, "https://github.com/snds/hello.git", f.click);
+    await f.click(form.getByRole("button", { name: "Plan" }));
     await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
     f.reached("STEP-05.02");
     await f.click(detail(page).getByRole("button", { name: "Start" }));
@@ -187,7 +189,8 @@ test.describe("on a laptop", () => {
     await makingChats(page, fake, true);
     const form = page.getByRole("dialog", { name: "New task" });
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-    await f.submit(form.getByRole("textbox", { name: "Repo" }), "https://github.com/snds/hello.git", form.getByRole("button", { name: "Plan" }));
+    await pickRepo(form, "https://github.com/snds/hello.git", f.click);
+    await f.click(form.getByRole("button", { name: "Plan" }));
     // Told why, with what was typed kept, so Plan again works.
     await expect(form).toContainText("Check the task");
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello");
