@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { calls, HARBOUR, serve } from "./support/home-api";
 import { walk } from "./support/walk";
+import { pickRepo } from "./support/pick-repo";
 
 /**
  * The top tasks of a project's settings (design/screens/SCR-project-settings), each done from a
@@ -32,7 +33,8 @@ test("TASK-SCR-project-settings.2: add a repo or folder", async ({ page }) => {
   const w = walk("SCR-project-settings", "TASK-SCR-project-settings.2");
   await w.click(section(page, /^Repos/));
   const add = page.getByRole("form", { name: "Add a repo" });
-  await w.submit(add.getByRole("textbox", { name: "Repo address" }), "https://github.com/snds/harbour.git", add.getByRole("button", { name: "Add" }));
+  await pickRepo(add, "https://github.com/snds/harbour.git", w.click);
+    await w.click(add.getByRole("button", { name: "Add" }));
   await expect.poll(() => calls.patched).toEqual([{ repos: [{ remote: "https://github.com/snds/harbour.git", baseRef: "main" }], defaultRepo: "https://github.com/snds/harbour.git" }]);
   w.done();
 });

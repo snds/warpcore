@@ -6,6 +6,7 @@ import { wordsFor } from "../tasks/task-block";
 import { When } from "../shell/when";
 import { KIND_WORDS, scheduleWords } from "./words";
 import { useFieldCheck } from "../layout/field-check";
+import { NO_REPO_HELP, RepoPicker } from "../tasks/repo-picker";
 
 export type Repeat = "once" | "daily" | "weekdays" | "weekly" | "monthly";
 
@@ -156,8 +157,7 @@ export function NewAutomation({
   const working = kind === "task";
   const capUsd = /^\$?\d+(\.\d{1,2})?$/.test(cap.trim()) ? Number(cap.trim().replace(/^\$/, "")) : null;
   const badCap = working && (capUsd === null || capUsd > 10);
-  const badRepo = working && repo.trim() !== "" && !/^https:\/\/[^\s]+$/.test(repo.trim());
-  const ready = what.trim().length > 0 && schedule !== null && !past && !badCap && !badRepo;
+  const ready = what.trim().length > 0 && schedule !== null && !past && !badCap;
   const text = what.trim();
   const noWords = asked && !text ? (asking ? "Say what to ask." : working ? "Say what to do." : "Say what to remind you of.") : undefined;
   const noTime = asked && schedule === null;
@@ -183,7 +183,7 @@ export function NewAutomation({
       if (editing) {
         const saved = await api.updateAutomation(
           editing.id,
-          asking ? { title, instructions: text, schedule } : working ? { title, instructions: text, schedule, repo: repo.trim() || null, spendCapUsd: capUsd } : { title: text, schedule },
+          asking ? { title, instructions: text, schedule } : working ? { title, instructions: text, schedule, repo: repo || null, spendCapUsd: capUsd } : { title: text, schedule },
         );
         onMade(saved);
         onOpenChange(false);
@@ -194,7 +194,7 @@ export function NewAutomation({
         asking
           ? { kind, title, instructions: text, schedule, enabled: true, ...where }
           : working
-            ? { kind, title, instructions: text, schedule, enabled: true, repo: repo.trim() || null, spendCapUsd: capUsd, ...where }
+            ? { kind, title, instructions: text, schedule, enabled: true, repo: repo || null, spendCapUsd: capUsd, ...where }
             : { kind, title: text, schedule, enabled: true, ...where },
       );
       onMade(made);
@@ -281,7 +281,7 @@ export function NewAutomation({
         </div>
         {working && (
           <div className="grid grid-cols-2 gap-4">
-            <TextField label="Repo" value={repo} disabled={busy} placeholder="https://github.com/…" autoComplete="off" invalid={badRepo} error={badRepo ? "An https address." : "Optional. Without one, it starts in an empty folder."} onChange={(event) => setRepo(event.target.value)} />
+            <RepoPicker value={repo} project={projectId ?? editing?.projectId ?? null} disabled={busy} helper={repo ? undefined : NO_REPO_HELP} onChange={(next) => setRepo(next?.remote ?? "")} />
             <TextField label="Spend up to, per run" value={cap} disabled={busy} inputMode="decimal" leading="$" invalid={badCap} error={badCap ? "$0 to $10." : undefined} onChange={(event) => setCap(event.target.value)} />
           </div>
         )}

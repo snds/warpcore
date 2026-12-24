@@ -14,7 +14,7 @@ tasks:
     walkthrough: apps/web/e2e/walk-project-settings.e2e.ts
   - id: TASK-SCR-project-settings.2
     goal: "Add a repo or folder"
-    step_target: 3
+    step_target: 4 # Repos, open the list, pick, Add: nobody has to remember an address (2026-12-24)
     walkthrough: apps/web/e2e/walk-project-settings.e2e.ts
   - id: TASK-SCR-project-settings.3
     goal: "Make the project inactive"

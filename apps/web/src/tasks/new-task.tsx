@@ -22,6 +22,7 @@ import {
 } from "@unicron/ui";
 import { DEFAULT_TASK_ALIAS, DEFAULT_TASK_CAP_USD, TaskRepo, type AliasInfo, type Session, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
+import { useConversation } from "../chat/conversation-state";
 import { aliasLabel } from "../chat/auto-alias";
 import { NEW_TASK_PATH, TASKS_PATH, taskPath } from "../chat/route";
 import { ChatPicker } from "../shell/chat-picker";
@@ -29,7 +30,7 @@ import { useUndoToast } from "../shell/toasts";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count, meta } from "../shell/format";
 import { goBack, navigate, openBeside, useRoute } from "../shell/navigation";
-import { RepoPicker, repoName } from "./repo-picker";
+import { BRANCH_ERROR, NO_REPO_HELP, RepoPicker, repoName } from "./repo-picker";
 import { wordsFor } from "./task-block";
 import { useFieldCheck } from "../layout/field-check";
 
@@ -155,11 +156,8 @@ export function seedDraft(sessionId: string | undefined, from: NewTaskFrom | und
   });
 }
 
-export const BRANCH_ERROR = "That isn't a branch name.";
 export const CAP_ERROR = "From $0 to $10, in whole cents.";
 export const NEEDS = "Enter a task.";
-/** Under the Repo field: a task without one works in an empty folder. */
-export const NO_REPO_HELP = "Optional. Without one, it starts in an empty folder.";
 
 const branchProblem = (ref: string) => (!TaskRepo.shape.baseRef.safeParse(ref.trim() || "main").success ? BRANCH_ERROR : null);
 /** The cap typed, in dollars, or null when it isn't $0 to $10 in whole cents. */
@@ -291,6 +289,8 @@ const overlineOf = (d: Draft) => (d.remote ? repoName(d.remote) : undefined);
 /** The fields, in order: Task, Chat, Repo and Branch, Alias, Budget cap, Review, and the plan from an earlier task. */
 function TaskForm({ form, phone, task }: { form: Form; phone: boolean; task: Ref<HTMLTextAreaElement> }) {
   const { d, aliases, alias, busy, touched, setTouched, errors, asked } = form;
+  const { sessions } = useConversation();
+  const chat = sessions.find((s) => s.id === d.chat);
   const aliasLabelId = useId();
   const aliasHelpId = useId();
   const blur = (field: keyof typeof touched) => () => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
@@ -298,7 +298,8 @@ function TaskForm({ form, phone, task }: { form: Form; phone: boolean; task: Ref
   const repoField = (
     <RepoPicker
       value={d.remote}
-      chat={d.chat}
+      project={chat?.projectId ?? null}
+      work={chat?.partition === "work"}
       disabled={busy}
       helper={d.remote ? undefined : NO_REPO_HELP}
       onChange={(repo) => setDraft({ remote: repo?.remote ?? "", baseRef: repo?.baseRef ?? "main", repoTyped: true })}

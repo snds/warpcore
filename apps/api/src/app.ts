@@ -35,7 +35,7 @@ import { automationRoutes } from "./automations/routes";
 import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
 import { CHECKIN_ALIAS, checkinRunner } from "./automations/checkin";
-import { scheduledTaskRunner } from "./automations/task-runner";
+import { githubName, scheduledTaskRunner } from "./automations/task-runner";
 import type { AutomationRuntime } from "./automations/scheduler";
 import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
@@ -183,7 +183,13 @@ export function createApp(
     automationRuntime.checkin = checkinRunner({ sessions: store, replies, alias });
   }
   if (automationRuntime && tasks) {
-    automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
+    // Its repo is kept without a branch, so the repo's own is found when it runs: from the person's projects, else this computer's copy.
+    const branchOf = async (ownerSub: string, remote: string) => {
+      const same = (it: string) => githubName(it) === githubName(remote);
+      const named = (await projects?.list(ownerSub))?.flatMap((p) => p.repos).find((it) => same(it.remote))?.baseRef;
+      return named ?? (await thisComputer?.tools.reposHere())?.repos.find((it) => same(`https://github.com/${it.repo}`))?.branch ?? null;
+    };
+    automationRuntime.task = scheduledTaskRunner({ branchOf, sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   app.route("/connectors/apps", connectedAppRoutes(connectedApps, isOwner));
