@@ -127,7 +127,7 @@ const chatGateway = localModels ? tracedGateway(localModels.gateway) : config.ga
 // On one computer there's no VM and no key service: the person's own Claude Code works in a copy of the repo.
 const computer =
   local?.folder && localModels && tools
-    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null })
+    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null, signIn: tools.signInFor })
     : null;
 const taskParts =
   computer && localModels

@@ -1,14 +1,21 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, LinkGitHubRequest, OpenAtLogin, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
-import type { Tools } from "./tools/tools";
+import type { NewRepoTrouble, Tools } from "./tools/tools";
 import type { PastWorkHere } from "./past-work/past-work";
 import type { Shell } from "./shell";
 import type { LocalModels } from "./models/models";
 import type { WorkspaceProjects } from "./workspace-projects";
 import type { YourServerLink } from "./your-server";
+
+const NO_NEW_REPO: Record<NewRepoTrouble, [409 | 403 | 503, ApiError["error"]]> = {
+  "signed-out": [403, { code: "forbidden", message: "Sign in to that GitHub account again, in Settings, Connectors." }],
+  taken: [409, { code: "conflict", message: "GitHub didn't take that name. You may already have a repo with it." }],
+  refused: [403, { code: "forbidden", message: "This computer's GitHub sign-in can't create repos. Sign in again in Settings, Connectors." }],
+  unknown: [503, { code: "provider_unreachable", message: "GitHub didn't answer, so check there before trying again." }],
+};
 
 export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell };
 
@@ -54,6 +61,15 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
       const change = LinkGitHubRequest.safeParse(await c.req.json().catch(() => null));
       if (!change.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "Say which repo or account." } }, 400);
       return c.json<ToolsHere>(await tools.link(change.data));
+    })
+    .get("/tools/repos", async (c) => c.json<ReposHere>(await tools.reposHere()))
+    .post("/tools/repos", async (c) => {
+      const body = NewRepoRequest.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("A name can use letters, numbers, dots, dashes, and underscores."), 400);
+      const made = await tools.createRepo(body.data);
+      if (!("trouble" in made)) return c.json<NewRepoResponse>(made, 201);
+      const [status, error] = NO_NEW_REPO[made.trouble];
+      return c.json<ApiError>({ error }, status);
     })
     .get("/projects", async (c) => c.json<WorkspaceProjectsResponse>({ projects: await projects.list(c.get("identity").sub) }))
     .post("/projects", async (c) => {

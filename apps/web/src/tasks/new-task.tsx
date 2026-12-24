@@ -29,6 +29,7 @@ import { useUndoToast } from "../shell/toasts";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count, meta } from "../shell/format";
 import { goBack, navigate, openBeside, useRoute } from "../shell/navigation";
+import { RepoPicker, repoName } from "./repo-picker";
 import { wordsFor } from "./task-block";
 import { useFieldCheck } from "../layout/field-check";
 
@@ -79,7 +80,7 @@ export type Draft = {
   instructions: string;
   remote: string;
   baseRef: string;
-  /** The person typed a repo or a branch, so nothing fills them in any more. */
+  /** The person picked a repo or typed a branch, so nothing fills them in any more. */
   repoTyped: boolean;
   /** The chosen alias; null until chosen, when it shows coding (or the first). */
   alias: string | null;
@@ -154,17 +155,12 @@ export function seedDraft(sessionId: string | undefined, from: NewTaskFrom | und
   });
 }
 
-/** Where a task works, for the overline: `snds/lockdown`. */
-const repoPath = (remote: string) => remote.trim().replace(/^https:\/\/[^/]+\//, "").replace(/\.git$/, "");
-
-export const REPO_ERROR = "Use an https address outside this server, with no login in it.";
 export const BRANCH_ERROR = "That isn't a branch name.";
 export const CAP_ERROR = "From $0 to $10, in whole cents.";
 export const NEEDS = "Enter a task.";
 /** Under the Repo field: a task without one works in an empty folder. */
 export const NO_REPO_HELP = "Optional. Without one, it starts in an empty folder.";
 
-const repoProblem = (remote: string) => (remote.trim() && !TaskRepo.shape.remote.safeParse(remote).success ? REPO_ERROR : null);
 const branchProblem = (ref: string) => (!TaskRepo.shape.baseRef.safeParse(ref.trim() || "main").success ? BRANCH_ERROR : null);
 /** The cap typed, in dollars, or null when it isn't $0 to $10 in whole cents. */
 export function capValue(text: string): number | null {
@@ -206,7 +202,7 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
   const [problem, setProblem] = useState<string | null>(null);
   const formId = useId();
   const { asked, pass, clear } = useFieldCheck(formId);
-  const [touched, setTouched] = useState({ repo: false, branch: false, cap: false });
+  const [touched, setTouched] = useState({ branch: false, cap: false });
 
   // A chat's newest task says where its work happens, until the person says otherwise.
   useEffect(() => {
@@ -243,17 +239,17 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
 
   const names = aliases?.map((a) => a.alias) ?? [];
   const alias = d.alias ?? (names.includes(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : (names[0] ?? DEFAULT_TASK_ALIAS));
-  const errors = { repo: repoProblem(d.remote), branch: branchProblem(d.baseRef), cap: d.cap === "" ? null : capValue(d.cap) === null ? CAP_ERROR : null };
-  const ready = d.instructions.trim() !== "" && !(errors.repo ?? (d.remote.trim() ? errors.branch : null) ?? errors.cap);
+  const errors = { branch: d.remote ? branchProblem(d.baseRef) : null, cap: d.cap === "" ? null : capValue(d.cap) === null ? CAP_ERROR : null };
+  const ready = d.instructions.trim() !== "" && !(errors.branch ?? errors.cap);
 
   const plan = async () => {
     if (busy) return;
     // Marks what is wrong now. A field that is right keeps waiting for focus to leave it before it says anything.
-    if (!ready) setTouched((t) => ({ repo: t.repo || !!errors.repo, branch: t.branch || !!errors.branch, cap: t.cap || !!errors.cap }));
+    if (!ready) setTouched((t) => ({ branch: t.branch || !!errors.branch, cap: t.cap || !!errors.cap }));
     if (!pass(ready)) return;
     setBusy(true);
     setProblem(null);
-    const repo = d.remote.trim() ? { remote: d.remote.trim(), baseRef: d.baseRef.trim() || "main" } : null;
+    const repo = d.remote ? { remote: d.remote, baseRef: d.baseRef.trim() || "main" } : null;
     const cap = capValue(d.cap);
     try {
       let into = d.chat;
@@ -275,7 +271,7 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
       });
       if (repo) rememberRepo(repo);
       discard();
-      setTouched({ repo: false, branch: false, cap: false });
+      setTouched({ branch: false, cap: false });
       done(created);
     } catch (err) {
       setProblem(wordsFor(err));
@@ -289,30 +285,23 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
 
 type Form = ReturnType<typeof useNewTask>;
 
-/** The overline: `New task`, then `· snds/lockdown` once the repo is a good one. */
-const overlineOf = (d: Draft) => meta("New task", d.remote.trim() && !repoProblem(d.remote) ? repoPath(d.remote) : null);
+/** The overline: the repo alone. The heading and the fields already say it's a new task. */
+const overlineOf = (d: Draft) => (d.remote ? repoName(d.remote) : undefined);
 
 /** The fields, in order: Task, Chat, Repo and Branch, Alias, Budget cap, Review, and the plan from an earlier task. */
-function Fields({ form, phone, task }: { form: Form; phone: boolean; task: Ref<HTMLTextAreaElement> }) {
+function TaskForm({ form, phone, task }: { form: Form; phone: boolean; task: Ref<HTMLTextAreaElement> }) {
   const { d, aliases, alias, busy, touched, setTouched, errors, asked } = form;
   const aliasLabelId = useId();
   const aliasHelpId = useId();
   const blur = (field: keyof typeof touched) => () => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
 
   const repoField = (
-    <TextField
-      label="Repo"
-      placeholder="https://github.com/you/repo.git"
-      inputMode="url"
-      autoComplete="off"
-      autoCapitalize="off"
-      spellCheck={false}
-      disabled={busy}
+    <RepoPicker
       value={d.remote}
-      helper={NO_REPO_HELP}
-      error={touched.repo ? errors.repo : undefined}
-      onBlur={blur("repo")}
-      onChange={(e) => setDraft({ remote: e.target.value, repoTyped: true })}
+      chat={d.chat}
+      disabled={busy}
+      helper={d.remote ? undefined : NO_REPO_HELP}
+      onChange={(repo) => setDraft({ remote: repo?.remote ?? "", baseRef: repo?.baseRef ?? "main", repoTyped: true })}
     />
   );
   const branchField = (
@@ -385,10 +374,10 @@ function Fields({ form, phone, task }: { form: Form; phone: boolean; task: Ref<H
         onChange={(e) => setDraft({ instructions: e.target.value })}
       />
       <ChatPicker value={d.chat} onChange={(chat) => setDraft({ chat })} also={d.made} disabled={busy} helper="The plan, questions and changes stay with this chat." />
-      {phone ? (
+      {phone || !d.remote ? (
         <>
           {repoField}
-          {branchField}
+          {d.remote && branchField}
         </>
       ) : (
         <div className="grid grid-cols-3 items-start gap-4">
@@ -529,7 +518,7 @@ function NewTaskDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
         }}
         onKeyDown={(e) => pressesPlan(e, () => void plan())}
       >
-        <Fields form={form} phone={false} task={task} />
+        <TaskForm form={form} phone={false} task={task} />
         {problem && <Banner tone="critical" size="compact" body={problem} />}
       </form>
     </AdaptiveDialog>
@@ -592,7 +581,7 @@ export function NewTaskScreen() {
         }}
         onKeyDown={(e) => pressesPlan(e, () => void plan())}
       >
-        <Fields form={form} phone task={task} />
+        <TaskForm form={form} phone task={task} />
         {problem && <Banner tone="critical" size="compact" body={problem} />}
       </form>
     </div>

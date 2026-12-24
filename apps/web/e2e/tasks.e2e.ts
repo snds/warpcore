@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { pullToRefresh } from "./support/pull";
 import { expectNoBlockingViolations, settled } from "./support/axe";
 import { BLOCKED, DIFF, LIST, NOW, OTHER, TASK, ago, askQuestion, attention, baseTask, detail, listId, makingChats, newFake, open, openList, place, places, propose, row, sections, session, tasksNav, type Fake } from "./support/tasks-api";
+import { openRepos, pickRepo } from "./support/pick-repo";
 
 /**
  * Tasks in the Tasks section: the list at `/tasks`, a task at `/tasks/<id>`, its changes at
@@ -32,7 +33,7 @@ test.describe("on a laptop", () => {
     await picker.getByRole("option", { name: /Repo work/ }).click();
     await expect(form.getByRole("button", { name: "Chat Repo work" })).toBeVisible();
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt\n- tidy the README");
-    await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
+    await pickRepo(form, "https://github.com/snds/hello.git");
     await form.getByRole("button", { name: "Plan" }).click();
 
     // The task opens on its plan, at its own address. The plan waits, however long: nothing starts it but Start.
@@ -444,7 +445,7 @@ test.describe("a task that stopped or failed", () => {
     await detail(page).getByRole("button", { name: "New task from this one" }).click();
     const form = page.getByRole("dialog", { name: "New task" });
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
-    await expect(form.getByRole("textbox", { name: "Repo" })).toHaveValue("https://github.com/snds/hello.git");
+    await expect(form.getByRole("button", { name: "Repo snds/hello" })).toBeVisible();
     await expect(form.getByRole("button", { name: "Chat Repo work" })).toBeVisible();
     expect(fake.sent).toEqual([]);
   });
@@ -478,10 +479,11 @@ test.describe("New task, on a laptop", () => {
     const form = page.getByRole("dialog", { name: "New task" });
     await expect(form.getByRole("button", { name: "Chat New chat" })).toBeVisible();
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt");
-    // The title mirrors the task's first line; the overline names the repo once it's a good one.
+    // The title mirrors the task's first line; above it is only the repo.
     await expect(form.getByRole("heading")).toContainText("Say hello");
-    await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
-    await expect(form).toContainText("New task · snds/hello");
+    await pickRepo(form, "https://github.com/snds/hello.git");
+    await expect(form.getByText("snds/hello", { exact: true })).toHaveCount(2);
+    await expect(form.getByRole("textbox", { name: "Branch" })).toHaveValue("main");
     await form.getByRole("button", { name: "Plan" }).click();
     await expect(form.getByRole("alert").filter({ hasText: "Check the task" })).toBeVisible();
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt");
@@ -493,7 +495,7 @@ test.describe("New task, on a laptop", () => {
     expect(fake.sent[0]!.body).toEqual({ title: "Say hello", partition: "personal" });
   });
 
-  test("checks the repo when focus leaves it, and refuses a cap out of range before sending", async ({ page }) => {
+  test("refuses a repo inside this server, and a cap out of range before sending", async ({ page }) => {
     const fake = newFake();
     await open(page, "/tasks/new", fake);
     await makingChats(page, fake);
@@ -503,14 +505,12 @@ test.describe("New task, on a laptop", () => {
     await expect(form.getByRole("textbox", { name: "Task" })).toHaveAccessibleDescription("Enter a task.");
     await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-    const repo = form.getByRole("textbox", { name: "Repo" });
-    await repo.fill("http://localhost/hello.git");
-    await expect(repo).not.toHaveAttribute("aria-invalid", "true");
-    await repo.press("Tab");
-    await expect(repo).toHaveAttribute("aria-invalid", "true");
-    await expect(form.getByText("Use an https address outside this server, with no login in it.").first()).toBeVisible();
-    await repo.fill("https://github.com/snds/hello.git");
-    await expect(repo).not.toHaveAttribute("aria-invalid", "true");
+    const repos = await openRepos(form);
+    await repos.getByRole("combobox").fill("http://localhost/hello.git");
+    await expect(repos.getByText("Use an https address outside this server, with no login in it.")).toBeVisible();
+    await expect(repos.getByRole("option")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await pickRepo(form, "https://github.com/snds/hello.git");
     const cap = form.getByRole("textbox", { name: "Budget cap" });
     await expect(cap).toHaveValue("2.00");
     await cap.fill("12");
@@ -721,7 +721,7 @@ test.describe("New task and the plan, on a phone", () => {
     await expect(page.getByRole("dialog", { name: "Chat" })).toBeVisible();
     await page.keyboard.press("Escape");
     await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-    await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
+    await pickRepo(form, "https://github.com/snds/hello.git");
     await page.evaluate(() => document.fonts.ready);
     await expectNoBlockingViolations(page);
     // Close keeps the draft.

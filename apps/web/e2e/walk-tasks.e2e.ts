@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { baseTask, detail, LIST, listId, makingChats, newFake, open, openList, place, propose, askQuestion, row, TASK } from "./support/tasks-api";
 import { walk } from "./support/walk";
+import { pickRepo } from "./support/pick-repo";
 
 /**
  * The top tasks of the task screens (design/screens/SCR-tasks, SCR-task, SCR-task-new and
@@ -48,7 +49,8 @@ test("TASK-SCR-task-new.1: say what to do and where", async ({ page }) => {
   const w = walk("SCR-task-new", "TASK-SCR-task-new.1");
   const form = page.getByRole("dialog", { name: "New task" });
   await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt");
-  await w.submit(form.getByRole("textbox", { name: "Repo" }), "https://github.com/snds/hello.git", form.getByRole("button", { name: "Plan" }));
+  await pickRepo(form, "https://github.com/snds/hello.git", w.click);
+    await w.click(form.getByRole("button", { name: "Plan" }));
   await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
   expect(fake.sent.find((s) => s.path === "create")?.body).toMatchObject({ instructions: "Say hello\n- add hello.txt", repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" } });
   w.done();
@@ -66,7 +68,7 @@ test("TASK-SCR-task-new.2: set the model and the budget cap", async ({ page }) =
   const w = walk("SCR-task-new", "TASK-SCR-task-new.2");
   const form = page.getByRole("dialog", { name: "New task" });
   await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-  await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
+  await pickRepo(form, "https://github.com/snds/hello.git");
   await w.click(form.getByRole("radio", { name: "Deep" }));
   await w.submit(form.getByRole("textbox", { name: "Budget cap" }), "5", form.getByRole("button", { name: "Plan" }));
   await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
@@ -80,7 +82,7 @@ test("TASK-SCR-task-new.3: get a plan to check", async ({ page }) => {
   await makingChats(page, fake);
   const form = page.getByRole("dialog", { name: "New task" });
   await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt\n- tidy the README");
-  await form.getByRole("textbox", { name: "Repo" }).fill("https://github.com/snds/hello.git");
+  await pickRepo(form, "https://github.com/snds/hello.git");
   // What to do is written; the task is getting a plan back from it.
   const w = walk("SCR-task-new", "TASK-SCR-task-new.3");
   await w.click(form.getByRole("button", { name: "Plan" }));
