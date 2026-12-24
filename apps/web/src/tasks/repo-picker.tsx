@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { AdaptivePopover, Badge, Button, Command, CommandGroup, CommandInput, CommandItem, CommandList, Field, FieldDescription, FieldLabel, FilterChip, FilterChipGroup, Icon, TextField } from "@unicron/ui";
+import { AdaptivePopover, Badge, Button, Command, CommandGroup, CommandInput, CommandItem, CommandList, Field, FieldDescription, FieldError, FieldLabel, FilterChip, FilterChipGroup, Icon, TextField } from "@unicron/ui";
 import { TaskRepo } from "@warpcore/contracts";
 import { NewRepoRequest, NewRepoResponse, ReposHere } from "@warpcore/contracts/this-computer";
 import { api, apiRequest } from "../chat/api";
@@ -12,7 +12,11 @@ import { useViewer } from "../shell/status";
 
 export const NO_REPO = "No repo";
 export const REPO_ERROR = "Use an https address outside this server, with no login in it.";
+export const BRANCH_ERROR = "That isn't a branch name.";
+/** Under the field: work without a repo starts in an empty folder. */
+export const NO_REPO_HELP = "Optional. Without one, it starts in an empty folder.";
 const RECENT = 5;
+const NONE: readonly TaskRepo[] = [];
 
 type Choice = TaskRepo & { work?: boolean };
 type Account = ReposHere["accounts"][number];
@@ -30,8 +34,8 @@ export function typedRepo(text: string): string | null {
   return TaskRepo.shape.remote.safeParse(address).success ? address : null;
 }
 
-/** Repos to pick from, each once, the likeliest first: the chat's project's, the last ones used, this computer's, then other projects'. */
-function useRepoChoices(chat: string | null) {
+/** Repos to pick from, each once, the likeliest first: the project's own, the last ones used, this computer's, then other projects'. */
+function useRepoChoices(project: string | null, without: readonly TaskRepo[]) {
   const { sessions } = useConversation();
   const projects = useProjects(sessions);
   const here = onThisComputer(useViewer());
@@ -46,9 +50,8 @@ function useRepoChoices(chat: string | null) {
   }, [here]);
 
   const groups = useMemo(() => {
-    const projectId = sessions.find((s) => s.id === chat)?.projectId ?? null;
     const work = new Set(found.repos.filter((it) => it.kind === "work").map((it) => it.repo.toLowerCase()));
-    const seen = new Set<string>();
+    const seen = new Set(without.map((it) => keyOf(it.remote)));
     const once = (repos: readonly TaskRepo[], most = Infinity): Choice[] => {
       const left: Choice[] = [];
       for (const it of repos) {
@@ -60,24 +63,25 @@ function useRepoChoices(chat: string | null) {
       return left;
     };
     return [
-      { heading: "This project", repos: once(projects.find((p) => p.id === projectId)?.repos ?? []) },
+      { heading: "This project", repos: once(projects.find((p) => p.id === project)?.repos ?? []) },
       { heading: "Recent", repos: once(recent, RECENT) },
       { heading: "On this computer", repos: once(found.repos.map((it) => ({ remote: github(it.repo), baseRef: it.branch }))) },
       { heading: "Other projects", repos: once(projects.flatMap((p) => p.repos ?? [])) },
       // Without a computer to look on, a longer past is the next best list.
       { heading: "Earlier", repos: once(recent) },
     ];
-  }, [sessions, projects, chat, recent, found]);
+  }, [projects, project, without, recent, found]);
   return { groups, accounts: found.accounts };
 }
 
-function RepoList({ chat, value, onPick, onNew }: { chat: string | null; value: string; onPick: (repo: TaskRepo | null) => void; onNew: (name: string, accounts: Account[]) => void }) {
+function RepoList({ project, without, none, value, onPick, onNew }: { project: string | null; without: readonly TaskRepo[]; none: boolean; value: string; onPick: (repo: TaskRepo | null) => void; onNew: (name: string, accounts: Account[]) => void }) {
   const [query, setQuery] = useState("");
-  const { groups, accounts } = useRepoChoices(chat);
+  const { groups, accounts } = useRepoChoices(project, without);
   const words = query.trim().toLowerCase();
   const address = typedRepo(query);
   const wrong = !address && /:\/\/|@/.test(words);
   const find = address ? keyOf(address) : words;
+  const added = address !== null && without.some((it) => keyOf(it.remote) === keyOf(address));
   const shown = groups.map((g) => ({ ...g, repos: g.repos.filter((it) => keyOf(it.remote).includes(find)) })).filter((g) => g.repos.length > 0);
   const listed = shown.some((g) => g.repos.some((it) => keyOf(it.remote) === find));
   const chosen = keyOf(value);
@@ -87,7 +91,7 @@ function RepoList({ chat, value, onPick, onNew }: { chat: string | null; value: 
       <CommandInput aria-label="Find a repo" placeholder="Find one, or paste an address" autoCapitalize="off" spellCheck={false} value={query} onValueChange={setQuery} />
       <CommandList>
         <CommandGroup>
-          {address && !listed && (
+          {address && !listed && !added && (
             <CommandItem value="typed" onSelect={() => onPick({ remote: address, baseRef: "main" })}>
               <Icon name="link" />
               <span className="min-w-0 flex-1 truncate">{`Use ${repoName(address)}`}</span>
@@ -99,7 +103,7 @@ function RepoList({ chat, value, onPick, onNew }: { chat: string | null; value: 
               <span className="min-w-0 flex-1 truncate">{words ? `New repo “${query.trim()}”` : "New repo"}</span>
             </CommandItem>
           )}
-          {!words && (
+          {none && !words && (
             <CommandItem value="none" onSelect={() => onPick(null)} aria-current={value === "" ? "true" : undefined}>
               <Icon name="close--outline" />
               <span className="min-w-0 flex-1 truncate">{NO_REPO}</span>
@@ -122,9 +126,9 @@ function RepoList({ chat, value, onPick, onNew }: { chat: string | null; value: 
             })}
           </CommandGroup>
         ))}
-        {words && shown.length === 0 && !address && (
+        {words && shown.length === 0 && (added || !address) && (
           <p role="status" className="px-3 py-2 type-caption text-muted-foreground">
-            {wrong ? REPO_ERROR : "No match. Paste its address to use it."}
+            {added ? "It's already here." : wrong ? REPO_ERROR : "No match. Paste its address to use it."}
           </p>
         )}
       </CommandList>
@@ -191,11 +195,37 @@ function NewRepoDialog({ startName, accounts, work, onMade, onClose }: { startNa
 }
 
 /**
- * Which repo a task works in. It looks like a field and opens a list, in a popover (a sheet on a phone), so nobody
+ * Which repo something works in: a task, an automation, a project. It looks like a field and opens a list, in a popover (a sheet on a phone), so nobody
  * has to remember an address. One that isn't listed can be typed, and on one computer a new one can be made.
  */
-export function RepoPicker({ value, chat, helper, disabled = false, onChange }: { value: string; chat: string | null; helper?: string; disabled?: boolean; onChange: (repo: TaskRepo | null) => void }) {
-  const { sessions } = useConversation();
+export function RepoPicker({
+  value,
+  project,
+  work = false,
+  without = NONE,
+  empty = NO_REPO,
+  required = false,
+  helper,
+  error,
+  disabled = false,
+  onChange,
+}: {
+  value: string;
+  /** The project it's for: that one's repos come first. */
+  project: string | null;
+  /** It's for the work side, so a new repo starts in the work account. */
+  work?: boolean;
+  /** Repos already taken, left out of the list. */
+  without?: readonly TaskRepo[];
+  /** What the field says with none picked. */
+  empty?: string;
+  /** Leaves out the "No repo" row. */
+  required?: boolean;
+  helper?: string;
+  error?: string;
+  disabled?: boolean;
+  onChange: (repo: TaskRepo | null) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [making, setMaking] = useState<{ name: string; accounts: Account[] } | null>(null);
   const labelId = useId();
@@ -210,16 +240,18 @@ export function RepoPicker({ value, chat, helper, disabled = false, onChange }: 
         title="Repo"
         align="start"
         trigger={
-          <Button type="button" variant="outline" block disabled={disabled} aria-haspopup="dialog" aria-labelledby={`${labelId} ${valueId}`} aria-describedby={helper ? helperId : undefined}>
+          <Button type="button" variant="outline" block disabled={disabled} aria-haspopup="dialog" aria-labelledby={`${labelId} ${valueId}`} aria-invalid={error ? true : undefined} aria-describedby={(error ?? helper) ? helperId : undefined}>
             <span id={valueId} className="min-w-0 flex-1 truncate text-left">
-              {value ? repoName(value) : NO_REPO}
+              {value ? repoName(value) : empty}
             </span>
             <Icon name="chevron--down" data-icon="inline-end" />
           </Button>
         }
       >
         <RepoList
-          chat={chat}
+          project={project}
+          without={without}
+          none={!required}
           value={value}
           onPick={(repo) => {
             onChange(repo);
@@ -231,11 +263,11 @@ export function RepoPicker({ value, chat, helper, disabled = false, onChange }: 
           }}
         />
       </AdaptivePopover>
-      {helper && <FieldDescription id={helperId}>{helper}</FieldDescription>}
+      {error ? <FieldError id={helperId}>{error}</FieldError> : helper && <FieldDescription id={helperId}>{helper}</FieldDescription>}
       {making && (
         // Drawn over the page, but still inside the form it was opened from: its Create and its Enter are its own.
         <div className="contents" onSubmit={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}>
-          <NewRepoDialog startName={making.name} accounts={making.accounts} work={sessions.find((s) => s.id === chat)?.partition === "work"} onMade={onChange} onClose={() => setMaking(null)} />
+          <NewRepoDialog startName={making.name} accounts={making.accounts} work={work} onMade={onChange} onClose={() => setMaking(null)} />
         </div>
       )}
     </Field>

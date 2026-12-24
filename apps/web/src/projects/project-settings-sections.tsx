@@ -18,6 +18,7 @@ import { settingsPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { projectsChanged } from "../shell/projects";
 import { useToast, useUndoToast } from "../shell/toasts";
+import { BRANCH_ERROR, RepoPicker } from "../tasks/repo-picker";
 import { wordsFor } from "../tasks/task-block";
 import { useFieldCheck } from "../layout/field-check";
 
@@ -55,8 +56,7 @@ export function ProjectRepos({ project }: { project: Project }) {
   const undoToast = useUndoToast();
   const [address, setAddress] = useState("");
   const [branch, setBranch] = useState("main");
-  const parsed = TaskRepo.safeParse({ remote: address.trim(), baseRef: branch.trim() || "main" });
-  const typed = address.trim() !== "";
+  const parsed = TaskRepo.safeParse({ remote: address, baseRef: branch.trim() || "main" });
   const formId = useId();
   const { asked, pass } = useFieldCheck(formId);
   const add = async () => {
@@ -125,21 +125,26 @@ export function ProjectRepos({ project }: { project: Project }) {
           }}
         >
           <div className="min-w-0 flex-[3_1_16rem]">
-            <TextField
-              label="Repo address"
-              aria-label="Repo address"
-              placeholder="https://github.com/…"
-              autoComplete="off"
+            <RepoPicker
               value={address}
+              project={project.id}
+              work={project.partition === "work"}
+              without={repos}
+              empty="None picked"
+              required
               disabled={busy}
-              invalid={(typed || asked) && !parsed.success}
-              error={(typed || asked) && !parsed.success ? "An https address, and a branch name." : undefined}
-              onChange={(event) => setAddress(event.target.value)}
+              error={asked && !address ? "Pick a repo." : undefined}
+              onChange={(repo) => {
+                setAddress(repo?.remote ?? "");
+                setBranch(repo?.baseRef ?? "main");
+              }}
             />
           </div>
-          <div className="min-w-0 flex-[1_1_8rem]">
-            <TextField label="Branch" autoComplete="off" value={branch} disabled={busy} onChange={(event) => setBranch(event.target.value)} />
-          </div>
+          {address && (
+            <div className="min-w-0 flex-[1_1_8rem]">
+              <TextField label="Branch" autoComplete="off" value={branch} disabled={busy} error={parsed.success ? undefined : BRANCH_ERROR} onChange={(event) => setBranch(event.target.value)} />
+            </div>
+          )}
           <Button type="submit" variant="secondary" loading={busy}>
             Add
           </Button>

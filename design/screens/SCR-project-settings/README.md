@@ -15,7 +15,7 @@
 | Task | Most steps it should take |
 |---|---|
 | Change the project's name or look | 2 |
-| Add a repo or folder | 3 |
+| Add a repo or folder | 4 |
 | Make the project inactive | 3 |
 
 ## What's on it

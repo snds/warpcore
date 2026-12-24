@@ -317,7 +317,8 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${HARBOUR}/settings`));
     await f.click(page.getByRole("button", { name: /^Repos/ }).or(page.getByRole("link", { name: /^Repos/ })).first());
     const add = page.getByRole("form", { name: "Add a repo" });
-    await f.submit(add.getByRole("textbox", { name: "Repo address" }), "https://github.com/snds/harbour.git", add.getByRole("button", { name: "Add" }));
+    await pickRepo(add, "https://github.com/snds/harbour.git", f.click);
+    await f.click(add.getByRole("button", { name: "Add" }));
     await expect.poll(() => calls.patched.length).toBe(1);
     f.reached("STEP-09.02");
   });
@@ -329,11 +330,12 @@ test.describe("on a laptop", () => {
     await page.route(`**/api/projects/${HARBOUR}`, (r) => (r.request().method() === "PATCH" && failing ? r.fulfill(broken) : r.fallback()));
     await page.goto(`/projects/${HARBOUR}/settings/repos`);
     const add = page.getByRole("form", { name: "Add a repo" });
-    await f.submit(add.getByRole("textbox", { name: "Repo address" }), "https://github.com/snds/harbour.git", add.getByRole("button", { name: "Add" }));
+    await pickRepo(add, "https://github.com/snds/harbour.git", f.click);
+    await f.click(add.getByRole("button", { name: "Add" }));
     // Said so, with what was typed kept to try again.
     await expect(page.getByText(/couldn't|didn't save|failed/i).first()).toBeVisible();
     failing = false;
-    await expect(add.getByRole("textbox", { name: "Repo address" })).toHaveValue("https://github.com/snds/harbour.git");
+    await expect(add.getByRole("button", { name: "Repo snds/harbour" })).toBeVisible();
     await f.click(add.getByRole("button", { name: "Add" }));
     await expect.poll(() => calls.patched.length).toBe(1);
   });
