@@ -1,6 +1,6 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Citation, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
@@ -663,6 +663,21 @@ export const importItems = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("import_items_source").on(t.ownerSub, t.source, t.kind, t.sourceId)],
+);
+
+/** Tokens used, by a quarter of an hour, provider and model. GET /api/usage adds them up. */
+export const usageCounts = pgTable(
+  "usage_counts",
+  {
+    slice: timestamp("slice", { withTimezone: true }).notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull(),
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull(),
+    /** Null: nobody gave a price for any of it. */
+    costUsd: numeric("cost_usd", { precision: 14, scale: 6 }),
+  },
+  (t) => [primaryKey({ columns: [t.slice, t.provider, t.model] })],
 );
 
 /**

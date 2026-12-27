@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import type { ClaudeCodeState, ThisComputer } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
+import { fromClaude, type Reading } from "../../usage/limits";
 import { ask, command, environment, findProgram } from "./programs";
 
 /**
@@ -63,7 +64,7 @@ const Line = z.discriminatedUnion("type", [
       delta: z.object({ type: z.string().optional(), text: z.string().optional() }).optional(),
     }),
   }),
-  z.object({ type: z.literal("result"), is_error: z.boolean().optional(), subtype: z.string().optional(), usage: Usage.optional() }),
+  z.object({ type: z.literal("result"), is_error: z.boolean().optional(), subtype: z.string().optional(), usage: Usage.optional(), total_cost_usd: z.number().nonnegative().optional() }),
 ]);
 
 /** What a line of `--output-format stream-json` adds to the reply. Anything it doesn't know is skipped. */
@@ -81,7 +82,8 @@ export function readLine(raw: string): { model: string } | { text: string } | { 
     const used = line.data.usage;
     const input = (used?.input_tokens ?? 0) + (used?.cache_read_input_tokens ?? 0) + (used?.cache_creation_input_tokens ?? 0);
     // No cost: the plan pays, and what the program prints is only what a key would have cost.
-    return { done: { usage: { inputTokens: used ? input : null, outputTokens: used?.output_tokens ?? null, costUsd: null } } };
+    const estimate = line.data.total_cost_usd;
+    return { done: { usage: { inputTokens: used ? input : null, outputTokens: used?.output_tokens ?? null, costUsd: null, ...(estimate !== undefined && { estimatedUsd: estimate }) } } };
   }
   const { event } = line.data;
   if (event.type === "message_start") return { model: event.message?.model ?? "" };
@@ -89,6 +91,34 @@ export function readLine(raw: string): { model: string } | { text: string } | { 
   return null;
 }
 
+const Answer = z.object({ type: z.literal("control_response"), response: z.object({ subtype: z.string(), request_id: z.string(), response: z.unknown() }) });
+/** The answer to one request, or null for any other line. */
+function answerTo(id: string, raw: string): { response: unknown } | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const line = Answer.safeParse(json);
+  if (!line.success || line.data.response.request_id !== id) return null;
+  if (line.data.response.subtype !== "success") throw new Error("refused");
+  return { response: line.data.response.response };
+}
+
+const LimitEvent = z.object({ type: z.literal("rate_limit_event"), rate_limit_info: z.object({ status: z.string(), rateLimitType: z.string() }) });
+/** Its own word that a limit is close, or no longer is. */
+function limitSaid(raw: string): { id: string; close: boolean } | null {
+  if (!raw.includes('"rate_limit_event"')) return null;
+  try {
+    const line = LimitEvent.safeParse(JSON.parse(raw));
+    return line.success ? { id: line.data.rate_limit_info.rateLimitType, close: line.data.rate_limit_info.status !== "allowed" } : null;
+  } catch {
+    return null;
+  }
+}
+
+const LEFT_MS = 20_000;
 const LOOK_AGAIN_MS = 5 * 60_000;
 /** Long enough to find a password. After that the row offers Sign in again. */
 const SIGN_IN_MS = 10 * 60_000;
@@ -104,6 +134,8 @@ export function createClaudeCode({ folder, parts = { find: () => findProgram("cl
   let lookedAt = 0;
   let looking: Promise<void> | null = null;
   let busy: ChildProcess | null = null;
+  /** The limits it has said are close, while it answered. */
+  const warned = new Set<string>();
 
   const start = (program: string, args: string[], cwd: string) => {
     const it = command(program, args);
@@ -176,6 +208,33 @@ export function createClaudeCode({ folder, parts = { find: () => findProgram("cl
       run(child, "installing", INSTALL_MS);
     },
 
+    /**
+     * What's left of the plan, as its own /usage shows it. It asks no model anything, so looking uses none of the plan.
+     * Anthropic calls the request experimental: if it changes, this fails and the page says so.
+     */
+    async left(): Promise<Reading> {
+      if (!file) throw new Error("not here");
+      await mkdir(folder, { recursive: true });
+      const child = start(file, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"], folder);
+      const timer = setTimeout(() => child.kill(), LEFT_MS);
+      child.stderr?.resume();
+      child.stdin?.on("error", () => undefined);
+      child.on("error", () => undefined);
+      const ask = (id: string, request: object) => child.stdin?.write(`${JSON.stringify({ type: "control_request", request_id: id, request })}\n`);
+      try {
+        ask("start", { subtype: "initialize" });
+        ask("left", { subtype: "get_usage", skip_behaviors: true });
+        for await (const line of createInterface({ input: child.stdout! })) {
+          const answer = answerTo("left", line);
+          if (answer) return fromClaude(answer.response, warned);
+        }
+        throw new Error("no answer");
+      } finally {
+        clearTimeout(timer);
+        child.kill();
+      }
+    },
+
     stop: () => void busy?.kill(),
 
     async stream(alias: string, messages: ChatMessage[], signal: AbortSignal, { quick }: { quick: boolean }): Promise<GatewayStream> {
@@ -212,6 +271,8 @@ export function createClaudeCode({ folder, parts = { find: () => findProgram("cl
             signal.throwIfAborted();
             throw new GatewayError("gateway_error");
           }
+          const limit = limitSaid(value);
+          if (limit) limit.close ? warned.add(limit.id) : warned.delete(limit.id);
           const read = readLine(value);
           if (read && "failed" in read) {
             // Most often the sign-in or the plan's limit. The next look says which; the next provider answers meanwhile.

@@ -7,11 +7,23 @@ export type ChatMessage =
   | { role: "system" | "user"; content: string }
   | { role: "assistant"; content: string; toolCalls?: ModelToolCall[] }
   | { role: "tool"; toolCallId: string; content: string };
-export type Usage = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
+export type Usage = {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  /** What a key would have paid for this, when a plan did, or 0 when it was free. */
+  estimatedUsd?: number;
+};
 export type GatewayChunk = { text: string } | { usage: Usage } | { toolCalls: ModelToolCall[] };
 /** A tool the model may call, in the OpenAI shape LiteLLM passes on. `parameters` is a JSON Schema. */
 export type ToolDefinition = { name: string; description: string; parameters: Record<string, unknown> };
-export type GatewayStream = { model: string; routing: "primary" | "fallback"; chunks: AsyncIterable<GatewayChunk> };
+export type GatewayStream = {
+  model: string;
+  routing: "primary" | "fallback";
+  chunks: AsyncIterable<GatewayChunk>;
+  /** The provider's id, when `model` doesn't start with it. */
+  provider?: string;
+};
 
 export type StreamOptions = {
   /** Turns off every fallback, for a conversation that mustn't reach a cloud account. */

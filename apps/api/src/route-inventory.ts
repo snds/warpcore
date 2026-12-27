@@ -240,6 +240,7 @@ export const ROUTES: Record<string, RouteRule> = {
   // A non-owner is sent back to Settings with "failed", never to OpenRouter.
   "GET /api/providers/openrouter/callback": { who: "owner", nonOwner: 302 },
 
+  "GET /api/usage": viewer,
   "GET /api/spend": viewer,
   "GET /api/spend/caps": viewer,
   "PUT /api/spend/caps": owner,
