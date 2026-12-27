@@ -2,6 +2,8 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Citation, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
+import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
 export const messageRole = pgEnum("message_role", ["system", "user", "assistant", "tool"]);
@@ -37,6 +39,8 @@ export const projects = pgTable(
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     /** Marked unread by the person (TH.3); opening the project clears it. */
     unreadAt: timestamp("unread_at", { withTimezone: true }),
+    /** Where it stands, once the person says. Null: its workspace README's word, or active. */
+    status: text("status").$type<"active" | "planning" | "paused">(),
     /** The person's instructions for it (Project Settings): every chat in the project reads them first. Empty: none. */
     instructions: text("instructions").notNull().default(""),
     /** Its repos (Project Settings, Repos and folders), and the one new tasks here start in when they name none. */
@@ -173,6 +177,9 @@ export const messageSummaries = pgTable(
 );
 
 export const docKind = pgEnum("doc_kind", ["canvas", "note"]);
+
+/** An app's ability, with what a model needs to use it. */
+export type StoredTool = AppAbility & { description: string; parameters: Record<string, unknown> };
 
 const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 
@@ -468,6 +475,67 @@ export const linearConnection = pgTable("linear_connection", {
 });
 
 /**
+ * Notifications on a phone or computer: the server's one signing key, and each device a person turned them on for.
+ * Both sealed with SOURCES_KEY, since a device's address and keys together are what it takes to write to it. The
+ * hash is only there so turning them on twice is one row.
+ */
+export const pushKey = pgTable("push_key", {
+  id: text("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateSealed: bytes("private_sealed").notNull(),
+});
+export const pushDevices = pgTable(
+  "push_devices",
+  {
+    endpointHash: text("endpoint_hash").primaryKey(),
+    ownerSub: text("owner_sub").notNull(),
+    deviceSealed: bytes("device_sealed").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("push_devices_owner").on(t.ownerSub)],
+);
+
+/**
+ * The notifications tray. `key` is what it's about (`signin:linear`), so one thing is one row; `stamp` is which time it
+ * happened, so happening again makes it new again. `clearedAt`: it stopped being true, and the row leaves the tray.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    key: text("key").notNull(),
+    stamp: text("stamp").notNull(),
+    kind: text("kind").$type<NotificationKind>().notNull(),
+    tone: text("tone").$type<NotificationTone>().notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** How many things it stands for, when it counts any: more of them makes it new again. */
+    count: integer("count"),
+    action: jsonb("action").$type<NotificationAction>(),
+    canSnooze: boolean("can_snooze").notNull().default(false),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    /** When it happened. */
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    /** When the tray first had it, which is what "since you last looked" is measured by. */
+    raisedAt: timestamp("raised_at", { withTimezone: true }).notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
+    clearedAt: timestamp("cleared_at", { withTimezone: true }),
+    /** When the person last marked it, either way: what they chose stands over what the app could tell. */
+    markedAt: timestamp("marked_at", { withTimezone: true }),
+  },
+  (t) => [unique("notifications_key").on(t.ownerSub, t.key)],
+);
+
+/** Per person: when their tray began (what finished before is no news) and when they last opened it, on any device. */
+export const notificationTrays = pgTable("notification_trays", {
+  ownerSub: text("owner_sub").primaryKey(),
+  since: timestamp("since", { withTimezone: true }).notNull(),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+});
+
+/**
  * T3: each task's place in Linear, as the mirror last left it. Ids and what was sent, never a token
  * (TX16: the app token stays in sy-access). A row is behind once its task changed after `syncedAt`.
  */
@@ -557,11 +625,11 @@ export const automationRuns = pgTable(
 export const imports = pgTable("imports", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerSub: text("owner_sub").notNull(),
-  source: text("source").$type<"claude" | "agents">().notNull(),
+  source: text("source").$type<"claude" | "claude-code" | "codex" | "agents">().notNull(),
   /** `preview` until it's run; `running`, then `done` (some items may have failed) or `failed`; `removed` after Remove. */
   state: text("state").$type<"preview" | "running" | "done" | "failed" | "removed">().notNull().default("preview"),
   /** What it brought in, by kind, and what failed. */
-  counts: jsonb("counts").$type<{ projects: number; chats: number; artifacts: number; files: number; failed: number }>().notNull().default({ projects: 0, chats: 0, artifacts: 0, files: 0, failed: 0 }),
+  counts: jsonb("counts").$type<{ projects: number; chats: number; artifacts: number; files: number; failed: number; into?: string[]; sessions?: string[] }>().notNull().default({ projects: 0, chats: 0, artifacts: 0, files: 0, failed: 0 }),
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -577,6 +645,7 @@ export const importItems = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     ownerSub: text("owner_sub").notNull(),
     importId: uuid("import_id").notNull().references(() => imports.id, { onDelete: "cascade" }),
+    /** Claude Code and Codex share `agents`: a chat's id names its app, and both work in the same repos. */
     source: text("source").$type<"claude" | "agents">().notNull(),
     kind: text("kind").$type<"project" | "chat" | "artifact" | "file">().notNull(),
     sourceId: text("source_id").notNull(),
@@ -594,4 +663,27 @@ export const importItems = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("import_items_source").on(t.ownerSub, t.source, t.kind, t.sourceId)],
+);
+
+/**
+ * Settings › Connectors: other apps a person's chats can use. The sign-in (its registration and tokens) is one value
+ * sealed with SOURCES_KEY and bound to the row. Null: the app needs none.
+ */
+export const connectedApps = pgTable(
+  "connected_apps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    needsSignIn: boolean("needs_sign_in").notNull().default(false),
+    rules: jsonb("rules").$type<AbilityRules>().notNull(),
+    /** What the app said it can do, when last asked. */
+    tools: jsonb("tools").$type<StoredTool[]>().notNull(),
+    signInSealed: bytes("sign_in_sealed"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("connected_apps_url").on(t.ownerSub, t.url)],
 );

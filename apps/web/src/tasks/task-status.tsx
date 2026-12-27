@@ -65,7 +65,7 @@ export const spendWords = (spent: number, cap: number) => `${usd(spent)} of ${us
 /** Spend against the cap: a 4 px segmented bar that warns past 70% and turns critical past 90% (Warpcore U-15). */
 export function SpendBar({ spent, cap }: { spent: number; cap: number }) {
   const words = spendWords(spent, cap);
-  return <Progress aria-label="Spend" variant="segmented" tone="budget" value={Math.min(spent, cap)} max={cap} title={words} getAriaValueText={() => words} />;
+  return <Progress aria-label="Spend" tone="budget" value={Math.min(spent, cap)} max={cap} title={words} getAriaValueText={() => words} />;
 }
 
 /**

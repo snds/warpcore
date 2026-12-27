@@ -13,18 +13,25 @@ export const NOW = new Date(0).toISOString();
 export const session = (id: string, title: string) => ({ id, title, projectTag: null, partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW });
 export const SESSIONS = [session(FIRST, "Newest chat"), session(SECOND, "Where the plan lives")];
 
-export const doc = (id: string, sessionId: string, title: string, kind: string) => ({ id, sessionId, title, kind, createdAt: NOW, updatedAt: NOW });
+export const doc = (id: string, sessionId: string | null, title: string, kind: string) => ({ id, sessionId, title, kind, createdAt: NOW, updatedAt: NOW });
 export const ITEMS = [
   { ...doc(PLAN, SECOND, "The plan", "canvas"), sessionTitle: "Where the plan lives", snippet: null },
   { ...doc(REMINDER, FIRST, "A reminder", "note"), sessionTitle: "Newest chat", snippet: null },
 ];
 
 export const MADE = "99999999-9999-4999-8999-999999999999";
-export const made: { chat: string; body: unknown }[] = [];
+/** What New doc made here, and every change to it since. */
+export const made: { chat: string | null; body: unknown }[] = [];
+export const changed: Record<string, unknown>[] = [];
+export const discarded: string[] = [];
+/** The doc New doc made, with the changes to it. */
+const madeDoc = () => ({ ...doc(MADE, made[0]!.chat, (made[0]!.body as { title: string }).title, (made[0]!.body as { kind: string }).kind), ...Object.assign({}, ...changed) });
 
 export async function open(page: Page, path = "/docs", items: object[] = ITEMS) {
   const asked: string[] = [];
   made.length = 0;
+  changed.length = 0;
+  discarded.length = 0;
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "viewer@example.com", sub: "u1" } } }));
   // G6: the Library's pages and changes; none here.
@@ -38,16 +45,16 @@ export async function open(page: Page, path = "/docs", items: object[] = ITEMS) 
   await page.route(/\/replies\/active$/, (r) => r.fulfill({ json: { reply: null } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/docs$/, (r) => {
     const id = r.request().url().split("/sessions/")[1]!.slice(0, 36);
-    if (r.request().method() === "POST") {
-      const body = r.request().postDataJSON() as { title: string; kind: string };
-      made.push({ chat: id, body });
-      return r.fulfill({ status: 201, json: { doc: doc(MADE, id, body.title, body.kind) } });
-    }
     // What New doc made here is in its chat from then on.
-    const fresh = made.filter((m) => m.chat === id).map((m) => doc(MADE, id, (m.body as { title: string }).title, (m.body as { kind: string }).kind));
+    const fresh = made.length > 0 && madeDoc().sessionId === id ? [madeDoc()] : [];
     return r.fulfill({ json: { docs: [...ITEMS.filter((i) => i.sessionId === id).map(({ sessionTitle: _s, snippet: _n, ...d }) => d), ...fresh] } });
   });
   await page.route(/\/api\/docs(\?.*)?$/, (r) => {
+    if (r.request().method() === "POST") {
+      const { sessionId, ...body } = r.request().postDataJSON() as { sessionId: string | null; title: string; kind: string };
+      made.push({ chat: sessionId, body });
+      return r.fulfill({ status: 201, json: { doc: madeDoc() } });
+    }
     const url = new URL(r.request().url());
     asked.push(url.search);
     const q = url.searchParams.get("q");
@@ -60,13 +67,21 @@ export async function open(page: Page, path = "/docs", items: object[] = ITEMS) 
   });
   // The one-doc read (Warpcore 13): every doc listed, and what New doc made.
   await page.route(/\/api\/docs\/[0-9a-f-]{36}$/, (r) => {
+    if (r.request().method() === "PATCH" && r.request().url().endsWith(MADE)) {
+      changed.push(r.request().postDataJSON() as Record<string, unknown>);
+      return r.fulfill({ json: { doc: madeDoc() } });
+    }
     if (r.request().method() !== "GET") return r.fallback();
     const id = r.request().url().split("/docs/")[1]!.slice(0, 36);
     const listed = (items as typeof ITEMS).find((i) => i.id === id);
-    const fresh = made.find(() => id === MADE);
     if (listed) return r.fulfill({ json: { doc: listed } });
-    if (fresh) return r.fulfill({ json: { doc: { ...doc(MADE, fresh.chat, (fresh.body as { title: string }).title, (fresh.body as { kind: string }).kind), sessionTitle: null, snippet: null } } });
+    if (id === MADE && made.length > 0) return r.fulfill({ json: { doc: { ...madeDoc(), sessionTitle: SESSIONS.find((one) => one.id === madeDoc().sessionId)?.title ?? null, snippet: null } } });
     return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That isn't here any more." } } });
+  });
+  // Leaving a new doc with nothing in it.
+  await page.route(/\/api\/docs\/[0-9a-f-]{36}\?if=empty$/, (r) => {
+    discarded.push(r.request().url().split("/docs/")[1]!.slice(0, 36));
+    return r.fulfill({ status: 204 });
   });
   // A doc's Changes tab: The plan's two sittings, newest first. Any other doc has none yet.
   await page.route(/\/api\/docs\/[0-9a-f-]{36}\/changes$/, (r) => {

@@ -267,7 +267,7 @@ Deliverable: backups with a restore drill, offline reads, phone performance budg
 | # | Item | Depends on | Days |
 |---|---|---|---|
 | <a id="w7-01"></a>w7-01 | Backups and a restore drill (`fc7feff`, `deploy/backup/*`, SEA-49) — built; a drill on the server not recorded (PR-DAT-02) | w1-01 | 0.5 |
-| <a id="w7-02"></a>w7-02 | Offline reads on the phone (`3ad015b`, `apps/web/src/chat/offline-store.ts`, SEA-49) — built for chats; the doc half paused (Yjs 14) | w1-07 | — |
+| <a id="w7-02"></a>w7-02 | Offline reads on the phone (`3ad015b`, `apps/web/src/chat/offline-store.ts`, SEA-49) — built for chats, and for notes (`apps/web/src/notes/offline-notes.ts`), which are plain files; the doc half paused (Yjs 14) | w1-07 | — |
 | <a id="w7-03"></a>w7-03 | Performance budgets on the phone (`3f05ad2`, `apps/web/perf-budgets.json`, SEA-49) — built | — | — |
 | <a id="w7-04"></a>w7-04 | Keyboard and screen reader audit of core flows (`b159582`, SEA-49) — built for the keyboard; a real screen reader unchecked | — | 1 |
 

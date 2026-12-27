@@ -251,6 +251,7 @@ test.describe("with model providers", () => {
 
   const settings = async (page: Page) => {
     await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Providers" }).click();
     await expect(page.getByRole("heading", { name: "Providers", exact: true })).toBeVisible();
   };
   const row = (page: Page, id: string) => page.locator(`[data-provider="${id}"]`);
@@ -270,7 +271,8 @@ test.describe("with model providers", () => {
     await layer.getByLabel("OpenRouter API key", { exact: true }).fill(KEY);
     await layer.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(openrouter.getByText("Connected", { exact: true })).toBeVisible();
-    // Settings is a page now: Back is the chat again.
+    // Settings is a page now: Back past Providers and General is the chat again.
+    await page.goBack();
     await page.goBack();
 
     await page.locator("[data-model-picker]").click();

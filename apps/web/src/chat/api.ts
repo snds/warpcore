@@ -1,4 +1,4 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateDocRequest, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -126,13 +126,16 @@ export const api = {
   archivedSessions: () => request(z.object({ sessions: z.array(Session) }), "/sessions?archived=true").then((r) => r.sessions),
   search: (text: string) => request(z.object({ results: z.array(SearchResult) }), `/sessions/search?q=${encodeURIComponent(text)}`).then((r) => r.results),
   session: (id: string) => request(z.object({ session: Session }), `/sessions/${id}`).then((r) => r.session),
-  createSession: (title: string, partition: Partition) => request(z.object({ session: Session }), "/sessions", { title, partition }).then((r) => r.session),
+  /** With no title, it's named from what it turns out to be about. */
+  createSession: (title: string | undefined, partition: Partition) => request(z.object({ session: Session }), "/sessions", { title, partition }).then((r) => r.session),
   updateSession: (id: string, change: UpdateSessionRequest) => request(z.object({ session: Session }), `/sessions/${id}`, change, "PATCH").then((r) => r.session),
   deleteSession: (id: string) => request(z.undefined(), `/sessions/${id}`, undefined, "DELETE"),
   messages: (session: Session) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${session.id}/messages?after=${Math.max(0, session.lastSeq - OPEN_PAGE)}`).then((r) => r.messages),
-  earlierMessages: (sessionId: string, before: number) =>
-    request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?before=${before}&limit=${EARLIER_PAGE}`).then((r) => r.messages),
+  /** The newest messages, for when the session isn't read yet: everything before the highest number a seq can have. */
+  newestMessages: (sessionId: string) => api.earlierMessages(sessionId, 2_147_483_647, OPEN_PAGE),
+  earlierMessages: (sessionId: string, before: number, limit = EARLIER_PAGE): Promise<Message[]> =>
+    request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?before=${before}&limit=${limit}`).then((r) => r.messages),
   /** One message by its seq (a page beside the chat whose reply isn't loaded), or null when there's none. */
   messageAt: (sessionId: string, seq: number) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?after=${Math.max(0, seq - 1)}&limit=1`).then((r) => r.messages.find((m) => m.seq === seq) ?? null),
@@ -151,6 +154,7 @@ export const api = {
   dequeue: (sessionId: string, id: string) => request(z.object({ queue: z.array(QueuedMessage) }), `/sessions/${sessionId}/queue/${id}`, undefined, "DELETE").then((r) => r.queue),
   queueNow: (sessionId: string, id: string) => request(QueueAnswer, `/sessions/${sessionId}/queue/${id}/now`, {}),
   activeReply: (sessionId: string) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies/active`).then((r) => r.reply),
+  answerAsk: (reply: Reply, toolCallId: string, allow: boolean) => request(z.object({ ok: z.literal(true) }), `/sessions/${reply.sessionId}/replies/${reply.id}/asks/${encodeURIComponent(toolCallId)}`, { allow }),
   cancelReply: (reply: Reply) => request(z.object({ reply: Reply }), `/sessions/${reply.sessionId}/replies/${reply.id}/cancel`, {}),
   /** TH.6: the person's automations and their runs. */
   automations: () => request(AutomationsResponse, "/automations").then((r) => r.automations),
@@ -210,8 +214,12 @@ export const api = {
   /** What a doc said after each sitting, newest first: its Changes tab (SCR-doc). */
   docChanges: (id: string) => request(DocChangesResponse, `/docs/${id}/changes`).then((r) => r.changes),
   docs: (sessionId: string) => request(z.object({ docs: z.array(Doc) }), `/sessions/${sessionId}/docs`).then((r) => r.docs),
-  createDoc: (sessionId: string, title: string, kind: DocKind) => request(z.object({ doc: Doc }), `/sessions/${sessionId}/docs`, { title, kind }).then((r) => r.doc),
-  renameDoc: (id: string, title: string) => request(z.object({ doc: Doc }), `/docs/${id}`, { title }, "PATCH").then((r) => r.doc),
+  /** In a chat, or on its own with null. */
+  createDoc: (sessionId: string | null, title: string, kind: DocKind) => request(z.object({ doc: Doc }), "/docs", { sessionId, title, kind }).then((r) => r.doc),
+  /** Its title, its kind, or the chat it belongs to. */
+  updateDoc: (id: string, change: UpdateDocRequest) => request(z.object({ doc: Doc }), `/docs/${id}`, change, "PATCH").then((r) => r.doc),
+  /** Takes away a new doc nobody wrote in; the server keeps one with words. */
+  discardDoc: (id: string) => request(z.undefined(), `/docs/${id}?if=empty`, undefined, "DELETE"),
   deleteDoc: (id: string) => request(z.undefined(), `/docs/${id}`, undefined, "DELETE"),
   tasks: (opts: { sessionId?: string; state?: TaskRunState } = {}) => {
     const query = new URLSearchParams();
@@ -260,3 +268,7 @@ export const api = {
   answerTask: (id: string, answer: AnswerTaskRequest) => request(z.object({ task: TaskView }), `/tasks/${id}/answer`, answer).then((r) => r.task),
   eventsUrl: (reply: Reply) => `/api/sessions/${reply.sessionId}/replies/${reply.id}/events`,
 };
+
+/** A failed action, in the server's words when it sent any (Warpcore 4.0). */
+export const wordsFor = (err: unknown) =>
+  err instanceof ApiFailure ? err.message : err instanceof Offline ? "You're offline. Try again when you're back." : "That didn't go through. Check your connection and try again.";

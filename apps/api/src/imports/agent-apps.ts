@@ -1,4 +1,4 @@
-import type { ChatSource, ImportBundle, ImportChat, ImportProject } from "./bundle";
+import type { ImportBundle, ImportChat, ImportProject } from "./bundle";
 
 /** One agent-app session, as Synapse on the Mac lists it (`/v1/transcripts/list`). */
 export type AgentSession = { app: "claude-code" | "codex"; id: string; cwd: string; repo: string; title: string; updated: number; messages: number };
@@ -48,12 +48,12 @@ export class AgentAppsUnavailable extends Error {}
 const iso = (seconds: number) => (seconds > 0 ? new Date(seconds * 1000).toISOString() : null);
 
 /**
- * Agent apps on the Mac (import canvas, Sources): Claude Code and Codex chats, one project per repository they worked
+ * One agent app on the Mac (import canvas, Sources), Claude Code or Codex: its chats, one project per repository it worked
  * in. A chat Synapse won't read (gone since the list, or no longer personal) is skipped and said; one that was cut
  * to fit says so too.
  */
-export async function readAgentApps(port: TranscriptsPort, opts: { since?: number } = {}): Promise<ImportBundle> {
-  const listed = await port.list(opts.since ? { since: opts.since } : {});
+export async function readAgentApp(port: TranscriptsPort, app: AgentSession["app"]): Promise<ImportBundle> {
+  const listed = (await port.list({ apps: [app] })).filter((s) => s.app === app);
   const projects = new Map<string, ImportProject>();
   const chats: ImportChat[] = [];
   const skipped: string[] = [];
@@ -67,7 +67,7 @@ export async function readAgentApps(port: TranscriptsPort, opts: { since?: numbe
     const projectId = `repo:${s.repo}`;
     const at = iso(s.updated);
     const p = projects.get(projectId);
-    if (!p) projects.set(projectId, { sourceId: projectId, name: s.repo, description: "", instructions: "", files: [], createdAt: t.turns[0]?.at ?? at, updatedAt: at });
+    if (!p) projects.set(projectId, { sourceId: projectId, name: s.repo, description: "", instructions: "", files: [], createdAt: t.turns[0]?.at ?? at, updatedAt: at, kind: "repo" });
     else if (at && (!p.updatedAt || at > p.updatedAt)) p.updatedAt = at;
     chats.push({
       sourceId: `${s.app}:${s.id}`,
@@ -77,8 +77,7 @@ export async function readAgentApps(port: TranscriptsPort, opts: { since?: numbe
       projectSourceId: projectId,
       messages: t.turns.map((m) => ({ role: m.role, text: m.text, at: m.at })),
       url: null,
-      app: s.app satisfies ChatSource,
     });
   }
-  return { source: "agents", projects: [...projects.values()], chats, artifacts: [], skipped };
+  return { source: app, projects: [...projects.values()], chats, artifacts: [], skipped };
 }

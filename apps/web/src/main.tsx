@@ -2,11 +2,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./app-icons";
 import { buildWatch } from "./shell/build-watch";
+import { startDesktopWindow } from "./shell/desktop-window";
 import { Shell } from "./shell/shell";
 import "./index.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element in index.html");
+
+startDesktopWindow();
 
 createRoot(root).render(
   <StrictMode>

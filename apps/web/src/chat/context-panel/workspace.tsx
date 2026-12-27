@@ -67,8 +67,8 @@ export const FOCUS = {
   show: () => document.querySelector<HTMLElement>("[data-show-context]"),
 };
 
-/** The chat's own room above and below where its column runs the frame's full height: the frame's 24, and the column's 8 on top. */
-export const EDGE = "pt-8 pb-6";
+/** The panel's own room above and below, in a column that runs the frame's full height. */
+const EDGE = "pt-8 pb-6";
 
 /** A length knob in px, read once from the page, as Unicron's own panes read theirs. */
 export function knob(name: string, fallbackRem: number): number {
@@ -198,9 +198,10 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   const reach = useMemo<ContextReach>(() => ({ tabs, artifacts, openOn }), [artifacts, openOn, tabs]);
   const [sizes] = useState(paneSizes);
   const open = state === "open";
-  // Beside the chat, the chat's column runs the frame's full height (ChatSection), so the rules and the panel's
-  // ground reach the top and bottom edges (Sean, 2026-11-25). The content keeps its old place: 24 + 8 above, 24 below.
-  const edge = beside ? EDGE : "";
+  // Off a phone the chat's column runs the frame's full height (ChatSection), so the rules, the panel's ground and
+  // each scroll bar reach its edges. The content keeps its place: 32 above (inside each scroller), 24 below.
+  const full = !(widthClass === "compact" || short);
+  const foot = full ? "pb-6" : "";
 
   const layout = useResizablePanesLayout({ id: "warpcore.context", panelIds: open ? ["chat", "context"] : ["chat"] });
 
@@ -260,16 +261,16 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
       </Suspense>
     );
     // A phone's pushed screen, or the whole column at medium width: the pane in the conversation's place.
-    if (form !== "pane" || maximized) return reached(<div data-beside-open={form} className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${edge}`}>{pane}</div>);
+    if (form !== "pane" || maximized) return reached(<div data-beside-open={form} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">{pane}</div>);
     return reached(
       <div data-beside-open="pane" className="flex h-full min-h-0 min-w-0 flex-1">
         <ResizablePanes defaultLayout={besideLayout.defaultLayout} onLayoutChanged={besideLayout.onLayoutChanged}>
           <ResizablePane id="chat" minSize={`${besideSize.chat}px`}>
-            <div className={`flex h-full min-h-0 min-w-0 flex-col pe-6 ${edge}`}>{children}</div>
+            <div className={`flex h-full min-h-0 min-w-0 flex-col [--page-gutter:--spacing(6)] ${foot}`}>{children}</div>
           </ResizablePane>
           <ResizableHandle label="Resize the pane" withGrip />
           <ResizablePane id="beside" defaultSize={`${besideSize.pane}px`} minSize={`${besideSize.min}px`}>
-            <div className={`flex h-full min-h-0 min-w-0 flex-col ps-6 ${edge}`}>{pane}</div>
+            <div className="flex h-full min-h-0 min-w-0 flex-col ps-3">{pane}</div>
           </ResizablePane>
         </ResizablePanes>
       </div>,
@@ -287,33 +288,30 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   if (!beside) {
     return reached(
       <>
-        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        <div className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${full ? `[--page-measure:var(--c-app-frame-reading)] ${foot}` : ""}`}>{children}</div>
         <ContextSheet open={panel.open && sessionId !== null} onOpenChange={panel.setOpen} covers={widthClass === "compact" || short} tabs={tabs} body={body} />
       </>,
     );
   }
 
   // TH.5: no rail. Open, the panel sits beside the chat; hidden, the chat keeps the centred reading column.
-  const followed = open;
   // With the panel folded, a chat keeps to the centred reading column (cw-04, cw-05). A new chat does too, so
   // nothing jumps on the first send (Warpcore 35; Desktop 08, which drew it at the list's edge, goes to Sean to redraw).
-  const reading = open ? "" : "mx-auto max-w-(--c-app-frame-reading)";
+  // Each part of the chat keeps to it (`MEASURE`), so the messages scroll at the column's full width.
+  const reading = open ? "[--page-gutter:--spacing(6)]" : "[--page-measure:var(--c-app-frame-reading)]";
   return reached(
     <div data-context={state} className="flex h-full min-h-0 min-w-0 flex-1">
       <div className="flex h-full min-h-0 min-w-0 flex-1">
         <ResizablePanes defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
           <ResizablePane id="chat" minSize={`${sizes.chat}px`}>
-            <div className={`flex h-full min-h-0 min-w-0 flex-col ${followed ? "px-6" : ""} ${edge}`}>
-              {/* Open, the conversation takes the room left. Otherwise it keeps to the reading column (above). */}
-              <div className={`flex h-full min-h-0 w-full min-w-0 flex-col ${reading}`}>{children}</div>
-            </div>
+            <div className={`flex h-full min-h-0 min-w-0 flex-col ${reading} ${foot}`}>{children}</div>
           </ResizablePane>
           {open && <ResizableHandle label="Resize context" withGrip />}
           {open && (
             // The conversation's 480 wins over the panel's 560 where both don't fit.
             <ResizablePane id="context" defaultSize={`${sizes.panel}px`} minSize={`${sizes.min}px`} maxSize={`${sizes.max}px`}>
               {/* The 12 after the rule; the panel takes the rest of the pane (its width knob follows the drag). */}
-              <div className={`h-full min-h-0 ps-3 [--c-app-frame-context-panel:100%] ${edge}`}>{contextPanel}</div>
+              <div className={`h-full min-h-0 ps-3 [--c-app-frame-context-panel:100%] ${EDGE}`}>{contextPanel}</div>
             </ResizablePane>
           )}
         </ResizablePanes>

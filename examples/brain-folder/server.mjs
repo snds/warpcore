@@ -108,16 +108,18 @@ async function listScopes(person) {
     .map((e) => e.name);
 }
 
-function noteFrom(state, scope, projectId, path, text) {
+// STORAGE: when a note last changed. Leave `changedAt` out if your system doesn't know.
+async function noteFrom(state, person, scope, projectId, path, text) {
   const itemId = idFor(scope, path);
-  return { itemId, projectId, kind: kindOf(path), path, text, version: state.versions[itemId] ?? 1, hash: sha(text) };
+  const changedAt = await stat(join(personDir(person), scope, path)).then((s) => s.mtime.toISOString(), () => undefined);
+  return { itemId, projectId, kind: kindOf(path), path, text, version: state.versions[itemId] ?? 1, hash: sha(text), changedAt };
 }
 
 async function notesIn(person, state, scope, projectId) {
   const notes = [];
   for (const path of await listPaths(person, scope)) {
     const text = await readNote(person, scope, path);
-    if (text !== null) notes.push(noteFrom(state, scope, projectId, path, text));
+    if (text !== null) notes.push(await noteFrom(state, person, scope, projectId, path, text));
   }
   return notes;
 }
@@ -176,7 +178,7 @@ const CALLS = {
       for (const path of await listPaths(person, scope)) {
         if (idFor(scope, path) !== itemId) continue;
         const text = await readNote(person, scope, path);
-        if (text !== null) return { note: noteFrom(state, scope, projectId, path, text) };
+        if (text !== null) return { note: await noteFrom(state, person, scope, projectId, path, text) };
       }
     }
     return { note: null };
@@ -220,7 +222,7 @@ const CALLS = {
     p.state = "applied";
     p.itemId = itemId;
     await saveState(person, state);
-    return { note: noteFrom(state, p.scope, p.projectId, p.path, p.after) };
+    return { note: await noteFrom(state, person, p.scope, p.projectId, p.path, p.after) };
   },
   async undo({ person, proposalId }) {
     const state = await loadState(person);
@@ -232,7 +234,7 @@ const CALLS = {
     state.versions[itemId] = (state.versions[itemId] ?? 1) + 1;
     p.state = "undone";
     await saveState(person, state);
-    return { note: p.before === null ? null : noteFrom(state, p.scope, p.projectId, p.path, p.before) };
+    return { note: p.before === null ? null : await noteFrom(state, person, p.scope, p.projectId, p.path, p.before) };
   },
 };
 const WRITES = new Set(["propose", "proposals", "apply", "undo"]);

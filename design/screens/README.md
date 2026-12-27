@@ -4,7 +4,7 @@
 
 Each screen has a brief: a one-page job description. It says who the screen is for, what they come to do, what it shows when things go wrong, and why it's built the way it is. Click a screen to read its brief in words.
 
-19 screens. 19 are drafts written from the built app, waiting for a person to confirm them.
+20 screens. 20 are drafts written from the built app, waiting for a person to confirm them.
 
 | Screen | Address | For | They want to | Brief |
 |---|---|---|---|---|
@@ -16,6 +16,7 @@ Each screen has a brief: a one-page job description. It says who the screen is f
 | [Library](SCR-library/README.md) | `/docs` | A practitioner, who runs many coding agents every day | capture it in one step | Draft, needs your OK |
 | [New chat](SCR-new/README.md) | `/new` | A practitioner, who runs many coding agents every day | ask without leaving what I'm doing | Draft, needs your OK |
 | [Notes](SCR-notes/README.md) | `/notes` | A practitioner, who runs many coding agents every day | ask without leaving what I'm doing | Draft, needs your OK |
+| [Notifications](SCR-notifications/README.md) | `/notifications` | A practitioner, who runs many coding agents every day | see what needs me and what happened | Draft, needs your OK |
 | [Project](SCR-project/README.md) | `/projects/:project` | A practitioner, who runs many coding agents every day | start a project from it | Draft, needs your OK |
 | [Project settings](SCR-project-settings/README.md) | `/projects/:project/settings` | A practitioner, who runs many coding agents every day | request work from the other project under its own rules | Draft, needs your OK |
 | [Projects](SCR-projects/README.md) | `/projects` | A practitioner, who runs many coding agents every day | start a project from it | Draft, needs your OK |

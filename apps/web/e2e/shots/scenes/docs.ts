@@ -56,6 +56,14 @@ const QUIET = { tasks: TASKS_NOT_WAITING.filter((t) => !isTaskActive(t.state)) }
 const rows = (page: Page) => docs(page).getByRole("listitem");
 const editor = (page: Page) => page.locator(".bn-editor");
 
+/** New doc, from the Library: an empty doc, open for typing. */
+async function newDoc(page: Page) {
+  await page.goto("/docs");
+  await expect(rows(page)).toHaveCount(7);
+  await page.getByRole("button", { name: "New doc", exact: true }).first().click();
+  await expect(editor(page)).toBeVisible();
+}
+
 /** Opens the migration canvas from the list, and types its words in: on a phone after Edit, and Done again unless `stayEditing`. */
 async function openCanvas(page: Page, phone: boolean, stayEditing = false) {
   await page.goto("/docs");
@@ -199,13 +207,10 @@ export const scenes: Scene[] = [
     brief: "U-16",
     frames: [],
     sizes: ["phone", "desktop", "medium"],
-    draw: async (page) => {
-      await page.goto("/docs");
-      await expect(rows(page)).toHaveCount(7);
-      await page.getByRole("button", { name: "New doc", exact: true }).first().click();
-      const form = page.getByRole("dialog", { name: "New doc" });
-      await form.getByRole("textbox", { name: "Title" }).fill("Rollout notes");
-      await expect(form.getByRole("button", { name: "Create canvas" })).toBeVisible();
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await newDoc(page);
+      await page.getByRole("textbox", { name: "Title" }).fill("Rollout notes");
     },
   },
   {
@@ -216,12 +221,11 @@ export const scenes: Scene[] = [
     world: QUIET,
     brief: "U-11",
     frames: [],
-    draw: async (page) => {
-      await page.goto("/docs");
-      await expect(rows(page)).toHaveCount(7);
-      await page.getByRole("button", { name: "New doc", exact: true }).first().click();
-      await page.getByRole("dialog", { name: "New doc" }).getByRole("button", { name: /^Chat / }).click();
-      await expect(page.getByRole("dialog", { name: "Chat" }).getByRole("option").first()).toHaveText(/New chat/);
+    draw: async (page, at) => {
+      at.after(await syncServer(page));
+      await newDoc(page);
+      await page.getByRole("button", { name: /^Chat: / }).click();
+      await expect(page.getByRole("option", { name: "OPAQUE login" })).toBeVisible();
     },
   },
   {

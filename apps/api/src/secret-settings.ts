@@ -8,6 +8,7 @@
  */
 export const SECRET_SETTINGS = [
   "DATABASE_URL", // carries the database password
+  "WARPCORE_LOCAL_KEY", // made for one launch by the desktop app; never on a server
   "GATEWAY_KEYS",
   "PROVIDER_ADMIN_TOKEN",
   "SANDBOX_TOKEN",

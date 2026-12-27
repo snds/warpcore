@@ -14,7 +14,7 @@
 
 | Task | Most steps it should take |
 |---|---|
-| Say what to do and where | 2 |
+| Say what to do and where | 3 |
 | Set the model and the budget cap | 2 |
 | Get a plan to check | 1 |
 

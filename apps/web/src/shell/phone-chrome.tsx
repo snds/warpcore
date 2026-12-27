@@ -3,9 +3,6 @@ import {
   AppFrameBottomRow,
   AppFrameTopRow,
   AppLockup,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
   FloatButton,
   IconTile,
   TabBar,
@@ -157,7 +154,7 @@ export function PhoneChrome({
 
   const strip = <ShellStrip />;
 
-  if (route.kind === "spend" || route.kind === "workspace" || inSettings) {
+  if (route.kind === "spend" || route.kind === "workspace" || route.kind === "notifications" || inSettings) {
     return (
       <>
         <DetailChrome
@@ -221,13 +218,9 @@ export function PhoneChrome({
             label="Settings"
             current={inSettings ? "page" : undefined}
             mark={update}
+            avatar={{ initials: initialsOf(name), ...(profile?.image ? { src: profile.image } : {}) }}
             onClick={() => navigate(SETTINGS_PATH_ROOT)}
-          >
-            <Avatar>
-              {profile?.image ? <AvatarImage src={profile.image} alt="" /> : null}
-              <AvatarFallback>{initialsOf(name)}</AvatarFallback>
-            </Avatar>
-          </FloatButton>
+          />
           ) : undefined
         }
       />

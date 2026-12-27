@@ -1,7 +1,22 @@
 # Waivers for osv-scanner (the review-harness `dependencies` check). Approved by Sean on 2026-12-09
-# (PR #148). Owner: Sean. Each entry expires on 2027-02-28 and then fails the check again on its own.
+# (PR #148); the zbus family on 2026-12-21. Owner: Sean. Each entry expires on 2027-02-28 and then fails the check again on its own.
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-02-28
 reason = "chrono 0.4.45: no fixed release yet; held by Tauri's dependency tree. Re-check when a fix ships. Owner: Sean."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+ignoreUntil = 2027-02-28
+reason = "zvariant 5.15.1: unmaintained, merged into zbus 6, not a vulnerability. Linux only, which this app doesn't ship on; tauri-plugin-single-instance 2.5.5, the newest, still needs zbus 5. Owner: Sean."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+ignoreUntil = 2027-02-28
+reason = "zbus_names 4.3.5: unmaintained, merged into zbus 6, not a vulnerability. Linux only, which this app doesn't ship on; tauri-plugin-single-instance 2.5.5, the newest, still needs zbus 5. Owner: Sean."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+ignoreUntil = 2027-02-28
+reason = "zvariant_derive 5.15.1: unmaintained, merged into zbus 6, not a vulnerability. Linux only, which this app doesn't ship on; tauri-plugin-single-instance 2.5.5, the newest, still needs zbus 5. Owner: Sean."

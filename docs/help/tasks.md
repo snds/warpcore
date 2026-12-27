@@ -12,11 +12,16 @@ Tasks tab, or **New task from this one** on a task that stopped or failed.
 |---|---|
 | Task | What it should do. The first line becomes its title. |
 | Chat | Where its plan, questions and changes live. **New chat** makes one named after the task. |
-| Repo, Branch | An `https` address outside this server, with no login in it, and the branch to start from (`main` unless you say). |
+| Repo | Pick one from the list: the chat's project's, recent ones, and in the desktop app every GitHub repo on this computer. Not there? Paste its `https` address, or type `owner/name`. **No repo** starts in an empty folder. |
+| Branch | The branch to start from. It fills in with the repo. |
 | Alias | Which model route it runs on. Tasks never use a provider that may train on prompts. |
 | Budget cap | $0 to $10. It stops when it reaches the cap. It starts at your per-task cap (Spend). |
 | Review | Always on: you check the plan first, and the changes before anything lands. |
 | Plan | Only from New task from this one: the earlier plan, sent as it was. **Clear** lets it plan afresh. |
+
+**New repo**, in the same list, makes one on GitHub with the sign-in this computer already has: a name, the
+account if you have more than one, and private unless you say public. It starts with a README. Only the
+desktop app can, once it's signed in to GitHub (Settings, Connectors).
 
 Press **Plan** (Ctrl or ⌘ + Enter). Closing the form any other way than **Cancel** keeps what you
 typed until you plan a task or reload the page.
@@ -26,6 +31,20 @@ typed until you plan a task or reload the page.
 A new task waits on its plan, however long. Change a step, **Add step** (30 at most), or remove one (a
 plan needs one). Enter moves to the next step. **Start** (Ctrl or ⌘ + Enter) saves your changes and
 starts it. **Cancel task** ends it before anything runs; New task from this one can plan it again.
+
+## Where it runs
+
+On a server, each task gets its own small virtual machine. On one computer, with no server, your own
+signed-in Claude Code does the work, and your Claude plan pays for it.
+
+| On one computer | |
+|---|---|
+| You need | Claude Code 2.1.345 or later, signed in (Settings, Providers), and git. |
+| It works in | A new copy of the repo, from GitHub or from the copy on your computer. Your own folder is never touched. Commits you haven't pushed may not be in it. |
+| It can't | Read or change your other files, or reach any site but npm's. This is Claude Code's own sandbox, which holds less firmly than a virtual machine. |
+| Commands | On a Mac, and on Linux with `bubblewrap` and `socat`. On Windows it can only read and edit files, so it can't run tests. |
+| Approve | Always opens a pull request, with the GitHub sign-in this computer already has. |
+| Keep Warpcore open | Quitting ends a running task, and its work is lost. |
 
 ## Questions
 

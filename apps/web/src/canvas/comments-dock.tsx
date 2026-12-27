@@ -188,7 +188,7 @@ export function CanvasComments({ editor, store, viewer, layout, onReport }: { ed
   if (column) {
     if (!layout.shown) return asking;
     return (
-      <section aria-label="Comments" data-part="comments-column" className="ml-4 box-content flex w-(--c-comments-column) min-h-0 shrink-0 flex-col gap-4 overflow-y-auto pt-2 pb-6 pl-4 rule-l">
+      <section aria-label="Comments" data-part="comments-column" className="box-content flex w-(--c-comments-column) min-h-0 shrink-0 flex-col gap-4 overflow-y-auto px-4 pt-2 pb-6 rule-l pointer-fine:fade-y [--fade-y-keep:var(--stroke-rule)]">
         <SectionHeader title="Comments" />
         {view}
         {asking}
@@ -197,9 +197,9 @@ export function CanvasComments({ editor, store, viewer, layout, onReport }: { ed
   }
 
   return (
-    <section aria-label="Comments" data-part="comments-dock" className={layout.grab ? "flex max-h-(--c-comments-dock-phone) shrink-0 flex-col rule-t" : "flex max-h-1/2 shrink-0 flex-col rule-t"}>
+    <section aria-label="Comments" data-part="comments-dock" className={layout.grab ? "flex max-h-(--c-comments-dock-phone) shrink-0 flex-col rule-t" : "flex max-h-1/2 shrink-0 flex-col pe-3 rule-t"}>
       <DockBar open={open.length} expanded={shown} onToggle={toggle} grab={layout.grab ?? false} />
-      {shown && <div className="flex min-h-0 flex-col overflow-y-auto px-4 pb-4">{view}</div>}
+      {shown && <div className="flex min-h-0 flex-col overflow-y-auto px-4 pb-4 pointer-fine:fade-y">{view}</div>}
       {asking}
     </section>
   );

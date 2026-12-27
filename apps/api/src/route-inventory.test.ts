@@ -46,6 +46,13 @@ function fullApp() {
     null,
     null,
     stub("imports"),
+    null,
+    null,
+    null,
+    stub("thisComputer"),
+    stub("push"),
+    stub("tray"),
+    { copies: stub("copies"), busy: () => false },
   );
 }
 

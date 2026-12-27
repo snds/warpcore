@@ -1,24 +1,44 @@
+import type { IncomingMessage } from "node:http";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp, VERSION } from "./app";
 import { createAccessVerifier } from "./access";
 import { loadConfig } from "./config";
 import { connect } from "./db/client";
+import { createChatCopies } from "./sessions/copies";
+import type { ChatCopying } from "./sessions/copy-routes";
 import { dbProfiles } from "./profiles";
 import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
 import { createGateway, tracedGateway } from "./gateway";
 import { tracer, tracerFromEnv, useTracer } from "./telemetry";
+import { LOCAL_IDENTITY } from "./local/door";
+import { APP_SIGNED_IN, createLocal, SIGNED_IN } from "./local/local";
 import { createProviders } from "./providers";
+import { createChatGpt } from "./local/models/chatgpt";
+import { createClaudeCode } from "./local/models/claude-code";
+import { createHelper } from "./local/models/helper";
+import { createLocalModels } from "./local/models/models";
+import { createTools } from "./local/tools/tools";
+import { createPastWork } from "./local/past-work/past-work";
+import { nameThePerson, picturePerson } from "./local/person";
+import { createWorkspaceProjects } from "./local/workspace-projects";
+import { createShell } from "./local/shell";
+import { createComputer, tasksFolder } from "./local/tasks/computer";
+import { createYourServer } from "./local/your-server";
 import { createSessionStore } from "./sessions/store";
 import { createSpendCaps } from "./spend-caps";
+import { createPush } from "./push/push";
+import { automationSource, importSource, modelsSource, monitorSource, signinSource, spendingSource, taskSource, updateSource, synapseSource, yourServerSource } from "./notifications/sources";
+import { createTray } from "./notifications/tray";
 import { createSealer } from "./sources/seal";
 import { createSourceStore } from "./sources/store";
 import { createClaudeCodeAdapter } from "./engines/claude-code";
 import { gatewaySpend } from "./engines/run-task";
 import { createSandboxClient } from "./engines/sandbox-client";
 import { createTaskKeys } from "./engines/task-keys";
-import { createApplier, createGitHub } from "./tasks/apply";
+import { createApplier, createGitHub, heldBriefly } from "./tasks/apply";
 import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
@@ -26,7 +46,10 @@ import { createWorkspaceContext } from "./workspace/context";
 import { createFolderContext } from "./workspace/context-search";
 import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
+import { findEngine } from "./skill-sources/engine";
 import { glanceLocal, glanceRemote } from "./workspace/glance";
+import { createConnectedApps } from "./connectors/apps";
+import { outsideFetch } from "./connectors/reach";
 import { createLinearMirror } from "./linear/mirror";
 import { createLinearHub } from "./linear/connection";
 import { syLinearLocal, syLinearRemote } from "./linear/sy-linear";
@@ -51,16 +74,19 @@ import { createBrains } from "./brain/service";
 import { createContinue } from "./projects/continue";
 
 const config = loadConfig();
+// In the desktop app this server is the app's own: one key, one window, one computer.
+const local = "localKey" in config.access ? createLocal({ key: config.access.localKey, port: config.port, databaseUrl: config.databaseUrl }) : null;
+await local?.claim();
 // Beside dist/ in the image, and beside src/ in development.
-const db = await connect(config.databaseUrl, fileURLToPath(new URL("../drizzle", import.meta.url)));
-const auth = "devNoAuth" in config.access ? ({ devNoAuth: true } as const) : { verify: createAccessVerifier(config.access) };
+const { db, close } = await connect(config.databaseUrl, fileURLToPath(new URL("../drizzle", import.meta.url)));
+const auth = "devNoAuth" in config.access ? ({ devNoAuth: true } as const) : "localKey" in config.access ? { verify: local!.door.verify } : { verify: createAccessVerifier(config.access) };
 const docs = createDocStore(db);
 const sync = createSync(docs, auth);
 await docs.backfillText();
 const sources = createSourceStore(db, config.sourcesKey ? createSealer(config.sourcesKey) : null);
 const taskStore = createTaskStore(db);
 // Tasks need both a sandbox manager and the key service. Without them they can be planned, not run.
-const taskParts =
+const serverTasks =
   config.sandbox && config.providerAdmin
     ? {
         adapter: createClaudeCodeAdapter(),
@@ -70,8 +96,6 @@ const taskParts =
         ...(config.gateway ? { spendOf: gatewaySpend(config.gateway.url) } : {}),
       }
     : null;
-// Accept applies approved changes through GitHub, with a token only the server holds, never the VM.
-const applier = createApplier({ github: config.github ? createGitHub({ token: config.github.token }) : null, personalOwners: config.github?.personalOwners ?? [] });
 // w6-01: each task's workspace context, from Synapse: its local service beside this server, or its remote
 // context on another machine, scrubbed for customer data on arrival. Neither: no context, and no chip.
 const workspaceSource = config.syServiceSocket
@@ -86,9 +110,43 @@ await gamingSignal?.poll();
 const gaming = gamingSignal && config.gateway ? { signal: gamingSignal, lanes: lanesFrom(config.gateway.aliases, config.gaming!.migrateAliases) } : null;
 // Pick 1: traces go to OTEL_EXPORTER_OTLP_ENDPOINT (Phoenix) when it is set, and nowhere when it isn't.
 useTracer(tracerFromEnv(process.env, VERSION));
-const chatGateway = config.gateway ? tracedGateway(createGateway(config.gateway)) : null;
+// On one computer, its own programs and the person's keys answer. A server has its gateway.
+const localModels = local?.folder
+  ? createLocalModels({
+      file: join(local.folder, "models.json"),
+      sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null,
+      claudeCode: createClaudeCode({ folder: join(local.folder, "claude-code") }),
+      chatGpt: createChatGpt({ folder: join(local.folder, "chatgpt") }),
+      helper: createHelper({ folder: join(local.folder, "helper") }),
+      signedInUrl: `http://127.0.0.1:${config.port}${SIGNED_IN}`,
+    })
+  : null;
+const tools = local?.folder ? createTools({ file: join(local.folder, "tools.json"), synapseOff: process.env.SY_SERVICE_SOCKET === "off" }) : null;
+void localModels?.start().catch((err: unknown) => console.error("looking for models on this computer failed:", err instanceof Error ? err.name : "unknown"));
+const chatGateway = localModels ? tracedGateway(localModels.gateway) : config.gateway ? tracedGateway(createGateway(config.gateway)) : null;
+// On one computer there's no VM and no key service: the person's own Claude Code works in a copy of the repo.
+const computer =
+  local?.folder && localModels && tools
+    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null, signIn: tools.signInFor })
+    : null;
+const taskParts =
+  computer && localModels
+    ? {
+        adapter: createClaudeCodeAdapter({ place: computer.place }),
+        sandboxes: computer.sandboxes,
+        // The person's plan pays, so there's no key to make and nothing to count.
+        keys: { issue: async () => "", revoke: async () => null },
+        blocked: () => (localModels.claudeProgram() ? null : "Tasks run on Claude Code. Sign in to it in Settings, under Providers."),
+      }
+    : serverTasks;
+// Accept applies approved changes through GitHub: with a token only the server holds, never the VM, or with the
+// sign-in this computer has for the repo. From one computer it always opens a pull request, since no one said which owners are personal.
+const applier = createApplier({
+  github: tools ? createGitHub({ token: heldBriefly(tools.signInFor) }) : config.github ? createGitHub({ token: config.github.token }) : null,
+  personalOwners: tools ? [] : (config.github?.personalOwners ?? []),
+});
 // T1.8: queued tasks wait while the model gateway can't be reached.
-const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: chatGateway?.reachable ?? null });
+const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: computer ? async () => localModels?.claudeProgram() != null : (chatGateway?.reachable ?? null), ...(local && { cutOff: "Warpcore closed while this task ran. Start it again to try once more." }) });
 await runner.recover();
 const stopFollowingGaming = runner.followGaming();
 const stopGamingPoll = gamingSignal?.start() ?? (() => undefined);
@@ -139,7 +197,8 @@ const updates = serviceApp
       tasks: updateTasks,
       backups: backupsIn(config.updates.backupsDir),
     });
-const stopUpdates = await updates.start();
+// The desktop app updates itself, so its server neither checks nor shows them.
+const stopUpdates = local ? () => undefined : await updates.start();
 const internal = serviceApp
   ? serve({ fetch: internalUpdateRoutes({ token: serviceApp.token, tasks: updateTasks }).fetch, port: serviceApp.internalPort, hostname: config.host }, (info) =>
       console.log(`warpcore-api: the service app's calls on ${info.address}:${info.port}`),
@@ -161,18 +220,60 @@ const sessionStore = createSessionStore(db);
 // Pick 6: replies a restart cut off become interrupted messages, which Continue carries on.
 const recovered = await sessionStore.recoverDrafts().catch(() => 0);
 if (recovered) console.log(`kept ${recovered} reply${recovered === 1 ? "" : "s"} a restart cut off`);
+const profiles = dbProfiles(db);
+if (local) {
+  await nameThePerson(profiles).catch(() => undefined);
+  await picturePerson(db, profiles).catch(() => undefined);
+}
+const chatCopies: ChatCopying = { copies: createChatCopies(db), busy: () => false };
+// The person's own server, when they sign in to one from the desktop app.
+const yourServer = local ? createYourServer({ db, profiles, projects: projectStore, chats: { copies: chatCopies.copies, store: sessionStore, busy: (id) => chatCopies.busy(LOCAL_IDENTITY.sub, id) }, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
+await yourServer?.start().catch(() => undefined);
+const glance = config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null;
+const tray = createTray({
+  db,
+  sources: [
+    signinSource(linearPort),
+    ...(yourServer ? [yourServerSource(yourServer.status)] : []),
+    // The desktop app has no gateway of its own to lose: with no model connected, setup says so.
+    ...(chatGateway?.reachable && !local ? [modelsSource(chatGateway.reachable)] : []),
+    ...(chatGateway && !local ? [spendingSource(chatGateway.spend)] : []),
+    ...(local ? [] : [updateSource(updates.status)]),
+    monitorSource((sub) => ledger.attention(sub, config.monitor.appUrl, workLedger !== null)),
+    ...(glance ? [synapseSource(glance, async () => (await linearPort.source()) === "synapse")] : []),
+    automationSource(db),
+    taskSource(db),
+    importSource(db),
+  ],
+});
+const push = local ? null : createPush({ db, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, tray });
+const stopPush = push?.start();
+const importer = config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null;
+// What Claude Code, Codex, and Claude left on this computer. New chats come in on their own once an app is imported.
+const pastWork =
+  local?.folder && importer && tools
+    ? createPastWork({ imports: importer, sub: LOCAL_IDENTITY.sub, file: join(local.folder, "past-work.json"), repos: tools.repos, logins: async () => (await tools.status()).github.accounts })
+    : null;
+pastWork?.start();
+// The person's other apps. A sign-in comes back to this address: the app's own on one computer, the server's otherwise.
+const connectedApps = createConnectedApps({
+  db,
+  sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null,
+  redirectUrl: local ? `http://127.0.0.1:${config.port}${APP_SIGNED_IN}` : new URL("/api/connectors/apps/signed-in", config.monitor.appUrl).href,
+  fetchFn: outsideFetch(),
+});
 const app = createApp(
   auth,
   sessionStore,
   chatGateway,
-  config.providerAdmin && createProviders(config.providerAdmin),
+  localModels?.providers ?? (config.providerAdmin && createProviders(config.providerAdmin)),
   docs,
   sync.close,
   sources,
   { store: taskStore, runner, workspace },
   { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
-  { service: updates, isOwner: ownersFrom(config.updates.owners) },
+  local ? null : { service: updates, isOwner: ownersFrom(config.updates.owners) },
   { isOwner: ownersFrom(config.updates.owners), appUrl: config.monitor.appUrl },
   projectStore,
   createContinue(db),
@@ -182,22 +283,36 @@ const app = createApp(
   { askForms: config.askForms },
   linearPort,
   contextFolders,
-  config.brainDir ? createImports({ db, projects: projectStore, contexts: contextFolders, root: config.brainDir, workMarkers: config.workMarkers, gateway: chatGateway, agents: config.syRemote ? syTranscriptsRemote(config.syRemote) : null }) : null,
-  dbProfiles(db),
-  config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null,
+  importer,
+  profiles,
+  glance,
+  // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
+  findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }) } : null,
+  push,
+  tray,
+  chatCopies,
+  config.github !== null,
+  connectedApps,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
 
-const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
-  const mode = "devNoAuth" in config.access ? "DEV, no Access check" : `Access team ${config.access.team}`;
+const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn, yourServer, (back) => connectedApps.finish(back, LOCAL_IDENTITY.sub)) : app.fetch, port: config.port, hostname: config.host }, (info) => {
+  const mode = "devNoAuth" in config.access ? "DEV, no Access check" : "localKey" in config.access ? "this computer only" : `Access team ${config.access.team}`;
+  // The desktop app waits for this line before it opens its window.
   console.log(`warpcore-api listening on ${info.address}:${info.port} (${mode})`);
 });
 
+// Before live editing's own check, which reads what this one leaves.
+if (local) server.prependListener("upgrade", (request: IncomingMessage) => local.door.admit(request.headers));
 sync.attach(server as never);
 
-// `docker stop` sends this. Node would otherwise exit with edits still waiting to be saved.
-process.on("SIGTERM", () => {
+// `docker stop` sends SIGTERM. Node would otherwise exit with edits still waiting to be saved.
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
   sync.shutDown();
   stopSweeping();
   stopFollowingGaming();
@@ -207,7 +322,16 @@ process.on("SIGTERM", () => {
   stopPausing();
   stopUpdates();
   stopAutomations();
+  stopPush?.();
+  computer?.stop();
+  localModels?.stop();
+  yourServer?.stop();
+  tools?.stop();
+  pastWork?.stop();
   internal?.close();
   void tracer().flush();
-  setTimeout(() => process.exit(0), 500);
-});
+  setTimeout(() => void (local?.release(close) ?? Promise.resolve()).finally(() => process.exit(0)), 500);
+};
+process.on("SIGTERM", stop);
+// The desktop app holds the other end. It closes however the app ends, a crash included.
+if (local) process.stdin.on("close", stop).on("error", stop).resume();

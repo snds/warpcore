@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useAppStatus } from "../chat/conversation-state";
 import { useBuildWatch } from "./build-watch";
 
@@ -26,44 +26,35 @@ export function useNewerBuild(): string | null {
   return useBuildWatch().offered;
 }
 
-/** The build whose too-old banner the person put away, on this device. */
-const NOT_NOW_KEY = "warpcore.tooOldNotNow";
+/** The build the person has already been told this copy is too old for, on this device. */
+const SEEN_KEY = "warpcore.tooOldNotNow";
 
-function readNotNow(): string | null {
+function readSeen(): string | null {
   try {
-    return localStorage.getItem(NOT_NOW_KEY);
+    return localStorage.getItem(SEEN_KEY);
   } catch {
     return null;
   }
 }
 
-function saveNotNow(build: string) {
-  try {
-    localStorage.setItem(NOT_NOW_KEY, build);
-  } catch {
-    // Not remembered: it stays away for this visit only.
-  }
-}
-
 /**
- * Whether this copy is too old to talk to its server (decisions §3's one exception, Warpcore U-04
- * channel 5): a newer build is on offer, and an answer from the server failed this copy's schema.
- * Not now puts it away for that build, on this device; a later build brings it back.
+ * Whether this copy is too old to talk to its server (decisions §3's one exception): a newer build is on offer, and an
+ * answer from the server failed this copy's schema. The tray says it; `fresh` marks the bell until the tray is opened,
+ * once for each build.
  */
-export function shouldShowTooOld(newer: string | null, unreadable: boolean, notNowFor: string | null): boolean {
-  return newer !== null && unreadable && notNowFor !== newer;
-}
-
-export function useTooOld(): { show: boolean; notNow: () => void } {
+export function useTooOld(): { old: boolean; fresh: boolean; seen: () => void } {
   const newer = useNewerBuild();
   const { unreadable } = useAppStatus();
-  const [notNowFor, setNotNowFor] = useState(readNotNow);
-  return {
-    show: shouldShowTooOld(newer, unreadable, notNowFor),
-    notNow: () => {
-      if (!newer) return;
-      saveNotNow(newer);
-      setNotNowFor(newer);
-    },
-  };
+  const [seenFor, setSeenFor] = useState(readSeen);
+  const old = newer !== null && unreadable;
+  const seen = useCallback(() => {
+    if (!old) return;
+    setSeenFor(newer);
+    try {
+      localStorage.setItem(SEEN_KEY, newer!);
+    } catch {
+      // Not remembered: the bell says it again next visit.
+    }
+  }, [newer, old]);
+  return { old, fresh: old && seenFor !== newer, seen };
 }

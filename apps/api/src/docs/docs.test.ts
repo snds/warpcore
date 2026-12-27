@@ -75,6 +75,48 @@ describe("a canvas's details", () => {
     expect((await call(ALICE, `/sessions/${session.id}/docs`, { body: { title: "x", kind: "poster" } })).status).toBe(400);
   });
 
+  it("makes one on its own, then takes a kind and a chat, whose project it follows", async () => {
+    const made = Doc.parse(((await (await call(ALICE, "/docs", { body: { title: "Untitled canvas" } })).json()) as { doc: unknown }).doc);
+    expect(made).toMatchObject({ sessionId: null, kind: "canvas" });
+    const chat = await sessions.create(ALICE, { partition: "personal", projectTag: "Harbour" });
+    const patch = async (viewer: string, body: object) => call(viewer, `/docs/${made.id}`, { method: "PATCH", body });
+    const moved = ((await (await patch(ALICE, { kind: "note", sessionId: chat.id })).json()) as { doc: Doc }).doc;
+    expect(moved).toMatchObject({ title: "Untitled canvas", kind: "note", sessionId: chat.id, projectId: chat.projectId });
+    // Out of the chat again, it stays in the project.
+    expect(((await (await patch(ALICE, { sessionId: null })).json()) as { doc: Doc }).doc).toMatchObject({ sessionId: null, projectId: chat.projectId });
+    expect((await patch(ALICE, {})).status).toBe(400);
+    // Neither someone else's doc nor someone else's chat.
+    expect((await patch(BOB, { kind: "canvas" })).status).toBe(404);
+    const bobs = await sessions.create(BOB, { partition: "personal" });
+    expect((await patch(ALICE, { sessionId: bobs.id })).status).toBe(404);
+    expect((await call(ALICE, "/docs", { body: { title: "x", sessionId: bobs.id } })).status).toBe(404);
+  });
+
+  it("keeps a work doc with work chats", async () => {
+    const work = await sessions.create(ALICE, { partition: "work" });
+    const other = await sessions.create(ALICE, { partition: "work" });
+    const home = await sessions.create(ALICE, { partition: "personal" });
+    const doc = (await docs.create(ALICE, work.id, "Plan"))!;
+    const move = (sessionId: string | null) => call(ALICE, `/docs/${doc.id}`, { method: "PATCH", body: { sessionId } });
+    expect((await move(home.id)).status).toBe(409);
+    expect((await move(null)).status).toBe(409);
+    expect((await docs.get(ALICE, doc.id))!.sessionId).toBe(work.id);
+    expect((await move(other.id)).status).toBe(200);
+  });
+
+  it("discards a doc only while it's empty", async () => {
+    const { doc } = await newDoc();
+    const discard = (viewer: string, id: string) => call(viewer, `/docs/${id}?if=empty`, { method: "DELETE" });
+    await docs.saveState(doc.id, state("Private words"));
+    expect((await discard(ALICE, doc.id)).status).toBe(204);
+    expect(await docs.get(ALICE, doc.id)).not.toBeNull();
+    const empty = await docs.createLoose(ALICE, "Untitled canvas");
+    await discard(BOB, empty.id);
+    expect(await docs.get(ALICE, empty.id)).not.toBeNull();
+    await discard(ALICE, empty.id);
+    expect(await docs.get(ALICE, empty.id)).toBeNull();
+  });
+
   it("never sends a canvas's content with its details", async () => {
     const { session, doc } = await newDoc();
     await docs.saveState(doc.id, state("Private words"));

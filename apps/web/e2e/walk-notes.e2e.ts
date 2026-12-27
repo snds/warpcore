@@ -80,29 +80,46 @@ test("TASK-SCR-workspace.1: see the state of my own workspace", async ({ page })
   w.done();
 });
 
+/** Where the page asked the computer to go. A browser test can't follow a link into another app, so it's kept and dropped. */
+const keepAppLinks = (page: Page) =>
+  page.addInitScript(() => {
+    const kept: string[] = [];
+    (window as unknown as { appLinks: string[] }).appLinks = kept;
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.protocol === "sy-app:") kept.push(this.href);
+      else click.call(this);
+    };
+  });
+const appLinks = (page: Page) => page.evaluate(() => (window as unknown as { appLinks: string[] }).appLinks);
+
 test("TASK-SCR-workspace.2: open an item that needs attention", async ({ page }) => {
   await serve(page);
+  await keepAppLinks(page);
   // Synapse links the backup to its own check. The sign-in has no link, so it opens Synapse's upkeep.
   const glance = { ...GLANCE, forYou: [GLANCE.forYou[0], { ...GLANCE.forYou[1], link: "sy-app://health?check=backup.last" }] };
   await page.route("**/api/workspace/glance", (r) => r.fulfill({ json: { glance } }));
   await page.goto("/workspace");
   const w = walk("SCR-workspace", "TASK-SCR-workspace.2");
   await w.click(page.getByRole("button", { name: /Backup failed last night/ }));
-  const layer = page.getByRole("dialog", { name: "Backup failed last night" });
-  await expect(layer).toContainText("Do this in Synapse, on Personal MBP.");
-  // The last step hands off to Synapse, at the item. A browser test can't follow a link into an app, so it checks where it goes.
-  await expect(layer.getByRole("link", { name: "Open Synapse" })).toHaveAttribute("href", "sy-app://health?check=backup.last");
-  await w.handOff(layer.getByRole("link", { name: "Open Synapse" }));
+  expect(await appLinks(page)).toEqual(["sy-app://health?check=backup.last"]);
   w.done();
+  // The desktop app says Synapse isn't here: a chat is offered in its place, and starts with the request.
+  await page.evaluate(() => window.dispatchEvent(new Event("warpcore:synapse-missing")));
+  const layer = page.getByRole("dialog", { name: "Backup failed last night" });
+  await expect(layer).toContainText("Synapse didn't open on this computer.");
+  await layer.getByRole("button", { name: "Fix in a chat" }).click();
+  await expect(page).toHaveURL(/\/(new|c\/)/);
+  await expect(layer).toHaveCount(0);
 });
 
 test("TASK-SCR-workspace.3: go to Synapse for upkeep", async ({ page }) => {
   await serve(page);
+  await keepAppLinks(page);
   await page.route("**/api/workspace/glance", (r) => r.fulfill({ json: { glance: GLANCE } }));
   await page.goto("/workspace");
   const w = walk("SCR-workspace", "TASK-SCR-workspace.3");
-  const open = page.getByRole("link", { name: "Open Synapse" });
-  await expect(open).toHaveAttribute("href", "sy-app://health?show=upkeep");
-  await w.handOff(open);
+  await w.click(page.getByRole("button", { name: "Open Synapse" }));
+  expect(await appLinks(page)).toEqual(["sy-app://health?show=upkeep"]);
   w.done();
 });

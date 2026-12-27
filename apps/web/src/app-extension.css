@@ -26,8 +26,9 @@
   /* The Docs reader's text width, as Desktop 09 draws it (648). */
   --c-docs-reading: 40.5rem;
   /* With comments beside it (U-18): text 600, a 32 gap with its rule, the 240 column. */
-  --c-docs-reading-comments: 54.5rem;
   --c-comments-column: 15rem;
+  /* The smallest a field's text can be before an iPhone zooms into it. In px, as Safari measures it. */
+  --c-touch-field-text: max(16px, 1em);
   /* A phone's dock: half the screen at most, as the page scrolls rather than the editor. */
   --c-comments-dock-phone: 50dvh;
 }
@@ -212,9 +213,9 @@
   box-shadow: inset 0 0 0 var(--stroke-rule) var(--line-rule);
 }
 .bn-container .bn-block-content[data-content-type="codeBlock"] code {
-  font-family: var(--type-code-display-family);
-  font-size: var(--type-code-display-size);
-  line-height: var(--type-code-display-leading);
+  font-family: var(--type-code-inline-family);
+  font-size: var(--type-code-inline-size);
+  line-height: var(--type-code-inline-leading);
 }
 .bn-container .bn-editor code:not(pre code) {
   font-family: var(--type-code-inline-family);
@@ -314,5 +315,12 @@
   [data-slot="toggle-row"],
   [data-slot="section-header"] {
     transition: none;
+  }
+}
+
+/* An iPhone zooms the whole page into a field whose text is under 16px. At the Small text size (Settings › General) fields would be. */
+@media (pointer: coarse) {
+  html[data-text-size="small"] :is(input, textarea, select, [contenteditable="true"]) {
+    font-size: var(--c-touch-field-text);
   }
 }

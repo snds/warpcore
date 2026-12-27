@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import type { TaskTraceEntry, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
+import { ViewerProvider } from "../shell/status";
 import { ConversationPanelProvider, type ConversationPanelState } from "../chat/panel-state";
 import { askedBeyond, stepStatuses, TaskDetail } from "./task-detail";
 import { TaskReview } from "./task-review";
@@ -11,7 +13,8 @@ import { activityOf, runOf, traceOf } from "./trace";
 import { CancelTaskAsk, DeleteTaskAsk } from "./task-cancel";
 import { countsOf, inProject, leadingFor, orderTasks, tasksOverline, TasksPlace } from "./tasks-place";
 import { ALL_PROJECTS, chipOrder, openByProject, openWords, ProjectChips } from "./project-chips";
-import { CANT_RUN, EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
+import { CANT_RUN, cantRun } from "./tasks-state";
+import { EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
 
 // TaskDetail's New task from this one is checked by what it hands the form; the form itself, further down, is the real one.
 const newTaskOpened = vi.fn();
@@ -101,11 +104,11 @@ describe("status orb", () => {
     expect(screen.getByRole("img", { name: "Needs you" })).toHaveAttribute("data-state", "needs-you");
   });
 
-  it("shows spend against the cap as a budget bar", () => {
+  it("shows spend against the cap as a solid budget bar (no segments: Unicron visual QA)", () => {
     render(<SpendBar spent={1.9} cap={2} />);
     const bar = screen.getByRole("progressbar", { name: "Spend" });
     expect(bar).toHaveAttribute("aria-valuetext", "$1.90 of $2.00");
-    expect(bar).toHaveAttribute("data-variant", "segmented");
+    expect(bar).toHaveAttribute("data-variant", "bar");
     expect(bar).toHaveAttribute("data-level", "over");
   });
 });
@@ -588,10 +591,10 @@ describe("detail parts", () => {
   it("names each step's status from the trace, with Next only on the first not begun", () => {
     const { steps } = traceOf([entry(1, { type: "step_started", step: 0, title: "A" }), entry(2, { type: "step_done", step: 0, summary: "" }), entry(3, { type: "step_started", step: 1, title: "B" })], "working");
     expect(stepStatuses(["A", "B", "C", "D"], steps, { state: "working" })).toEqual([
-      { word: "Done", live: false },
-      { word: "Running", live: true },
-      { word: "Next", live: false },
-      { live: false },
+      { word: "Done", live: false, orb: "done" },
+      { word: "Running", live: true, orb: "working" },
+      { word: "Next", live: false, orb: "queued" },
+      { live: false, orb: "idle" },
     ]);
   });
 
@@ -789,14 +792,26 @@ describe("New task (Warpcore U-11)", () => {
     return { dialog, onOpenChange, view, NewTaskLayer };
   }
   const field = (dialog: HTMLElement, name: string) => within(dialog).getByRole("textbox", { name });
+  const openRepos = async (dialog: HTMLElement) => {
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Repo / }));
+    return screen.findByRole("dialog", { name: "Repo" });
+  };
+  /** Types or pastes a repo in the picker's list, and picks it. */
+  const useRepo = async (dialog: HTMLElement, address: string) => {
+    const list = await openRepos(dialog);
+    fireEvent.change(within(list).getByRole("combobox"), { target: { value: address } });
+    fireEvent.click(within(list).getByRole("option", { name: /^Use / }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Repo" })).toBeNull());
+  };
 
-  it("asks for the task first, then the chat, the repo and branch, the alias, the cap and the fixed review, with Plan off until a task", async () => {
+  it("asks for the task first, then the chat, the repo and branch, the alias, the cap and the fixed review, and Plan with no task says so on the field", async () => {
     const { dialog } = await openForm();
     await waitFor(() => expect(field(dialog, "Task")).toHaveFocus());
     const names = within(dialog).getAllByRole("textbox").map((el) => el.getAttribute("aria-label") ?? document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent ?? (el as HTMLInputElement).labels?.[0]?.textContent);
-    expect(names).toEqual(["Task", "Repo", "Branch", "Budget cap"]);
+    expect(names).toEqual(["Task", "Budget cap"]);
+    // Without a repo there's no branch to say.
+    expect(within(dialog).getByRole("button", { name: "Repo No repo" })).toHaveAccessibleDescription("Optional. Without one, it starts in an empty folder.");
     expect(within(dialog).getByRole("button", { name: "Chat New chat" })).toHaveAccessibleDescription("The plan, questions and changes stay with this chat.");
-    expect(field(dialog, "Branch")).toHaveValue("main");
     const alias = within(dialog).getByRole("radiogroup", { name: "Alias" });
     expect(within(alias).getByRole("radio", { name: /coding/i })).toHaveAttribute("aria-checked", "true");
     // The helper is under the chips. (FilterChipGroup puts aria-describedby on its wrapper, not the radio group: a Unicron gap.)
@@ -804,44 +819,110 @@ describe("New task (Warpcore U-11)", () => {
     expect(within(dialog).getByRole("group", { name: "Review" }).textContent).toContain("Always");
     expect(within(dialog).queryByRole("switch")).toBeNull();
     const plan = screen.getByRole("button", { name: "Plan" });
-    expect(plan).toHaveAttribute("aria-disabled", "true");
-    expect(plan).toHaveAccessibleDescription("Needs a task.");
+    expect(field(dialog, "Task")).not.toHaveAttribute("aria-invalid");
+    fireEvent.click(plan);
+    expect(field(dialog, "Task")).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByText("Enter a task.")).toBeTruthy();
   });
 
-  it("mirrors the task's first line in the title, and names the repo in the overline once it's a good one", async () => {
+  it("mirrors the task's first line in the title, and names only the repo above it, so New task is said once", async () => {
     const { dialog } = await openForm();
+    expect(within(dialog).getAllByText("New task")).toHaveLength(1);
     fireEvent.change(field(dialog, "Task"), { target: { value: "Rotate the Vale IMAP token\n- find it" } });
     expect(within(dialog).getByText("Rotate the Vale IMAP token")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "New task" })).toBeTruthy();
-    fireEvent.change(field(dialog, "Repo"), { target: { value: "https://github.com/snds/lockdown.git" } });
-    expect(within(dialog).getByText("New task · snds/lockdown")).toBeTruthy();
+    await useRepo(dialog, "https://github.com/snds/lockdown.git");
+    expect(within(dialog).getAllByText("snds/lockdown")).toHaveLength(2);
+    expect(field(dialog, "Branch")).toHaveValue("main");
   });
 
-  it("checks the repo when focus leaves it: https, outside this server, with no login", async () => {
+  it("takes a repo that isn't listed as an address, and refuses one with a login or inside this server", async () => {
     const { dialog } = await openForm();
-    const repo = field(dialog, "Repo");
-    fireEvent.change(repo, { target: { value: "http://github.com/snds/x.git" } });
-    expect(repo).not.toHaveAttribute("aria-invalid");
-    fireEvent.blur(repo);
-    expect(repo).toHaveAttribute("aria-invalid", "true");
-    expect(within(dialog).getByRole("alert").textContent).toContain("https address outside this server");
-    for (const bad of ["https://localhost/x.git", "https://me:secret@github.com/x.git"]) {
-      fireEvent.change(repo, { target: { value: bad } });
-      expect(repo).toHaveAttribute("aria-invalid", "true");
+    const list = await openRepos(dialog);
+    const find = within(list).getByRole("combobox");
+    for (const bad of ["http://github.com/snds/x.git", "https://localhost/x.git", "https://me:secret@github.com/x.git"]) {
+      fireEvent.change(find, { target: { value: bad } });
+      expect(within(list).getByRole("status").textContent).toContain("https address outside this server");
+      expect(within(list).queryByRole("option")).toBeNull();
     }
-    fireEvent.change(repo, { target: { value: "https://github.com/snds/x.git" } });
-    expect(repo).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(find, { target: { value: "nothing here" } });
+    expect(within(list).getByRole("status").textContent).toBe("No match. Paste its address to use it.");
+    const { typedRepo } = await vi.importActual<typeof import("./repo-picker")>("./repo-picker");
+    for (const typed of ["snds/x", "github.com/snds/x", "git@github.com:snds/x"]) expect(typedRepo(typed), typed).toBe("https://github.com/snds/x");
+    expect(typedRepo("https://gitlab.com/a/b.git")).toBe("https://gitlab.com/a/b.git");
+    expect(typedRepo("lockdown")).toBeNull();
+  });
+
+  describe("on one computer", () => {
+    const here = { repos: [{ repo: "acme/app", branch: "trunk", folder: "~/Work/app", kind: "work" }, { repo: "ana/site", branch: "main", folder: "~/Projects/site", kind: "personal" }], accounts: [{ login: "ana", kind: "personal" }, { login: "ana-acme", kind: "work" }] };
+    const sent: unknown[] = [];
+    let refuse = false;
+    beforeEach(() => {
+      sent.length = 0;
+      refuse = false;
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        if (!url.endsWith("/this-computer/tools/repos")) return Response.json({ projects: [] });
+        if (init?.method !== "POST") return Response.json(here);
+        sent.push(JSON.parse(String(init.body)));
+        return refuse ? Response.json({ error: { code: "conflict", message: "GitHub didn't take that name." } }, { status: 409 }) : Response.json({ repo: "ana-acme/new-thing", branch: "main" }, { status: 201 });
+      }));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    const onThisComputer = async (ui: (Layer: Real["NewTaskLayer"]) => ReactNode) => {
+      const { NewTaskLayer, resetNewTaskDraft } = await real();
+      resetNewTaskDraft();
+      localStorage.clear();
+      vi.spyOn(api, "aliases").mockResolvedValue(ALIASES);
+      vi.spyOn(api, "spendCaps").mockResolvedValue({ dailyUsd: 10, taskUsd: 3 });
+      vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [task({ repo: { remote: "https://github.com/ana/site.git", baseRef: "dev" } })], available: true });
+      render(<ViewerProvider value="you@this-computer.local">{ui(NewTaskLayer)}</ViewerProvider>);
+      return screen.findByRole("dialog", { name: "New task" });
+    };
+
+    it("lists the repos found here once each, and picking one fills in its branch", async () => {
+      const dialog = await onThisComputer((Layer) => <Layer open onOpenChange={() => {}} />);
+      const list = await openRepos(dialog);
+      expect(await within(list).findByRole("option", { name: /acme\/app.*Work/ })).toBeTruthy();
+      await waitFor(() => expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["New repo", "No repo", "ana/site", "acme/appWork"]));
+      fireEvent.click(within(list).getByRole("option", { name: /acme\/app/ }));
+      expect(await within(dialog).findByRole("button", { name: "Repo acme/app" })).toBeTruthy();
+      expect(field(dialog, "Branch")).toHaveValue("trunk");
+    });
+
+    it("makes a new repo, private in the personal account unless told otherwise, and picks it without planning", async () => {
+      const dialog = await onThisComputer((Layer) => <Layer open onOpenChange={() => {}} />);
+      const createTask = vi.spyOn(api, "createTask");
+      fireEvent.change(field(dialog, "Task"), { target: { value: "Say hello" } });
+      const list = await openRepos(dialog);
+      await within(list).findByRole("option", { name: "New repo" });
+      fireEvent.change(within(list).getByRole("combobox"), { target: { value: "new thing" } });
+      fireEvent.click(within(list).getByRole("option", { name: "New repo “new thing”" }));
+      const form = await screen.findByRole("dialog", { name: "New repo" });
+      expect(within(form).getByRole("textbox", { name: "Name" })).toHaveValue("new-thing");
+      expect(within(form).getByRole("radio", { name: "Private" })).toHaveAttribute("aria-checked", "true");
+      expect(within(form).getByRole("radio", { name: /ana · Personal/ })).toHaveAttribute("aria-checked", "true");
+      expect(sent).toEqual([]);
+      refuse = true;
+      fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+      expect(await within(form).findByText("GitHub didn't take that name.")).toBeTruthy();
+      refuse = false;
+      fireEvent.click(within(form).getByRole("radio", { name: /ana-acme/ }));
+      fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+      expect(await within(dialog).findByRole("button", { name: "Repo ana-acme/new-thing" })).toBeTruthy();
+      expect(sent.at(-1)).toEqual({ login: "ana-acme", name: "new-thing", private: true });
+      expect(createTask).not.toHaveBeenCalled();
+    });
   });
 
   it("refuses a cap out of range before sending anything", async () => {
     const { dialog } = await openForm({ sessionId: SESSION });
     const make = vi.spyOn(api, "createTask");
     fireEvent.change(field(dialog, "Task"), { target: { value: "Say hello" } });
-    fireEvent.change(field(dialog, "Repo"), { target: { value: "https://github.com/snds/x.git" } });
+    await useRepo(dialog, "https://github.com/snds/x.git");
     for (const bad of ["12", "1.234", "-1", "two"]) {
       fireEvent.change(field(dialog, "Budget cap"), { target: { value: bad } });
-      expect(screen.getByRole("button", { name: "Plan" })).toHaveAccessibleDescription("From $0 to $10, in whole cents.");
       fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+      expect(field(dialog, "Budget cap")).toHaveAccessibleDescription(/From \$0 to \$10, in whole cents\./);
       fireEvent.keyDown(field(dialog, "Task"), { key: "Enter", ctrlKey: true });
     }
     fireEvent.blur(field(dialog, "Budget cap"));
@@ -856,7 +937,7 @@ describe("New task (Warpcore U-11)", () => {
     const createSession = vi.spyOn(api, "createSession").mockResolvedValue(made);
     const createTask = vi.spyOn(api, "createTask").mockRejectedValueOnce(new (await import("../chat/api")).ApiFailure(400, "Check the task: what to do, and an https repo with a branch.")).mockResolvedValueOnce(task());
     fireEvent.change(field(dialog, "Task"), { target: { value: "Say hello" } });
-    fireEvent.change(field(dialog, "Repo"), { target: { value: "https://github.com/snds/x.git" } });
+    await useRepo(dialog, "https://github.com/snds/x.git");
     fireEvent.click(screen.getByRole("button", { name: "Plan" }));
     expect(await within(dialog).findByText("Check the task: what to do, and an https repo with a branch.")).toBeTruthy();
     expect(field(dialog, "Task")).toHaveValue("Say hello");
@@ -883,7 +964,7 @@ describe("New task (Warpcore U-11)", () => {
     const { dialog } = await openForm({ sessionId: SESSION });
     const createTask = vi.spyOn(api, "createTask").mockResolvedValue(task());
     fireEvent.change(field(dialog, "Task"), { target: { value: "Say hello" } });
-    fireEvent.change(field(dialog, "Repo"), { target: { value: "https://github.com/snds/x.git" } });
+    await useRepo(dialog, "https://github.com/snds/x.git");
     fireEvent.click(within(dialog).getByRole("radio", { name: /strongest/i }));
     fireEvent.change(field(dialog, "Budget cap"), { target: { value: "4.5" } });
     fireEvent.keyDown(field(dialog, "Task"), { key: "Enter", ctrlKey: true });
@@ -934,10 +1015,10 @@ describe("New task (Warpcore U-11)", () => {
 });
 
 describe("plan review (Warpcore U-12)", () => {
-  const renderPlan = (over: Partial<TaskView> = {}, available = true) => {
+  const renderPlan = (over: Partial<TaskView> = {}, blocked: string | null = null) => {
     const onChange = vi.fn();
     const openChat = vi.fn();
-    render(<TaskPlan task={task({ plan: ["Find it", "Fix it", "Test it"], ...over })} available={available} chrome={false} inset={false} onChange={onChange} onBack={() => {}} onOpenChat={openChat} />);
+    render(<TaskPlan task={task({ plan: ["Find it", "Fix it", "Test it"], ...over })} blocked={blocked} chrome={false} inset={false} onChange={onChange} onBack={() => {}} onOpenChat={openChat} />);
     return { onChange, openChat, plan: screen.getByRole("list", { name: "Plan" }) };
   };
   const step = (n: number) => screen.getByRole("textbox", { name: `Step ${n}` });
@@ -1027,12 +1108,18 @@ describe("plan review (Warpcore U-12)", () => {
     expect(screen.getByRole("button", { name: "Start" })).toHaveAccessibleDescription(EVERY_STEP_EMPTY);
     cleanup();
     const start = vi.spyOn(api, "startTask");
-    renderPlan({}, false);
+    renderPlan({}, CANT_RUN);
     const off = screen.getByRole("button", { name: "Start" });
     expect(off).toHaveAttribute("aria-disabled", "true");
     expect(off).toHaveAccessibleDescription(CANT_RUN);
     fireEvent.click(off);
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("gives the server's own reason when there's something to do about it", () => {
+    expect(cantRun({ tasks: [], available: true })).toBeNull();
+    expect(cantRun({ tasks: [], available: false })).toBe(CANT_RUN);
+    expect(cantRun({ tasks: [], available: false, unavailable: "Sign in to Claude Code." })).toBe("Sign in to Claude Code.");
   });
 
   it("says a failed start in the server's words, and keeps the steps", async () => {

@@ -43,7 +43,7 @@ export async function writeNextSteps(gateway: Gateway, alias: string, ask: strin
       { role: "system", content: NEXT_STEPS_RULE },
       { role: "user", content: `${quoteData("the person's message", ask.slice(-2000))}\n${quoteData("the reply", answer.slice(-3000))}` },
     ];
-    const stream = await gateway.stream(alias, messages, abort.signal, { localOnly, thinking: false });
+    const stream = await gateway.stream(alias, messages, abort.signal, { localOnly, thinking: false, helper: "last" });
     let text = "";
     for await (const chunk of stream.chunks) if ("text" in chunk) text += chunk.text;
     return cleanNextSteps(text);

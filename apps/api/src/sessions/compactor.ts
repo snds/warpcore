@@ -112,7 +112,7 @@ export async function writeSummary(gateway: Gateway, stretch: readonly Message[]
       { role: "system", content: SUMMARY_RULE },
       { role: "user", content: [summary ? quoteData("the summary so far", summary.content) : "", quoteData("the next stretch", body)].filter(Boolean).join("\n") },
     ];
-    const stream = await gateway.stream(alias, prompt, abort.signal, { localOnly, thinking: false });
+    const stream = await gateway.stream(alias, prompt, abort.signal, { localOnly, thinking: false, helper: "last" });
     let text = "";
     for await (const chunk of stream.chunks) if ("text" in chunk) text += chunk.text;
     const content = text.trim().slice(0, 6000);

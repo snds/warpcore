@@ -32,7 +32,7 @@ export function ChatHead() {
   // The chat's name is said once, in the title row, where its menu is (page review, 2026-11-28: "Titles said three
   // times"). The h1 stays for a screen reader; what is drawn here is only the way to the panel where it is a sheet.
   return (
-    <div className="flex shrink-0 items-center justify-end px-3 pt-2 pb-2">
+    <div className={contextAway ? "flex shrink-0 items-center justify-end px-3 pt-2 pb-2" : "contents"}>
       <h1 className="sr-only">{session ? (session.title ?? UNTITLED_CHAT) : "New chat"}</h1>
       {
         // One way to the panel (QA): the title row's toggle beside the chat, this only where the panel is a sheet.

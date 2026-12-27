@@ -20,7 +20,7 @@ export async function openSettings(page: Page, address = "/settings") {
 /** A section is in once its head is: the frame draws the title and its one line. */
 const sectionHead = (page: Page, title: string) => page.locator('[data-slot="settings-frame-head"]').getByRole("heading", { name: title, exact: true });
 
-async function openSection(page: Page, section: "models" | "tasks" | "appearance" | "about", title: string) {
+async function openSection(page: Page, section: "models" | "tasks" | "general" | "about", title: string) {
   await openSettings(page, `/settings/${section}`);
   await expect(sectionHead(page, title)).toBeVisible();
 }
@@ -232,16 +232,16 @@ export const scenes: Scene[] = [
     },
   },
   {
-    name: "settings-appearance",
+    name: "settings-general",
     area: "settings",
-    screen: "appearance",
+    screen: "general",
     kind: "undrawn",
     world: CALM,
     brief: "U-24",
     frames: [],
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
-      await openSection(page, "appearance", "Appearance");
+      await openSection(page, "general", "General");
       await expect(page.getByRole("radiogroup", { name: "Theme" })).toBeVisible();
     },
   },

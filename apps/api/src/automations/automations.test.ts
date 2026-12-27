@@ -308,14 +308,14 @@ describe("set_reminder chat tool (TH.7)", { timeout: 30_000 }, () => {
 });
 
 describe("scheduled tasks (TH.6)", { timeout: 30_000 }, () => {
-  async function setup() {
+  async function setup(branchOf?: (sub: string, remote: string) => Promise<string | null>) {
     const db = await freshDb();
     let now = new Date("2026-11-26T12:00:00Z");
     const store = createAutomationStore(db, () => now);
     const sessions = createSessionStore(db);
     const tasks = createTaskStore(db);
     const started: string[] = [];
-    const runtime: AutomationRuntime = { task: scheduledTaskRunner({ sessions, store: tasks, runner: { start: async (id: string) => void started.push(id) } as never, lastTaskId: (id) => store.lastTaskId(id) }) };
+    const runtime: AutomationRuntime = { task: scheduledTaskRunner({ ...(branchOf && { branchOf }), sessions, store: tasks, runner: { start: async (id: string) => void started.push(id) } as never, lastTaskId: (id) => store.lastTaskId(id) }) };
     const app = createApp({ verify: async (sub) => ({ email: `${sub}@example.com`, sub }) }, null as never, null, null, null, undefined, null, null, null, null, null, null, null, null, null, store, runtime);
     const call = async (method: string, path: string, body?: unknown) => {
       const res = await app.request(`/api/automations${path}`, { method, headers: { [ACCESS_HEADER]: "sean", "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -334,6 +334,13 @@ describe("scheduled tasks (TH.6)", { timeout: 30_000 }, () => {
     const [row] = await store.runs("sean");
     expect(row!.run.outcome).toBe("needs_approval");
     expect(started).toHaveLength(0);
+  });
+
+  it("works from the branch its repo starts from", async () => {
+    const { call, tasks } = await setup(async (sub, remote) => (sub === "sean" && remote.endsWith("/unicron") ? "trunk" : null));
+    const id = (await call("POST", "", weekly)).json.automation.id;
+    const { taskId } = (await call("POST", `/${id}/approve`)).json.run;
+    expect((await tasks.get("sean", taskId))?.task).toMatchObject({ repoBaseRef: "trunk" });
   });
 
   it("Approve says yes and starts it once now, on the Board", async () => {

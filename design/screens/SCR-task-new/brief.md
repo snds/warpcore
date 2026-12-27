@@ -10,7 +10,7 @@ jobs:
 tasks:
   - id: TASK-SCR-task-new.1
     goal: "Say what to do and where"
-    step_target: 2
+    step_target: 3 # open the repo list, pick, Plan: nobody has to remember an address (2026-12-24)
     walkthrough: apps/web/e2e/walk-tasks.e2e.ts
   - id: TASK-SCR-task-new.2
     goal: "Set the model and the budget cap"

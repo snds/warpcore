@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WorkspaceOnHome, WorkspacePage } from "./glance";
+import { WorkspacePage } from "./glance";
 
 const answer = (glance: unknown) =>
   vi
@@ -46,16 +46,6 @@ afterEach(() => {
 });
 
 describe("Synapse tray design G13: the Workspace section", () => {
-  it("adds Synapse's items and its Workspace row to Home", async () => {
-    answer(GLANCE);
-    render(<WorkspaceOnHome />);
-    expect(await screen.findByText("2 fixes to review")).toBeTruthy();
-    expect(screen.getByText(/Linear sign-in ends Dec 2[45]/)).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: /Needs a fix/ }).getAttribute("href"),
-    ).toBe("/workspace");
-  });
-
   it("shows the state, what was handled, and the devices", async () => {
     answer(GLANCE);
     render(<WorkspacePage />);

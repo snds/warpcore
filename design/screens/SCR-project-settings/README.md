@@ -15,13 +15,13 @@
 | Task | Most steps it should take |
 |---|---|
 | Change the project's name or look | 2 |
-| Add a repo or folder | 3 |
+| Add a repo or folder | 4 |
 | Make the project inactive | 3 |
 
 ## What's on it
 
 - **Sections** helps answer: Which part of this project am I changing?
-- Must have: General, Instructions, Repos and folders, Context, Connectors, Notifications, Import, Automations, Danger zone (nav)
+- Must have: General, Instructions, Repos and folders, Context, Connectors, Notifications, Automations, Danger zone (nav)
 - Project (how many): one
 - Automations (how many): typical 0 to 5
 

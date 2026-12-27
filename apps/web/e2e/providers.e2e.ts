@@ -207,7 +207,8 @@ test("Add endpoint says what it needs, and starts as may-train and public-only",
   await settings(page);
   await addEndpoint(page);
   const layer = page.getByRole("dialog", { name: "Add endpoint" });
-  await expect(layer.getByText("Needs a name, an http or https address, and one model.")).toBeVisible();
+  await layer.getByRole("button", { name: "Add", exact: true }).click();
+  for (const words of ["Enter a name.", "Enter an http or https address.", "Enter a model here or below."]) await expect(layer.getByText(words)).toBeVisible();
   await expect(layer.getByRole("switch", { name: "May train on prompts" })).toBeChecked();
   await expect(layer.getByRole("switch", { name: "Allow local network" })).not.toBeChecked();
   await expect(layer.getByLabel("Base URL")).toHaveValue("https://");

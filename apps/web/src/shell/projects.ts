@@ -84,8 +84,14 @@ function useProjectRowsLoad(which: boolean | "all"): { projects: Project[]; fail
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const again = () => setVersion((v) => v + 1);
+    // Back on this page: another device may have changed one.
+    const back = () => document.visibilityState === "visible" && again();
     window.addEventListener(PROJECTS_CHANGED, again);
-    return () => window.removeEventListener(PROJECTS_CHANGED, again);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener(PROJECTS_CHANGED, again);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, []);
   useEffect(() => {
     let live = true;
@@ -129,10 +135,13 @@ export function projectHref(project: Project, sessions: Session[]): string {
 /** Mailbox names that say what an address is for, not who reads it ("hello@", "info@"). */
 const ROLE_MAILBOXES = new Set(["hello", "hi", "hey", "info", "contact", "mail", "me", "admin", "team", "office", "support", "inbox"]);
 
+/** The desktop app running on its own: its server knows one person, whoever is at the computer. */
+export const onThisComputer = (viewer: string | null | undefined) => viewer?.endsWith("@this-computer.local") === true;
+
 /** A first name for a greeting, or nothing when the address doesn't hold one ("hello@" isn't a name). */
 export function greetingNameFrom(viewer: string | null | undefined): string | undefined {
   const local = viewer?.split("@")[0]?.split(/[._-]/)[0]?.toLowerCase() ?? "";
-  if (!local || ROLE_MAILBOXES.has(local) || /\d/.test(local)) return undefined;
+  if (!local || onThisComputer(viewer) || ROLE_MAILBOXES.has(local) || /\d/.test(local)) return undefined;
   return local.charAt(0).toUpperCase() + local.slice(1);
 }
 

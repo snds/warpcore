@@ -109,6 +109,54 @@ async function staticFile(request) {
   return kept ?? fresh;
 }
 
+/** Only a page of this app: what a notification holds is still just data. */
+const pathIn = (value) => (typeof value === "string" && /^\/(?![/\\])/.test(value) ? value : "/");
+
+/** Something needs the person. Browsers want every push shown, so one that can't be read still says something. */
+self.addEventListener("push", (event) => {
+  let words = {};
+  try {
+    words = event.data?.json() ?? {};
+  } catch {
+    // Not ours to read.
+  }
+  const text = (value) => (typeof value === "string" ? value : undefined);
+  event.waitUntil(
+    self.registration.showNotification(text(words.title) ?? "Something needs you", {
+      body: text(words.body),
+      tag: text(words.tag),
+      icon: "/icons/icon-192.png",
+      data: { path: pathIn(words.path) },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = pathIn(event.notification.data?.path);
+  event.waitUntil(
+    (async () => {
+      const [open] = await self.clients.matchAll({ type: "window" });
+      if (!open) return self.clients.openWindow(path);
+      await open.focus();
+      return open.navigate(path);
+    })(),
+  );
+});
+
+/** The browser gave this device a new address: the server hears it, or notifications would stop with no word. */
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const answer = await fetch("/api/push");
+      const { publicKey } = await answer.json();
+      const made = event.newSubscription ?? (await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }));
+      const { endpoint, keys } = made.toJSON();
+      await fetch("/api/push/device", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ endpoint, keys }) });
+    })().catch(() => {}),
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;

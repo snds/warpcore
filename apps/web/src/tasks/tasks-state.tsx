@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { isTaskActive, type TaskView } from "@warpcore/contracts";
+import { isTaskActive, type TasksResponse, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 
 /** Often enough that a question shows up soon on another device; the server holds the truth. */
@@ -75,10 +75,14 @@ export function WaitingTasksProvider({ children }: { children: ReactNode }) {
 export const TASKS_CHANGED = "warpcore:tasks-changed";
 export const tasksChanged = (sessionId: string) => window.dispatchEvent(new CustomEvent(TASKS_CHANGED, { detail: { sessionId } }));
 
+export const CANT_RUN = "Tasks can't run on this server yet.";
+/** Why tasks can't run here, in the server's words when the person can fix it. Null when they can. */
+export const cantRun = (r: TasksResponse) => (r.available ? null : (r.unavailable ?? CANT_RUN));
+
 /** A conversation's tasks, newest first, looked at more often while one is running. */
 export function useSessionTasks(sessionId: string) {
   const [tasks, setTasks] = useState<TaskView[] | null>(null);
-  const [available, setAvailable] = useState(true);
+  const [blocked, setBlocked] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const { refresh: refreshNeedsYou } = useNeedsYou();
   const shownFor = useRef(sessionId);
@@ -88,7 +92,7 @@ export function useSessionTasks(sessionId: string) {
       (r) => {
         if (shownFor.current !== sessionId) return;
         setTasks(r.tasks);
-        setAvailable(r.available);
+        setBlocked(cantRun(r));
         setFailed(false);
       },
       () => {
@@ -122,7 +126,7 @@ export function useSessionTasks(sessionId: string) {
     [refreshNeedsYou],
   );
 
-  return { tasks, available, failed, reload: load, put };
+  return { tasks, blocked, failed, reload: load, put };
 }
 
 /** The server sends the newest 200 tasks (`list` in the API's task store). */

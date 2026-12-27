@@ -231,7 +231,6 @@ describe("the sidebar (T1.11)", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(quay.id, { unread: false }));
   });
 
-  // The hover card can take over 2 s to show on a CI runner (seen 2026-12-09), so it waits up to 5 s.
   it("marks a project whose task waits on the person, and its card says what runs and waits there (pi-desktop idea 7)", async () => {
     serve();
     const harbourId = "33333333-3333-4333-8333-333333333333";
@@ -258,8 +257,8 @@ describe("the sidebar (T1.11)", () => {
     fireEvent.pointerEnter(row, { pointerType: "mouse" });
     fireEvent.mouseEnter(row);
     fireEvent.mouseMove(row);
-    await waitFor(() => expect(screen.getByText("1 task running · 1 needs you")).toBeInTheDocument(), { timeout: 5000 });
-  }, 15_000);
+    await waitFor(() => expect(screen.getByText("1 task running · 1 needs you")).toBeInTheDocument());
+  });
 
   it("Recents folds from its heading, and stays folded on this device", async () => {
     serve({ sessions: [sessionOf("11111111-1111-4111-8111-111111111111", "Planning the shell")] });
@@ -293,14 +292,14 @@ describe("the sidebar (T1.11)", () => {
 });
 
 describe("the sidebar's foot", () => {
-  it("is today's spend, a link to Spend, marked while Spend shows", async () => {
+  it("is who is signed in and today's spend, a link to Profile, marked while Profile shows", async () => {
     serve();
     render(<Shell />);
-    const spend = await within(places()).findByRole("link", { name: /Sean.*\$3\.40 today/ });
-    expect(spend).toHaveAttribute("href", "/spend");
+    const account = await within(places()).findByRole("link", { name: /Sean.*\$3\.40 today/ });
+    expect(account).toHaveAttribute("href", "/settings/profile");
     expect(within(places()).getByText("Sean")).toBeInTheDocument();
-    fireEvent.click(spend);
-    expect(window.location.pathname).toBe("/spend");
+    fireEvent.click(account);
+    expect(window.location.pathname).toBe("/settings/profile");
     expect(within(places()).getByRole("link", { name: /Sean.*\$3\.40 today/ })).toHaveAttribute("aria-current", "page");
   });
 
@@ -326,36 +325,6 @@ describe("the sidebar's foot", () => {
     expect(settings()).toHaveAttribute("aria-current", "page");
     go("/spend");
     expect(settings()).not.toHaveAttribute("aria-current");
-  });
-
-  it("puts a dot on Settings while the server has an update on offer, and none for someone who isn't an owner", async () => {
-    serve({ updates: Promise.resolve(UPDATE) });
-    render(<Shell />);
-    await waitFor(() => expect(settings().querySelector('[data-slot="indicator"]')).not.toBeNull());
-    cleanup();
-    serve();
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    await waitFor(() => expect(api.updates).toHaveBeenCalled());
-    expect(settings().querySelector('[data-slot="indicator"]')).toBeNull();
-  });
-
-  it("looks for a server update once at the start, and again when the window comes back into view", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      serve();
-      render(<Shell />);
-      await screen.findByRole("textbox", { name: "Message" });
-      // The start's look runs in an effect, which a slow runner can finish after the box draws.
-      await waitFor(() => expect(api.updates).toHaveBeenCalledTimes(1));
-      vi.setSystemTime(Date.now() + 60_000);
-      act(() => {
-        window.dispatchEvent(new Event("focus"));
-      });
-      expect(api.updates).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 
@@ -386,25 +355,20 @@ describe("the create button", () => {
     expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
   });
 
-  it("opens the New task and New doc forms over the section, as layers that add no step to go back through", async () => {
+  it("opens the New task form over the section, as a layer that adds no step to go back through", async () => {
     serve();
     render(<Shell />);
     await screen.findByRole("textbox", { name: "Message" });
-    for (const [path, name] of [
-      ["/tasks", "New task"],
-      ["/docs", "New doc"],
-    ] as const) {
-      go(path);
-      const steps = window.history.length;
-      fireEvent.click(createButton());
-      const form = await screen.findByRole("dialog", { name }, { timeout: 5000 });
-      expect(window.location.pathname).toBe(path);
-      expect(window.history.length).toBe(steps);
-      // With no chat to put it in, the form starts on a new one.
-      expect(within(form).getByRole("button", { name: "Chat New chat" })).toBeInTheDocument();
-      fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
-      await waitFor(() => expect(screen.queryByRole("dialog", { name })).toBeNull());
-    }
+    go("/tasks");
+    const steps = window.history.length;
+    fireEvent.click(createButton());
+    const form = await screen.findByRole("dialog", { name: "New task" }, { timeout: 5000 });
+    expect(window.location.pathname).toBe("/tasks");
+    expect(window.history.length).toBe(steps);
+    // With no chat to put it in, the form starts on a new one.
+    expect(within(form).getByRole("button", { name: "Chat New chat" })).toBeInTheDocument();
+    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).toBeNull());
   });
 });
 

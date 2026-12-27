@@ -5,6 +5,8 @@ import { api } from "../chat/api";
 import { wordsFor } from "../tasks/task-block";
 import { When } from "../shell/when";
 import { KIND_WORDS, scheduleWords } from "./words";
+import { useFieldCheck } from "../layout/field-check";
+import { NO_REPO_HELP, RepoPicker } from "../tasks/repo-picker";
 
 export type Repeat = "once" | "daily" | "weekdays" | "weekly" | "monthly";
 
@@ -127,6 +129,7 @@ export function NewAutomation({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const formId = useId();
+  const { asked, pass, clear } = useFieldCheck(formId);
   const repeatId = useId();
   const [runs, setRuns] = useState<AutomationRun[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -142,10 +145,11 @@ export function NewAutomation({
     setCap(editing?.spendCapUsd != null ? editing.spendCapUsd.toFixed(2) : "2.00");
     setBusy(false);
     setProblem(null);
+    clear();
     setRuns(null);
     setDeleting(false);
     if (editing) api.automationRuns().then((all) => setRuns(all.filter((r) => r.automationId === editing.id).slice(0, RUNS_SHOWN)), () => setRuns([]));
-  }, [open, editing]);
+  }, [open, editing, clear]);
 
   const schedule = scheduleFrom(when, repeat);
   const past = repeat === "once" && schedule?.repeat === "once" && new Date(schedule.at).getTime() <= Date.now();
@@ -153,9 +157,10 @@ export function NewAutomation({
   const working = kind === "task";
   const capUsd = /^\$?\d+(\.\d{1,2})?$/.test(cap.trim()) ? Number(cap.trim().replace(/^\$/, "")) : null;
   const badCap = working && (capUsd === null || capUsd > 10);
-  const badRepo = working && repo.trim() !== "" && !/^https:\/\/[^\s]+$/.test(repo.trim());
-  const ready = what.trim().length > 0 && schedule !== null && !past && !badCap && !badRepo;
+  const ready = what.trim().length > 0 && schedule !== null && !past && !badCap;
   const text = what.trim();
+  const noWords = asked && !text ? (asking ? "Say what to ask." : working ? "Say what to do." : "Say what to remind you of.") : undefined;
+  const noTime = asked && schedule === null;
   const summary = !(schedule && text)
     ? asking
       ? "Say what to ask, and when."
@@ -169,7 +174,7 @@ export function NewAutomation({
         : `${scheduleWords(schedule)}, Warpcore reminds you: ${text}`;
 
   const create = async () => {
-    if (!ready || busy || !schedule) return;
+    if (busy || !pass(ready) || !schedule) return;
     setBusy(true);
     setProblem(null);
     try {
@@ -178,7 +183,7 @@ export function NewAutomation({
       if (editing) {
         const saved = await api.updateAutomation(
           editing.id,
-          asking ? { title, instructions: text, schedule } : working ? { title, instructions: text, schedule, repo: repo.trim() || null, spendCapUsd: capUsd } : { title: text, schedule },
+          asking ? { title, instructions: text, schedule } : working ? { title, instructions: text, schedule, repo: repo || null, spendCapUsd: capUsd } : { title: text, schedule },
         );
         onMade(saved);
         onOpenChange(false);
@@ -189,7 +194,7 @@ export function NewAutomation({
         asking
           ? { kind, title, instructions: text, schedule, enabled: true, ...where }
           : working
-            ? { kind, title, instructions: text, schedule, enabled: true, repo: repo.trim() || null, spendCapUsd: capUsd, ...where }
+            ? { kind, title, instructions: text, schedule, enabled: true, repo: repo || null, spendCapUsd: capUsd, ...where }
             : { kind, title: text, schedule, enabled: true, ...where },
       );
       onMade(made);
@@ -215,7 +220,7 @@ export function NewAutomation({
       <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
         Cancel
       </Button>
-      <Button type="submit" form={formId} loading={busy} disabled={!ready}>
+      <Button type="submit" form={formId} loading={busy}>
         {editing ? "Save" : "Create"}
       </Button>
     </>
@@ -240,11 +245,11 @@ export function NewAutomation({
           ))}
         </FilterChipGroup>
         {asking ? (
-          <TextField multiline label="Ask Warpcore" value={what} disabled={busy} placeholder="What moved overnight, and what needs me today?" onChange={(event) => setWhat(event.target.value)} />
+          <TextField multiline label="Ask Warpcore" value={what} disabled={busy} placeholder="What moved overnight, and what needs me today?" error={noWords} onChange={(event) => setWhat(event.target.value)} />
         ) : working ? (
-          <TextField multiline label="What to do" value={what} disabled={busy} placeholder="Update minor versions, run the tests, and open a PR if they pass." onChange={(event) => setWhat(event.target.value)} />
+          <TextField multiline label="What to do" value={what} disabled={busy} placeholder="Update minor versions, run the tests, and open a PR if they pass." error={noWords} onChange={(event) => setWhat(event.target.value)} />
         ) : (
-          <TextField label="Remind me to" value={what} disabled={busy} autoComplete="off" onChange={(event) => setWhat(event.target.value)} />
+          <TextField label="Remind me to" error={noWords} value={what} disabled={busy} autoComplete="off" onChange={(event) => setWhat(event.target.value)} />
         )}
         <FilterChipGroup
           type="single"
@@ -262,7 +267,7 @@ export function NewAutomation({
           ))}
         </FilterChipGroup>
         <div className="grid grid-cols-2 gap-4">
-          <TextField label="When" type="datetime-local" value={when} disabled={busy} invalid={past} error={past ? "Pick a time that's still ahead." : undefined} onChange={(event) => setWhen(event.target.value)} />
+          <TextField label="When" type="datetime-local" value={when} disabled={busy} invalid={past || noTime} error={past ? "Pick a time that's still ahead." : noTime ? "Pick a day and a time." : undefined} onChange={(event) => setWhen(event.target.value)} />
           <div className="flex flex-col gap-2">
             <Label htmlFor={repeatId}>Repeat</Label>
             <NativeSelect id={repeatId} value={repeat} disabled={busy} onChange={(event) => setRepeat(event.target.value as Repeat)}>
@@ -276,7 +281,7 @@ export function NewAutomation({
         </div>
         {working && (
           <div className="grid grid-cols-2 gap-4">
-            <TextField label="Repo" value={repo} disabled={busy} placeholder="https://github.com/…" autoComplete="off" invalid={badRepo} error={badRepo ? "An https address." : "Optional. Without one, it starts in an empty folder."} onChange={(event) => setRepo(event.target.value)} />
+            <RepoPicker value={repo} project={projectId ?? editing?.projectId ?? null} disabled={busy} helper={repo ? undefined : NO_REPO_HELP} onChange={(next) => setRepo(next?.remote ?? "")} />
             <TextField label="Spend up to, per run" value={cap} disabled={busy} inputMode="decimal" leading="$" invalid={badCap} error={badCap ? "$0 to $10." : undefined} onChange={(event) => setCap(event.target.value)} />
           </div>
         )}

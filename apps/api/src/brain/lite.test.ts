@@ -26,6 +26,36 @@ describe("the lite brain passes the brain contract (T2.3, TX11)", () => {
   }
 });
 
+describe("renaming in the lite brain", () => {
+  it("moves a file it didn't make, gives it its id, and puts every byte back", async () => {
+    const { root, brain } = await make();
+    await mkdir(join(root, "p1/notes"), { recursive: true });
+    await writeFile(join(root, "p1/notes/plan.md"), "# Plan");
+    await writeFile(join(root, "p1/home.md"), "---\nid: n-4444aaaa\ntitle: Home\n---\nSee [[plan]].");
+    const plan = (await brain.notes("p1")).find((n) => n.path === "notes/plan.md")!;
+    const proposal = await brain.rename(plan.itemId, "work/road-map.md");
+    const moved = await brain.apply(proposal.id);
+    expect(moved).toMatchObject({ itemId: plan.itemId, path: "work/road-map.md", text: "# Plan" });
+    expect(await readFile(join(root, "p1/work/road-map.md"), "utf8")).toBe(`---\nid: ${plan.itemId}\n---\n\n# Plan`);
+    expect(await readFile(join(root, "p1/home.md"), "utf8")).toBe("---\nid: n-4444aaaa\ntitle: Home\n---\nSee [[road-map]].");
+    await expect(readFile(join(root, "p1/notes/plan.md"))).rejects.toThrow();
+    await brain.undo(proposal.id);
+    expect(await readFile(join(root, "p1/notes/plan.md"), "utf8")).toBe("# Plan");
+    expect(await readFile(join(root, "p1/home.md"), "utf8")).toBe("---\nid: n-4444aaaa\ntitle: Home\n---\nSee [[plan]].");
+  });
+
+  it("won't undo over an edit made since, or leave its folder", async () => {
+    const { root, brain } = await make();
+    const note = await brain.apply((await brain.propose({ projectId: "p1", path: "a.md", after: "One" })).id);
+    await expect(brain.rename(note.itemId, "../p2/a.md")).rejects.toMatchObject({ code: "bad_path" });
+    const proposal = await brain.rename(note.itemId, "b.md");
+    await brain.apply(proposal.id);
+    await writeFile(join(root, "p1/b.md"), "Edited by hand");
+    await expect(brain.undo(proposal.id)).rejects.toMatchObject({ code: "changed" });
+    expect(await readFile(join(root, "p1/b.md"), "utf8")).toBe("Edited by hand");
+  });
+});
+
 describe("the lite brain keeps Synapse's names (D18)", () => {
   it("uses BLAKE3 as Synapse does", () => {
     // BLAKE3's published hash of empty input.

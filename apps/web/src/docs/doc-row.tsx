@@ -5,7 +5,7 @@ import { UNTITLED } from "../chat/title";
 import { metaLine, When } from "../shell/when";
 
 /** What a doc row needs. A doc listed inside its own chat has no chat title to say. */
-export type DocRowDoc = Pick<LibraryItem, "id" | "title" | "kind" | "updatedAt"> & { sessionTitle?: string | null };
+export type DocRowDoc = Pick<LibraryItem, "id" | "title" | "kind" | "updatedAt"> & { sessionId?: string | null; sessionTitle?: string | null };
 
 /**
  * One canvas or note, in any list of docs: its title, then `<project> · <chat title> · edited 3h`
@@ -23,7 +23,7 @@ export function DocRow({ doc, selected = false, href, snippet, project }: { doc:
       current="page"
       href={href}
       title={doc.title}
-      meta={metaLine(project, doc.sessionTitle === undefined ? null : (doc.sessionTitle ?? UNTITLED), <When at={doc.updatedAt} prefix="edited" />)}
+      meta={metaLine(project, doc.sessionTitle === undefined || doc.sessionId === null ? null : (doc.sessionTitle ?? UNTITLED), <When at={doc.updatedAt} prefix="edited" />)}
       detail={snippet}
     />
   );

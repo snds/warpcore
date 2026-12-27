@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AliasInfo, ProviderInfo, ProvidersResponse } from "@warpcore/contracts";
+import { ViewerProvider } from "../../shell/status";
 import { api } from "../../chat/api";
 import { navigate } from "../../shell/navigation";
 import { ProviderSettings } from "./provider-settings";
@@ -199,6 +200,22 @@ describe("the Providers section", () => {
     expect(helper.getByText("Not set up")).toBeTruthy();
   });
 
+  it("shows the app's own helper on one computer, and goes back to downloading once there's room", async () => {
+    conversation.aliases = [];
+    vi.spyOn(api, "providers").mockResolvedValue(LIST);
+    const now = (state: string, got: number, short: number) => ({ claudeCode: { state: "ready", signInUrl: null, failed: null }, chatGpt: { state: "off", signInUrl: null, failed: null, progress: null }, apps: [], helper: { state, got, size: 1_300_000_000, short }, answers: true, canKeepKeys: true });
+    const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => Response.json(String(url).endsWith("/helper") ? now("getting", 650_000_000, 0) : now("no-space", 0, 900_000_000)));
+    render(
+      <ViewerProvider value="you@this-computer.local">
+        <ProviderSettings />
+      </ViewerProvider>,
+    );
+    expect(await screen.findByText(/Free up 900 MB/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("50%")).toBeTruthy();
+    expect(fetched.mock.calls.some(([url, init]) => String(url).endsWith("/this-computer/helper") && init?.method === "POST")).toBe(true);
+  });
+
   it("leaves Job groups out until the groups have loaded", async () => {
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     render(<ProviderSettings />);
@@ -224,15 +241,18 @@ describe("the Providers section", () => {
     ).toBeNull();
   });
 
-  it("asks for the account ID where it's needed, says why Connect is off, and sends both", async () => {
+  it("asks for the account ID where it's needed, says what is missing on the fields, and sends both", async () => {
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     const connect = vi.spyOn(api, "connectProvider").mockResolvedValue(LIST);
     render(<ProviderSettings />);
     const dialog = await detail("Connect Cloudflare Workers AI");
     expect(dialog.getByText("Providers · Free")).toBeTruthy();
-    expect(dialog.getByText("Needs a Cloudflare Workers AI API key.")).toBeTruthy();
+    expect(dialog.queryByText("Enter your Cloudflare Workers AI API key.")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+    expect(dialog.getByText("Enter your Cloudflare Workers AI API key.")).toBeTruthy();
+    expect(connect).not.toHaveBeenCalled();
     fireEvent.change(dialog.getByLabelText("Cloudflare Workers AI API key", { exact: true }), { target: { value: "cf-token-value" } });
-    expect(dialog.getByText("Needs an account ID: 32 characters, 0 to 9 and a to f.")).toBeTruthy();
+    expect(dialog.getByText("Enter the account ID: 32 characters, 0 to 9 and a to f.")).toBeTruthy();
     fireEvent.change(dialog.getByLabelText("Account ID"), {
       target: { value: "0123456789abcdef0123456789abcdef" },
     });
@@ -428,7 +448,9 @@ describe("the Providers section", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Any OpenAI-compatible address/ }));
     const form = within(await screen.findByRole("form", { name: "Add endpoint" }));
-    expect(screen.getByText("Needs a name, an http or https address, and one model.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    for (const words of ["Enter a name.", "Enter an http or https address.", "Enter a model here or below."]) expect(form.getByText(words)).toBeTruthy();
+    expect(add).not.toHaveBeenCalled();
     fireEvent.change(form.getByLabelText("Name"), {
       target: { value: "LAN box" },
     });

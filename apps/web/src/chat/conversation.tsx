@@ -1,5 +1,6 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isTaskEnded, type Message, type TaskView } from "@warpcore/contracts";
+import { starterOf } from "@warpcore/contracts/starters";
 import {
   Accessory,
   ComposerQuote,
@@ -31,11 +32,14 @@ import { refocusIfLost, refocusSoon } from "../shell/focus";
 import { LoadingRows } from "../shell/focus-frame";
 import { useContextControls, useListPanel } from "./panel-state";
 import { ChatFacts, ModelPicker, NewChatChoices, WhoAnswersSheet } from "./model-picker";
-import { api } from "./api";
+import { api, wordsFor } from "./api";
+import { DOC_WORDS } from "../canvas/canvases";
+import { docFrom, markFresh } from "../docs/fresh";
 import { QueueDock } from "./queue-dock";
 import { MessageMinimap } from "./message-minimap";
 import { ComposerTools } from "./composer-tools";
 import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
+import { readSendKey } from "./send-key";
 import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { MessageMenu } from "./message-menu";
@@ -46,6 +50,7 @@ import { quoteLine } from "./reply-quote";
 import { foldedLine, stepTime, type ReplyStep } from "./reply-steps";
 import { usd } from "./provenance";
 import { count, meta, counted } from "../shell/format";
+import { MEASURE } from "../layout/measure";
 import { useShellNotices } from "../shell/notices";
 import { usePinScrolledFrame } from "../shell/primary";
 import { goBack, openBeside, useRoute } from "../shell/navigation";
@@ -78,6 +83,7 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 }
 
 // The Chat sheet loads on its first opening: most visits never open it.
+const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
@@ -359,14 +365,19 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
   const doing = open ? `${open.label} · ${stepTime(now - open.startedAt)}` : null;
   // pi-desktop: every quiet stretch is named, with its own time, so a wait never reads as stuck.
   const waiting = !doing && wait ? `${waitWords(wait.phase, wait.attempt)} · ${stepTime(waitNow - wait.since)}` : null;
-  const phase = stopping ? "stopping" : (doing ?? waiting ?? (!route ? "waiting" : live.text === "" ? "thinking" : "writing"));
-  const orb = !route && !doing ? "queued" : phase === "thinking" ? "thinking" : "working";
+  const phase = stopping ? "stopping" : live.ask ? "waiting for you" : (doing ?? waiting ?? (!route ? "waiting" : live.text === "" ? "thinking" : "writing"));
+  const orb = live.ask ? "needs-you" : !route && !doing ? "queued" : phase === "thinking" ? "thinking" : "working";
   const provenance = route
     ? { alias: route.alias, model: route.model, routing: route.routing, inputTokens: null, outputTokens: null, costUsd: null }
     : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
   return (
     <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq}>
       <FoldedSteps steps={live.steps} />
+      {live.ask && !stopping && (
+        <Suspense fallback={null}>
+          <AppAsk key={live.ask.toolCallId} reply={live.reply} ask={live.ask} />
+        </Suspense>
+      )}
     </LiveChatMessage>
   );
 }
@@ -449,12 +460,14 @@ function FoldedSteps({ steps }: { steps: ReplyStep[] }) {
 /** Opening a chat: three messages' worth of skeleton, a reply, the person's, a reply. */
 function OpeningMessages() {
   return (
-    <div aria-busy="true" aria-label="Opening the chat" role="group" className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden p-3">
+    <div aria-busy="true" aria-label="Opening the chat" role="group" className={`flex min-h-0 flex-1 flex-col overflow-hidden pt-(--page-top) ${MEASURE}`}>
+      <div className="flex flex-col gap-5 p-3">
       <Skeleton variant="row" />
       <div className="w-full max-w-(--c-chat-bubble-max) self-end">
         <Skeleton variant="row" />
       </div>
       <Skeleton variant="row" />
+      </div>
     </div>
   );
 }
@@ -546,6 +559,23 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const [atEnd, setAtEnd] = useState(true);
   const skipping = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // A chat that began with Write a doc: each of its replies can be opened as one, beside the chat.
+  const began = messages[0];
+  const writingDoc = began?.seq === 1 && starterOf(began.content)?.starter === "doc";
+  const openAsDoc = useCallback(
+    (message: Message) => {
+      const { title, text } = docFrom(message.content);
+      api.createDoc(message.sessionId, title ?? DOC_WORDS.canvas.title, "canvas").then(
+        (doc) => {
+          markFresh(doc.id, text);
+          openBeside("canvas", doc.id);
+        },
+        (err: unknown) => toast("Couldn't make a doc", { description: wordsFor(err) }),
+      );
+    },
+    [toast],
+  );
+
   const stopSkipping = () => {
     if (skipping.current) clearTimeout(skipping.current);
     skipping.current = null;
@@ -622,7 +652,9 @@ function MessageList({ stopping }: { stopping: boolean }) {
         // the phone's column something to scroll. `overscroll-contain` keeps iOS's bounce from carrying on to the page.
         // `overflow-x-hidden`: a row's hit area reached 4 px past the edge, and iOS let the whole thread be dragged
         // sideways (phone QA, 2026-11-27). Code blocks and tables scroll inside their own boxes.
-        className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-3 outline-none pointer-fine:fade-y"
+        // The scroller is as wide as the column, so its bar stands at the far edge; the messages keep to the measure inside.
+        // The bar's room is kept on both sides, so they stay in line with the box under them.
+        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pt-(--page-top) outline-none pointer-fine:fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
         onWheel={stopSkipping}
@@ -639,7 +671,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
           nearTop(el);
         }}
       >
-
+        <div className={MEASURE}>
+        <div className="flex flex-col gap-4 p-3">
         {placed.before.length > 0 && <InlineTasks tasks={placed.before} />}
         {messages.map((message, at) => (
           <Fragment key={message.id}>
@@ -649,6 +682,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
                 message={message}
                 onEdit={message.id === lastMine ? edit : undefined}
                 onReply={reply}
+                onOpenAsDoc={writingDoc && message.role === "assistant" && message.status === "complete" ? openAsDoc : undefined}
                 onLongPress={longPress}
                 error={message.id === unanswered && (notice || !stoppedByThem) ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
                 retry={message.id === unanswered ? retryButton : undefined}
@@ -669,6 +703,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
             onClose={() => setPressed(null)}
             onReply={(m) => reply(m)}
             onEdit={pressed.id === lastMine ? edit : undefined}
+            onOpenAsDoc={writingDoc && pressed.role === "assistant" && pressed.status === "complete" ? () => openAsDoc(pressed) : undefined}
             onCopied={(ok) => toast(ok ? "Copied" : "Couldn't copy")}
           />
         )}
@@ -678,6 +713,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
             {notice}
           </p>
         )}
+        </div>
+        </div>
       </div>
       {!phoneFrame && <MessageMinimap messages={messages} list={list} />}
       {/* Over the list, not in it, so nothing being read moves while it shows. */}
@@ -762,8 +799,8 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
     if (onItsButton) box.current?.focus({ preventScroll: true });
     else refocusIfLost(box.current);
   }, [replying, waitingToSend]);
-  // On a touch keyboard, Return makes a new line and the button sends.
-  const [sendKey] = useState(() => (window.matchMedia("(pointer: coarse)").matches ? "none" : "enter") as "none" | "enter");
+  // Settings › General, Send with. Until then Return sends, but on a touch keyboard it makes a new line.
+  const [sendKey] = useState(() => readSendKey());
   const noAlias = !alias;
   // The waiting line is why Send hasn't sent: tied to the clock button for a screen reader on it. Unicron's
   // Composer gives that button no description of its own (a gap, in the B3 hand-off), so it's set here.
@@ -918,7 +955,7 @@ export function Conversation() {
   // The address names a chat the server doesn't have (U-07).
   if (missing && route.kind === "session" && route.id === missing) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col p-3">
+      <div className={`flex min-h-0 flex-1 flex-col pt-(--page-top) ${MEASURE}`}>
         <EmptyState
           title="This chat isn't here"
           body="It may have been deleted on another device."
@@ -964,7 +1001,7 @@ export function Conversation() {
       <FoldPanes split="rows" className="flex-col">
         {fresh ? (
           // The greeting stands just above the box, where the first message will go, on every size (page review, New chat).
-          <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden pt-4">
+          <div className={`flex min-h-0 flex-1 flex-col justify-end overflow-hidden pt-4 ${MEASURE}`}>
             <div className="w-full px-3">
               <NewChat canConnect={canConnect} headed={list.phoneHead} />
             </div>
@@ -974,7 +1011,7 @@ export function Conversation() {
         ) : (
           <MessageList stopping={stopping} />
         )}
-        <div className="flex flex-col">
+        <div className={`flex flex-col ${MEASURE}`}>
           {/* The composer and its room below: where the chat's foot stands on a phone's bottom row. */}
           <div data-chat-composer="" className="flex w-full flex-col gap-2 px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
             {!fresh && <ContinueChip />}

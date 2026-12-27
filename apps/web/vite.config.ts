@@ -41,6 +41,21 @@ export default defineConfig(({ command }) => {
 
   return {
     plugins: [react(), tailwindcss(), buildStamp()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // What every page needs first, in two files instead of 60-odd: on a slow phone each round of small files
+          // costs a trip to the server, so first paint grew with their number (#199 added six, and about 100 ms).
+          // Libraries apart from the app, so a release that only changes the app leaves theirs in the cache.
+          codeSplitting: {
+            groups: [
+              { name: "libraries", tags: ["$initial"], test: /node_modules/, priority: 2 },
+              { name: "app", tags: ["$initial"], priority: 1 },
+            ],
+          },
+        },
+      },
+    },
     server: {
       port: 5190,
       // Local dev: the API runs on 8787 with WARPCORE_DEV_NO_AUTH=1.
@@ -49,6 +64,8 @@ export default defineConfig(({ command }) => {
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test-setup.ts"],
+      // Longer than one wait may take (asyncUtilTimeout, src/test-setup.ts), so a failure names what was missing.
+      testTimeout: 30_000,
       // Unicron installs from a release tarball, so its store path holds "%2F". Node's loader
       // rejects that; letting Vite load the package itself avoids the loader entirely.
       server: { deps: { inline: [/@unicron\//] } },

@@ -10,4 +10,6 @@ export default defineConfig({
   clean: true,
   splitting: false,
   noExternal: ["@warpcore/contracts", "@warpcore/monitor"],
+  // Only the desktop app's server uses it, from the folder it ships: its database files sit beside its code.
+  external: ["@electric-sql/pglite"],
 });

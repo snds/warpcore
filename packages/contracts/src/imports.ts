@@ -7,8 +7,10 @@ import { z } from "zod";
 /** As `Partition` in index.ts, kept here so this file needs nothing from it. */
 const Partition = z.enum(["personal", "work"]);
 
-/** Where an import comes from: a claude.ai export, or the agent apps on a Mac (Claude Code, Codex) through Synapse. */
-export const ImportSource = z.enum(["claude", "agents"]);
+/** Where an import comes from: a claude.ai export, or an agent app on the person's own computer. */
+export const ImportSource = z.enum(["claude", "claude-code", "codex"]);
+export const AgentApp = z.enum(["claude-code", "codex"]);
+export type AgentApp = z.infer<typeof AgentApp>;
 export type ImportSource = z.infer<typeof ImportSource>;
 
 /** The work check (decision 3): a work project never joins personal ones. `unclear` asks once, with Skip first. */
@@ -20,6 +22,10 @@ export const ImportPreviewProject = z.object({
   sourceId: z.string(),
   name: z.string(),
   description: z.string(),
+  /** What it was in the source: a project of its own, or the repo or folder an agent app worked in. */
+  kind: z.enum(["project", "repo", "folder"]).default("project"),
+  /** The person left it out last time. */
+  skipped: z.boolean().default(false),
   chats: z.number().int(),
   /** Chats not imported before: everything on a first import, what's new on a later one. */
   newChats: z.number().int(),
@@ -96,13 +102,32 @@ export const ImportView = z.object({
   createdAt: z.string().datetime(),
   finishedAt: z.string().datetime().nullable(),
   /** What didn't come in, each with why. The rest did (decision 12). */
-  failures: z.array(z.object({ kind: z.enum(["project", "chat", "artifact", "file"]), sourceId: z.string(), error: z.string() })),
+  failures: z.array(z.object({ kind: z.enum(["project", "chat", "artifact", "file"]), sourceId: z.string(), title: z.string(), error: z.string() })),
+  /** The projects its chats went into, by name. */
+  into: z.array(z.string()),
+  /** How far a running one is, in chats. */
+  progress: z.object({ done: z.number().int(), total: z.number().int() }).nullable(),
 });
 export type ImportView = z.infer<typeof ImportView>;
 
 export const ImportResponse = z.object({ import: ImportView });
 export type ImportResponse = z.infer<typeof ImportResponse>;
-export const ImportsResponse = z.object({ imports: z.array(ImportView) });
+/** Everything one source has brought in so far, over all its imports. */
+export const ImportSourceTotals = z.object({
+  source: ImportSource,
+  chats: z.number().int(),
+  projects: z.number().int(),
+  /** What didn't come in and still hasn't. */
+  failed: z.number().int(),
+  lastAt: z.string().datetime(),
+});
+export type ImportSourceTotals = z.infer<typeof ImportSourceTotals>;
+export const ImportsResponse = z.object({
+  imports: z.array(ImportView),
+  sources: z.array(ImportSourceTotals),
+  /** Claude Code and Codex can be read on the person's Mac, through Synapse. */
+  synapse: z.boolean(),
+});
 export type ImportsResponse = z.infer<typeof ImportsResponse>;
 
 /** POST /api/imports/:id/suggest: groups of loose chats, each a new project or one already here (`into`). */
@@ -110,3 +135,31 @@ export const ImportSuggestion = z.object({ name: z.string(), chats: z.array(z.st
 export type ImportSuggestion = z.infer<typeof ImportSuggestion>;
 export const ImportSuggestionsResponse = z.object({ suggestions: z.array(ImportSuggestion) });
 export type ImportSuggestionsResponse = z.infer<typeof ImportSuggestionsResponse>;
+
+/** GET /api/imports/:id/chats: the chats it brought in or added to. */
+export const ImportChatsResponse = z.object({ chats: z.array(z.object({ id: z.string().uuid(), title: z.string() })) });
+export type ImportChatsResponse = z.infer<typeof ImportChatsResponse>;
+
+/** GET /api/this-computer/past-work: what other apps left on this computer. Desktop app only. */
+export const PastWork = z.object({
+  apps: z.array(
+    z.object({
+      app: AgentApp,
+      chats: z.number().int(),
+      projects: z.number().int(),
+      /** Chats that aren't in Warpcore yet, or went on since. Projects the person left out don't count. */
+      fresh: z.number().int(),
+    }),
+  ),
+  /** The newest Claude export in Downloads. */
+  export: z.object({ savedAt: z.string().datetime(), chats: z.number().int(), projects: z.number().int(), fresh: z.number().int() }).nullable(),
+  /** New chats come in on their own. */
+  auto: z.boolean(),
+});
+export type PastWork = z.infer<typeof PastWork>;
+/** PUT /api/this-computer/past-work */
+export const PastWorkSettings = z.object({ auto: z.boolean() }).strict();
+/** POST /api/this-computer/past-work/preview: reads one source, and says what would come in. */
+export const PastWorkSource = z.object({ source: ImportSource }).strict();
+/** POST /api/this-computer/past-work/retry: reads what didn't come in again. */
+export const PastWorkRetry = z.object({ app: AgentApp }).strict();

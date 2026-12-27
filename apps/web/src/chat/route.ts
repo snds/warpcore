@@ -9,11 +9,11 @@ export type Beside =
   | { kind: "canvas" | "note"; id: string }
   | { kind: "diff" | "task"; id: string };
 
-export const SETTINGS_SECTIONS = ["profile", "models", "connectors", "tasks", "appearance", "imports", "about"] as const;
+export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "models", "connectors", "tasks"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** A project's settings sections, in order. */
-export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "connectors", "notifications", "import", "automations", "danger"] as const;
+export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "connectors", "notifications", "automations", "danger"] as const;
 export type ProjectSettingsSection = (typeof PROJECT_SETTINGS_SECTIONS)[number];
 export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   general: "General",
@@ -22,7 +22,6 @@ export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   context: "Context",
   connectors: "Connectors",
   notifications: "Notifications",
-  import: "Import",
   automations: "Automations",
   danger: "Danger zone",
 };
@@ -50,10 +49,12 @@ export type Route =
   | { kind: "spend" }
   /** Synapse tray design G13: Synapse's glance at the workspace, when both apps are here. */
   | { kind: "workspace" }
+  /** The notifications tray as a screen: a phone's, and where a push lands. */
+  | { kind: "notifications" }
   /** TH.6: the small jobs that run on a schedule. */
   | { kind: "automations" }
   /** T2.7: what a project knows (`project` an id) or what the person's own workspace holds (`me`); `item` and `lines` open a cited stretch. */
-  | { kind: "notes"; project: string; item: string | null; lines: { from: number; to: number } | null }
+  | { kind: "notes"; project: string; item: string | null; lines: { from: number; to: number } | null; at?: string }
   | { kind: "settings"; section: SettingsSection | null; provider: string | null };
 
 export type Section = "chat" | "docs" | "tasks";
@@ -64,7 +65,7 @@ const PROJECT_PATH = new RegExp(`^/projects/(${UUID})$`, "i");
 const PROJECT_SETTINGS_PATH = new RegExp(`^/projects/(${UUID})/settings(?:/([a-z]+))?$`, "i");
 const DOC_PATH = new RegExp(`^/docs/(${UUID})$`, "i");
 const TASK_PATH = new RegExp(`^/tasks/(${UUID})(/review)?$`, "i");
-const SETTINGS_PATH = /^\/settings(?:\/([a-z]+)(?:\/([^/]+))?)?$/;
+const SETTINGS_PATH = /^\/settings(?:\/([a-z-]+)(?:\/([^/]+))?)?$/;
 const AN_ID = new RegExp(`^${UUID}$`, "i");
 
 function besideFrom(value: string | null): Beside | null {
@@ -108,16 +109,19 @@ export function routeFor(pathname: string, search = ""): Route {
   if (path === "/search") return { kind: "search", q: query.get("q") ?? "", in: query.get("in") };
   if (path === "/spend") return { kind: "spend" };
   if (path === WORKSPACE_PATH) return { kind: "workspace" };
+  if (path === NOTIFICATIONS_PATH) return { kind: "notifications" };
   if (path === AUTOMATIONS_PATH) return { kind: "automations" };
   if (path === NOTES_PATH) {
     const project = query.get("project");
     const item = query.get("item");
+    const at = query.get("at");
     const lines = /^(\d{1,6})-(\d{1,6})$/.exec(query.get("lines") ?? "");
     return {
       kind: "notes",
       project: project && AN_ID.test(project) ? project.toLowerCase() : "me",
       item: item && /^[A-Za-z0-9:_-]{1,200}$/.test(item) ? item : null,
       lines: lines && Number(lines[1]) >= 1 && Number(lines[2]) >= Number(lines[1]) ? { from: Number(lines[1]), to: Number(lines[2]) } : null,
+      ...(item && at && at.length <= 200 && { at }),
     };
   }
   const settings = SETTINGS_PATH.exec(path);
@@ -143,14 +147,19 @@ export const NEW_TASK_PATH = "/tasks/new";
 export const SEARCH_PATH = "/search";
 export const SPEND_PATH = "/spend";
 export const WORKSPACE_PATH = "/workspace";
+export const NOTIFICATIONS_PATH = "/notifications";
 export const AUTOMATIONS_PATH = "/automations";
 export const NOTES_PATH = "/notes";
-/** T2.7: a project's notes, or the person's own (`me`), opened at an item's cited lines when given. */
-export function notesPath(project: string, at?: { item: string; lines?: { from: number; to: number } | null }): string {
+/**
+ * T2.7: a project's notes, or the person's own (`me`), opened at an item's cited lines when given. `at` is the place a
+ * `[[link]]` points to inside it: a heading's words, or `^` and a marked block's id.
+ */
+export function notesPath(project: string, at?: { item: string; lines?: { from: number; to: number } | null; at?: string | null }): string {
   const query = new URLSearchParams();
   if (project !== "me") query.set("project", project);
   if (at) query.set("item", at.item);
   if (at?.lines) query.set("lines", `${at.lines.from}-${at.lines.to}`);
+  if (at?.at) query.set("at", at.at);
   const text = query.toString();
   return `${NOTES_PATH}${text ? `?${text}` : ""}`;
 }
@@ -203,10 +212,12 @@ export function pathFor(route: Route): string {
       return SPEND_PATH;
     case "workspace":
       return WORKSPACE_PATH;
+    case "notifications":
+      return NOTIFICATIONS_PATH;
     case "automations":
       return AUTOMATIONS_PATH;
     case "notes":
-      return notesPath(route.project, route.item ? { item: route.item, lines: route.lines } : undefined);
+      return notesPath(route.project, route.item ? { item: route.item, lines: route.lines, at: route.at } : undefined);
     case "settings":
       return settingsPath(route.section, route.provider);
   }
@@ -245,6 +256,8 @@ export function redirectFor(pathname: string, search = ""): string | null {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   const query = new URLSearchParams(search);
   if (path === "/library") return DOCS_PATH;
+  if (path === "/settings/appearance") return settingsPath("general");
+  if (path === "/settings/imports") return settingsPath("past-work");
   if (path === "/settings/updates") return settingsPath("about");
   if (path === "/settings/providers") return settingsPath("models");
   if (path === "/settings/spend") return SPEND_PATH;

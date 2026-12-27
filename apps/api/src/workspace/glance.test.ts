@@ -53,6 +53,15 @@ describe("G13: Synapse's glance for the phone app's Workspace section", () => {
     expect(withLink("https://example.com")?.link).toBeUndefined();
   });
 
+  it("never shows a computer's id as its name", () => {
+    const id = "d-fb698d61d79f68611bfaefbb5e13ae44";
+    const devices = [
+      { name: id, phone: false, this: true },
+      { name: "Studio", phone: false, this: false },
+    ];
+    expect(readGlance({ ...SYNAPSE, devices })?.devices.map((d) => d.name)).toEqual(["Synapse's computer", "Studio"]);
+  });
+
   it("shows it to owners, hides it from anyone else, and reads a failure as none", async () => {
     expect(
       await (

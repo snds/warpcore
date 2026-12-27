@@ -29,6 +29,7 @@ export function toProject(row: ProjectRow): Project {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     archived: row.archivedAt !== null,
+    status: row.status ?? "active",
     icon: row.icon,
     swatch: row.swatch,
     pinned: row.pinnedAt !== null,
@@ -105,6 +106,7 @@ export function createProjectStore(db: Db) {
     async update(ownerSub: string, id: string, change: {
         name?: string;
         archived?: boolean;
+        status?: "active" | "planning" | "paused";
         icon?: string | null;
         swatch?: number | null;
         pinned?: boolean;
@@ -140,6 +142,7 @@ export function createProjectStore(db: Db) {
         .set({
           ...(name ? { name } : {}),
           ...(change.archived !== undefined ? { archivedAt: change.archived ? (row.archivedAt ?? now) : null } : {}),
+          ...(change.status !== undefined ? { status: change.status } : {}),
           ...(change.icon !== undefined ? { icon: change.icon } : {}),
           ...(change.swatch !== undefined ? { swatch: change.swatch } : {}),
           ...(change.instructions !== undefined ? { instructions: change.instructions.trim() } : {}),

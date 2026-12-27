@@ -15,7 +15,6 @@ export const STEP_LENGTH = 500;
 export const ONE_STEP = "A plan needs one step.";
 export const STEPS_AT_MOST = "30 steps at most.";
 export const EVERY_STEP_EMPTY = "Every step is empty.";
-export const CANT_RUN = "Tasks can't run on this server yet.";
 
 const AUTONOMY_KEY = "warpcore.taskAutonomy";
 
@@ -43,10 +42,9 @@ function useAutonomy(): [TaskAutonomy, (next: TaskAutonomy) => void] {
 export const AUTONOMY_WORD: Record<TaskAutonomy, string> = { ask: "Ask before risky steps", auto: "Don't ask" };
 
 /** Why Start is off, or null when it can go. */
-export function startReason(steps: string[], available: boolean): string | null {
+export function startReason(steps: string[], blocked: string | null): string | null {
   if (!steps.some((step) => step.trim())) return EVERY_STEP_EMPTY;
-  if (!available) return CANT_RUN;
-  return null;
+  return blocked;
 }
 
 /**
@@ -63,7 +61,7 @@ export function startReason(steps: string[], available: boolean): string | null 
  */
 export function TaskPlan({
   task,
-  available,
+  blocked,
   chrome,
   inset,
   onChange,
@@ -71,7 +69,8 @@ export function TaskPlan({
   onOpenChat,
 }: {
   task: TaskView;
-  available: boolean;
+  /** Why tasks can't run here, or null when they can. */
+  blocked: string | null;
   chrome: boolean;
   /** A phone's full-bleed column: 16 in at each side. */
   inset: boolean;
@@ -100,7 +99,7 @@ export function TaskPlan({
     fields.current[at]?.focus();
   });
 
-  const reason = startReason(steps, available);
+  const reason = startReason(steps, blocked);
   const cleaned = steps.map((step) => step.trim()).filter(Boolean);
   const changed = cleaned.join("\n") !== task.plan.join("\n");
   const pad = (cls: string) => (inset ? `${cls} px-4` : cls);

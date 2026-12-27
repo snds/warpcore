@@ -10,7 +10,7 @@ export type WorkGuess = { guess: "personal" | "work" | "unclear"; why: string };
 
 const words = (s: string) => s.toLowerCase();
 
-export function workCheck(project: Pick<ImportProject, "name" | "description" | "instructions" | "files">, chats: Pick<ImportChat, "title" | "messages">[], markers: readonly string[], ownRepos: readonly string[]): WorkGuess {
+export function workCheck(project: Pick<ImportProject, "name" | "description" | "instructions" | "files" | "work">, chats: Pick<ImportChat, "title" | "messages">[], markers: readonly string[], ownRepos: readonly string[]): WorkGuess {
   const own = [project.name, project.description, project.instructions, ...project.files.map((f) => `${f.name}\n${f.text.slice(0, 20_000)}`)].map(words);
   // Chats are read only as far as their first few messages: enough to see a name, not the whole history.
   const talk = chats.flatMap((c) => [c.title, ...c.messages.slice(0, 6).map((m) => m.text.slice(0, 4_000))]).map(words);
@@ -20,5 +20,6 @@ export function workCheck(project: Pick<ImportProject, "name" | "description" | 
   }
   const repo = ownRepos.map(words).find((r) => own.some((t) => t.includes(r)) || talk.some((t) => t.includes(r)));
   if (repo) return { guess: "personal", why: `It names ${repo}, one of your repos.` };
+  if (project.work) return project.work;
   return { guess: "unclear", why: "It has no repo or workspace that says." };
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Session } from "@warpcore/contracts";
 import { KEPT_CONVERSATIONS, offline, resetOfflineStore } from "./offline-store";
+import { KEPT_NOTES, offlineNotes } from "../notes/offline-notes";
 
 const at = new Date(0).toISOString();
 const session = (n: number): Session => ({
@@ -42,5 +43,18 @@ describe("the offline store", () => {
     expect(await offline.conversation(session(1).id)).toBeUndefined();
     await offline.forgetAll();
     expect(await offline.sessions()).toBeUndefined();
+  });
+
+  it("keeps the notes of the projects read last, and says which recent ones can open", async () => {
+    const read = { notes: [], proposals: [], asOf: at };
+    const item = (projectId: string | null, docId: string | null = null) => ({ title: "Plan", projectId, itemId: docId ? null : "n-1", docId, changedAt: at });
+    for (let n = 0; n <= KEPT_NOTES; n++) await offlineNotes.keepNotes(session(n).id, read, `Project ${n}`);
+    expect(await offlineNotes.notes(session(0).id)).toBeUndefined();
+    expect((await offlineNotes.notes(session(1).id))?.name).toBe("Project 1");
+
+    await offlineNotes.keepRecent([item(session(0).id), item(session(1).id), item(null), item(session(1).id, session(9).id)]);
+    expect(await offlineNotes.recent()).toEqual([item(session(1).id)]);
+    await offlineNotes.forgetNotes(session(1).id);
+    expect(await offlineNotes.recent()).toEqual([]);
   });
 });

@@ -2,9 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { pullToRefresh } from "./support/pull";
 import { settled } from "./support/axe";
-import { FIRST, ITEMS, MADE, PLAN, REMINDER, SECOND, SESSIONS, doc, docs, made, message, open, places, rows, section, toChat, toDocs } from "./support/docs-api";
+import { syncServer } from "./shots/support/sync";
+import { FIRST, ITEMS, MADE, PLAN, REMINDER, SECOND, SESSIONS, changed, discarded, doc, docs, made, message, open, places, rows, section, toChat, toDocs } from "./support/docs-api";
 
-/** Docs: the list, a doc open at its own address, and the New doc form. Runs in CI, never on Windows. */
+/** Docs: the list, a doc open at its own address, and making one. Runs in CI, never on Windows. */
 
 test.describe("on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -71,10 +72,13 @@ test.describe("on a laptop", () => {
     await rows(page).first().getByRole("link", { name: "The plan" }).click();
     await expect(page).toHaveURL(new RegExp(`/docs/${PLAN}$`));
     await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
-    // The list stays beside it, with its row picked. The overline says the kind, the chat and when it was edited.
+    // The list stays beside it, with its row picked. Its kind and its chat stand under its name, each changed there.
     await expect(rows(page)).toHaveCount(2);
     await expect(rows(page).first().locator("[data-selected]").or(rows(page).first().and(page.locator("[data-selected]")))).toHaveCount(1);
-    await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Canvas · Where the plan lives · edited/i);
+    const shown = page.getByRole("region", { name: "Doc", exact: true });
+    await expect(shown).toContainText(/edited/i);
+    await expect(shown.getByRole("button", { name: "Kind: Canvas" })).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Chat: Where the plan lives" })).toBeVisible();
     // It stays in Docs: no chat opens, and no panel.
     await expect(section(page, "Library")).toHaveAttribute("aria-current", "page");
     await expect(message(page)).toHaveCount(0);
@@ -97,60 +101,64 @@ test.describe("on a laptop", () => {
     await page.goto(`/docs/${REMINDER}`);
     await expect(page.getByRole("heading", { name: "A reminder" })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/docs/${REMINDER}$`));
-    // A note's overline names its kind and its chat, found in the lists Docs reads.
-    await expect(page.getByRole("region", { name: "Doc", exact: true })).toContainText(/Note · Newest chat · edited/i);
+    // Its chat is found in the lists Docs reads.
+    await expect(page.getByRole("button", { name: "Kind: Note" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chat: Newest chat" })).toBeVisible();
   });
 
-  test("New doc asks for a chat, a kind and a title, makes it there, and opens it", async ({ page }) => {
+  test("New doc opens an empty doc at once, and its name, kind and chat are set there", async ({ page }) => {
     await open(page);
+    await syncServer(page);
+    await page.reload();
     await expect(rows(page)).toHaveCount(2);
-    const steps = await page.evaluate(() => window.history.length);
     await places(page).getByRole("button", { name: "New doc", exact: true }).click();
-    const form = page.getByRole("dialog", { name: "New doc" });
-    await expect(form).toBeVisible();
-    // A layer adds no step to go back through.
-    expect(await page.evaluate(() => window.history.length)).toBe(steps);
-
-    // It starts on the newest chat. The picker lists "New chat" first, then every chat.
-    await form.getByRole("button", { name: "Chat Newest chat" }).click();
-    const picker = page.getByRole("dialog", { name: "Chat" });
-    await expect(picker.getByRole("option")).toHaveText([/New chat/, /Newest chat/, /Where the plan lives/]);
-    await picker.getByRole("combobox").fill("plan");
-    await expect(picker.getByRole("option")).toHaveText([/New chat/, /Where the plan lives/]);
-    await picker.getByRole("option", { name: /Where the plan lives/ }).click();
-    await expect(form.getByRole("button", { name: "Chat Where the plan lives" })).toBeVisible();
-
-    // The kind names the button and says what it means.
-    await expect(form.getByRole("button", { name: "Create canvas" })).toBeVisible();
-    await expect(form).toContainText("Shared work, for you and models to edit together.");
-    // Two chips, one choice: a radio group.
-    await expect(form.getByRole("radio", { name: "Canvas" })).toBeChecked();
-    await form.getByRole("radio", { name: "Note" }).click();
-    await expect(form).toContainText("A model sees it only if you add it to a message.");
-    await form.getByRole("textbox", { name: "Title" }).fill("Things to check");
-    await form.getByRole("button", { name: "Create note" }).click();
-
     await expect(page).toHaveURL(new RegExp(`/docs/${MADE}$`));
-    expect(made).toEqual([{ chat: SECOND, body: { title: "Things to check", kind: "note" } }]);
-    await expect(form).toHaveCount(0);
+    expect(made).toEqual([{ chat: null, body: { title: "Untitled canvas", kind: "canvas" } }]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Ready to type in.
+    await expect(page.locator(".bn-editor")).toBeFocused();
+
+    // The kind says what it means; one nobody named takes the new kind's title.
+    await page.getByRole("button", { name: "Kind: Canvas" }).click();
+    const kinds = page.getByRole("dialog", { name: "Kind" });
+    await expect(kinds).toContainText("A model sees it only if you add it to a message.");
+    await kinds.getByRole("button", { name: /^Note/ }).click();
+    await expect(page.getByRole("button", { name: "Kind: Note" })).toBeVisible();
+
+    // "No chat" first, then every chat; typing narrows them.
+    await page.getByRole("button", { name: "Chat: No chat" }).click();
+    const picker = page.getByRole("dialog", { name: "Chat" });
+    await expect(picker.getByRole("option")).toHaveText([/No chat/, /Newest chat/, /Where the plan lives/]);
+    await picker.getByRole("combobox").fill("plan");
+    await picker.getByRole("option", { name: /Where the plan lives/ }).click();
+    await expect(page.getByRole("button", { name: "Chat: Where the plan lives" })).toBeVisible();
+
+    // The name saves by itself, and Enter moves on to the text.
+    const title = page.getByRole("textbox", { name: "Title" });
+    await expect(title).toHaveAttribute("placeholder", "Untitled note");
+    await title.fill("Things to check");
+    await title.press("Enter");
+    await expect(page.locator(".bn-editor")).toBeFocused();
+    await expect.poll(() => changed).toEqual([{ kind: "note", title: "Untitled note" }, { sessionId: SECOND }, { title: "Things to check" }]);
+    await expect(page.getByRole("heading", { name: "Things to check" })).toHaveCount(1);
   });
 
-  test("New doc keeps what was typed when it's closed any way but Cancel, and names an untitled one by its kind", async ({ page }) => {
+  test("a new doc left empty isn't kept, and one with words is", async ({ page }) => {
     await open(page);
+    await syncServer(page);
+    await page.reload();
     const create = places(page).getByRole("button", { name: "New doc", exact: true });
     await create.click();
-    const form = page.getByRole("dialog", { name: "New doc" });
-    await form.getByRole("textbox", { name: "Title" }).fill("Half a title");
-    await page.keyboard.press("Escape");
-    await expect(form).toHaveCount(0);
+    await expect(page.locator(".bn-editor")).toBeFocused();
+    await section(page, "Library").click();
+    await expect.poll(() => discarded).toEqual([MADE]);
     await create.click();
-    await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("Half a title");
-    await form.getByRole("button", { name: "Cancel" }).click();
-    await create.click();
-    await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("");
-    await form.getByRole("button", { name: "Create canvas" }).click();
-    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}$`));
-    expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled canvas", kind: "canvas" } }]);
+    await expect(page.locator(".bn-editor")).toBeFocused();
+    await page.keyboard.type("Milk");
+    await section(page, "Library").click();
+    await expect(page).toHaveURL(/\/docs$/);
+    await page.waitForTimeout(300);
+    expect(discarded).toEqual([MADE]);
   });
 
   test("Rename and Delete are layers from the reader's menu: the list follows, and Delete asks first with focus on Cancel", async ({ page }) => {
@@ -272,7 +280,7 @@ test.describe("on a laptop", () => {
     await expect(docs(page)).toContainText("Canvases are shared with models. Notes are yours.");
     // The one action there is the way to start one.
     await docs(page).getByRole("button", { name: "New doc" }).click();
-    await expect(page.getByRole("dialog", { name: "New doc" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/docs/${MADE}$`));
   });
 
   test("something new elsewhere doesn't pull you out of it", async ({ page }) => {
@@ -354,18 +362,18 @@ test.describe("on a phone", () => {
     await expect(rows(page)).toHaveCount(2);
   });
 
-  test("New doc is a sheet, and the doc it makes opens ready to type in, not for reading", async ({ page }) => {
+  test("a new doc opens ready to type in, not for reading; Done puts its fields away", async ({ page }) => {
     await open(page);
+    await syncServer(page);
+    await page.reload();
     await expect(rows(page)).toHaveCount(2);
     await page.getByRole("button", { name: "New doc", exact: true }).first().click();
-    const form = page.getByRole("dialog", { name: "New doc" });
-    await expect(form).toBeVisible();
-    await form.getByRole("radio", { name: "Note" }).click();
-    await form.getByRole("button", { name: "Create note" }).click();
     await expect(page).toHaveURL(new RegExp(`/docs/${MADE}$`));
-    expect(made).toEqual([{ chat: FIRST, body: { title: "Untitled note", kind: "note" } }]);
-    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
     await expect(page.locator(".bn-editor")).toHaveAttribute("contenteditable", "true");
+    await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("textbox", { name: "Title" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Kind/ })).toHaveCount(0);
   });
 
   test("a pull reads the list again; the head holds New doc alone", async ({ page }) => {
@@ -430,17 +438,19 @@ for (const theme of ["light", "dark"] as const) {
     ["laptop", 1440, 900],
     ["phone", 390, 844],
   ] as const) {
-    test.describe(`the New doc form, ${theme}, ${name}`, () => {
+    test.describe(`a new doc, ${theme}, ${name}`, () => {
       test.use({ viewport: { width, height } });
 
-      test("passes axe, and so does its chat picker", async ({ page }) => {
+      test("passes axe, and so do its pickers", async ({ page }) => {
         await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
         await open(page);
+        await syncServer(page);
+        await page.reload();
         await expect(rows(page)).toHaveCount(2);
         // The create button: in the sidebar, or a phone's own.
         await page.getByRole("button", { name: "New doc", exact: true }).first().click();
-        const form = page.getByRole("dialog", { name: "New doc" });
-        await expect(form.getByRole("button", { name: /^Create/ })).toBeVisible();
+        await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
+        await expect(page.locator(".bn-editor")).toBeVisible();
         const check = async () => {
           await page.evaluate(async () => {
             await document.fonts.ready;
@@ -453,9 +463,16 @@ for (const theme of ["light", "dark"] as const) {
         await check();
         await page.screenshot({ path: `test-results/shots/new-doc-${theme}-${name}.png` });
 
-        await form.getByRole("button", { name: /^Chat / }).click();
+        await page.getByRole("button", { name: /^Kind: / }).click();
+        await expect(page.getByRole("dialog", { name: "Kind" })).toBeVisible();
+        await check();
+        await page.screenshot({ path: `test-results/shots/doc-kind-${theme}-${name}.png` });
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog", { name: "Kind" })).toHaveCount(0);
+
+        await page.getByRole("button", { name: /^Chat: / }).click();
         const picker = page.getByRole("dialog", { name: "Chat" });
-        await expect(picker.getByRole("option").first()).toHaveText(/New chat/);
+        await expect(picker.getByRole("option").first()).toHaveText(/No chat/);
         // On a phone it is a sheet, as wide as the screen.
         if (width < 600) expect((await picker.boundingBox())!.width).toBe(width);
         await check();

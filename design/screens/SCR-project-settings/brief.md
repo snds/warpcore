@@ -14,7 +14,7 @@ tasks:
     walkthrough: apps/web/e2e/walk-project-settings.e2e.ts
   - id: TASK-SCR-project-settings.2
     goal: "Add a repo or folder"
-    step_target: 3
+    step_target: 4 # Repos, open the list, pick, Add: nobody has to remember an address (2026-12-24)
     walkthrough: apps/web/e2e/walk-project-settings.e2e.ts
   - id: TASK-SCR-project-settings.3
     goal: "Make the project inactive"
@@ -45,7 +45,7 @@ success_measure: "Danger zone actions are never done by mistake: zero undo reque
 out_of_scope:
   - "Per-person permissions"
 required_elements:
-  - nav: "General, Instructions, Repos and folders, Context, Connectors, Notifications, Import, Automations, Danger zone"
+  - nav: "General, Instructions, Repos and folders, Context, Connectors, Notifications, Automations, Danger zone"
 panels:
   - name: "Sections"
     decision: "Which part of this project am I changing?"

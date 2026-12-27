@@ -55,6 +55,10 @@ export type ProjectContextSetting = z.infer<typeof ProjectContextSetting>;
 export const ProjectContext = z.object({ kind: ContextKind, path: z.string().nullable(), confirmed: z.boolean() });
 export type ProjectContext = z.infer<typeof ProjectContext>;
 
+/** Where a project stands, as the person sorts them. An inactive one is `archived`, whatever this says. */
+export const ProjectStatus = z.enum(["active", "planning", "paused"]);
+export type ProjectStatus = z.infer<typeof ProjectStatus>;
+
 export const Project = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -64,6 +68,8 @@ export const Project = z.object({
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   archived: z.boolean(),
+  /** The person's choice, or its workspace README's `status:` until they make one. */
+  status: ProjectStatus.optional(),
   /** The person's mark for it (TH.3): a Unicron icon name and one of the twelve swatches. Null: the defaults. */
   icon: ProjectIcon.nullable().optional(),
   swatch: ProjectSwatch.nullable().optional(),
@@ -120,7 +126,7 @@ export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 /** PATCH /api/projects/:id. Its folder keeps its first name, so files on each computer don't move. */
 export const UpdateProjectRequest = z
-  .object({ name: projectName.optional(), archived: z.boolean().optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional(), pinned: z.boolean().optional(), unread: z.boolean().optional(), instructions: ProjectInstructions.optional(),
+  .object({ name: projectName.optional(), archived: z.boolean().optional(), status: ProjectStatus.optional(), icon: ProjectIcon.nullable().optional(), swatch: ProjectSwatch.nullable().optional(), pinned: z.boolean().optional(), unread: z.boolean().optional(), instructions: ProjectInstructions.optional(),
     repos: z.array(TaskRepo).max(PROJECT_REPOS_MAX).optional(),
     defaultRepo: z.string().max(2048).nullable().optional(),
     linear: z.boolean().optional(),

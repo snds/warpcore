@@ -14,7 +14,7 @@ tasks:
     walkthrough: apps/web/e2e/walk-notes.e2e.ts
   - id: TASK-SCR-workspace.2
     goal: "Open an item that needs attention"
-    step_target: 2
+    step_target: 1
     walkthrough: apps/web/e2e/walk-notes.e2e.ts
   - id: TASK-SCR-workspace.3
     goal: "Open upkeep in Synapse"
@@ -30,7 +30,7 @@ states:
   partial: "Items Synapse returned show; the rest say they're unknown"
   no_permission: "Not applicable: one person's own workspace"
 entry:
-  - NAV-home
+  - NAV-settings
 exit:
   - NAV-notes
 failures:

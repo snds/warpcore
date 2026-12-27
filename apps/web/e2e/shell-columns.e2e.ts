@@ -187,8 +187,11 @@ for (const [name, width, height] of [
     test("the conversation keeps to the reading column, with the sidebar and the panel a button away", async ({ page }) => {
       await open(page, `/c/${ID}`);
       await expect(page.getByText("Inside the conversation")).toBeVisible();
-      const area = (await page.getByRole("region", { name: "Conversation" }).boundingBox())!;
+      // The messages scroll at the column's full width; what they say, and the box, keep to the measure inside it.
+      const area = (await page.locator("[data-chat-composer]").boundingBox())!;
       expect(area.width).toBeLessThanOrEqual(720);
+      const scroller = (await page.getByRole("group", { name: "Messages" }).boundingBox())!;
+      expect(Math.round(scroller.x + scroller.width)).toBe(width);
       // Centred in the room the rail leaves.
       const rail = (await places(page).boundingBox())!;
       const room = rail.x + rail.width;

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Plain http on this computer and the home network only: the app's own server, or one the person runs at home. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!-- Said if a Mac asks about one of these by itself. Setup's own request covers them all (src/folders.rs). -->
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>This is a read-only search</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>This is a read-only search</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>This is a read-only search</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>This is a read-only search</string>
+</dict>
+</plist>

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
 import { serve, WORLD } from "./support/found";
+import { makesDocs } from "./support/makes-docs";
 
 /**
  * The keys that work from anywhere, and the two layers they open: `/` and Cmd or Ctrl + K open the
@@ -83,11 +84,12 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
     "Profile",
     "Providers",
     "Tasks settings",
-    "Appearance",
+    "General",
+    "Past work",
     "About",
     "System",
-    "Stone",
-    "Graphite",
+    "Light",
+    "Dark",
     "Help",
     "Keyboard shortcuts",
     "Search everything for …",
@@ -108,6 +110,7 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
 
 test("the command menu goes to a place, starts something, opens a chat and changes the theme", async ({ page }) => {
   await open(page);
+  await makesDocs(page);
   const run = async (words: string, row: string | RegExp) => {
     await page.keyboard.press("ControlOrMeta+k");
     await typing(page).fill(words);
@@ -117,8 +120,8 @@ test("the command menu goes to a place, starts something, opens a chat and chang
 
   await run("spend", "Spend");
   await expect(page).toHaveURL("/spend");
-  await run("app", "Appearance");
-  await expect(page).toHaveURL("/settings/appearance");
+  await run("gen", "General");
+  await expect(page).toHaveURL("/settings/general");
   await run("mod", "Providers");
   await expect(page).toHaveURL("/settings/models");
 
@@ -126,22 +129,21 @@ test("the command menu goes to a place, starts something, opens a chat and chang
   await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
   await page.keyboard.press("Escape");
   await run("doc", "New doc");
-  await expect(page.getByRole("dialog", { name: "New doc" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/docs\/[0-9a-f-]{36}$/);
 
   await run("rec", "Recipes");
   await expect(page).toHaveURL(`/c/${RECIPES!.id}`);
   await expect(page.getByRole("heading", { name: "Recipes" })).toBeVisible();
 
   // The theme rows write the stored choice: light, dark or system.
-  await run("graph", /^Graphite/);
+  await run("dark", /^Dark/);
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(await page.evaluate(() => localStorage.getItem("warpcore.theme"))).toBe("dark");
-  await run("stone", /^Stone/);
+  await run("light", /^Light/);
   await expect(page.locator("html")).not.toHaveClass(/dark/);
   expect(await page.evaluate(() => localStorage.getItem("warpcore.theme"))).toBe("light");
   await page.keyboard.press("ControlOrMeta+k");
-  await expect(option(page, /^Stone/)).toContainText("Current");
+  await expect(option(page, /^Light/)).toContainText("Current");
   await option(page, /^System/).click();
   expect(await page.evaluate(() => localStorage.getItem("warpcore.theme"))).toBe("system");
 

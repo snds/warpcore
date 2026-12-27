@@ -354,19 +354,27 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
 
   const decision =
     proposal && !phonePage ? (
-      <div data-part="decision" className="flex flex-col gap-2">
+      <div data-part="decision" className="flex flex-col gap-3">
+        {/* What Accept does, or why it's off, is read before the buttons, never under them. */}
+        <div className="flex flex-col gap-1">
+          {blocked && (
+            <p id={reasonId} data-part="blocked" className="type-caption text-support-foreground">
+              {blocked}
+            </p>
+          )}
+          {task && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo?.baseRef ?? "")}</p>}
+          {moved && <p data-part="behind" className="type-caption text-text-secondary">{moved}</p>}
+        </div>
         <div className="flex flex-wrap items-start gap-3">
           <Button variant="secondary" onClick={() => setAsking(true)}>
             <Icon name="close" data-icon="inline-start" />
             Reject
           </Button>
-          <Button loading={approving} disabled={!!blocked} disabledReason={blocked ?? undefined} onClick={approve}>
+          <Button loading={approving} disabled={!!blocked} focusableWhenDisabled aria-describedby={blocked ? reasonId : undefined} onClick={approve}>
             <Icon name="checkmark" data-icon="inline-start" />
             {word}
           </Button>
         </div>
-        {task && <p className="type-caption text-text-secondary">{approveConsequence(proposal.applyAs, task.repo?.baseRef ?? "")}</p>}
-        {moved && <p data-part="behind" className="type-caption text-text-secondary">{moved}</p>}
       </div>
     ) : null;
 
@@ -391,20 +399,20 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   const body = !task ? null : nothing ? (
     <EmptyState title="Nothing to review" body="This task has no changes to review." />
   ) : twoColumns ? (
-    <div className="flex min-h-0 flex-1 gap-(--c-app-frame-split-gap)">
-      <div data-part="review-list" className="flex min-h-0 w-(--c-app-frame-list) shrink-0 flex-col gap-6 overflow-y-auto pb-6">
+    <div className="flex min-h-0 flex-1">
+      <div data-part="review-list" className="flex min-h-0 w-(--c-app-frame-list) box-content shrink-0 flex-col gap-6 overflow-y-auto ps-4 pe-(--c-app-frame-split-gap) pt-(--page-top) pb-6 pointer-fine:fade-y">
         {head}
         {list}
       </div>
       {/* Columns split by a 1 px rule (Desktop 02: x 474), as the Tasks split is. */}
-      <div data-part="review-diff" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto ps-(--c-app-frame-split-gap) pb-6 rule-l">
+      <div data-part="review-diff" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto ps-(--c-app-frame-split-gap) pe-6 pt-(--page-top) pb-6 rule-l pointer-fine:fade-y [--fade-y-keep:var(--stroke-rule)]">
         {diffPart}
         {decision}
         {problemLine}
       </div>
     </div>
   ) : (
-    <div data-detail-scroller className={phonePage ? "flex flex-col gap-6 pb-6" : `flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-6 ${page ? "pe-1" : "px-4"}`}>
+    <div data-detail-scroller className={phonePage ? "flex flex-col gap-6 pb-6" : `flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-6 pointer-fine:fade-y ${page ? "pt-(--page-top) pe-4" : "px-3"}`}>
       {head}
       {list}
       {diffPart}
@@ -445,7 +453,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
       {chrome}
       {/* Beside a chat the pane's head names the task, so the way to it says its word. (Beside the list it is in the head.) */}
       {!page && (
-        <div className="flex items-center gap-2 pb-2">
+        <div className="flex items-center gap-2 px-3 pb-2">
           <Button variant="ghost" size="sm" aria-label="Back to the task" onClick={toTask}>
             <Icon name="arrow--left" data-icon="inline-start" />
             Task

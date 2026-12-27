@@ -15,6 +15,8 @@ export type TaskParts = {
   keys: TaskKeys;
   /** What a key has spent so far, if that can be read while it runs. Without it, only the gateway's cap applies. */
   spendOf?: (key: string) => Promise<number | null>;
+  /** Why tasks can't run now, for the person, or null when they can. Without it, they always can. */
+  blocked?: () => string | null;
 };
 
 export type RunSpan = { traceId: string; runId: string; parentRunId: string | null };

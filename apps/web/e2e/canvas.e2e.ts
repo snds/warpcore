@@ -179,6 +179,22 @@ test("the slash menu lists the block kinds and Diagram, on Unicron's command lis
   await expect(menu).toHaveCount(0);
 });
 
+test("[[ offers the notes of the doc's project and writes the link as text", async ({ page }) => {
+  await open(page);
+  let asked = "";
+  await page.route("**/api/brain/suggest?*", (r) => {
+    asked = new URL(r.request().url()).search;
+    return r.fulfill({ json: { suggestions: [{ itemId: "n1", projectId: null, path: "notes/deploy.md", name: "deploy", alias: "Shipping", link: "deploy|Shipping" }] } });
+  });
+  await body(page).click();
+  await page.keyboard.type("See [[sh");
+  await expect(page.getByText("Shipping", { exact: true })).toBeVisible();
+  await expect.poll(() => asked).toBe("?project=me&prefix=sh");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("first");
+  await expect(body(page)).toContainText("See [[deploy|Shipping]] first");
+});
+
 test("the formatting toolbar shows on a selection, on Unicron's Toolbar, and formats", async ({ page }) => {
   await open(page);
   await body(page).click();
@@ -214,11 +230,12 @@ test("Rename is a layer: the name filled in and selected, Save off with its reas
   await expect(name).toHaveValue("The plan");
   expect(await name.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 8]);
   await expect(name).toHaveAttribute("maxlength", "200");
-  // Empty: Save is off, says why, and stays in reach.
+  // Empty: Save says so on the field, and the cursor goes there.
   await name.fill("");
   const save = layer.getByRole("button", { name: "Save" });
-  await expect(save).toHaveAttribute("aria-disabled", "true");
-  await expect(layer).toContainText("A name is needed.");
+  await save.click();
+  await expect(name).toHaveAccessibleDescription("Enter a name.");
+  await expect(name).toBeFocused();
   await name.fill("A better plan");
   await save.click();
   await expect.poll(() => state.renamed).toEqual(["A better plan"]);
@@ -424,7 +441,7 @@ test("a comment sits beside the text at 1440 × 900, reaches the other device, t
   const text = (await body(two!).boundingBox())!;
   const side = (await column.boundingBox())!;
   expect(side.x).toBeGreaterThanOrEqual(text.x + text.width);
-  expect(Math.round(side.width)).toBe(256);
+  expect(Math.round(side.width)).toBe(272);
 
   await commentOn(one!, "Words to discuss", "Is this right?");
   await expect(one!.locator(".bn-thread-mark")).toHaveText("Words to discuss");

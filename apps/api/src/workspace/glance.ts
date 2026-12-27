@@ -14,6 +14,13 @@ import { syCall } from "./sy-service";
  */
 export type GlancePort = () => Promise<unknown>;
 
+/** A Synapse from before 2026-12-23 gives a computer that was never paired by its id. Nobody knows it by that. */
+const named = (device: unknown): unknown => {
+  const d = (device ?? {}) as Record<string, unknown>;
+  if (typeof d.name !== "string" || !/^d-[0-9a-f]{16,}$/.test(d.name)) return device;
+  return { ...d, name: d.this ? "Synapse's computer" : d.phone ? "Phone" : "Another computer" };
+};
+
 /** Synapse's answer, in the contract's shape; null when it isn't one. Synapse writes snake_case. */
 export function readGlance(answer: unknown): WorkspaceGlance | null {
   if (!answer || typeof answer !== "object") return null;
@@ -38,7 +45,7 @@ export function readGlance(answer: unknown): WorkspaceGlance | null {
       };
     }),
     handled: a.handled,
-    devices: a.devices,
+    devices: Array.isArray(a.devices) ? a.devices.map(named) : a.devices,
   });
   return parsed.success ? parsed.data : null;
 }

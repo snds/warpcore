@@ -72,11 +72,12 @@ describe("the command menu", () => {
       "Profile",
       "Providers",
       "Tasks settings",
-      "Appearance",
+      "General",
+      "Past work",
       "About",
       "SystemCurrent",
-      "Stone",
-      "Graphite",
+      "Light",
+      "Dark",
       "Help",
       "Keyboard shortcuts?",
       "Search everything for …",
@@ -95,9 +96,9 @@ describe("the command menu", () => {
   it("narrows as words are typed, and always keeps the search as its last row", () => {
     render(<CommandMenu {...props()} />);
     fireEvent.change(typing(), { target: { value: "set" } });
-    expect(rows()).toEqual(["SettingsCtrl ,", "Profile", "Providers", "Tasks settings", "Appearance", "About", 'Search everything for "set"', "Ask about this in a new chatCtrl ↵"]);
+    expect(rows()).toEqual(["SettingsCtrl ,", "Profile", "Providers", "Tasks settings", "General", "Past work", "About", 'Search everything for "set"', "Ask about this in a new chatCtrl ↵"]);
     fireEvent.change(typing(), { target: { value: "theme" } });
-    expect(rows()).toEqual(["Appearance", "Theme", "SystemCurrent", "Stone", "Graphite", 'Search everything for "theme"', "Ask about this in a new chatCtrl ↵"]);
+    expect(rows()).toEqual(["General", "Appearance", "SystemCurrent", "Light", "Dark", 'Search everything for "theme"', "Ask about this in a new chatCtrl ↵"]);
     fireEvent.change(typing(), { target: { value: "tides at night" } });
     expect(rows()).toEqual(['Search everything for "tides at night"', "Ask about this in a new chatCtrl ↵"]);
   });
@@ -160,8 +161,8 @@ describe("the command menu", () => {
   it("sets the theme as the stored choice, and marks the one in use", () => {
     const given = { ...props(), theme: "dark" as const };
     render(<CommandMenu {...given} />);
-    expect(within(menu()).getByRole("option", { name: /^Graphite/ })).toHaveAttribute("aria-current", "true");
-    pick("Stone");
+    expect(within(menu()).getByRole("option", { name: /^Dark/ })).toHaveAttribute("aria-current", "true");
+    pick("Light");
     expect(given.onTheme).toHaveBeenCalledWith("light");
     expect(given.onOpenChange).toHaveBeenCalledWith(false);
   });

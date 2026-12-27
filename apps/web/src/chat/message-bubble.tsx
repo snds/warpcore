@@ -140,7 +140,8 @@ function selectedIn(from: Element): string | null {
 }
 
 /** An ask form in a reply can be answered while it's the chat's last word: `onAnswer` is given then. */
-type AskProps = { onAnswer?: (words: string) => Promise<void> | void; askFollowedBy?: string };
+/** `onOpenAsDoc`: this reply can be opened as a doc (a chat that began with Write a doc). */
+type AskProps = { onOpenAsDoc?: (message: Message) => void; onAnswer?: (words: string) => Promise<void> | void; askFollowedBy?: string };
 
 export const MessageBubble = memo(function MessageBubble(props: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; onLongPress?: (message: Message) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
   // Decision 3: on a phone, a long press opens the message's menu as a sheet.
@@ -156,7 +157,7 @@ export const MessageBubble = memo(function MessageBubble(props: { message: Messa
   );
 });
 
-function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedBy }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
+function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedBy, onOpenAsDoc }: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
   // TH.8: Reply, then Copy, on every message with words. Reply quotes it over the composer.
   const picked = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -251,6 +252,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
       actions={
         copy || message.alias ? (
           <>
+            {onOpenAsDoc && message.content && (
+              <Button variant="ghost" size="icon-sm" aria-label="Open as a doc" title="Open as a doc" onClick={() => onOpenAsDoc(message)}>
+                <Icon name="document" />
+              </Button>
+            )}
             {copy}
             {message.alias && <AnsweredBy {...message} alias={message.alias} />}
           </>

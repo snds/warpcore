@@ -15,6 +15,17 @@ RUN pnpm fetch
 COPY . .
 RUN pnpm install --frozen-lockfile --prefer-offline && pnpm build
 
+# Skill sources without Synapse: the standalone sources engine, sy-sources, from snds/synapse (public) at a
+# pinned commit, the same way the service app is built below. No token: a public clone.
+FROM rust:1.99-alpine@sha256:44819b27be4c97b0e4d7203bd2e02c4820f97700211b6a37fb4c246a2de59383 AS sy-sources
+RUN apk add --no-cache musl-dev git build-base
+ARG SYNAPSE_REV=4f1f69d3aa51441244d9f8ad7d66ea2b2de196b7
+RUN git clone --filter=blob:none https://github.com/snds/synapse /src \
+    && cd /src && git checkout --detach "$SYNAPSE_REV" \
+    && rm -f rust-toolchain.toml \
+    && cargo build --release --locked -p sy-sources \
+    && cp target/release/sy-sources /sy-sources
+
 # API: a single bundled file plus its runtime dependencies.
 FROM node:22-alpine AS api
 WORKDIR /app
@@ -23,6 +34,9 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787
 COPY --from=build /src/apps/api/package.json ./package.json
 COPY --from=build /src/apps/api/dist ./dist
 COPY --from=build /src/apps/api/drizzle ./drizzle
+# Skill sources (apps/api/src/skill-sources): sy-sources on the PATH, and git for the sources it reads.
+RUN apk add --no-cache git
+COPY --from=sy-sources /sy-sources /usr/local/bin/sy-sources
 # Contracts are bundled in, so drop the workspace link before installing.
 RUN sed -i '/@warpcore\//d' package.json && npm install --omit=dev --no-package-lock
 # T2.3: the notes volume's mount point, so a new volume starts owned by node.

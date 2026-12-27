@@ -6,10 +6,13 @@ import { useChatTitleMenu } from "../chat/chat-title-menu";
 import { ChatPanelsProvider, useConversationPanel, useListPanel } from "../chat/panel-state";
 import { SEARCH_PATH, SETTINGS_PATH_ROOT } from "../chat/route";
 import { scopeFor } from "../search/hits";
-import { MonitorProvider } from "../monitor/monitor-banner";
+import { MonitorProvider } from "../monitor/monitor-state";
+import { Bell } from "../notifications/bell";
+import { NotificationsProvider } from "../notifications/tray-state";
 import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
 import { useTheme } from "../theme";
 import { CreateProvider, createKindFor } from "./create";
+import { DesktopWindowControls, windowControls } from "./desktop-window";
 import { DetailChromeHost, DetailChromeProvider } from "./detail-chrome";
 import { useShellKeys } from "./keys";
 import { navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
@@ -21,19 +24,23 @@ import { loadAgain } from "./load-again";
 import { PhoneChrome } from "./phone-chrome";
 import { FramePinProvider, PagePrimaryProvider, useFramePinned } from "./primary";
 import { RefreshProvider } from "./refresh";
-import { useServerUpdateOffer, useViewer, ViewerProvider } from "./status";
+import { useViewer, ViewerProvider } from "./status";
 import { ShellSidebar, useSidebarCollapsed } from "./sidebar";
 import { OPEN_HELP } from "./help";
+import { useOfferedItem } from "../workspace/open-item";
 import { placeTitle } from "./place-title";
 import { useProjectNames } from "./projects";
 import { ToastsProvider } from "./toasts";
 
 // Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to,
 // and again once the device is back if the network dropped while it was on its way (./load-again.ts).
+const NoModelSheet = lazy(() => loadAgain(() => import("./no-model-sheet")).then((m) => ({ default: m.NoModelSheet })));
 const DocsSection = lazy(() => loadAgain(() => import("../docs/docs-section")).then((m) => ({ default: m.DocsSection })));
 const TasksSection = lazy(() => loadAgain(() => import("../tasks/tasks-section")).then((m) => ({ default: m.TasksSection })));
+const TrayPage = lazy(() => loadAgain(() => import("../notifications/tray-page")).then((m) => ({ default: m.TrayPage })));
 const AutomationsPage = lazy(() => loadAgain(() => import("../automations/automations-page")).then((m) => ({ default: m.AutomationsPage })));
 const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then((m) => ({ default: m.SpendPage })));
+const ItemOffer = lazy(() => loadAgain(() => import("../workspace/item-offer")).then((m) => ({ default: m.ItemOffer })));
 const WorkspacePage = lazy(() => loadAgain(() => import("../workspace/glance")).then((m) => ({ default: m.WorkspacePage })));
 const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-page")).then((m) => ({ default: m.SettingsPage })));
 const NotesPage = lazy(() => loadAgain(() => import("../notes/notes-page")).then((m) => ({ default: m.NotesPage })));
@@ -95,6 +102,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   // A phone: the bottom row along the foot, or the frame's trailing column on a short screen.
   const phone = layout === "phone" || layout === "rail";
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
+  const sidebarHidden = layout === "expanded" && sidebarCollapsed;
   // What runs now, for the phone's status strip, is read with the notices (./notices.tsx).
   const { reloadRunning } = useShellNotices();
   // The shell's own reads, run with a section's when it fetches again (a pull, Check again, a second tap on its tab).
@@ -125,9 +133,10 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     window.addEventListener(OPEN_HELP, show);
     return () => window.removeEventListener(OPEN_HELP, show);
   }, []);
+  // One of Synapse's items that couldn't open in Synapse: a fix here, over whichever screen it was opened from.
+  const offeredItem = useOfferedItem();
   // Once the app has started: on a slow link, fetching them sooner held up the open chat's own reads.
   const started = status === "ready";
-  const serverUpdate = useServerUpdateOffer(started);
   useEffect(() => {
     if (!started) return;
     const fetchLayers = () => {
@@ -161,8 +170,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     keysList: () => openLayer("keys"),
   });
 
-  // One mark on the way into Settings while this app or its server has an update on offer. Never a toast or a strip.
-  const updateReady = Boolean(newerBuild || serverUpdate);
+  // One mark on the way into Settings while this app has a newer build. The server's own update is a notification.
+  const updateReady = Boolean(newerBuild);
   const update: NavMarkProp | undefined = updateReady ? { square: true, label: "update ready" } : undefined;
   // The same mark on the sidebar's Tasks and a phone's tab: the needs-you square, with the count in the name.
   // A drawn number is text the name would have to hold as drawn, which fails axe's label-content check.
@@ -200,8 +209,10 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             current={title.current}
             currentMenu={titleMenu?.items}
             sidebarToggle={
-              layout === "expanded" && sidebarCollapsed ? { label: "Show sidebar", onClick: () => setSidebarCollapsed(false), pressed: false } : undefined
+              sidebarHidden ? { label: "Show sidebar", onClick: () => setSidebarCollapsed(false), pressed: false } : undefined
             }
+            // The bell lives at the sidebar's foot. With the sidebar hidden, or down to icons, it stands at the row's start.
+            sidebarActions={sidebarHidden || layout === "medium" ? <Bell side="bottom" /> : undefined}
             panelToggle={
               // TH.5: no rail. The open chat's panel is shown or hidden from here (and ⌘.).
               route.kind === "session" && contextPanel.placement === "beside"
@@ -238,6 +249,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
               <SpendPage />
             ) : route.kind === "workspace" ? (
               <WorkspacePage />
+            ) : route.kind === "notifications" ? (
+              <TrayPage />
             ) : route.kind === "automations" ? (
               <AutomationsPage />
             ) : route.kind === "settings" ? (
@@ -272,6 +285,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
       </Suspense>
       <Suspense fallback={null}>{used.keys && <KeysList open={layer === "keys"} onOpenChange={closeLayer("keys")} />}</Suspense>
       <Suspense fallback={null}>{help && <HelpPages key={help.page ?? ""} open={help.open} page={help.page} onOpenChange={(open) => setHelp((now) => (now ? { ...now, open } : now))} />}</Suspense>
+      <Suspense fallback={null}>{offeredItem && <ItemOffer item={offeredItem} />}</Suspense>
     </RefreshProvider>
   );
 }
@@ -293,29 +307,37 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
   const { status } = useAppStatus();
   const route = useRoute();
   const firstRun = useFirstRun(route);
-  const { layout } = useAppFrame();
+  const { layout, phone } = useAppFrame();
   if (status === "signed-out") return <SignedOut />;
   if (status === "failed") return <CantReach />;
-  if (firstRun.show) return <FirstRun onDone={firstRun.done} />;
+  // A phone opens as usual, with the step as a sheet over it.
+  if (firstRun.show && !phone) return <FirstRun onDone={firstRun.done} later={firstRun.later} />;
   return (
     <WaitingTasksProvider>
       <ChatPanelsProvider viewer={viewer}>
         <OwnNeedsYouProvider>
           <MonitorProvider>
             <ToastsProvider>
-              {/* Above the notices: their needs-you block is drawn from there, and claims the screen's primary too. */}
-              <PagePrimaryProvider>
-                <ShellNoticesProvider phone={layout === "phone" || layout === "rail"}>
-                  {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
-                  <ViewerProvider value={viewer}>
-                    <CreateProvider>
-                      <DetailChromeProvider>
-                        <Frame viewer={viewer} />
-                      </DetailChromeProvider>
-                    </CreateProvider>
-                  </ViewerProvider>
-                </ShellNoticesProvider>
-              </PagePrimaryProvider>
+              <NotificationsProvider>
+                {/* Above the notices: their needs-you block is drawn from there, and claims the screen's primary too. */}
+                <PagePrimaryProvider>
+                  <ShellNoticesProvider phone={layout === "phone" || layout === "rail"}>
+                    {/* Who's signed in, for a canvas on any screen. And the New task and New doc forms, over any screen. */}
+                    <ViewerProvider value={viewer}>
+                      <CreateProvider>
+                        <DetailChromeProvider>
+                          <Frame viewer={viewer} />
+                          {firstRun.show && (
+                            <Suspense fallback={null}>
+                              <NoModelSheet onLeave={firstRun.done} onLater={firstRun.later} />
+                            </Suspense>
+                          )}
+                        </DetailChromeProvider>
+                      </CreateProvider>
+                    </ViewerProvider>
+                  </ShellNoticesProvider>
+                </PagePrimaryProvider>
+              </NotificationsProvider>
             </ToastsProvider>
           </MonitorProvider>
         </OwnNeedsYouProvider>
@@ -328,8 +350,9 @@ function Body({ viewer }: { viewer: string | null | undefined }) {
 function Framed({ children, widthClass, fold }: { children: ReactNode; widthClass: string; fold: boolean }) {
   const pinned = useFramePinned();
   return (
-    <AppFrame data-width={widthClass} layout={fold ? "phone" : undefined} minimized={pinned ? true : undefined}>
+    <AppFrame data-width={widthClass} layout={fold ? "phone" : undefined} minimized={pinned ? true : undefined} windowControls={windowControls()}>
       {children}
+      <DesktopWindowControls />
     </AppFrame>
   );
 }

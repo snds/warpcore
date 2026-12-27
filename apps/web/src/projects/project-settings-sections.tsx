@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Banner, Button, DropdownMenuItem, FieldRow, FieldRowValue, FilterChip, FilterChipGroup, Icon, type IconName, ListRow, NativeSelect, NativeSelectOption, RadioGroup, RadioRow, SectionHeader, Skeleton, TextField, ToggleRow } from "@unicron/ui";
 import {
   DeviceFolder,
@@ -18,7 +18,9 @@ import { settingsPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { projectsChanged } from "../shell/projects";
 import { useToast, useUndoToast } from "../shell/toasts";
+import { BRANCH_ERROR, RepoPicker } from "../tasks/repo-picker";
 import { wordsFor } from "../tasks/task-block";
+import { useFieldCheck } from "../layout/field-check";
 
 /** One change to the project, then every list that shows it reads it again. A failure says why. */
 function useProjectChange(project: Project) {
@@ -54,10 +56,11 @@ export function ProjectRepos({ project }: { project: Project }) {
   const undoToast = useUndoToast();
   const [address, setAddress] = useState("");
   const [branch, setBranch] = useState("main");
-  const parsed = TaskRepo.safeParse({ remote: address.trim(), baseRef: branch.trim() || "main" });
-  const typed = address.trim() !== "";
+  const parsed = TaskRepo.safeParse({ remote: address, baseRef: branch.trim() || "main" });
+  const formId = useId();
+  const { asked, pass } = useFieldCheck(formId);
   const add = async () => {
-    if (!parsed.success) return;
+    if (!pass(parsed.success) || !parsed.success) return;
     const first = repos.length === 0;
     if (await change({ repos: [...repos, parsed.data], ...(first ? { defaultRepo: parsed.data.remote } : {}) })) {
       setAddress("");
@@ -113,6 +116,7 @@ export function ProjectRepos({ project }: { project: Project }) {
           <p className="type-body text-muted-foreground">No repos yet. Tasks here start in an empty folder unless they name one.</p>
         )}
         <form
+          id={formId}
           aria-label="Add a repo"
           className="flex flex-wrap items-end gap-3"
           onSubmit={(event) => {
@@ -121,22 +125,27 @@ export function ProjectRepos({ project }: { project: Project }) {
           }}
         >
           <div className="min-w-0 flex-[3_1_16rem]">
-            <TextField
-              label="Repo address"
-              aria-label="Repo address"
-              placeholder="https://github.com/…"
-              autoComplete="off"
+            <RepoPicker
               value={address}
+              project={project.id}
+              work={project.partition === "work"}
+              without={repos}
+              empty="None picked"
+              required
               disabled={busy}
-              invalid={typed && !parsed.success}
-              error={typed && !parsed.success ? "An https address, and a branch name." : undefined}
-              onChange={(event) => setAddress(event.target.value)}
+              error={asked && !address ? "Pick a repo." : undefined}
+              onChange={(repo) => {
+                setAddress(repo?.remote ?? "");
+                setBranch(repo?.baseRef ?? "main");
+              }}
             />
           </div>
-          <div className="min-w-0 flex-[1_1_8rem]">
-            <TextField label="Branch" autoComplete="off" value={branch} disabled={busy} onChange={(event) => setBranch(event.target.value)} />
-          </div>
-          <Button type="submit" variant="secondary" loading={busy} disabled={!parsed.success} focusableWhenDisabled disabledReason={parsed.success ? undefined : "Type a repo's https address first."}>
+          {address && (
+            <div className="min-w-0 flex-[1_1_8rem]">
+              <TextField label="Branch" autoComplete="off" value={branch} disabled={busy} error={parsed.success ? undefined : BRANCH_ERROR} onChange={(event) => setBranch(event.target.value)} />
+            </div>
+          )}
+          <Button type="submit" variant="secondary" loading={busy}>
             Add
           </Button>
         </form>

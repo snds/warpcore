@@ -1,3 +1,6 @@
+import { connectedAppRoutes } from "./connectors/app-routes";
+import { appTools } from "./connectors/app-tools";
+import type { ConnectedApps } from "./connectors/apps";
 import { connectorRoutes } from "./connectors/routes";
 import { type GlancePort, glanceRoutes } from "./workspace/glance";
 import type { LinearHub } from "./linear/connection";
@@ -7,16 +10,23 @@ import { z } from "zod";
 import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, JobGroupOrderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse, type ScanResponse } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import { brainRoutes } from "./brain/routes";
+import { recentRoutes } from "./recent";
 import type { Brains } from "./brain/service";
 import { docRoutes } from "./docs/routes";
 import type { DocStore } from "./docs/store";
 import type { Gateway } from "./gateway";
+import { thisComputerRoutes, type ThisComputerParts } from "./local/routes";
+import type { Push } from "./push/push";
+import { pushRoutes } from "./push/routes";
+import { notificationRoutes } from "./notifications/routes";
+import type { Tray } from "./notifications/tray";
 import { ProviderError, type ProviderList, type Providers } from "./providers";
 import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { checklistTool } from "./sessions/checklist-tool";
 import { askFormTool } from "./sessions/ask-form-tool";
 import { sessionRoutes } from "./sessions/routes";
+import { chatCopyRoutes, type ChatCopying } from "./sessions/copy-routes";
 import { projectRoutes } from "./projects/routes";
 import type { ContextFolders } from "./projects/context-folder";
 import { importRoutes } from "./imports/routes";
@@ -25,12 +35,14 @@ import { automationRoutes } from "./automations/routes";
 import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
 import { CHECKIN_ALIAS, checkinRunner } from "./automations/checkin";
-import { scheduledTaskRunner } from "./automations/task-runner";
+import { githubName, scheduledTaskRunner } from "./automations/task-runner";
 import type { AutomationRuntime } from "./automations/scheduler";
 import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
+import type { SourcesEngine } from "./skill-sources/engine";
+import { skillSourceRoutes } from "./skill-sources/routes";
 import type { SourceStore } from "./sources/store";
 import type { SessionStore } from "./sessions/store";
 import { monitorRoutes } from "./monitor/routes";
@@ -46,6 +58,7 @@ import type { WorkspaceContext } from "./workspace/context";
 import { updateRoutes } from "./updates/routes";
 import type { Updates } from "./updates/service";
 import type { Identity } from "@warpcore/contracts";
+import { connectRoutes } from "./devices/connect";
 import type { ProfileStore } from "./profiles";
 
 /** The version this build runs: the image's WARPCORE_VERSION (deploy/version.sh), or 0.0.0 for one built without it. */
@@ -99,6 +112,20 @@ export function createApp(
   profiles: ProfileStore | null = null,
   /** Synapse tray design G13: Synapse's glance at the workspace, for the phone app's Workspace section. */
   glance: GlancePort | null = null,
+  /** Skill sources: the sources engine, Synapse's service or the standalone sy-sources. */
+  skillSources: SourcesEngine | null = null,
+  /** The desktop app's own server: the programs on this computer that can answer chats. */
+  thisComputer: ThisComputerParts | null = null,
+  /** Notifications on the person's devices. Not in the desktop app: its server is only there while it is. */
+  push: Push | null = null,
+  /** The notifications tray. */
+  tray: Tray | null = null,
+  /** Whole chats, for the person's desktop app to keep the same ones. */
+  chatCopies: ChatCopying | null = null,
+  /** The server has a GitHub token, for Settings › Connectors to say so. */
+  gitHub = false,
+  /** Settings › Connectors: other apps each person's chats can use. */
+  connectedApps: ConnectedApps | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -115,7 +142,8 @@ export function createApp(
 
   app.get("/me", async (c) => {
     const identity = c.get("identity");
-    return c.json<MeResponse>({ identity, ...(profiles ? { profile: await profiles.get(identity.sub) } : {}) });
+    const signedInAs = thisComputer?.server.email();
+    return c.json<MeResponse>({ identity, ...(profiles ? { profile: await profiles.get(identity.sub) } : {}), ...(signedInAs ? { signedInAs } : {}) });
   });
   app.put("/me/profile", async (c) => {
     if (!profiles) return c.json<ApiError>({ error: { code: "not_found", message: "Profiles aren't kept on this server." } }, 404);
@@ -123,6 +151,7 @@ export function createApp(
     if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "A name up to 80 characters, and a PNG, JPEG or WebP photo." } }, 400);
     return c.json({ profile: await profiles.put(c.get("identity").sub, body.data) });
   });
+  app.route("/connect", connectRoutes({ off: thisComputer !== null }));
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
@@ -139,8 +168,13 @@ export function createApp(
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
   ];
-  const replies = createReplies(store, gateway, brains, chatTools);
+  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)));
   app.route("/sessions", sessionRoutes(store, replies));
+  if (chatCopies) {
+    chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
+    // The desktop app's own server asks, and is never asked.
+    app.route("/sync", chatCopyRoutes(chatCopies, { off: thisComputer !== null }));
+  }
   if (automationRuntime && gateway) {
     const alias = () => {
       const known = gateway.aliases().map((a) => a.alias);
@@ -149,15 +183,27 @@ export function createApp(
     automationRuntime.checkin = checkinRunner({ sessions: store, replies, alias });
   }
   if (automationRuntime && tasks) {
-    automationRuntime.task = scheduledTaskRunner({ sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
+    // Its repo is kept without a branch, so the repo's own is found when it runs: from the person's projects, else this computer's copy.
+    const branchOf = async (ownerSub: string, remote: string) => {
+      const same = (it: string) => githubName(it) === githubName(remote);
+      const named = (await projects?.list(ownerSub))?.flatMap((p) => p.repos).find((it) => same(it.remote))?.baseRef;
+      return named ?? (await thisComputer?.tools.reposHere())?.repos.find((it) => same(`https://github.com/${it.repo}`))?.branch ?? null;
+    };
+    automationRuntime.task = scheduledTaskRunner({ branchOf, sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
-  app.route("/connectors", connectorRoutes(linear, isOwner));
+  app.route("/connectors/apps", connectedAppRoutes(connectedApps, isOwner));
+  app.route("/connectors", connectorRoutes(linear, isOwner, gitHub));
+  if (push) app.route("/push", pushRoutes(push));
+  if (tray) app.route("/notifications", notificationRoutes(tray, isOwner));
+  if (thisComputer) app.route("/this-computer", thisComputerRoutes(thisComputer, isOwner));
   app.route("/workspace", glanceRoutes(glance, isOwner));
   if (importer) app.route("/imports", importRoutes(importer));
   if (automations) app.route("/automations", automationRoutes(automations, automationRuntime ?? {}));
   if (brains) app.route("/brain", brainRoutes(brains));
+  if (docs) app.route("/recent", recentRoutes(docs, projects, brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
+  app.route("/skill-sources", skillSourceRoutes(skillSources, isOwner));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));
 
@@ -237,7 +283,11 @@ export function createApp(
     }
   });
 
+  /** Not a fault, so not a 503: the page says it isn't counted instead of offering to try again. */
+  const untracked = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "Spending isn't tracked on this computer." } }, 404);
+
   app.get("/spend", async (c) => {
+    if (gateway?.untracked) return untracked(c);
     const spend = (await gateway?.spend()) ?? null;
     if (spend) return c.json({ spend });
     return c.json<ApiError>({ error: { code: "gateway_unavailable", message: "The model gateway can't say right now." } }, 503);
@@ -247,6 +297,7 @@ export function createApp(
     c.json<ApiError>({ error: { code: "gateway_unavailable", message: "Caps can't be changed right now. Try again in a moment." } }, 503);
 
   app.get("/spend/caps", async (c) => {
+    if (gateway?.untracked) return untracked(c);
     if (!caps) return capsUnavailable(c);
     try {
       return c.json({ caps: await caps.get() });

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { BrainError, lineDiff, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
+import { BrainError, lineDiff, noteLinks, renameNote, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
 
 /**
  * A brain held in memory (T2.2): the reference provider the contract suite runs against, and a stand-in for tests.
@@ -14,7 +14,14 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
   const key = (projectId: string | null, path: string) => `${projectId ?? "-"}:${path}`;
   const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
   /** The same project and path always give the same id, as Synapse's index does. */
-  const idFor = (projectId: string | null, path: string) => `item:${hash(key(projectId, path))}`;
+  const idFor = (projectId: string | null, path: string) => {
+    // A note that moved away keeps the id its first path gave it, so a new note there gets the next one.
+    for (let n = 1; ; n++) {
+      const id = `item:${hash(n === 1 ? key(projectId, path) : `${key(projectId, path)}\0${n}`)}`;
+      const holder = byId(id);
+      if (!holder || (holder.projectId === projectId && holder.path === path)) return id;
+    }
+  };
   const kindOf = (path: string): BrainItemKind => (path.startsWith("memory/") ? "memory" : path.startsWith("decisions") ? "decision" : path.startsWith("rules") ? "rule" : "note");
   const toNote = (item: Item): BrainNote => {
     const text = item.versions.at(-1)!;
@@ -22,6 +29,31 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
   };
   const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9$]+/).filter((w) => w.length > 2));
   const byId = (itemId: BrainItemId) => [...items.values()].find((i) => i.itemId === itemId) ?? null;
+
+  const notesOf = (projectId: string | null) => [...items.values()].filter((i) => i.projectId === projectId).map(toNote);
+  const linked = (itemId: BrainItemId) => {
+    const item = byId(itemId);
+    if (!item) throw new BrainError("not_found");
+    return { note: toNote(item), scope: noteLinks(notesOf(item.projectId)) };
+  };
+
+  /** Makes a rename, or takes it back: every note it touches, or none when one of them changed since. */
+  function moved(proposal: BrainProposal, state: "applied" | "undone"): BrainNote {
+    const on = state === "applied";
+    const [source, target] = on ? [proposal.from!, proposal.path] : [proposal.path, proposal.from!];
+    const now = (n: { before: string | null; after: string }) => (on ? n.before! : n.after);
+    const next = (n: { before: string | null; after: string }) => (on ? n.after : n.before!);
+    const item = items.get(key(proposal.projectId, source));
+    const others = (proposal.also ?? []).map((n) => ({ n, item: items.get(key(proposal.projectId, n.path)) }));
+    if (item?.versions.at(-1) !== now(proposal) || items.has(key(proposal.projectId, target)) || others.some((o) => o.item?.versions.at(-1) !== now(o.n))) throw new BrainError("changed");
+    items.delete(key(proposal.projectId, source));
+    items.set(key(proposal.projectId, target), item);
+    item.path = target;
+    item.versions.push(next(proposal));
+    for (const o of others) o.item!.versions.push(next(o.n));
+    proposal.state = state;
+    return toNote(item);
+  }
 
   return {
     kind: "lite",
@@ -43,11 +75,25 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
     },
 
     async notes(projectId) {
-      return [...items.values()].filter((i) => i.projectId === projectId).map(toNote);
+      return notesOf(projectId);
+    },
+
+    async links(itemId) {
+      const { note, scope } = linked(itemId);
+      return scope.links(note);
+    },
+
+    async backlinks(itemId) {
+      const { note, scope } = linked(itemId);
+      return scope.backlinks(note);
+    },
+
+    async suggest(projectId, prefix) {
+      return noteLinks(notesOf(projectId)).suggest(prefix);
     },
 
     async nameItem(projectId, path) {
-      return idFor(projectId, path);
+      return items.get(key(projectId, path))?.itemId ?? idFor(projectId, path);
     },
 
     async resolve(itemId) {
@@ -65,6 +111,21 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
       return { ...proposal };
     },
 
+    async renames() {
+      return true;
+    },
+
+    async rename(itemId, path) {
+      const { note } = linked(itemId);
+      const plan = renameNote(notesOf(note.projectId), itemId, path);
+      const [own, ...also] = plan.notes;
+      const proposal: BrainProposal = {
+        id: randomUUID(), itemId, projectId: note.projectId, path, from: plan.from, before: own!.before, after: own!.after, diff: own!.diff, also, state: "waiting", createdAt: new Date(clock()).toISOString(),
+      };
+      proposals.set(proposal.id, proposal);
+      return { ...proposal };
+    },
+
     async proposals(projectId) {
       return [...proposals.values()].filter((p) => p.projectId === projectId).reverse().map((p) => ({ ...p }));
     },
@@ -73,6 +134,7 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
       const proposal = proposals.get(proposalId);
       if (!proposal) throw new BrainError("not_found");
       if (proposal.state !== "waiting") throw new BrainError("not_waiting");
+      if (proposal.from !== undefined) return moved(proposal, "applied");
       const k = key(proposal.projectId, proposal.path);
       if ((items.get(k)?.versions.at(-1) ?? null) !== proposal.before) throw new BrainError("changed");
       const item = items.get(k) ?? { itemId: idFor(proposal.projectId, proposal.path), projectId: proposal.projectId, path: proposal.path, kind: kindOf(proposal.path), versions: [] };
@@ -85,6 +147,7 @@ export function createMemoryBrain(clock: () => number = Date.now): BrainProvider
     async undo(proposalId) {
       const proposal = proposals.get(proposalId);
       if (proposal?.state !== "applied") return null;
+      if (proposal.from !== undefined) return moved(proposal, "undone");
       const k = key(proposal.projectId, proposal.path);
       const item = items.get(k);
       if (!item) return null;

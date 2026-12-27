@@ -8,6 +8,11 @@ import { scheduleWords } from "./words";
 
 vi.mock("../shell/notices", () => ({ ShellNotices: () => null }));
 
+// The repo list reads the app's chats.
+vi.mock("../chat/conversation-state", async (actual) => ({ ...(await actual<object>()), useConversation: () => ({ sessions: [] }) }));
+// cmdk scrolls the chosen row into view, which jsdom can't.
+Element.prototype.scrollIntoView = () => {};
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -104,6 +109,24 @@ describe("New automation: check-in (TH.6)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(onMade).toHaveBeenCalledWith(made));
     expect(create.mock.calls[0]![0]).toMatchObject({ kind: "checkin", title: "What needs me today?", instructions: "What needs me today?" });
+  });
+});
+
+describe("New automation: a task's repo", () => {
+  it("is picked from a list, or typed, as New task's is", async () => {
+    const create = vi.spyOn(api, "createAutomation").mockResolvedValue(reminder({ kind: "task" }));
+    vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [], available: true });
+    render(<NewAutomation open onOpenChange={() => {}} onMade={() => {}} />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Scheduled task" }));
+    fireEvent.change(screen.getByLabelText("What to do"), { target: { value: "Update minor versions" } });
+    fireEvent.click(screen.getByRole("button", { name: "Repo No repo" }));
+    const list = await screen.findByRole("dialog", { name: "Repo" });
+    fireEvent.change(within(list).getByRole("combobox"), { target: { value: "snds/unicron" } });
+    fireEvent.click(within(list).getByRole("option", { name: "Use snds/unicron" }));
+    expect(await screen.findByRole("button", { name: "Repo snds/unicron" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]![0]).toMatchObject({ kind: "task", repo: "https://github.com/snds/unicron" });
   });
 });
 

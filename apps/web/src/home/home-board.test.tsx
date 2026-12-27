@@ -80,11 +80,6 @@ describe("Home's reminders (TH.6)", () => {
     expect(screen.getByRole("link", { name: "Open: Update deps" }).getAttribute("href")).toBe(`/tasks/${taskId}`);
   });
 
-  it("says when a run failed", () => {
-    render(<HomeBoard tasks={[]} projects={[]} reminders={[run({ outcome: "failed", message: "It couldn't run." })]} />);
-    expect(screen.getByText(/Check the chili couldn't run/)).toBeTruthy();
-  });
-
   it("lists reminders under Needs you, in one rounded group", () => {
     render(<HomeBoard tasks={[]} projects={[]} reminders={[run(), run({ id: "00000000-0000-4000-8000-0000000000a2" })]} />);
     expect(within(screen.getByRole("list", { name: "Needs you" })).getAllByRole("listitem")).toHaveLength(2);

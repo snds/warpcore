@@ -26,11 +26,11 @@ test("TASK-SCR-settings.1: connect a model provider", async ({ page }) => {
 
 test("TASK-SCR-settings.2: change appearance", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await openProviders(page, undefined, { path: "/settings/appearance" });
+  await openProviders(page, undefined, { path: "/settings/general" });
   const w = walk("SCR-settings", "TASK-SCR-settings.2");
   const theme = page.getByRole("radiogroup", { name: "Theme" });
-  await w.click(theme.getByRole("radio", { name: "Graphite" }));
-  await expect(theme.getByRole("radio", { name: "Graphite" })).toHaveAttribute("aria-checked", "true");
+  await w.click(theme.getByRole("radio", { name: "Dark" }));
+  await expect(theme.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
   w.done();
 });
 

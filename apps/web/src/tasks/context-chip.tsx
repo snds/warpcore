@@ -40,13 +40,13 @@ export function ContextChip({ context }: { context: WorkspaceContextView | null 
         />
       </Chip>
       <PopoverContent align="start">
-        <div className="flex max-w-80 flex-col gap-3 text-sm">
+        <div className="flex max-w-80 flex-col gap-3 type-ui">
           {attached ? (
             <>
-              <p className="flex items-center gap-2 font-medium">
+              <p className="flex items-center gap-2 type-ui-emphasis">
                 <Icon name={ICON.attached} />
                 <span className="min-w-0 flex-1">Workspace context</span>
-                <span className="text-xs font-normal text-muted-foreground tabular-nums">~{tokenCount(context.tokens)} tokens</span>
+                <span className="type-caption text-muted-foreground tabular-nums">~{tokenCount(context.tokens)} tokens</span>
               </p>
               {context.skills.length > 0 && (
                 <ul aria-label="Skills" className="flex flex-wrap gap-1">
@@ -63,11 +63,11 @@ export function ContextChip({ context }: { context: WorkspaceContextView | null 
                     <span className="inline-flex text-muted-foreground">
                       <Icon name="document" />
                     </span>
-                    <span aria-hidden className="min-w-0 flex-1 truncate font-mono text-xs">
+                    <span aria-hidden className="min-w-0 flex-1 truncate type-ui">
                       {fileName(file.path)}
                     </span>
                     <span className="sr-only">{file.path},</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
+                    <span className="type-caption text-muted-foreground tabular-nums">
                       {tokenCount(file.tokens)}
                       <span className="sr-only"> tokens</span>
                     </span>
@@ -75,7 +75,7 @@ export function ContextChip({ context }: { context: WorkspaceContextView | null 
                 ))}
               </ul>
               {context.left.length > 0 && (
-                <p className="text-xs text-muted-foreground" title={context.left.join("\n")}>
+                <p className="type-caption text-muted-foreground" title={context.left.join("\n")}>
                   {context.left.length} more didn't fit
                 </p>
               )}

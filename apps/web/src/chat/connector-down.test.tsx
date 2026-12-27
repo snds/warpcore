@@ -25,4 +25,11 @@ describe("failover: a connector that has stopped, in the chat", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(container.querySelector("[data-connector-down]")).toBeNull();
   });
+
+  it("says nothing about a sign-in nobody here has needed yet", async () => {
+    answer([linear({ state: "needs_signin", inUse: false })]);
+    const { container } = render(<ConnectorDown />);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container.querySelector("[data-connector-down]")).toBeNull();
+  });
 });

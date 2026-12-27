@@ -297,6 +297,9 @@ export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onC
     onClose();
   };
 
+  // A doc, a diff, and a task scroll under a head or over a foot of their own, at the pane's full width.
+  const scrollsItself = shown.state === "ready" && (beside.kind !== "page");
+
   const close = <FloatButton icon="close" label="Close" tooltip={false} onClick={onClose} />;
   const empty =
     shown.state === "gone" ? (
@@ -331,7 +334,7 @@ export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onC
 
   return (
     <section ref={region} aria-label={title} role="complementary" data-beside={beside.kind} data-form={form} onKeyDown={onKeyDown} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-col gap-4 px-3 pt-2 pb-4">
+      <div className="flex shrink-0 flex-col gap-4 px-3 pt-10 pb-4">
         <PageHead
           size="xs"
           overline={shown.state === "ready" ? shown.overline : undefined}
@@ -348,7 +351,7 @@ export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onC
         />
         {shown.state === "ready" && shown.under}
       </div>
-      <div data-beside-body="" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-6 pointer-fine:fade-y">
+      <div data-beside-body="" className={`flex min-h-0 flex-1 flex-col ${scrollsItself ? "" : "overflow-y-auto px-3 pb-6 pointer-fine:fade-y"}`}>
         {shown.state === "ready" ? shown.body : empty}
       </div>
     </section>

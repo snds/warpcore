@@ -37,7 +37,12 @@ export const Profile = z.object({
 export type Profile = z.infer<typeof Profile>;
 
 /** GET /api/me */
-export const MeResponse = z.object({ identity: Identity, profile: Profile.optional() });
+export const MeResponse = z.object({
+  identity: Identity,
+  profile: Profile.optional(),
+  /** In the desktop app: the address the person signed in to their own server with. */
+  signedInAs: z.string().optional(),
+});
 export type MeResponse = z.infer<typeof MeResponse>;
 
 /** Every error the API returns has this shape, so the app can show one kind of message. */
@@ -135,17 +140,20 @@ export type SearchResult = z.infer<typeof SearchResult>;
 /** The words of a search, split the way the stored text is: punctuation separates them, so `tsx` finds `shell.tsx`. */
 export const searchWords = (text: string): string[] => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 8);
 
-/** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by their Ollama route. */
-export const isLocalModel = (model: string) => model.startsWith("ollama");
+/** Runs on the desktop, so it can't reach a cloud account. The gateway names these models by the program that runs them. */
+export const isLocalModel = (model: string) => model.startsWith("ollama") || model.startsWith("lmstudio/");
+
+/** Whether a job group can answer without leaving the computer: its first model is there, or one after it is. */
+export const staysHere = (alias: { model: string; local?: string | undefined }) => alias.local !== undefined || isLocalModel(alias.model);
 
 /** A canvas is shared work, which models will read and edit (W3). A note is yours, and a model sees it only if you attach it. */
 export const DocKind = z.enum(["canvas", "note"]);
 export type DocKind = z.infer<typeof DocKind>;
 
-/** A canvas or a note, without its content, which moves over the sync connection. It always belongs to a conversation. */
+/** A canvas or a note, without its content, which moves over the sync connection. */
 export const Doc = z.object({
   id: z.string().uuid(),
-  /** The conversation it was made in, or null once that's deleted: the doc stays, in its project (D17). */
+  /** The conversation it belongs to, or null: it was made on its own, or that chat was deleted and the doc stayed (D17). */
   sessionId: z.string().uuid().nullable(),
   projectId: z.string().uuid().nullable().default(null),
   kind: DocKind.default("canvas"),
@@ -211,12 +219,14 @@ export const ConnectorView = z.object({
   source: z.enum(["warpcore", "synapse"]).nullable().default(null),
   /** G3: whether this viewer may connect or disconnect it here (owners, on a server that can keep a secret). */
   canConnect: z.boolean().default(false),
+  /** Whether anything here relies on it. False on a new install: no sign-in then is nothing to warn about. */
+  inUse: z.boolean().optional(),
 });
 export type ConnectorView = z.infer<typeof ConnectorView>;
 /** G4: the other app, found or not. `where` is null when it isn't set up or found. */
 export const ConnectedApp = z.object({ id: z.literal("synapse"), name: z.string(), where: z.enum(["this-computer", "another-computer"]).nullable() });
 export type ConnectedApp = z.infer<typeof ConnectedApp>;
-export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView), apps: z.array(ConnectedApp).default([]) });
+export const ConnectorsResponse = z.object({ connectors: z.array(ConnectorView), apps: z.array(ConnectedApp).default([]), /** The server has a GitHub token, so tasks can read repos and open pull requests. */ github: z.boolean().default(false) });
 /**
  * GET /api/workspace/glance (Synapse tray design G13, D3): with Synapse too, Warpcore's phone app is the one phone app,
  * and its Workspace section shows this. Synapse sends words and counts only, never a title, file name or path.
@@ -254,8 +264,14 @@ export const PagesQuery = z.object({ before: z.string().datetime({ offset: true 
 
 /** POST /api/sessions/:id/docs */
 export const CreateDocRequest = z.object({ title: storableText(200), kind: DocKind.default("canvas") });
-/** PATCH /api/docs/:id */
-export const UpdateDocRequest = z.object({ title: storableText(200) }).strict();
+/** POST /api/docs: a doc made on its own. With a chat it's filed there; without one it waits in the Library until it's put in one. */
+export const NewDocRequest = CreateDocRequest.extend({ sessionId: z.string().uuid().nullable().default(null) }).strict();
+/** PATCH /api/docs/:id: its title, its kind, or the chat it belongs to (null: none). */
+export const UpdateDocRequest = z
+  .object({ title: storableText(200).optional(), kind: DocKind.optional(), sessionId: z.string().uuid().nullable().optional() })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, "nothing to change");
+export type UpdateDocRequest = z.infer<typeof UpdateDocRequest>;
 
 export const ToolCall = z.object({
   id: z.string(),
@@ -359,6 +375,8 @@ export const AliasInfo = z.object({
   fallback: z.string(),
   /** Connected cloud models tried before `fallback`, when the local model can't answer. */
   hosted: z.array(z.string()).optional(),
+  /** The desktop app's own gateway: the model on this computer that answers what may not leave it, whatever comes first. */
+  local: z.string().optional(),
 });
 export type AliasInfo = z.infer<typeof AliasInfo>;
 
@@ -509,6 +527,9 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("phase"), phase: z.enum(["starting", "model", "retrying", "compacting", "next_step"]), attempt: z.number().int().positive().optional() }),
   z.object({ type: z.literal("tool_call"), call: ToolCall }),
   z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),
+  /** The reply waits for the person to allow this tool call: the app it goes to, and what it does there. */
+  z.object({ type: z.literal("ask"), toolCallId: z.string(), app: z.string(), action: z.string() }),
+  z.object({ type: z.literal("ask_answered"), toolCallId: z.string(), answer: z.enum(["allowed", "refused", "no_answer"]) }),
   /** `spend` is null if the gateway couldn't say, and can lag the newest reply by up to a minute. */
   z.object({
     type: z.literal("cost"),
@@ -533,6 +554,7 @@ export type ReplyEvent = z.infer<typeof ReplyEvent>;
 export * from "./engine";
 
 export * from "./sources";
+export * from "./skill-sources";
 
 export * from "./tasks";
 export * from "./spend";
@@ -542,6 +564,8 @@ export * from "./updates";
 export * from "./glossary";
 export * from "./brain";
 export * from "./brain-wire";
+export * from "./note-links";
+export * from "./note-rename";
 export { brainOpenApi } from "./brain-openapi";
 // The ask form is its own entry, "@warpcore/contracts/ask-form", so the app loads it only with a form.
 export * from "./projects";

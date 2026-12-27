@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_LEFT_OUT, applyHunks, createApplier, createGitHub, githubRepo, NO_TOKEN, NOT_GITHUB, parsePatch, PatchError, profileFor } from "./apply";
+import { ALL_LEFT_OUT, applyHunks, createApplier, createGitHub, githubRepo, heldBriefly, NO_SIGN_IN, NO_TOKEN, NOT_GITHUB, parsePatch, PatchError, profileFor } from "./apply";
 import { fakeGitHub } from "./fake-github";
 
 const TOKEN = "ghp_test_token_that_must_stay_on_the_server";
@@ -144,6 +144,19 @@ describe("Accept, against a fake GitHub", () => {
   it("names a refused token plainly", async () => {
     const hub = fakeGitHub({ token: TOKEN, owner: "snds", repo: "hello", files: { README } });
     const applier = createApplier({ github: createGitHub({ token: "wrong" }, hub.fetchFn), personalOwners: ["snds"] });
-    await expect(applier.apply(task("https://github.com/snds/hello.git"), CHANGE)).rejects.toThrow("GitHub refused the server's token for this repo.");
+    await expect(applier.apply(task("https://github.com/snds/hello.git"), CHANGE)).rejects.toThrow("GitHub refused Warpcore's sign-in for this repo.");
+  });
+
+  it("uses the sign-in this computer has for the repo, asked for once, and looks again when there was none", async () => {
+    const hub = fakeGitHub({ token: TOKEN, owner: "snds", repo: "hello", files: { README } });
+    const asked: string[] = [];
+    let mine: string | null = null;
+    const token = heldBriefly(async (repo) => (asked.push(repo), mine));
+    const applier = createApplier({ github: createGitHub({ token }, hub.fetchFn), personalOwners: [] });
+    await expect(applier.apply(task("https://github.com/snds/hello.git"), CHANGE)).rejects.toThrow(NO_SIGN_IN);
+    mine = TOKEN;
+    const landed = await applier.apply(task("https://github.com/snds/hello.git"), CHANGE);
+    expect(JSON.stringify(landed)).toContain("/pull/");
+    expect(asked).toEqual(["snds/hello", "snds/hello"]);
   });
 });

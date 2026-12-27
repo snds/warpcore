@@ -15,7 +15,7 @@ import type { ChatContext, ChecklistItem } from "@warpcore/contracts";
 import { usd } from "./provenance";
 import { api } from "./api";
 import { useConversation } from "./conversation-state";
-import { expiryWords, useConnectorExpiry } from "../shell/connector-expiry";
+import { useLapsedConnector } from "../shell/lapsed-connector";
 
 const NUMBER = new Intl.NumberFormat();
 
@@ -54,7 +54,7 @@ export function Checklist({ items }: { items: ChecklistItem[] }) {
         <CollapsibleContent>
           <ul
             aria-label="Plan"
-            className="flex max-h-40 flex-col gap-1 overflow-y-auto px-3 pb-2"
+            className="flex max-h-40 flex-col gap-1 overflow-y-auto px-3 pb-2 pointer-fine:fade-y"
           >
             {items.map((item, i) => (
               <li
@@ -173,13 +173,11 @@ export function ContextMeter() {
       trigger={
         <FilterChip
           kind="button"
+          icon="dashboard"
           data-context-meter=""
           aria-label={`Chat memory about ${percent} full. Show details`}
         >
-          <span className="inline-flex items-center gap-1">
-            <Icon name="dashboard" size="sm" />
-            {percent}
-          </span>
+          {percent}
         </FilterChip>
       }
     >
@@ -216,8 +214,8 @@ export function ContextMeter() {
  * above the composer. Its popover says how to reconnect: the sign-in runs again on the Synapse computer.
  */
 export function ConnectorDown() {
-  const { connector } = useConnectorExpiry(true);
-  if (connector?.state !== "needs_signin") return null;
+  const connector = useLapsedConnector();
+  if (!connector) return null;
   return (
     <AdaptivePopover
       overline="Connector"
@@ -225,15 +223,12 @@ export function ConnectorDown() {
       side="top"
       align="start"
       trigger={
-        <FilterChip kind="button" data-connector-down="" aria-label={`${connector.name} unavailable. How to reconnect`}>
-          <span className="inline-flex items-center gap-1">
-            <Icon name="warning" size="sm" />
-            {`${connector.name} unavailable`}
-          </span>
+        <FilterChip kind="button" icon="warning" data-connector-down="" aria-label={`${connector.name} unavailable. How to reconnect`}>
+          {`${connector.name} unavailable`}
         </FilterChip>
       }
     >
-      <p className="type-body">{expiryWords(connector)}</p>
+      <p className="type-body">{`${connector.name} isn't signed in. ${connector.usedBy} has stopped.`}</p>
       <p className="type-caption text-muted-foreground">To reconnect, run its sign-in again on the Synapse computer.</p>
     </AdaptivePopover>
   );

@@ -5,16 +5,16 @@
 | Structure | Count |
 |---|---|
 | built routes | 19 |
-| nav places | 19 |
-| screens | 19 |
+| nav places | 20 |
+| screens | 20 |
 | jobs | 11 |
 | objects | 10 |
 | roles | 3 |
 | terms | 14 |
 | flows | 11 |
 | flow steps | 27 |
-| tasks | 56 |
-| screen elements | 67 |
+| tasks | 59 |
+| screen elements | 70 |
 
 ## References that point at nothing
 
@@ -46,14 +46,14 @@ Nothing found.
 
 - NAV-chat sits under Chats in the sitemap but its address /c/:chat doesn't
 - NAV-spend sits under Settings in the sitemap but its address /spend doesn't
+- NAV-workspace sits under Settings in the sitemap but its address /workspace doesn't
 - NAV-notes sits under Project in the sitemap but its address /notes doesn't
 - siblings serve the same job (JOB-03): NAV-home, NAV-search; merge or split the job
 - siblings serve the same job (JOB-01): NAV-new, NAV-chats; merge or split the job
 - siblings serve the same job (JOB-06): NAV-tasks/new, NAV-task; merge or split the job
-- Settings has one child, NAV-spend: fold it in, or say why it stands alone
 
 ## Flow steps with no path
 
-Nothing found.
+- FLOW-01: STEP-01.04 SCR-search -> STEP-01.05 SCR-workspace has no path (add NAV-workspace to SCR-search's exits, or change the flow)
 
-0 of 67 screen elements say which task they drive (`drives:` in the brief).
+0 of 70 screen elements say which task they drive (`drives:` in the brief).

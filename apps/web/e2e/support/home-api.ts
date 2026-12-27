@@ -13,7 +13,7 @@ export const calls: { answers: unknown[]; patched: unknown[]; started: unknown[]
 export const HARBOUR = "33333333-3333-4333-8333-333333333333";
 export const GARDEN = "33333333-3333-4333-8333-333333333334";
 const NOW = new Date().toISOString();
-export const project = (id: string, name: string, archived = false) => ({ id, name, folder: name.toLowerCase(), unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived });
+export const project = (id: string, name: string, archived = false, status = "active") => ({ id, name, folder: name.toLowerCase(), unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived, status });
 export type Project = ReturnType<typeof project>;
 /** A project made inactive, for the walkthroughs that look for one (walk-projects.e2e.ts). */
 export const OLD_PIER = project("33333333-3333-4333-8333-333333333335", "Old pier", true);
@@ -41,7 +41,8 @@ export async function serve(
     tasks = [QUESTION, RUNNING, BEANS],
     projects = [project(GARDEN, "Garden"), project(HARBOUR, "Harbour")],
     messages = {},
-  }: { chats?: Chat[]; tasks?: Task[]; projects?: Project[]; messages?: Record<string, object[]> } = {},
+    recent = [],
+  }: { recent?: object[]; chats?: Chat[]; tasks?: Task[]; projects?: Project[]; messages?: Record<string, object[]> } = {},
 ) {
   calls.answers = [];
   calls.patched = [];
@@ -61,6 +62,7 @@ export async function serve(
       calls.made.push(body);
       return r.fulfill({ status: 201, json: { project: { ...project(MADE_PROJECT, body.name), partition: body.partition } } });
     }
+    if (path === "/recent") return json({ items: recent });
     if (path === "/projects") return json({ projects });
     if (path === `/projects/${HARBOUR}` && r.request().method() === "PATCH") {
       calls.patched.push(r.request().postDataJSON());
@@ -92,6 +94,7 @@ export async function serve(
     if (path === "/sources") return json({ sources: [{ id: "eeeeeeee-eeee-4eee-8eee-000000000001", name: "npm", url: "https://registry.npmjs.org/", projects: [], keyHeader: null, createdAt: "2026-11-20T10:00:00.000Z" }], keysAllowed: false });
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
+    if (path === "/notifications") return json({ notifications: [] });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
     if (path === "/automations") return json({ automations: [] });
     if (path === `/tasks/${QUESTION.id}/answer`) {

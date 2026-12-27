@@ -22,6 +22,7 @@ import {
 } from "@unicron/ui";
 import { DEFAULT_TASK_ALIAS, DEFAULT_TASK_CAP_USD, TaskRepo, type AliasInfo, type Session, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
+import { useConversation } from "../chat/conversation-state";
 import { aliasLabel } from "../chat/auto-alias";
 import { NEW_TASK_PATH, TASKS_PATH, taskPath } from "../chat/route";
 import { ChatPicker } from "../shell/chat-picker";
@@ -29,7 +30,9 @@ import { useUndoToast } from "../shell/toasts";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count, meta } from "../shell/format";
 import { goBack, navigate, openBeside, useRoute } from "../shell/navigation";
+import { BRANCH_ERROR, NO_REPO_HELP, RepoPicker, repoName } from "./repo-picker";
 import { wordsFor } from "./task-block";
+import { useFieldCheck } from "../layout/field-check";
 
 /*
  * New task (Warpcore U-11): what an agent should do, in which chat, on which repo and branch, with
@@ -78,7 +81,7 @@ export type Draft = {
   instructions: string;
   remote: string;
   baseRef: string;
-  /** The person typed a repo or a branch, so nothing fills them in any more. */
+  /** The person picked a repo or typed a branch, so nothing fills them in any more. */
   repoTyped: boolean;
   /** The chosen alias; null until chosen, when it shows coding (or the first). */
   alias: string | null;
@@ -153,17 +156,9 @@ export function seedDraft(sessionId: string | undefined, from: NewTaskFrom | und
   });
 }
 
-/** Where a task works, for the overline: `snds/lockdown`. */
-const repoPath = (remote: string) => remote.trim().replace(/^https:\/\/[^/]+\//, "").replace(/\.git$/, "");
-
-export const REPO_ERROR = "Use an https address outside this server, with no login in it.";
-export const BRANCH_ERROR = "That isn't a branch name.";
 export const CAP_ERROR = "From $0 to $10, in whole cents.";
-export const NEEDS = "Needs a task.";
-/** Under the Repo field: a task without one works in an empty folder. */
-export const NO_REPO_HELP = "Optional. Without one, it starts in an empty folder.";
+export const NEEDS = "Enter a task.";
 
-const repoProblem = (remote: string) => (remote.trim() && !TaskRepo.shape.remote.safeParse(remote).success ? REPO_ERROR : null);
 const branchProblem = (ref: string) => (!TaskRepo.shape.baseRef.safeParse(ref.trim() || "main").success ? BRANCH_ERROR : null);
 /** The cap typed, in dollars, or null when it isn't $0 to $10 in whole cents. */
 export function capValue(text: string): number | null {
@@ -203,7 +198,9 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
   const aliases = useAliases();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [touched, setTouched] = useState({ repo: false, branch: false, cap: false });
+  const formId = useId();
+  const { asked, pass, clear } = useFieldCheck(formId);
+  const [touched, setTouched] = useState({ branch: false, cap: false });
 
   // A chat's newest task says where its work happens, until the person says otherwise.
   useEffect(() => {
@@ -240,18 +237,17 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
 
   const names = aliases?.map((a) => a.alias) ?? [];
   const alias = d.alias ?? (names.includes(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : (names[0] ?? DEFAULT_TASK_ALIAS));
-  const errors = { repo: repoProblem(d.remote), branch: branchProblem(d.baseRef), cap: d.cap === "" ? null : capValue(d.cap) === null ? CAP_ERROR : null };
-  const reason = !d.instructions.trim() ? NEEDS : (errors.repo ?? (d.remote.trim() ? errors.branch : null) ?? errors.cap);
+  const errors = { branch: d.remote ? branchProblem(d.baseRef) : null, cap: d.cap === "" ? null : capValue(d.cap) === null ? CAP_ERROR : null };
+  const ready = d.instructions.trim() !== "" && !(errors.branch ?? errors.cap);
 
   const plan = async () => {
     if (busy) return;
-    if (reason) {
-      setTouched({ repo: true, branch: true, cap: true });
-      return;
-    }
+    // Marks what is wrong now. A field that is right keeps waiting for focus to leave it before it says anything.
+    if (!ready) setTouched((t) => ({ branch: t.branch || !!errors.branch, cap: t.cap || !!errors.cap }));
+    if (!pass(ready)) return;
     setBusy(true);
     setProblem(null);
-    const repo = d.remote.trim() ? { remote: d.remote.trim(), baseRef: d.baseRef.trim() || "main" } : null;
+    const repo = d.remote ? { remote: d.remote, baseRef: d.baseRef.trim() || "main" } : null;
     const cap = capValue(d.cap);
     try {
       let into = d.chat;
@@ -273,7 +269,7 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
       });
       if (repo) rememberRepo(repo);
       discard();
-      setTouched({ repo: false, branch: false, cap: false });
+      setTouched({ branch: false, cap: false });
       done(created);
     } catch (err) {
       setProblem(wordsFor(err));
@@ -282,35 +278,31 @@ function useNewTask(active: boolean, done: (task: TaskView) => void) {
     }
   };
 
-  return { d, aliases, alias, busy, problem, touched, setTouched, errors, reason, plan };
+  return { d, aliases, alias, busy, problem, touched, setTouched, errors, formId, asked, clear, plan };
 }
 
 type Form = ReturnType<typeof useNewTask>;
 
-/** The overline: `New task`, then `· snds/lockdown` once the repo is a good one. */
-const overlineOf = (d: Draft) => meta("New task", d.remote.trim() && !repoProblem(d.remote) ? repoPath(d.remote) : null);
+/** The overline: the repo alone. The heading and the fields already say it's a new task. */
+const overlineOf = (d: Draft) => (d.remote ? repoName(d.remote) : undefined);
 
 /** The fields, in order: Task, Chat, Repo and Branch, Alias, Budget cap, Review, and the plan from an earlier task. */
-function Fields({ form, phone, task }: { form: Form; phone: boolean; task: Ref<HTMLTextAreaElement> }) {
-  const { d, aliases, alias, busy, touched, setTouched, errors } = form;
+function TaskForm({ form, phone, task }: { form: Form; phone: boolean; task: Ref<HTMLTextAreaElement> }) {
+  const { d, aliases, alias, busy, touched, setTouched, errors, asked } = form;
+  const { sessions } = useConversation();
+  const chat = sessions.find((s) => s.id === d.chat);
   const aliasLabelId = useId();
   const aliasHelpId = useId();
   const blur = (field: keyof typeof touched) => () => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
 
   const repoField = (
-    <TextField
-      label="Repo"
-      placeholder="https://github.com/you/repo.git"
-      inputMode="url"
-      autoComplete="off"
-      autoCapitalize="off"
-      spellCheck={false}
-      disabled={busy}
+    <RepoPicker
       value={d.remote}
-      helper={NO_REPO_HELP}
-      error={touched.repo ? errors.repo : undefined}
-      onBlur={blur("repo")}
-      onChange={(e) => setDraft({ remote: e.target.value, repoTyped: true })}
+      project={chat?.projectId ?? null}
+      work={chat?.partition === "work"}
+      disabled={busy}
+      helper={d.remote ? undefined : NO_REPO_HELP}
+      onChange={(repo) => setDraft({ remote: repo?.remote ?? "", baseRef: repo?.baseRef ?? "main", repoTyped: true })}
     />
   );
   const branchField = (
@@ -379,13 +371,14 @@ function Fields({ form, phone, task }: { form: Form; phone: boolean; task: Ref<H
         maxLength={100_000}
         disabled={busy}
         value={d.instructions}
+        error={asked && !d.instructions.trim() ? NEEDS : undefined}
         onChange={(e) => setDraft({ instructions: e.target.value })}
       />
       <ChatPicker value={d.chat} onChange={(chat) => setDraft({ chat })} also={d.made} disabled={busy} helper="The plan, questions and changes stay with this chat." />
-      {phone ? (
+      {phone || !d.remote ? (
         <>
           {repoField}
-          {branchField}
+          {d.remote && branchField}
         </>
       ) : (
         <div className="grid grid-cols-3 items-start gap-4">
@@ -479,13 +472,12 @@ export function NewTaskLayer({ open, onOpenChange, sessionId, from }: { open: bo
 }
 
 function NewTaskDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const formId = useId();
   const task = useRef<HTMLTextAreaElement>(null);
   const form = useNewTask(open, (created) => {
     onOpenChange(false);
     openBeside("task", created.id);
   });
-  const { d, busy, problem, reason, plan } = form;
+  const { d, busy, problem, formId, clear, plan } = form;
 
   return (
     <AdaptiveDialog
@@ -504,12 +496,13 @@ function NewTaskDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
             disabled={busy}
             onClick={() => {
               discard();
+              clear();
               onOpenChange(false);
             }}
           >
             Cancel
           </Button>
-          <Button type="submit" form={formId} loading={busy} disabled={!!reason} disabledReason={reason ?? undefined}>
+          <Button type="submit" form={formId} loading={busy}>
             <Icon name="list--checked" data-icon="inline-start" />
             Plan
           </Button>
@@ -526,7 +519,7 @@ function NewTaskDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
         }}
         onKeyDown={(e) => pressesPlan(e, () => void plan())}
       >
-        <Fields form={form} phone={false} task={task} />
+        <TaskForm form={form} phone={false} task={task} />
         {problem && <Banner tone="critical" size="compact" body={problem} />}
       </form>
     </AdaptiveDialog>
@@ -539,15 +532,15 @@ function NewTaskDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
  */
 export function NewTaskScreen() {
   const task = useRef<HTMLTextAreaElement>(null);
-  const reasonId = useId();
   const form = useNewTask(true, (created) => navigate(taskPath(created.id), { replace: true }));
-  const { busy, problem, reason, plan } = form;
+  const { busy, problem, formId, clear, plan } = form;
   const offerUndo = useUndoToast();
   // Close keeps the draft, so a draft that can't be thrown away comes back every time (Warpcore 24): the ⋯ can,
   // with Undo rather than a question (cross-app §10).
   const discardDraft = () => {
     const kept = current();
     discard();
+    clear();
     task.current?.focus();
     offerUndo({ what: "Draft discarded", undo: () => restore(kept) });
   };
@@ -573,15 +566,14 @@ export function NewTaskScreen() {
             kind="primary"
             icon="checkmark"
             label="Plan"
-            aria-disabled={reason ? true : undefined}
             aria-busy={busy || undefined}
-            aria-describedby={reason ? reasonId : undefined}
             onClick={() => void plan()}
           />
           </>
         }
       />
       <form
+        id={formId}
         aria-label="New task"
         className="flex flex-col gap-6"
         onSubmit={(e) => {
@@ -590,13 +582,8 @@ export function NewTaskScreen() {
         }}
         onKeyDown={(e) => pressesPlan(e, () => void plan())}
       >
-        <Fields form={form} phone task={task} />
+        <TaskForm form={form} phone task={task} />
         {problem && <Banner tone="critical" size="compact" body={problem} />}
-        {reason && (
-          <p id={reasonId} className="type-caption text-muted-foreground">
-            {reason}
-          </p>
-        )}
       </form>
     </div>
   );

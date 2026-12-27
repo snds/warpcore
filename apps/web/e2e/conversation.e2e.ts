@@ -633,13 +633,15 @@ test.describe("in a conversation", () => {
     await page.evaluate(() => document.fonts.ready);
   }
 
-  test("near the cap, the sidebar's foot warns, and its account row opens Spend", async ({ page }) => {
+  test("near the cap, the sidebar's foot warns, and its account row says what today cost", async ({ page }) => {
     await open(page, 8.5);
     await expect(page.locator('[data-slot="sidebar-foot-status"] [data-icon-name="warning--alt"]')).toBeVisible();
     const account = page.locator('[data-slot="sidebar-foot"] a');
     await expect(account).toContainText("$8.50 today");
+    // The row is the person's own, so it opens Profile; the notice and Settings open Spend.
     await account.click();
-    await expect(page).toHaveURL("/spend");
+    await expect(page).toHaveURL("/settings/profile");
+    await page.goto("/spend");
     await expect(page.getByRole("heading", { name: "Spend", exact: true })).toBeVisible();
     await expect(page.locator("#settings-spend")).toBeInViewport();
     await expect(page.getByText("Near cap", { exact: true })).toBeVisible();

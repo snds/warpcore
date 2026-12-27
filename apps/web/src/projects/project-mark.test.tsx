@@ -36,7 +36,6 @@ describe("Icon and colour", () => {
     const onClose = vi.fn();
     render(<ProjectMarkDialog project={project()} onClose={onClose} />);
     const dialog = await screen.findByRole("dialog", { name: "Icon and colour" });
-    expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Find an icon" }), { target: { value: "bicycle" } });
     fireEvent.click(within(dialog).getByRole("radio", { name: "bicycle" }));
     fireEvent.click(within(dialog).getByRole("radio", { name: "No colour" }));
@@ -58,19 +57,33 @@ describe("Icon and colour", () => {
 });
 
 describe("Rename project", () => {
-  it("saves a new name, and is off while it's empty or the same", async () => {
+  it("saves a new name, and says on the field when it's empty", async () => {
     const save = vi.spyOn(api, "updateProject").mockResolvedValue(project({ name: "Harbor" }));
     const onClose = vi.fn();
     render(<RenameProjectDialog project={project()} onClose={onClose} />);
     const dialog = await screen.findByRole("dialog", { name: "Rename project" });
     const field = within(dialog).getByRole("textbox", { name: "Name" });
-    expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.change(field, { target: { value: "  " } });
-    expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(field).toHaveAccessibleDescription("Enter a name.");
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(save).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: " Harbor " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith(project().id, { name: "Harbor" });
+  });
+});
+
+describe("Rename project, left as it was", () => {
+  it("closes on Save without a write", async () => {
+    const save = vi.spyOn(api, "updateProject").mockResolvedValue(project());
+    const onClose = vi.fn();
+    render(<RenameProjectDialog project={project()} onClose={onClose} />);
+    const dialog = await screen.findByRole("dialog", { name: "Rename project" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(save).not.toHaveBeenCalled();
   });
 });
 
@@ -82,11 +95,11 @@ describe("Delete project", () => {
     const dialog = await screen.findByRole("dialog", { name: "Delete Harbour?" });
     expect(within(dialog).getByText(/gone for good/)).toBeInTheDocument();
     const yes = within(dialog).getByRole("button", { name: "Delete" });
-    expect(yes).toHaveAttribute("aria-disabled", "true");
+    expect(yes).toBeDisabled();
     fireEvent.click(yes);
     expect(remove).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Type Harbour to confirm" }), { target: { value: "Harbour" } });
-    expect(yes).not.toHaveAttribute("aria-disabled", "true");
+    expect(yes).toBeEnabled();
     fireEvent.click(yes);
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
     expect(onDeleted).not.toHaveBeenCalled();

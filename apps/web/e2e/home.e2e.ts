@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
 import { calls, HARBOUR, HARBOUR_CHAT, RUNNING, serve } from "./support/home-api";
+import { pickRepo } from "./support/pick-repo";
 
 /**
  * Home (the IA canvas, TH.4), at the bare address: the greeting and what needs the person, the box
@@ -74,7 +75,7 @@ test("a project's settings are a page with its own sections (decision 5)", async
   await expect(page.getByRole("heading", { level: 1, name: "Harbour" })).toBeVisible();
   // General opens first on a desktop, with its name, its look and its kind.
   const sections = page.getByRole("navigation", { name: "Project settings" });
-  await expect(sections.getByRole("button")).toHaveCount(9);
+  await expect(sections.getByRole("button")).toHaveCount(8);
   await expect(page.getByText("Personal", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Rename/ })).toBeVisible();
   // Each section has its own address.
@@ -110,8 +111,11 @@ test("a project's settings are a page with its own sections (decision 5)", async
 test("a project's repos, connectors and notifications (Project Settings)", async ({ page }) => {
   await serve(page);
   await page.goto(`/projects/${HARBOUR}/settings/repos`);
-  await page.getByRole("textbox", { name: "Repo address" }).fill("https://github.com/snds/harbour");
-  await page.getByRole("button", { name: "Add" }).click();
+  const add = page.getByRole("form", { name: "Add a repo" });
+  await add.getByRole("button", { name: "Add" }).click();
+  await expect(add.getByRole("button", { name: "Repo None picked" })).toHaveAccessibleDescription("Pick a repo.");
+  await pickRepo(add, "https://github.com/snds/harbour");
+  await add.getByRole("button", { name: "Add" }).click();
   // The first repo is the default new tasks start in.
   await expect.poll(() => calls.patched.at(-1)).toEqual({ repos: [{ remote: "https://github.com/snds/harbour", baseRef: "main" }], defaultRepo: "https://github.com/snds/harbour" });
   await expect(page.getByText("Projects/harbour")).toBeVisible();

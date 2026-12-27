@@ -74,7 +74,7 @@ async function modelBrief(gateway: Gateway, chat: ImportChat): Promise<Record<(t
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     // Local only: no chat text reaches a cloud account for a brief (decision 9's default).
-    const stream = await gateway.stream(BRIEF_ALIAS, messages, controller.signal, { localOnly: true, thinking: false });
+    const stream = await gateway.stream(BRIEF_ALIAS, messages, controller.signal, { localOnly: true, thinking: false, helper: "last" });
     let text = "";
     for await (const chunk of stream.chunks) if ("text" in chunk) text += chunk.text;
     return parseBrief(text);

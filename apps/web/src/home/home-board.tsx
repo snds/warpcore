@@ -9,6 +9,9 @@ import { meta } from "../shell/format";
 import { api } from "../chat/api";
 import { sessionPath, settingsPath, taskPath, taskReviewPath } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
+import { onThisComputer } from "../shell/projects";
+import { useViewer } from "../shell/status";
+import { setupAnswered } from "./setup-answered";
 import { TaskRow } from "../tasks/task-row";
 import { RowChevron, RowGroup } from "../shell/row-group";
 
@@ -65,14 +68,14 @@ function actionFor(task: TaskView, group: BoardGroup): { label: string; href: st
  */
 /**
  * An automation run to see (TH.6): a reminder that went off, with Done; a check-in that asked or a task that started,
- * with Open; one waiting for the person's OK, with Approve, which also starts it. Each action clears the row. A failed
- * run says why.
+ * with Open; one waiting for the person's OK, with Approve, which also starts it. Each action clears the row. One that
+ * failed is a notification.
  */
 function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
   // An approval that didn't reach the server says so on its row and offers it again (IA review FND-0006).
   const [failed, setFailed] = useState(false);
-  const kindWord = run.outcome === "failed" ? `${run.title} couldn't run` : run.outcome === "asked" ? "Check-in" : run.outcome === "reminded" ? "Reminder" : "Scheduled task";
+  const kindWord = run.outcome === "asked" ? "Check-in" : run.outcome === "reminded" ? "Reminder" : "Scheduled task";
   const open = run.outcome === "started" && run.taskId ? taskPath(run.taskId) : run.outcome === "asked" && run.sessionId ? sessionPath(run.sessionId) : null;
   const approve = async () => {
     setBusy(true);
@@ -301,11 +304,16 @@ function HomeEmpty({ setup, children }: { setup?: ReactNode; children?: ReactNod
   const { phone } = useAppFrame();
   const openCreate = useOpenCreate();
   const [reminding, setReminding] = useState(false);
+  const here = onThisComputer(useViewer());
   const tries: { id: string; icon: IconName; title: string; how: string; run: () => void }[] = [
-    { id: "task", icon: "task", title: "Start a task", how: "An agent works on it while you do something else.", run: () => openCreate("task") },
-    { id: "doc", icon: "document", title: "Write a doc", how: "Notes, plans and canvases, kept in your Library.", run: () => openCreate("doc") },
-    { id: "reminder", icon: "timer", title: "Set a reminder", how: "Warpcore nudges you here and on your phone.", run: () => setReminding(true) },
-    { id: "import", icon: "download", title: "Bring in your Claude projects", how: "Chats, artifacts and threads, in one go.", run: () => navigate(settingsPath("imports")) },
+    here
+      ? // The desktop app's own server has nothing to run a task with yet, and says so before the person writes one.
+        { id: "task", icon: "task", title: "Plan a task", how: "Write the steps down. Tasks can't run on this computer yet.", run: () => openCreate("task") }
+      : { id: "task", icon: "task", title: "Start a task", how: "An agent works on it while you do something else.", run: () => openCreate("task") },
+    { id: "doc", icon: "document", title: "New doc", how: "Opens empty, ready to type in. Kept in your Library.", run: () => openCreate("doc") },
+    { id: "reminder", icon: "timer", title: "Set a reminder", how: here ? "Warpcore nudges you on this computer." : "Warpcore nudges you here and on your phone.", run: () => setReminding(true) },
+    // Get started has this one while it lasts.
+    ...(setupAnswered() ? [{ id: "import", icon: "download" as const, title: "Bring in past work", how: "Your Claude, Claude Code, and Codex chats.", run: () => navigate(settingsPath("past-work")) }] : []),
   ];
   return (
     <section aria-label="Nothing needs you" data-home-empty="" className="flex flex-col gap-6">

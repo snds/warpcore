@@ -51,6 +51,7 @@ import * as Y from "yjs";
 import { CanvasComments, type CommentsLayout, type CommentsReport } from "./comments-dock";
 import { DocOpening } from "./opening";
 import { EditorBlockKinds, EditorFormatting } from "./editor-skin";
+import { EditorNoteLinks, noteLinkItems } from "./note-links";
 import { createMermaidBlock, STARTING_DIAGRAM } from "./mermaid-block";
 
 const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, mermaid: createMermaidBlock() } });
@@ -94,7 +95,7 @@ const cursorColor = () => getComputedStyle(document.documentElement).getProperty
 type Connection = { document: Y.Doc; provider: HocuspocusProvider };
 
 /** What the panel can ask of an open document, without knowing about the editor. */
-export type DocHandle = { toMarkdown: () => Promise<string>; focus: () => void };
+export type DocHandle = { toMarkdown: () => Promise<string>; focus: () => void; /** Puts this Markdown in place of what it says. */ setMarkdown: (text: string) => Promise<void> };
 
 /** Where the connection to the sync server is: opening, open, lost for now, or refused (the doc is gone). */
 /** How long a doc may take to open before it says so and offers Try again (audit G14). */
@@ -112,6 +113,8 @@ export type EditorMount = {
   onState?: (state: SyncState) => void;
   /** Hears the comments' open count and the dock's state, and gets a way to open or close it. */
   onComments?: (report: CommentsReport | null) => void;
+  /** Hears whether anything is written in it, each time it changes. */
+  onEmpty?: (empty: boolean) => void;
   /** Where a canvas's comments sit: beside the text, or docked under it (the default, with no grabber). */
   comments?: CommentsLayout;
 };
@@ -119,11 +122,18 @@ export type EditorMount = {
 /** Comment authors are stored by name, as there's nobody to look up. */
 const resolveUsers = (ids: string[]) => Promise.resolve(ids.map((id) => ({ id, username: id, avatarUrl: "" })));
 
+/**
+ * The soft fade at the text's edges. The editor draws its toolbar and its menus inside the scroller, reaching past
+ * its edge, and a fade is a mask, which would cut them there and take their clicks: it steps aside while one is open.
+ */
+const FADE = "pointer-fine:fade-y has-[[role=toolbar],[role=listbox],[role=menu]]:[mask-image:none]";
+
 function Editor({
   connection,
   viewer,
   dark,
   comments,
+  project,
   onHandle,
   mount = {},
   placed,
@@ -132,6 +142,8 @@ function Editor({
   viewer: string;
   dark: boolean;
   comments: boolean;
+  /** Whose notes `[[` offers: the doc's project, or the person's own (`me`). */
+  project: string;
   onHandle?: (handle: DocHandle | null) => void;
   mount?: EditorMount;
   placed: boolean;
@@ -174,24 +186,42 @@ function Editor({
         editor.focus();
         editor.setTextCursorPosition(editor.document.at(-1)!, "end");
       },
+      setMarkdown: async (text) => {
+        const blocks = await editor.tryParseMarkdownToBlocks(text);
+        editor.replaceBlocks(editor.document, blocks);
+      },
     });
     return () => onHandle?.(null);
   }, [editor, onHandle]);
+
+  const onEmpty = mount.onEmpty;
+  useEffect(() => {
+    if (!onEmpty) return;
+    return editor.onChange(() => {
+      const [first, ...more] = editor.document;
+      onEmpty(more.length === 0 && (!first || (first.type === "paragraph" && first.children.length === 0 && Array.isArray(first.content) && first.content.length === 0)));
+    });
+  }, [editor, onEmpty]);
 
   const layout: CommentsLayout = mount.comments ?? { kind: "dock" };
   const beside = threadStore !== null && layout.kind === "column";
   const text = (
     // The reader places the text itself (flush with its head, inset on a phone); the panel's editor keeps a gutter of its own.
-    <div data-editor-place={placed ? "reader" : "panel"} className={mount.scroll === "column" ? "py-2" : beside ? "min-h-0 min-w-0 flex-1 overflow-y-auto py-2" : "min-h-0 flex-1 overflow-y-auto py-2"}>
+    <div data-editor-place={placed ? "reader" : "panel"} className={mount.scroll === "column" ? "py-2" : beside ? `min-h-0 min-w-0 flex-1 overflow-y-auto pt-2 pb-6 ${FADE}` : `min-h-0 flex-1 overflow-y-auto pt-2 pb-6 ${FADE}`}>
+      {/* The scroller takes the column's width, so its bar stands at the edge; the text keeps to the reading width. */}
       <AppFrameInset>
+        <div className={mount.scroll === "column" ? undefined : "max-w-(--c-docs-reading) px-(--page-gutter)"}>
         <BlockNoteView editor={editor} editable={mount.editable ?? true} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} formattingToolbar={false} comments={false}>
           <SuggestionMenuController
             triggerCharacter="/"
             suggestionMenuComponent={EditorBlockKinds}
             getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), diagram], query)}
           />
+          {/* `[[` offers the notes of the doc's project, and writes the link as text, the way notes keep it. */}
+          <SuggestionMenuController triggerCharacter="[[" suggestionMenuComponent={EditorNoteLinks} getItems={(query) => noteLinkItems(project, query, (link) => editor.insertInlineContent(`[[${link}]] `))} />
           <FormattingToolbarController formattingToolbar={EditorFormatting} />
         </BlockNoteView>
+        </div>
       </AppFrameInset>
     </div>
   );
@@ -219,6 +249,7 @@ export default function CanvasEditor({
   viewer,
   dark,
   comments,
+  project,
   onHandle,
   mount,
 }: {
@@ -226,6 +257,7 @@ export default function CanvasEditor({
   viewer: string;
   dark: boolean;
   comments: boolean;
+  project: string;
   onHandle?: (handle: DocHandle | null) => void;
   mount?: EditorMount;
 }) {
@@ -287,7 +319,7 @@ export default function CanvasEditor({
         </AppFrameInset>
       )}
       {connection && state !== "connecting" ? (
-        <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} onHandle={onHandle} mount={mount} placed={mount !== undefined} />
+        <Editor key={`${docId}:${viewer}`} connection={connection} viewer={viewer} dark={dark} comments={comments} project={project} onHandle={onHandle} mount={mount} placed={mount !== undefined} />
       ) : (
         <DocOpening />
       )}

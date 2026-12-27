@@ -7,6 +7,7 @@ import { wordsFor } from "./words";
 import type { FoundComputer } from "@warpcore/contracts";
 import type { EndpointKind } from "./add-provider";
 import { foundLabel } from "./look-for-computers";
+import { useFieldCheck, NAME_NEEDED } from "../../layout/field-check";
 
 type Draft = {
   label: string;
@@ -72,11 +73,14 @@ export function AddEndpoint({
       .map(([alias, model]) => [alias, model.trim()])
       .filter(([, model]) => model),
   );
-  const ready = Boolean(draft.label.trim() && /^https?:\/\/.+/.test(draft.baseUrl.trim()) && Object.keys(mapped).length > 0);
-  const reason = ready ? undefined : "Needs a name, an http or https address, and one model.";
+  const goodUrl = /^https?:\/\/.+/.test(draft.baseUrl.trim());
+  const someModel = Object.keys(mapped).length > 0;
+  const ready = Boolean(draft.label.trim() && goodUrl && someModel);
+  const { asked, pass, clear } = useFieldCheck(formId);
   const typed = draft.label !== start.label || draft.baseUrl !== start.baseUrl || draft.key !== "" || Object.values(draft.models).some(Boolean);
 
   const close = () => {
+    clear();
     setDraft(start);
     setError(null);
     setBusy(false);
@@ -85,7 +89,7 @@ export function AddEndpoint({
   const tryClose = () => (typed && !busy ? setDiscarding(true) : close());
 
   const add = async () => {
-    if (!ready || busy) return;
+    if (busy || !pass(ready)) return;
     setBusy(true);
     setError(null);
     try {
@@ -122,7 +126,7 @@ export function AddEndpoint({
             <Button type="button" variant="secondary" disabled={busy} onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" form={formId} loading={busy} disabled={!ready} disabledReason={reason}>
+            <Button type="submit" form={formId} loading={busy}>
               Add
             </Button>
           </>
@@ -131,16 +135,17 @@ export function AddEndpoint({
         <form
           id={formId}
           aria-label={TITLE[kind]}
+          noValidate
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             void add();
           }}
         >
-          <TextField label="Name" autoFocus value={draft.label} maxLength={60} onChange={(e) => set({ label: e.target.value })} disabled={busy} required />
-          <TextField label="Base URL" value={draft.baseUrl} inputMode="url" spellCheck={false} autoComplete="off" onChange={(e) => set({ baseUrl: e.target.value })} disabled={busy} required />
+          <TextField label="Name" autoFocus value={draft.label} maxLength={60} onChange={(e) => set({ label: e.target.value })} disabled={busy} required error={asked && !draft.label.trim() ? NAME_NEEDED : undefined} />
+          <TextField label="Base URL" value={draft.baseUrl} inputMode="url" spellCheck={false} autoComplete="off" onChange={(e) => set({ baseUrl: e.target.value })} disabled={busy} required error={asked && !goodUrl ? "Enter an http or https address." : undefined} />
           <SecretField mode="edit" label="API key (optional)" value={draft.key} onChange={(key) => set({ key })} disabled={busy} />
-          {aliases.map((alias) => (
+          {aliases.map((alias, at) => (
             <TextField
               key={alias}
               label={alias}
@@ -151,6 +156,8 @@ export function AddEndpoint({
               autoComplete="off"
               onChange={(e) => set({ models: { ...draft.models, [alias]: e.target.value } })}
               disabled={busy}
+              // One model is enough, so the first field speaks for them all.
+              error={asked && !someModel && at === 0 ? "Enter a model here or below." : undefined}
             />
           ))}
           {found && found.models.length > 0 && (

@@ -23,7 +23,14 @@ export function savePositions(positions: ReadPositions) {
 }
 
 /** A device's first look starts with everything read: what came before it isn't news. */
-export const allRead = (sessions: Session[]): ReadPositions => Object.fromEntries(sessions.map((s) => [s.id, s.lastSeq]));
+const allRead = (sessions: Session[]): ReadPositions => Object.fromEntries(sessions.map((s) => [s.id, s.lastSeq]));
+
+/** This many new to the device at once is history arriving, such as a phone's chats after signing in to a server, not news. */
+const HISTORY = 10;
+export function seen(sessions: Session[], positions: ReadPositions | null): ReadPositions {
+  const fresh = sessions.filter((s) => positions?.[s.id] === undefined);
+  return !positions || fresh.length > HISTORY ? { ...allRead(fresh), ...positions } : positions;
+}
 
 /** One the device has never seen counts as unread once it's had its first look, as it came from another device. */
 export const isUnread = (session: Session, positions: ReadPositions) => session.lastSeq > (positions[session.id] ?? 0);

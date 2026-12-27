@@ -153,6 +153,20 @@ export const scenes: Scene[] = [
     },
   },
   {
+    name: "chat--project-picker",
+    area: "chat",
+    screen: "project-picker",
+    kind: "undrawn",
+    frames: [],
+    sizes: ["phone", "desktop"],
+    world: QUIET,
+    draw: async (page) => {
+      await page.goto("/new");
+      await page.getByRole("button", { name: /^Project: / }).click();
+      await expect(page.getByRole("option", { name: "New project" })).toBeVisible();
+    },
+  },
+  {
     name: "chat--new-typing",
     area: "chat",
     screen: "new-typing",
@@ -708,7 +722,7 @@ export const scenes: Scene[] = [
     world: { ...QUIET, messages: { ...WORLD.messages, [SESSION.tides]: LONG_CHAT } },
     draw: async (page) => {
       // What came before is on its way, and stays on its way while the picture is taken.
-      await page.route(`**/api/sessions/${SESSION.tides}/messages?before=*`, () => new Promise<void>(() => {}));
+      await page.route(`**/api/sessions/${SESSION.tides}/messages?before=*&limit=100`, () => new Promise<void>(() => {}));
       await conversation(page, SESSION.tides);
       const list = page.getByRole("group", { name: "Messages" });
       await expect(list.getByText("Answer 50.", { exact: false })).toBeVisible();

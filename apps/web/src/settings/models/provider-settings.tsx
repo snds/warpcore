@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { AppFrameColumn, AppFrameInset, StatusLabel, useAppFrame, Banner, Button, EmptyState, Icon, ListRow, SectionHeader, Skeleton } from "@unicron/ui";
 import { isLocalModel, type AliasInfo, type FoundComputer, type ProviderInfo } from "@warpcore/contracts";
+import { ThisComputer } from "@warpcore/contracts/this-computer";
+import { api, apiRequest } from "../../chat/api";
+import { onThisComputer } from "../../shell/projects";
+import { useViewer } from "../../shell/status";
+import { HELPER_POLL_MS, helperComing, helperLine, helperShare } from "./helper-words";
 import { modelName } from "../../chat/provenance";
-import { api } from "../../chat/api";
 import { useConversation } from "../../chat/conversation-state";
 import { settingsPath } from "../../chat/route";
 import { DetailChrome } from "../../shell/detail-chrome";
@@ -58,11 +62,52 @@ function ProviderRow({ provider, canEdit }: { provider: ProviderInfo; canEdit: b
 
 /**
  * Built in › Helper model (held-back item, 2026-11-30). The helper is the small model Warpcore keeps for its
- * own background jobs, separate from providers: nothing to edit or disconnect. Until the app ships its own,
- * it borrows the desktop's General model, local only, so a sleeping desktop pauses briefs and suggestions
+ * own background jobs, separate from providers: nothing to edit or disconnect. The desktop app brings its own. A server
+ * borrows the desktop's General model, local only, so a sleeping desktop pauses briefs and suggestions
  * rather than sending them to the cloud. The row says which, in place.
  */
 export function HelperRow({ general }: { general: AliasInfo | undefined }) {
+  const here = onThisComputer(useViewer());
+  const [helper, setHelper] = useState<ThisComputer["helper"] | null>(null);
+  const [asked, setAsked] = useState(0);
+  const coming = helper !== null && helperComing(helper);
+  useEffect(() => {
+    if (!here) return;
+    let left = false;
+    // Without an answer the row keeps what it said.
+    const look = () => void apiRequest(ThisComputer, "/this-computer").then((now) => !left && setHelper(now.helper), () => {});
+    look();
+    const timer = coming ? setInterval(look, HELPER_POLL_MS) : undefined;
+    return () => {
+      left = true;
+      clearInterval(timer);
+    };
+  }, [here, coming, asked]);
+  if (here && !helper) return null;
+  if (helper && helper.state !== "missing") {
+    return (
+      <div data-built-in="" className="pt-6">
+        <SectionHeader title="Built in" level={3} />
+        <ul role="list" className="row-group">
+          <ListRow
+            render={<li />}
+            data-helper-model=""
+            leading={<Icon name="locked" tone="muted" />}
+            title="Helper model"
+            meta={helperLine(helper)}
+            status={helper.state === "no-space" ? undefined : <StatusLabel state={helper.state === "ready" ? "done" : "idle"}>{helper.state === "ready" ? "Ready" : helper.state === "paused" ? "Paused" : `${helperShare(helper)}%`}</StatusLabel>}
+            action={
+              helper.state === "no-space" ? (
+                <Button variant="secondary" size="sm" onClick={() => void apiRequest(ThisComputer, "/this-computer/helper", {}).then((now) => setHelper(now.helper), () => setAsked(asked + 1))}>
+                  Try again
+                </Button>
+              ) : undefined
+            }
+          />
+        </ul>
+      </div>
+    );
+  }
   const local = general && isLocalModel(general.model) ? modelName(general.model) : null;
   return (
     <div data-built-in="" className="pt-6">

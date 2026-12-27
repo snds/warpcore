@@ -8,12 +8,14 @@ packages:
 # on the npm registry. apps/web/package.json names the same two files.
 # Swap to the @unicron/ui and @unicron/tokens release URLs when Unicron 2.0 is published to a registry, and delete vendor/unicron/.
 overrides:
-  "@unicron/tokens": file:./vendor/unicron/unicron-tokens-2.4.0.tgz
+  "@unicron/tokens": file:./vendor/unicron/unicron-tokens-2.6.0.tgz
   # Security patches until the parents release them. @ts-morph/common 0.29.1 is inside ts-morph's range and
   # brings minimatch 11 (GHSA-g3hv-75wg-m249) to @snds/dsa. esbuild 0.25 (GHSA-67mh-4wv8-2f99) is newer than
   # drizzle-kit's @esbuild-kit loader asks for; it only calls transform, and `pnpm db:generate` still works.
   "@ts-morph/common@0.29": 0.29.1
   "@esbuild-kit/core-utils>esbuild": ^0.25.12
+  # semver 7.8.5 (GHSA-rfgr-cjwv-66j6) is pinned by the @snds/dsa release; dsa itself has the fix since its #117.
+  "@snds/dsa>semver": 7.8.6
 
 # esbuild (used by Vite and tsup) needs its install script to fetch its native binary.
 onlyBuiltDependencies:

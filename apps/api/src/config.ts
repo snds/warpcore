@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { AliasInfo } from "@warpcore/contracts";
 import { z } from "zod";
+import { LOCAL_IDENTITY } from "./local/door";
+import { findSySources } from "./skill-sources/engine";
 import { findSynapse } from "./workspace/find-synapse";
 
 /**
@@ -18,6 +20,11 @@ const Env = z
     CF_ACCESS_AUD: z.string().min(1).optional(),
     /** "1" skips the Access check. Only honoured when HOST is a loopback address. */
     WARPCORE_DEV_NO_AUTH: z.enum(["0", "1"]).default("0"),
+    /**
+     * The desktop app's own server: the key it made for this launch, 32+ characters. In place of the Access check, and
+     * only on 127.0.0.1 (local/door.ts). It also serves the web app, and stops when the app does.
+     */
+    WARPCORE_LOCAL_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[A-Za-z0-9_-]{32,}$/).optional()),
     DATABASE_URL: z.string().min(1),
     GATEWAY_URL: z.string().url().optional(),
     /** JSON, alias to key. Written to deploy/.env by deploy/gateway/issue-keys.sh. */
@@ -42,6 +49,12 @@ const Env = z
      */
     SY_SERVICE_SOCKET: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
     /**
+     * Skill sources without Synapse: the standalone `sy-sources` program, which works on Warpcore's own workspace
+     * (WARPCORE_BRAIN_DIR's `workspace/`). Unset: the first `sy-sources` on the PATH; `off` keeps it unused. With
+     * Synapse's service beside this server, that is used instead.
+     */
+    SY_SOURCES_BIN: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+    /**
      * w6-01 remote: Synapse's remote context on another machine, such as `http://100.101.102.103:7414` over
      * Tailscale, and the token it shares with it (32+ characters, a secret). Used when there's no socket.
      * Without both, tasks carry no context.
@@ -56,7 +69,7 @@ const Env = z
     /** Home Assistant's webhook for the monitor's phone notices. A secret. Without it, there are no pushes. */
     MONITOR_HA_WEBHOOK_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
     /** Where the app is, for links in notices and triage prompts. */
-    MONITOR_APP_URL: z.string().url().default("https://warpcore.snds-server.com"),
+    MONITOR_APP_URL: z.string().url().optional(),
     /**
      * M4: seals the monitor's work store, 32 bytes base64. A secret. Without it there is no work store,
      * and work sessions aren't collected at all. Changing it loses what the store held.
@@ -120,15 +133,18 @@ const Env = z
     if (env.WARPCORE_DEV_NO_AUTH === "1" && !loopback) {
       ctx.addIssue({ code: "custom", message: "WARPCORE_DEV_NO_AUTH=1 is only allowed when HOST is a loopback address" });
     }
-    if (env.WARPCORE_DEV_NO_AUTH !== "1" && (!env.CF_ACCESS_TEAM || !env.CF_ACCESS_AUD)) {
-      ctx.addIssue({ code: "custom", message: "CF_ACCESS_TEAM and CF_ACCESS_AUD are required unless WARPCORE_DEV_NO_AUTH=1" });
+    if (env.WARPCORE_LOCAL_KEY && (env.HOST !== "127.0.0.1" || env.WARPCORE_DEV_NO_AUTH === "1" || env.CF_ACCESS_TEAM || env.CF_ACCESS_AUD)) {
+      ctx.addIssue({ code: "custom", message: "WARPCORE_LOCAL_KEY is only allowed on 127.0.0.1, and with no other sign-in" });
+    }
+    if (env.WARPCORE_DEV_NO_AUTH !== "1" && !env.WARPCORE_LOCAL_KEY && (!env.CF_ACCESS_TEAM || !env.CF_ACCESS_AUD)) {
+      ctx.addIssue({ code: "custom", message: "CF_ACCESS_TEAM and CF_ACCESS_AUD are required unless WARPCORE_DEV_NO_AUTH=1 or WARPCORE_LOCAL_KEY is set" });
     }
   });
 
 export type Config = {
   port: number;
   host: string;
-  access: { team: string; aud: string } | { devNoAuth: true };
+  access: { team: string; aud: string } | { devNoAuth: true } | { localKey: string };
   databaseUrl: string;
   /** Null until a gateway is connected: everything but replies still works. */
   gateway: { url: string; keys: Record<string, string>; aliases: AliasInfo[] } | null;
@@ -137,6 +153,8 @@ export type Config = {
   sourcesKey: string | null;
   /** Null without Synapse: tasks carry no workspace context. */
   syServiceSocket: string | null;
+  /** The standalone sources engine, when it's on this server. */
+  sySources: string | null;
   syRemote: { url: string; token: string } | null;
   linearMirrorOwners: string[];
   /** Null without a token: Accept is off, and says so. */
@@ -204,6 +222,7 @@ export function loadConfig(
     sourcesKey: env.SOURCES_KEY ?? null,
     // G4: found beside this server when unset; `off` turns that off.
     syServiceSocket: findSynapse(env.SY_SERVICE_SOCKET, exists),
+    sySources: findSySources(env.SY_SOURCES_BIN, source, exists),
     linearMirrorOwners: env.LINEAR_MIRROR_OWNERS.split(",").map((o) => o.trim()).filter(Boolean),
     syRemote: env.SY_REMOTE_URL && env.SY_REMOTE_TOKEN && env.SY_REMOTE_TOKEN.trim().length >= 32 ? { url: env.SY_REMOTE_URL, token: env.SY_REMOTE_TOKEN.trim() } : null,
     github: env.GITHUB_TOKEN
@@ -215,7 +234,7 @@ export function loadConfig(
         }
       : null,
     monitor: { digestHourUtc: env.MONITOR_DIGEST_HOUR_UTC, pause: env.MONITOR_PAUSE === "1", haWebhookUrl: env.MONITOR_HA_WEBHOOK_URL ?? null,
-      appUrl: env.MONITOR_APP_URL,
+      appUrl: env.MONITOR_APP_URL ?? (env.WARPCORE_LOCAL_KEY ? `http://127.0.0.1:${env.PORT}` : "https://warpcore.snds-server.com"),
       workKey: env.MONITOR_WORK_KEY ?? null,
       customerTerms: env.MONITOR_CUSTOMER_TERMS.split(",").map((t) => t.trim()).filter(Boolean),
     },
@@ -225,7 +244,7 @@ export function loadConfig(
         : null,
     updates: {
       version: env.WARPCORE_VERSION ?? null,
-      owners: [...env.WARPCORE_OWNERS.split(","), ...(env.WARPCORE_DEV_NO_AUTH === "1" ? ["dev@localhost.test"] : [])].map((e) => e.trim()).filter(Boolean),
+      owners: [...env.WARPCORE_OWNERS.split(","), ...(env.WARPCORE_DEV_NO_AUTH === "1" ? ["dev@localhost.test"] : []), ...(env.WARPCORE_LOCAL_KEY ? [LOCAL_IDENTITY.email] : [])].map((e) => e.trim()).filter(Boolean),
       srcDir: env.WARPCORE_SRC_DIR,
       backupsDir: env.WARPCORE_BACKUPS_DIR,
       helper:
@@ -242,6 +261,8 @@ export function loadConfig(
     access:
       env.WARPCORE_DEV_NO_AUTH === "1"
         ? { devNoAuth: true }
+        : env.WARPCORE_LOCAL_KEY
+        ? { localKey: env.WARPCORE_LOCAL_KEY }
         : { team: env.CF_ACCESS_TEAM as string, aud: env.CF_ACCESS_AUD as string },
   };
 }

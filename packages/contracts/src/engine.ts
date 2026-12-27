@@ -126,8 +126,11 @@ export interface SandboxHandle {
   workdir: string;
   /** Where the engine sends its model calls, with a key for this task alone. Unused in `direct` mode. */
   gateway: { baseUrl: string; apiKey: string };
-  /** Runs inside the sandbox. It's an argument list, never a shell line, so nothing gets re-parsed. Stopping a task stops the sandbox. */
-  exec(command: string[], options?: { env?: Record<string, string>; cwd?: string }): AsyncIterable<SandboxOutput>;
+  /**
+   * Runs inside the sandbox. It's an argument list, never a shell line, so nothing gets re-parsed. Stopping a task stops the sandbox.
+   * `input` is what the command reads. Only a task on the person's own computer takes it: in a VM, a command reads a file.
+   */
+  exec(command: string[], options?: { env?: Record<string, string>; cwd?: string; input?: string }): AsyncIterable<SandboxOutput>;
 }
 
 export interface EngineAdapter {
