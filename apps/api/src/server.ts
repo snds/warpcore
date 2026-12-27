@@ -158,7 +158,7 @@ const taskParts =
     ? {
         adapter: createWorkers(
           {
-            [CLAUDE_CODE]: { adapter: createClaudeCodeAdapter({ place: computer.claude.place, onUsed: usedBy(CLAUDE_CODE) }), blocked: computer.claude.blocked },
+            [CLAUDE_CODE]: { adapter: createClaudeCodeAdapter({ place: computer.claude.place, onUsed: usedBy(CLAUDE_CODE), mayPay: (taskId) => budgets.mayPay(taskId, CLAUDE_CODE) }), blocked: computer.claude.blocked },
             [CHATGPT]: { adapter: createCodexAdapter({ place: computer.chatGpt.place, onUsed: usedBy(CHATGPT) }), blocked: computer.chatGpt.blocked },
             [COPILOT]: { adapter: createCodexAdapter({ place: computer.copilot.place, reader: copilotReader, onUsed: usedBy(COPILOT) }), blocked: computer.copilot.blocked },
             // The door counts what this one uses, with what it cost.

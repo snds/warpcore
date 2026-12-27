@@ -1,5 +1,5 @@
 import { Checkpoint, EngineEvent, type EngineAdapter, type SandboxHandle, type TaskSpec } from "@warpcore/contracts";
-import { type ClaudeLine, type ModelUse, parseClaudeLine, stepTitle } from "./claude-code-stream";
+import { type ClaudeLine, type ModelUse, parseClaudeLine, paysPastPlan, stepTitle } from "./claude-code-stream";
 import { DATA_RULE, quoteData } from "../prompt/quote";
 import { CallGuard, type Halt, haltFor, watchSilence } from "./run-guard";
 import { composeTaskFile, parseTaskFile } from "./task-file";
@@ -270,6 +270,8 @@ type Run = {
 
 type RunInput = { taskId: string; alias: string; text: string; work: { base: string; diff: string } | null; stepLog: StepLog; firstStep: number };
 
+export const PAST_PLAN = "Your Claude plan is used up, and no budget covers paid use past it, so the work stopped.";
+
 export type AdapterOptions = {
   afterResultMs?: number;
   /** How long the model may write, or a tool run, with nothing heard. */
@@ -280,6 +282,8 @@ export type AdapterOptions = {
   place?: EnginePlace;
   /** Told what each model used, once a run gives its result. */
   onUsed?: (used: ModelUse[]) => void;
+  /** On a plan: whether this task may go on once the person pays past it. Without this, nobody looks. */
+  mayPay?: (taskId: string) => boolean;
 };
 
 export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAdapter {
@@ -402,6 +406,10 @@ export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAda
           for (let at = buffered.indexOf("\n"); at >= 0; at = buffered.indexOf("\n")) {
             const raw = buffered.slice(0, at);
             buffered = buffered.slice(at + 1);
+            if (options.mayPay && paysPastPlan(raw) && !options.mayPay(input.taskId)) {
+              run.halt({ note: PAST_PLAN, failure: PAST_PLAN, final: true });
+              break reading;
+            }
             for (const line of parseClaudeLine(raw)) {
               if (line.kind === "result") {
                 // A run can give its result again, with everything so far in it.
@@ -530,7 +538,7 @@ export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAda
         return;
       }
       if (halted && !diff) {
-        yield { type: "failed", step: finalStep.step, message: clip(halted.failure, 10_000), retryable: true };
+        yield { type: "failed", step: finalStep.step, message: clip(halted.failure, 10_000), retryable: !halted.final };
         return;
       }
       if (diff) {

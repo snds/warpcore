@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import type { AgentUsage, ReplyEvent, Usage } from "@warpcore/contracts";
-import type { Budget } from "@warpcore/contracts/budgets";
+import { Budget } from "@warpcore/contracts/budgets";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -17,12 +17,12 @@ const weekFrom = "2026-12-21T08:00:00.000Z";
 const monday = "2026-12-28T08:00:00.000Z";
 const none = { inputTokens: 0, outputTokens: 0, costUsd: null };
 const agent = (id: string, leftPercent: number | null, over: Partial<AgentUsage> = {}): AgentUsage => ({
-  id, name: id, kind: "plan", cost: "estimate", left: leftPercent === null ? "unavailable" : "known", checkedAt: null, extra: null, credits: null, usageUrl: null, models: [], used: { today: none, week: none },
+  id, name: id, kind: "plan", cost: "estimate", left: leftPercent === null ? "unavailable" : "known", checkedAt: null, extra: null, credits: null, usageUrl: null, models: [], used: { today: none, week: none, monthUsd: null },
   limits: leftPercent === null ? [] : [{ id: "w", period: "week", hours: null, model: null, leftPercent, dollars: null, resetsAt: monday, level: "ok" }],
   ...over,
 });
-const spent = (costUsd: number) => ({ used: { today: none, week: { ...none, costUsd } } });
-const budget = (agentId: string, over: Partial<Budget> = {}): Budget => ({ id: randomUUID(), name: agentId, agentId, keepPercent: null, capUsd: null, uses: [], projectIds: [], asksFirst: false, ...over });
+const spent = (costUsd: number, monthUsd: number | null = costUsd) => ({ used: { today: none, week: { ...none, costUsd }, monthUsd } });
+const budget = (agentId: string, over: Partial<Budget> = {}): Budget => ({ id: randomUUID(), name: agentId, agentId, keepPercent: null, pastPlan: false, capUsd: null, capEvery: "week", keepCredits: null, uses: [], projectIds: [], asksFirst: false, ...over });
 const usage = (...agents: AgentUsage[]): Usage => ({ todayFrom: weekFrom, weekFrom, agents });
 const work = (over: Partial<Work> = {}): Work => ({ alias: "general", use: "chats", projectId: null, picked: null, ...over });
 const can = () => true;
@@ -45,7 +45,45 @@ describe("when a budget stops", () => {
   it("stops at its dollars, and when its agent is gone, but not for a number nobody shares", () => {
     expect(stopOf(budget("anthropic", { capUsd: 5 }), agent("anthropic", null, spent(4.99)), weekFrom)).toBeNull();
     expect(stopOf(budget("anthropic", { capUsd: 5 }), agent("anthropic", null, spent(5)), weekFrom)).toMatchObject({ why: "cap" });
+    expect(stopOf(budget("anthropic", { capUsd: 5, capEvery: "month" }), agent("anthropic", null, spent(1, 5)), weekFrom)).toMatchObject({ why: "cap" });
+    expect(stopOf(budget("anthropic", { capUsd: 5, capEvery: "month" }), agent("anthropic", null, spent(4, 4)), weekFrom)).toBeNull();
     expect(stopOf(budget("anthropic"), undefined, weekFrom)).toEqual({ why: "signed-out", until: null });
+  });
+});
+
+describe("a budget for paid use past a plan", () => {
+  const plan = budget("claude-code");
+  const past = budget("claude-code", { pastPlan: true, capUsd: 20 });
+  const other = budget("chatgpt");
+  const all = { budgets: [plan, past, other], order: { general: [plan.id, other.id, past.id] } };
+  const out = (spentUsd: number | null, on = true) => agent("claude-code", 0, { extra: { on, spentUsd, limitUsd: null } });
+
+  it("waits until every plan is used up, then may go on past its own", () => {
+    expect(choose(all, usage(agent("claude-code", 40), agent("chatgpt", 40)), work(), can)).toEqual({ budget: plan, agents: ["claude-code", "chatgpt"], pastPlan: [] });
+    expect(choose(all, usage(out(3), agent("chatgpt", 40)), work(), can)).toMatchObject({ budget: other });
+    expect(choose(all, usage(out(3), agent("chatgpt", 0)), work(), can)).toEqual({ budget: past, agents: ["claude-code"], pastPlan: ["claude-code"] });
+  });
+  it("never takes the share of the plan that's kept", () => {
+    const keeps = { ...plan, keepPercent: 10 };
+    expect(choose({ budgets: [keeps, past], order: {} }, usage(agent("claude-code", 8)), work(), can)).toMatchObject({ paused: { budget: keeps, why: "kept", goOn: [] } });
+  });
+  it("stops at its dollars, when it's switched off at the agent, and when nobody says what was spent", () => {
+    expect(stopOf(past, out(19.99), weekFrom)).toBeNull();
+    expect(stopOf(past, out(20), weekFrom)).toMatchObject({ why: "cap", until: expect.any(String) });
+    expect(stopOf(past, out(null), weekFrom)).toEqual({ why: "cap", until: null });
+    expect(stopOf(past, out(3, false), weekFrom)).toEqual({ why: "paid-off", until: null });
+  });
+  it("stops at the credits it keeps", () => {
+    const credits = budget("chatgpt", { pastPlan: true, keepCredits: 100 });
+    const has = (credits: string | null) => agent("chatgpt", 0, { extra: { on: true, spentUsd: null, limitUsd: null }, credits });
+    expect(stopOf(credits, has("101"), weekFrom)).toBeNull();
+    for (const left of ["100", null, "a few"]) expect(stopOf(credits, has(left), weekFrom), String(left)).toMatchObject({ why: "cap" });
+  });
+  it("needs a limit", () => {
+    expect(Budget.safeParse({ ...past, capUsd: null }).success).toBe(false);
+    // One saved before there was any of this.
+    const { pastPlan: _p, capEvery: _e, keepCredits: _k, ...older } = plan;
+    expect(Budget.parse(older)).toEqual(plan);
   });
 });
 
@@ -57,7 +95,7 @@ describe("which budget does the work", () => {
 
   it("is the first in the job's order that covers it", () => {
     const now = usage(agent("claude-code", 60), agent("chatgpt", 60), agent("anthropic", null));
-    expect(choose(all, now, work(), can)).toEqual({ budget: everyday, agents: ["claude-code"] });
+    expect(choose(all, now, work(), can)).toEqual({ budget: everyday, agents: ["claude-code"], pastPlan: [] });
     expect(choose(all, now, work({ use: "automations" }), can)).toMatchObject({ budget: overnight });
     expect(choose(all, now, work({ picked: overnight.id }), can)).toMatchObject({ budget: overnight, agents: ["chatgpt", "claude-code"] });
   });

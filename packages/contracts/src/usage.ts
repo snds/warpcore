@@ -66,7 +66,7 @@ export const AgentUsage = z.object({
   credits: z.string().nullable(),
   /** The agent's own page with the number, for when Warpcore can't show it. */
   usageUrl: z.url().nullable(),
-  used: z.object({ today: UsedTokens, week: UsedTokens }),
+  used: z.object({ today: UsedTokens, week: UsedTokens, monthUsd: z.number().nonnegative().nullable() }),
   /** This week, most used first. */
   models: z.array(z.object({ model: z.string(), today: UsedTokens, week: UsedTokens })),
 });

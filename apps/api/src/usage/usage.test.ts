@@ -40,7 +40,7 @@ describe("what agents have used, and what's left", { timeout: 30_000 }, () => {
     await counts.add(used("c-gone", "own/model", 3, null));
     const { agents } = await read();
     expect(agents.map((it) => [it.id, it.left])).toEqual([["claude-code", "unavailable"], ["chatgpt", "unavailable"], ["c-gone", "signed-out"]]);
-    expect(agents[0]!.used).toEqual({ today: { inputTokens: 20, outputTokens: 2, costUsd: 0.5 }, week: { inputTokens: 120, outputTokens: 3, costUsd: 1 } });
+    expect(agents[0]!.used).toEqual({ today: { inputTokens: 20, outputTokens: 2, costUsd: 0.5 }, week: { inputTokens: 120, outputTokens: 3, costUsd: 1 }, monthUsd: 2 });
     expect(agents[0]!.models.map((it) => [it.model, it.today.inputTokens, it.week.inputTokens])).toEqual([["opus", 0, 100], ["sonnet", 20, 20]]);
     expect(agents[1]!.used.week.costUsd).toBeNull();
   });

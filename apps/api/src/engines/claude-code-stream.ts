@@ -56,6 +56,21 @@ const Line = z.discriminatedUnion("type", [
     .passthrough(),
 ]);
 
+const Limit = z.object({ type: z.literal("rate_limit_event"), rate_limit_info: z.object({ status: z.string(), isUsingOverage: z.boolean().optional(), overageInUse: z.boolean().optional() }) });
+
+/** Whether a line says that the plan is used up and the person is now paying for what goes past it. Claude Code goes on by itself. */
+export function paysPastPlan(raw: string): boolean {
+  if (!raw.includes('"rate_limit_event"')) return false;
+  try {
+    const line = Limit.safeParse(JSON.parse(raw));
+    if (!line.success) return false;
+    const { status, isUsingOverage, overageInUse } = line.data.rate_limit_info;
+    return status !== "rejected" && (isUsingOverage === true || overageInUse === true);
+  } catch {
+    return false;
+  }
+}
+
 function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";

@@ -208,5 +208,6 @@ export const stoppedNote = (trip: Trip) => `The run was stopped here: the model 
 export const stoppedFailure = (trip: Trip) => `The model ${trip.reason}, so the run was stopped.`;
 
 /** Why a run was ended early: as it ends the summary of work kept for review, and as the failure if there's none. */
-export type Halt = { note: string; failure: string };
+/** `final`: trying again wouldn't help. */
+export type Halt = { note: string; failure: string; final?: boolean };
 export const haltFor = (trip: Trip): Halt => ({ note: stoppedNote(trip), failure: stoppedFailure(trip) });

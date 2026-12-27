@@ -82,7 +82,9 @@ export function createUsage({ counts, agents, now = Date.now, firstMs = FIRST_MS
       today.setHours(0, 0, 0, 0);
       const week = new Date(today);
       week.setDate(week.getDate() - ((week.getDay() + 6) % 7));
-      const [totals, known] = await Promise.all([counts.totals(today, week), agents()]);
+      const month = new Date(today);
+      month.setDate(1);
+      const [totals, known, costs] = await Promise.all([counts.totals(today, week), agents(), counts.costs(month)]);
       const by = new Map<string, Total[]>();
       for (const it of totals) by.set(it.provider, [...(by.get(it.provider) ?? []), it]);
       const gone = [...by.keys()].filter((id) => !known.some((it) => it.id === id));
@@ -104,7 +106,7 @@ export function createUsage({ counts, agents, now = Date.now, firstMs = FIRST_MS
               cost,
               usageUrl,
               ...(await leftOn({ id, name, kind, cost, usageUrl, connected, read })),
-              used: { today: sum(mine.map((it) => it.today)), week: sum(mine.map((it) => it.week)) },
+              used: { today: sum(mine.map((it) => it.today)), week: sum(mine.map((it) => it.week)), monthUsd: costs.get(id) ?? null },
               models: mine.map(({ model, today, week }) => ({ model, today, week })),
             };
           }),

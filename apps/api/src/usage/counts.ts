@@ -29,6 +29,16 @@ export function createUsageCounts(db: Db, now: () => number = Date.now) {
         });
     },
 
+    /** What each provider's work has cost since then, where anyone says. */
+    async costs(from: Date): Promise<Map<string, number>> {
+      const rows = await db
+        .select({ provider: usageCounts.provider, cost: sql<string | null>`sum(${usageCounts.costUsd})` })
+        .from(usageCounts)
+        .where(gte(usageCounts.slice, from))
+        .groupBy(usageCounts.provider);
+      return new Map(rows.flatMap((it) => (it.cost === null ? [] : [[it.provider, Number(it.cost)] as const])));
+    },
+
     /** This week by provider and model, most used first. */
     async totals(todayFrom: Date, weekFrom: Date): Promise<Total[]> {
       const today = sql`filter (where ${usageCounts.slice} >= ${todayFrom.toISOString()}::timestamptz)`;

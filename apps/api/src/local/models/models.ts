@@ -247,7 +247,7 @@ export function createLocalModels({
       }
       for (const [at, route] of routes.entries()) {
         try {
-          const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await (planBy(route.provider) ?? claudeCode).stream(alias, messages, signal, { quick: options?.thinking === false });
+          const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await (planBy(route.provider) ?? claudeCode).stream(alias, messages, signal, { quick: options?.thinking === false, mayPay: options?.pastPlan?.includes(route.provider) ?? false });
           return at === 0 ? opened : { ...opened, routing: "fallback" };
         } catch (err) {
           if (signal.aborted || !(err instanceof GatewayError)) throw err;

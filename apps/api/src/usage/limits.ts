@@ -93,7 +93,7 @@ export function fromChatGpt(answer: unknown): Reading {
     }),
   );
   if (limits.length === 0) return { left: "unavailable" };
-  return { left: "known", limits: sorted(limits), extra: null, credits: rateLimits.credits?.hasCredits ? (rateLimits.credits.balance ?? null) : null };
+  return { left: "known", limits: sorted(limits), extra: rateLimits.credits ? { on: rateLimits.credits.hasCredits, spentUsd: null, limitUsd: null } : null, credits: rateLimits.credits?.hasCredits ? (rateLimits.credits.balance ?? null) : null };
 }
 
 const OpenRouterAnswer = z.object({
