@@ -363,7 +363,7 @@ export function ProjectSettingsPage({
               <SectionHeader title="Name and look" />
               <FieldRow
                 size={phone ? "stacked" : "default"}
-                label="Icon and colour"
+                label="Icon and color"
                 action={
                   <FieldRowAction onClick={() => setActing("mark")}>
                     Change
