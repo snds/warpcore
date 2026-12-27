@@ -53,6 +53,7 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
     .post("/claude-code/sign-in", async (c) => c.json<ThisComputer>(await models.signIn()))
     .post("/claude-code/install", async (c) => c.json<ThisComputer>(await models.install()))
     .post("/chatgpt/sign-in", async (c) => c.json<ThisComputer>(await models.chatGpt()))
+    .post("/copilot/sign-in", async (c) => c.json<ThisComputer>(await models.copilot()))
     .post("/helper", async (c) => c.json<ThisComputer>(await models.helper()))
     .get("/tools", async (c) => c.json<ToolsHere>(await tools.status()))
     .post("/tools/look", async (c) => c.json<ToolsHere>(await tools.look()))

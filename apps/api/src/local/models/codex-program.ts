@@ -1,10 +1,6 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { access, mkdir, readdir, rename, rm } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { join } from "node:path";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { type Getting, getPublished } from "./npm-program";
 
 /**
  * OpenAI's Codex, as OpenAI publishes it on npm. One version, checked against the hash written here, so what runs is
@@ -31,40 +27,11 @@ export async function ownCodex(folder: string, whole = false): Promise<string | 
   );
 }
 
-/**
- * Downloads it into `folder`, says how far it is (0 to 1), and gives back the file. Only what answers
- * and works is taken out. An older copy stays until this one is whole, so chats go on meanwhile.
- */
-export async function downloadCodex(folder: string, { fetchFn, signal, onProgress }: { fetchFn: typeof fetch; signal: AbortSignal; onProgress: (part: number) => void }): Promise<string> {
+/** Gets Warpcore's own copy, and gives back the file. Only what answers and works is taken out. */
+export async function downloadCodex(folder: string, getting: Getting): Promise<string> {
   const it = build();
   if (!it) throw new Error("no Codex for this computer");
-  await mkdir(folder, { recursive: true });
-  await rm(join(folder, "package"), { recursive: true, force: true });
-  const id = `${process.platform}-${process.arch}`;
-  const response = await fetchFn(`https://registry.npmjs.org/@openai/codex/-/codex-${VERSION}-${id}.tgz`, { signal, redirect: "error" });
-  if (!response.ok || !response.body) throw new Error(`the download answered ${response.status}`);
-  const size = Number(response.headers.get("content-length")) || 0;
-  const hash = createHash("sha512");
-  let got = 0;
-  const count = new Transform({
-    transform(chunk: Buffer, _, done) {
-      hash.update(chunk);
-      got += chunk.length;
-      if (size) onProgress(Math.min(got / size, 1));
-      done(null, chunk);
-    },
-  });
-  await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), count, createWriteStream(join(folder, "codex.tgz")), { signal });
-  if (hash.digest("base64") !== it.sha512) {
-    await rm(join(folder, "codex.tgz"), { force: true });
-    throw new Error("the download isn't the published Codex");
-  }
-  // Names without a folder in front: some versions of tar read `C:` as another computer.
-  const inside = [name, ...(HOST ? [HOST] : [])].map((file) => `package/vendor/${it.target}/bin/${file}`);
-  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-  await new Promise<void>((resolve, reject) => execFile(tar, ["-xzf", "codex.tgz", ...inside], { cwd: folder, windowsHide: true, signal }, (err) => (err ? reject(err) : resolve())));
-  await Promise.all((await readdir(folder)).filter((had) => had !== "codex.tgz" && had !== "package").map((had) => rm(join(folder, had), { recursive: true, force: true })));
-  await rename(join(folder, "package", "vendor", it.target, "bin"), join(folder, VERSION));
-  await Promise.all([rm(join(folder, "codex.tgz")), rm(join(folder, "package"), { recursive: true })]);
-  return join(folder, VERSION, name);
+  const url = `https://registry.npmjs.org/@openai/codex/-/codex-${VERSION}-${process.platform}-${process.arch}.tgz`;
+  const got = await getPublished(folder, { name: "Codex", version: VERSION, url, sha512: it.sha512, dir: `package/vendor/${it.target}/bin`, files: [name, ...(HOST ? [HOST] : [])] }, getting);
+  return join(got, name);
 }

@@ -8,7 +8,7 @@ export type Worker = {
   pays?: boolean;
 };
 
-export const NO_AGENT = "To work in a repo, connect Claude Code, ChatGPT or OpenRouter in Settings, under Providers.";
+export const NO_AGENT = "To work in a repo, connect Claude Code, ChatGPT, GitHub Copilot or OpenRouter in Settings, under Providers.";
 
 export const TRAINS = "OpenRouter's free models may train on what they read, so they can't work in a repo. Choose its paid plan in Settings, under Providers.";
 

@@ -63,6 +63,9 @@ export interface ModelsHost {
   /** Starts OpenAI's sign-in for a ChatGPT plan. Its page is ready once `chatGpt.signInUrl` is there; `openChatGpt` opens it. */
   chatGpt(): Promise<ThisComputer>;
   openChatGpt(): Promise<void>;
+  /** Starts GitHub's sign-in for a Copilot plan. Copilot opens its page itself; `openCopilot` opens it again. */
+  copilot(): Promise<ThisComputer>;
+  openCopilot(): Promise<void>;
   /** Tries the helper model's download again now. It also does by itself. */
   helper(): Promise<ThisComputer>;
   providers(): Promise<ProvidersResponse>;
@@ -140,6 +143,8 @@ export function desktopHost(): SetupHost | null {
       install: () => ask("install"),
       chatGpt: () => ask("chat-gpt"),
       openChatGpt: () => ask("open-chat-gpt"),
+      copilot: () => ask("copilot"),
+      openCopilot: () => ask("open-copilot"),
       helper: () => ask("helper"),
       providers: () => ask("providers"),
       connect: (id, key) => ask("connect", { id, key }),

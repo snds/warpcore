@@ -37,6 +37,7 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
   const computer: ThisComputer = {
     claudeCode: { state: "ready", signInUrl: null, failed: null },
     chatGpt: { state: "signed-out", signInUrl: null, failed: null, progress: null },
+    copilot: { state: "signed-out", signInUrl: null, failed: null, progress: null },
     apps: [
       { id: "ollama", state: "ready", models: 3 },
       { id: "lmstudio", state: "missing", models: 0 },
@@ -86,6 +87,11 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
         return structuredClone(computer);
       },
       openChatGpt: async () => {},
+      copilot: async () => {
+        computer.copilot = { state: "signing-in", signInUrl: "https://github.com/login/oauth/authorize", failed: null, progress: null };
+        return structuredClone(computer);
+      },
+      openCopilot: async () => {},
       helper: async () => {
         computer.helper = { ...computer.helper, state: "getting", short: 0 };
         return structuredClone(computer);

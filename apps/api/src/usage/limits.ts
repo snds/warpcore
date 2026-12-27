@@ -129,3 +129,25 @@ export function fromOpenRouter(answer: unknown, free: boolean, now = new Date())
   }
   return limits.length ? { left: "known", limits: sorted(limits), extra: null, credits: null } : { left: "none" };
 }
+
+const Quota = z.object({
+  isUnlimitedEntitlement: z.boolean(),
+  entitlementRequests: z.number(),
+  remainingPercentage: z.number(),
+  overageAllowedWithExhaustedQuota: z.boolean(),
+  resetDate: z.string().nullish(),
+});
+const CopilotAnswer = z.object({ quotaSnapshots: z.record(z.string(), Quota) });
+
+/** Copilot's answer to `account.getQuota`. Its plans start again each month. What replies outside an editor use is `premium_interactions`; completions in an editor don't matter here. */
+export function fromCopilot(answer: unknown): Reading {
+  const { chat, premium_interactions: premium } = CopilotAnswer.parse(answer).quotaSnapshots;
+  const read = Object.entries({ premium, chat }).flatMap(([id, it]) => (it ? [{ id, ...it }] : []));
+  if (read.length === 0) return { left: "unavailable" };
+  const limits = read.flatMap((it): AgentLimit[] => {
+    if (it.isUnlimitedEntitlement || it.entitlementRequests < 0) return [];
+    const leftPercent = left(100 - it.remainingPercentage);
+    return [{ id: it.id, period: "month", hours: null, model: null, leftPercent, dollars: null, resetsAt: when(it.resetDate), level: limitLevel(leftPercent) }];
+  });
+  return limits.length ? { left: "known", limits: sorted(limits), extra: { on: read.some((it) => it.overageAllowedWithExhaustedQuota), spentUsd: null }, credits: null } : { left: "none" };
+}

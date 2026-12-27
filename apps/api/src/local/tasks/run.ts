@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import type { SandboxOutput } from "@warpcore/contracts";
 import { command } from "../models/programs";
@@ -10,8 +10,10 @@ const STOP_MS = 2_000;
 /**
  * Starts a program and hands over what it says as it says it, in the shape a VM's commands have. Stopping it stops
  * what it started too: a dev server or a test run would otherwise outlive its task.
+ *
+ * `through`: for a program that's talked with. It gets the program and the input, and says what comes out instead.
  */
-export function start(file: string, args: string[], { cwd, env, input = "" }: { cwd: string; env: Record<string, string | undefined>; input?: string }): Running {
+export function start(file: string, args: string[], { cwd, env, input = "", through }: { cwd: string; env: Record<string, string | undefined>; input?: string; through?: (child: ChildProcess, input: string, say: (text: string) => void) => Promise<void> }): Running {
   const it = command(file, args);
   const windows = process.platform === "win32";
   // A group of its own, so the whole group can be stopped at once.
@@ -29,9 +31,13 @@ export function start(file: string, args: string[], { cwd, env, input = "" }: { 
     queue.push({ type, text });
     nudge();
   };
-  child.stdout.setEncoding("utf8").on("data", hear("stdout"));
   child.stderr.setEncoding("utf8").on("data", hear("stderr"));
-  child.stdin.on("error", () => undefined).end(input);
+  child.stdin.on("error", () => undefined);
+  if (through) void through(child, input, hear("stdout")).catch(() => child.kill());
+  else {
+    child.stdout.setEncoding("utf8").on("data", hear("stdout"));
+    child.stdin.end(input);
+  }
   child.once("error", () => {
     failure ??= new Error("the program couldn't be started");
     nudge();
