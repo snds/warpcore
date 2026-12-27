@@ -4,7 +4,7 @@
 
 Each screen has a brief: a one-page job description. It says who the screen is for, what they come to do, what it shows when things go wrong, and why it's built the way it is. Click a screen to read its brief in words.
 
-20 screens. 20 are drafts written from the built app, waiting for a person to confirm them.
+19 screens. 19 are drafts written from the built app, waiting for a person to confirm them.
 
 | Screen | Address | For | They want to | Brief |
 |---|---|---|---|---|
@@ -24,7 +24,6 @@ Each screen has a brief: a one-page job description. It says who the screen is f
 | [Settings](SCR-settings/README.md) | `/settings` | A newcomer, who is new to coding agents | add a plugin safely | Draft, needs your OK |
 | [Spend](SCR-spend/README.md) | `/spend` | A practitioner, who runs many coding agents every day | add a plugin safely | Draft, needs your OK |
 | [Task](SCR-task/README.md) | `/tasks/:task` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
-| [New task](SCR-task-new/README.md) | `/tasks/new` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
 | [Review](SCR-task-review/README.md) | `/tasks/:task/review` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
 | [Board](SCR-tasks/README.md) | `/tasks` | A practitioner, who runs many coding agents every day | it taken to a reviewed PR with Linear kept in step | Draft, needs your OK |
 | [Workspace](SCR-workspace/README.md) | `/workspace` | An expert, who tunes agents and compares engines | see what needs me and what happened | Draft, needs your OK |

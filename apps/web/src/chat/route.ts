@@ -42,7 +42,6 @@ export type Route =
   | { kind: "docs" }
   | { kind: "doc"; id: string; chat: string | null }
   | { kind: "tasks" }
-  | { kind: "task-new" }
   | { kind: "task"; id: string }
   | { kind: "task-review"; id: string }
   | { kind: "search"; q: string; in: string | null }
@@ -103,7 +102,7 @@ export function routeFor(pathname: string, search = ""): Route {
     return { kind: "doc", id: doc[1]!.toLowerCase(), chat: chat && AN_ID.test(chat) ? chat.toLowerCase() : null };
   }
   if (path === "/tasks") return { kind: "tasks" };
-  if (path === "/tasks/new") return { kind: "task-new" };
+  // Work is asked for in a chat now (Sean, 2026-12-26); an old link to the form starts one.
   const task = TASK_PATH.exec(path);
   if (task) return { kind: task[2] ? "task-review" : "task", id: task[1]!.toLowerCase() };
   if (path === "/search") return { kind: "search", q: query.get("q") ?? "", in: query.get("in") };
@@ -143,7 +142,6 @@ export const projectPath = (id: string, view: ProjectView = "threads") => `${PRO
 export const projectSettingsPath = (id: string, section?: ProjectSettingsSection | null) => `${PROJECTS_PATH}/${id}/settings${section ? `/${section}` : ""}`;
 export const DOCS_PATH = "/docs";
 export const TASKS_PATH = "/tasks";
-export const NEW_TASK_PATH = "/tasks/new";
 export const SEARCH_PATH = "/search";
 export const SPEND_PATH = "/spend";
 export const WORKSPACE_PATH = "/workspace";
@@ -195,8 +193,6 @@ export function pathFor(route: Route): string {
       return docPath(route.id, route.chat);
     case "tasks":
       return TASKS_PATH;
-    case "task-new":
-      return NEW_TASK_PATH;
     case "task":
       return taskPath(route.id);
     case "task-review":
@@ -235,7 +231,6 @@ export function sectionOf(route: Route): Section | null {
     case "doc":
       return "docs";
     case "tasks":
-    case "task-new":
     case "task":
     case "task-review":
       return "tasks";
@@ -256,6 +251,8 @@ export function redirectFor(pathname: string, search = ""): string | null {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   const query = new URLSearchParams(search);
   if (path === "/library") return DOCS_PATH;
+  // New task went away (2026-12-26): work is asked for in a chat.
+  if (path === "/tasks/new") return NEW_PATH;
   if (path === "/settings/appearance") return settingsPath("general");
   if (path === "/settings/imports") return settingsPath("past-work");
   if (path === "/settings/updates") return settingsPath("about");

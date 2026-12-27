@@ -4,7 +4,6 @@ import { calls, NEW_CHAT, serve } from "./support/home-api";
 /** The chips above the box start a chat in place, and the project chip's list adds a project (Sean, 2026-12-22). Runs in CI, never on Windows. */
 const message = (page: Page) => page.getByRole("textbox", { name: "Message" });
 const chips: [string, string][] = [
-  ["Start a task", "Help me plan a task"],
   ["Write a doc", "Help me write a doc"],
   ["Look something up", "Help me look something up"],
 ];

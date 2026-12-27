@@ -78,6 +78,6 @@ test("a chip's icon and words are centred in it", async ({ page }) => {
       return [...chip.querySelectorAll('svg, [data-slot="filter-chip-label"]')].map((part) => Math.abs(middle(part) - middle(chip)));
     }),
   );
-  expect(off.length).toBeGreaterThanOrEqual(8);
+  expect(off.length).toBeGreaterThanOrEqual(6);
   expect(Math.max(...off)).toBeLessThanOrEqual(0.5);
 });

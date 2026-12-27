@@ -132,6 +132,9 @@ export const sessions = pgTable(
     importUrl: text("import_url"),
     /** Its resume brief (decision 20): where it stands, decided, open, files. Replies here read it first, as quoted data. */
     importBrief: text("import_brief"),
+    /** The repo and branch its messages are about. Both or neither. */
+    repoRemote: text("repo_remote"),
+    repoBaseRef: text("repo_base_ref"),
   },
   (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("sessions_project").on(t.projectId)],
 );
@@ -384,6 +387,10 @@ export const tasks = pgTable(
     checkpoint: jsonb("checkpoint"),
     /** The proposal's diff, kept apart from `waiting` so lists don't carry it. */
     diff: text("diff"),
+    /** The one before it, when the person asked for something more: what tells the latest change from the rest. */
+    earlierDiff: text("earlier_diff"),
+    /** Asked for in its chat: the newest message there it was given. Null for one made any other way. */
+    askedSeq: integer("asked_seq"),
     outcome: text("outcome"),
     resolution: text("resolution"),
     /** Where accepted changes went: the commit pushed, or the pull request opened. */

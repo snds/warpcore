@@ -1,36 +1,49 @@
-# Tasks
+# Work in a chat
 
-A task is work an agent does in a repo for you: it plans, asks when it needs to, and proposes
-changes. Nothing lands until you approve it.
+Ask for what you want in a chat. With a repo picked, an agent does it there: it works in a copy, asks
+when it needs to, and shows you the changes. Nothing is sent anywhere until you say so.
 
-## Make one
+## Ask for something
 
-**New task** in the top bar on Tasks (on a phone, the create button), in quick create, in a chat's
-Tasks tab, or **New task from this one** on a task that stopped or failed.
+1. Start a chat, or open one.
+2. Pick the repo on the chat box's chip. It says **No repo** until you do.
+3. Say what you want done, and send it.
 
-| Field | What it's for |
+| On the chip | |
 |---|---|
-| Task | What it should do. The first line becomes its title. |
-| Chat | Where its plan, questions and changes live. **New chat** makes one named after the task. |
-| Repo | Pick one from the list: the chat's project's, recent ones, and in the desktop app every GitHub repo on this computer. Not there? Paste its `https` address, or type `owner/name`. **No repo** starts in an empty folder. |
-| Branch | The branch to start from. It fills in with the repo. |
-| Alias | Which model route it runs on. Tasks never use a provider that may train on prompts. |
-| Budget cap | $0 to $10. It stops when it reaches the cap. It starts at your per-task cap (Spend). |
-| Review | Always on: you check the plan first, and the changes before anything lands. |
-| Plan | Only from New task from this one: the earlier plan, sent as it was. **Clear** lets it plan afresh. |
+| A repo | The project's own, recent ones, and in the desktop app every GitHub repo on this computer. Not there? Paste its `https` address, or type `owner/name`. |
+| A branch | Open the chip again and press the picked repo, then the branch to start from. In the desktop app each shows its state: a pull request, commits not pushed, a conflict. |
+| New repo | Makes one on GitHub with the sign-in this computer already has: a name, the account if you have more than one, and private unless you say public. It starts with a README. Desktop app only, once it's signed in to GitHub (Settings, Connectors). |
+| No repo | A plain chat. Nothing is copied, and no agent runs. |
 
-**New repo**, in the same list, makes one on GitHub with the sign-in this computer already has: a name, the
-account if you have more than one, and private unless you say public. It starts with a README. Only the
-desktop app can, once it's signed in to GitHub (Settings, Connectors).
+In the desktop app, a new chat in a project starts with the project's own repo picked.
 
-Press **Plan** (Ctrl or ⌘ + Enter). Closing the form any other way than **Cancel** keeps what you
-typed until you plan a task or reload the page.
+In a chat with a repo, every message goes to the agent, questions too, so answers come from the real
+code. A follow-up carries on with the same work until its changes are sent or discarded.
 
-## Check the plan
+Something that should happen on a schedule is an automation.
 
-A new task waits on its plan, however long. Change a step, **Add step** (30 at most), or remove one (a
+## While it works
+
+A card in the chat says which step it's on. **Stop** ends it in one press. You can leave the chat; the
+work goes on while Warpcore is open.
+
+When it has a question, the card shows it with the answers it offers. Press one, or reply below.
+
+## When it's ready
+
+The card lists what changed. **See the changes** opens them beside the chat. **Open pull request** (or
+**Push to <branch>**) sends them. **Discard** asks first, then throws them away. To change something, say
+so in the chat.
+
+If it didn't finish, **Try again** sends the same words once more. On Home and Board, work that stopped or
+failed has **Ask again**, which opens a new chat with the same words and repo.
+
+## Check a plan
+
+Work an automation or another chat sets up can wait on its plan, however long. Change a step, **Add step** (30 at most), or remove one (a
 plan needs one). Enter moves to the next step. **Start** (Ctrl or ⌘ + Enter) saves your changes and
-starts it. **Cancel task** ends it before anything runs; New task from this one can plan it again.
+starts it. **Cancel task** ends it before anything runs.
 
 ## Where it runs
 
@@ -66,7 +79,7 @@ no pause: a task held while your desktop plays a game goes on by itself when the
 ## Caps
 
 Each task stops at its budget cap. Your daily cap (Spend) still applies on top. A task that hit its cap
-shows as Failed; **New task from this one** starts again with the same plan and a cap you choose.
+shows as Failed; **Ask again** opens a new chat with the same words.
 
 ## Spend
 

@@ -1,4 +1,4 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateDocRequest, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRepo, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateDocRequest, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -127,7 +127,7 @@ export const api = {
   search: (text: string) => request(z.object({ results: z.array(SearchResult) }), `/sessions/search?q=${encodeURIComponent(text)}`).then((r) => r.results),
   session: (id: string) => request(z.object({ session: Session }), `/sessions/${id}`).then((r) => r.session),
   /** With no title, it's named from what it turns out to be about. */
-  createSession: (title: string | undefined, partition: Partition) => request(z.object({ session: Session }), "/sessions", { title, partition }).then((r) => r.session),
+  createSession: (title: string | undefined, partition: Partition, repo: TaskRepo | null = null) => request(z.object({ session: Session }), "/sessions", { title, partition, ...(repo && { repo }) }).then((r) => r.session),
   updateSession: (id: string, change: UpdateSessionRequest) => request(z.object({ session: Session }), `/sessions/${id}`, change, "PATCH").then((r) => r.session),
   deleteSession: (id: string) => request(z.undefined(), `/sessions/${id}`, undefined, "DELETE"),
   messages: (session: Session) =>
@@ -147,7 +147,8 @@ export const api = {
   nextSteps: (sessionId: string, messageId: string) => request(z.object({ suggestions: z.array(z.string()) }), `/sessions/${sessionId}/messages/${messageId}/next-steps`).then((r) => r.suggestions),
   /** Takes back the newest message of the person's and its reply, stopping one being written. */
   takeBackLastTurn: (sessionId: string) => request(z.object({ message: Message }), `/sessions/${sessionId}/turns/last`, undefined, "DELETE").then((r) => r.message),
-  startReply: (sessionId: string, alias: string, resume = false) => request(z.object({ reply: Reply }), `/sessions/${sessionId}/replies`, resume ? { alias, resume } : { alias }).then((r) => r.reply),
+  /** Null when an agent took it instead, in a copy of the chat's repo: its task shows how that goes. */
+  startReply: (sessionId: string, alias: string, resume = false) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies`, resume ? { alias, resume } : { alias }).then((r) => r.reply),
   /** pi-desktop's follow-up queue. Each answer is the queue as it now stands. */
   queue: (sessionId: string) => request(z.object({ queue: z.array(QueuedMessage) }), `/sessions/${sessionId}/queue`).then((r) => r.queue),
   enqueue: (sessionId: string, body: QueueMessageRequest) => request(QueueAnswer, `/sessions/${sessionId}/queue`, body),
@@ -229,7 +230,9 @@ export const api = {
     return request(TasksResponse, `/tasks${search ? `?${search}` : ""}`);
   },
   task: (id: string) => request(TaskResponse, `/tasks/${id}`),
-  taskDiff: (id: string) => request(z.object({ diff: z.string() }), `/tasks/${id}/diff`).then((r) => r.diff),
+  taskDiff: (id: string) => api.taskDiffs(id).then((r) => r.diff),
+  /** Its changes, and what they were before the person last asked for more. */
+  taskDiffs: (id: string) => request(z.object({ diff: z.string(), earlier: z.string().nullable().default(null) }), `/tasks/${id}/diff`),
   createTask: (sessionId: string, task: Omit<CreateTaskRequest, "alias" | "spendCapUsd"> & Partial<Pick<CreateTaskRequest, "alias" | "spendCapUsd">>) =>
     request(z.object({ task: TaskView }), `/sessions/${sessionId}/tasks`, task).then((r) => r.task),
   updateTaskPlan: (id: string, plan: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}`, { plan }, "PATCH").then((r) => r.task),

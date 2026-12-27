@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Citation } from "./citation";
 import { SessionKind } from "./projects";
 import { Spend } from "./spend";
+import { TaskRepo } from "./tasks";
 
 /** GET /api/health — liveness only; says nothing about the caller. */
 export const HealthResponse = z.object({
@@ -97,6 +98,8 @@ export const Session = z.object({
   imported: z.object({ source: z.enum(["claude", "claude-code", "codex"]), url: z.string().nullable() }).nullable().optional(),
   /** It carries a resume brief, which its replies read first (decision 20). */
   hasBrief: z.boolean().optional(),
+  /** The repo and branch its messages are about. With one, an agent works on what's asked, in a copy of it. */
+  repo: TaskRepo.nullable().default(null),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -105,6 +108,7 @@ export const CreateSessionRequest = z.object({
   title: storableText(200).optional(),
   projectTag: storableText(100).optional(),
   partition: Partition.default("personal"),
+  repo: TaskRepo.optional(),
 });
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>;
 

@@ -51,6 +51,7 @@ import type { Pauser } from "./monitor/pause";
 import type { Monitor } from "./monitor/service";
 import type { WeeklyStore } from "./monitor/weekly";
 import { startTaskTool } from "./tasks/chat-tool";
+import { createChatWork } from "./tasks/chat-work";
 import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
@@ -175,7 +176,8 @@ export function createApp(
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
   ];
-  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)), budgets);
+  const work = tasks ? createChatWork({ sessions: store, tasks: tasks.store, runner: tasks.runner, gateway, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null }) : null;
+  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)), budgets, work);
   app.route("/sessions", sessionRoutes(store, replies));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;

@@ -284,8 +284,7 @@ test.describe("on a laptop", () => {
   test("each tab says when it has nothing, and shows no count of 0", async ({ page }) => {
     await open(page, { path: `/c/${SECOND}`, kept: { state: "open" } });
     for (const name of ["Tasks", "Artifacts", "Envs", "Files"]) await expect(tab(page, name)).toHaveText(name);
-    await expect(body(page)).toContainText("No tasks in this chat");
-    await expect(body(page).getByRole("button", { name: "New task" })).toHaveCount(1);
+    await expect(body(page)).toContainText("No work in this chat");
     await tab(page, "Artifacts").click();
     // The page in this chat's reply is the only thing it made, and that's another chat's: here, nothing.
     await expect(body(page)).toContainText("Nothing made yet");
@@ -640,26 +639,6 @@ test.describe("this chat's tasks and canvases", () => {
     // It opens beside the chat (U-10).
     await inline.getByRole("link", { name: "Task 2" }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=task:aaaaaaaa-aaaa-4aaa-8aaa-000000000002$`));
-  });
-
-  test("New task starts on this chat, and the planned task opens beside it", async ({ page }) => {
-    const state = await open(page, { kept: { state: "open" }, has: { tasks: [taskOf(1, { state: "done", repo: { remote: "https://github.com/snds/earlier.git", baseRef: "dev" } })] } });
-    await body(page).getByRole("button", { name: "New task" }).click();
-    const form = page.getByRole("dialog", { name: "New task" });
-    await expect(form.getByRole("button", { name: "Chat On the desktop" })).toBeVisible();
-    // The chat's last task says where its work happens.
-    await expect(form.getByRole("button", { name: "Repo snds/earlier" })).toBeVisible();
-    await expect(form.getByRole("textbox", { name: "Branch" })).toHaveValue("dev");
-    await expect(form.getByRole("button", { name: "Plan" })).toBeEnabled();
-    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-    await form.getByRole("button", { name: "Plan" }).click();
-    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=task:${TASK}$`));
-    expect(state.made).toEqual([{ instructions: "Say hello", repo: { remote: "https://github.com/snds/earlier.git", baseRef: "dev" }, policy: "auto", urgent: false }]);
-    await expect(besidePane(page, "Say hello").getByRole("list", { name: "Plan" })).toBeVisible();
-    // Back is the chat it was made from, with the task in its list.
-    await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
-    await expect(body(page).locator(`[data-task="${TASK}"]`)).toBeVisible();
   });
 
   test("New canvas and New note make one in this chat at once and open it", async ({ page }) => {

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 /**
  * One solid action per screen (apps-contract §5, Warpcore U-04). The top bar's create button is the
  * screen's primary only while nothing else on screen is: a page with its own primary (a plan's
- * Start, a review's Approve, an ended task's New task from this one, About's update) or a needs-you
+ * Start, a review's Approve, an ended task's Ask again, About's update) or a needs-you
  * block's solid action says so with `useClaimPrimary`, and the create button turns neutral. A page's
  * own primary outranks the shell's needs-you block: while one shows, the block's action is drawn in
  * outline (`usePagePrimaryClaimed`). On a phone the strip drops its solid action while the screen's

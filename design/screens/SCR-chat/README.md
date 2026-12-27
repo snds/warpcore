@@ -40,7 +40,7 @@
 ## Where it sits
 
 - Reached from: Chats (`/chats`), New chat (`/new`), Project (`/projects/:project`), Search (`/search`)
-- Leads to: Doc (`/docs/:doc`), Task (`/tasks/:task`), Project (`/projects/:project`), Notes (`/notes`)
+- Leads to: Doc (`/docs/:doc`), Task (`/tasks/:task`), Review (`/tasks/:task/review`), Project (`/projects/:project`), Notes (`/notes`)
 
 ## How we'll know it works
 

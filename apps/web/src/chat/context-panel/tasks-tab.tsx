@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Banner, Button, EmptyState, ListRow, SectionHeader, Skeleton, useAppFrame } from "@unicron/ui";
 import { isTaskActive, isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { ACTION_WORD, waitingKind } from "../../shell/needs-you";
@@ -13,9 +13,6 @@ import { aliasLabel } from "../auto-alias";
 import { taskPath } from "../route";
 import { useChatTasks } from "./data";
 import { tasksTabRows } from "./state";
-
-// The form, with its chat picker, loads when New task is first pressed, not with the chat.
-const NewTaskLayer = lazy(() => import("../../tasks/new-task").then((m) => ({ default: m.NewTaskLayer })));
 
 /** `snds/lockdown` for a repository's address. */
 export const repoPath = (remote: string) => remote.replace(/^https?:\/\/[^/]+\//, "").replace(/\.git$/, "");
@@ -61,15 +58,12 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
   const { tasks, blocked, failed, reload, put } = useChatTasks();
   const { tasks: waitingAnywhere } = useNeedsYou();
   const { running } = useRunningTasks(true);
-  const [adding, setAdding] = useState(false);
   const [endedOpen, setEndedOpenState] = useState(() => endedOpenIn.has(sessionId));
   const setEndedOpen = (next: boolean) => {
     if (next) endedOpenIn.add(sessionId);
     else endedOpenIn.delete(sessionId);
     setEndedOpenState(next);
   };
-  /** Once opened it stays, closed, so what was typed is still there the next time. */
-  const [formUsed, setFormUsed] = useState(false);
   const rows = useMemo(() => tasksTabRows(sessionId, tasks ?? [], [...waitingAnywhere, ...(running?.tasks ?? [])]), [running, sessionId, tasks, waitingAnywhere]);
   const host = useMemo(() => ({ onChange: put, listen: true }), [put]);
   // On a phone the waiting state is the yellow strip (decisions §1.3): the sheet lists what waits as ordinary rows,
@@ -78,16 +72,6 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
   const compact = layout === "phone" || layout === "rail";
   const block = compact ? null : rows.block;
   const waitingRows = compact && rows.block ? [rows.block, ...rows.waiting] : rows.waiting;
-
-  const newTask = () => {
-    setFormUsed(true);
-    setAdding(true);
-  };
-  const startButton = (
-    <Button variant="ghost" size="sm" onClick={newTask}>
-      New task
-    </Button>
-  );
 
   let body: ReactNode;
   if (tasks === null && failed) {
@@ -126,15 +110,11 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
         {empty ? (
           <EmptyState
             icon="task"
-            title="No tasks in this chat"
-            body="Coding work, on a copy of your repo. You check the plan, then review the changes."
-            actionLabel="New task"
-            actionIcon="add"
-            onAction={newTask}
+            title="No work in this chat"
           />
         ) : (
           <section aria-label="This chat" className="flex flex-col gap-2">
-            <SectionHeader title="This chat" level={3} action={startButton} />
+            <SectionHeader title="This chat" level={3} />
             {open.length > 0 && (
               <Rows label="This chat">
                 {open.map((task) => (
@@ -174,12 +154,6 @@ export function TasksTab({ sessionId }: { sessionId: string }) {
     <div data-tab="tasks" className="flex flex-col gap-8">
       {blocked && <Banner tone="info" size="compact" title={blocked} />}
       {body}
-      {/* The same form the top bar opens, started on this chat. */}
-      {formUsed && (
-        <Suspense fallback={null}>
-          <NewTaskLayer open={adding} onOpenChange={setAdding} sessionId={sessionId} />
-        </Suspense>
-      )}
     </div>
   );
 }

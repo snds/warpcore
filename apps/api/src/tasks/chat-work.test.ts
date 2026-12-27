@@ -1,0 +1,217 @@
+import { resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { type Checkpoint, type EngineAdapter, type EngineEvent, isJustAnswered, type Message, type Session, type TaskSpec, type TaskView } from "@warpcore/contracts";
+import { ACCESS_HEADER } from "../access";
+import { createApp } from "../app";
+import type { Db } from "../db/client";
+import { parseTaskFile } from "../engines/task-file";
+import type { Gateway } from "../gateway";
+import { createSessionStore } from "../sessions/store";
+import { createApplier } from "./apply";
+import { createTaskRunner } from "./runner";
+import { createTaskStore } from "./store";
+
+const client = new PGlite();
+const db = drizzle(client) as unknown as Db;
+const REPO = { remote: "https://github.com/octocat/hello", baseRef: "main" };
+const diff = (word: string) => `diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+${word}\n`;
+
+type Script = (id: string, engine: Engine) => AsyncGenerator<EngineEvent>;
+class Engine implements EngineAdapter {
+  id = "claude-code" as const;
+  scripts: Script[] = [];
+  given: string[] = [];
+  work: (string | null)[] = [];
+  parked = new Map<string, Checkpoint>();
+  private play(id: string, text: string, work: string | null) {
+    this.given.push(text);
+    this.work.push(work);
+    return this.scripts.shift()!(id, this);
+  }
+  start = (task: TaskSpec) => this.play(task.id, task.instructions, null);
+  resume = (it: Checkpoint) => this.play(it.taskId, parseTaskFile(it.taskFile).text, parseTaskFile(it.taskFile).work?.diff ?? null);
+  pause = async (id: string) => this.parked.get(id)!;
+  cancel = async () => undefined;
+}
+const changes = (summary: string, word = "hi"): Script =>
+  async function* () {
+    yield { type: "step_started", step: 0, title: "Write" };
+    yield { type: "proposal", step: 0, proposalId: "p:0", summary, diff: diff(word) };
+    yield { type: "step_done", step: 0, summary };
+  };
+const answers = (summary: string): Script =>
+  async function* () {
+    yield { type: "step_started", step: 0, title: "Look" };
+    yield { type: "step_done", step: 0, summary };
+  };
+const asks = (question: string): Script =>
+  async function* (id, engine) {
+    yield { type: "step_started", step: 0, title: "Look" };
+    engine.parked.set(id, { taskId: id, step: 0, taskFile: engine.given.at(-1)!, stepLog: [], summary: "Waiting", createdAt: new Date(0).toISOString() });
+    yield { type: "needs_input", step: 0, question };
+  };
+
+const named: Gateway = {
+  aliases: () => [{ alias: "coding", description: "", model: "claude-code/sonnet", fallback: "" }],
+  spend: async () => null as never,
+  stream: async (_alias, messages) => ({ model: "m", routing: "primary", chunks: (async function* () { yield { text: messages[0]!.content.startsWith("Name this") ? "Greeting file" : "A model's reply" }; })() }),
+};
+
+let engine: Engine;
+let blocked: string | null;
+function setup() {
+  const store = createTaskStore(db);
+  const runner = createTaskRunner({
+    store,
+    parts: { adapter: engine, sandboxes: { create: async () => ({ id: "s", workdir: "/w", gateway: { baseUrl: "", apiKey: "" }, exec: async function* () {}, stop: async () => undefined }) }, keys: { issue: async () => "k", revoke: async () => null }, blocked: () => blocked },
+    applier: createApplier({ github: null, personalOwners: [] }),
+  });
+  const app = createApp({ verify: async (sub) => ({ sub, email: `${sub}@example.com` }) }, createSessionStore(db), named, null, null, undefined, null, { store, runner });
+  const call = async <T>(method: string, path: string, body?: unknown) => {
+    const response = await app.request(`/api${path}`, { method, headers: { [ACCESS_HEADER]: "alice", "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return { status: response.status, body: (await response.json().catch(() => null)) as T };
+  };
+  const chat = async (more: object = { repo: REPO }) => (await call<{ session: Session }>("POST", "/sessions", more)).body.session;
+  const say = async (id: string, content: string) => {
+    await call("POST", `/sessions/${id}/messages`, { content });
+    return call<{ reply: unknown; work?: string; error?: { message: string } }>("POST", `/sessions/${id}/replies`, { alias: "coding" });
+  };
+  const messages = async (id: string) => (await call<{ messages: Message[] }>("GET", `/sessions/${id}/messages`)).body.messages.map((it) => `${it.role}: ${it.content}`);
+  const tasks = async (id: string) => (await call<{ tasks: TaskView[] }>("GET", `/tasks?sessionId=${id}`)).body.tasks;
+  return { runner, call, chat, say, messages, tasks };
+}
+const later = () => new Promise((done) => setTimeout(done, 60));
+
+beforeAll(() => migrate(drizzle(client), { migrationsFolder: resolve(import.meta.dirname, "../../drizzle") }));
+beforeEach(() => {
+  engine = new Engine();
+  blocked = null;
+});
+
+describe("work asked for in a chat", () => {
+  it("starts right away in the chat's repo, says what it did there, and names both from what was asked", async () => {
+    const { runner, call, chat, say, messages, tasks } = setup();
+    const made = await chat();
+    expect(made.repo).toEqual(REPO);
+    engine.scripts.push(changes("Added a greeting."));
+    const { status, body } = await say(made.id, "Please could you add a file that says hello to everybody.");
+    expect([status, body.reply]).toEqual([202, null]);
+    await runner.settled();
+    await later();
+    expect(await messages(made.id)).toEqual(["user: Please could you add a file that says hello to everybody.", "assistant: Added a greeting."]);
+    expect(await tasks(made.id)).toMatchObject([{ id: body.work, title: "Greeting file", asked: true, state: "needs_you", repo: REPO, autonomy: "auto", waiting: { kind: "proposal" } }]);
+    expect((await call<{ session: Session }>("GET", `/sessions/${made.id}`)).body.session.title).toBe("Greeting file");
+    const [listed] = (await call<{ sessions: Session[] }>("GET", "/sessions")).body.sessions;
+    expect([listed?.replyState, listed?.needsYou]).toEqual([null, true]);
+  });
+
+  it("carries on the same work with what's said next, and keeps the changes before it apart", async () => {
+    const { runner, call, chat, say, messages, tasks } = setup();
+    const { id } = await chat();
+    engine.scripts.push(changes("Added a greeting.", "hi"), changes("It's warmer now.", "hello!"));
+    const first = await say(id, "Add a greeting.");
+    await runner.settled();
+    const second = await say(id, "Make it warmer.");
+    await runner.settled();
+    expect(second.body.work).toBe(first.body.work);
+    expect(engine.work).toEqual([null, diff("hi").trimEnd() + "\n"]);
+    expect(engine.given[1]).toContain("After seeing your changes, the person said:\nMake it warmer.");
+    expect((await messages(id)).at(-1)).toBe("assistant: It's warmer now.");
+    expect(await tasks(id)).toHaveLength(1);
+    expect((await call("GET", `/tasks/${first.body.work}/diff`)).body).toEqual({ diff: diff("hello!"), earlier: diff("hi") });
+  });
+
+  it("answers a question in words, and leaves nothing waiting", async () => {
+    const { runner, chat, say, messages, tasks } = setup();
+    const { id } = await chat();
+    engine.scripts.push(answers("It prints hello."), changes("Done."));
+    await say(id, "What does this do?");
+    await runner.settled();
+    expect((await messages(id)).at(-1)).toBe("assistant: It prints hello.");
+    const [task] = await tasks(id);
+    expect(isJustAnswered(task!)).toBe(true);
+    // New work after that, which is told what was said.
+    await say(id, "Fix it.");
+    await runner.settled();
+    expect(await tasks(id)).toHaveLength(2);
+    expect(engine.given[1]).toMatch(/^Fix it\.\n\n[\s\S]*Person: What does this do\?\n\nYou: It prints hello\./);
+  });
+
+  it("asks in the chat, and takes the next message as the answer", async () => {
+    const { runner, chat, say, messages, tasks } = setup();
+    const { id } = await chat();
+    engine.scripts.push(asks("Phone too? [options: Yes, both* | Just desktop]"), changes("Both are fixed."));
+    await say(id, "Fix the labels.");
+    await runner.settled();
+    expect((await messages(id)).at(-1)).toBe("assistant: Phone too?");
+    expect((await tasks(id))[0]).toMatchObject({ state: "needs_you", waiting: { kind: "question" } });
+    await say(id, "Yes, both");
+    await runner.settled();
+    expect(engine.given[1]).toContain("The person's answer: Yes, both");
+    expect((await messages(id)).slice(-2)).toEqual(["user: Yes, both", "assistant: Both are fixed."]);
+  });
+
+  it("hears what was said while it worked, once it stops", async () => {
+    const { runner, chat, say, messages, tasks } = setup();
+    const { id } = await chat();
+    let go = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    engine.scripts.push(
+      async function* (task, it) {
+        await held;
+        yield* changes("Added it.")(task, it);
+      },
+      changes("Blue too."),
+    );
+    const first = await say(id, "Add it.");
+    const second = await say(id, "And make it blue.");
+    expect(second.body.work).toBe(first.body.work);
+    go();
+    await runner.settled();
+    await later();
+    await runner.settled();
+    expect(engine.given).toHaveLength(2);
+    expect(engine.given[1]).toContain("And make it blue.");
+    expect((await messages(id)).at(-1)).toBe("assistant: Blue too.");
+    expect(await tasks(id)).toHaveLength(1);
+  });
+
+  it("starts new work once the changes were discarded, and again after a failure", async () => {
+    const { runner, call, chat, say, tasks } = setup();
+    const { id } = await chat();
+    engine.scripts.push(changes("Added it."), async function* () { yield { type: "failed", step: null, message: "It broke.", retryable: false }; }, changes("Added it again."));
+    const first = await say(id, "Add it.");
+    await runner.settled();
+    await call("POST", `/tasks/${first.body.work}/reject`);
+    await say(id, "Try another way.");
+    await runner.settled();
+    // Try again: the same newest message, with nothing new said.
+    await call("POST", `/sessions/${id}/replies`, { alias: "coding" });
+    await runner.settled();
+    expect((await tasks(id)).map((it) => it.state)).toEqual(["needs_you", "failed", "done"]);
+    expect(engine.given[2]).toMatch(/^Try another way\./);
+  });
+
+  it("gets a model's reply with no repo, in a work chat, and when no agent can work here", async () => {
+    const { call, chat, say } = setup();
+    expect((await say((await chat({})).id, "Hello")).body.reply).toBeTruthy();
+    const { id } = await chat();
+    expect((await call<{ session: Session }>("PATCH", `/sessions/${id}`, { repo: null })).body.session.repo).toBeNull();
+    expect((await say(id, "Hello")).body.reply).toBeTruthy();
+    blocked = "Sign in to Claude Code.";
+    expect((await say((await chat()).id, "Hello")).body.reply).toBeTruthy();
+    expect(engine.given).toEqual([]);
+  });
+
+  it("says why it can't start, and leaves no work behind", async () => {
+    const { runner, chat, say, tasks } = setup();
+    const { id } = await chat();
+    runner.hold(true);
+    const { status, body } = await say(id, "Add it.");
+    expect([status, body.error?.message]).toEqual([409, "Warpcore is updating. Start it once it's back."]);
+    expect(await tasks(id)).toEqual([]);
+  });
+});

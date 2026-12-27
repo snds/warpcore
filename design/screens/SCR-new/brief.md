@@ -7,6 +7,7 @@ experience_purpose: operational
 primary_role: ROLE-practitioner
 jobs:
   - JOB-01
+  - JOB-06
 tasks:
   - id: TASK-SCR-new.1
     goal: "Ask a question in one step"
@@ -44,11 +45,12 @@ out_of_scope:
   - "Attaching a file: the box has no way to attach yet (Sean, 2026-12-09)"
 required_elements:
   - field: "the box"
+  - field: "the repo and branch"
   - action: "Send"
   - group: "ways to start"
 panels:
   - name: "Ways to start"
-    decision: "Is this a chat, a task, or a doc?"
+    decision: "Is this a chat or a doc?"
 decisions:
   - decision: "Ask without starting a project first"
     cites: [INS-0003]

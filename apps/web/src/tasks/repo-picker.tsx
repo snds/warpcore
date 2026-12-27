@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { AdaptivePopover, Badge, Button, Command, CommandGroup, CommandInput, CommandItem, CommandList, Field, FieldDescription, FieldError, FieldLabel, FilterChip, FilterChipGroup, Icon, TextField } from "@unicron/ui";
 import { TaskRepo } from "@warpcore/contracts";
 import { NewRepoRequest, NewRepoResponse, ReposHere } from "@warpcore/contracts/this-computer";
@@ -19,7 +19,7 @@ const RECENT = 5;
 const NONE: readonly TaskRepo[] = [];
 
 type Choice = TaskRepo & { work?: boolean };
-type Account = ReposHere["accounts"][number];
+export type Account = ReposHere["accounts"][number];
 
 const github = (repo: string) => `https://github.com/${repo}`;
 /** A repo as people say it: `snds/lockdown` on GitHub, with the site's name anywhere else. */
@@ -63,7 +63,7 @@ function useRepoChoices(project: string | null, without: readonly TaskRepo[]) {
       return left;
     };
     return [
-      { heading: "This project", repos: once(projects.find((p) => p.id === project)?.repos ?? []) },
+      { heading: "In this project", repos: once(projects.find((p) => p.id === project)?.repos ?? []) },
       { heading: "Recent", repos: once(recent, RECENT) },
       { heading: "On this computer", repos: once(found.repos.map((it) => ({ remote: github(it.repo), baseRef: it.branch }))) },
       { heading: "Other projects", repos: once(projects.flatMap((p) => p.repos ?? [])) },
@@ -74,7 +74,7 @@ function useRepoChoices(project: string | null, without: readonly TaskRepo[]) {
   return { groups, accounts: found.accounts };
 }
 
-function RepoList({ project, without, none, value, onPick, onNew }: { project: string | null; without: readonly TaskRepo[]; none: boolean; value: string; onPick: (repo: TaskRepo | null) => void; onNew: (name: string, accounts: Account[]) => void }) {
+export function RepoList({ project, without = NONE, none, value, chosen: first, onPick, onNew }: { project: string | null; without?: readonly TaskRepo[]; none: boolean; value: string; /** Stands first, in place of the picked repo's own row. */ chosen?: ReactNode; onPick: (repo: TaskRepo | null) => void; onNew: (name: string, accounts: Account[]) => void }) {
   const [query, setQuery] = useState("");
   const { groups, accounts } = useRepoChoices(project, without);
   const words = query.trim().toLowerCase();
@@ -82,14 +82,15 @@ function RepoList({ project, without, none, value, onPick, onNew }: { project: s
   const wrong = !address && /:\/\/|@/.test(words);
   const find = address ? keyOf(address) : words;
   const added = address !== null && without.some((it) => keyOf(it.remote) === keyOf(address));
-  const shown = groups.map((g) => ({ ...g, repos: g.repos.filter((it) => keyOf(it.remote).includes(find)) })).filter((g) => g.repos.length > 0);
-  const listed = shown.some((g) => g.repos.some((it) => keyOf(it.remote) === find));
   const chosen = keyOf(value);
+  const shown = groups.map((g) => ({ ...g, repos: g.repos.filter((it) => keyOf(it.remote).includes(find) && !(first && !words && keyOf(it.remote) === chosen)) })).filter((g) => g.repos.length > 0);
+  const listed = shown.some((g) => g.repos.some((it) => keyOf(it.remote) === find));
   return (
     // Filtered here, not by the command list, so New repo and No repo stay first.
     <Command label="Repo" shouldFilter={false}>
       <CommandInput aria-label="Find a repo" placeholder="Find one, or paste an address" autoCapitalize="off" spellCheck={false} value={query} onValueChange={setQuery} />
       <CommandList>
+        {!words && first}
         <CommandGroup>
           {address && !listed && !added && (
             <CommandItem value="typed" onSelect={() => onPick({ remote: address, baseRef: "main" })}>
@@ -105,7 +106,7 @@ function RepoList({ project, without, none, value, onPick, onNew }: { project: s
           )}
           {none && !words && (
             <CommandItem value="none" onSelect={() => onPick(null)} aria-current={value === "" ? "true" : undefined}>
-              <Icon name="close--outline" />
+              <Icon name="folder" />
               <span className="min-w-0 flex-1 truncate">{NO_REPO}</span>
               {value === "" && <Icon name="checkmark" size="sm" />}
             </CommandItem>
@@ -144,7 +145,7 @@ const KIND_WORDS = { personal: "Personal", work: "Work" } as const;
 export const REPO_NAME_ERROR = "Use letters, numbers, dots, dashes, and underscores.";
 
 /** New repo: a name, whose it is when there's a choice, and who can see it. Create makes it on GitHub. */
-function NewRepoDialog({ startName, accounts, work, onMade, onClose }: { startName: string; accounts: Account[]; work: boolean; onMade: (repo: TaskRepo) => void; onClose: () => void }) {
+export function NewRepoDialog({ startName, accounts, work, onMade, onClose }: { startName: string; accounts: Account[]; work: boolean; onMade: (repo: TaskRepo) => void; onClose: () => void }) {
   // GitHub turns spaces into dashes, so it shows the name it will have.
   const asName = (text: string) => text.replace(/\s+/g, "-");
   const [name, setName] = useState(asName(startName));

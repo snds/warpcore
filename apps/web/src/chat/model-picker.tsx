@@ -191,16 +191,12 @@ function WorkToggle() {
  * inside the box, beside Send.
  */
 export function NewChatChoices() {
-  // Model is the menu inside the box, beside Send (page review, 2026-11-28). The three ways to start come first
+  // Model is the menu inside the box, beside Send (page review, 2026-11-28). The ways to start come first
   // (page review, New chat on a phone), on every size since the visual QA (2026-11-29): desktop had only Work.
   // Each starts the chat and the reply helps from there; no form opens (Sean, 2026-12-22).
   const { start, alias } = useConversation();
-  const here = onThisComputer(useViewer());
   return (
     <>
-      <FilterChip kind="button" data-start="task" disabled={!alias} onClick={() => void start("task")} icon="task">
-        {here ? "Plan a task" : "Start a task"}
-      </FilterChip>
       <FilterChip kind="button" data-start="doc" disabled={!alias} onClick={() => void start("doc")} icon="document">
         Write a doc
       </FilterChip>
@@ -218,39 +214,12 @@ export function repoLabel(repo: TaskView["repo"]) {
   return meta(repo.remote.replace(/^[a-z]+:\/\/[^/]+\//i, "").replace(/\.git$/, ""), repo.baseRef);
 }
 
-/** The newest task of this chat, whose repository the chip names. */
-function useLatestRepo(): TaskView["repo"] | null {
-  const { tasks } = useChatTasks();
-  return useMemo(() => {
-    const newest = [...(tasks ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
-    return newest?.repo ?? null;
-  }, [tasks]);
-}
-
-/**
- * The drawn row above a chat's composer on desktop and medium (chat workspace 03 and 07): how full the
- * context is, then the repository of the chat's newest task, which opens the context panel on Envs. The model
- * menu is inside the box, beside Send (page review, 2026-11-28).
- */
+/** Above a chat's composer on desktop and medium: how full the context is, and a connector that's down. */
 export function ChatFacts() {
-  const repo = useLatestRepo();
-  const panel = { ...useConversationPanel(), ...useContextControls() };
-  const openEnvs = () => {
-    panel.setTab("envs");
-    if (panel.placement === "beside") {
-      panel.ask("show");
-      requestAnimationFrame(() => setTimeout(() => FOCUS.tab()?.focus(), 0));
-    } else panel.setOpen(true);
-  };
   return (
     <>
       <ContextMeter />
       <ConnectorDown />
-      {repo && (
-        <FilterChip kind="button" onClick={openEnvs}>
-          {repoLabel(repo)}
-        </FilterChip>
-      )}
     </>
   );
 }

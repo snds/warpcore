@@ -83,7 +83,7 @@ export function ProjectRepos({ project }: { project: Project }) {
                   metaStyle="plain"
                   leading={<Icon name="git--repo" />}
                   title={repoWords(repo.remote)}
-                  meta={isDefault ? `${repo.baseRef} · default for new tasks` : repo.baseRef}
+                  meta={isDefault ? `${repo.baseRef} · new chats start here` : repo.baseRef}
                   menuLabel={`${repoWords(repo.remote)} actions`}
                   menu={
                     <>
@@ -149,7 +149,6 @@ export function ProjectRepos({ project }: { project: Project }) {
             Add
           </Button>
         </form>
-        {repos.length > 0 && <p className="type-caption text-muted-foreground">New tasks here start in the default repo unless they name another.</p>}
       </div>
       <div className="flex flex-col gap-3">
         <SectionHeader title="Folder" />
@@ -217,7 +216,7 @@ export function ProjectConnectors({ project, everyName }: { project: Project; ev
       <div className="flex flex-col gap-3">
         <SectionHeader title="Linear" />
         <ToggleRow
-          label="File new tasks in Linear"
+          label="File work in Linear"
           description="When this server sends tasks there. Ones already filed keep following."
           checked={linear}
           disabled={busy}

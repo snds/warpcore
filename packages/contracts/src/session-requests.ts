@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { storableText } from "./index";
+import { TaskRepo } from "./tasks";
 
 /** What only the API checks. On its own, so the web app doesn't download it. */
 
@@ -10,6 +11,8 @@ export const UpdateSessionRequest = z
     projectTag: storableText(100).nullable().optional(),
     /** Moves the conversation into a project, or out of every project with null (D17). Its tasks and docs follow. */
     projectId: z.string().uuid().nullable().optional(),
+    /** Null takes the repo off the chat, so its messages get a model's reply again. */
+    repo: TaskRepo.nullable().optional(),
     pinned: z.boolean().optional(),
     archived: z.boolean().optional(),
     /** The budget this chat uses. Null: the first that covers it. */

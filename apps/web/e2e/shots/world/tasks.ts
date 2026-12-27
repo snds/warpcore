@@ -523,11 +523,8 @@ export type TasksWorld = {
   /** The server can't run tasks (`available` false), so a plan's Start is held. Only the scenes that ask. */
   tasksUnavailable?: boolean;
   /** The server refuses a new task, in its own words. Only the scene that draws the refusal. */
-  refuseNewTask?: string;
 };
 
-/** The server's own words for a task it won't make (apps/api tasks/routes.ts). */
-export const REFUSED = "Check the task: what to do, and an https repo with a branch.";
 
 export const tasks: Area<TasksWorld> = {
   world: { tasks: TASKS, traces: TRACES, diffs: DIFFS, attention: ATTENTION },
@@ -546,7 +543,5 @@ export const tasks: Area<TasksWorld> = {
     },
     "GET /tasks/:id/diff": ({ world, params }) => (world.diffs[params.id!] === undefined ? undefined : { diff: world.diffs[params.id!] }),
     "GET /monitor/attention": ({ world }) => world.attention,
-    // New task's Plan. The scenes that press it only draw the refusal.
-    "POST /sessions/:id/tasks": ({ world }) => (world.refuseNewTask ? answer(400, { error: { code: "invalid", message: world.refuseNewTask } }) : undefined),
   },
 };

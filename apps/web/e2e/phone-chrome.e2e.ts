@@ -4,7 +4,7 @@ import { chat, task, type Task } from "./support/found";
 
 /**
  * The phone's floating chrome (Mobile 06, States 02, States 03; Warpcore U-02): the two rows, the
- * running task's strip, New task and New doc in their page heads, a second press on the active tab,
+ * running task's strip, New doc in its page head, a second press on the active tab,
  * the scrolled form, and the pushed screens. The sizes and the keyboard are in form-factors.e2e.ts.
  */
 
@@ -52,7 +52,7 @@ const topRow = (page: Page) => page.locator('[data-slot="app-frame-top-row"]');
 const bottomRow = (page: Page) => page.locator('[data-slot="app-frame-bottom-row"]');
 const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 const strip = (page: Page) => page.locator('[data-slot="accessory"]');
-/** A button in the page's own head, such as New task on Board. */
+/** A button in the page's own head, such as New doc on Docs. */
 const headButton = (page: Page, name: string) => page.locator('[data-slot="app-frame-page-head"]').getByRole("button", { name, exact: true });
 /** boundingBox doesn't wait, so wait for the thing to be drawn first: on a slow runner the top row's buttons land after the lockup. */
 const box = async (l: Locator) => {
@@ -159,12 +159,6 @@ test.describe("on a phone", () => {
   });
 
   // Docs' head makes a doc once there are some (docs.e2e.ts); empty, the empty state's New doc is the one way.
-  test("Board's head makes a task", async ({ page }) => {
-    await open(page, "/tasks");
-    await headButton(page, "New task").click();
-    await expect(page.getByRole("form", { name: "New task" })).toBeVisible();
-  });
-
   test("a swipe up on Search opens Search, as a tap does", async ({ page }) => {
     await open(page, "/docs");
     const search = bottomRow(page).getByRole("button", { name: "Search" });
@@ -240,7 +234,7 @@ test.describe("on a phone", () => {
     test(`axe finds nothing serious on Board's head, ${theme}`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
       await open(page, "/tasks");
-      await expect(headButton(page, "New task")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Board" })).toBeVisible();
       await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).map((a) => a.finished.catch(() => {}))));
       await expectNoBlockingViolations(page);
     });
@@ -264,7 +258,7 @@ test.describe("on a laptop", () => {
   test("there's no phone chrome: the sidebar holds create, Search and Settings", async ({ page }) => {
     await open(page, "/tasks");
     const places = page.getByRole("navigation", { name: "Places", exact: true });
-    for (const name of ["New task", /^Settings/]) await expect(places.getByRole("button", { name })).toBeVisible();
+    for (const name of ["New chat", /^Settings/]) await expect(places.getByRole("button", { name })).toBeVisible();
     await expect(places.getByRole("link", { name: "Search" })).toBeVisible();
     await expect(bottomRow(page)).toHaveCount(0);
     await expect(topRow(page)).toHaveCount(0);

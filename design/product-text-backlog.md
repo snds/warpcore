@@ -157,9 +157,6 @@ Supporting text that may only repeat what the screen already shows.
 | Workspace context: {…} {…}, about {…} tokens. Show what's in it | apps/web/src/tasks/context-chip.tsx:27 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
 | \~{…} tokens | apps/web/src/tasks/context-chip.tsx:49 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
 | tokens | apps/web/src/tasks/context-chip.tsx:72 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
-| Tasks never use a provider that may train on prompts. | apps/web/src/tasks/new-task.tsx:323 | **Fix:** 'train on' is a word the makers use. Say what it means for the reader.<br>**Fix:** 'prompts' is a word the makers use. Say what it means for the reader. |
-| Stops at the cap. | apps/web/src/tasks/new-task.tsx:398 | **Fix:** 'Stops' has no subject. Say what does this.<br>**Fix:** 'the cap' is a word the makers use. Say what it means for the reader. |
-| You check the plan before it starts, and review the changes before anything lands. | apps/web/src/tasks/new-task.tsx:404 | **Fix:** 'You check' tells the reader what they do. Name the control or the result instead.<br>**Fix:** 'lands' is a word the makers use. Say what it means for the reader. |
 | No repo | apps/web/src/tasks/repo-picker.tsx:13 | **Fix:** 'repo' is a word the makers use. Say what it means for the reader. |
 | Find a repo | apps/web/src/tasks/repo-picker.tsx:91 | **Fix:** 'repo' is a word the makers use. Say what it means for the reader. |
 | New repo “{…}” | apps/web/src/tasks/repo-picker.tsx:103 | **Fix:** 'repo' is a word the makers use. Say what it means for the reader. |

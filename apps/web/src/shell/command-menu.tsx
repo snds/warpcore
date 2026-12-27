@@ -48,7 +48,7 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "About", icon: "information", path: settingsPath("about"), also: "settings updates version" },
 ];
 
-const NEW: CreateKind[] = ["chat", "doc", "task"];
+const NEW: CreateKind[] = ["chat", "doc"];
 
 /** The stored choice, in the same words Settings › General uses. */
 const THEMES: { theme: Theme; label: string; icon: IconName; also: string }[] = [
