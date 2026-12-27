@@ -2,7 +2,7 @@ import { EngineEvent, type SandboxHandle, type SandboxOutput, TaskSpec, engineSt
 import { describe, expect, it } from "vitest";
 import { INJECTION_FIXTURES } from "../prompt/injection-fixtures";
 import { DATA_RULE } from "../prompt/quote";
-import { SYSTEM_NOTE, createClaudeCodeAdapter, judgePrompt, resumePrompt } from "./claude-code";
+import { SYSTEM_NOTE, createClaudeCodeAdapter, judgePrompt, resumePrompt, PAST_PLAN } from "./claude-code";
 import { parseClaudeLine, stepTitle } from "./claude-code-stream";
 import { runTask } from "./run-task";
 import { composeTaskFile, parseTaskFile } from "./task-file";
@@ -659,6 +659,15 @@ describe("claude code adapter", () => {
     it("says when the spend cap is reached, doesn't retry it, and quotes no key", async () => {
       const event = await last({ lines: [result("API Error: 422 Budget has been exceeded! Key=x (sk-...McQQ)", { is_error: true })] });
       expect(event).toEqual({ type: "failed", step: null, message: "The task reached its spend cap.", retryable: false });
+    });
+
+    it("stops where the plan is used up and the person would pay, unless that's allowed", async () => {
+      const says = (info: object) => JSON.stringify({ type: "rate_limit_event", rate_limit_info: info });
+      const run = async (info: object, mayPay?: (taskId: string) => boolean) =>
+        (await drain(createClaudeCodeAdapter({ mayPay }).start(TASK, new FakeSandbox({ lines: [says(info), turn("m1", text("x")), result("Done")] })))).at(-1);
+      const pays = { status: "allowed", isUsingOverage: true };
+      expect(await run(pays, () => false)).toMatchObject({ type: "failed", message: PAST_PLAN, retryable: false });
+      for (const it of [await run(pays, () => true), await run(pays), await run({ status: "allowed_warning", isUsingOverage: false }, () => false)]) expect(it).not.toMatchObject({ type: "failed" });
     });
 
     it("reports an engine error, scrubbed, as retryable", async () => {

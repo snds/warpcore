@@ -1,3 +1,4 @@
+import { paysPastPlan } from "../../engines/claude-code-stream";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -237,7 +238,7 @@ export function createClaudeCode({ folder, parts = { find: () => findProgram("cl
 
     stop: () => void busy?.kill(),
 
-    async stream(alias: string, messages: ChatMessage[], signal: AbortSignal, { quick }: { quick: boolean }): Promise<GatewayStream> {
+    async stream(alias: string, messages: ChatMessage[], signal: AbortSignal, { quick, mayPay = false }: { quick: boolean; mayPay?: boolean }): Promise<GatewayStream> {
       if (!file) throw new GatewayError("unreachable");
       signal.throwIfAborted();
       const model = quick ? SMALL : claudeModelFor(alias);
@@ -273,9 +274,9 @@ export function createClaudeCode({ folder, parts = { find: () => findProgram("cl
           }
           const limit = limitSaid(value);
           if (limit) limit.close ? warned.add(limit.id) : warned.delete(limit.id);
-          const read = readLine(value);
+          const read = !mayPay && paysPastPlan(value) ? { failed: true } : readLine(value);
           if (read && "failed" in read) {
-            // Most often the sign-in or the plan's limit. The next look says which; the next provider answers meanwhile.
+            // Most often the sign-in or the plan's limit, also when Claude Code would go on past it at the person's cost. The next look says which; the next provider answers meanwhile.
             lookedAt = 0;
             child.kill();
             throw new GatewayError("gateway_error");

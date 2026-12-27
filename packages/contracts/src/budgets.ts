@@ -15,15 +15,25 @@ export const Budget = z
     agentId: z.string().min(1).max(100),
     /** Stop when this share of the plan is left. Null: use all of it. */
     keepPercent: z.number().int().min(0).max(100).nullable(),
-    /** Stop when Warpcore's work on this agent has cost this much since Monday, by any budget. Null: no cap. */
+    /**
+     * What the person pays once the plan itself is used up, as a budget of its own: "Claude, past the plan". It needs a
+     * limit: `capUsd` a month, or `keepCredits` where the agent sells credits.
+     */
+    pastPlan: z.boolean().default(false),
+    /** Stop when Warpcore's work on this agent has cost this much in `capEvery`, by any budget. Past the plan: what the agent says was spent there this month, anywhere. Null: no cap. */
     capUsd: z.number().positive().max(10_000).nullable(),
+    /** `week` starts on Monday, `month` on the 1st. */
+    capEvery: z.enum(["week", "month"]).default("week"),
+    /** Stop when this many bought credits are left. */
+    keepCredits: z.number().nonnegative().nullable().default(null),
     /** Empty, with no projects either: anything. */
     uses: z.array(BudgetUse).max(3),
     projectIds: z.array(Id).max(100),
     /** Never taken over to by itself: when the one before it stops, the person is asked. For what costs money, or a smaller model. */
     asksFirst: z.boolean(),
   })
-  .strict();
+  .strict()
+  .refine((it) => !it.pastPlan || it.capUsd !== null || it.keepCredits !== null, "paid use past a plan needs a limit");
 export type Budget = z.infer<typeof Budget>;
 
 /** GET and PUT /api/budgets. A PUT replaces all of it. */
@@ -42,10 +52,11 @@ export type Budgets = z.infer<typeof Budgets>;
  * - `kept`: what's left is the share it keeps.
  * - `used-up`: the agent's own limit is reached.
  * - `would-cost`: the same, and going on would be paid extra use.
- * - `cap`: its dollars are spent.
+ * - `cap`: its dollars are spent, or its credits are down to what it keeps.
+ * - `paid-off`: past the plan, and paid use is switched off at the agent.
  * - `signed-out`: the agent isn't connected.
  */
-export const BudgetStop = z.enum(["kept", "used-up", "would-cost", "cap", "signed-out"]);
+export const BudgetStop = z.enum(["kept", "used-up", "would-cost", "cap", "paid-off", "signed-out"]);
 export type BudgetStop = z.infer<typeof BudgetStop>;
 
 export const BudgetPaused = z.object({

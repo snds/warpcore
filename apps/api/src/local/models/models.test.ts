@@ -23,7 +23,7 @@ beforeEach(async () => void (dir = await mkdtemp(join(tmpdir(), "warpcore-models
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 /** A stand-in for the real program: signed in once `signed-in` exists, and it answers with what it was given. */
-async function program(answer: "ok" | "limit" | "slow" = "ok") {
+async function program(answer: "ok" | "limit" | "slow" | "pays" = "ok") {
   const file = join(dir, "claude");
   await writeFile(
     file,
@@ -48,6 +48,7 @@ else {
     say({ type: "system", subtype: "init" });
     say({ type: "stream_event", event: { type: "message_start", message: { model: "claude-sonnet-test" } } });
     const text = (text) => say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
+    if (${JSON.stringify(answer)} === "pays") say({ type: "rate_limit_event", rate_limit_info: { status: "allowed", rateLimitType: "five_hour", overageStatus: "allowed", isUsingOverage: true } });
     text(system + "|" + prompt + "|" + args[args.indexOf("--model") + 1]);
     if (${JSON.stringify(answer)} === "slow") setInterval(() => text("."), 20);
     else say({ type: "result", subtype: "success", is_error: false, total_cost_usd: 1, usage: { input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 } });
@@ -108,6 +109,15 @@ describe("Claude Code on this computer", () => {
     expect([stream.model, stream.routing]).toEqual(["claude-code/claude-sonnet-test", "primary"]);
     expect(await read(stream)).toEqual({ text: "Be brief.|Hi|opus", usage: { inputTokens: 5, outputTokens: 4, costUsd: null, estimatedUsd: 1 } });
     expect((await read(await it.gateway.stream("general", hi, never, { thinking: false }))).text).toMatch(/\|haiku$/);
+  });
+
+  it("stops where Claude Code would go on past the plan at the person's cost, unless a budget covers that", async () => {
+    await signIn();
+    const it = await models({ claude: await claude("pays") });
+    const ask = async (pastPlan?: string[]) => (await read(await it.gateway.stream("strongest", hi, never, { pastPlan }))).text;
+    await expect(ask()).rejects.toThrow();
+    await expect(ask(["chatgpt"])).rejects.toThrow();
+    expect(await ask(["claude-code"])).toBe("Be brief.|Hi|opus");
   });
 
   it("says what's left of the plan without asking a model, and fails when it no longer answers that", async () => {

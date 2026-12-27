@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Checkpoint, type EngineAdapter, type EngineEvent, isJustAnswered, type Message, type Session, type TaskSpec, type TaskView } from "@warpcore/contracts";
+import type { Budget } from "@warpcore/contracts/budgets";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import { agentsForWork, STOPPED } from "../budgets/for-work";
@@ -223,14 +224,14 @@ describe("work asked for in a chat", () => {
 });
 
 describe("work asked for in a chat, inside a budget", () => {
-  const budget = (agentId: string) => ({ id: randomUUID(), name: agentId, agentId, keepPercent: null, capUsd: null, uses: [], projectIds: [], asksFirst: false });
+  const budget = (agentId: string): Budget => ({ id: randomUUID(), name: agentId, agentId, keepPercent: null, pastPlan: false, capUsd: null, capEvery: "week", keepCredits: null, uses: [], projectIds: [], asksFirst: false });
   const plan = budget("claude-code");
   const paid = budget("openrouter");
   const stopped: Choice = { paused: { budget: plan, why: "used-up", until: null, goOn: [paid] } };
   /** The plan is used up, so only the paid one that's picked goes on. */
   const usedUp = () => {
     const it = createBudgets({ db, usage: async () => ({}) as never, can: () => true });
-    const choose = vi.fn<BudgetService["choose"]>(async (_who, work) => (work.picked === paid.id ? { budget: paid, agents: ["openrouter"] } : stopped));
+    const choose = vi.fn<BudgetService["choose"]>(async (_who, work) => (work.picked === paid.id ? { budget: paid, agents: ["openrouter"], pastPlan: ["openrouter"] } : stopped));
     return { ...it, choose };
   };
 
@@ -251,6 +252,7 @@ describe("work asked for in a chat, inside a budget", () => {
     // The run asks again as it starts, with the same pick.
     const who = agentsForWork({ budgets, tasks: createTaskStore(db), sessions: createSessionStore(db), order: () => ["claude-code"] });
     expect(await who("coding", again.body.work)).toEqual({ agents: ["openrouter"] });
+    expect([budgets.mayPay(again.body.work, "openrouter"), budgets.mayPay(again.body.work, "claude-code")]).toEqual([true, false]);
     await runner.settled();
     await later();
     // Saying more goes on with the same work, so it's stopped in the same way, and the changes stay.

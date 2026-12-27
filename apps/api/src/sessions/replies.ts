@@ -64,7 +64,7 @@ type Running = Reply & {
   /** Work conversations never reach a hosted provider (dec-08). */
   localOnly: boolean;
   /** Who may answer, by the chat's budget. Null: anyone, in the order in Settings. */
-  agents: string[] | null;
+  only: { agents: string[]; pastPlan: string[] } | null;
   /** What this reply's model may call. */
   tools: ChatTool[];
   /** Continue: the words a cut-off reply had written, which this one carries on from. */
@@ -188,7 +188,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
   };
 
   /** The gateway for a reply and the small jobs that come with it: all of them stay inside its budget. */
-  const within = (reply: Running) => onlyAgents(gateway!, reply.agents);
+  const within = (reply: Running) => onlyAgents(gateway!, reply.only);
 
   /** Work conversations stay on this computer, so no budget has a say in them. */
   const budgetFor = async (ownerSub: string, session: Session, alias: string, use: BudgetUse, once?: string): Promise<Choice | null> =>
@@ -500,7 +500,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const choice = await budgetFor(ownerSub, session, alias, "chats");
       // Its budget has stopped, and a tidier draft isn't worth asking about.
       if (choice && "paused" in choice) return null;
-      return rewriteDraft(onlyAgents(gateway, choice?.agents ?? null), alias, draft, session.partition === "work");
+      return rewriteDraft(onlyAgents(gateway, choice), alias, draft, session.partition === "work");
     },
 
     /** What the chat's next reply would use. Null: it isn't the owner's. */
@@ -567,7 +567,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         projectId: session.projectId,
         sources: null,
         localOnly: session.partition === "work",
-        agents: null,
+        only: null,
         tools: chatTools.filter((tool) => tool.allowed?.(session) ?? true),
         resumeFrom,
         events: [{ type: "phase", phase: "starting" }],
@@ -599,7 +599,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           });
           if (choice === "failed") return finish(reply, "failed", { type: "error", code: "internal", message: FAILURE_TEXT.internal, partial: null });
           if (choice && "paused" in choice) return finish(reply, "failed", { type: "error", code: "budget_paused", message: FAILURE_TEXT.budget_paused, partial: null });
-          reply.agents = choice?.agents ?? null;
+          reply.only = choice;
           await run(reply, await prepare(reply, messages!));
         })
         // Whatever happened, the reply is a message now, or nothing: no draft stays to be recovered twice.
