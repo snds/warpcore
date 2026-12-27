@@ -16,7 +16,7 @@ import { tracer, tracerFromEnv, useTracer } from "./telemetry";
 import { LOCAL_IDENTITY } from "./local/door";
 import { APP_SIGNED_IN, createLocal, SIGNED_IN } from "./local/local";
 import { createProviders } from "./providers";
-import { createChatGpt } from "./local/models/chatgpt";
+import { CHATGPT, createChatGpt } from "./local/models/chatgpt";
 import { createClaudeCode } from "./local/models/claude-code";
 import { createHelper } from "./local/models/helper";
 import { createLocalModels } from "./local/models/models";
@@ -72,6 +72,10 @@ import { createAutomationStore } from "./automations/store";
 import { type AutomationRuntime, createScheduler } from "./automations/scheduler";
 import { createBrains } from "./brain/service";
 import { CLAUDE_CODE } from "./local/models/claude-code";
+import { JOBS } from "./local/models/catalog";
+import { createCodexAdapter } from "./engines/codex";
+import type { ModelUse } from "./engines/claude-code-stream";
+import { createWorkers, NO_AGENT } from "./local/tasks/agents";
 import { createBudgets } from "./budgets/service";
 import { countedGateway, createUsageCounts } from "./usage/counts";
 import { createUsage, serverAgents } from "./usage/service";
@@ -132,19 +136,28 @@ const serverProviders = config.providerAdmin ? createProviders(config.providerAd
 const usage = createUsage({ counts: createUsageCounts(db), agents: localModels ? localModels.agents : serverAgents(serverProviders) });
 const counted = (gateway: Gateway) => tracedGateway(countedGateway(gateway, usage.add));
 const chatGateway = localModels ? counted(localModels.gateway) : config.gateway ? counted(createGateway(config.gateway)) : null;
-// On one computer there's no VM and no key service: the person's own Claude Code works in a copy of the repo.
+// On one computer there's no VM and no key service: the person's own agents work in a copy of the repo.
 const computer =
   local?.folder && localModels && tools
-    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null, signIn: tools.signInFor })
+    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null, signIn: tools.signInFor })
     : null;
+const usedBy = (provider: string) => (used: ModelUse[]) => used.forEach((it) => usage.add({ provider, ...it, model: it.model === "auto" ? `${provider}/auto` : it.model }));
+/** Whether anyone who can work in a repo is signed in here, for any job. */
+const worksInRepos = () => [CLAUDE_CODE, CHATGPT].some((id) => JOBS.some(({ alias }) => localModels?.can(id, alias)));
 const taskParts =
   computer && localModels
     ? {
-        adapter: createClaudeCodeAdapter({ place: computer.place, onUsed: (used) => used.forEach((it) => usage.add({ provider: CLAUDE_CODE, ...it })) }),
+        adapter: createWorkers(
+          {
+            [CLAUDE_CODE]: { adapter: createClaudeCodeAdapter({ place: computer.claude.place, onUsed: usedBy(CLAUDE_CODE) }), blocked: computer.claude.blocked },
+            [CHATGPT]: { adapter: createCodexAdapter({ place: computer.chatGpt.place, onUsed: usedBy(CHATGPT) }), blocked: computer.chatGpt.blocked },
+          },
+          localModels.order,
+        ),
         sandboxes: computer.sandboxes,
         // The person's plan pays, so there's no key to make and nothing to count.
         keys: { issue: async () => "", revoke: async () => null },
-        blocked: () => (localModels.claudeProgram() ? null : "Tasks run on Claude Code. Sign in to it in Settings, under Providers."),
+        blocked: () => (worksInRepos() ? null : NO_AGENT),
       }
     : serverTasks;
 // Accept applies approved changes through GitHub: with a token only the server holds, never the VM, or with the
@@ -154,7 +167,7 @@ const applier = createApplier({
   personalOwners: tools ? [] : (config.github?.personalOwners ?? []),
 });
 // T1.8: queued tasks wait while the model gateway can't be reached.
-const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: computer ? async () => localModels?.claudeProgram() != null : (chatGateway?.reachable ?? null), ...(local && { cutOff: "Warpcore closed while this task ran. Start it again to try once more." }) });
+const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: computer ? async () => worksInRepos() : (chatGateway?.reachable ?? null), ...(local && { cutOff: "Warpcore closed while this task ran. Start it again to try once more." }) });
 await runner.recover();
 const stopFollowingGaming = runner.followGaming();
 const stopGamingPoll = gamingSignal?.start() ?? (() => undefined);

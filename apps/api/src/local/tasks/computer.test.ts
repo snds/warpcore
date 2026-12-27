@@ -55,7 +55,7 @@ function setUp(env: Record<string, string> = {}, { sandbox = true } = {}) {
   const run = async (over: object = {}) => {
     const events: EngineEvent[] = [];
     const task = TaskSpec.parse({ id: "0f8fad5b-d9cb-469f-a165-70867728950e", sessionId: null, engine: "claude-code", alias: "coding", instructions: "Say hi", repo: { remote: "https://github.invalid/a/b", baseRef: "main" }, ...over });
-    for await (const event of runTask(task, { adapter: createClaudeCodeAdapter({ place: computer.place }), sandboxes: computer.sandboxes, keys: { issue: async () => "", revoke: async () => null } })) events.push(event);
+    for await (const event of runTask(task, { adapter: createClaudeCodeAdapter({ place: computer.claude.place }), sandboxes: computer.sandboxes, keys: { issue: async () => "", revoke: async () => null } })) events.push(event);
     return events;
   };
   return { dir, root, mine, git, computer, run, heard: () => JSON.parse(readFileSync(seen, "utf8")) as { args: string[]; prompt: string; cwd: string; env: Record<string, string> } };
@@ -126,7 +126,7 @@ describe.runIf(posix)("a task on this computer", () => {
 
   it("carries earlier changes on, after a question", async () => {
     const t = setUp({ DO: "echo one > one.txt", SAY: "NEEDS_INPUT: Which name?" });
-    const adapter = createClaudeCodeAdapter({ place: t.computer.place });
+    const adapter = createClaudeCodeAdapter({ place: t.computer.claude.place });
     const task = TaskSpec.parse({ id: "0f8fad5b-d9cb-469f-a165-70867728950e", sessionId: null, engine: "claude-code", alias: "coding", instructions: "Go", ...LOCAL });
     const first = await t.computer.sandboxes.create({ repo: LOCAL.repo });
     const events: EngineEvent[] = [];
@@ -177,7 +177,9 @@ describe.runIf(posix)("a task on this computer", () => {
   it("says what's missing, in words for the person", async () => {
     await expect(setUp().run({ repo: { remote: "https://github.com/a/b", baseRef: "nope" } })).rejects.toMatchObject({ said: NO_REPO_HERE });
     const old = createComputer(mkdtempSync(join(tmpdir(), "old-")), { claude: () => "/bin/claude", ask: async () => "2.1.300 (Claude Code)" });
-    await expect(old.sandboxes.create({ repo: null })).rejects.toMatchObject({ said: TOO_OLD });
+    const copy = await old.sandboxes.create({ repo: null });
+    expect(await old.claude.blocked(copy)).toBe(TOO_OLD);
+    await copy.stop();
   });
 });
 

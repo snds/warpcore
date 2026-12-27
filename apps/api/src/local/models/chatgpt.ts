@@ -19,10 +19,13 @@ import { command, environment, findProgram } from "./programs";
  */
 export const CHATGPT = "chatgpt";
 /** The model is the one OpenAI recommends for the person's plan. A job only sets how hard it thinks. */
-const EFFORT: Record<string, "low" | "medium" | "high"> = { general: "medium", coding: "medium", strongest: "high" };
+export const EFFORT: Record<string, "low" | "medium" | "high"> = { general: "medium", coding: "medium", strongest: "high" };
 export const chatGptModels = Object.keys(EFFORT).map((alias) => ({ alias, model: `${CHATGPT}/auto` }));
 
-const OFF = "apps browser_use browser_use_external browser_use_full_cdp_access code_mode_host computer_use daemon_auto_start daemon_updates external_agent_memory_import goals hooks image_generation in_app_browser memories plugins remote_plugin shell_snapshot shell_tool skill_mcp_dependency_install sleep_tool tool_suggest unified_exec view_image workspace_dependencies worktrees".split(" ");
+/** Everything Codex has that Warpcore has no use for, in a chat or a repo. */
+export const OFF = "apps browser_use browser_use_external browser_use_full_cdp_access computer_use daemon_auto_start daemon_updates external_agent_memory_import goals hooks image_generation in_app_browser memories plugins remote_plugin shell_snapshot skill_mcp_dependency_install sleep_tool tool_suggest view_image workspace_dependencies worktrees".split(" ");
+/** What runs scripts and commands: off in a chat, and what work in a repo is done with. */
+export const RUNNERS = ["code_mode_host", "shell_tool", "unified_exec"];
 /** Written before every start, so nothing else can settle in it. */
 const SETTINGS = `# Written by Warpcore. Your own Codex settings are in ~/.codex and aren't used here.
 web_search = "disabled"
@@ -43,7 +46,7 @@ include_instructions = false
 [skills.bundled]
 enabled = false
 [features]
-${OFF.map((it) => `${it} = false`).join("\n")}
+${[...OFF, ...RUNNERS].map((it) => `${it} = false`).join("\n")}
 `;
 const NO_TOOLS = "You can't run code, read files or use tools here. Answer in text.";
 /** If one of these ever starts, the settings above no longer hold, so the reply stops there. */
@@ -148,6 +151,7 @@ export function createChatGpt({ folder, fetchFn = fetch, parts = { find: () => f
   let lookedAt = 0;
   let looking: Promise<void> | null = null;
   let busy: AbortController | null = null;
+  let getting: Promise<string> | null = null;
 
   /** Warpcore's own copy, else the one the person has. */
   const program = async () => (await parts.own(programs)) ?? (await parts.find());
@@ -281,6 +285,14 @@ export function createChatGpt({ folder, fetchFn = fetch, parts = { find: () => f
       } finally {
         child.kill();
       }
+    },
+
+    /** For work in a repo: the program, and the folder that holds its sign-in, which only the program reads. */
+    async forWork(): Promise<{ file: string; home: string } | null> {
+      if (state !== "ready") return null;
+      // Always Warpcore's own copy: its limits were checked against that version. The person's may be any.
+      const file = (await parts.own(programs, true)) ?? (await (getting ??= parts.download(programs, { fetchFn, signal: AbortSignal.timeout(DOWNLOAD_MS), onProgress: () => undefined }).finally(() => (getting = null))));
+      return { file, home };
     },
 
     stop: () => busy?.abort(),

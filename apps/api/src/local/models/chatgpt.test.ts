@@ -1,4 +1,4 @@
-import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -169,7 +169,20 @@ describe("a ChatGPT plan on this computer", () => {
     const folder = join(dir, "program");
     const fetchFn = vi.fn(async () => new Response(body, { headers: { "content-length": String(body.length) } }));
     await expect(downloadCodex(folder, { fetchFn, signal: never, onProgress: () => {} })).rejects.toThrow("isn't the published Codex");
-    expect(await there(folder)).toBe(false);
+    expect(await readdir(folder)).toEqual([]);
+  });
+
+  it("works in a repo with its own Codex only, and gets the parts an older copy left out once", async () => {
+    const good = await codex();
+    const own = vi.fn<ChatGptParts["own"]>(async (_, whole) => (whole ? null : good));
+    const download = vi.fn<ChatGptParts["download"]>(async () => good);
+    expect(await (await chatGpt("ok", { own, download })).forWork()).toBeNull();
+    await signedIn();
+    const it = await chatGpt("ok", { own, download });
+    await it.look();
+    const both = await Promise.all([it.forWork(), it.forWork()]);
+    expect(both).toEqual([{ file: good, home: join(dir, "own", "home") }, { file: good, home: join(dir, "own", "home") }]);
+    expect(download).toHaveBeenCalledTimes(1);
   });
 });
 

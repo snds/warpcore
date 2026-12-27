@@ -461,6 +461,10 @@ export function createLocalModels({
     can: (id: string, alias: string) => (view.routes[alias] ?? []).some((it) => it.provider === id),
     /** The Claude Code that tasks run on: its file while it's signed in and in use here, or null. */
     claudeProgram: () => (view.list.providers.some((it) => it.id === CLAUDE_CODE && it.connected) ? claudeCode.program() : null),
+    /** Codex, for work in a repo, while ChatGPT is signed in and in use here. */
+    codexProgram: async () => (view.list.providers.some((it) => it.id === CHATGPT && it.connected) ? chatGpt.forWork() : null),
+    /** Who answers for a job, in the person's order. */
+    order: (alias: string) => [...new Set((view.routes[alias] ?? []).map((it) => it.provider))],
     thisComputer: {
       status: async () => {
         await refresh();

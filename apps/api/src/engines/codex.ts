@@ -8,6 +8,8 @@ import {
   STRAY_TOOL_TAG,
   SYSTEM_NOTE,
   TASK_PATH,
+  type EnginePlace,
+  type Launch,
   type StepLog,
   captureDiff,
   changedFiles,
@@ -19,6 +21,7 @@ import {
   scrub,
   writeFile,
 } from "./claude-code";
+import type { ModelUse } from "./claude-code-stream";
 import { CallGuard, type Halt, haltFor, watchSilence } from "./run-guard";
 import { composeTaskFile, parseTaskFile } from "./task-file";
 
@@ -91,7 +94,7 @@ const Line = z.discriminatedUnion("type", [
   z.object({ type: z.literal("item.started"), item: Item }).passthrough(),
   z.object({ type: z.literal("item.updated"), item: Item }).passthrough(),
   z.object({ type: z.literal("item.completed"), item: Item }).passthrough(),
-  z.object({ type: z.literal("turn.completed") }).passthrough(),
+  z.object({ type: z.literal("turn.completed"), usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }).passthrough().optional() }).passthrough(),
   z.object({ type: z.literal("turn.failed"), error: z.object({ message: z.string() }).passthrough().optional() }).passthrough(),
   z.object({ type: z.literal("error"), message: z.string().optional() }).passthrough(),
 ]);
@@ -123,10 +126,32 @@ export type CodexOptions = {
   bin?: string;
   silence?: { modelMs?: number; toolMs?: number };
   guard?: { loop?: number; retry?: number };
+  /** Where it runs. A VM, unless said. */
+  place?: EnginePlace;
+  /** Told what a run used, once its turn completes. Codex doesn't say which model answered. */
+  onUsed?: (used: ModelUse[]) => void;
 };
 
 export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
   const bin = options.bin ?? "codex";
+  const inVm: Pick<EnginePlace, "work"> = {
+    async work(sandbox, alias, prompt) {
+      // Codex has no flag for extra system instructions, so they lead the prompt, as the task's own note does.
+      await writeFile(sandbox, TASK_PATH, `${SYSTEM_NOTE}\n\n${prompt}`);
+      await collect(sandbox, ["mkdir", "-p", CODEX_HOME]);
+      // The prompt on stdin, with `-`: a prompt argument as well would make it read stdin too, and append it.
+      const command = [
+        "sh",
+        "-c",
+        'p="$0"; b="$1"; shift; exec "$b" exec --json --ephemeral --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$@" - < "$p"',
+        TASK_PATH,
+        bin,
+        ...codexOverrides(sandbox.gateway.baseUrl, alias),
+      ];
+      return { command, options: { env: { CODEX_HOME, WARPCORE_GATEWAY_KEY: sandbox.gateway.apiKey, NO_COLOR: "1" }, cwd: sandbox.workdir } };
+    },
+  };
+  const place = options.place;
   const runs = new Map<string, Run>();
 
   async function* execute(input: RunInput, sandbox: SandboxHandle): AsyncGenerator<EngineEvent> {
@@ -192,27 +217,16 @@ export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
     }
 
     try {
+      let launch: Launch;
       try {
-        base = await restoreWork(sandbox, input.work);
-        // Codex has no flag for extra system instructions, so they lead the prompt, as the task's own note does.
-        await writeFile(sandbox, TASK_PATH, `${SYSTEM_NOTE}\n\n${resumePrompt(input.text, input.stepLog, input.work !== null)}`);
-        await collect(sandbox, ["mkdir", "-p", CODEX_HOME]);
+        base = await restoreWork(sandbox, input.work, place?.patch);
+        launch = await (place ?? inVm).work(sandbox, input.alias, resumePrompt(input.text, input.stepLog, input.work !== null));
       } catch (error) {
         yield { type: "failed", step: null, message: clip(error instanceof Error ? error.message : "the sandbox failed", 10_000), retryable: false };
         return;
       }
 
-      // The prompt on stdin, with `-`: a prompt argument as well would make it read stdin too, and append it.
-      const command = [
-        "sh",
-        "-c",
-        'p="$0"; b="$1"; shift; exec "$b" exec --json --ephemeral --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "$@" - < "$p"',
-        TASK_PATH,
-        bin,
-        ...codexOverrides(sandbox.gateway.baseUrl, input.alias),
-      ];
-      const env = { CODEX_HOME, WARPCORE_GATEWAY_KEY: sandbox.gateway.apiKey, NO_COLOR: "1" };
-      const output = sandbox.exec(command, { env, cwd: sandbox.workdir })[Symbol.asyncIterator]();
+      const output = sandbox.exec(launch.command, launch.options)[Symbol.asyncIterator]();
       run.stop = async () => {
         await output.return?.();
       };
@@ -269,6 +283,7 @@ export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
             buffered = buffered.slice(at + 1);
             if (!line) continue;
             if (line.type === "turn.completed") {
+              if (!completed && line.usage) options.onUsed?.([{ model: "auto", inputTokens: line.usage.input_tokens, outputTokens: line.usage.output_tokens, costUsd: null }]);
               completed = true;
               silence.stop();
             } else if (line.type === "turn.failed") {
@@ -354,7 +369,7 @@ export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
       }
       const finalStep = (open as { step: number }).step;
       const lastLine = said.trim().split("\n").at(-1) ?? "";
-      const question = QUESTION.exec(lastLine)?.[1] ?? (run.pauseAsked || halted ? null : await judgedQuestion(sandbox, input.alias, input.text, said, run));
+      const question = QUESTION.exec(lastLine)?.[1] ?? (run.pauseAsked || halted ? null : await judgedQuestion(sandbox, input.alias, input.text, said, run, place));
       if (run.cancelAsked) return;
       if (question) {
         yield* fileEvents(finalStep);

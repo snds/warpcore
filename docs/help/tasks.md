@@ -35,14 +35,15 @@ starts it. **Cancel task** ends it before anything runs; New task from this one 
 ## Where it runs
 
 On a server, each task gets its own small virtual machine. On one computer, with no server, your own
-signed-in Claude Code does the work, and your Claude plan pays for it.
+signed-in Claude Code or ChatGPT does the work, and that plan pays for it. The first of them in your
+order (Settings, Providers) does it.
 
 | On one computer | |
 |---|---|
-| You need | Claude Code 2.1.345 or later, signed in (Settings, Providers), and git. |
+| You need | Git, and Claude Code 2.1.345 or later or ChatGPT, signed in (Settings, Providers). |
 | It works in | A new copy of the repo, from GitHub or from the copy on your computer. Your own folder is never touched. Commits you haven't pushed may not be in it. |
-| It can't | Read or change your other files, or reach any site but npm's. This is Claude Code's own sandbox, which holds less firmly than a virtual machine. |
-| Commands | On a Mac, and on Linux with `bubblewrap` and `socat`. On Windows it can only read and edit files, so it can't run tests. |
+| It can't | Read or change your other files, or reach any site but npm's. This is the agent's own sandbox, which holds less firmly than a virtual machine. |
+| Commands | On a Mac, and on Linux with `bubblewrap` and `socat`. On Windows, Claude Code can only read and edit files, so it can't run tests, and ChatGPT can't work in a repo yet. |
 | Approve | Always opens a pull request, with the GitHub sign-in this computer already has. |
 | Keep Warpcore open | Quitting ends a running task, and its work is lost. |
 
