@@ -55,6 +55,7 @@ import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
 import type { WorkspaceContext } from "./workspace/context";
+import type { UsageService } from "./usage/service";
 import { updateRoutes } from "./updates/routes";
 import type { Updates } from "./updates/service";
 import type { Identity } from "@warpcore/contracts";
@@ -126,6 +127,8 @@ export function createApp(
   gitHub = false,
   /** Settings › Connectors: other apps each person's chats can use. */
   connectedApps: ConnectedApps | null = null,
+  /** What each agent has used, and what's left. */
+  usage: UsageService | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -282,6 +285,10 @@ export function createApp(
       return back("failed");
     }
   });
+
+  app.get("/usage", async (c) =>
+    usage ? c.json(await usage.read()) : c.json<ApiError>({ error: { code: "not_found", message: "No agents are connected here." } }, 404),
+  );
 
   /** Not a fault, so not a 503: the page says it isn't counted instead of offering to try again. */
   const untracked = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "Spending isn't tracked on this computer." } }, 404);

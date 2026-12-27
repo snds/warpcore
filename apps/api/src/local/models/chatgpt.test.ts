@@ -37,6 +37,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   const answer = (result) => say({ id, result });
   if (method === "initialize") answer({});
   if (method === "account/read") answer({ account: fs.existsSync(auth) ? { type: "chatgpt" } : null });
+  if (method === "account/rateLimits/read") answer({ rateLimits: { limitId: "codex", primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: null }, secondary: null } });
   if (method === "account/logout") { fs.rmSync(auth); answer({}); }
   if (method === "account/login/start") {
     answer({ type: "chatgpt", loginId: "1", authUrl: "https://auth.openai.com/oauth/authorize?x=1" });
@@ -85,6 +86,10 @@ const read = async (stream: GatewayStream) => {
 };
 
 describe("a ChatGPT plan on this computer", () => {
+  it("says what's left of the plan", async () => {
+    expect(await (await signedIn()).left()).toMatchObject({ left: "known", limits: [{ period: "hours", hours: 5, leftPercent: 75 }] });
+  });
+
   it("answers a chat with nothing it can run, and says how much was used but no cost", async () => {
     const it = await signedIn();
     const reply = await it.stream("strongest", hi, never, { quick: false });

@@ -5,10 +5,13 @@ import { z } from "zod";
  * untrusted content, so a line is parsed here or dropped, and anything unrecognized is dropped too: a
  * new kind of line from a new version shouldn't stop a task.
  */
+/** What one model did in a run. The cost is what a key would have paid. */
+export type ModelUse = { model: string; inputTokens: number; outputTokens: number; costUsd: number | null };
+
 export type ClaudeLine =
   | { kind: "turn"; messageId: string | null; text: string; tools: { id: string; name: string; input: Record<string, unknown> }[] }
   | { kind: "tool_result"; toolUseId: string; text: string; isError: boolean }
-  | { kind: "result"; isError: boolean; text: string; costUsd: number | null };
+  | { kind: "result"; isError: boolean; text: string; costUsd: number | null; used: ModelUse[] };
 
 const Block = z
   .object({
@@ -45,6 +48,10 @@ const Line = z.discriminatedUnion("type", [
       subtype: z.string().optional(),
       result: z.string().optional(),
       total_cost_usd: z.number().optional(),
+      modelUsage: z
+        .record(z.string(), z.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadInputTokens: z.number().default(0), cacheCreationInputTokens: z.number().default(0), costUSD: z.number().optional() }))
+        .optional()
+        .catch(undefined),
     })
     .passthrough(),
 ]);
@@ -69,7 +76,8 @@ export function parseClaudeLine(raw: string): ClaudeLine[] {
 
   if (line.type === "result") {
     const failedSubtype = line.subtype !== undefined && line.subtype !== "success";
-    return [{ kind: "result", isError: line.is_error === true || failedSubtype, text: line.result ?? line.subtype ?? "", costUsd: line.total_cost_usd ?? null }];
+    const used = Object.entries(line.modelUsage ?? {}).map(([model, it]) => ({ model, inputTokens: it.inputTokens + it.cacheReadInputTokens + it.cacheCreationInputTokens, outputTokens: it.outputTokens, costUsd: it.costUSD ?? null }));
+    return [{ kind: "result", isError: line.is_error === true || failedSubtype, text: line.result ?? line.subtype ?? "", costUsd: line.total_cost_usd ?? null, used }];
   }
   // A subagent's own steps belong to the tool call that started it.
   if (line.parent_tool_use_id) return [];

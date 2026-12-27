@@ -32,6 +32,13 @@ const flag = path.join(${JSON.stringify(dir)}, "signed-in");
 const say = (it) => console.log(JSON.stringify(it));
 if (args[0] === "auth" && args[1] === "status") say({ loggedIn: fs.existsSync(flag), loginExpiresAt: null });
 else if (args[0] === "auth") { console.log("Open https://claude.ai/oauth/authorize?code=true"); setTimeout(() => fs.writeFileSync(flag, ""), 60); }
+else if (args.includes("--input-format")) {
+  require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+    const { request_id, request } = JSON.parse(line);
+    const refuses = request.subtype === "get_usage" && fs.existsSync(path.join(${JSON.stringify(dir)}, "refuses"));
+    say({ type: "control_response", response: { subtype: refuses ? "error" : "success", request_id, response: request.subtype === "get_usage" ? { rate_limits_available: true, rate_limits: { five_hour: { utilization: 40, resets_at: null } } } : {} } });
+  });
+}
 else {
   const system = fs.readFileSync(args[args.indexOf("--system-prompt-file") + 1], "utf8");
   const prompt = fs.readFileSync(0, "utf8");
@@ -97,8 +104,18 @@ describe("Claude Code on this computer", () => {
     const it = await models({ claude: await claude() });
     const stream = await it.gateway.stream("strongest", hi, never);
     expect([stream.model, stream.routing]).toEqual(["claude-code/claude-sonnet-test", "primary"]);
-    expect(await read(stream)).toEqual({ text: "Be brief.|Hi|opus", usage: { inputTokens: 5, outputTokens: 4, costUsd: null } });
+    expect(await read(stream)).toEqual({ text: "Be brief.|Hi|opus", usage: { inputTokens: 5, outputTokens: 4, costUsd: null, estimatedUsd: 1 } });
     expect((await read(await it.gateway.stream("general", hi, never, { thinking: false }))).text).toMatch(/\|haiku$/);
+  });
+
+  it("says what's left of the plan without asking a model, and fails when it no longer answers that", async () => {
+    await signIn();
+    const it = await models({ claude: await claude() });
+    const mine = async () => (await it.agents()).find((a) => a.id === "claude-code")!;
+    expect(await mine()).toMatchObject({ name: "Claude Code", kind: "plan", cost: "estimate", connected: true });
+    expect(await (await mine()).read!()).toMatchObject({ left: "known", limits: [{ id: "five_hour", leftPercent: 60 }] });
+    await writeFile(join(dir, "refuses"), "");
+    await expect((await mine()).read!()).rejects.toThrow();
   });
 
   it("stops the program when the reply is stopped", async () => {

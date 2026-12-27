@@ -1,5 +1,5 @@
 import { Checkpoint, EngineEvent, type EngineAdapter, type SandboxHandle, type TaskSpec } from "@warpcore/contracts";
-import { type ClaudeLine, parseClaudeLine, stepTitle } from "./claude-code-stream";
+import { type ClaudeLine, type ModelUse, parseClaudeLine, stepTitle } from "./claude-code-stream";
 import { DATA_RULE, quoteData } from "../prompt/quote";
 import { CallGuard, type Halt, haltFor, watchSilence } from "./run-guard";
 import { composeTaskFile, parseTaskFile } from "./task-file";
@@ -278,6 +278,8 @@ export type AdapterOptions = {
   guard?: { loop?: number; retry?: number };
   /** Where it runs. A VM, unless said. */
   place?: ClaudePlace;
+  /** Told what each model used, once a run gives its result. */
+  onUsed?: (used: ModelUse[]) => void;
 };
 
 export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAdapter {
@@ -402,6 +404,8 @@ export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAda
             buffered = buffered.slice(at + 1);
             for (const line of parseClaudeLine(raw)) {
               if (line.kind === "result") {
+                // A run can give its result again, with everything so far in it.
+                if (!result) options.onUsed?.(line.used);
                 result = line;
                 silence.stop();
                 afterResult ??= setTimeout(() => {
@@ -477,7 +481,7 @@ export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAda
       const halted = run.halted as Halt | null;
       // The work so far still goes to review, saying how the run ended. With no work, it fails.
       if (halted && !result) {
-        result = { kind: "result", isError: false, costUsd: null, text: `${lastText.trim()}\n\n${halted.note}`.trim() };
+        result = { kind: "result", isError: false, costUsd: null, used: [], text: `${lastText.trim()}\n\n${halted.note}`.trim() };
       }
       if (!result) {
         const detail = scrub(stderrTail.trim());

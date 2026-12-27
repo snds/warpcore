@@ -1,0 +1,131 @@
+import { limitLevel, type AgentLimit, type AgentUsage } from "@warpcore/contracts";
+import { z } from "zod";
+
+/** What one look at an agent's limits found. A look that fails throws instead. */
+export type Reading = { left: "known"; limits: AgentLimit[]; extra: AgentUsage["extra"]; credits: string | null } | { left: "none" } | { left: "unavailable" };
+
+const HOUR = 60;
+const DAY = 24 * HOUR;
+/** 5 hours, a day, a week, a month: how an agent's window of minutes reads. */
+function period(minutes: number | null | undefined): Pick<AgentLimit, "period" | "hours"> {
+  if (!minutes || minutes <= 0) return { period: null, hours: null };
+  if (minutes < DAY) return { period: "hours", hours: Math.max(1, Math.round(minutes / HOUR)) };
+  if (minutes === DAY) return { period: "day", hours: null };
+  if (minutes === 7 * DAY) return { period: "week", hours: null };
+  if (minutes >= 28 * DAY && minutes <= 31 * DAY) return { period: "month", hours: null };
+  return { period: "hours", hours: Math.round(minutes / HOUR) };
+}
+
+const left = (used: number) => Math.min(100, Math.max(0, 100 - used));
+/** Null rather than a broken date: the agent wrote it, and it's only shown. */
+function when(value: string | number | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const at = new Date(typeof value === "number" ? value * 1000 : value);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
+}
+
+const RUNS = { hours: 0, day: 1, week: 2, month: 3 } as const;
+/** The one that runs out first, first. Even: the shorter one. */
+const sorted = (limits: AgentLimit[]) => limits.sort((a, b) => a.leftPercent - b.leftPercent || (a.period ? RUNS[a.period] : 4) - (b.period ? RUNS[b.period] : 4));
+
+const Window = z.object({ utilization: z.number().nullish(), utilization_precise: z.number().nullish(), resets_at: z.string().nullish() });
+const ClaudeAnswer = z.object({
+  rate_limits_available: z.boolean(),
+  rate_limits: z
+    .object({
+      five_hour: Window.nullish(),
+      seven_day: Window.nullish(),
+      seven_day_opus: Window.nullish(),
+      seven_day_sonnet: Window.nullish(),
+      model_scoped: z.array(Window.extend({ display_name: z.string() })).nullish(),
+      extra_usage: z.object({ is_enabled: z.boolean() }).nullish(),
+    })
+    .nullable(),
+});
+
+/** Claude Code's answer to `get_usage`, the numbers its own /usage shows. `warned`: the limits it has said are close. */
+export function fromClaude(answer: unknown, warned: ReadonlySet<string> = new Set()): Reading {
+  const { rate_limits_available, rate_limits } = ClaudeAnswer.parse(answer);
+  // Signed in with a key instead of a plan: there are no limits to read.
+  if (!rate_limits_available) return { left: "unavailable" };
+  if (!rate_limits) throw new Error("no limits in the answer");
+  const limits: AgentLimit[] = [];
+  const add = (id: string, minutes: number, model: string | null, it: z.infer<typeof Window> | null | undefined) => {
+    const used = it?.utilization;
+    if (used === null || used === undefined || (model && limits.some((other) => other.model === model))) return;
+    // Used up goes by the whole number: a blocked plan can read just under 100 in the finer one.
+    const leftPercent = used >= 100 ? 0 : left(it?.utilization_precise ?? used);
+    limits.push({ id, ...period(minutes), model, leftPercent, dollars: null, resetsAt: when(it?.resets_at), level: limitLevel(leftPercent, warned.has(id)) });
+  };
+  add("five_hour", 5 * HOUR, null, rate_limits.five_hour);
+  add("seven_day", 7 * DAY, null, rate_limits.seven_day);
+  add("seven_day_opus", 7 * DAY, "Opus", rate_limits.seven_day_opus);
+  add("seven_day_sonnet", 7 * DAY, "Sonnet", rate_limits.seven_day_sonnet);
+  for (const it of rate_limits.model_scoped ?? []) add(`seven_day:${it.display_name}`, 7 * DAY, it.display_name, it);
+  if (limits.length === 0) throw new Error("no limits in the answer");
+  // What was spent isn't passed on: Claude Code doesn't say whether it counts dollars or cents.
+  return { left: "known", limits: sorted(limits), extra: rate_limits.extra_usage ? { on: rate_limits.extra_usage.is_enabled, spentUsd: null } : null, credits: null };
+}
+
+const CodexWindow = z.object({ usedPercent: z.number(), windowDurationMins: z.number().nullish(), resetsAt: z.number().nullish() });
+const Snapshot = z.object({
+  limitId: z.string().nullish(),
+  limitName: z.string().nullish(),
+  primary: CodexWindow.nullish(),
+  secondary: CodexWindow.nullish(),
+  credits: z.object({ hasCredits: z.boolean(), balance: z.string().nullish() }).nullish(),
+});
+const ChatGptAnswer = z.object({ rateLimits: Snapshot, rateLimitsByLimitId: z.record(z.string(), Snapshot).nullish() });
+
+/** Codex's answer to `account/rateLimits/read`. The plan's own limits, then any for a single model. */
+export function fromChatGpt(answer: unknown): Reading {
+  const { rateLimits, rateLimitsByLimitId } = ChatGptAnswer.parse(answer);
+  const main = rateLimits.limitId ?? "codex";
+  const snapshots = [rateLimits, ...Object.entries(rateLimitsByLimitId ?? {}).flatMap(([id, it]) => (id === main ? [] : [{ ...it, limitId: id }]))];
+  const limits = snapshots.flatMap((it, at) =>
+    ([it.primary, it.secondary] as const).flatMap((window, second): AgentLimit[] => {
+      if (!window) return [];
+      const leftPercent = left(window.usedPercent);
+      const id = it.limitId ?? main;
+      return [{ id: `${id}:${second ? "secondary" : "primary"}`, ...period(window.windowDurationMins), model: at === 0 ? null : (it.limitName ?? id), leftPercent, dollars: null, resetsAt: when(window.resetsAt), level: limitLevel(leftPercent) }];
+    }),
+  );
+  if (limits.length === 0) return { left: "unavailable" };
+  return { left: "known", limits: sorted(limits), extra: null, credits: rateLimits.credits?.hasCredits ? (rateLimits.credits.balance ?? null) : null };
+}
+
+const OpenRouterAnswer = z.object({
+  data: z.object({
+    limit: z.number().nullable(),
+    limit_remaining: z.number().nullable(),
+    limit_reset: z.string().nullish(),
+    free_model_daily_requests: z.object({ limit: z.number(), remaining: z.number() }).nullish(),
+  }),
+});
+
+/** OpenRouter starts a key's limit again at midnight UTC, and its weeks on Monday. */
+function nextReset(every: string | null | undefined, now: Date): { period: AgentLimit["period"]; resetsAt: string | null } {
+  const [year, month, day] = [now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()];
+  const at = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString();
+  if (every === "daily") return { period: "day", resetsAt: at(year, month, day + 1) };
+  if (every === "weekly") return { period: "week", resetsAt: at(year, month, day + (((8 - now.getUTCDay()) % 7) || 7)) };
+  if (every === "monthly") return { period: "month", resetsAt: at(year, month + 1, 1) };
+  return { period: null, resetsAt: null };
+}
+
+/** OpenRouter's answer to GET /key: the key's own limit, or on the free plan, the day's free requests. */
+export function fromOpenRouter(answer: unknown, free: boolean, now = new Date()): Reading {
+  const { data } = OpenRouterAnswer.parse(answer);
+  const limits: AgentLimit[] = [];
+  if (data.limit !== null && data.limit > 0) {
+    const remaining = Math.min(data.limit, Math.max(0, data.limit_remaining ?? 0));
+    const leftPercent = (remaining / data.limit) * 100;
+    limits.push({ id: "key", ...nextReset(data.limit_reset, now), hours: null, model: null, leftPercent, dollars: { left: remaining, total: data.limit }, level: limitLevel(leftPercent) });
+  }
+  const requests = data.free_model_daily_requests;
+  if (free && requests && requests.limit > 0) {
+    const leftPercent = left(100 - (requests.remaining / requests.limit) * 100);
+    limits.push({ id: "free", ...nextReset("daily", now), hours: null, model: null, leftPercent, dollars: null, level: limitLevel(leftPercent) });
+  }
+  return limits.length ? { left: "known", limits: sorted(limits), extra: null, credits: null } : { left: "none" };
+}

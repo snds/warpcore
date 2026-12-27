@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import type { ChatGptState, ThisComputer } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
+import { fromChatGpt, type Reading } from "../../usage/limits";
 import { asPrompt } from "./claude-code";
 import { downloadCodex, ownCodex } from "./codex-program";
 import { command, environment, findProgram } from "./programs";
@@ -268,6 +269,18 @@ export function createChatGpt({ folder, fetchFn = fetch, parts = { find: () => f
         it?.child.kill();
       }
       await look();
+    },
+
+    /** What's left of the plan, as Codex reads it from OpenAI. It asks no model anything. */
+    async left(): Promise<Reading> {
+      const file = await program();
+      if (!file) throw new Error("not here");
+      const { child, codex } = await start(file);
+      try {
+        return fromChatGpt(await codex.call("account/rateLimits/read", {}));
+      } finally {
+        child.kill();
+      }
     },
 
     stop: () => busy?.abort(),
