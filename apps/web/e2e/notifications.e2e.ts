@@ -14,6 +14,16 @@ async function push(page: Page, data: string) {
 const shown = (page: Page) =>
   page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((it) => ({ title: it.title, body: it.body, tag: it.tag, path: (it.data as { path: string }).path })));
 
+/**
+ * Asked in the moment a notification is on its way to the screen, Chromium says there are none and forgets that one
+ * (1 in 40 here, never when asked later). The same push again is safe: its tag puts it in the last one's place.
+ */
+const pushUntilShown = (page: Page, data: object, as: object) =>
+  expect(async () => {
+    await push(page, JSON.stringify(data));
+    await expect.poll(() => shown(page), { timeout: 2_000 }).toEqual([as]);
+  }).toPass({ timeout: 15_000 });
+
 test.describe("in the background", () => {
   test.use({ serviceWorkers: "allow" });
   test("a push shows its words, and a tap can only lead into Warpcore", async ({ page, context }) => {
@@ -21,11 +31,9 @@ test.describe("in the background", () => {
   await serve(page);
   await page.goto("/");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await push(page, JSON.stringify({ title: "Warpcore has a question", body: "Fix the door", path: "/tasks/1", tag: "task:1" }));
-  await expect.poll(() => shown(page)).toEqual([{ title: "Warpcore has a question", body: "Fix the door", tag: "task:1", path: "/tasks/1" }]);
+  await pushUntilShown(page, { title: "Warpcore has a question", body: "Fix the door", path: "/tasks/1", tag: "task:1" }, { title: "Warpcore has a question", body: "Fix the door", tag: "task:1", path: "/tasks/1" });
   // The same task again takes the place of its last one.
-  await push(page, JSON.stringify({ title: "Task failed", body: "Fix the door", path: "//evil.example/x", tag: "task:1" }));
-  await expect.poll(() => shown(page)).toEqual([{ title: "Task failed", body: "Fix the door", tag: "task:1", path: "/" }]);
+  await pushUntilShown(page, { title: "Task failed", body: "Fix the door", path: "//evil.example/x", tag: "task:1" }, { title: "Task failed", body: "Fix the door", tag: "task:1", path: "/" });
 });
 });
 
