@@ -26,7 +26,7 @@ function serve({ sessions = [] as Session[], spend = spendOf(), waiting = 0, upd
   vi.spyOn(api, "aliases").mockResolvedValue([]);
   vi.spyOn(api, "spend").mockImplementation(() => Promise.resolve(spend));
   vi.spyOn(api, "updates").mockImplementation(() => updates);
-  vi.spyOn(api, "tasks").mockResolvedValue({ tasks: Array.from({ length: waiting }, (_, n) => ({ id: `t${n}`, sessionId: `s${n}` }) as TaskView), available: true });
+  vi.spyOn(api, "tasks").mockResolvedValue({ tasks: Array.from({ length: waiting }, (_, n) => ({ id: `t${n}`, sessionId: `s${n}`, title: `Task ${n}`, state: "needs_you", updatedAt: NOW }) as TaskView), available: true });
   // Who's signed in, and anything a lazily loaded section asks for.
   vi.stubGlobal(
     "fetch",

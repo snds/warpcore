@@ -6,6 +6,7 @@
   "scripts": {
     "server:bundle": "node scripts/bundle-server.mjs",
     "shell:dev": "cargo tauri dev --config src-tauri/tauri.conf.json",
-    "shell:build": "cargo tauri build --config src-tauri/tauri.bundle.conf.json"
+    "shell:build": "cargo tauri build --config src-tauri/tauri.bundle.conf.json",
+    "shell:build:test": "cargo tauri build --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.test.conf.json"
   }
 }

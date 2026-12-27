@@ -2,19 +2,20 @@
 //! computer's own key store. The Mac's Keychain or Windows Credential Manager holds it; no file does.
 
 /// 32 bytes, base64. `None` when there is no key store, or the person said no: Warpcore then keeps no keys at all.
-pub fn sealing_key() -> Result<String, String> {
+/// `identifier`: the app's own, so a test build beside the real one has a key of its own.
+pub fn sealing_key(identifier: &str) -> Result<String, String> {
     // Linux builds are for development only, and have no key store here.
     #[cfg(debug_assertions)]
     if let Ok(key) = std::env::var("WARPCORE_SEALING_KEY") {
         return Ok(key);
     }
-    from_store()
+    from_store(identifier)
 }
 
 #[cfg(any(target_os = "macos", windows))]
-fn from_store() -> Result<String, String> {
+fn from_store(identifier: &str) -> Result<String, String> {
     use base64::Engine;
-    let entry = keyring::Entry::new("design.snds.warpcore", "Warpcore key seal").map_err(|why| why.to_string())?;
+    let entry = keyring::Entry::new(identifier, "Warpcore key seal").map_err(|why| why.to_string())?;
     match entry.get_password() {
         Ok(key) => Ok(key),
         // Only when there is none. After any other answer, a new one would lock away every key kept so far.
@@ -30,6 +31,6 @@ fn from_store() -> Result<String, String> {
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn from_store() -> Result<String, String> {
+fn from_store(_: &str) -> Result<String, String> {
     Err("no key store on this system".into())
 }
