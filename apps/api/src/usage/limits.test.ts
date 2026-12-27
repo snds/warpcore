@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromChatGpt, fromClaude, fromOpenRouter } from "./limits";
+import { fromChatGpt, fromClaude, fromCopilot, fromOpenRouter } from "./limits";
 
 const at = "2026-12-27T05:00:00.000Z";
 const seconds = Date.parse(at) / 1000;
@@ -62,5 +62,22 @@ describe("what's left on an OpenRouter key", () => {
     const answer = { data: { limit: null, limit_remaining: null, limit_reset: null, free_model_daily_requests: { limit: 50, remaining: 40, used: 10 } } };
     expect(fromOpenRouter(answer, true, sunday)).toMatchObject({ limits: [{ id: "free", period: "day", dollars: null, leftPercent: 80 }] });
     expect(fromOpenRouter(answer, false, sunday)).toEqual({ left: "none" });
+  });
+});
+
+describe("what's left on a Copilot plan", () => {
+  const quota = (over: object = {}) => ({ isUnlimitedEntitlement: false, entitlementRequests: 300, usedRequests: 285, usageAllowedWithExhaustedQuota: true, remainingPercentage: 5, overage: 0, overageAllowedWithExhaustedQuota: true, resetDate: at, ...over });
+  it("reads the month's limit, says when going past it costs money, and leaves out what an editor uses", () => {
+    expect(fromCopilot({ quotaSnapshots: { premium_interactions: quota(), chat: quota({ isUnlimitedEntitlement: true, entitlementRequests: -1, remainingPercentage: 100 }), completions: quota({ remainingPercentage: 0 }) } })).toEqual({
+      left: "known",
+      limits: [{ id: "premium", period: "month", hours: null, model: null, leftPercent: 5, dollars: null, resetsAt: at, level: expect.any(String) }],
+      extra: { on: true, spentUsd: null },
+      credits: null,
+    });
+  });
+  it("has none when everything is unlimited, and says so when GitHub doesn't tell", () => {
+    expect(fromCopilot({ quotaSnapshots: { chat: quota({ isUnlimitedEntitlement: true }) } })).toEqual({ left: "none" });
+    expect(fromCopilot({ quotaSnapshots: {} })).toEqual({ left: "unavailable" });
+    expect(() => fromCopilot({ something: "else" })).toThrow();
   });
 });

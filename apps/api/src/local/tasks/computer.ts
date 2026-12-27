@@ -9,20 +9,23 @@ import { type SandboxClient, SandboxError } from "../../engines/sandbox-client";
 import { DATA_RULE } from "../../prompt/quote";
 import { claudeModelFor } from "../models/claude-code";
 import { EFFORT } from "../models/chatgpt";
+import { type CopilotHome, copilotEnv, homeOf, prepare, SERVE } from "../models/copilot-session";
 import { ask, environment, findProgram } from "../models/programs";
 import { NO_AGENT, type Worker } from "./agents";
 import { HELD, judgeArgs, profileFlags, readable, tryArgs, workArgs } from "./codex-limits";
+import { COPILOT_TOOLS, type CopilotJob, limitsHold, sandboxFor, through } from "./copilot-run";
 import { type Running, start } from "./run";
 
 /**
  * Tasks on the person's own computer, with no server and no VM. Each one gets a new copy of its repo in a folder of
- * its own, and the person's own agent works in it, signed in as the person: Claude Code, or OpenAI's Codex for a ChatGPT plan. What it changed leaves as a
- * diff, as from a VM, and the person's own copy of the repo is never touched.
+ * its own, and the person's own agent works in it, signed in as the person: Claude Code, OpenAI's
+ * Codex for a ChatGPT plan, or GitHub's Copilot. What it changed leaves as a diff, as from a VM, and the person's own
+ * copy of the repo is never touched.
  *
  * This holds less than a VM does, and Anthropic says so of its sandbox (code.claude.com/docs/en/sandboxing). What
  * there is: file tools stay in the task's folder, commands run in the agent's own sandbox (no writes outside, no reads
  * from the home folder, no network but npm). Where that sandbox doesn't exist, Claude Code gets no commands at all,
- * and Codex, which reads files only through commands, doesn't work in a repo.
+ * and Codex and Copilot don't work in a repo.
  */
 
 /** The first with every setting below. An older one would skip those it doesn't know, and say nothing. */
@@ -118,6 +121,8 @@ export type ComputerParts = {
   claude: () => string | null;
   /** Codex's file and the folder with its sign-in, once ChatGPT is signed in. */
   chatGpt?: () => Promise<{ file: string; home: string } | null>;
+  /** Copilot's file and its folder, once it's signed in. */
+  copilot?: () => Promise<CopilotHome | null>;
   /** The same Codex with OpenRouter's models. Its key isn't here: Warpcore's own door to the models has it (model-door.ts). */
   openRouter?: { codex: () => Promise<string>; url: () => Promise<string>; blocked: () => string | null };
   /** The person's own copy of a repo, by `owner/name`, for when the network is away. */
@@ -134,7 +139,7 @@ export type ComputerParts = {
 type Codex = { file: string; home: string; /** Kept from commands, and there to try that with. */ secret: string; model: (alias: string) => string[]; env: Record<string, string> };
 export type OnComputer = { place: EnginePlace; blocked: Worker["blocked"] };
 
-export function createComputer(root: string, { claude, chatGpt = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; openRouter: OnComputer; stop: () => void } {
+export function createComputer(root: string, { claude, chatGpt = async () => null, copilot = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; copilot: OnComputer; openRouter: OnComputer; stop: () => void } {
   const open = new Map<string, { stop: () => Promise<void>; kill: () => void }>();
   // Left by a run that ended with the app. One server holds this computer's folder, so nothing here is in use.
   const swept = rm(root, { recursive: true, force: true }).catch(() => undefined);
@@ -151,6 +156,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
 
   /** Each task's Codex, by its folder, from when it was last looked for: a command can't wait to be told. */
   const codexOf = new Map<string, Codex>();
+  const copilotOf = new Map<string, CopilotHome>();
 
   const folderOf = (sandbox: Pick<SandboxHandle, "workdir">) => dirname(sandbox.workdir);
 
@@ -203,6 +209,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         kill();
         open.delete(id);
         codexOf.delete(workdir);
+        copilotOf.delete(workdir);
         // A program that's still closing can hold a file for a moment.
         await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
       };
@@ -272,6 +279,8 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
           if (program) return track(start(program, args, { cwd, env: { ...claudeEnv(scratch), ...env }, ...input }));
           const codex = name === "codex" ? codexOf.get(workdir) : null;
           if (codex) return track(start(codex.file, args, { cwd, env: { ...taskEnv(scratch), TMPDIR: scratch, CODEX_HOME: codex.home, NO_COLOR: "1", ...codex.env, ...env }, ...input }));
+          const pilot = name === "copilot" ? copilotOf.get(workdir) : null;
+          if (pilot) return track(start(pilot.file, SERVE, { cwd, env: { ...copilotEnv(pilot.folder, { ...taskEnv(scratch), TMPDIR: scratch }), ...env }, ...input, through: through(pilot.folder) }));
           throw new Error("not a command for this computer");
         },
       };
@@ -343,8 +352,42 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
     };
   };
 
+  const copilotLimits = async (sandbox: Pick<SandboxHandle, "workdir">) => {
+    const pilot = copilotOf.get(sandbox.workdir);
+    if (!pilot) throw new Error(noCodex("GitHub Copilot"));
+    return sandboxFor({ work: sandbox.workdir, scratch: join(folderOf(sandbox), "scratch"), read: await readable(pilot.file, TOOLCHAINS), secret: pilot.folder });
+  };
+  const asCopilot = (job: CopilotJob) => ({ command: ["copilot"], options: { cwd: job.cwd, input: JSON.stringify(job) } });
+  const withCopilot: OnComputer = {
+    place: {
+      work: async (sandbox, _alias, prompt) => asCopilot({ cwd: sandbox.workdir, prompt, system: { mode: "append", content: noteFor(true) }, tools: COPILOT_TOOLS, sandbox: await copilotLimits(sandbox) }),
+      judge: async (sandbox, _alias, prompt, system) => asCopilot({ cwd: join(folderOf(sandbox), "scratch"), prompt, system: { mode: "replace", content: system }, plain: true }),
+      patch: claudePlace.patch,
+    },
+    async blocked(sandbox) {
+      const cannot = noCodex("GitHub Copilot");
+      if (platform === "win32") return cannot;
+      try {
+        const pilot = await copilot();
+        if (!pilot) return NO_AGENT;
+        copilotOf.set(sandbox.workdir, pilot);
+        await prepare(pilot.folder);
+        const limits = await copilotLimits(sandbox);
+        const run = (pretend: string) => {
+          const { command, options } = asCopilot({ cwd: sandbox.workdir, prompt: "Try", system: { mode: "replace", content: "Try." }, tools: COPILOT_TOOLS, sandbox: limits, pretend });
+          return sandbox.exec(command, options);
+        };
+        const held = await limitsHold({ run, scratch: join(folderOf(sandbox), "scratch"), secret: join(homeOf(pilot.folder), "settings.json"), outside: join(folderOf(sandbox), "outside") });
+        return held ? null : cannot;
+      } catch {
+        return cannot;
+      }
+    },
+  };
+
   return {
     sandboxes,
+    copilot: withCopilot,
     claude: {
       place: claudePlace,
       async blocked() {

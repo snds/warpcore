@@ -99,6 +99,8 @@ const Line = z.discriminatedUnion("type", [
   z.object({ type: z.literal("error"), message: z.string().optional() }).passthrough(),
 ]);
 export type CodexLine = z.infer<typeof Line>;
+/** What this adapter reads: Codex's own lines, and tokens as they're used, from an engine that says so. */
+export type EngineLine = CodexLine | { type: "used"; used: ModelUse[] };
 
 /** A line of `codex exec --json`, or null for one it doesn't need, or doesn't recognize. */
 export function parseCodexLine(raw: string): CodexLine | null {
@@ -128,6 +130,8 @@ export type CodexOptions = {
   guard?: { loop?: number; retry?: number };
   /** Where it runs. A VM, unless said. */
   place?: EnginePlace;
+  /** For another engine that works the same way: turns what it says into these lines. One for each run. */
+  reader?: () => (raw: string) => EngineLine | null;
   /** Told what a run used, once its turn completes. Codex doesn't say which model answered. */
   onUsed?: (used: ModelUse[]) => void;
 };
@@ -236,6 +240,7 @@ export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
         void output.return?.();
       };
 
+      const read = options.reader?.() ?? parseCodexLine;
       const guard = new CallGuard(options.guard);
       const running = new Set<string>();
       const silence = watchSilence((trip) => run.halt(haltFor(trip)), options.silence);
@@ -279,10 +284,11 @@ export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
             break;
           }
           for (let at = buffered.indexOf("\n"); at >= 0; at = buffered.indexOf("\n")) {
-            const line = parseCodexLine(buffered.slice(0, at));
+            const line = read(buffered.slice(0, at));
             buffered = buffered.slice(at + 1);
             if (!line) continue;
-            if (line.type === "turn.completed") {
+            if (line.type === "used") options.onUsed?.(line.used);
+            else if (line.type === "turn.completed") {
               if (!completed && line.usage) options.onUsed?.([{ model: "auto", inputTokens: line.usage.input_tokens, outputTokens: line.usage.output_tokens, costUsd: null }]);
               completed = true;
               silence.stop();
