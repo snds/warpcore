@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import type { AgentUsage, Usage } from "@warpcore/contracts";
-import { Budgets, type Budget, type BudgetPaused, type BudgetStop, type BudgetUse } from "@warpcore/contracts/budgets";
+import { Budgets, type Budget, type BudgetPaused, type BudgetStop, type BudgetUse, type ChatBudget } from "@warpcore/contracts/budgets";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { budgets as table } from "../db/schema";
@@ -47,6 +48,45 @@ export function stopOf(budget: Budget, agent: AgentUsage | undefined, weekFrom: 
 const covers = (budget: Budget, { use, projectId }: Work) =>
   (budget.uses.length === 0 && budget.projectIds.length === 0) || budget.uses.includes(use) || (projectId !== null && budget.projectIds.includes(projectId));
 
+/** How closely a budget fits some work. One for this project beats one for automations, and both beat the agent's own. */
+const fit = (budget: Budget, { projectId }: Work) => (projectId !== null && budget.projectIds.includes(projectId) ? 2 : budget.uses.length > 0 ? 1 : 0);
+/** Paid use past a plan is in line on its own, so it never stands in for the plan. */
+const line = (it: Pick<Budget, "agentId" | "pastPlan">) => `${it.agentId}${it.pastPlan ? "+" : ""}`;
+const plain = (it: Budget) => !it.pastPlan && it.uses.length === 0 && it.projectIds.length === 0;
+
+/** An agent that can be asked now. */
+export type Asked = { id: string; name: string };
+
+/** The id of the budget an agent has before anyone sets one: the same each time, so an order can hold it. */
+export function ownId(agentId: string): string {
+  const hex = createHash("sha256").update(`budget:${agentId}`).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * What's kept, with a budget for every agent that can be asked. Without this, limiting one agent would leave out all the
+ * others, and one connected later would never be used. New ones go in where Settings has them, before paid use past a plan.
+ */
+export function complete({ budgets, order }: Budgets, agents: Asked[], orderOf: (alias: string) => string[], aliases: readonly string[]): Budgets {
+  const added = agents
+    .filter((agent) => !budgets.some((it) => it.agentId === agent.id && plain(it)))
+    .map((agent): Budget => ({ id: ownId(agent.id), name: agent.name.slice(0, 60), agentId: agent.id, keepPercent: null, pastPlan: false, capUsd: null, capEvery: "week", keepCredits: null, uses: [], projectIds: [], asksFirst: false }));
+  const all = [...budgets, ...added];
+  const filled = aliases.map((alias): [string, string[]] => {
+    const kept = order[alias] ?? [];
+    const inSettings = orderOf(alias);
+    const rest = all.filter((it) => !kept.includes(it.id) && (plain(it) || it.pastPlan));
+    const at = (it: Budget) => (inSettings.indexOf(it.agentId) + 1 || inSettings.length + 1) + (it.pastPlan ? 1_000 : 0);
+    const past = (id: string) => all.find((it) => it.id === id)?.pastPlan ?? false;
+    const news = rest.sort((a, b) => at(a) - at(b));
+    // Whatever stands last in the person's order as paid use past a plan stays last.
+    let end = kept.length;
+    while (end > 0 && past(kept[end - 1]!)) end--;
+    return [alias, [...kept.slice(0, end), ...news.filter((it) => !it.pastPlan).map((it) => it.id), ...kept.slice(end), ...news.filter((it) => it.pastPlan).map((it) => it.id)]];
+  });
+  return { budgets: all, order: { ...order, ...Object.fromEntries(filled) } };
+}
+
 type Can = (agentId: string, alias: string, repo: boolean) => boolean;
 
 /**
@@ -54,13 +94,21 @@ type Can = (agentId: string, alias: string, repo: boolean) => boolean;
  * that one asks first. Null: no budget covers it, so the order in Settings decides, as without budgets.
  */
 export function choose({ budgets, order }: Budgets, usage: Usage, work: Work, can: Can): Choice | null {
+  const picked = budgets.find((it) => it.id === work.picked);
+  // Picking an agent keeps to its closest limit: it isn't a way around the one set for this project.
+  const covering = budgets.filter((it) => covers(it, work));
+  const closest = (it: Budget) => covering.every((other) => line(other) !== line(it) || fit(other, work) <= fit(it, work));
+  const mine = picked && (covers(picked, work) ? covering.find((it) => line(it) === line(picked) && closest(it)) : picked);
+  const ranks = order[work.alias] ?? [];
   const place = (it: Budget) => {
-    const at = (order[work.alias] ?? []).indexOf(it.id);
-    return it.id === work.picked ? -1 : at < 0 ? budgets.length : at;
+    if (it === mine) return -1;
+    // A limit for one kind of work stands where its agent does.
+    const at = [it, ...budgets.filter((other) => line(other) === line(it))].map((other) => ranks.indexOf(other.id)).find((rank) => rank >= 0);
+    return at ?? budgets.length;
   };
   const stopped = (it: Budget) => stopOf(it, usage.agents.find((agent) => agent.id === it.agentId), usage.weekFrom);
-  const line = budgets
-    .filter((it) => it.id === work.picked || covers(it, work))
+  const inLine = budgets
+    .filter((it) => it === mine || (covering.includes(it) && closest(it)))
     // Before the plan is used up there's nothing past it: the agent would take what's left of the plan, which may be kept.
     .filter((it) => {
       const agent = usage.agents.find((agent) => agent.id === it.agentId);
@@ -69,18 +117,19 @@ export function choose({ budgets, order }: Budgets, usage: Usage, work: Work, ca
     // An agent with no model for this job can't take it. One that's signed out has none either, and says so instead.
     .filter((it) => can(it.agentId, work.alias, work.repo ?? false) || stopped(it)?.why === "signed-out")
     .sort((a, b) => place(a) - place(b));
-  const [first] = line;
+  const [first] = inLine;
   if (!first) return null;
   const stop = stopped(first);
-  const room = line.filter((it) => stopped(it) === null);
+  const room = inLine.filter((it) => stopped(it) === null);
   // The first one never asks: the person put it there. After it, only those that don't ask take over.
   const agents = room.filter((it) => it === first || !it.asksFirst);
   if (agents[0]) return { budget: agents[0], agents: [...new Set(agents.map((it) => it.agentId))], pastPlan: agents.filter((it) => it.pastPlan).map((it) => it.agentId) };
   return { paused: { budget: first, ...stop!, goOn: room } };
 }
 
-export function createBudgets({ db, usage, can }: { db: Db; usage: () => Promise<Usage>; can: Can }) {
-  const get = async (ownerSub: string): Promise<Budgets> => {
+export function createBudgets({ db, usage, can, agents, order, aliases, reorder }: { db: Db; usage: () => Promise<Usage>; can: Can; /** Those that can be asked now. */ agents: () => Asked[]; /** Who answers for a job, as Settings has it. */ order: (alias: string) => string[]; aliases: readonly string[]; /** Keeps Settings' order the same as the budgets', for what no budget has a say in. */ reorder?: (alias: string, agents: string[]) => Promise<unknown> }) {
+  const filled = (value: Budgets) => complete(value, agents(), order, aliases);
+  const kept = async (ownerSub: string): Promise<Budgets> => {
     const [row] = await db.select({ value: table.value }).from(table).where(eq(table.ownerSub, ownerSub));
     return row ? Budgets.parse(row.value) : { budgets: [], order: {} };
   };
@@ -88,7 +137,8 @@ export function createBudgets({ db, usage, can }: { db: Db; usage: () => Promise
   const notes = new Map<string, { use: BudgetUse; picked: string | null }>();
   const paying = new Map<string, string[]>();
   return {
-    get,
+    /** Every agent's, those nobody has changed too. */
+    get: async (ownerSub: string): Promise<Budgets> => filled(await kept(ownerSub)),
     note: (taskId: string, it: { use: BudgetUse; picked: string | null }) => void notes.set(taskId, it),
     allow: (taskId: string, agents: string[]) => void paying.set(taskId, agents),
     /** Whether a run may go on past an agent's plan. */
@@ -96,14 +146,29 @@ export function createBudgets({ db, usage, can }: { db: Db; usage: () => Promise
     noted: (taskId: string) => notes.get(taskId) ?? { use: "chats" as const, picked: null },
     async put(ownerSub: string, value: Budgets): Promise<Budgets> {
       const ids = new Set(value.budgets.map((it) => it.id));
-      const kept: Budgets = { budgets: value.budgets, order: Object.fromEntries(Object.entries(value.order).map(([alias, order]) => [alias, [...new Set(order)].filter((id) => ids.has(id))])) };
-      await db.insert(table).values({ ownerSub, value: kept }).onConflictDoUpdate({ target: table.ownerSub, set: { value: kept, updatedAt: new Date() } });
-      return kept;
+      const next: Budgets = { budgets: value.budgets, order: Object.fromEntries(Object.entries(value.order).map(([alias, order]) => [alias, [...new Set(order)].filter((id) => ids.has(id))])) };
+      await db.insert(table).values({ ownerSub, value: next }).onConflictDoUpdate({ target: table.ownerSub, set: { value: next, updatedAt: new Date() } });
+      const whole = filled(next);
+      for (const alias of aliases) {
+        const now = order(alias);
+        const theirs = [...new Set((whole.order[alias] ?? []).flatMap((id) => whole.budgets.find((it) => it.id === id && !it.pastPlan)?.agentId ?? []))].filter((id) => now.includes(id));
+        if (theirs.join() !== now.join()) await reorder?.(alias, theirs);
+      }
+      return whole;
     },
     async choose(ownerSub: string, work: Work): Promise<Choice | null> {
-      const mine = await get(ownerSub);
+      const mine = await kept(ownerSub);
       // Nothing set up: nothing to look at either, so a reply starts as fast as before.
-      return mine.budgets.length === 0 ? null : choose(mine, await usage(), work, can);
+      return mine.budgets.length === 0 ? null : choose(filled(mine), await usage(), work, can);
+    },
+    /** What work would use, to show before it's asked for. With nothing set nothing stops, so then it's who's asked first. */
+    async next(ownerSub: string, work: Work): Promise<ChatBudget> {
+      const mine = await kept(ownerSub);
+      const choice = choose(filled(mine), await usage(), work, can);
+      const able = agents().map((it) => it.id).filter((id) => can(id, work.alias, work.repo ?? false));
+      if (!choice) return { budget: null, paused: null, agents: able };
+      if (!("paused" in choice)) return { budget: choice.budget, paused: null, agents: able };
+      return mine.budgets.length === 0 ? { budget: choice.paused.budget, paused: null, agents: able } : { budget: null, paused: choice.paused, agents: able };
     },
   };
 }

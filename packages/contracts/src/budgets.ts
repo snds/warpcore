@@ -26,7 +26,7 @@ export const Budget = z
     capEvery: z.enum(["week", "month"]).default("week"),
     /** Stop when this many bought credits are left. */
     keepCredits: z.number().nonnegative().nullable().default(null),
-    /** Empty, with no projects either: anything. */
+    /** Empty, with no projects either: anything. The closest one counts: a project's own, then one for a kind of work, then the agent's. */
     uses: z.array(BudgetUse).max(3),
     projectIds: z.array(Id).max(100),
     /** Never taken over to by itself: when the one before it stops, the person is asked. For what costs money, or a smaller model. */
@@ -36,7 +36,10 @@ export const Budget = z
   .refine((it) => !it.pastPlan || it.capUsd !== null || it.keepCredits !== null, "paid use past a plan needs a limit");
 export type Budget = z.infer<typeof Budget>;
 
-/** GET and PUT /api/budgets. A PUT replaces all of it. */
+/**
+ * GET and PUT /api/budgets. A PUT replaces all of it. A GET holds one for every connected agent, and an order for every
+ * job, so what comes back can be changed and sent as it is.
+ */
 export const Budgets = z
   .object({
     budgets: z.array(Budget).max(50),
@@ -70,6 +73,14 @@ export const BudgetPaused = z.object({
 });
 export type BudgetPaused = z.infer<typeof BudgetPaused>;
 
-/** GET /api/sessions/:id/budget?alias=…: what the chat's next reply would use. Both null: no budget covers it. */
-export const ChatBudget = z.object({ budget: Budget.nullable(), paused: BudgetPaused.nullable() });
+/** GET /api/budgets/next: for a chat that may not exist yet. `budgetId`: what's picked there. */
+export const NextBudgetQuery = z.object({ alias: z.string().min(1).max(100), projectId: Id.optional(), budgetId: Id.optional(), repo: z.enum(["true", "false"]).optional() });
+
+/** GET /api/budgets/next, and GET /api/sessions/:id/budget?alias=…: what the chat's next reply would use. Both null: no budget covers it. */
+export const ChatBudget = z.object({
+  budget: Budget.nullable(),
+  paused: BudgetPaused.nullable(),
+  /** Agents that can do this work, to pick from. */
+  agents: z.array(z.string()).default([]),
+});
 export type ChatBudget = z.infer<typeof ChatBudget>;

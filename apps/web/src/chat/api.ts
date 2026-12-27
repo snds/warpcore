@@ -154,7 +154,8 @@ export const api = {
   /** Takes back the newest message of the person's and its reply, stopping one being written. */
   takeBackLastTurn: (sessionId: string) => request(z.object({ message: Message }), `/sessions/${sessionId}/turns/last`, undefined, "DELETE").then((r) => r.message),
   /** Null when an agent took it instead, in a copy of the chat's repo: its task shows how that goes. */
-  startReply: (sessionId: string, alias: string, resume = false) => request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies`, resume ? { alias, resume } : { alias }).then((r) => r.reply),
+  startReply: (sessionId: string, alias: string, resume = false, budgetId?: string) =>
+    request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies`, { alias, ...(resume && { resume }), ...(budgetId && { budgetId }) }).then((r) => r.reply),
   /** pi-desktop's follow-up queue. Each answer is the queue as it now stands. */
   queue: (sessionId: string) => request(z.object({ queue: z.array(QueuedMessage) }), `/sessions/${sessionId}/queue`).then((r) => r.queue),
   enqueue: (sessionId: string, body: QueueMessageRequest) => request(QueueAnswer, `/sessions/${sessionId}/queue`, body),

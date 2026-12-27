@@ -28,7 +28,7 @@ const FAILURE_TEXT = {
   gateway_error: "The model stopped responding. Try again, and it will use its fallback if it's still down.",
   // T1.8: nothing can answer, fallbacks included, so it promises none.
   models_unavailable: "Models are unavailable: the model gateway can't be reached. Your message is kept, so try again once it's back.",
-  budget_paused: "Paused: this chat's budget has stopped. Your message is kept.",
+  budget_paused: "Paused: a limit was reached. Your message is kept.",
   internal: "Something went wrong on the server.",
 } as const;
 
@@ -508,8 +508,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const session = await store.get(ownerSub, sessionId);
       if (!session) return null;
       const choice = await budgetFor(ownerSub, session, alias, "chats");
-      if (!choice) return { budget: null, paused: null };
-      return "paused" in choice ? { budget: null, paused: choice.paused } : { budget: choice.budget, paused: null };
+      if (!choice) return { budget: null, paused: null, agents: [] };
+      return "paused" in choice ? { budget: null, paused: choice.paused, agents: [] } : { budget: choice.budget, paused: null, agents: [] };
     },
 
     /** pi-desktop's context meter: how full the prompt is (an estimate), and what the last reply used. */

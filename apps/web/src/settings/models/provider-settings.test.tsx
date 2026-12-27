@@ -211,7 +211,7 @@ describe("the Providers section", () => {
       </ViewerProvider>,
     );
     expect(await screen.findByText(/Free up 900 MB/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(within(document.querySelector("[data-helper-model]") as HTMLElement).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("50%")).toBeTruthy();
     expect(fetched.mock.calls.some(([url, init]) => String(url).endsWith("/this-computer/helper") && init?.method === "POST")).toBe(true);
   });

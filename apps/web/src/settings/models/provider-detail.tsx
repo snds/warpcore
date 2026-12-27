@@ -26,6 +26,9 @@ import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
 import { applyProviders, useProviders } from "./providers-store";
 import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, SIGN_IN_LINE, TRAINS, wordsFor } from "./words";
+import { AgentLimits } from "./agent-limits";
+import { onThisComputer } from "../../shell/projects";
+import { useViewer } from "../../shell/status";
 import { useFieldCheck, NAME_NEEDED } from "../../layout/field-check";
 
 type Busy = null | "connect" | "save" | "signin";
@@ -67,8 +70,10 @@ function Models({ provider, stacked }: { provider: ProviderInfo; stacked: boolea
 export function ProviderDetail({ provider, canEdit, screen, onClose }: { provider: ProviderInfo; canEdit: boolean; screen: boolean; onClose: () => void }) {
   const { refreshAliases, aliases } = useConversation();
   const { data: listed } = useProviders();
+  const here = onThisComputer(useViewer());
   const formId = useId();
   const nameField = useRef<HTMLInputElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"connect" | "edit">(provider.connected || provider.custom ? "edit" : "connect");
   const [pasting, setPasting] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -84,6 +89,8 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   const [asking, setAsking] = useState<Asking>(null);
   const [askError, setAskError] = useState<string | null>(null);
 
+  // Signed in with its own program, or running on this computer: there's no key to replace.
+  const noKey = provider.keysUrl === "";
   const stacked = screen;
   const keyShown = mode === "connect" ? !provider.signIn || pasting : replacing;
   const accountOk = !provider.needsAccountId || ACCOUNT_ID.test(account.trim());
@@ -297,7 +304,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         <FieldRow size={stacked ? "stacked" : "default"} label="Status" action={provider.connected ? <FieldRowAction onClick={() => setAsking("disconnect")}>Disconnect</FieldRowAction> : undefined}>
           {provider.connected ? "Connected" : "Not connected"}
         </FieldRow>
-        {provider.connected && !provider.custom && !replacing && (
+        {provider.connected && !provider.custom && !noKey && !replacing && (
           <FieldRow
             size={stacked ? "stacked" : "default"}
             label="Key"
@@ -384,7 +391,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         open={asking === "disconnect"}
         onOpenChange={(open) => !open && setAsking(null)}
         title={`Disconnect ${provider.label}?`}
-        description="Its key is dropped and can't be shown again. Connect it again with a key."
+        description={noKey ? undefined : "Its key is dropped and can't be shown again. Connect it again with a key."}
         confirmLabel="Disconnect"
         tone="destructive"
         error={askError ?? undefined}
@@ -404,7 +411,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         open={asking === "remove"}
         onOpenChange={(open) => !open && setAsking(null)}
         title={`Remove ${provider.label}?`}
-        description={provider.custom ? "Its key goes too." : "Its key goes too. You can add it back later."}
+        description={noKey && !provider.custom ? undefined : provider.custom ? "Its key goes too." : "Its key goes too. You can add it back later."}
         confirmLabel="Remove"
         tone="destructive"
         error={askError ?? undefined}
@@ -426,6 +433,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     </>
   );
 
+  const limits = here && canEdit && provider.connected ? <AgentLimits provider={provider} stacked={stacked} /> : null;
   const overline = meta("Providers", PLAN_WORDS[plan]);
 
   if (screen)
@@ -441,6 +449,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
           <AppFrameInset>
             <AppFramePageHead size="sm" overline={overline} title={provider.label} />
             <div className="flex flex-col gap-8 pb-8">
+              {limits}
               {body}
               {canEdit && <div className="flex">{removeButton}</div>}
             </div>
@@ -460,7 +469,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         overline={overline}
         title={provider.label}
         closeOnOutsideClick={!dirty}
-        initialFocus={mode === "edit" && canEdit ? nameField : undefined}
+        initialFocus={limits ? top : mode === "edit" && canEdit ? nameField : undefined}
         footer={
           canEdit ? (
             <>
@@ -473,7 +482,10 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
           ) : undefined
         }
       >
-        {body}
+        <div ref={top} tabIndex={-1} className="flex flex-col gap-8 outline-none">
+          {limits}
+          {body}
+        </div>
       </AdaptiveDialog>
       {questions}
     </>

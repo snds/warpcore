@@ -252,6 +252,7 @@ export const ROUTES: Record<string, RouteRule> = {
 
   "GET /api/usage": viewer,
   "GET /api/budgets": viewer,
+  "GET /api/budgets/next": viewer,
   "PUT /api/budgets": viewer,
   "GET /api/sessions/:id/budget": viewer,
   "GET /api/spend": viewer,

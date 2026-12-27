@@ -237,7 +237,7 @@ describe("work asked for in a chat, inside a budget", () => {
   const stopped: Choice = { paused: { budget: plan, why: "used-up", until: null, goOn: [paid] } };
   /** The plan is used up, so only the paid one that's picked goes on. */
   const usedUp = () => {
-    const it = createBudgets({ db, usage: async () => ({}) as never, can: () => true });
+    const it = createBudgets({ db, usage: async () => ({}) as never, can: () => true, agents: () => [], order: () => [], aliases: [] });
     const choose = vi.fn<BudgetService["choose"]>(async (_who, work) => (work.picked === paid.id ? { budget: paid, agents: ["openrouter"], pastPlan: ["openrouter"] } : stopped));
     return { ...it, choose };
   };

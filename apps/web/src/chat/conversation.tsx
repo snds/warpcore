@@ -1,6 +1,9 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isTaskEnded, type Message, type TaskView } from "@warpcore/contracts";
 import { starterOf } from "@warpcore/contracts/starters";
+import type { BudgetPaused } from "@warpcore/contracts/budgets";
+import { onThisComputer } from "../shell/projects";
+import { useViewer } from "../shell/status";
 import {
   Accessory,
   ComposerQuote,
@@ -84,6 +87,7 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 }
 
 // The Chat sheet loads on its first opening: most visits never open it.
+const PausedCard = lazy(() => import("./paused-card").then((m) => ({ default: m.PausedCard })));
 const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
@@ -501,6 +505,26 @@ const AT_END_PX = 32;
 const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
+/** A limit stopped this chat before its newest message was answered: which one, and who could go on. Null otherwise. */
+function usePaused(unanswered: string | null): BudgetPaused | null {
+  const { alias, projectId, budgetId, repo, live, partition } = useConversation();
+  const ask = onThisComputer(useViewer()) && partition !== "work" && !live ? unanswered : null;
+  const [found, setFound] = useState<{ message: string; paused: BudgetPaused | null } | null>(null);
+  const inRepo = repo !== null;
+  useEffect(() => {
+    if (!ask || !alias) return;
+    let current = true;
+    import("../limits/store")
+      .then((m) => m.nextBudget({ alias, projectId, budgetId, repo: inRepo }))
+      // Not known: Try again stands as it did.
+      .then((next) => current && setFound({ message: ask, paused: next.paused }), () => current && setFound(null));
+    return () => {
+      current = false;
+    };
+  }, [alias, ask, budgetId, inRepo, projectId]);
+  return found && found.message === ask ? found.paused : null;
+}
+
 function MessageList({ stopping }: { stopping: boolean }) {
   const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, repo, handedOver, refreshMessages, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer, alias, aliases } = useConversation();
   // The minimap is a desktop aid: a phone has the whole width for the words and a thumb for scrolling.
@@ -534,6 +558,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
     if (was.chat === session?.id && was.moved !== null && was.moved !== moved) refreshMessages();
   }, [moved, refreshMessages, session?.id]);
   const unanswered = canRetry && !signInNeeded && !agentHasIt ? (messages.at(-1)?.id ?? null) : null;
+  const paused = usePaused(unanswered);
   // A reply cut off with words in it continues from them (pi-desktop): its work is kept. One action, never two.
   // Continue after a step that never answered may run that step again: one line says so (agent-protocol research).
   const repeats = canContinue && mayRepeat(messages);
@@ -714,13 +739,18 @@ function MessageList({ stopping }: { stopping: boolean }) {
                 onReply={reply}
                 onOpenAsDoc={writingDoc && message.role === "assistant" && message.status === "complete" ? openAsDoc : undefined}
                 onLongPress={longPress}
-                error={message.id === unanswered && (notice || !stoppedByThem) ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
-                retry={message.id === unanswered ? retryButton : undefined}
+                error={message.id === unanswered && !paused && (notice || !stoppedByThem) ? <span role="alert">{notice ?? "No reply came."}</span> : undefined}
+                retry={message.id === unanswered && !paused ? retryButton : undefined}
                 // An ask form answers while it's the chat's last word and nothing is being written.
                 onAnswer={message.id === newestMessage?.id && message.role === "assistant" && !live ? answer : undefined}
                 // What the person said next, so a closed form can say Answered or Skipped (audit G19).
                 askFollowedBy={message.role === "assistant" ? messages.slice(at + 1).find((m) => m.role === "user")?.content : undefined}
               />
+            )}
+            {message.id === unanswered && paused && (
+              <Suspense fallback={null}>
+                <PausedCard paused={paused} />
+              </Suspense>
             )}
             {message.id === suggestFor && <NextSteps messageId={message.id} stored={message.suggestions} />}
             {placed.after.has(message.id) && <InlineTasks tasks={placed.after.get(message.id)!} />}

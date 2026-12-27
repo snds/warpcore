@@ -19,6 +19,7 @@ import { SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } fr
 import { DetailChrome } from "../shell/detail-chrome";
 import { count } from "../shell/format";
 import { goBack, navigate } from "../shell/navigation";
+import { onThisComputer } from "../shell/projects";
 import { useNewerBuild } from "../shell/new-version";
 import { ShellNotices } from "../shell/notices";
 import type { Theme } from "../theme";
@@ -45,7 +46,8 @@ const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["ico
 
 /**
  * Spending, in the list (coverage canvas; desktop shell board): its own page (/spend), so Settings lists
- * everything there is to set, on a phone and a desktop.
+ * everything there is to set, on a phone and a desktop. Only a server has it: on one computer each agent holds its
+ * own limits, in Providers (Sean, 2026-12-26).
  */
 const SPENDING = { value: "spending", label: "Spending", icon: "money", description: "Today's spend and the caps." } as const;
 
@@ -184,7 +186,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   const group: Record<string, string> = { general: "App", "past-work": "App", about: "App", models: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents" };
   // Grouped the same on a phone and a desktop. Profile has no row: the account row above the list opens it.
   // No counts on rows (page review issue 3): only About's update mark, which needs the person.
-  const sections: FrameSection[] = [...SECTIONS, SPENDING].map((s) => ({
+  const sections: FrameSection[] = [...SECTIONS, ...(onThisComputer(viewer) ? [] : [SPENDING])].map((s) => ({
     value: s.value,
     label: s.label,
     icon: s.icon,
