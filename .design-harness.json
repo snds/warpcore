@@ -40,6 +40,21 @@
   "figma": [
     "nmLJwY8cugquuZqs8xyZr9"
   ],
+  "product_text": {
+    "paths": [
+      "apps/web/src/**",
+      "packages/contracts/src/**"
+    ],
+    "exclude": [
+      "**/contrast-exceptions.json",
+      "packages/contracts/src/brain-openapi.ts",
+      "packages/contracts/src/brain.ts"
+    ],
+    "skip_inside": [
+      "data-details",
+      "behind"
+    ]
+  },
   "upstream_ds": [
     "@unicron/ui"
   ],

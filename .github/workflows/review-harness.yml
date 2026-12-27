@@ -5,6 +5,8 @@ name: review-harness
 
 on:
   pull_request:
+    # edited: a description change re-runs the pictures check.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -20,4 +22,4 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: snds/workspace/.github/actions/review-harness@6bcd657595b959e8f263990382e6bce4ceb9ed0a
+      - uses: snds/workspace/.github/actions/review-harness@b647517ae11cd6d8a4e68a09d2f4c07719aa5e4d
