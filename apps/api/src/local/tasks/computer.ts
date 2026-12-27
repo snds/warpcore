@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SandboxHandle } from "@warpcore/contracts";
 import { type EnginePlace, ENGINE_TOOLS, OPTIONS_NOTE } from "../../engines/claude-code";
+import { codexOverrides } from "../../engines/codex";
 import { type SandboxClient, SandboxError } from "../../engines/sandbox-client";
 import { DATA_RULE } from "../../prompt/quote";
 import { claudeModelFor } from "../models/claude-code";
@@ -30,7 +31,7 @@ const DEADLINE_SECONDS = 2 * 3600;
 const FETCH_MS = 10 * 60_000;
 
 export const TOO_OLD = "Tasks need a newer Claude Code. Update it on this computer, then start the task again.";
-export const NO_CODEX = "ChatGPT can't work in a repo on this computer yet. Claude Code can: sign in to it in Settings, under Providers.";
+export const noCodex = (name: string) => `${name} can't work in a repo on this computer yet. Claude Code can: sign in to it in Settings, under Providers.`;
 export const NO_GIT = "Tasks need git on this computer. Install it, then start the task again.";
 export const NO_REPO_HERE = "Warpcore couldn't get this task's repo and branch. Check the branch, and that git on this computer can open the repo.";
 
@@ -117,6 +118,8 @@ export type ComputerParts = {
   claude: () => string | null;
   /** Codex's file and the folder with its sign-in, once ChatGPT is signed in. */
   chatGpt?: () => Promise<{ file: string; home: string } | null>;
+  /** The same Codex with OpenRouter's models. Its key isn't here: Warpcore's own door to the models has it (model-door.ts). */
+  openRouter?: { codex: () => Promise<string>; url: () => Promise<string>; blocked: () => string | null };
   /** The person's own copy of a repo, by `owner/name`, for when the network is away. */
   repoDir?: (repo: string) => Promise<string | null>;
   /** This computer's GitHub sign-in for a repo, by `owner/name`, for one git can't reach by itself. */
@@ -128,9 +131,10 @@ export type ComputerParts = {
   env?: Record<string, string>;
 };
 
+type Codex = { file: string; home: string; /** Kept from commands, and there to try that with. */ secret: string; model: (alias: string) => string[]; env: Record<string, string> };
 export type OnComputer = { place: EnginePlace; blocked: Worker["blocked"] };
 
-export function createComputer(root: string, { claude, chatGpt = async () => null, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; stop: () => void } {
+export function createComputer(root: string, { claude, chatGpt = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; openRouter: OnComputer; stop: () => void } {
   const open = new Map<string, { stop: () => Promise<void>; kill: () => void }>();
   // Left by a run that ended with the app. One server holds this computer's folder, so nothing here is in use.
   const swept = rm(root, { recursive: true, force: true }).catch(() => undefined);
@@ -145,13 +149,13 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
     return git;
   };
 
-  /** As it was when a task last looked: a command can't wait to be told. */
-  let codex: { file: string; home: string } | null = null;
+  /** Each task's Codex, by its folder, from when it was last looked for: a command can't wait to be told. */
+  const codexOf = new Map<string, Codex>();
 
   const folderOf = (sandbox: Pick<SandboxHandle, "workdir">) => dirname(sandbox.workdir);
 
   const sandboxes: SandboxClient = {
-    async create({ repo, limits }) {
+    async create({ repo, limits, gatewayKey = "" }) {
       await swept;
       const git = await findGit();
       if (!git) throw new SandboxError("invalid", NO_GIT);
@@ -198,6 +202,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         clearTimeout(deadline);
         kill();
         open.delete(id);
+        codexOf.delete(workdir);
         // A program that's still closing can hold a file for a moment.
         await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
       };
@@ -252,8 +257,8 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       return {
         id,
         workdir,
-        // The person's own sign-in is Claude Code's to use. Nothing here passes a key.
-        gateway: { baseUrl: "", apiKey: "" },
+        // A plan's sign-in is its own program's to use. This is only a pass for Warpcore's own door.
+        gateway: { baseUrl: "", apiKey: gatewayKey },
         stop,
         exec(command, options = {}) {
           if (stopped) throw new Error("the task has stopped");
@@ -265,7 +270,8 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
           // Only these. Everything else a task runs, its agent runs in its sandbox.
           const program = name === "claude" ? claude() : null;
           if (program) return track(start(program, args, { cwd, env: { ...claudeEnv(scratch), ...env }, ...input }));
-          if (name === "codex" && codex) return track(start(codex.file, args, { cwd, env: { ...taskEnv(scratch), TMPDIR: scratch, CODEX_HOME: codex.home, NO_COLOR: "1", ...env }, ...input }));
+          const codex = name === "codex" ? codexOf.get(workdir) : null;
+          if (codex) return track(start(codex.file, args, { cwd, env: { ...taskEnv(scratch), TMPDIR: scratch, CODEX_HOME: codex.home, NO_COLOR: "1", ...codex.env, ...env }, ...input }));
           throw new Error("not a command for this computer");
         },
       };
@@ -301,21 +307,40 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
     },
   };
 
-  const codexLimits = async (sandbox: Pick<SandboxHandle, "workdir">) => {
-    const scratch = join(folderOf(sandbox), "scratch");
-    return { scratch, limits: profileFlags({ read: await readable(codex!.file, TOOLCHAINS), scratch }) };
-  };
-
-  const codexPlace: EnginePlace = {
-    async work(sandbox, alias, prompt) {
-      const { limits } = await codexLimits(sandbox);
-      return { command: ["codex", ...workArgs({ limits, note: noteFor(true), effort: EFFORT[alias] ?? "medium" })], options: { cwd: sandbox.workdir, input: prompt } };
-    },
-    async judge(sandbox, _alias, prompt, system) {
-      const { limits, scratch } = await codexLimits(sandbox);
-      return { command: ["codex", ...judgeArgs({ limits, system })], options: { cwd: scratch, input: prompt } };
-    },
-    patch: claudePlace.patch,
+  const withCodex = (name: string, find: (sandbox: SandboxHandle) => Promise<Codex | string>): OnComputer => {
+    const held = async (sandbox: Pick<SandboxHandle, "workdir">) => {
+      const codex = codexOf.get(sandbox.workdir);
+      if (!codex) throw new Error(noCodex(name));
+      const scratch = join(folderOf(sandbox), "scratch");
+      return { codex, scratch, limits: profileFlags({ read: await readable(codex.file, TOOLCHAINS), scratch }) };
+    };
+    return {
+      place: {
+        async work(sandbox, alias, prompt) {
+          const { codex, limits } = await held(sandbox);
+          return { command: ["codex", ...workArgs({ limits, note: noteFor(true), effort: EFFORT[alias] ?? "medium", model: codex.model(alias) })], options: { cwd: sandbox.workdir, input: prompt } };
+        },
+        async judge(sandbox, alias, prompt, system) {
+          const { codex, limits, scratch } = await held(sandbox);
+          return { command: ["codex", ...judgeArgs({ limits, system, model: codex.model(alias) })], options: { cwd: scratch, input: prompt } };
+        },
+        patch: claudePlace.patch,
+      },
+      async blocked(sandbox) {
+        if (platform === "win32") return noCodex(name);
+        let out = "";
+        try {
+          const codex = await find(sandbox);
+          if (typeof codex === "string") return codex;
+          codexOf.set(sandbox.workdir, codex);
+          const { scratch, limits } = await held(sandbox);
+          for await (const part of sandbox.exec(["codex", ...tryArgs({ limits, scratch, signIn: codex.secret, outside: join(folderOf(sandbox), "outside") })])) if (part.type === "stdout") out += part.text;
+        } catch {
+          return noCodex(name);
+        }
+        return out.trim() === HELD ? null : noCodex(name);
+      },
+    };
   };
 
   return {
@@ -328,22 +353,21 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         return isNewEnough(await said(program, ["--version"])) ? null : TOO_OLD;
       },
     },
-    chatGpt: {
-      place: codexPlace,
-      async blocked(sandbox) {
-        codex = await chatGpt();
-        if (!codex) return NO_AGENT;
-        if (platform === "win32") return NO_CODEX;
-        const { scratch, limits } = await codexLimits(sandbox);
-        let out = "";
-        try {
-          for await (const part of sandbox.exec(["codex", ...tryArgs({ limits, scratch, signIn: join(codex.home, "auth.json"), outside: join(folderOf(sandbox), "outside") })])) if (part.type === "stdout") out += part.text;
-        } catch {
-          return NO_CODEX;
-        }
-        return out.trim() === HELD ? null : NO_CODEX;
-      },
-    },
+    chatGpt: withCodex("ChatGPT", async () => {
+      const it = await chatGpt();
+      return it ? { ...it, secret: join(it.home, "auth.json"), model: () => [], env: {} } : NO_AGENT;
+    }),
+    openRouter: withCodex("OpenRouter", async (sandbox) => {
+      const blocked = openRouter ? openRouter.blocked() : NO_AGENT;
+      if (blocked !== null || !openRouter) return blocked ?? NO_AGENT;
+      const [file, url] = await Promise.all([openRouter.codex(), openRouter.url()]);
+      // A home of its own, so ChatGPT's sign-in plays no part.
+      const home = join(folderOf(sandbox), "codex");
+      const secret = join(home, "secret");
+      await mkdir(home, { recursive: true, mode: 0o700 });
+      await writeFile(secret, "x", { mode: 0o600 });
+      return { file, home, secret, model: (alias) => codexOverrides(url, alias), env: { WARPCORE_GATEWAY_KEY: sandbox.gateway.apiKey } };
+    }),
     /** The app is closing: nothing it started stays behind. The folders go at the next start. */
     stop: () => {
       for (const it of open.values()) it.kill();

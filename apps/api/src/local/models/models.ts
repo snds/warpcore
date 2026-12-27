@@ -10,6 +10,7 @@ import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
 import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
 import { fromOpenRouter, type Reading } from "../../usage/limits";
 import type { Agent } from "../../usage/service";
+import type { KeyRoute } from "../tasks/model-door";
 import type { Helper } from "./helper";
 import { createModelStore, type ModelState } from "./store";
 
@@ -33,6 +34,7 @@ type Route = {
 };
 type View = { list: ProviderList; routes: Record<string, Route[]> };
 
+export const OPENROUTER = "openrouter";
 const HELPER_START_MS = 3_000;
 /** Each vendor's own page with the number. */
 const USAGE_PAGES: Record<string, string> = {
@@ -463,6 +465,16 @@ export function createLocalModels({
     claudeProgram: () => (view.list.providers.some((it) => it.id === CLAUDE_CODE && it.connected) ? claudeCode.program() : null),
     /** Codex, for work in a repo, while ChatGPT is signed in and in use here. */
     codexProgram: async () => (view.list.providers.some((it) => it.id === CHATGPT && it.connected) ? chatGpt.forWork() : null),
+    /** The same Codex, for OpenRouter's models. It needs no ChatGPT sign-in. */
+    codex: chatGpt.worker,
+    /** A provider with a key, as work in a repo asks it. One that may train on what it reads never sees a repo. */
+    keyRoute(id: string, alias: string): KeyRoute | null {
+      const it = view.routes[alias]?.find((route) => route.provider === id);
+      if (!it?.http?.key || view.list.providers.find((p) => p.id === id)?.trains !== false) return null;
+      const { baseUrl, key, wire, price } = it.http;
+      return { provider: id, baseUrl, key, model: it.model, wire, price };
+    },
+    trains: (id: string) => view.list.providers.some((it) => it.id === id && it.trains),
     /** Who answers for a job, in the person's order. */
     order: (alias: string) => [...new Set((view.routes[alias] ?? []).map((it) => it.provider))],
     thisComputer: {

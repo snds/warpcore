@@ -39,6 +39,8 @@ const SETTINGS: [string, string][] = [
   // Nobody is there to ask, so what the limits refuse stays refused.
   ["approval_policy", text("never")],
   ["allow_login_shell", "false"],
+  // The pass for Warpcore's own door to a model is Codex's to use, not a command's.
+  ["shell_environment_policy.exclude", '["WARPCORE_*"]'],
   ["web_search", text("disabled")],
   ["check_for_update_on_startup", "false"],
   ["history.persistence", text("none")],
@@ -53,11 +55,13 @@ const SETTINGS: [string, string][] = [
 /** `--ignore-user-config`: none of the settings beside the sign-in. A repo's own aren't trusted, so they're never read. */
 const EXEC = ["exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules"];
 
-export const workArgs = ({ limits, note, effort }: { limits: string[]; note: string; effort: string }) => [...EXEC, "--json", ...limits, ...flags([...SETTINGS, ["model_reasoning_effort", text(effort)], ["developer_instructions", text(note)]]), "-"];
+/** `model`: whose model, when it isn't the ChatGPT plan's own. */
+export const workArgs = ({ limits, note, effort, model = [] }: { limits: string[]; note: string; effort: string; model?: string[] }) => [...EXEC, "--json", ...model, ...limits, ...flags([...SETTINGS, ["model_reasoning_effort", text(effort)], ["developer_instructions", text(note)]]), "-"];
 
 /** Reads and answers, with nothing it can run. */
-export const judgeArgs = ({ limits, system }: { limits: string[]; system: string }) => [
+export const judgeArgs = ({ limits, system, model = [] }: { limits: string[]; system: string; model?: string[] }) => [
   ...EXEC,
+  ...model,
   ...limits,
   ...flags([...SETTINGS, ...off(RUNNERS), ["project_doc_max_bytes", "0"], ["model_reasoning_effort", text("low")], ["developer_instructions", text(system)]]),
   "-",

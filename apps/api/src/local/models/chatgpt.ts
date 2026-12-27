@@ -156,6 +156,11 @@ export function createChatGpt({ folder, fetchFn = fetch, parts = { find: () => f
   /** Warpcore's own copy, else the one the person has. */
   const program = async () => (await parts.own(programs)) ?? (await parts.find());
 
+  /** For work in a repo, always Warpcore's own copy: its limits were checked against that version. The person's may be any. */
+  const worker = async (): Promise<string> =>
+    (await parts.own(programs, true)) ??
+    (getting ??= parts.download(programs, { fetchFn, signal: AbortSignal.timeout(DOWNLOAD_MS), onProgress: () => undefined }).finally(() => (getting = null)));
+
   const start = async (file: string) => {
     await Promise.all([mkdir(home, { recursive: true, mode: 0o700 }), mkdir(empty, { recursive: true })]);
     await writeFile(join(home, "config.toml"), SETTINGS, { mode: 0o600 });
@@ -288,12 +293,9 @@ export function createChatGpt({ folder, fetchFn = fetch, parts = { find: () => f
     },
 
     /** For work in a repo: the program, and the folder that holds its sign-in, which only the program reads. */
-    async forWork(): Promise<{ file: string; home: string } | null> {
-      if (state !== "ready") return null;
-      // Always Warpcore's own copy: its limits were checked against that version. The person's may be any.
-      const file = (await parts.own(programs, true)) ?? (await (getting ??= parts.download(programs, { fetchFn, signal: AbortSignal.timeout(DOWNLOAD_MS), onProgress: () => undefined }).finally(() => (getting = null))));
-      return { file, home };
-    },
+    forWork: async (): Promise<{ file: string; home: string } | null> => (state === "ready" ? { file: await worker(), home } : null),
+    /** The program alone, for work with another provider's models. */
+    worker,
 
     stop: () => busy?.abort(),
 

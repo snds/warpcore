@@ -4,13 +4,18 @@ export type Worker = {
   adapter: EngineAdapter;
   /** Why it can't work in this copy of the repo, in words for the person, or null when it can. */
   blocked: (sandbox: SandboxHandle) => Promise<string | null>;
+  /** Each answer costs money, where a plan's doesn't. */
+  pays?: boolean;
 };
 
-export const NO_AGENT = "To work in a repo, sign in to Claude Code or ChatGPT in Settings, under Providers.";
+export const NO_AGENT = "To work in a repo, connect Claude Code, ChatGPT or OpenRouter in Settings, under Providers.";
+
+export const TRAINS = "OpenRouter's free models may train on what they read, so they can't work in a repo. Choose its paid plan in Settings, under Providers.";
 
 /**
  * Several agents behind the one engine a task runs on. The first in the person's order that can work here does, and
  * a run goes on with whoever is first when it does: what it carries over is words and a diff, which any of them reads.
+ * One that costs money never steps in for a plan that can't: that's for the person to choose.
  */
 export function createWorkers(workers: Record<string, Worker>, order: (alias: string) => string[]): EngineAdapter {
   const running = new Map<string, EngineAdapter>();
@@ -19,7 +24,7 @@ export function createWorkers(workers: Record<string, Worker>, order: (alias: st
     let why: string | null = null;
     for (const id of order(alias)) {
       const worker = workers[id];
-      if (!worker) continue;
+      if (!worker || (worker.pays && why !== null)) continue;
       const blocked = await worker.blocked(sandbox);
       if (blocked === null) {
         running.set(taskId, worker.adapter);
