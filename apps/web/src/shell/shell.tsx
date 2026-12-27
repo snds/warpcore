@@ -173,7 +173,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   // One mark on the way into Settings while this app has a newer build. The server's own update is a notification.
   const updateReady = Boolean(newerBuild);
   const update: NavMarkProp | undefined = updateReady ? { square: true, label: "update ready" } : undefined;
-  // The same mark on the sidebar's Tasks and a phone's tab: the needs-you square, with the count in the name.
+  // A phone's tab: the needs-you square, with the count in the name.
   // A drawn number is text the name would have to hold as drawn, which fails axe's label-content check.
   const waitingMark: NavMarkProp | undefined = waiting ? { square: true, tone: "needs-you", label: needYou(waiting) } : undefined;
   const projectNames = useProjectNames();
@@ -196,7 +196,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             viewer={viewer}
             spend={spend}
             online={online}
-            waiting={waitingMark}
+            waiting={waiting ? needYou(waiting) : undefined}
             update={updateReady}
             collapsed={sidebarCollapsed}
             onCollapsedChange={setSidebarCollapsed}

@@ -475,11 +475,7 @@ test.describe("on a phone", () => {
 test.describe("accessibility", () => {
   // The same bar as a11y.e2e.ts, with what only appears once the list has data in it.
   const check = async (page: Page) => {
-    // Mid-fade, a dialog's text reads as low contrast.
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).map((a) => a.finished.catch(() => {})));
-    });
+    await page.evaluate(() => document.fonts.ready);
     await settled(page);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");

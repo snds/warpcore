@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, parseAsk, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
@@ -174,6 +174,17 @@ export function createTaskStore(db: Db) {
         .where(and(eq(tasks.ownerSub, ownerSub), filter.sessionId ? eq(tasks.sessionId, filter.sessionId) : undefined, filter.states ? inArray(tasks.state, filter.states) : undefined))
         .orderBy(desc(tasks.updatedAt), desc(tasks.id))
         .limit(200);
+    },
+
+    /** The newest pull requests its owner's work opened, or commits it pushed, by address. */
+    async results(ownerSub: string, since: Date) {
+      const rows = await db
+        .select({ taskId: tasks.id, sessionId: tasks.sessionId, projectId: tasks.projectId, url: tasks.resultUrl })
+        .from(tasks)
+        .where(and(eq(tasks.ownerSub, ownerSub), isNotNull(tasks.resultUrl), gt(tasks.updatedAt, since)))
+        .orderBy(desc(tasks.updatedAt))
+        .limit(100);
+      return rows.flatMap(({ url, ...row }) => (url ? [{ ...row, url }] : []));
     },
 
     async trace(id: string): Promise<TaskTraceEntry[]> {

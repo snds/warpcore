@@ -141,13 +141,11 @@ describe("the sidebar (T1.11)", () => {
     }
   });
 
-  it("says how many tasks need you on Home, in its name and in the needs-you tone", async () => {
+  it("says how many tasks need you on Home, in its name and with the needs-you dot", async () => {
     serve({ waiting: 2 });
     render(<Shell />);
     const tasks = await within(places()).findByRole("link", { name: "Home, 2 need you" });
-    const mark = tasks.querySelector('[data-slot="nav-mark"]')!;
-    expect(mark).toHaveAttribute("data-kind", "square");
-    expect(mark).toHaveAttribute("data-tone", "needs-you");
+    expect(tasks.querySelector('[data-slot="status-dot"]')).toHaveAttribute("data-kind", "needs-you");
     cleanup();
     serve({ waiting: 1 });
     render(<Shell />);
@@ -237,8 +235,8 @@ describe("the sidebar (T1.11)", () => {
     const harbour = { id: harbourId, name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null };
     vi.spyOn(api, "tasks").mockImplementation(async (query) => {
       const state = (query as { state?: string } | undefined)?.state;
-      if (state === "needs_you") return { tasks: [{ id: "t1", sessionId: "s1", projectId: harbourId, state: "needs_you" } as TaskView], available: true };
-      if (state === "working") return { tasks: [{ id: "t2", sessionId: "s2", projectId: harbourId, state: "working", stopping: false } as TaskView], available: true };
+      if (state === "needs_you") return { tasks: [{ id: "t1", title: "Add the gauge", sessionId: "s1", projectId: harbourId, state: "needs_you" } as TaskView], available: true };
+      if (state === "working") return { tasks: [{ id: "t2", title: "Chart it", sessionId: "s2", projectId: harbourId, state: "working", stopping: false } as TaskView], available: true };
       return { tasks: [], available: true };
     });
     vi.stubGlobal(
@@ -251,13 +249,13 @@ describe("the sidebar (T1.11)", () => {
       }),
     );
     render(<Shell />);
-    // One mark, in the worst item's colour: the needs-you square, its count in the name.
-    const row = await within(places()).findByRole("link", { name: "Harbour, 1 needs you" });
-    expect(row.querySelector('[data-slot="nav-mark"]')).toHaveAttribute("data-tone", "needs-you");
+    // What needs the person comes first; what works there is said too.
+    const row = await within(places()).findByRole("link", { name: "Harbour, 1 ready for you, Working" });
+    expect([...row.querySelectorAll('[data-slot="status-dot"]')].map((it) => it.getAttribute("data-kind"))).toEqual(["needs-you", "working"]);
     fireEvent.pointerEnter(row, { pointerType: "mouse" });
     fireEvent.mouseEnter(row);
     fireEvent.mouseMove(row);
-    await waitFor(() => expect(screen.getByText("1 task running · 1 needs you")).toBeInTheDocument());
+    expect(await screen.findByRole("link", { name: "Look: Add the gauge" })).toHaveAttribute("href", "/c/s1?beside=task:t1");
   });
 
   it("Recents folds from its heading, and stays folded on this device", async () => {

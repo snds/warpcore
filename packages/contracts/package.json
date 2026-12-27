@@ -14,6 +14,7 @@
     "./note-links": "./src/note-links.ts",
     "./note-rename": "./src/note-rename.ts",
     "./notifications": "./src/notifications.ts",
+    "./pulls": "./src/pulls.ts",
     "./repo-files": "./src/repo-files.ts",
     "./session-requests": "./src/session-requests.ts",
     "./push": "./src/push.ts",

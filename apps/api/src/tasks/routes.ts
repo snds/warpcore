@@ -4,12 +4,16 @@ import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, Star
 import type { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import type { AccessVariables } from "../access";
 import { latestFix } from "./latest-fix";
+import type { WorkPulls } from "@warpcore/contracts/pulls";
+import type { PullReader } from "./pulls";
 import type { RepoReader } from "./repo-reader";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { WorkspaceContext } from "../workspace/context";
 import { toTaskView, type TaskStore } from "./store";
 
 const Id = z.string().uuid();
+/** Work that last changed longer ago than this isn't followed any more. */
+const PULLS_FOR_MS = 30 * 24 * 60 * 60_000;
 const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "No such task." } }, 404);
 const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { code: "invalid_request", message } }, 400);
 const conflict = (c: Context, message: string) => c.json<ApiError>({ error: { code: "conflict", message } }, 409);
@@ -31,6 +35,7 @@ export function taskRoutes(
   canAccept: (identity: Identity) => boolean = () => false,
   /** Reads a repo's files, with the same sign-in Accept pushes with, so for the same people. */
   files: { reader: RepoReader; repoOf: (ownerSub: string, sessionId: string) => Promise<TaskRepo | null> } | null = null,
+  pulls: PullReader | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.apply);
@@ -96,6 +101,10 @@ export function taskRoutes(
   const Path = z.string().min(1).max(4096).refine((it) => !it.startsWith("/") && !it.includes("\u0000") && !it.split("/").includes(".."));
   const mayRead = (c: Context<{ Variables: AccessVariables }>) => files !== null && canAccept(c.get("identity"));
 
+  app.get("/pulls", async (c) => {
+    const { sub } = c.get("identity");
+    return c.json<WorkPulls>({ pulls: pulls && canAccept(c.get("identity")) ? await pulls(await store.results(sub, new Date(Date.now() - PULLS_FOR_MS))) : [] });
+  });
   app.get("/tasks/:id/files/text", async (c) => {
     const [id, path] = [Id.safeParse(c.req.param("id")), Path.safeParse(c.req.query("path"))];
     if (!path.success) return invalid(c, "Say which file.");

@@ -52,6 +52,7 @@ import type { Monitor } from "./monitor/service";
 import type { WeeklyStore } from "./monitor/weekly";
 import { startTaskTool } from "./tasks/chat-tool";
 import { createChatWork } from "./tasks/chat-work";
+import type { PullReader } from "./tasks/pulls";
 import type { RepoReader } from "./tasks/repo-reader";
 import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
@@ -88,7 +89,7 @@ export function createApp(
   docs: DocStore | null = null,
   onDocDeleted?: (docId: string) => void,
   sources: SourceStore | null = null,
-  tasks: { store: TaskStore; runner: TaskRunner; workspace?: WorkspaceContext | null; files?: RepoReader | null } | null = null,
+  tasks: { store: TaskStore; runner: TaskRunner; workspace?: WorkspaceContext | null; files?: RepoReader | null; pulls?: PullReader | null } | null = null,
   monitor: { service: Monitor; ledger: Ledger; pauser?: Pauser; appUrl?: string; workLedger?: Ledger | null; weekly?: WeeklyStore | null } | null = null,
   caps: SpendCapsClient | null = null,
   /** D12: the server's own updates, for its owners. */
@@ -164,7 +165,7 @@ export function createApp(
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
-  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null, isOwner, tasks.files ? { reader: tasks.files, repoOf: async (sub, id) => (await store.get(sub, id))?.repo ?? null } : null));
+  if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null, isOwner, tasks.files ? { reader: tasks.files, repoOf: async (sub, id) => (await store.get(sub, id))?.repo ?? null } : null, tasks.pulls ?? null));
   // Before the sessions routes, for `/sessions/:id/suggestions` and `/sessions/:id/continue`.
   if (continuing) app.route("/", continueRoutes(continuing));
   // Chat's tools: it can start a task (Sean, 2026-11-26), through the same checks as New task.
