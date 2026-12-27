@@ -112,6 +112,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/tasks/:id/diff": viewer,
   "GET /api/tasks/:id/behind": viewer,
   // Read with the server's GitHub sign-in, so anyone but an owner gets "not found".
+  // Asks GitHub with the server's sign-in, so it's empty for anyone but the owner.
+  "GET /api/pulls": viewer,
   "GET /api/tasks/:id/files/text": viewer,
   "GET /api/tasks/:id/latest-fix": viewer,
   "GET /api/sessions/:id/files": viewer,

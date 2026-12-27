@@ -1,15 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { AppFrameSidebar, AppLockup, Button, HoverCardTitle, Icon, NavItem, NavSection, OverflowMenu, SidebarFoot, type NavMarkProp } from "@unicron/ui";
-import type { Project, Session, Spend } from "@warpcore/contracts";
+import { AppFrameSidebar, AppLockup, Button, HoverCardTitle, Icon, NavItem, NavSection, OverflowMenu, SidebarFoot } from "@unicron/ui";
+import type { Spend } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
 import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, sessionPath, settingsPath, type Route, type Section } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { Bell } from "../notifications/bell";
-import { useNeedsYou } from "../tasks/tasks-state";
-import { ageWords, counted, meta } from "./format";
-import { useRunningTasks } from "./running";
+import { ageWords } from "./format";
+import type { Place, Places } from "./place-status";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
 import { useProjectActions } from "../projects/project-actions";
@@ -23,7 +22,10 @@ const PROJECTS_SHOWN = 8;
 // Loaded on first use: its dialog parts stay out of the first load.
 const NewProjectDialog = lazy(() => import("./new-project").then((m) => ({ default: m.NewProjectDialog })));
 const InactiveProjectsDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
-
+// What each row is doing comes a moment after the rows do.
+const PlacesWatch = lazy(() => import("./places-watch").then((m) => ({ default: m.PlacesWatch })));
+const FoldedStatus = lazy(() => import("./place-card").then((m) => ({ default: m.FoldedStatus })));
+const PlaceCard = lazy(() => import("./place-card").then((m) => ({ default: m.PlaceCard })));
 
 const SIDEBAR_KEY = "warpcore.sidebarCollapsed";
 const RECENTS_KEY = "warpcore.recentsOpen";
@@ -68,55 +70,15 @@ export function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
   return [collapsed, set];
 }
 
-/** `1 needs you`, `3 need you`. */
-const needYou = (n: number) => (n === 1 ? "1 needs you" : `${n} need you`);
+/** A row's hover card: the name the row may cut short, and what's going on there with the way to each. */
+const card = (title: string, place: Place | undefined, at: string) => (
+  <Suspense fallback={<HoverCardTitle>{title}</HoverCardTitle>}>
+    <PlaceCard title={title} place={place} quiet={`Active ${ageWords(at)}`} />
+  </Suspense>
+);
 
-/** Each project's tasks that run now and that wait on the person. */
-type Tally = { running: number; waiting: number };
-
-/**
- * A row's hover card (pi-desktop idea 7): the name the row may cut short, what runs and waits in it,
- * and when it was last active. The row carries one mark at most; the detail lives here.
- */
-function RowCard({ title, tally, at }: { title: string; tally?: Tally; at?: string }) {
-  const doing = tally ? meta(tally.running > 0 && `${counted(tally.running, "task")} running`, tally.waiting > 0 && needYou(tally.waiting)) : "";
-  return (
-    <div className="flex flex-col gap-1">
-      <HoverCardTitle>{title}</HoverCardTitle>
-      {tally && <p className="text-text-secondary">{doing || "Nothing running"}</p>}
-      {at && <p className="text-text-secondary">{`Active ${ageWords(at)}`}</p>}
-    </div>
-  );
-}
-
-/** Tasks running and waiting, by project, from the shell's two reads. */
-function useProjectTally(enabled: boolean): Map<string, Tally> {
-  const { tasks: waiting } = useNeedsYou();
-  const { running } = useRunningTasks(enabled);
-  return useMemo(() => {
-    const tally = new Map<string, Tally>();
-    const add = (projectId: string, key: keyof Tally) => {
-      const row = tally.get(projectId) ?? { running: 0, waiting: 0 };
-      row[key] += 1;
-      tally.set(projectId, row);
-    };
-    for (const task of running?.tasks ?? []) add(task.projectId, "running");
-    for (const task of waiting) add(task.projectId, "waiting");
-    return tally;
-  }, [running, waiting]);
-}
-
-/**
- * A project row's one mark, in its worst item's colour (Count Badge rule): the needs-you square when a
- * task waits on the person, else the unread square the person left. Counts and running go in the card.
- */
-function projectRowMark(project: Project, tally: Tally | undefined): NavMarkProp | undefined {
-  if (tally && tally.waiting > 0) return { square: true, tone: "needs-you", label: needYou(tally.waiting) };
-  return project.unread ? { square: true, label: "unread" } : undefined;
-}
-
-/** When a chat was last active, for its card. */
-const chatAt = (s: Session) => s.updatedAt;
+/** A project's dots: with the unread mark the person left on it, unless something new shows already. */
+const dotsOf = (place: Place | undefined, markedUnread: boolean) => (markedUnread && !place?.status.some((it) => it.kind === "new") ? [...(place?.status ?? []), { kind: "new" as const, label: "unread" }] : place?.status);
 
 export type ShellSidebarProps = {
   route: Route;
@@ -125,8 +87,8 @@ export type ShellSidebarProps = {
   viewer: string | null | undefined;
   spend: Spend | null;
   online: boolean;
-  /** The needs-you count on Home, with its words. */
-  waiting?: NavMarkProp;
+  /** How many need the person, in words, on Home. */
+  waiting?: string;
   /** Something in Settings wants the person: an update is ready. */
   update: boolean;
   collapsed: boolean;
@@ -149,8 +111,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   // Recents is chats outside projects: a project's threads live under the project (TH.2).
   const recent = useMemo(() => sessions.filter((s) => s.kind !== "project_chat" && !s.projectId && !s.archivedAt).slice(0, RECENT_CHATS), [sessions]);
   const [recentsOpen, setRecentsOpen] = useRecentsOpen();
-  // Read only while the sidebar shows: the phone's strip reads what runs on its own.
-  const tally = useProjectTally(!collapsed);
+  const [places, setPlaces] = useState<Places | null>(null);
   const latest = useMemo(() => lastActive(sessions), [sessions]);
   const [making, setMaking] = useState(false);
   const [showingInactive, setShowingInactive] = useState(false);
@@ -221,13 +182,15 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             openSearch();
           }}
         />
-        <NavItem label="Home" icon="home" href="/" current={route.kind === "home" || section === "tasks"} mark={waiting} />
+        <NavItem label="Home" icon="home" href="/" current={route.kind === "home" || section === "tasks"} status={waiting ? [{ kind: "needs-you", label: waiting }] : undefined} />
         {/* No Chats row: Recents ends with All chats (page review decision 9). The phone keeps its Chats tab. */}
         <NavItem
           label="Automations"
           icon="timer"
           href={AUTOMATIONS_PATH}
           current={route.kind === "automations"}
+          count={places?.automations.count || undefined}
+          status={places?.automations.status}
           onClick={(event) => {
             event.preventDefault();
             navigate(AUTOMATIONS_PATH);
@@ -250,8 +213,9 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             tile={projectMark(p)}
             href={projectHref(p, sessions)}
             current={openProject === p.id}
-            mark={projectRowMark(p, tally.get(p.id))}
-            hoverCard={<RowCard title={p.name} tally={tally.get(p.id) ?? { running: 0, waiting: 0 }} at={latest.get(p.id) ?? p.updatedAt} />}
+            status={dotsOf(places?.projects.get(p.id), Boolean(p.unread))}
+            pulls={places?.projects.get(p.id)?.pulls}
+            hoverCard={card(p.name, places?.projects.get(p.id), latest.get(p.id) ?? p.updatedAt)}
             action={
               <OverflowMenu label={`More actions for ${p.name}`}>
                 {actions.items(p)}
@@ -262,14 +226,27 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
         <NavItem label="New project" icon="add" onClick={() => setMaking(true)} />
         {inactive.length > 0 && <NavItem label="Inactive projects" icon="archive" onClick={() => setShowingInactive(true)} />}
       </NavSection>
-      <NavSection title="Recents" open={recentsOpen} onOpenChange={setRecentsOpen}>
+      <NavSection
+        title="Recents"
+        open={recentsOpen}
+        onOpenChange={setRecentsOpen}
+        action={
+          !recentsOpen && places ? (
+            <Suspense fallback={null}>
+              <FoldedStatus places={recent.map((s) => places.chats.get(s.id))} />
+            </Suspense>
+          ) : undefined
+        }
+      >
         {recent.map((s) => (
           <NavItem
             key={s.id}
             label={s.title?.trim() || UNTITLED_CHAT}
             href={sessionPath(s.id)}
             current={openChat === s.id}
-            hoverCard={<RowCard title={s.title?.trim() || UNTITLED_CHAT} at={chatAt(s)} />}
+            status={places?.chats.get(s.id)?.status}
+            pulls={places?.chats.get(s.id)?.pulls}
+            hoverCard={card(s.title?.trim() || UNTITLED_CHAT, places?.chats.get(s.id), s.updatedAt)}
           />
         ))}
         <NavItem
@@ -282,6 +259,9 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
           }}
         />
       </NavSection>
+      <Suspense fallback={null}>
+        <PlacesWatch onAutomations={route.kind === "automations"} tell={setPlaces} />
+      </Suspense>
       {actions.layers}
       {showingInactive && (
         <Suspense fallback={null}>

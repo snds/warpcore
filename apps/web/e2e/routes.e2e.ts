@@ -442,7 +442,7 @@ for (const size of [DESKTOP, MEDIUM]) {
         await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
         // How many tasks need you, and the spend paused. An update on offer is the tray's to say.
         await expect(tab(page, "Home")).toHaveAccessibleName("Home, 1 needs you");
-        await expect(tab(page, "Home").locator('[data-slot="nav-mark"][data-tone="needs-you"]')).toBeVisible();
+        await expect(tab(page, "Home").locator('[data-slot="status-dot"][data-kind="needs-you"]')).toBeVisible();
         await expect(create(page, "New chat")).toBeVisible();
         if (!medium) {
           await expect(page.locator('[data-slot="sidebar-foot-status"]')).toHaveText("Paid models paused");

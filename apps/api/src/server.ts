@@ -40,6 +40,7 @@ import { createClaudeCodeAdapter } from "./engines/claude-code";
 import { gatewaySpend } from "./engines/run-task";
 import { createSandboxClient } from "./engines/sandbox-client";
 import { createTaskKeys } from "./engines/task-keys";
+import { createPullReader } from "./tasks/pulls";
 import { createRepoReader } from "./tasks/repo-reader";
 import { createApplier, createGitHub, heldBriefly } from "./tasks/apply";
 import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
@@ -309,7 +310,7 @@ const app = createApp(
   docs,
   sync.close,
   sources,
-  { store: taskStore, runner, workspace, files: createRepoReader({ github: gitHub, here: tools ? { git: tools.git, dirOf: tools.folderOf } : null }) },
+  { store: taskStore, runner, workspace, files: createRepoReader({ github: gitHub, here: tools ? { git: tools.git, dirOf: tools.folderOf } : null }), pulls: createPullReader({ token: tools ? tools.signInFor : async () => config.github?.token ?? null }) },
   { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
   local ? null : { service: updates, isOwner: ownersFrom(config.updates.owners) },

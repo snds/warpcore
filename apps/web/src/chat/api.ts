@@ -70,6 +70,9 @@ const tell = (trouble: ApiTrouble) => troubleListeners.forEach((listener) => lis
 let sending = 0;
 holdReload(() => (sending > 0 ? "something is being sent" : null));
 
+/** Sent on `window` when an automation was made, changed, run or seen here, so the sidebar says it at once. */
+export const AUTOMATIONS_CHANGED = "warpcore:automations-changed";
+
 /** For calls that live beside the page that makes them, so they load with it (T2.7's notes). */
 export const apiRequest = <T,>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE") => request(schema, path, body, verb);
 
@@ -78,7 +81,9 @@ async function request<T>(schema: { parse: (value: unknown) => T }, path: string
   if (body === undefined && verb === undefined) return exchange(schema, path, body, verb);
   sending += 1;
   try {
-    return await exchange(schema, path, body, verb);
+    const answer = await exchange(schema, path, body, verb);
+    if (path.startsWith("/automations")) window.dispatchEvent(new Event(AUTOMATIONS_CHANGED));
+    return answer;
   } finally {
     sending -= 1;
   }

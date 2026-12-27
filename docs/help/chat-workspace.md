@@ -23,6 +23,22 @@ Pinned chats come first. The rest are grouped by date, by project, or not at all
 chats only. A filter on puts a square on the button and a line over the list; **Clear** takes it off.
 Your choice stays on this device.
 
+### The dots in the sidebar
+
+On a computer, each project and chat in the sidebar shows what's going on there. Point at the dots to
+read them. Rest on the row for a card with a button for each thing.
+
+| Dot | Meaning |
+|---|---|
+| Amber | Something needs you. |
+| Red | An automation couldn't run, or a reply didn't finish. |
+| Blue ring, part filled | Work is under way. |
+| Dashed ring | An automation runs there next, or is paused. |
+| Solid blue | Something new you haven't seen. |
+
+A row shows three dots at most; pointing at them shows the rest. The mark to their left is a pull request.
+One that merged or closed stays for three days. The number beside **Automations** is how many you have.
+
 ### Keep it tidy
 
 Each chat has a menu: the **⋯** button, the Menu key, Shift + F10, or a right click.

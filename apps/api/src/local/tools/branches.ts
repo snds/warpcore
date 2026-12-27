@@ -36,7 +36,7 @@ export async function branchesHere(git: Git): Promise<Here[] | null> {
   return [...own, ...others];
 }
 
-const Pull = z.object({
+export const Pull = z.object({
   number: z.number(),
   title: z.string(),
   url: z.string().url(),
@@ -59,10 +59,15 @@ const Answer = z.object({
     }),
   }),
 });
-const QUERY = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} refs(refPrefix:"refs/heads/",first:${MOST}){nodes{name target{... on Commit{committedDate}}}} pullRequests(first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url state isDraft mergeable mergeStateStatus headRefName isCrossRepository closedAt updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}`;
+/** What's asked of each pull request: `Pull`, as GitHub writes it. */
+export const PULL_FIELDS = "number title url state isDraft mergeable mergeStateStatus headRefName isCrossRepository closedAt updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}";
+const QUERY = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} refs(refPrefix:"refs/heads/",first:${MOST}){nodes{name target{... on Commit{committedDate}}}} pullRequests(first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{${PULL_FIELDS}}}}}`;
+
+export const checksOf = (pull: Pick<z.infer<typeof Pull>, "commits">) => pull.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null;
+type PullStanding = Extract<BranchStanding, "conflict" | "failed" | "ready" | "checks" | "open" | "draft" | "merged" | "closed">;
 
 /** Where a pull request stands, the thing most in its way first. */
-export function pullStanding(it: Pick<z.infer<typeof Pull>, "state" | "isDraft" | "mergeable" | "mergeStateStatus"> & { checks: string | null }): BranchStanding {
+export function pullStanding(it: Pick<z.infer<typeof Pull>, "state" | "isDraft" | "mergeable" | "mergeStateStatus"> & { checks: string | null }): PullStanding {
   if (it.state === "MERGED") return "merged";
   if (it.state === "CLOSED") return "closed";
   if (it.mergeable === "CONFLICTING") return "conflict";
@@ -93,7 +98,7 @@ export async function branchesOnGitHub(repo: string, token: string, fetchFn: typ
         .filter((pull) => !pull.isCrossRepository)
         .map((pull) => ({
           branch: pull.headRefName,
-          state: pullStanding({ ...pull, checks: pull.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null }),
+          state: pullStanding({ ...pull, checks: checksOf(pull) }),
           pull: { number: pull.number, title: pull.title, url: pull.url, endedAt: pull.closedAt },
           at: pull.updatedAt,
         })),
