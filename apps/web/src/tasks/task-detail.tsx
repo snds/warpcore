@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AdaptiveMenu, AdaptiveMenuItem, AppFramePageHead, Banner, Button, buttonVariants, CodeBlock, Collapsible, CollapsibleContent, CollapsibleTrigger, EmptyState, FieldRow, FloatButton, Icon, ListRow, LogRow, SectionHeader, StatusOrb, useAppFrame, type StatusOrbState } from "@unicron/ui";
 import { isTaskActive, isTaskEnded, type TaskTraceEntry, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
+import { useConversation } from "../chat/conversation-state";
 import { sessionPath, TASKS_PATH } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { useClaimPrimary } from "../shell/primary";
@@ -17,9 +18,6 @@ import { ORB_COPY, SpendBar, spendWords } from "./task-status";
 import { cantRun, forgetTask, usePolling, useNeedsYou } from "./tasks-state";
 import { DeleteTaskAsk } from "./task-cancel";
 import { activityOf, TERMINAL_LINES, terminalOf, traceOf, type TraceMark, type TraceStep } from "./trace";
-
-// The form loads when "New task from this one" is first pressed.
-const NewTaskLayer = lazy(() => import("./new-task").then((m) => ({ default: m.NewTaskLayer })));
 
 export { headOverline, repoPath, resolutionWords, stateWord } from "./task-words";
 import { headOverline, stateWord } from "./task-words";
@@ -260,7 +258,7 @@ const typing = (el: Element | null) => !!el && (el.matches("input, textarea, sel
  * chat's panel or beside pane, and its way back is that chat's own things.
  *
  * Ended (A2): Done says what came of its changes and links to them; Stopped and Failed offer
- * "New task from this one". Planned (A4) is the plan to check and Start (U-12, `TaskPlan`).
+ * "Ask again". Planned (A4) is the plan to check and Start (U-12, `TaskPlan`).
  */
 export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; layout: "page" | "beside"; /** Shown beside the list because it's the list's first row (A3), not because the person opened it: it takes no focus, hears no answer keys, and has no way back. */ auto?: boolean }) {
   const [task, setTask] = useState<TaskView | null>(null);
@@ -331,13 +329,9 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   // A task outlives its chat (D17): once the chat is deleted there's nothing to open.
   const chatId = task?.sessionId ?? null;
   const openChat = () => chatId && navigate(sessionPath(chatId));
-  // Stopped and Failed start again from a new task, filled from this one, its plan included (U-15, U-11).
-  const [renewing, setRenewing] = useState(false);
-  const [renewOpened, setRenewOpened] = useState(false);
-  const renew = () => {
-    setRenewOpened(true);
-    setRenewing(true);
-  };
+  // Stopped and Failed start again in a new chat, with the same words in its box and the same repo.
+  const { draftNew } = useConversation();
+  const renew = () => task && draftNew(task.instructions, task.repo);
   // An ended task can go for good (visual QA, 2026-11-29: a reminder made as a task had no way out).
   const [deleteAsk, setDeleteAsk] = useState(false);
   const deleted = (gone: TaskView) => {
@@ -402,12 +396,12 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
     </Button>
   );
   const renewable = task?.state === "stopped" || task?.state === "failed";
-  // New task from this one is the screen's one solid action (its button here, or the phone's bottom row).
+  // Ask again is the screen's one solid action (its button here, or the phone's bottom row).
   useClaimPrimary(renewable && page);
   const renewButton = (
     <Button onClick={renew}>
       <Icon name="renew" data-icon="inline-start" />
-      New task from this one
+      Ask again
     </Button>
   );
   const deleteButton = (
@@ -534,7 +528,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
           proposal ? (
             <FloatButton size="l" kind="primary" icon="arrow--right" label="Review changes" onClick={() => openBeside("diff", task.id)} />
           ) : renewable ? (
-            <FloatButton size="l" kind="primary" icon="renew" label="New task from this one" onClick={renew} />
+            <FloatButton size="l" kind="primary" icon="renew" label="Ask again" onClick={renew} />
           ) : undefined
         }
       />
@@ -560,11 +554,6 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
     <div ref={root} data-layout={layout} data-task-detail={taskId} className={columnScrolls ? "flex flex-col pb-6" : "flex min-h-0 flex-1 flex-col"}>
       {chrome}
       {task && ended && <DeleteTaskAsk task={deleteAsk ? task : null} onOpenChange={setDeleteAsk} onDeleted={deleted} />}
-      {task && renewOpened && (
-        <Suspense fallback={null}>
-          <NewTaskLayer open={renewing} onOpenChange={setRenewing} from={task} />
-        </Suspense>
-      )}
       {/* A phone's way back is its top bar; at medium width it's the frame's (the status line's back). Beside the list
           (from 1024 px) choosing another row is the way: no control over the drawn head (Desktop 01, decisions §14).
           Beside a chat the pane's own Close is. */}

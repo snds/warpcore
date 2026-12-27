@@ -4,7 +4,7 @@ import type { AutomationRow } from "./store";
 
 /** What a check-in needs from the chat: starting a reply, and the aliases it may answer with. */
 export type CheckinReplies = {
-  start(ownerSub: string, sessionId: string, alias: string, identity?: null, opts?: { use?: "automations" }): Promise<{ reply: unknown } | { refused: string }>;
+  start(ownerSub: string, sessionId: string, alias: string, identity?: null, opts?: { use?: "automations" }): Promise<{ reply: unknown } | { work: string } | { refused: string }>;
 };
 
 /** Check-ins answer with the general alias when there is one, else the first the gateway offers. */

@@ -337,6 +337,13 @@
       "when": 1798339948685,
       "tag": "0047_budgets",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798342732363,
+      "tag": "0048_chat_repo",
+      "breakpoints": true
     }
   ]
 }

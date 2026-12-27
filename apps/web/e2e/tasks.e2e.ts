@@ -3,11 +3,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { pullToRefresh } from "./support/pull";
 import { expectNoBlockingViolations, settled } from "./support/axe";
 import { BLOCKED, DIFF, LIST, NOW, OTHER, TASK, ago, askQuestion, attention, baseTask, detail, listId, makingChats, newFake, open, openList, place, places, propose, row, sections, session, tasksNav, type Fake } from "./support/tasks-api";
-import { openRepos, pickRepo } from "./support/pick-repo";
 
 /**
  * Tasks in the Tasks section: the list at `/tasks`, a task at `/tasks/<id>`, its changes at
- * `/tasks/<id>/review`, and the New task form over any of them. Against a fake API whose task the
+ * `/tasks/<id>/review`. Against a fake API whose task the
  * test moves along by hand; the API's own tests cover the real lifecycle. What a chat's panel does
  * with its tasks is in conversation-panel.e2e.ts. Runs in CI, never on Windows.
  */
@@ -18,32 +17,14 @@ test.describe("on a laptop", () => {
   test("plans first, asks inside the task, and reviews its changes at their own address", async ({ page }) => {
     // A long walk, and the list and the nav each look at the server only every 15 seconds while nothing runs.
     test.setTimeout(90_000);
-    const fake = newFake();
-    await open(page, "/tasks", fake);
+    const fake = newFake(baseTask());
+    await open(page, `/tasks/${TASK}`, fake);
 
-    // The sidebar's New task opens the form over the list. It asks which chat first.
-    await places(page).getByRole("button", { name: "New task", exact: true }).click();
-    const form = page.getByRole("dialog", { name: "New task" });
-    await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
-    await form.getByRole("button", { name: "Chat New chat" }).click();
-    const picker = page.getByRole("dialog", { name: "Chat" });
-    await expect(picker.getByRole("option").first()).toHaveText(/New chat/);
-    await picker.getByRole("combobox").fill("repo");
-    await expect(picker.getByRole("option")).toHaveCount(2);
-    await picker.getByRole("option", { name: /Repo work/ }).click();
-    await expect(form.getByRole("button", { name: "Chat Repo work" })).toBeVisible();
-    await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt\n- tidy the README");
-    await pickRepo(form, "https://github.com/snds/hello.git");
-    await form.getByRole("button", { name: "Plan" }).click();
-
-    // The task opens on its plan, at its own address. The plan waits, however long: nothing starts it but Start.
-    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
-    await expect(form).toHaveCount(0);
+    // The plan waits, however long: nothing starts it but Start.
     const plan = detail(page).getByRole("list", { name: "Plan" });
     await expect(plan.getByRole("textbox", { name: "Step 1" })).toHaveValue("add hello.txt");
     await page.waitForTimeout(3000);
-    expect(fake.sent.map((s) => s.path)).toEqual(["create"]);
-    expect(fake.sent[0]!.body).toMatchObject({ instructions: "Say hello\n- add hello.txt\n- tidy the README", repo: { remote: "https://github.com/snds/hello.git", baseRef: "main" } });
+    expect(fake.sent).toEqual([]);
 
     await detail(page).getByRole("button", { name: "Start" }).click();
     await expect(detail(page).getByText(/^Working · snds\/hello · main$/)).toBeVisible();
@@ -175,15 +156,13 @@ test.describe("on a laptop", () => {
     await expect(prompt.getByRole("button", { name: "Reply" })).toBeEnabled();
   });
 
-  test("a task's address works from a link, and /tasks/new opens the form over the list", async ({ page }) => {
+  test("a task's address works from a link, and the old /tasks/new is a new chat", async ({ page }) => {
     const fake = newFake(baseTask());
     await open(page, "/tasks/new", fake);
-    await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
-    await expect(page).toHaveURL(/\/tasks$/);
-    // Cancel empties the form and closes it. Nothing was made.
-    await page.getByRole("dialog", { name: "New task" }).getByRole("button", { name: "Cancel" }).click();
-    await expect(page.getByRole("dialog", { name: "New task" })).toHaveCount(0);
+    await expect(page).toHaveURL("/new");
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     expect(fake.sent).toEqual([]);
+    await page.goto("/tasks");
     await row(page).first().getByRole("link", { name: "Say hello" }).click();
     await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
     await expect(detail(page).getByRole("button", { name: "Start" })).toBeVisible();
@@ -375,7 +354,7 @@ const ENDED_STATES: [string, Record<string, unknown>, (page: Page, fake: Fake) =
       await changes.getByRole("button", { name: "hello.txt" }).click();
       await expect(changes.getByRole("region", { name: "Diff of hello.txt" })).toContainText("hi");
       await expect(page.getByRole("button", { name: /^(Reject|Approve|Open pull request|Push to)/ })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "New task from this one" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Ask again" })).toHaveCount(0);
     },
   ],
   [
@@ -439,126 +418,32 @@ for (const theme of ["light", "dark"] as const) {
 
 test.describe("a task that stopped or failed", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test("starts again with New task from this one, which opens the form filled from it", async ({ page }) => {
+  test("Ask again opens a new chat with its words and its repo, and sends nothing", async ({ page }) => {
     const fake = newFake(baseTask({ state: "failed", outcome: "The task reached its spend cap.", instructions: "Say hello\n- add hello.txt\n- tidy the README" }));
     await open(page, `/tasks/${TASK}`, fake);
-    await detail(page).getByRole("button", { name: "New task from this one" }).click();
-    const form = page.getByRole("dialog", { name: "New task" });
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
-    await expect(form.getByRole("button", { name: "Repo snds/hello" })).toBeVisible();
-    await expect(form.getByRole("button", { name: "Chat Repo work" })).toBeVisible();
+    await detail(page).getByRole("button", { name: "Ask again" }).click();
+    await expect(page).toHaveURL(/\/new$/);
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
+    await expect(page.getByRole("button", { name: "Repo: snds/hello, main" })).toBeVisible();
     expect(fake.sent).toEqual([]);
   });
 
-  test("on a phone, Open chat and New task from this one stand in the bottom row", async ({ page }) => {
+  test("on a phone, Open chat and Ask again stand in the bottom row", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const fake = newFake(baseTask({ state: "stopped", outcome: "Stopped." }));
     await open(page, `/tasks/${TASK}`, fake);
     const bottom = page.locator('[data-slot="app-frame-bottom-row"]');
     await expect(bottom.getByRole("button", { name: "Open chat" })).toBeVisible();
-    await bottom.getByRole("button", { name: "New task from this one" }).click();
-    // A phone's New task is its own full screen, filled from the task, its plan included.
-    await expect(page).toHaveURL(/\/tasks\/new$/);
-    const form = page.getByRole("form", { name: "New task" });
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
-    await expect(form.getByRole("group", { name: "Plan" })).toContainText("2 steps · from Say hello");
+    await bottom.getByRole("button", { name: "Ask again" }).click();
+    await expect(page).toHaveURL(/\/new$/);
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(/^Say hello/);
   });
 });
 
-/* ── New task (U-11) and the plan review (U-12), A4 ── */
+/* ── The plan review (U-12), A4 ── */
 
-
-test.describe("New task, on a laptop", () => {
+test.describe("the plan, on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-
-  test("a task refused after New chat leaves exactly one chat, and keeps everything typed", async ({ page }) => {
-    const fake = newFake();
-    await open(page, "/tasks", fake);
-    await makingChats(page, fake, true);
-    await places(page).getByRole("button", { name: "New task", exact: true }).click();
-    const form = page.getByRole("dialog", { name: "New task" });
-    await expect(form.getByRole("button", { name: "Chat New chat" })).toBeVisible();
-    await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt");
-    // The title mirrors the task's first line; above it is only the repo.
-    await expect(form.getByRole("heading")).toContainText("Say hello");
-    await pickRepo(form, "https://github.com/snds/hello.git");
-    await expect(form.getByText("snds/hello", { exact: true })).toHaveCount(2);
-    await expect(form.getByRole("textbox", { name: "Branch" })).toHaveValue("main");
-    await form.getByRole("button", { name: "Plan" }).click();
-    await expect(form.getByRole("alert").filter({ hasText: "Check the task" })).toBeVisible();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello\n- add hello.txt");
-    // The chat it made stays chosen, so the retry makes no second one.
-    await expect(form.getByRole("button", { name: "Chat Say hello" })).toBeVisible();
-    await form.getByRole("button", { name: "Plan" }).click();
-    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
-    expect(fake.sent.map((s) => s.path)).toEqual(["session", "refused", "create"]);
-    expect(fake.sent[0]!.body).toEqual({ title: "Say hello", partition: "personal" });
-  });
-
-  test("refuses a repo inside this server, and a cap out of range before sending", async ({ page }) => {
-    const fake = newFake();
-    await open(page, "/tasks/new", fake);
-    await makingChats(page, fake);
-    const form = page.getByRole("dialog", { name: "New task" });
-    const plan = form.getByRole("button", { name: "Plan", exact: true });
-    await plan.click();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveAccessibleDescription("Enter a task.");
-    await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
-    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-    const repos = await openRepos(form);
-    await repos.getByRole("combobox").fill("http://localhost/hello.git");
-    await expect(repos.getByText("Use an https address outside this server, with no login in it.")).toBeVisible();
-    await expect(repos.getByRole("option")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await pickRepo(form, "https://github.com/snds/hello.git");
-    const cap = form.getByRole("textbox", { name: "Budget cap" });
-    await expect(cap).toHaveValue("2.00");
-    await cap.fill("12");
-    await cap.press("Tab");
-    await expect(cap).toHaveAttribute("aria-invalid", "true");
-    await expect(form.getByText("From $0 to $10, in whole cents.")).toBeVisible();
-    // Plan stays on. Pressing it sends nothing, and the cursor goes to the field to fix.
-    await plan.focus();
-    await expect(plan).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(cap).toBeFocused();
-    await page.keyboard.press("ControlOrMeta+Enter");
-    await page.waitForTimeout(300);
-    expect(fake.sent).toEqual([]);
-    await cap.fill("3.5");
-    await form.getByRole("textbox", { name: "Task" }).press("ControlOrMeta+Enter");
-    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
-    expect(fake.sent.map((s) => s.path)).toEqual(["session", "create"]);
-    expect(fake.sent[1]!.body).toMatchObject({ spendCapUsd: 3.5 });
-  });
-
-  test("keeps the draft when closed with Escape, and Cancel discards it", async ({ page }) => {
-    const fake = newFake();
-    await open(page, "/tasks/new", fake);
-    const form = page.getByRole("dialog", { name: "New task" });
-    await form.getByRole("textbox", { name: "Task" }).fill("Half a thought");
-    await page.keyboard.press("Escape");
-    await expect(form).toHaveCount(0);
-    await places(page).getByRole("button", { name: "New task", exact: true }).click();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Half a thought");
-    await form.getByRole("button", { name: "Cancel" }).click();
-    await expect(form).toHaveCount(0);
-    await places(page).getByRole("button", { name: "New task", exact: true }).click();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
-    await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
-    expect(fake.sent).toEqual([]);
-  });
-
-  test("New task from this one sends the earlier plan, unless it's cleared", async ({ page }) => {
-    const fake = newFake(baseTask({ state: "stopped", outcome: "Stopped." }));
-    await open(page, `/tasks/${TASK}`, fake);
-    await detail(page).getByRole("button", { name: "New task from this one" }).click();
-    const form = page.getByRole("dialog", { name: "New task" });
-    await expect(form.getByRole("group", { name: "Plan" })).toContainText("2 steps · from Say hello");
-    await form.getByRole("button", { name: "Plan" }).click();
-    await expect(form).toHaveCount(0);
-    expect(fake.sent.at(-1)!.body).toMatchObject({ plan: ["add hello.txt", "tidy the README"] });
-  });
 
   test("the plan: edit, add and remove steps, then Start saves them and starts", async ({ page }) => {
     const fake = newFake(baseTask());
@@ -629,19 +514,19 @@ async function anotherWaits(page: Page, fake: Fake) {
 test.describe("one primary per screen, on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("a review, a plan and an ended task each have one, and New task is still there, neutral", async ({ page }) => {
+  test("a review, a plan and an ended task each have one, and New chat is still there, neutral", async ({ page }) => {
     const fake = newFake(baseTask());
     propose(fake);
     await open(page, `/tasks/${TASK}/review`, fake);
     await expect(page.getByRole("button", { name: "Open pull request" })).toBeVisible();
     await expect(primaries(page)).toHaveCount(1);
-    const create = places(page).getByRole("button", { name: "New task" });
+    const create = places(page).getByRole("button", { name: "New chat" });
     await expect(create).toBeVisible();
     await expect(create).not.toHaveAttribute("data-variant", "default");
 
     fake.task = baseTask({ state: "failed", outcome: "The task reached its spend cap." });
     await page.goto(`/tasks/${TASK}`);
-    await expect(page.getByRole("button", { name: "New task from this one" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ask again" })).toBeVisible();
     await expect(primaries(page)).toHaveCount(1);
 
     fake.task = baseTask({ state: "planned", plan: ["Write it"] });
@@ -663,10 +548,10 @@ test.describe("one solid action with another task waiting, on a laptop", () => {
     await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
     await expect(solids(page)).toHaveCount(1);
 
-    // An ended task's New task from this one, the same.
+    // An ended task's Ask again, the same.
     fake.task = baseTask({ state: "failed", outcome: "The task reached its spend cap." });
     await page.goto(`/tasks/${TASK}`);
-    await expect(page.getByRole("button", { name: "New task from this one" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ask again" })).toBeVisible();
     await expect(solids(page)).toHaveCount(1);
   });
 });
@@ -698,67 +583,8 @@ test.describe("the review on a phone, by keyboard", () => {
   });
 });
 
-test.describe("New task and the plan, on a phone", () => {
+test.describe("the plan, on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-
-  test("New task is a full screen at /tasks/new: close, its title, and a checkmark named Plan", async ({ page }) => {
-    const fake = newFake();
-    await open(page, "/tasks", fake);
-    await makingChats(page, fake);
-    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task", exact: true }).click();
-    await expect(page).toHaveURL(/\/tasks\/new$/);
-    const form = page.getByRole("form", { name: "New task" });
-    await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
-    const top = page.locator('[data-slot="app-frame-top-row"]');
-    await expect(top.getByRole("button", { name: "Close" })).toBeVisible();
-    await expect(top).toContainText("New task");
-    const plan = top.getByRole("button", { name: "Plan" });
-    await expect(plan).toHaveAttribute("data-kind", "primary");
-    await plan.click();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveAccessibleDescription("Enter a task.");
-    // The chat picker is a sheet here.
-    await form.getByRole("button", { name: "Chat New chat" }).click();
-    await expect(page.getByRole("dialog", { name: "Chat" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-    await pickRepo(form, "https://github.com/snds/hello.git");
-    await page.evaluate(() => document.fonts.ready);
-    await expectNoBlockingViolations(page);
-    // Close keeps the draft.
-    await top.getByRole("button", { name: "Close" }).click();
-    await expect(page).toHaveURL(/\/tasks$/);
-    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task", exact: true }).click();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello");
-    await top.getByRole("button", { name: "Plan" }).click();
-    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
-    expect(fake.sent.map((s) => s.path)).toEqual(["session", "create"]);
-    // The form's address was replaced by the task's: Back is the list.
-    await page.goBack();
-    await expect(page).toHaveURL(/\/tasks$/);
-  });
-
-  test("the top row's ⋯ discards the draft, with Undo (Warpcore 24)", async ({ page }) => {
-    const fake = newFake();
-    await open(page, "/tasks", fake);
-    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task", exact: true }).click();
-    const form = page.getByRole("form", { name: "New task" });
-    const top = page.locator('[data-slot="app-frame-top-row"]');
-    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-    await top.getByRole("button", { name: "New task actions" }).click();
-    // A phone's menu is a sheet of buttons.
-    await page.getByRole("dialog", { name: "New task actions" }).getByRole("button", { name: "Discard draft" }).click();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
-    // Undo, not a question first: the draft comes back as it was.
-    await page.getByRole("button", { name: "Undo" }).click();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello");
-    // Thrown away for good, it doesn't come back with the next New task.
-    await top.getByRole("button", { name: "New task actions" }).click();
-    // A phone's menu is a sheet of buttons.
-    await page.getByRole("dialog", { name: "New task actions" }).getByRole("button", { name: "Discard draft" }).click();
-    await top.getByRole("button", { name: "Close" }).click();
-    await page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task", exact: true }).click();
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("");
-  });
 
   test("the plan's bottom row: an extended Cancel task and an extended primary Start", async ({ page }) => {
     const fake = newFake(baseTask());
@@ -776,17 +602,14 @@ test.describe("New task and the plan, on a phone", () => {
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test.describe(`axe, ${theme}, New task and the plan on a laptop`, () => {
+  test.describe(`axe, ${theme}, the plan on a laptop`, () => {
     test.use({ viewport: { width: 1440, height: 900 } });
-    test("finds nothing serious in the form or the plan", async ({ page }) => {
+    test("finds nothing serious in the plan", async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
       const fake = newFake(baseTask());
       await open(page, `/tasks/${TASK}`, fake);
       await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
-      await expectNoBlockingViolations(page);
-      await places(page).getByRole("button", { name: "New task", exact: true }).click();
-      await expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused();
       await expectNoBlockingViolations(page);
     });
   });
@@ -826,12 +649,12 @@ const chip = (page: Page, name: string) => place(page).getByRole("radiogroup", {
 test.describe("the list, on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the Board starts with its list, New task in the title row, what needs you first, and each row names its project", async ({ page }) => {
+  test("the Board starts with its list, what needs you first, and each row names its project", async ({ page }) => {
     await openList(page, "/tasks", LIST);
     await expect(row(page)).toHaveCount(6);
-    // Page review (2026-11-28): no counts line and no second title on a laptop; New task stands in the title row.
+    // Page review (2026-11-28): no counts line and no second title on a laptop, and no New task: work is asked for in a chat.
     await expect(place(page).getByText("2 running · 2 waiting on you · 1 planned", { exact: true })).toHaveCount(0);
-    await expect(page.locator('[data-slot="title-row"]').getByRole("button", { name: "New task" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
     // What waits first, the one waiting longest at the top; then the newest change.
     expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
     await expect(row(page).first()).toContainText("Hello · Repo work");

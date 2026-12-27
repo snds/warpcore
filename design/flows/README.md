@@ -64,11 +64,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  STEP_05_01["Board<br/>Start a new task from the board"]
-  STEP_05_02["New task<br/>Say what, where and the cap; get a plan"]
-  STEP_05_02_f(["the plan can't be made"]):::fail
-  STEP_05_02 -.-> STEP_05_02_f
-  STEP_05_03["Task<br/>Start it and answer its questions"]
+  STEP_05_01["New chat<br/>Pick the repo and say what's wanted"]
+  STEP_05_01_f(["the work can't start"]):::fail
+  STEP_05_01 -.-> STEP_05_01_f
+  STEP_05_02["Chat<br/>Answer its question in the chat"]
+  STEP_05_03["Chat<br/>See the changes when they're ready"]
   STEP_05_04["Review<br/>Read the changes and approve"]
   STEP_05_04_f(["approve fails to push"]):::fail
   STEP_05_04 -.-> STEP_05_04_f

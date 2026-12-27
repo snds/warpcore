@@ -1,4 +1,4 @@
-import { type AnswerTaskRequest, Checkpoint, type EngineEvent, filesInDiff, isPermissionQuestion, QUESTION_WAIT_MS, type TaskAutonomy, TaskSpec, taskStateAfter } from "@warpcore/contracts";
+import { type AnswerTaskRequest, Checkpoint, type EngineEvent, filesInDiff, isPermissionQuestion, parseAsk, QUESTION_WAIT_MS, type TaskAutonomy, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { runTask, type TaskParts } from "../engines/run-task";
 import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
@@ -121,6 +121,12 @@ export function createTaskRunner(options: RunnerOptions) {
   const idle = new Set<() => void>();
   /** Accepts under way, so a second press can't apply the same changes twice. */
   const applying = new Set<string>();
+  /** Told when a run stops, before the change shows, so what it said is in its chat by then. */
+  let chat: ChatEar | null = null;
+  const tell = async (row: TaskRow, text: string) => {
+    if (row.askedSeq === null || !text) return;
+    await chat?.said(row, text).catch((error: unknown) => console.error(`telling a chat about its work failed: ${error instanceof Error ? error.name : "unknown"}`));
+  };
 
   /** Tasks already told that models are unavailable, so the note is written once per outage. */
   const modelsDownNoted = new Set<string>();
@@ -146,6 +152,7 @@ export function createTaskRunner(options: RunnerOptions) {
         .catch((error: unknown) => console.error(`task run failed: ${error instanceof Error ? error.name : "unknown"}`))
         .finally(() => {
           running.delete(id);
+          void chat?.ended(id).catch((error: unknown) => console.error(`carrying on a chat's work failed: ${error instanceof Error ? error.name : "unknown"}`));
           if (again.delete(id)) queue.push(id);
           pump();
           if (running.size === 0 && queue.length === 0) for (const done of idle) done();
@@ -321,6 +328,13 @@ export function createTaskRunner(options: RunnerOptions) {
       return;
     }
     if (outcome === "finished") {
+      // Asked in a chat, its words are the answer there, and the person can say what's next. Nothing is left waiting.
+      if (row.askedSeq !== null) {
+        const words = summary || "It stopped without saying what it did.";
+        await tell(row, words);
+        await end(id, ["running"], "done", words, { ...after, diff: null });
+        return;
+      }
       // D13's outcome rule (T1.7): words alone aren't an ending. With no changes and no question, it waits on the
       // person, who looks at what it said and marks it done, so "finished" and "gave up" never look the same.
       await store.transition(id, ["running"], {
@@ -335,6 +349,7 @@ export function createTaskRunner(options: RunnerOptions) {
       return;
     }
     if (outcome === "awaiting_approval" && proposal) {
+      await tell(row, proposal.summary);
       await store.transition(id, ["running"], {
         state: "needs_you",
         openStep: null,
@@ -357,6 +372,8 @@ export function createTaskRunner(options: RunnerOptions) {
       await end(id, ["running"], "failed", "The task asked a question, and lost its place in the work.", after);
       return;
     }
+    const answered = isPermissionQuestion(question) && (row.autonomy === "auto" || allowed.some((allowance) => sameQuestion(allowance, question)));
+    if (!answered) await tell(row, parseAsk(question).question);
     const waitingRow = await store.transition(id, ["running"], {
       state: "needs_you",
       openStep: null,
@@ -418,6 +435,43 @@ export function createTaskRunner(options: RunnerOptions) {
   }
 
   const runner = {
+    /** What a chat hears of the work asked for in it. */
+    tellChats(ear: ChatEar) {
+      chat = ear;
+    },
+
+    /**
+     * The person said something more in the chat: it goes on from where its work stands, in the same task, with the
+     * changes it already made. False when it has moved on, so the words need a task of their own.
+     */
+    async goOn(id: string, words: string, seq: number): Promise<boolean> {
+      const row = await loadOrConflict(id);
+      if (row.state !== "needs_you" || applying.has(id)) return false;
+      if (row.waiting?.kind === "question") {
+        await store.set(id, { askedSeq: seq });
+        await answerQuestion(row, { how: "reply", text: words });
+        return true;
+      }
+      if (row.waiting?.kind !== "proposal" || !row.diff) return false;
+      const instructions = `${row.instructions}\n\nAfter seeing your changes, the person said:\n${words}`;
+      if (instructions.length > MAX_INSTRUCTIONS / 2) return false;
+      const allowed = await store.allowances(row.ownerSub, row.projectTag);
+      const checkpoint = Checkpoint.parse({
+        taskId: id,
+        step: Math.max(row.stepsDone - 1, 0),
+        // A new copy of the repo gets the changes put back. Any commit's name will do for a base it doesn't know.
+        taskFile: composeTaskFile({ text: composeInstructions({ ...row, instructions }, allowed), work: { base: row.baseSha ?? "0000000", diff: row.diff } }),
+        stepLog: [],
+        summary: row.waiting.summary,
+        createdAt: new Date(now()).toISOString(),
+      });
+      const moved = await store.transition(id, ["needs_you"], { state: "queued", waiting: null, checkpoint, instructions, earlierDiff: row.diff, askedSeq: seq, stopAskedAt: null });
+      if (!moved) return false;
+      await store.append(id, { type: "went_on", said: words });
+      enqueue(id);
+      return true;
+    },
+
     get available() {
       return parts !== null && !parts.blocked?.();
     },
@@ -599,5 +653,12 @@ export function createTaskRunner(options: RunnerOptions) {
 }
 
 class StoppedFirst extends Error {}
+
+export type ChatEar = {
+  /** Its last words, or its question. */
+  said(row: TaskRow, text: string): Promise<void>;
+  /** The run is over, and its task shows how. */
+  ended(id: string): Promise<void>;
+};
 
 export type TaskRunner = ReturnType<typeof createTaskRunner>;

@@ -17,12 +17,11 @@
 |---|---|
 | See every task by state | 1 |
 | Open the one that needs me | 2 |
-| Start a new task | 1 |
 
 ## What's on it
 
 - **Board** helps answer: Which task needs me, and which is stuck?
-- Must have: Board (heading), tasks by state (list), New task (action)
+- Must have: Board (heading), tasks by state (list)
 - Task (how many): typical 20 open across projects, max 1000
 
 ## When it isn't the usual view
@@ -39,7 +38,7 @@
 ## Where it sits
 
 - Reached from: Home (`/`)
-- Leads to: Task (`/tasks/:task`), New task (`/tasks/new`)
+- Leads to: Task (`/tasks/:task`)
 
 ## How we'll know it works
 

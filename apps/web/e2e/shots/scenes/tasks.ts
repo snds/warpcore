@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { Scene } from "../support/scene";
 import { EMPTY, TASK } from "../world";
-import { CAPPED, DETAIL_STATES, ENDED_STATES, MONITOR_REVIEW, REFUSED, TASKS_NOT_WAITING } from "../world/tasks";
+import { CAPPED, DETAIL_STATES, ENDED_STATES, MONITOR_REVIEW, TASKS_NOT_WAITING } from "../world/tasks";
 
 /** Tasks: the list and its filters, and a task in each state, from the form to the review. */
 
@@ -33,24 +33,6 @@ export async function swipe(page: Page, taskId: string, dx: number) {
   );
 }
 
-/** New task, as the create button opens it: a dialog over the list from 600 px, its own screen on a phone. */
-async function newTask(page: Page) {
-  await page.goto("/tasks");
-  await expect(tasksPlace(page)).toBeVisible();
-  // The page head's New task: in the top bar from 600 px, beside the title on a phone.
-  await page.getByRole("button", { name: "New task", exact: true }).filter({ visible: true }).first().click();
-  const form = page.getByRole("form", { name: "New task" });
-  await expect(form.getByRole("textbox", { name: "Task" })).toBeFocused();
-  await expect(form.getByRole("textbox", { name: "Budget cap" })).not.toHaveValue("");
-  return form;
-}
-
-async function pickChat(page: Page, form: Locator, title: string) {
-  await form.getByRole("button", { name: /^Chat / }).click();
-  await page.getByRole("dialog", { name: "Chat" }).getByRole("option", { name: new RegExp(title) }).click();
-  await expect(form.getByRole("button", { name: `Chat ${title}` })).toBeVisible();
-}
-
 /** The Monitor's review, from the Tasks page head's way in, which stays after the banner is put away. */
 async function monitorReview(page: Page) {
   await page.goto("/tasks");
@@ -61,81 +43,6 @@ async function monitorReview(page: Page) {
 }
 
 export const scenes: Scene[] = [
-  {
-    name: "task-new",
-    area: "tasks",
-    screen: "new-task",
-    kind: "drawn",
-    frames: ["37:1377", "38:2387"],
-    sizes: ["phone", "desktop", "medium"],
-    draw: async (page) => {
-      // As the create button opens it: over the list on a desktop, its own screen on a phone. A chat picked, the
-      // task typed, its repo filled from the chat's latest task, and focus back in Task, as Mobile 09 draws it.
-      const form = await newTask(page);
-      await pickChat(page, form, "Vale decisions index");
-      await expect(form.getByRole("textbox", { name: "Repo" })).toHaveValue("https://github.com/snds/vale.git");
-      await form.getByRole("textbox", { name: "Task" }).fill("Rotate the Vale IMAP token");
-      await expect(form.getByRole("textbox", { name: "Budget cap" })).toHaveValue("2.00");
-      await form.getByRole("textbox", { name: "Task" }).focus();
-    },
-  },
-  {
-    name: "tasks--new-task-chat-picker",
-    area: "tasks",
-    screen: "new-task-chat-picker",
-    kind: "undrawn",
-    brief: "U-11",
-    frames: ["37:1377", "38:2387"],
-    sizes: ["phone", "desktop", "medium"],
-    draw: async (page) => {
-      const form = await newTask(page);
-      await form.getByRole("textbox", { name: "Task" }).fill("Rotate the Vale IMAP token");
-      await form.getByRole("button", { name: "Chat New chat" }).click();
-      await expect(page.getByRole("dialog", { name: "Chat" }).getByRole("option").first()).toHaveText(/New chat/);
-    },
-  },
-  {
-    name: "tasks--new-task-refused",
-    area: "tasks",
-    screen: "new-task-refused",
-    kind: "undrawn",
-    brief: "U-11",
-    frames: ["37:1377", "38:2387"],
-    sizes: ["phone", "desktop", "medium"],
-    world: { refuseNewTask: REFUSED },
-    draw: async (page) => {
-      const form = await newTask(page);
-      await pickChat(page, form, "Vale decisions index");
-      await form.getByRole("textbox", { name: "Task" }).fill("Rotate the Vale IMAP token");
-      await expect(form.getByRole("textbox", { name: "Repo" })).toHaveValue("https://github.com/snds/vale.git");
-      await form.getByRole("textbox", { name: "Task" }).press("ControlOrMeta+Enter");
-      await expect(form.getByRole("alert").filter({ hasText: REFUSED })).toBeVisible();
-      await form.getByRole("alert").filter({ hasText: REFUSED }).scrollIntoViewIfNeeded();
-    },
-  },
-  {
-    name: "tasks--new-task-from-this-one",
-    area: "tasks",
-    screen: "new-task-from-this-one",
-    kind: "undrawn",
-    brief: "U-11",
-    frames: ["37:1377", "38:2387"],
-    sizes: ["phone", "desktop", "medium"],
-    world: ENDED_STATES,
-    draw: async (page, at) => {
-      await openTask(page, TASK.halted);
-      await page.getByRole("button", { name: "New task from this one" }).click();
-      const form = page.getByRole("form", { name: "New task" });
-      const plan = form.getByRole("group", { name: "Plan" });
-      await expect(plan).toContainText(/steps · from Rename the vault fields/i);
-      // What this screen adds is the plan's row, at the foot of the form: in view, with Plan under it. A phone's top
-      // row (close and Plan) steps aside once the screen scrolls, so there the picture is of the form as it opens.
-      if (at.size.name === "phone") return;
-      await plan.scrollIntoViewIfNeeded();
-      const dialogBody = page.locator('[data-slot="dialog-scroll"]');
-      if (await dialogBody.count()) await dialogBody.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    },
-  },
   {
     name: "task-plan",
     area: "tasks",

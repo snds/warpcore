@@ -1,5 +1,5 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
@@ -63,6 +63,10 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
       return c.json<ToolsHere>(await tools.link(change.data));
     })
     .get("/tools/repos", async (c) => c.json<ReposHere>(await tools.reposHere()))
+    .get("/tools/branches", async (c) => {
+      const repo = GitHubRepoName.safeParse(c.req.query("repo"));
+      return repo.success ? c.json<RepoBranches>(await tools.branches(repo.data)) : c.json(invalid("That isn't a GitHub repo."), 400);
+    })
     .post("/tools/repos", async (c) => {
       const body = NewRepoRequest.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(invalid("A name can use letters, numbers, dots, dashes, and underscores."), 400);

@@ -180,8 +180,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: `/docs/${DOC}`, lands: `/docs/${DOC}`, section: "Library", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: `/docs/${DOC}?chat=${OLDER}`, lands: `/docs/${DOC}?chat=${OLDER}`, section: "Library", there: (page) => expect(page.getByRole("heading", { name: "The plan" })).toBeVisible() },
       { address: "/tasks", lands: "/tasks", section: "Home", there: (page) => expect(tasksList(page).getByRole("listitem")).toHaveCount(1) },
-      // The New task form is a layer over the list, so its address becomes the list's.
-      { address: "/tasks/new", lands: "/tasks", section: "Home", layer: "New task", there: (page) => expect(page.getByRole("dialog", { name: "New task" }).getByRole("textbox", { name: "Task" })).toBeFocused() },
+      // New task is gone (2026-12-26): its old address is a new chat, where work is asked for.
+      { address: "/tasks/new", lands: "/new", section: "Chat", there: (page) => expect(page.getByRole("textbox", { name: "Message" })).toBeVisible() },
       { address: `/tasks/${TASK}`, lands: `/tasks/${TASK}`, section: "Home", there: (page) => expect(openTask(page).getByRole("heading", { name: "Say hello" })).toBeVisible() },
       {
         address: `/tasks/${TASK}/review`,
@@ -396,24 +396,11 @@ for (const size of [DESKTOP, MEDIUM]) {
       await expect(create("New chat")).toBeVisible();
       await tab(page, "Library").click();
       await expect(create("New doc")).toBeVisible();
-      // The board's own page keeps its address, and its create makes a task.
+      // Work is asked for in a chat, so the board's create makes one.
       await page.goto("/tasks");
-      await expect(create("New task")).toBeVisible();
+      await expect(create("New chat")).toBeVisible();
       await settingsButton(page).click();
       await expect(create("New chat")).toBeVisible();
-
-      // A task has a form, which opens over the section and adds no step to go back through.
-      await page.goto("/tasks");
-      const steps = await page.evaluate(() => window.history.length);
-      await create("New task").click();
-      const newTask = page.getByRole("dialog", { name: "New task" });
-      await expect(newTask.getByRole("textbox", { name: "Task" })).toBeFocused();
-      await expect(page).toHaveURL("/tasks");
-      // Outside any chat it starts on a new one.
-      await expect(newTask.getByRole("button", { name: "Chat New chat" })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(newTask).toHaveCount(0);
-      await expect(create("New task")).toBeFocused();
 
       await tab(page, "Library").click();
       await create("New doc").click();
@@ -456,13 +443,13 @@ for (const size of [DESKTOP, MEDIUM]) {
         // How many tasks need you, and the spend paused. An update on offer is the tray's to say.
         await expect(tab(page, "Home")).toHaveAccessibleName("Home, 1 needs you");
         await expect(tab(page, "Home").locator('[data-slot="nav-mark"][data-tone="needs-you"]')).toBeVisible();
-        await expect(create(page, "New task")).toBeVisible();
+        await expect(create(page, "New chat")).toBeVisible();
         if (!medium) {
           await expect(page.locator('[data-slot="sidebar-foot-status"]')).toHaveText("Paid models paused");
           await expect(accountLink(page)).toContainText("$10.00 today");
         }
         // Nothing in the sidebar is cut off.
-        for (const part of [create(page, "New task"), tab(page, "Search"), tab(page, "Home"), tab(page, "Library"), page.getByRole("button", { name: /^Notifications/ }), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
+        for (const part of [create(page, "New chat"), tab(page, "Search"), tab(page, "Home"), tab(page, "Library"), page.getByRole("button", { name: /^Notifications/ }), settingsButton(page)]) await expect(part).toBeInViewport({ ratio: 1 });
         await page.evaluate(() => document.fonts.ready);
         await expectNoBlockingViolations(page);
       });

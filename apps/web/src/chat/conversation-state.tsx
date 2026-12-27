@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { staysHere, type AliasInfo, type ChecklistItem, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type UpdateSessionRequest } from "@warpcore/contracts";
+import { staysHere, type AliasInfo, type ChecklistItem, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
 import { starterMessage, starterOf, type Starter } from "@warpcore/contracts/starters";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
@@ -69,6 +69,18 @@ export type ConversationState = {
   projectId: string | null;
   /** Files the open conversation in a project (or none), or picks one for the new chat before its first message. */
   setProjectId: (projectId: string | null) => Promise<void>;
+  /** The repo this chat works in, or the one the new chat about to start will. Null: it only talks. */
+  repo: TaskRepo | null;
+  /** Picks it, from the composer's repo chip. */
+  setRepo: (repo: TaskRepo | null) => Promise<void>;
+  /** Opens a new chat with these words in its box and this repo picked. Nothing is sent. */
+  draftNew: (words: string, repo: TaskRepo | null) => void;
+  /** The repo a new chat starts with until the person picks: its project's own. */
+  offerRepo: (repo: TaskRepo | null) => void;
+  /** An agent took this chat's newest message, so no reply is on its way here. */
+  handedOver: boolean;
+  /** Reads the open chat's messages again: an agent working for it has said something. */
+  refreshMessages: () => void;
   /** Conversations with something this device hasn't shown yet. */
   unread: ReadonlySet<string>;
   /** TH.9: how far this chat had been read when it opened, if more came since: the "New" divider goes after it. */
@@ -212,6 +224,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [newPartition, setNewPartition] = useState<Partition>("personal");
   // The project a new chat is filed in once its first message creates it.
   const [newProjectId, setNewProjectId] = useState<string | null>(null);
+  // The repo a new chat works in: what the person picked, which may be none, or what its project offers.
+  const [pickedRepo, setPickedRepo] = useState<TaskRepo | null | undefined>(undefined);
+  const [offeredRepo, setOfferedRepo] = useState<TaskRepo | null>(null);
+  const [handedTo, setHandedTo] = useState<string | null>(null);
   const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
   const [newMark, setNewMark] = useState<{ id: string; seq: number } | null>(null);
   const positionsNow = useRef(positions);
@@ -494,6 +510,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setMissing(null);
     setWaitingToSend(false);
     setQueue([]);
+    setPickedRepo(undefined);
     setDraftState(readDraft(NEW_DRAFT));
   }, [setNotice, stopFollowing]);
 
@@ -732,7 +749,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const startReply = useCallback(
     async (sessionId: string, chosen: string, resume = false) => {
       setNotice(null);
-      follow(await api.startReply(sessionId, chosen, resume));
+      const reply = await api.startReply(sessionId, chosen, resume);
+      if (reply) follow(reply);
+      else tasksChanged(sessionId);
+      setHandedTo(reply ? null : sessionId);
     },
     [follow, setNotice],
   );
@@ -767,15 +787,18 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   // Strongest, chosen earlier, isn't available in a work conversation, which goes by Auto instead.
   const shownChoice = aliasChoice === AUTO || offered.some((a) => a.alias === aliasChoice) || aliases.length === 0 ? aliasChoice : AUTO;
 
+  const repo = session ? (session.repo ?? null) : partition === "work" ? null : pickedRepo !== undefined ? pickedRepo : offeredRepo;
+
   const alias = useMemo(() => {
     const available = offered.map((a) => a.alias);
     if (shownChoice !== AUTO) return shownChoice;
+    if (repo && available.includes(DEFAULT_TASK_ALIAS)) return DEFAULT_TASK_ALIAS;
     // Auto decides once. A conversation under way keeps what it's been using.
     const used = [...messages].reverse().find((m) => m.role === "user" && m.alias)?.alias;
     const kept = used ? currentAlias(used) : null;
     if (kept && available.includes(kept)) return kept;
     return autoAlias(draft, available);
-  }, [draft, messages, offered, shownChoice]);
+  }, [draft, messages, offered, repo, shownChoice]);
 
   const sendWords = useCallback(async (typed: string, fromBox: boolean) => {
     const { content, replyTo: link } = outgoing(fromBox ? replyTo : null, typed.trim());
@@ -797,8 +820,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     try {
       let current = session;
       if (!current) {
-        // A chip's words don't name a chat: it gets its name once the person has said what it's about.
-        current = await api.createSession(starterOf(content) ? undefined : content.slice(0, TITLE_LENGTH), partition);
+        // A chip's words don't name a chat: it gets its name once the person has said what it's about. Work in a repo is named by the server.
+        current = await api.createSession(starterOf(content) || repo ? undefined : content.slice(0, TITLE_LENGTH), partition, repo);
+        setPickedRepo(undefined);
         // Picked on the composer's project chip before the first message.
         if (newProjectId) {
           current = await api.updateSession(current.id, { projectId: newProjectId }).catch(() => current!);
@@ -828,7 +852,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (!sent && fromBox && err instanceof Offline) setWaitingToSend(true);
       else fail(err);
     }
-  }, [alias, fail, live, newProjectId, partition, remember, replyTo, session, setNotice, startReply]);
+  }, [alias, fail, live, newProjectId, partition, remember, replyTo, repo, session, setNotice, startReply]);
   const send = useCallback(() => sendWords(draft, true), [draft, sendWords]);
   const starting = useRef(false);
   const start = useCallback(
@@ -981,6 +1005,17 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     goTo(NEW_PATH, "push");
   }, [showNew]);
 
+  const draftNew = useCallback(
+    (words: string, its: TaskRepo | null) => {
+      // After whatever was already waiting there, so nothing typed is lost.
+      saveDraft(NEW_DRAFT, [readDraft(NEW_DRAFT).trim(), words].filter(Boolean).join("\n\n"));
+      startNew();
+      setPickedRepo(its);
+      setPutBack((n) => n + 1);
+    },
+    [startNew],
+  );
+
   // The words wait for the new chat to be the open one: a send goes to whichever chat is open as it runs.
   const [asked, setAsked] = useState<string | null>(null);
   const askNew = useCallback(
@@ -1031,6 +1066,19 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     [changeSession, session],
   );
 
+  const setRepo = useCallback(
+    async (next: TaskRepo | null) => {
+      if (session) await changeSession(session.id, { repo: next });
+      else setPickedRepo(next);
+    },
+    [changeSession, session],
+  );
+  const refreshMessages = useCallback(() => {
+    const id = openedId.current;
+    // Quiet when it fails: the regular look brings them.
+    if (id) void reload(id).catch(() => {});
+  }, [reload]);
+
   const deleteSession = useCallback(
     async (sessionId: string) => {
       await api.deleteSession(sessionId);
@@ -1067,12 +1115,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const canContinue = canRetry && newest?.role === "assistant" && newest.status !== "complete" && newest.content.trim() !== "";
   const earlier = loadingEarlier ? "loading" : reachedStart || !messages[0] || messages[0].seq <= 1 ? "none" : "more";
 
+  const handedOver = session !== null && handedTo === session.id;
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, repo, setRepo, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

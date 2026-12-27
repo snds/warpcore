@@ -220,6 +220,8 @@ export const TaskView = z.object({
   /** The outcome the person will check, in their words, or null. */
   doneWhen: z.string().nullable().default(null),
   autonomy: TaskAutonomy.default("ask"),
+  /** Asked for in its chat, whose next message carries it on. Its answers are messages there. */
+  asked: z.boolean().default(false),
   /**
    * What gaming did to it: held (`paused`, and the state says so too), or moved off the desktop's model to
    * `alias`, from `fromAlias`, where it stays until it ends. Null when gaming never touched it.
@@ -249,6 +251,8 @@ export type TaskView = z.infer<typeof TaskView>;
 export const TaskLifecycleEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("started") }),
   z.object({ type: z.literal("answered"), how: AnswerHow, answer: z.string() }),
+  /** The person said something more in the chat, and it went on with that. */
+  z.object({ type: z.literal("went_on"), said: z.string() }),
   z.object({ type: z.literal("stop_asked") }),
   z.object({ type: z.literal("stopped") }),
   z.object({ type: z.literal("rejected") }),
@@ -326,6 +330,9 @@ export function taskTitle(instructions: string): string {
   const first = instructions.trim().split("\n")[0]!.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim();
   return first.length > 80 ? `${first.slice(0, 79)}…` : first;
 }
+
+/** Asked in a chat, and answered there in words alone: the chat holds the answer, so there's no work to list. */
+export const isJustAnswered = (task: Pick<TaskView, "asked" | "state" | "resolution">) => task.asked && task.state === "done" && task.resolution === null;
 
 /** The files a diff touches, from its own headers, which is what Accept would apply. */
 export function filesInDiff(diff: string): FileChange[] {

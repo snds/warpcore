@@ -17,10 +17,6 @@ tasks:
     goal: "Open the one that needs me"
     step_target: 2
     walkthrough: apps/web/e2e/walk-tasks.e2e.ts
-  - id: TASK-SCR-tasks.3
-    goal: "Start a new task"
-    step_target: 1
-    walkthrough: apps/web/e2e/walk-tasks.e2e.ts
 data:
   - object: OBJ-task
     volume: "typical 20 open across projects, max 1000"
@@ -34,7 +30,6 @@ entry:
   - NAV-home
 exit:
   - NAV-task
-  - NAV-tasks/new
 failures:
   - failure: "tasks can't load"
     recovery: "Try again"
@@ -47,7 +42,6 @@ out_of_scope:
 required_elements:
   - heading: "Board"
   - list: "tasks by state"
-  - action: "New task"
 panels:
   - name: "Board"
     decision: "Which task needs me, and which is stuck?"

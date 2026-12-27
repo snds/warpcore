@@ -61,12 +61,6 @@ nav:
     serves: JOB-06
     parent: NAV-home
     label_source: ASM-0005
-  - id: NAV-tasks/new
-    route: "/tasks/new"
-    label: "New task"
-    serves: JOB-06
-    parent: NAV-tasks
-    label_source: ASM-0003
   - id: NAV-task
     route: "/tasks/:task"
     label: "Task"

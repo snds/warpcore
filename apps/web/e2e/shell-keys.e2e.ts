@@ -72,7 +72,6 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
     "Ocean notes",
     "New chat",
     "New doc",
-    "New task",
     "Search page",
     "Home",
     "Chats",
@@ -125,9 +124,6 @@ test("the command menu goes to a place, starts something, opens a chat and chang
   await run("mod", "Providers");
   await expect(page).toHaveURL("/settings/models");
 
-  await run("new ta", "New task");
-  await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
-  await page.keyboard.press("Escape");
   await run("doc", "New doc");
   await expect(page).toHaveURL(/\/docs\/[0-9a-f-]{36}$/);
 

@@ -1,1 +1,27 @@
-[]
+[
+  {
+    "text": "No branch by that name",
+    "job": "state",
+    "without": "An empty list looks like one still loading."
+  },
+  {
+    "text": "{…} · new chats start here",
+    "job": "state",
+    "without": "Nothing else says which of a project's repos a new chat gets."
+  },
+  {
+    "text": "On it. I'm working in a copy of {…} , so your files stay as they are.",
+    "job": "consequence",
+    "without": "People fear an agent is changing the files they have open, and can't see that it isn't."
+  },
+  {
+    "text": "On it. I'm working in a copy of {…} .",
+    "job": "state",
+    "without": "The card doesn't say which repo it's working in."
+  },
+  {
+    "text": "Want something different? Just say so here.",
+    "job": "next-step",
+    "without": "The buttons only send the changes or throw them away. Asking for a fix has none."
+  }
+]

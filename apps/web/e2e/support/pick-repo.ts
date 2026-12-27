@@ -1,6 +1,6 @@
 import { type Locator } from "@playwright/test";
 
-/** Opens New task's repo list: a popover, or a sheet on a phone. */
+/** Opens a form's repo list: a popover, or a sheet on a phone. */
 export async function openRepos(form: Locator, click = (target: Locator) => target.click()) {
   await click(form.getByRole("button", { name: /^Repo / }));
   return form.page().getByRole("dialog", { name: "Repo" });

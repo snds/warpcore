@@ -3,11 +3,12 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { AccountKind, GitHubRepoName, type LinkGitHubRequest, type NewRepoRequest, type NewRepoResponse, type ReposHere, type ToolsHere } from "@warpcore/contracts/this-computer";
+import { AccountKind, GitHubRepoName, type LinkGitHubRequest, type NewRepoRequest, type NewRepoResponse, type RepoBranches, type ReposHere, type ToolsHere } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { synapseDataDir } from "../../workspace/find-synapse";
 import { command, environment, findProgram, run } from "../models/programs";
 import { mainBranch } from "../workspace-projects";
+import { branchesHere, branchesOnGitHub, putTogether } from "./branches";
 import { accountFor, findRepos, kindsOf, readGhHosts, readIncludes, readSshNames, type Repo } from "./github";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -201,7 +202,7 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     return { github: waiting ? { ...github, state: "waiting" } : github, synapse: !data || !existsSync(data) ? "missing" : synapseOff ? "off" : "on" };
   };
 
-  return {
+  const tools = {
     status,
     look: async () => {
       await look();
@@ -217,6 +218,17 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
       const each = new Map((await read()).seen.map((it) => [it.repo.toLowerCase(), it] as const));
       const repos = await Promise.all([...each.values()].map(async (it) => ({ repo: it.repo, branch: await mainBranch(it.dir), folder: short(it.dir), kind: it.kind })));
       return { repos: repos.sort((a, b) => a.repo.localeCompare(b.repo)), accounts: accounts.map(({ login, kind }) => ({ login, kind })) };
+    },
+
+    /** A repo's branches, from the copy here and from GitHub. Either alone will do. */
+    branches: async (repo: string): Promise<RepoBranches> => {
+      const seen = (await read()).seen.find((it) => same(it.repo, repo));
+      const git = seen ? await findGit() : null;
+      const [here, there] = await Promise.all([
+        git && seen ? branchesHere((args) => ask(git, ["-C", seen.dir, ...args], { env: { ...QUIET, GIT_OPTIONAL_LOCKS: "0" } })) : null,
+        tools.signInFor(repo).then((token) => (token ? branchesOnGitHub(repo, token, fetchFn) : null)),
+      ]);
+      return putTogether(repo, seen ? await mainBranch(seen.dir) : "main", here, there);
     },
 
     /** Makes a repo in one of the accounts signed in here. Only on the person's own press: it's real, on GitHub. */
@@ -301,5 +313,6 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
 
     stop: () => void waiting?.kill(),
   };
+  return tools;
 }
 export type Tools = ReturnType<typeof createTools>;

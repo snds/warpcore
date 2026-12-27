@@ -79,7 +79,12 @@
         "Field"
       ],
       "jobs": "design/text-jobs.json"
-    }
+    },
+    "reader_words": [
+      "repo",
+      "repos",
+      "pull request"
+    ]
   },
   "upstream_ds": [
     "@unicron/ui"

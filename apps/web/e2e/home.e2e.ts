@@ -120,8 +120,8 @@ test("a project's repos, connectors and notifications (Project Settings)", async
   await expect.poll(() => calls.patched.at(-1)).toEqual({ repos: [{ remote: "https://github.com/snds/harbour", baseRef: "main" }], defaultRepo: "https://github.com/snds/harbour" });
   await expect(page.getByText("Projects/harbour")).toBeVisible();
   await page.goto(`/projects/${HARBOUR}/settings/connectors`);
-  await expect(page.getByRole("switch", { name: "File new tasks in Linear" })).toBeChecked();
-  await page.getByRole("switch", { name: "File new tasks in Linear" }).click();
+  await expect(page.getByRole("switch", { name: "File work in Linear" })).toBeChecked();
+  await page.getByRole("switch", { name: "File work in Linear" }).click();
   await expect.poll(() => calls.patched.at(-1)).toEqual({ linear: false });
   await expect(page.getByRole("switch", { name: "npm" })).toBeChecked();
   await page.goto(`/projects/${HARBOUR}/settings/notifications`);

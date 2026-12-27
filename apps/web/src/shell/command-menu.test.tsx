@@ -20,7 +20,7 @@ const chat = (n: number, title: string | null, over: Partial<Session> = {}): Ses
   projectId: null,
   kind: "conversation",
   namedBy: null,
-  movedToId: null,
+  movedToId: null, repo: null,
   partition: "personal",
   lastSeq: 0,
   createdAt: new Date(Date.now() - 100 * HOUR).toISOString(),
@@ -60,7 +60,6 @@ describe("the command menu", () => {
       "Untitled chat",
       "New chat",
       "New doc",
-      "New task",
       "Search page",
       "Home",
       "Chats",
@@ -148,11 +147,7 @@ describe("the command menu", () => {
     expect(window.location.pathname).toBe(path);
   });
 
-  it("starts a doc and a task through the create forms", () => {
-    render(<CommandMenu {...props()} />);
-    pick("New task");
-    expect(state.openCreate).toHaveBeenLastCalledWith("task");
-    cleanup();
+  it("starts a doc through its create form", () => {
     render(<CommandMenu {...props()} />);
     pick("New doc");
     expect(state.openCreate).toHaveBeenLastCalledWith("doc");

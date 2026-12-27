@@ -11,7 +11,7 @@ const session = (n: number): Session => ({
   projectId: null,
   kind: "conversation",
   namedBy: null,
-  movedToId: null,
+  movedToId: null, repo: null,
   partition: "personal",
   pinnedAt: null,
   archivedAt: null,

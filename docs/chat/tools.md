@@ -18,7 +18,7 @@ Usage and cost add up across the rounds of one reply.
 
 | Tool | What it does | Where |
 |---|---|---|
-| `start_task` | Makes a task in this chat from the person's words and starts it. A repo is optional (without one, the task starts in an empty folder). Same checks as New task: the contract, the per-task cap from Settings, and Synapse's context. | `apps/api/src/tasks/chat-tool.ts` |
+| `start_task` | Makes a task in this chat from the person's words and starts it. A repo is optional (without one, the task starts in an empty folder). Same checks as work asked for in the chat box: the contract, the per-task cap from Settings, and Synapse's context. | `apps/api/src/tasks/chat-tool.ts` |
 
 The task then shows in the chat (the chat's task list looks again as soon as the tool answers), on the Board, and in Linear through the mirror.
 

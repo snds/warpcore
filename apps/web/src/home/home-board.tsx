@@ -3,7 +3,7 @@ import { Button, buttonVariants, DropdownMenuItem, EmptyState, Icon, IconTile, L
 import { useOpenCreate } from "../shell/create";
 import { navigate } from "../shell/navigation";
 import { forgetTask } from "../tasks/tasks-state";
-import { isTaskEnded, type AutomationRun, type Project, type Session, type TaskView } from "@warpcore/contracts";
+import { isJustAnswered, isTaskEnded, type AutomationRun, type Project, type Session, type TaskView } from "@warpcore/contracts";
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
 import { api } from "../chat/api";
@@ -139,7 +139,8 @@ export function HomeBoard({
 
   const grouped = useMemo(() => {
     const out: Record<BoardGroup, TaskView[]> = { needs: [], working: [], review: [], coming: [], done: [] };
-    for (const task of tasks) out[boardGroupOf(task)].push(task);
+    // A question asked in a chat was answered there, and leaves nothing here.
+    for (const task of tasks) if (!isJustAnswered(task)) out[boardGroupOf(task)].push(task);
     // What has waited longest first; everything else, the newest change first.
     out.needs.sort((a, b) => (a.updatedAt ?? "").localeCompare(b.updatedAt ?? ""));
     for (const g of ["working", "review", "coming", "done"] as const) out[g].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
@@ -306,10 +307,6 @@ function HomeEmpty({ setup, children }: { setup?: ReactNode; children?: ReactNod
   const [reminding, setReminding] = useState(false);
   const here = onThisComputer(useViewer());
   const tries: { id: string; icon: IconName; title: string; how: string; run: () => void }[] = [
-    here
-      ? // The desktop app's own server has nothing to run a task with yet, and says so before the person writes one.
-        { id: "task", icon: "task", title: "Plan a task", how: "Write the steps down. Tasks can't run on this computer yet.", run: () => openCreate("task") }
-      : { id: "task", icon: "task", title: "Start a task", how: "An agent works on it while you do something else.", run: () => openCreate("task") },
     { id: "doc", icon: "document", title: "New doc", how: "Opens empty, ready to type in. Kept in your Library.", run: () => openCreate("doc") },
     { id: "reminder", icon: "timer", title: "Set a reminder", how: here ? "Warpcore nudges you on this computer." : "Warpcore nudges you here and on your phone.", run: () => setReminding(true) },
     // Get started has this one while it lasts.

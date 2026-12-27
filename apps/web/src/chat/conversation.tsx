@@ -37,6 +37,7 @@ import { DOC_WORDS } from "../canvas/canvases";
 import { docFrom, markFresh } from "../docs/fresh";
 import { QueueDock } from "./queue-dock";
 import { MessageMinimap } from "./message-minimap";
+import { useProjectRepo } from "./repo-chip";
 import { ComposerTools } from "./composer-tools";
 import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
 import { readSendKey } from "./send-key";
@@ -57,7 +58,7 @@ import { goBack, openBeside, useRoute } from "../shell/navigation";
 import { UNTITLED_CHAT } from "./title";
 import { useChatTasks } from "./context-panel/data";
 import { ChatHead } from "./context-panel/head";
-import { contextStrip, tasksAmongMessages } from "./context-panel/state";
+import { contextStrip, newestAsked, tasksAmongMessages } from "./context-panel/state";
 import { useContextReach } from "./context-panel/workspace";
 import { openTaskBeside } from "./context-panel/open-task";
 import { Home, HomeLoading } from "../home/home";
@@ -86,6 +87,8 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
+
+const WorkCard = lazy(() => import("../tasks/work-card").then((m) => ({ default: m.WorkCard })));
 
 /** Where focus goes back to once the Chat sheet or the picker it led to has closed. */
 const chatMenuButton = () => document.querySelector<HTMLElement>('[data-chat-head] [data-slot="page-head-switcher"]');
@@ -343,6 +346,18 @@ function ChatStrip({ strip, compact }: { strip: AccessoryProps; compact?: boolea
  * plain press opens it beside the chat (until the pane exists, at `/tasks/<id>`).
  */
 function InlineTasks({ tasks }: { tasks: TaskView[] }) {
+  const { put } = useChatTasks();
+  // What was asked for here is part of the talk; a task made any other way is a row that leads to it.
+  if (tasks.some((task) => task.asked))
+    return tasks.map((task) =>
+      task.asked ? (
+        <Suspense key={task.id} fallback={null}>
+          <WorkCard task={task} onChange={put} />
+        </Suspense>
+      ) : (
+        <InlineTasks key={task.id} tasks={[task]} />
+      ),
+    );
   return (
     <div role="list" aria-label="Tasks in this chat" className="flex flex-col" onClick={openTaskBeside}>
       {tasks.map((task) => (
@@ -487,7 +502,7 @@ const SKIP_MS = 700;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer, alias, aliases } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, repo, handedOver, refreshMessages, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer, alias, aliases } = useConversation();
   // The minimap is a desktop aid: a phone has the whole width for the words and a thumb for scrolling.
   const phoneFrame = useAppFrame().phone;
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
@@ -504,7 +519,21 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const firstNew = newAfter === null ? undefined : messages.find((m) => m.seq > newAfter)?.id;
   // Nothing finished answers the person's newest message: the line and Try again go under the newest
   // message, theirs or the reply that broke off (U-07).
-  const unanswered = canRetry && !signInNeeded ? (messages.at(-1)?.id ?? null) : null;
+  const { tasks } = useChatTasks();
+  // An agent has it: its card says how that goes, and offers Try again itself.
+  const asked = useMemo(() => newestAsked(tasks ?? []), [tasks]);
+  const newestAt = messages.at(-1)?.createdAt ?? "";
+  const agentHasIt = !notice && (handedOver || (asked !== null && asked.updatedAt >= newestAt));
+  // What it says is a message here, so each time it moves the messages are read again.
+  // Two waits in a row are told apart by when each began: the work between them can be over before it's seen.
+  const moved = asked ? `${asked.id}:${asked.state}${asked.waiting ? `:${asked.updatedAt}` : ""}` : null;
+  const lastMoved = useRef({ chat: session?.id, moved });
+  useEffect(() => {
+    const was = lastMoved.current;
+    lastMoved.current = { chat: session?.id, moved };
+    if (was.chat === session?.id && was.moved !== null && was.moved !== moved) refreshMessages();
+  }, [moved, refreshMessages, session?.id]);
+  const unanswered = canRetry && !signInNeeded && !agentHasIt ? (messages.at(-1)?.id ?? null) : null;
   // A reply cut off with words in it continues from them (pi-desktop): its work is kept. One action, never two.
   // Continue after a step that never answered may run that step again: one line says so (agent-protocol research).
   const repeats = canContinue && mayRepeat(messages);
@@ -535,8 +564,9 @@ function MessageList({ stopping }: { stopping: boolean }) {
   // A cut-off reply that Continue carried on is inside the one that continued it, so it isn't shown twice.
   const superseded = useMemo(() => supersededPartials(messages), [messages]);
   // This chat's tasks, each where it was made among the messages (chat workspace 01).
-  const { tasks } = useChatTasks();
   const placed = useMemo(() => tasksAmongMessages(messages, tasks ?? []), [messages, tasks]);
+  // An agent may already have acted on what was said, so in a chat with a repo nothing is taken back.
+  const canEdit = repo === null;
   const edit = useCallback(() => void editLast(), [editLast]);
   // TH.8: the quote goes over the composer, and the box takes focus, ready for the answer.
   const reply = useCallback(
@@ -680,7 +710,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
             {!superseded.has(message.id) && (
               <MessageBubble
                 message={message}
-                onEdit={message.id === lastMine ? edit : undefined}
+                onEdit={canEdit && message.id === lastMine ? edit : undefined}
                 onReply={reply}
                 onOpenAsDoc={writingDoc && message.role === "assistant" && message.status === "complete" ? openAsDoc : undefined}
                 onLongPress={longPress}
@@ -702,7 +732,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
             message={pressed}
             onClose={() => setPressed(null)}
             onReply={(m) => reply(m)}
-            onEdit={pressed.id === lastMine ? edit : undefined}
+            onEdit={canEdit && pressed.id === lastMine ? edit : undefined}
             onOpenAsDoc={writingDoc && pressed.role === "assistant" && pressed.status === "complete" ? () => openAsDoc(pressed) : undefined}
             onCopied={(ok) => toast(ok ? "Copied" : "Couldn't copy")}
           />
@@ -800,6 +830,7 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
     else refocusIfLost(box.current);
   }, [replying, waitingToSend]);
   // Settings › General, Send with. Until then Return sends, but on a touch keyboard it makes a new line.
+  useProjectRepo();
   const [sendKey] = useState(() => readSendKey());
   const noAlias = !alias;
   // The waiting line is why Send hasn't sent: tied to the clock button for a screen reader on it. Unicron's
@@ -838,7 +869,7 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
       value={draft}
       onValueChange={setDraft}
       onSend={() => void send()}
-      placeholder="Ask anything"
+      placeholder={session ? "Reply" : "Ask, or say what you want done"}
       streaming={Boolean(live)}
       onStop={onStop}
       stopping={stopping}

@@ -47,7 +47,7 @@ const settings = () => within(places()).getByRole("button", { name: /^Settings/ 
 const titleRow = () => document.querySelector<HTMLElement>('[data-slot="title-row"]')!;
 const NOW = new Date(0).toISOString();
 const sessionOf = (id: string, title: string) =>
-  ({ id, title, projectTag: null, projectId: null, kind: "conversation", movedToId: null, namedBy: "person", partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW, pinnedAt: null, archivedAt: null, replyState: null, needsYou: false }) as Session;
+  ({ id, title, projectTag: null, projectId: null, kind: "conversation", movedToId: null, repo: null, namedBy: "person", partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW, pinnedAt: null, archivedAt: null, replyState: null, needsYou: false }) as Session;
 
 // jsdom doesn't lay anything out, so it has no scrolling into view. Settings scrolls to the section its address names.
 Element.prototype.scrollIntoView ??= () => {};
@@ -336,7 +336,7 @@ describe("the create button", () => {
     for (const [path, name] of [
       ["/new", "New chat"],
       ["/docs", "New doc"],
-      ["/tasks", "New task"],
+      ["/tasks", "New chat"],
       ["/spend", "New chat"],
       ["/settings", "New chat"],
     ] as const) {
@@ -353,22 +353,6 @@ describe("the create button", () => {
     fireEvent.click(createButton());
     expect(window.location.pathname).toBe("/new");
     expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
-  });
-
-  it("opens the New task form over the section, as a layer that adds no step to go back through", async () => {
-    serve();
-    render(<Shell />);
-    await screen.findByRole("textbox", { name: "Message" });
-    go("/tasks");
-    const steps = window.history.length;
-    fireEvent.click(createButton());
-    const form = await screen.findByRole("dialog", { name: "New task" }, { timeout: 5000 });
-    expect(window.location.pathname).toBe("/tasks");
-    expect(window.history.length).toBe(steps);
-    // With no chat to put it in, the form starts on a new one.
-    expect(within(form).getByRole("button", { name: "Chat New chat" })).toBeInTheDocument();
-    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New task" })).toBeNull());
   });
 });
 
@@ -551,7 +535,7 @@ describe("on a phone", () => {
     expect(within(sections()).queryAllByRole("link", { current: "page" })).toEqual([]);
   });
 
-  it("has no create at its foot, and nothing primary there: Board's head makes a task", async () => {
+  it("has no create at its foot, and nothing primary there: nor on Board, where work comes from chats", async () => {
     serve();
     setViewport(390, 844);
     render(<Shell />);
@@ -560,7 +544,7 @@ describe("on a phone", () => {
     expect(within(row()).queryByRole("button", { name: /^New / })).toBeNull();
     expect(row().querySelectorAll('[data-kind="primary"]')).toHaveLength(0);
     await go("/tasks");
-    expect(await screen.findByRole("button", { name: "New task" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "New task" })).toBeNull());
     await go("/settings");
     expect(document.querySelector('[data-slot="app-frame-bottom-row"]')).toBeNull();
   });

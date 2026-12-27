@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { ChatWork } from "../tasks/chat-work";
 import { starterOf } from "@warpcore/contracts/starters";
 import { starterRule } from "./starter-rule";
 import { staysHere, type Citation, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
@@ -81,7 +82,7 @@ type Running = Reply & {
   settle: () => void;
 };
 
-export type StartResult = { reply: Reply } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
+export type StartResult = { reply: Reply } | { work: string } | { refused: "work_unavailable"; message: string } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
 
 /**
  * Chat's own rules. A conversation holds only the person's turns and the model's replies today; anything else put
@@ -128,7 +129,7 @@ export function sourcesBlock(sources: Citation[]): string {
   return sources.map((s, i) => `[${i + 1}] ${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
-export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null) {
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Suggested next steps still being written, by the reply's message id: asked for, they're waited on. */
@@ -539,6 +540,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       if (messages?.filter((m) => m.status === "complete").at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
       // Nothing awaits between this check and registering the reply, so two devices can't both start.
       if (activeBySession.has(sessionId)) return { refused: "conflict" };
+      // A chat about a repo: an agent does what's asked, in a copy of it, and answers here when it stops.
+      if (session.repo && work?.takes(session)) return work.start(ownerSub, session, messages!, alias);
       // Continue: only a reply that was cut off or stopped, after the person's newest message, has words to carry on.
       const last = messages!.at(-1);
       const resumeFrom = opts.resume && last?.role === "assistant" && last.status !== "complete" && last.content.trim() ? last.content : null;

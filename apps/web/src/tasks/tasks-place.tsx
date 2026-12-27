@@ -136,11 +136,10 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
       <section aria-label="Board">
         <EmptyState
           icon="task"
-          title="No tasks yet"
-          body="Give an agent coding work. You check the plan, then review the changes."
-          actionLabel="New task"
-          actionIcon="add"
-          onAction={() => openCreate("task")}
+          title="No work yet"
+          actionLabel="New chat"
+          actionIcon="edit"
+          onAction={() => openCreate("chat")}
         />
       </section>
     );
@@ -152,7 +151,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
       </section>
     );
 
-  // The head's actions: the way into the monitor while it holds anything, and New task. A phone pulls to check again, or presses its tab a second time (decisions §8).
+  // The head's actions: the way into the monitor while it holds anything. A phone pulls to check again, or presses its tab a second time (decisions §8).
   const actions = (
       <>
         {monitor &&
@@ -164,17 +163,6 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
               {`Monitor · ${count(monitor.count)}`}
             </Button>
           ))}
-        {/* Beside the title, so the chips stand right under it (Mobile 06). */}
-        {phone ? (
-          // A phone has no create button at its foot (Warpcore canvas, Phone): New task stands here.
-          <>
-            <FloatButton size="l" icon="add" label="New task" onClick={() => openCreate("task")} />
-          </>
-        ) : (
-          <Button variant="secondary" size="sm" onClick={() => openCreate("task")}>
-            New task
-          </Button>
-        )}
       </>
   );
 

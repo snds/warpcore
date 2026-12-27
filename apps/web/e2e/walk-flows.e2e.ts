@@ -1,11 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { open as openChats, make, row as chatRow } from "./support/chats-api";
 import { docs, open as openDocs, PLAN, rows as docRows } from "./support/docs-api";
 import { flow, recordFlows } from "./support/flow";
 import { calls, HARBOUR, MADE_PROJECT, NEW_CHAT, PLANS, QUESTION, said, serve } from "./support/home-api";
 import { KEY, open as openProviders, row as providerRow } from "./support/providers-api";
-import { askQuestion, baseTask, BLOCKED, detail, LIST, listId, makingChats, newFake, open as openTask, openList, propose, row as taskRow, TASK } from "./support/tasks-api";
-import { pickRepo } from "./support/pick-repo";
+import { baseTask, BLOCKED, detail, LIST, listId, newFake, open as openTask, openList, propose, row as taskRow, TASK } from "./support/tasks-api";
+import { askingInChats } from "./support/ask-api";
+import { pickRepo as pickListed } from "./support/pick-repo";
 
 /**
  * Each flow in design/flows/ walked end to end in one tab (design harness G1, UX-17), and each step
@@ -19,6 +20,13 @@ recordFlows();
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const places = (page: Page) => page.getByRole("navigation", { name: "Places", exact: true });
+/** Picks snds/hello on the chat box's chip. */
+async function pickRepo(page: Page, click: (target: Locator) => Promise<void>) {
+  await click(page.getByRole("button", { name: /^Repo: / }));
+  const list = page.getByRole("dialog", { name: "Repo" });
+  await list.getByRole("combobox").fill("snds/hello");
+  await click(list.getByRole("option").first());
+}
 /** A section of the app, from the sidebar. */
 const go = (page: Page, name: RegExp) => places(page).getByRole("link", { name }).first();
 /** The reply to whatever is sent in `chat`: these events, over the stream. Returns each reply asked for. */
@@ -147,32 +155,28 @@ test.describe("on a laptop", () => {
   test("FLOW-05: task to reviewed change", async ({ page }) => {
     const f = flow(page, "FLOW-05");
     const fake = newFake();
-    await openTask(page, "/tasks", fake);
-    await makingChats(page, fake);
+    await openTask(page, "/", fake);
+    const chat = await askingInChats(page, fake);
     await page.route(`**/api/tasks/${TASK}/approve`, (r) => {
       fake.sent.push({ path: "approve", body: null });
       fake.task = { ...fake.task!, state: "done", waiting: null, outcome: "Pushed to main." };
       return r.fulfill({ json: { task: fake.task } });
     });
-    await f.click(page.getByRole("region", { name: "Board" }).getByRole("button", { name: "New task" }).first());
+    await f.click(places(page).getByRole("button", { name: "New chat" }));
+    await pickRepo(page, f.click);
+    await f.submit(page.getByRole("textbox", { name: "Message" }), "Say hello", page.getByRole("button", { name: "Send" }));
     f.reached("STEP-05.01");
-    const form = page.getByRole("dialog", { name: "New task" });
-    await form.getByRole("textbox", { name: "Task" }).fill("Say hello\n- add hello.txt");
-    await pickRepo(form, "https://github.com/snds/hello.git", f.click);
-    await f.click(form.getByRole("button", { name: "Plan" }));
-    await expect(detail(page).getByRole("list", { name: "Plan" })).toBeVisible();
+    const card = page.locator("[data-work-card]");
+    await expect(card).toContainText("Step 1 of 2");
+    fake.task = { ...fake.task!, state: "needs_you", waiting: { kind: "question", question: "Keep the old greeting?", permission: false, expiresInMs: 60_000, choices: [{ label: "Keep it", recommended: true }] }, updatedAt: new Date().toISOString() };
+    await f.click(card.getByRole("button", { name: "Keep it" }));
     f.reached("STEP-05.02");
-    await f.click(detail(page).getByRole("button", { name: "Start" }));
-    askQuestion(fake);
-    const prompt = detail(page).getByRole("group", { name: "Question from the task" });
-    await expect(prompt).toContainText("Can I install vitest?", { timeout: 15_000 });
-    await f.click(prompt.getByRole("button", { name: "Allow once" }));
-    f.reached("STEP-05.03");
+    chat.say("assistant", "It says hello now.");
     propose(fake);
     fake.task = { ...fake.task!, waiting: { ...(fake.task!.waiting as object), applyBlocked: null, applyAs: "push" } };
-    await f.click(detail(page).getByRole("link", { name: /^Review/ }).or(detail(page).getByRole("button", { name: /^Review/ })).first());
-    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}/review$`));
-    await f.click(detail(page).getByRole("button", { name: "Push to main" }));
+    await f.click(card.getByRole("button", { name: "See the changes" }));
+    f.reached("STEP-05.03");
+    await f.click(page.getByRole("button", { name: "Push to main" }).last());
     await expect.poll(() => fake.sent.map((s) => s.path)).toContain("approve");
     f.reached("STEP-05.04");
     // What it cost: Settings, then Spending. (The account chip shows today's spend, and opens Profile.)
@@ -182,20 +186,18 @@ test.describe("on a laptop", () => {
     f.reached("STEP-05.05");
   });
 
-  test("FLOW-05, STEP-05.02 fails: the plan can't be made", async ({ page }) => {
-    const f = flow(page, "FLOW-05", "STEP-05.02");
+  test("FLOW-05, STEP-05.01 fails: the work can't start", async ({ page }) => {
+    const f = flow(page, "FLOW-05", "STEP-05.01");
     const fake = newFake();
-    await openTask(page, "/tasks/new", fake);
-    await makingChats(page, fake, true);
-    const form = page.getByRole("dialog", { name: "New task" });
-    await form.getByRole("textbox", { name: "Task" }).fill("Say hello");
-    await pickRepo(form, "https://github.com/snds/hello.git", f.click);
-    await f.click(form.getByRole("button", { name: "Plan" }));
-    // Told why, with what was typed kept, so Plan again works.
-    await expect(form).toContainText("Check the task");
-    await expect(form.getByRole("textbox", { name: "Task" })).toHaveValue("Say hello");
-    await f.click(form.getByRole("button", { name: "Plan" }));
-    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+    await openTask(page, "/new", fake);
+    await askingInChats(page, fake, { refuseFirst: true });
+    await pickRepo(page, f.click);
+    await f.submit(page.getByRole("textbox", { name: "Message" }), "Say hello", page.getByRole("button", { name: "Send" }));
+    // Told why, with what was asked kept, so Try again works.
+    await expect(page.getByText("isn't signed in on this computer").first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Conversation" })).toContainText("Say hello");
+    await f.click(page.getByRole("button", { name: "Try again" }));
+    await expect(page.locator("[data-work-card]")).toContainText("Step 1 of 2");
   });
 
   test("FLOW-05, STEP-05.04 fails: approve fails to push", async ({ page }) => {
@@ -317,7 +319,7 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${HARBOUR}/settings`));
     await f.click(page.getByRole("button", { name: /^Repos/ }).or(page.getByRole("link", { name: /^Repos/ })).first());
     const add = page.getByRole("form", { name: "Add a repo" });
-    await pickRepo(add, "https://github.com/snds/harbour.git", f.click);
+    await pickListed(add, "https://github.com/snds/harbour.git", f.click);
     await f.click(add.getByRole("button", { name: "Add" }));
     await expect.poll(() => calls.patched.length).toBe(1);
     f.reached("STEP-09.02");
@@ -330,7 +332,7 @@ test.describe("on a laptop", () => {
     await page.route(`**/api/projects/${HARBOUR}`, (r) => (r.request().method() === "PATCH" && failing ? r.fulfill(broken) : r.fallback()));
     await page.goto(`/projects/${HARBOUR}/settings/repos`);
     const add = page.getByRole("form", { name: "Add a repo" });
-    await pickRepo(add, "https://github.com/snds/harbour.git", f.click);
+    await pickListed(add, "https://github.com/snds/harbour.git", f.click);
     await f.click(add.getByRole("button", { name: "Add" }));
     // Said so, with what was typed kept to try again.
     await expect(page.getByText(/couldn't|didn't save|failed/i).first()).toBeVisible();

@@ -16,6 +16,9 @@ const stub = (name: string): any =>
     },
   });
 
+/** The app itself tells the runner where a chat's work reports, as it starts. */
+const runner = new Proxy(stub("tasks.runner"), { get: (it, key) => (key === "tellChats" ? () => undefined : it[key]) });
+
 /** A token is the viewer's id; "forged" is refused as Access would refuse a bad signature. */
 const verify: AccessVerifier = async (token) => {
   if (token === "forged") throw new Error("bad signature");
@@ -32,7 +35,7 @@ function fullApp() {
     stub("docs"),
     undefined,
     stub("sources"),
-    { store: stub("tasks.store"), runner: stub("tasks.runner"), workspace: stub("workspace") },
+    { store: stub("tasks.store"), runner, workspace: stub("workspace") },
     { service: stub("monitor"), ledger: stub("ledger"), pauser: stub("pauser"), appUrl: "https://warpcore.example", workLedger: stub("workLedger"), weekly: stub("weekly") },
     stub("caps"),
     { service: stub("updates"), isOwner },

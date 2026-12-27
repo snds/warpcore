@@ -60,7 +60,6 @@ export function phoneTab(route: Route, projectChat: boolean): PhoneTab | null {
   switch (route.kind) {
     case "home":
     case "tasks":
-    case "task-new":
     case "task":
     case "task-review":
       return "home";
@@ -115,7 +114,7 @@ export type PhoneChromeProps = {
  * - Top row: the lockup (its mark only under 360 px) and Settings as the person's avatar, with the update mark.
  * - Bottom row: the tab bar (Home, Board, Projects, Chats; the needs-you mark on Board), then Search,
  *   which a swipe up opens too. No create button: Home's box starts a chat, and Board and Docs have
- *   New task and New doc in their heads (Warpcore canvas, Phone).
+ *   New doc in its head (Warpcore canvas, Phone).
  * - The status strip: the one notice that matters most now (./notices.tsx `pickStrip`).
  * - Search keeps the bottom row, with Search `current` and no tab active, and has a back button
  *   on top, as Mobile 13 draws it. Spend and Settings are pushed screens: a back button and

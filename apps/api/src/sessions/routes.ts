@@ -121,6 +121,7 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     if (!body.success) return invalid(c, "A reply needs an alias.");
     const result = await replies.start(c.get("identity").sub, id.data, body.data.alias, c.get("identity"), { resume: body.data.resume === true, budgetId: body.data.budgetId });
     if ("reply" in result) return c.json({ reply: result.reply }, 202);
+    if ("work" in result) return c.json({ reply: null, work: result.work }, 202);
     switch (result.refused) {
       case "not_found":
         return notFound(c);
@@ -130,6 +131,8 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
         return invalid(c, "The newest message in this session isn't from a person.");
       case "not_local":
         return invalid(c, "Work conversations can only use a local model.");
+      case "work_unavailable":
+        return c.json<ApiError>({ error: { code: "conflict", message: result.message } }, 409);
       case "conflict":
         return c.json<ApiError>({ error: { code: "conflict", message: "This session already has a reply in progress." } }, 409);
     }
