@@ -40,6 +40,47 @@
   "figma": [
     "nmLJwY8cugquuZqs8xyZr9"
   ],
+  "product_text": {
+    "paths": [
+      "apps/web/src/**",
+      "packages/contracts/src/**"
+    ],
+    "exclude": [
+      "**/contrast-exceptions.json",
+      "packages/contracts/src/brain-openapi.ts",
+      "packages/contracts/src/brain.ts"
+    ],
+    "skip_inside": [
+      "data-details",
+      "behind"
+    ],
+    "supporting": {
+      "names": [
+        "helper",
+        "description",
+        "body",
+        "line",
+        "ListRow.meta"
+      ],
+      "parts": [
+        "p",
+        "FieldDescription",
+        "EmptyDescription",
+        "DialogDescription",
+        "ConfirmDialogConsequence"
+      ],
+      "controls": [
+        "TextField",
+        "SecretField",
+        "ToggleRow",
+        "RadioRow",
+        "FieldRow",
+        "ChatPicker",
+        "Field"
+      ],
+      "jobs": "design/text-jobs.json"
+    }
+  },
   "upstream_ds": [
     "@unicron/ui"
   ],
