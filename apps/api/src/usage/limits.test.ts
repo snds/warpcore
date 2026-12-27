@@ -7,20 +7,28 @@ const seconds = Date.parse(at) / 1000;
 describe("what's left on a Claude plan", () => {
   const plan = (rate_limits: object | null, rate_limits_available = true) => ({ session: {}, subscription_type: "max", rate_limits_available, rate_limits });
   it("puts the limit that runs out first, first", () => {
-    const read = fromClaude(plan({ five_hour: { utilization: 38, utilization_precise: 38.4, resets_at: at }, seven_day: { utilization: 81, resets_at: at }, seven_day_opus: null, extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: 1200, utilization: 24 } }));
+    const read = fromClaude(plan({ five_hour: { utilization: 38, utilization_precise: 38.4, resets_at: at }, seven_day: { utilization: 81, resets_at: at }, seven_day_opus: null, extra_usage: { is_enabled: true, monthly_limit: 5000, currency: "USD", used_credits: 1200, utilization: 24 } }));
     expect(read).toEqual({
       left: "known",
       limits: [
         { id: "seven_day", period: "week", hours: null, model: null, leftPercent: 19, dollars: null, resetsAt: at, level: "low" },
         { id: "five_hour", period: "hours", hours: 5, model: null, leftPercent: 61.6, dollars: null, resetsAt: at, level: "ok" },
       ],
-      extra: { on: true, spentUsd: null },
+      extra: { on: true, spentUsd: 12, limitUsd: 50 },
       credits: null,
     });
   });
   it("is used up at 100, whatever the finer number says, and names a model's own limit once", () => {
     const read = fromClaude(plan({ seven_day_opus: { utilization: 100, utilization_precise: 99.7, resets_at: null }, model_scoped: [{ display_name: "Opus", utilization: 100, resets_at: null }, { display_name: "Fable", utilization: 10, resets_at: null }] }));
     expect(read.left === "known" && read.limits.map((it) => [it.model, it.leftPercent, it.level])).toEqual([["Opus", 0, "out"], ["Fable", 90, "ok"]]);
+  });
+  it("leaves out what was spent past the plan in another currency, and a limit nobody set", () => {
+    const extra = (it: object) => {
+      const read = fromClaude(plan({ seven_day: { utilization: 1 }, extra_usage: { is_enabled: true, ...it } }));
+      return read.left === "known" && read.extra;
+    };
+    expect(extra({ used_credits: 1200, monthly_limit: 5000, currency: "EUR" })).toEqual({ on: true, spentUsd: null, limitUsd: null });
+    expect(extra({ used_credits: 0, monthly_limit: null })).toEqual({ on: true, spentUsd: 0, limitUsd: null });
   });
   it("takes Claude Code's own warning", () => {
     const read = fromClaude(plan({ five_hour: { utilization: 60, resets_at: at } }), new Set(["five_hour"]));
@@ -68,10 +76,10 @@ describe("what's left on an OpenRouter key", () => {
 describe("what's left on a Copilot plan", () => {
   const quota = (over: object = {}) => ({ isUnlimitedEntitlement: false, entitlementRequests: 300, usedRequests: 285, usageAllowedWithExhaustedQuota: true, remainingPercentage: 5, overage: 0, overageAllowedWithExhaustedQuota: true, resetDate: at, ...over });
   it("reads the month's limit, says when going past it costs money, and leaves out what an editor uses", () => {
-    expect(fromCopilot({ quotaSnapshots: { premium_interactions: quota(), chat: quota({ isUnlimitedEntitlement: true, entitlementRequests: -1, remainingPercentage: 100 }), completions: quota({ remainingPercentage: 0 }) } })).toEqual({
+    expect(fromCopilot({ quotaSnapshots: { premium_interactions: quota({ overage: 150 }), chat: quota({ isUnlimitedEntitlement: true, entitlementRequests: -1, remainingPercentage: 100 }), completions: quota({ remainingPercentage: 0 }) } })).toEqual({
       left: "known",
       limits: [{ id: "premium", period: "month", hours: null, model: null, leftPercent: 5, dollars: null, resetsAt: at, level: expect.any(String) }],
-      extra: { on: true, spentUsd: null },
+      extra: { on: true, spentUsd: 1.5, limitUsd: null },
       credits: null,
     });
   });

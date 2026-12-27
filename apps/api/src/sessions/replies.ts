@@ -192,7 +192,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
 
   /** Work conversations stay on this computer, so no budget has a say in them. */
   const budgetFor = async (ownerSub: string, session: Session, alias: string, use: BudgetUse, once?: string): Promise<Choice | null> =>
-    budgets && session.partition !== "work" ? budgets.choose(ownerSub, { alias, use, projectId: session.projectId, picked: once ?? session.budgetId ?? null }) : null;
+    budgets && session.partition !== "work" ? budgets.choose(ownerSub, { alias, use, projectId: session.projectId, picked: once ?? session.budgetId ?? null, repo: session.repo !== null && work?.takes(session) === true }) : null;
 
   const pausedFor = async (alias: string) => {
     const spend = await gateway!.spend().catch(() => null);
@@ -541,7 +541,14 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       // Nothing awaits between this check and registering the reply, so two devices can't both start.
       if (activeBySession.has(sessionId)) return { refused: "conflict" };
       // A chat about a repo: an agent does what's asked, in a copy of it, and answers here when it stops.
-      if (session.repo && work?.takes(session)) return work.start(ownerSub, session, messages!, alias);
+      let workPaused = false;
+      if (session.repo && work?.takes(session)) {
+        const started = await work.start(ownerSub, session, messages!, alias, opts.budgetId ?? null);
+        if (!("refused" in started) || started.refused !== "budget_paused") return started;
+        // It says so as a reply does, and the person picks what to go on with the same way.
+        if (activeBySession.has(sessionId)) return { refused: "conflict" };
+        workPaused = true;
+      }
       // Continue: only a reply that was cut off or stopped, after the person's newest message, has words to carry on.
       const last = messages!.at(-1);
       const resumeFrom = opts.resume && last?.role === "assistant" && last.status !== "complete" && last.content.trim() ? last.content : null;
@@ -584,6 +591,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       });
       void t
         .within(span, async () => {
+          if (workPaused) return finish(reply, "failed", { type: "error", code: "budget_paused", message: FAILURE_TEXT.budget_paused, partial: null });
           const choice = await budgetFor(ownerSub, session, alias, opts.use ?? "chats", opts.budgetId).catch((err: unknown) => {
             console.error(`choosing a budget failed: ${err instanceof Error ? err.name : "unknown"}`);
             // Going on without one could spend what the person meant to keep.

@@ -34,7 +34,7 @@ describe("when a budget stops", () => {
     expect(stopOf(budget("claude-code"), agent("claude-code", 0), weekFrom)).toEqual({ why: "used-up", until: monday });
   });
   it("says so when going on would be paid", () => {
-    expect(stopOf(budget("claude-code"), agent("claude-code", 0, { extra: { on: true, spentUsd: null } }), weekFrom)?.why).toBe("would-cost");
+    expect(stopOf(budget("claude-code"), agent("claude-code", 0, { extra: { on: true, spentUsd: null, limitUsd: null } }), weekFrom)?.why).toBe("would-cost");
   });
   it("waits for the last of the limits it reached, and ignores one model's own", () => {
     const [week] = agent("claude-code", 0).limits;
@@ -74,6 +74,12 @@ describe("which budget does the work", () => {
     expect(choose({ ...all, budgets: [...all.budgets, spare] }, out, work(), can)).toMatchObject({ budget: spare, agents: ["chatgpt"] });
     expect(choose(all, out, work(), can)).toEqual({ paused: { budget: everyday, why: "kept", until: monday, goOn: [paid] } });
     expect(choose(all, out, work({ picked: paid.id }), can)).toMatchObject({ budget: paid, agents: ["anthropic"] });
+  });
+  it("leaves out one whose agent can't work in a repo, for work in one", () => {
+    const now = usage(agent("claude-code", 60), agent("anthropic", null));
+    const inRepos = (id: string, _alias: string, repo: boolean) => !repo || id !== "claude-code";
+    expect(choose(all, now, work({ repo: true }), inRepos)).toMatchObject({ budget: paid });
+    expect(choose(all, now, work(), inRepos)).toMatchObject({ budget: everyday });
   });
   it("offers nothing when nothing has room, and skips an agent that can't do the job", () => {
     expect(choose(all, usage(agent("claude-code", 0), agent("anthropic", null, spent(6))), work(), can)).toMatchObject({ paused: { why: "used-up", goOn: [] } });

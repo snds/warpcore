@@ -176,7 +176,7 @@ export function createApp(
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
   ];
-  const work = tasks ? createChatWork({ sessions: store, tasks: tasks.store, runner: tasks.runner, gateway, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null }) : null;
+  const work = tasks ? createChatWork({ sessions: store, tasks: tasks.store, runner: tasks.runner, gateway, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null, budgets }) : null;
   const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)), budgets, work);
   app.route("/sessions", sessionRoutes(store, replies));
   if (chatCopies) {
@@ -198,7 +198,7 @@ export function createApp(
       const named = (await projects?.list(ownerSub))?.flatMap((p) => p.repos).find((it) => same(it.remote))?.baseRef;
       return named ?? (await thisComputer?.tools.reposHere())?.repos.find((it) => same(`https://github.com/${it.repo}`))?.branch ?? null;
     };
-    automationRuntime.task = scheduledTaskRunner({ branchOf, sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
+    automationRuntime.task = scheduledTaskRunner({ note: (id) => budgets?.note(id, { use: "automations", picked: null }), branchOf, sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
   app.route("/connectors/apps", connectedAppRoutes(connectedApps, isOwner));

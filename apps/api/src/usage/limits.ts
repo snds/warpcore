@@ -38,7 +38,8 @@ const ClaudeAnswer = z.object({
       seven_day_opus: Window.nullish(),
       seven_day_sonnet: Window.nullish(),
       model_scoped: z.array(Window.extend({ display_name: z.string() })).nullish(),
-      extra_usage: z.object({ is_enabled: z.boolean() }).nullish(),
+      // In hundredths of its currency, as Anthropic's own types say.
+      extra_usage: z.object({ is_enabled: z.boolean(), used_credits: z.number().nullish(), monthly_limit: z.number().nullish(), currency: z.string().nullish() }).nullish(),
     })
     .nullable(),
 });
@@ -63,8 +64,9 @@ export function fromClaude(answer: unknown, warned: ReadonlySet<string> = new Se
   add("seven_day_sonnet", 7 * DAY, "Sonnet", rate_limits.seven_day_sonnet);
   for (const it of rate_limits.model_scoped ?? []) add(`seven_day:${it.display_name}`, 7 * DAY, it.display_name, it);
   if (limits.length === 0) throw new Error("no limits in the answer");
-  // What was spent isn't passed on: Claude Code doesn't say whether it counts dollars or cents.
-  return { left: "known", limits: sorted(limits), extra: rate_limits.extra_usage ? { on: rate_limits.extra_usage.is_enabled, spentUsd: null } : null, credits: null };
+  const extra = rate_limits.extra_usage;
+  const usd = (cents: number | null | undefined) => (cents === null || cents === undefined || (extra?.currency ?? "USD").toUpperCase() !== "USD" ? null : Math.max(0, cents) / 100);
+  return { left: "known", limits: sorted(limits), extra: extra ? { on: extra.is_enabled, spentUsd: usd(extra.used_credits), limitUsd: usd(extra.monthly_limit) } : null, credits: null };
 }
 
 const CodexWindow = z.object({ usedPercent: z.number(), windowDurationMins: z.number().nullish(), resetsAt: z.number().nullish() });
@@ -134,10 +136,14 @@ const Quota = z.object({
   isUnlimitedEntitlement: z.boolean(),
   entitlementRequests: z.number(),
   remainingPercentage: z.number(),
+  overage: z.number().nonnegative().nullish(),
   overageAllowedWithExhaustedQuota: z.boolean(),
   resetDate: z.string().nullish(),
 });
 const CopilotAnswer = z.object({ quotaSnapshots: z.record(z.string(), Quota) });
+
+/** What GitHub charges for one AI credit past the plan (docs.github.com, 2026-12). */
+const COPILOT_CREDIT_USD = 0.01;
 
 /** Copilot's answer to `account.getQuota`. Its plans start again each month. What replies outside an editor use is `premium_interactions`; completions in an editor don't matter here. */
 export function fromCopilot(answer: unknown): Reading {
@@ -149,5 +155,7 @@ export function fromCopilot(answer: unknown): Reading {
     const leftPercent = left(100 - it.remainingPercentage);
     return [{ id: it.id, period: "month", hours: null, model: null, leftPercent, dollars: null, resetsAt: when(it.resetDate), level: limitLevel(leftPercent) }];
   });
-  return limits.length ? { left: "known", limits: sorted(limits), extra: { on: read.some((it) => it.overageAllowedWithExhaustedQuota), spentUsd: null }, credits: null } : { left: "none" };
+  // GitHub's own cap on it isn't in this answer.
+  const over = read.every((it) => typeof it.overage !== "number") ? null : read.reduce((sum, it) => sum + (it.overage ?? 0), 0) * COPILOT_CREDIT_USD;
+  return limits.length ? { left: "known", limits: sorted(limits), extra: { on: read.some((it) => it.overageAllowedWithExhaustedQuota), spentUsd: over, limitUsd: null }, credits: null } : { left: "none" };
 }

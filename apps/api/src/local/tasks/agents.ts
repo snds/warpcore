@@ -12,19 +12,28 @@ export const NO_AGENT = "To work in a repo, connect Claude Code, ChatGPT, GitHub
 
 export const TRAINS = "OpenRouter's free models may train on what they read, so they can't work in a repo. Choose its paid plan in Settings, under Providers.";
 
+/** Who's asked, first to last. `agents`: a budget's, so the ones that cost money are the person's choice too. `stopped`: nobody, and why. */
+export type Line = string[] | { agents: string[] } | { stopped: string };
+
 /**
  * Several agents behind the one engine a task runs on. The first in the person's order that can work here does, and
  * a run goes on with whoever is first when it does: what it carries over is words and a diff, which any of them reads.
  * One that costs money never steps in for a plan that can't: that's for the person to choose.
  */
-export function createWorkers(workers: Record<string, Worker>, order: (alias: string) => string[]): EngineAdapter {
+export function createWorkers(workers: Record<string, Worker>, order: (alias: string, taskId: string) => Line | Promise<Line>): EngineAdapter {
   const running = new Map<string, EngineAdapter>();
 
   async function* first(taskId: string, alias: string, sandbox: SandboxHandle, begin: (adapter: EngineAdapter) => AsyncIterable<EngineEvent>): AsyncGenerator<EngineEvent> {
     let why: string | null = null;
-    for (const id of order(alias)) {
+    const line = await order(alias, taskId);
+    if ("stopped" in line) {
+      yield { type: "failed", step: null, message: line.stopped, retryable: false };
+      return;
+    }
+    const chosen = "agents" in line;
+    for (const id of chosen ? line.agents : line) {
       const worker = workers[id];
-      if (!worker || (worker.pays && why !== null)) continue;
+      if (!worker || (worker.pays && why !== null && !chosen)) continue;
       const blocked = await worker.blocked(sandbox);
       if (blocked === null) {
         running.set(taskId, worker.adapter);

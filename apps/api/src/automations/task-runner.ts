@@ -18,7 +18,7 @@ export const githubName = (remote: string) => remote.trim().toLowerCase().replac
 
 export const STILL_GOING = "Its last task hasn't ended yet, so this run was skipped.";
 
-export function scheduledTaskRunner(parts: { sessions: SessionStore; store: TaskStore; runner: TaskRunner; taskCap?: () => Promise<number | null>; lastTaskId?: (automationId: string) => Promise<string | null>; /** The branch a repo's work starts from, when something here knows it. */ branchOf?: (ownerSub: string, remote: string) => Promise<string | null> }): NonNullable<AutomationRuntime["task"]> {
+export function scheduledTaskRunner(parts: { sessions: SessionStore; store: TaskStore; runner: TaskRunner; taskCap?: () => Promise<number | null>; /** Told before a task starts that it's a scheduled one, for its budget. */ note?: (taskId: string) => void; lastTaskId?: (automationId: string) => Promise<string | null>; /** The branch a repo's work starts from, when something here knows it. */ branchOf?: (ownerSub: string, remote: string) => Promise<string | null> }): NonNullable<AutomationRuntime["task"]> {
   return async (row: AutomationRow): Promise<RunResult> => {
     // It never overlaps itself: while the task its last run started is still open, this one is skipped.
     const last = parts.lastTaskId ? await parts.lastTaskId(row.id) : null;
@@ -39,6 +39,7 @@ export function scheduledTaskRunner(parts: { sessions: SessionStore; store: Task
     if (row.projectId) await parts.sessions.update(row.ownerSub, session.id, { projectId: row.projectId }).catch(() => null);
     const task = await parts.store.create(row.ownerSub, session.id, request.data);
     if (!task) return { outcome: "failed", message: "The task couldn't be made.", sessionId: session.id };
+    parts.note?.(task.id);
     try {
       await parts.runner.start(task.id);
     } catch (error) {

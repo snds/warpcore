@@ -182,4 +182,11 @@ describe("who works", () => {
     expect(await first(createWorkers({ plan, paid }, () => ["plan", "paid"]))).toMatchObject({ type: "failed", message: "the plan can't" });
     expect(await first(createWorkers({ plan, paid }, () => ["paid", "plan"]))).toMatchObject({ title: "paid" });
   });
+
+  it("goes by a budget's agents, the ones that cost money too, and starts nobody once it stopped", async () => {
+    const plan = worker("plan", "the plan can't");
+    const paid = { ...worker("paid", null), pays: true };
+    expect(await first(createWorkers({ plan, paid }, async () => ({ agents: ["plan", "paid"] })))).toMatchObject({ title: "paid" });
+    expect(await first(createWorkers({ plan, paid }, async () => ({ stopped: "Stopped" })))).toMatchObject({ type: "failed", message: "Stopped" });
+  });
 });
