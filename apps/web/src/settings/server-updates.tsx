@@ -107,7 +107,7 @@ function History({ records }: { records: UpdateRecord[] }) {
   return (
     <div className="pt-6">
       <SectionHeader title="Recent" level={4} />
-      <ol aria-label="Recent updates">
+      <ol aria-label="Recent updates" className="flex flex-col rounded-xl bg-surface-sunken px-4 py-2">
         {records.slice(0, 3).map((r) => (
           <LogRow key={`${r.version}-${r.at}`} render={<li />} time={when(r.at)} dateTime={r.at}>
             {meta(

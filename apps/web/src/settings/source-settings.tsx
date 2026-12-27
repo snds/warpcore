@@ -352,7 +352,7 @@ export function SourceSettings() {
         </div>
       )}
       {state && (
-        <ul role="list">
+        <ul role="list" className="row-group">
           <SourceRow source={NPM} builtIn />
           {shown.map((source) => (
             <SourceRow key={source.id} source={source} onRemove={() => remove(source)} />

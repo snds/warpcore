@@ -159,7 +159,7 @@ export function Changes({ task, inset }: { task: TaskView; inset: boolean }) {
           </Button>
         }
       />
-      <ol className="flex flex-col">
+      <ol className={inset ? "mx-4 row-group" : "row-group"}>
         {files.map((file, at) => {
           const shown = open === file.path;
           const id = `${base}-${at}`;

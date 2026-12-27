@@ -80,31 +80,35 @@ export function EnvsTab({ session }: { session: Session }) {
   const change = (id: string, patch: UpdateSessionRequest) => changeSession(id, patch);
 
   return (
-    <div data-tab="envs" className="flex flex-col gap-6">
+    <div data-tab="envs" className="flex flex-col gap-8">
       {(route || answeredBy || model || lastReply) && (
-      <Section title="Model">
-        {route && <FieldRow label="Route">{route}</FieldRow>}
-        {answeredBy && <FieldRow label="Alias">{aliasLabel(answeredBy)}</FieldRow>}
-        {model && <FieldRow label="Model">{modelName(model)}</FieldRow>}
-        {lastReply?.inputTokens != null && <FieldRow label="Context">{`${lastReply.inputTokens.toLocaleString("en-US")} tokens`}</FieldRow>}
-        {lastReply && (
-          <FieldRow label="Cost" action={<FieldRowAction href={SPEND_PATH}>Spend</FieldRowAction>}>
-            {usd(cost)}
-          </FieldRow>
-        )}
-      </Section>
+        <Section title="Model">
+          <div className="row-group">
+            {route && <FieldRow inset rule="none" label="Route">{route}</FieldRow>}
+            {answeredBy && <FieldRow inset rule="none" label="Alias">{aliasLabel(answeredBy)}</FieldRow>}
+            {model && <FieldRow inset rule="none" label="Model">{modelName(model)}</FieldRow>}
+            {lastReply?.inputTokens != null && <FieldRow inset rule="none" label="Context">{`${lastReply.inputTokens.toLocaleString("en-US")} tokens`}</FieldRow>}
+            {lastReply && (
+              <FieldRow inset rule="none" label="Cost" action={<FieldRowAction href={SPEND_PATH}>Spend</FieldRowAction>}>
+                {usd(cost)}
+              </FieldRow>
+            )}
+          </div>
+        </Section>
       )}
 
       <Section title="This chat">
-        <FieldRow label="Project" action={<FieldRowAction onClick={() => setChanging(true)}>Change</FieldRowAction>}>
-          {session.projectTag ?? "None"}
-        </FieldRow>
-        {session.partition === "work" && <FieldRow label="Work">Stays on your desktop</FieldRow>}
+        <div className="row-group">
+          <FieldRow inset rule="none" label="Project" action={<FieldRowAction onClick={() => setChanging(true)}>Change</FieldRowAction>}>
+            {session.projectTag ?? "None"}
+          </FieldRow>
+          {session.partition === "work" && <FieldRow inset rule="none" label="Work">Stays on your desktop</FieldRow>}
+        </div>
       </Section>
 
       {latest?.repo && (
         <Section title="Repository">
-          <div role="list" aria-label="Repository">
+          <div role="list" aria-label="Repository" className="row-group">
             <ListRow role="listitem" metaStyle="plain" title={repoName(latest.repo.remote)} meta={latest.repo.baseRef} />
           </div>
           <p className="pt-2 type-caption text-text-secondary">From this chat's latest task.</p>
@@ -113,7 +117,9 @@ export function EnvsTab({ session }: { session: Session }) {
 
       {context && (
         <Section title="Workspace">
-          <FieldRow label="Synapse">{context.state === "attached" ? meta("Attached", `${counted(context.files.length, "file")}`) : SYNAPSE[context.state]}</FieldRow>
+          <div className="row-group">
+            <FieldRow inset rule="none" label="Synapse">{context.state === "attached" ? meta("Attached", `${counted(context.files.length, "file")}`) : SYNAPSE[context.state]}</FieldRow>
+          </div>
         </Section>
       )}
 
@@ -126,7 +132,7 @@ export function EnvsTab({ session }: { session: Session }) {
         }
       >
         {shownSources ? (
-          <div role="list" aria-label="Download sources" className="flex flex-col">
+          <div role="list" aria-label="Download sources" className="row-group">
             {shownSources.map((source) => (
               <ListRow key={source.id} role="listitem" data-source={source.id} size="compact" metaStyle="plain" title={source.name} meta={hostOf(source.url)} status={riskWord(sourceRisk(source))} />
             ))}

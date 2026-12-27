@@ -162,6 +162,12 @@
       "subject": "SCR-chat",
       "skip_exit": 78,
       "covers": "a chat's 3 brief tasks on stand-in data, steps counted against each step_target; never on Windows"
+    },
+    "structure": {
+      "checks": [
+        "VD-17"
+      ],
+      "covers": "every shots scene: a wall of text on one visible surface, near-miss left edges, headings not nearer their content; warn-only, report in apps/web/test-results/structure"
     }
   }
 }

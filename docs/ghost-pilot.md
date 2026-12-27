@@ -73,6 +73,24 @@ conversation's `queue`, `context` and `next-steps`, and a task's `behind`, are n
 scenes' selectors no longer match. Refreshing the scenes comes before a full baseline. A full run is
 754 pictures, about 2.5 hours on 4 cores, so approve area by area with `-g`.
 
+## Visible structure
+
+`pnpm structure` takes every screen picture with a measure of what the screen visibly groups
+(`apps/web/e2e/shots/support/structure.ts`). Each piece of text belongs to the nearest box a person
+can see: a fill unlike what's behind it, a line, or a shadow. A box with no fill, or one that matches
+the page, groups nothing to the eye, though its padding still moves the text. The report
+(`apps/web/test-results/structure/report.md`) lists three findings per screen:
+
+- **Mass:** ten or more pieces of text (or 20 lines) over half the screen on one surface, with
+  nothing visible splitting them. Group them with Unicron's `row-group` or cards.
+- **Edges:** text on one surface starting 3 to 16 px apart: an unseen box pads some of it.
+- **Heading:** a heading with less than 1.5 times as much space above as below, so it floats.
+
+It also writes `notes.json` for the review canvas. Warn-only, not in `check`. It is the design
+harness's VD-17. First run (2026-12-10, phone, 270 pictures): 28 scenes were walls of text. Grouping the
+chat sheets, the context tabs, and a task's run, steps, changes and activity brought that to 8, mostly
+chat transcripts, where answers sit on the page by design.
+
 ## What the first run found
 
 - App source: no open tells. 12 hits are declared choices: the accent in the theme file, and the
