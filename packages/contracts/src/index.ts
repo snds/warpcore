@@ -558,6 +558,7 @@ export * from "./skill-sources";
 
 export * from "./tasks";
 export * from "./spend";
+export * from "./usage";
 export * from "./monitor";
 
 export * from "./updates";
