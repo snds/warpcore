@@ -1,4 +1,5 @@
 import { CreateTaskRequest, type Message, type Session } from "@warpcore/contracts";
+import type { BudgetService } from "../budgets/service";
 import type { Gateway } from "../gateway";
 import { quoteData } from "../prompt/quote";
 import { modelTitle, titleFromText } from "../sessions/naming";
@@ -26,8 +27,9 @@ type Parts = {
   gateway: Gateway | null;
   taskCap?: () => Promise<number | null>;
   workspace?: WorkspaceContext | null;
+  budgets?: Pick<BudgetService, "choose" | "note"> | null;
 };
-type Started = { work: string } | { refused: "work_unavailable"; message: string };
+type Started = { work: string } | { refused: "work_unavailable"; message: string } | { refused: "budget_paused" };
 
 const said = (message: Message) => (message.replyTo?.excerpt ? `> ${message.replyTo.excerpt}\n\n${message.content}` : message.content);
 
@@ -45,7 +47,7 @@ function before(messages: Message[]): string | null {
   return lines.length ? lines.join("\n\n") : null;
 }
 
-export function createChatWork({ sessions, tasks, runner, gateway, taskCap, workspace = null }: Parts) {
+export function createChatWork({ sessions, tasks, runner, gateway, taskCap, workspace = null, budgets = null }: Parts) {
   /** Chats being answered now, so a message and the end of a run can't both start the same work. */
   const starting = new Map<string, Promise<Started>>();
 
@@ -57,15 +59,19 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
     if (session.namedBy !== "person") await sessions.autoName(ownerSub, session.id, title);
   }
 
-  async function begin(ownerSub: string, session: Session, messages: Message[], alias: string): Promise<Started> {
+  async function begin(ownerSub: string, session: Session, messages: Message[], alias: string, budgetId: string | null): Promise<Started> {
     const last = await tasks.lastAsked(session.id);
     // It hears the new words when it stops, which `ended` sees to.
     if (last && GOING.has(last.state)) return { work: last.id };
+    const choice = await budgets?.choose(ownerSub, { alias: last?.state === "needs_you" ? last.alias : alias, use: "chats", projectId: session.projectId, picked: budgetId ?? session.budgetId ?? null, repo: true });
+    if (choice && "paused" in choice) return { refused: "budget_paused" };
+    const note = (id: string) => budgets?.note(id, { use: "chats", picked: budgetId });
     const mine = messages.filter((it) => it.role === "user" && it.status === "complete");
     const seq = mine.at(-1)!.seq;
     // Try again says the newest words once more, so there's always at least one.
     const fresh = mine.filter((it) => it.seq > Math.min(last?.askedSeq ?? seq - 1, seq - 1));
     const words = (last ? fresh : mine.slice(-1)).map(said).join("\n\n");
+    if (last) note(last.id);
     if (last && (await runner.goOn(last.id, words, seq))) return { work: last.id };
 
     const earlier = before(messages.filter((it) => it.seq < (last ? fresh[0]!.seq : seq)));
@@ -77,6 +83,7 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
     const title = titleFromText(words) || "Work in this repo";
     const row = await tasks.create(ownerSub, session.id, request, context, { seq, title });
     if (!row) return { refused: "work_unavailable", message: "This chat is gone." };
+    note(row.id);
     try {
       // Its copy of the repo is thrown away, and nothing leaves it without the person, so it doesn't stop to ask for leave.
       await runner.start(row.id, "auto");
@@ -94,10 +101,10 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
     /** Whether an agent answers this chat. A work chat's words may not reach a hosted model, so it never does there. */
     takes: (session: Session) => session.repo !== null && session.partition === "personal" && runner.available,
 
-    async start(ownerSub: string, session: Session, messages: Message[], alias: string): Promise<Started> {
+    async start(ownerSub: string, session: Session, messages: Message[], alias: string, budgetId: string | null = null): Promise<Started> {
       const under = starting.get(session.id);
       if (under) return under;
-      const it = begin(ownerSub, session, messages, alias).finally(() => starting.delete(session.id));
+      const it = begin(ownerSub, session, messages, alias, budgetId).finally(() => starting.delete(session.id));
       starting.set(session.id, it);
       return it;
     },

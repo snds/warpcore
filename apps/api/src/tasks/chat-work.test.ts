@@ -1,11 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Checkpoint, type EngineAdapter, type EngineEvent, isJustAnswered, type Message, type Session, type TaskSpec, type TaskView } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
+import { agentsForWork, STOPPED } from "../budgets/for-work";
+import { type BudgetService, type Choice, createBudgets } from "../budgets/service";
 import type { Db } from "../db/client";
 import { parseTaskFile } from "../engines/task-file";
 import type { Gateway } from "../gateway";
@@ -62,22 +65,25 @@ const named: Gateway = {
 
 let engine: Engine;
 let blocked: string | null;
-function setup() {
+function setup(budgets: BudgetService | null = null) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
     parts: { adapter: engine, sandboxes: { create: async () => ({ id: "s", workdir: "/w", gateway: { baseUrl: "", apiKey: "" }, exec: async function* () {}, stop: async () => undefined }) }, keys: { issue: async () => "k", revoke: async () => null }, blocked: () => blocked },
     applier: createApplier({ github: null, personalOwners: [] }),
   });
-  const app = createApp({ verify: async (sub) => ({ sub, email: `${sub}@example.com` }) }, createSessionStore(db), named, null, null, undefined, null, { store, runner });
+  const parts: unknown[] = [{ verify: async (sub: string) => ({ sub, email: `${sub}@example.com` }) }, createSessionStore(db), named, null, null, undefined, null, { store, runner }];
+  // Every part in between is left out.
+  parts[31] = budgets;
+  const app = createApp(...(parts as Parameters<typeof createApp>));
   const call = async <T>(method: string, path: string, body?: unknown) => {
     const response = await app.request(`/api${path}`, { method, headers: { [ACCESS_HEADER]: "alice", "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: (await response.json().catch(() => null)) as T };
   };
   const chat = async (more: object = { repo: REPO }) => (await call<{ session: Session }>("POST", "/sessions", more)).body.session;
-  const say = async (id: string, content: string) => {
+  const say = async (id: string, content: string, more: object = {}) => {
     await call("POST", `/sessions/${id}/messages`, { content });
-    return call<{ reply: unknown; work?: string; error?: { message: string } }>("POST", `/sessions/${id}/replies`, { alias: "coding" });
+    return call<{ reply: unknown; work?: string; error?: { message: string } }>("POST", `/sessions/${id}/replies`, { alias: "coding", ...more });
   };
   const messages = async (id: string) => (await call<{ messages: Message[] }>("GET", `/sessions/${id}/messages`)).body.messages.map((it) => `${it.role}: ${it.content}`);
   const tasks = async (id: string) => (await call<{ tasks: TaskView[] }>("GET", `/tasks?sessionId=${id}`)).body.tasks;
@@ -213,5 +219,59 @@ describe("work asked for in a chat", () => {
     const { status, body } = await say(id, "Add it.");
     expect([status, body.error?.message]).toEqual([409, "Warpcore is updating. Start it once it's back."]);
     expect(await tasks(id)).toEqual([]);
+  });
+});
+
+describe("work asked for in a chat, inside a budget", () => {
+  const budget = (agentId: string) => ({ id: randomUUID(), name: agentId, agentId, keepPercent: null, capUsd: null, uses: [], projectIds: [], asksFirst: false });
+  const plan = budget("claude-code");
+  const paid = budget("openrouter");
+  const stopped: Choice = { paused: { budget: plan, why: "used-up", until: null, goOn: [paid] } };
+  /** The plan is used up, so only the paid one that's picked goes on. */
+  const usedUp = () => {
+    const it = createBudgets({ db, usage: async () => ({}) as never, can: () => true });
+    const choose = vi.fn<BudgetService["choose"]>(async (_who, work) => (work.picked === paid.id ? { budget: paid, agents: ["openrouter"] } : stopped));
+    return { ...it, choose };
+  };
+
+  it("starts nothing once it stopped, says so as a reply does, and goes on with what the person picks", async () => {
+    const budgets = usedUp();
+    const { runner, chat, say, call, tasks } = setup(budgets);
+    const made = await chat();
+    const { status, body } = await say(made.id, "Add a greeting");
+    expect([status, body.work]).toEqual([202, undefined]);
+    expect(body.reply).toMatchObject({ id: expect.any(String) });
+    expect(await tasks(made.id)).toEqual([]);
+    expect((await call("GET", `/sessions/${made.id}/budget?alias=coding`)).body).toMatchObject({ budget: null, paused: { why: "used-up", goOn: [{ id: paid.id }] } });
+    expect(budgets.choose.mock.calls.every(([, work]) => work.repo)).toBe(true);
+
+    engine.scripts.push(changes("Added a greeting."));
+    const again = await call<{ work: string }>("POST", `/sessions/${made.id}/replies`, { alias: "coding", budgetId: paid.id });
+    expect(again.body.work).toEqual(expect.any(String));
+    // The run asks again as it starts, with the same pick.
+    const who = agentsForWork({ budgets, tasks: createTaskStore(db), sessions: createSessionStore(db), order: () => ["claude-code"] });
+    expect(await who("coding", again.body.work)).toEqual({ agents: ["openrouter"] });
+    await runner.settled();
+    await later();
+    // Saying more goes on with the same work, so it's stopped in the same way, and the changes stay.
+    expect((await say(made.id, "And a goodbye")).body.reply).not.toBeNull();
+    expect(await tasks(made.id)).toMatchObject([{ state: "needs_you" }]);
+  });
+
+  it("goes by the chat's own budget when nobody picked, and by the order in Settings when none covers it", async () => {
+    const budgets = usedUp();
+    const { chat, call } = setup(budgets);
+    const sessions = createSessionStore(db);
+    const store = createTaskStore(db);
+    const made = await chat();
+    const row = (await store.create("alice", made.id, { instructions: "x", alias: "coding", spendCapUsd: 2, policy: "auto", urgent: false, repo: REPO }))!;
+    const who = agentsForWork({ budgets, tasks: store, sessions, order: () => ["claude-code"] });
+    expect(await who("coding", row.id)).toEqual({ stopped: STOPPED });
+    await call("PATCH", `/sessions/${made.id}`, { budgetId: paid.id });
+    expect(await who("coding", row.id)).toEqual({ agents: ["openrouter"] });
+    budgets.note(row.id, { use: "automations", picked: null });
+    budgets.choose.mockResolvedValueOnce(null);
+    expect(await who("coding", row.id)).toEqual(["claude-code"]);
+    expect(budgets.choose.mock.lastCall?.[1]).toMatchObject({ use: "automations", repo: true });
   });
 });

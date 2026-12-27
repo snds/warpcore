@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { budgets as table } from "../db/schema";
 
-export type Work = { alias: string; use: BudgetUse; projectId: string | null; /** The chat's own pick. */ picked: string | null };
+export type Work = { alias: string; use: BudgetUse; projectId: string | null; /** The chat's own pick. */ picked: string | null; /** In a copy of a repo, which fewer agents can do. */ repo?: boolean };
 /** `agents`: who may be asked, in order. */
 export type Choice = { budget: Budget; agents: string[] } | { paused: BudgetPaused };
 
@@ -32,11 +32,13 @@ export function stopOf(budget: Budget, agent: AgentUsage | undefined, weekFrom: 
 const covers = (budget: Budget, { use, projectId }: Work) =>
   (budget.uses.length === 0 && budget.projectIds.length === 0) || budget.uses.includes(use) || (projectId !== null && budget.projectIds.includes(projectId));
 
+type Can = (agentId: string, alias: string, repo: boolean) => boolean;
+
 /**
  * Who does a piece of work: the first budget that covers it and has room. Going on to a later one is by itself, unless
  * that one asks first. Null: no budget covers it, so the order in Settings decides, as without budgets.
  */
-export function choose({ budgets, order }: Budgets, usage: Usage, work: Work, can: (agentId: string, alias: string) => boolean): Choice | null {
+export function choose({ budgets, order }: Budgets, usage: Usage, work: Work, can: Can): Choice | null {
   const place = (it: Budget) => {
     const at = (order[work.alias] ?? []).indexOf(it.id);
     return it.id === work.picked ? -1 : at < 0 ? budgets.length : at;
@@ -45,7 +47,7 @@ export function choose({ budgets, order }: Budgets, usage: Usage, work: Work, ca
   const line = budgets
     .filter((it) => it.id === work.picked || covers(it, work))
     // An agent with no model for this job can't take it. One that's signed out has none either, and says so instead.
-    .filter((it) => can(it.agentId, work.alias) || stopped(it)?.why === "signed-out")
+    .filter((it) => can(it.agentId, work.alias, work.repo ?? false) || stopped(it)?.why === "signed-out")
     .sort((a, b) => place(a) - place(b));
   const [first] = line;
   if (!first) return null;
@@ -57,13 +59,17 @@ export function choose({ budgets, order }: Budgets, usage: Usage, work: Work, ca
   return { paused: { budget: first, ...stop!, goOn: room } };
 }
 
-export function createBudgets({ db, usage, can }: { db: Db; usage: () => Promise<Usage>; can: (agentId: string, alias: string) => boolean }) {
+export function createBudgets({ db, usage, can }: { db: Db; usage: () => Promise<Usage>; can: Can }) {
   const get = async (ownerSub: string): Promise<Budgets> => {
     const [row] = await db.select({ value: table.value }).from(table).where(eq(table.ownerSub, ownerSub));
     return row ? Budgets.parse(row.value) : { budgets: [], order: {} };
   };
+  /** What a run was started for, and with. Kept only while Warpcore runs: after that it goes by the chat's own budget. */
+  const notes = new Map<string, { use: BudgetUse; picked: string | null }>();
   return {
     get,
+    note: (taskId: string, it: { use: BudgetUse; picked: string | null }) => void notes.set(taskId, it),
+    noted: (taskId: string) => notes.get(taskId) ?? { use: "chats" as const, picked: null },
     async put(ownerSub: string, value: Budgets): Promise<Budgets> {
       const ids = new Set(value.budgets.map((it) => it.id));
       const kept: Budgets = { budgets: value.budgets, order: Object.fromEntries(Object.entries(value.order).map(([alias, order]) => [alias, [...new Set(order)].filter((id) => ids.has(id))])) };

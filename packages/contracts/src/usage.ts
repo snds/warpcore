@@ -60,8 +60,8 @@ export const AgentUsage = z.object({
   /** The one that runs out first comes first. */
   limits: z.array(AgentLimit),
   checkedAt: z.iso.datetime().nullable(),
-  /** Paid use after the plan's own limits. Null: the agent doesn't say. */
-  extra: z.object({ on: z.boolean(), spentUsd: z.number().nonnegative().nullable() }).nullable(),
+  /** Paid use after the plan's own limits, this month, in and outside Warpcore. Null: the agent doesn't say. `limitUsd`: the most the person allows it there. */
+  extra: z.object({ on: z.boolean(), spentUsd: z.number().nonnegative().nullable(), limitUsd: z.number().nonnegative().nullable() }).nullable(),
   /** Bought credits left, in dollars or the agent's own unit, as it writes them. */
   credits: z.string().nullable(),
   /** The agent's own page with the number, for when Warpcore can't show it. */

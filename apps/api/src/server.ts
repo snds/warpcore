@@ -79,6 +79,7 @@ import { copilotReader } from "./engines/copilot";
 import type { ModelUse } from "./engines/claude-code-stream";
 import { createModelDoor } from "./local/tasks/model-door";
 import { createWorkers, NO_AGENT, TRAINS } from "./local/tasks/agents";
+import { agentsForWork } from "./budgets/for-work";
 import { createBudgets } from "./budgets/service";
 import { countedGateway, createUsageCounts } from "./usage/counts";
 import { createUsage, serverAgents } from "./usage/service";
@@ -96,6 +97,7 @@ const sync = createSync(docs, auth);
 await docs.backfillText();
 const sources = createSourceStore(db, config.sourcesKey ? createSealer(config.sourcesKey) : null);
 const taskStore = createTaskStore(db);
+const sessionStore = createSessionStore(db);
 // Tasks need both a sandbox manager and the key service. Without them they can be planned, not run.
 const serverTasks =
   config.sandbox && config.providerAdmin
@@ -147,10 +149,12 @@ const computer =
     ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null, signIn: tools.signInFor })
     : null;
 const usedBy = (provider: string) => (used: ModelUse[]) => used.forEach((it) => usage.add({ provider, ...it, model: it.model === "auto" ? `${provider}/auto` : it.model }));
+const REPO_AGENTS = [CLAUDE_CODE, CHATGPT, COPILOT, OPENROUTER];
+const budgets = localModels ? createBudgets({ db, usage: usage.read, can: (id, alias, repo) => localModels.can(id, alias) && (!repo || REPO_AGENTS.includes(id)) }) : null;
 /** Whether anyone who can work in a repo is signed in here, for any job. */
-const worksInRepos = () => [CLAUDE_CODE, CHATGPT, COPILOT, OPENROUTER].some((id) => JOBS.some(({ alias }) => localModels?.can(id, alias)));
+const worksInRepos = () => REPO_AGENTS.some((id) => JOBS.some(({ alias }) => localModels?.can(id, alias)));
 const taskParts =
-  computer && localModels && door
+  computer && localModels && door && budgets
     ? {
         adapter: createWorkers(
           {
@@ -160,7 +164,7 @@ const taskParts =
             // The door counts what this one uses, with what it cost.
             [OPENROUTER]: { adapter: createCodexAdapter({ place: computer.openRouter.place }), blocked: computer.openRouter.blocked, pays: true },
           },
-          localModels.order,
+          agentsForWork({ budgets, tasks: taskStore, sessions: sessionStore, order: localModels.order }),
         ),
         sandboxes: computer.sandboxes,
         // A plan pays for its own agent. OpenRouter's models are asked through the door, which holds the task to its cap.
@@ -246,7 +250,6 @@ const workspace =
   });
 const automationStore = createAutomationStore(db);
 const automationRuntime: AutomationRuntime = {};
-const sessionStore = createSessionStore(db);
 // Pick 6: replies a restart cut off become interrupted messages, which Continue carries on.
 const recovered = await sessionStore.recoverDrafts().catch(() => 0);
 if (recovered) console.log(`kept ${recovered} reply${recovered === 1 ? "" : "s"} a restart cut off`);
@@ -325,7 +328,7 @@ const app = createApp(
   config.github !== null,
   connectedApps,
   usage,
-  localModels ? createBudgets({ db, usage: usage.read, can: localModels.can }) : null,
+  budgets,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
