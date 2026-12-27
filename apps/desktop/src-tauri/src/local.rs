@@ -10,6 +10,10 @@ use std::time::Duration;
 
 /// Tried first, so the window keeps one address: what the page remembers belongs to its address, port included.
 const PORT: u16 = 47_310;
+/// A test build's, so that opened first it doesn't take the real one's.
+const TEST_PORT: u16 = 47_311;
+/// The real app's identifier. Any other is a test build beside it (tauri.test.conf.json).
+const REAL: &str = "design.snds.warpcore";
 /// The first start makes the database. A slow disk needs more than the 3 seconds a quick one takes.
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -28,6 +32,20 @@ pub struct With<'a> {
     /// The key from the computer's key store that seals kept keys.
     pub seal: Option<&'a str>,
     pub synapse: bool,
+    pub beside: Option<Beside>,
+}
+
+/// What a test build can't share with the real app beside it. Its data folder is its own already, by its identifier.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Beside {
+    /// Where repo work happens on a Mac, outside the data folder. The server empties it at each start, so in a shared
+    /// one a test build would delete the real app's running work.
+    pub tasks: Option<PathBuf>,
+}
+
+/// `None` for the real app.
+pub fn beside(identifier: &str, home: Option<&Path>) -> Option<Beside> {
+    (identifier != REAL).then(|| Beside { tasks: home.filter(|_| cfg!(target_os = "macos")).map(|it| it.join("Library/Caches").join(format!("{identifier}-tasks"))) })
 }
 
 /// Where the pieces are: Node beside the app's program, and the server's files in its resources.
@@ -98,7 +116,7 @@ impl Local {
     /// Starts the server on its data folder and waits until it answers. `at_login` answers with how the system has it.
     pub fn start(parts: &Parts, data: &Path, with: &With<'_>, log: impl Fn(&str) + Send + Sync + Clone + 'static, at_login: impl Fn(AtLogin) -> bool + Send + 'static) -> Result<Self, String> {
         std::fs::create_dir_all(data).map_err(|why| format!("no data folder: {why}"))?;
-        let port = free_port()?;
+        let port = free_port(if with.beside.is_some() { TEST_PORT } else { PORT })?;
         let key = new_key()?;
         let mut command = Command::new(&parts.node);
         command
@@ -114,6 +132,7 @@ impl Local {
             .env("WARPCORE_BRAIN_DIR", data.join("brain"))
             .envs(with.workspace.map(|dir| ("WARPCORE_WORKSPACE_DIR", dir)))
             .envs(with.seal.map(|key| ("SOURCES_KEY", key)))
+            .envs(with.beside.as_ref().and_then(|it| it.tasks.as_ref()).map(|dir| ("WARPCORE_TASKS_DIR", dir)))
             // Without a word here, the server finds Synapse by itself.
             .envs((!with.synapse).then_some(("SY_SERVICE_SOCKET", "off")))
             .stdin(Stdio::piped())
@@ -190,9 +209,9 @@ impl Drop for Local {
 
 /// The usual port, or any free one when something else has it. Taken between here and the server's start, the server
 /// says so and stops, and starting again finds another.
-fn free_port() -> Result<u16, String> {
+fn free_port(first: u16) -> Result<u16, String> {
     let bind = |port| TcpListener::bind(("127.0.0.1", port));
-    bind(PORT).or_else(|_| bind(0)).and_then(|it| it.local_addr()).map(|it| it.port()).map_err(|why| format!("no free port: {why}"))
+    bind(first).or_else(|_| bind(0)).and_then(|it| it.local_addr()).map(|it| it.port()).map_err(|why| format!("no free port: {why}"))
 }
 
 /// 256 bits from the system, as hex.
@@ -207,6 +226,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_test_build_shares_nothing_with_the_real_app_and_the_real_app_keeps_its_own() {
+        let home = Path::new("/Users/ana");
+        assert_eq!(beside(REAL, Some(home)), None);
+        let it = beside("design.snds.warpcore.test", Some(home)).unwrap();
+        assert_eq!(it.tasks, cfg!(target_os = "macos").then(|| home.join("Library/Caches/design.snds.warpcore.test-tasks")));
+        // The file the build reads, and the name this looks for, are the same one.
+        assert!(include_str!("../tauri.conf.json").contains(&format!("\"identifier\": \"{REAL}\"")));
+        assert!(!include_str!("../tauri.test.conf.json").contains(&format!("\"{REAL}\"")));
+    }
+
+    #[test]
     fn each_launch_has_its_own_key() {
         let (one, two) = (new_key().unwrap(), new_key().unwrap());
         assert_eq!(one.len(), 64);
@@ -216,7 +246,7 @@ mod tests {
     #[test]
     fn a_taken_port_is_stepped_around() {
         let held = TcpListener::bind(("127.0.0.1", PORT));
-        let port = free_port().unwrap();
+        let port = free_port(PORT).unwrap();
         assert!(held.is_err() || port != PORT);
     }
 

@@ -150,7 +150,7 @@ const door = localModels ? createModelDoor({ route: (alias) => localModels.keyRo
 // On one computer there's no VM and no key service: the person's own agents work in a copy of the repo.
 const computer =
   local?.folder && localModels && tools && door
-    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: tools.folderOf, signIn: tools.signInFor })
+    ? createComputer(process.env.WARPCORE_TASKS_DIR || tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: tools.folderOf, signIn: tools.signInFor })
     : null;
 const usedBy = (provider: string) => (used: ModelUse[]) => used.forEach((it) => usage.add({ provider, ...it, model: it.model === "auto" ? `${provider}/auto` : it.model }));
 const REPO_AGENTS = [CLAUDE_CODE, CHATGPT, COPILOT, GROK, OPENROUTER];

@@ -60,8 +60,9 @@ pub fn start_here(app: &AppHandle) -> Result<url::Url, String> {
     let data = paths.app_data_dir().map_err(|why| why.to_string())?.join("server");
     let (log, asks) = (app.clone(), app.clone());
     let saved = setup::saved_file(app).map(|file| setup::Saved::read(&file)).unwrap_or_default();
-    let seal = keys::sealing_key().inspect_err(|why| setup::note(app, &format!("no key store, so no keys are kept: {why}"))).ok();
-    let running = local::Local::start(&parts, &data, &local::With { workspace: saved.workspace.as_deref(), seal: seal.as_deref(), synapse: !saved.synapse_off }, move |line| setup::note(&log, line), move |ask| setup::at_login(&asks, ask.0))?;
+    let identifier = &app.config().identifier;
+    let seal = keys::sealing_key(identifier).inspect_err(|why| setup::note(app, &format!("no key store, so no keys are kept: {why}"))).ok();
+    let running = local::Local::start(&parts, &data, &local::With { workspace: saved.workspace.as_deref(), seal: seal.as_deref(), synapse: !saved.synapse_off, beside: local::beside(identifier, paths.home_dir().ok().as_deref()) }, move |line| setup::note(&log, line), move |ask| setup::at_login(&asks, ask.0))?;
     let door = running.door();
     *here = Some(running);
     Ok(door)
@@ -156,6 +157,9 @@ fn add_menu(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
+    let context = tauri::generate_context!();
+    // A test build has another name, and with it a login item of its own.
+    let name = context.config().product_name.clone().unwrap_or_else(|| "Warpcore".into());
     tauri::Builder::default()
         // First, so a second launch goes no further: it brings the open window forward instead.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -164,7 +168,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_autostart::Builder::new().app_name("Warpcore").build())
+        .plugin(tauri_plugin_autostart::Builder::new().app_name(name).build())
         .plugin(tauri_plugin_dialog::init())
         .manage(Here::default())
         .manage(window::Claimed::default())
@@ -202,7 +206,7 @@ fn main() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Warpcore's shell failed to start")
         .run(|app, event| {
             if let RunEvent::Exit = event {
