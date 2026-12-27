@@ -30,16 +30,16 @@ describe("a project's mark (TH.3)", () => {
   });
 });
 
-describe("Icon and colour", () => {
+describe("Icon and color", () => {
   it("saves the picked glyph and colour", async () => {
     const save = vi.spyOn(api, "updateProject").mockResolvedValue(project());
     const onClose = vi.fn();
     render(<ProjectMarkDialog project={project()} onClose={onClose} />);
-    const dialog = await screen.findByRole("dialog", { name: "Icon and colour" });
+    const dialog = await screen.findByRole("dialog", { name: "Icon and color" });
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Find an icon" }), { target: { value: "bicycle" } });
     fireEvent.click(within(dialog).getByRole("radio", { name: "bicycle" }));
-    fireEvent.click(within(dialog).getByRole("radio", { name: "No colour" }));
-    expect(within(dialog).getByRole("radio", { name: "No colour" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "No color" }));
+    expect(within(dialog).getByRole("radio", { name: "No color" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith(project().id, { icon: "bicycle", swatch: 0 });
@@ -48,7 +48,7 @@ describe("Icon and colour", () => {
   it("says when no glyph matches, and Reset goes back to the defaults", async () => {
     const save = vi.spyOn(api, "updateProject").mockResolvedValue(project());
     render(<ProjectMarkDialog project={project({ icon: "bicycle", swatch: 3 })} onClose={() => {}} />);
-    const dialog = await screen.findByRole("dialog", { name: "Icon and colour" });
+    const dialog = await screen.findByRole("dialog", { name: "Icon and color" });
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Find an icon" }), { target: { value: "zzzz" } });
     expect(within(dialog).getByText("No icon matches “zzzz”.")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Reset icon and color" }));

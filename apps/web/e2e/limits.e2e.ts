@@ -114,3 +114,16 @@ test("a project's About says which limits count there, and Spend's old address o
   await page.goto("/spend");
   await expect(page).toHaveURL(/\/settings\/models$/);
 });
+
+test("in a narrow window the chat box's chips slide, and never reach the model menu or Send", async ({ page }) => {
+  await start(page);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto(`/c/${FIRST}`);
+  await expect(page.locator("[data-agent-chip]")).toBeAttached();
+  const box = async (slot: string) => (await page.locator(`[data-slot="composer-${slot}"]`).boundingBox())!;
+  const [chips, menu, send] = [await box("leading"), await box("trailing"), await box("send")];
+  expect(chips.x + chips.width).toBeLessThanOrEqual(menu.x + 5);
+  expect(menu.x + menu.width).toBeLessThanOrEqual(send.x);
+  await page.getByRole("button", { name: /^Agent: Claude Code/ }).click();
+  await expect(page.getByRole("option", { name: /^ChatGPT/ })).toBeVisible();
+});

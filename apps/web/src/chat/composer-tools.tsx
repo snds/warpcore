@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, AdaptiveMenuSeparator, IconButton, useAppFrame } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, AdaptiveMenuSeparator, IconButton } from "@unicron/ui";
 import { useOpenCreate } from "../shell/create";
 import { onThisComputer } from "../shell/projects";
 import { useViewer } from "../shell/status";
@@ -18,8 +18,6 @@ const AgentPicker = lazy(() => import("./agent-picker").then((m) => ({ default: 
 export function ComposerTools({ compact = false }: { compact?: boolean }) {
   const { partition } = useConversation();
   const here = onThisComputer(useViewer());
-  // A phone's row has no room for a fourth: there Providers has it.
-  const { phone } = useAppFrame();
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
       <AddMenu />
@@ -29,7 +27,7 @@ export function ComposerTools({ compact = false }: { compact?: boolean }) {
         <span className="contents short:hidden group-data-[keyboard=open]/frame:hidden">
           <ProjectChip />
           <RepoChip />
-          {here && !phone && partition !== "work" && (
+          {here && partition !== "work" && (
             <Suspense fallback={null}>
               <AgentPicker />
             </Suspense>

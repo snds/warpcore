@@ -37,7 +37,7 @@ function Choice({ checked, label, onPick, children }: { checked: boolean; label:
 }
 
 /**
- * Icon and colour (TH.3; TH-start, "The project header and menus"): a project's glyph from
+ * Icon and color (TH.3; TH-start, "The project header and menus"): a project's glyph from
  * Unicron's set, found by search, and its colour, one of twelve or none. A preview shows the pick
  * as the sidebar will. "Reset icon and color" goes back to the defaults. Projects only.
  */
@@ -63,7 +63,7 @@ export function ProjectMarkDialog({ project, onClose }: { project: Project; onCl
     <AdaptiveDialog
       open
       size="review"
-      title="Icon and colour"
+      title="Icon and color"
       description={project.name}
       onOpenChange={(open) => !open && !busy && onClose()}
       footer={
@@ -95,11 +95,11 @@ export function ProjectMarkDialog({ project, onClose }: { project: Project; onCl
             Colour
           </p>
           <div role="radiogroup" aria-labelledby={coloursLabel} className="flex flex-wrap gap-1">
-            <Choice checked={swatch === 0} label="No colour" onPick={() => setSwatch(0)}>
+            <Choice checked={swatch === 0} label="No color" onPick={() => setSwatch(0)}>
               <IconTile icon={icon} size="m" />
             </Choice>
             {ICON_TILE_SWATCHES.map((_, i) => (
-              <Choice key={i} checked={swatch === i + 1} label={`Colour ${i + 1}`} onPick={() => setSwatch(i + 1)}>
+              <Choice key={i} checked={swatch === i + 1} label={`Color ${i + 1}`} onPick={() => setSwatch(i + 1)}>
                 <IconTile icon={icon} swatch={i + 1} size="m" />
               </Choice>
             ))}

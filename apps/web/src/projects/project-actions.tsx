@@ -18,7 +18,7 @@ type ProjectAction = "rename" | "mark" | "delete";
 
 /**
  * A project's menu (TH.3), one set of rows for the sidebar's overflow menu and the phone's long-press sheet
- * (audit G9): Pin, Mark as unread, Rename, Icon and colour, Settings, Status, Make inactive (with Undo), Delete.
+ * (audit G9): Pin, Mark as unread, Rename, Icon and color, Settings, Status, Make inactive (with Undo), Delete.
  * `items` draws the rows for one project; `layers` holds the dialogs they open. `openProject` is the project
  * on screen, which goes Home when it's made inactive or deleted.
  */
@@ -70,7 +70,7 @@ export function useProjectActions(openProject: string | null | undefined): { ite
         Rename
       </AdaptiveMenuItem>
       <AdaptiveMenuItem icon="color-palette" shortcut="I" onSelect={() => setActing({ project: p, action: "mark" })}>
-        Icon and colour
+        Icon and color
       </AdaptiveMenuItem>
       <AdaptiveMenuItem icon="settings" shortcut="S" onSelect={() => navigate(projectSettingsPath(p.id))}>
         Settings
