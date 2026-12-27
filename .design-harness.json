@@ -53,7 +53,33 @@
     "skip_inside": [
       "data-details",
       "behind"
-    ]
+    ],
+    "supporting": {
+      "names": [
+        "helper",
+        "description",
+        "body",
+        "line",
+        "ListRow.meta"
+      ],
+      "parts": [
+        "p",
+        "FieldDescription",
+        "EmptyDescription",
+        "DialogDescription",
+        "ConfirmDialogConsequence"
+      ],
+      "controls": [
+        "TextField",
+        "SecretField",
+        "ToggleRow",
+        "RadioRow",
+        "FieldRow",
+        "ChatPicker",
+        "Field"
+      ],
+      "jobs": "design/text-jobs.json"
+    }
   },
   "upstream_ds": [
     "@unicron/ui"

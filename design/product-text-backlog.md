@@ -3,6 +3,62 @@
 Written by the workspace's `product-text-check.py --all --list`. Do not edit it by hand: fix the text, then write it again.
 Nothing here blocks a change. A line is checked when its text is next edited.
 
+## Is it needed?
+
+Supporting text that may only repeat what the screen already shows.
+
+| Supporting text | Sits with | Its job | Without it | What the check says |
+|---|---|---|---|---|
+| Check your connection and try again. | Automations couldn't be loaded. | None named |  | Look: The button already says 'Try again'. |
+| Reminders and other small jobs that run on a schedule show here. | Nothing scheduled yet | None named |  | Look: 'show here' describes the screen. Would the reader miss it? |
+| Say what to ask, and when. It runs in {…}. The first run waits for your OK, since it spends money and may change a repo. | Edit automation | None named |  | Look: 'Say what' says what the control already shows. Would the reader miss it? |
+| Say what to do, and when. It runs in {…}. The first run waits for your OK, since it spends money and may change a repo. | Edit automation | None named |  | Look: 'Say what' says what the control already shows. Would the reader miss it? |
+| Say what to remind you of, and when. It runs in {…}. The first run waits for your OK, since it spends money and may change a repo. | Edit automation | None named |  | Look: 'Say what' says what the control already shows. Would the reader miss it? |
+| Fill this in to send. | Choose one {…} | None named |  | Look: 3 of 4 controls in Ask are explained. Clearer labels may need less. |
+| Pick one to send. | p | None named |  | Look: 3 of 4 controls in Ask are explained. Clearer labels may need less. |
+| Check your connection, then try again. | This couldn't be loaded | None named |  | Look: The button already says 'Try again'. |
+| Canvases, notes, pages and diffs from this chat appear here. | Nothing made yet | None named |  | Look: 'appear here' describes the screen. Would the reader miss it? |
+| What you typed here will be lost. | Discard changes? | None named |  | Look: 'Discard' already says that the changes go. |
+| Edits show here once they're saved. | No changes yet | None named |  | Look: 'show here' describes the screen. Would the reader miss it? |
+| The new name isn't saved. | Discard changes? | None named |  | Look: 'Discard' already says that the changes go. |
+| Try another filter. | Nothing here matches | None named |  | Look: 'Try another' says what the control already shows. Would the reader miss it? |
+| Pick a doc to see it here. | Nothing open | None named |  | Look: 'Pick a doc to' says what the control already shows. Would the reader miss it?<br>Look: 'to see it here' describes the screen. Would the reader miss it? |
+| Pick what to bring in. {…} keeps its own copy. | Import from {…} | None named |  | Look: 'Pick what' says what the control already shows. Would the reader miss it? |
+| What you and your agents keep about this work shows here. | No notes yet | None named |  | Look: 'shows here' describes the screen. Would the reader miss it? |
+| New ones show here. | You're all caught up | None named |  | Look: 'show here' describes the screen. Would the reader miss it? |
+| Where this project's memory, handoff and artifacts live. Separate from its repos. | p | None named |  | Look: 'Where this' describes the screen. Would the reader miss it?<br>Look: 4 of 5 controls in ProjectContextSection are explained. Clearer labels may need less. |
+| A project folder in your Synapse workspace | Workspace project | None named |  | Look: 4 of 5 controls in ProjectContextSection are explained. Clearer labels may need less. |
+| Connect Synapse to use it | Workspace project | None named |  | Look: 4 of 5 controls in ProjectContextSection are explained. Clearer labels may need less. |
+| Any folder on a computer you paired | Folder | None named |  | Look: 4 of 5 controls in ProjectContextSection are explained. Clearer labels may need less. |
+| Warpcore keeps it on the server until Synapse is connected | Warpcore default | None named |  | Look: 4 of 5 controls in ProjectContextSection are explained. Clearer labels may need less. |
+| You picked this folder. | Saved in | None named |  | Look: 4 of 5 controls in ProjectContextSection are explained. Clearer labels may need less. |
+| Synapse owns this folder. Warpcore reads it and saves artifacts into it. | p | None named |  | Look: 4 of 5 controls in ProjectContextSection are explained. Clearer labels may need less. |
+| Warpcore reads this folder before each chat here and saves artifacts into it. | p | None named |  | Look: 4 of 5 controls in ProjectContextSection are explained. Clearer labels may need less. |
+| Work projects only use models and connectors allowed for work. A project keeps its kind. | Kind | None named |  | Look: 3 of 5 controls in ProjectSettingsPage are explained. Clearer labels may need less. |
+| Archives its chats and hides it. Its artifacts stay in the Library. | Make inactive | None named |  | Look: 3 of 5 controls in ProjectSettingsPage are explained. Clearer labels may need less. |
+| Removes its chats, tasks, docs, artifacts and automations for good. | Delete project | None named |  | Look: 3 of 5 controls in ProjectSettingsPage are explained. Clearer labels may need less. |
+| Finished chats and tasks show here. | Nothing done yet | None named |  | Look: 'show here' describes the screen. Would the reader miss it? |
+| Chats and tasks in this project show here. | Nothing done yet | None named |  | Look: 'show here' describes the screen. Would the reader miss it? |
+| {…} couldn't be searched. Check your connection and try again. | Banner.body | None named |  | Look: The button already says 'Try again'. |
+| Try fewer or different words. | Nothing matches | None named |  | Look: 'Try fewer' says what the control already shows. Would the reader miss it? |
+| What you typed here isn't kept. | Discard changes? | None named |  | Look: 'Discard' already says that the changes go. |
+| Pick where answers should come from. | Add a provider | None named |  | Look: 'Pick where' says what the control already shows. Would the reader miss it? |
+| How Warpcore looks and behaves on this device. | General | None named |  | Look: 'How Warpcore looks' describes the screen. Would the reader miss it? |
+| Sign in to your server for the same projects and chats | Already on your phone? | None named |  | Look: The button already says 'Sign in'. |
+| Try again, or report a problem. | Warpcore's own server didn't answer. | None named |  | Look: The button already says 'Try again'. |
+| Warpcore runs here, with nothing else to install. | Set up on this computer | None named |  | Look: 3 of 3 controls in Welcome are explained. Clearer labels may need less. |
+| Not in this version yet. | Set up on this computer | None named |  | Look: 3 of 3 controls in Welcome are explained. Clearer labels may need less. |
+| One you or your team already run, like a home server. | Connect to a Warpcore server | None named |  | Look: 3 of 3 controls in Welcome are explained. Clearer labels may need less. |
+| You sign in there next. | Server address | None named |  | Look: 3 of 3 controls in Welcome are explained. Clearer labels may need less. |
+| Tasks never use a provider that may train on prompts. | Alias | None named |  | Look: 5 of 8 controls in TaskForm are explained. Clearer labels may need less. |
+| The plan, questions and changes stay with this chat. | ChatPicker.helper | None named |  | Look: 5 of 8 controls in TaskForm are explained. Clearer labels may need less. |
+| Stops at the cap. | Budget cap | None named |  | Look: 5 of 8 controls in TaskForm are explained. Clearer labels may need less. |
+| You check the plan before it starts, and review the changes before anything lands. | Review | None named |  | Look: 5 of 8 controls in TaskForm are explained. Clearer labels may need less. |
+| Tasks you start in this project show here. | Nothing here yet | None named |  | Look: 'show here' describes the screen. Would the reader miss it? |
+| Pick a task to see it here. | Nothing open | None named |  | Look: 'Pick a task to' says what the control already shows. Would the reader miss it?<br>Look: 'to see it here' describes the screen. Would the reader miss it? |
+
+## Is it worded well?
+
 128 of 1632 sentences.
 
 | Text | Where | What the check says |
