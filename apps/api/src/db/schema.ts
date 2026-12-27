@@ -1,6 +1,7 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { Budgets } from "@warpcore/contracts/budgets";
 import type { Citation, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
@@ -120,6 +121,8 @@ export const sessions = pgTable(
     /** The "Brought in" message the move left in the project's chat, which Undo takes back. */
     movedMessageId: uuid("moved_message_id"),
     movedAt: timestamp("moved_at", { withTimezone: true }),
+    /** The budget picked for this chat. One that's gone since counts as none picked. */
+    budgetId: uuid("budget_id"),
     /**
      * Brought in by an import (import canvas, decision 2): the source app, its id for the chat there, and where it
      * opens. It's a chat like any other here and can be resumed; the source's copy is never changed.
@@ -664,6 +667,13 @@ export const importItems = pgTable(
   },
   (t) => [unique("import_items_source").on(t.ownerSub, t.source, t.kind, t.sourceId)],
 );
+
+/** Each person's budgets and their order (contracts/budgets.ts), read and written whole. */
+export const budgets = pgTable("budgets", {
+  ownerSub: text("owner_sub").primaryKey(),
+  value: jsonb("value").$type<Budgets>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Tokens used, by a quarter of an hour, provider and model. GET /api/usage adds them up. */
 export const usageCounts = pgTable(

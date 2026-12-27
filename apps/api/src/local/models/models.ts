@@ -220,7 +220,8 @@ export function createLocalModels({
     },
 
     async stream(alias, messages, signal, options) {
-      const routes = (view.routes[alias] ?? []).filter((it) => !options?.localOnly || it.local);
+      const able = (view.routes[alias] ?? []).filter((it) => !options?.localOnly || it.local);
+      const routes = options?.agents?.flatMap((id) => able.filter((it) => it.provider === id)) ?? able;
       let failure = new GatewayError("gateway_error");
       const helps = helper.ready() ? options?.helper : undefined;
       if (helps === "first") {
@@ -456,6 +457,8 @@ export function createLocalModels({
     gateway,
     providers,
     agents,
+    /** Whether an agent has a model for a job. */
+    can: (id: string, alias: string) => (view.routes[alias] ?? []).some((it) => it.provider === id),
     /** The Claude Code that tasks run on: its file while it's signed in and in use here, or null. */
     claudeProgram: () => (view.list.providers.some((it) => it.id === CLAUDE_CODE && it.connected) ? claudeCode.program() : null),
     thisComputer: {

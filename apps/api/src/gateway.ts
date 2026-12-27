@@ -39,6 +39,8 @@ export type StreamOptions = {
    * enough, `last` when the chat's own model should, and the helper only if none can. A server has no helper.
    */
   helper?: "first" | "last";
+  /** Only these providers, in this order: what a budget allows. The gateway of a server has caps instead, and leaves it. */
+  agents?: string[];
   /** Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. */
   tools?: ToolDefinition[];
 };
@@ -230,6 +232,10 @@ export function createGateway(
     },
   };
 }
+
+/** The gateway for work that only some agents may do. Null: any of them. */
+export const onlyAgents = (gateway: Gateway, agents: string[] | null): Gateway =>
+  agents ? { ...gateway, stream: (alias, messages, signal, options) => gateway.stream(alias, messages, signal, { ...options, agents }) } : gateway;
 
 /**
  * The gateway with a span for every model call: chat replies, summaries, titles and next steps alike (landscape

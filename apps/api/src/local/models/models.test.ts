@@ -307,3 +307,22 @@ describe("the built-in helper", () => {
     expect((await it.thisComputer.status()).answers).toBe(false);
   });
 });
+
+describe("a budget's agents", () => {
+  it("are the only ones asked, in its order, and nobody else when they can't answer", async () => {
+    const asked: string[] = [];
+    const fetchFn = (async (url: string | URL | Request) => {
+      const { host } = new URL(String(url));
+      asked.push(host);
+      return host.includes("groq") && !String(url).endsWith("/models") ? new Response("", { status: 500 }) : words("hello");
+    }) as typeof fetch;
+    const it = await models({ fetchFn, apps: [ollama(["qwen3:8b"])] });
+    await it.providers.connect("groq", { apiKey: "gsk_test_key" });
+    expect([it.can("groq", "general"), it.can("chatgpt", "general")]).toEqual([true, false]);
+    asked.length = 0;
+    expect((await it.gateway.stream("general", hi, never, { agents: ["groq", "ollama"] })).routing).toBe("fallback");
+    expect(asked).toEqual(["api.groq.com", "127.0.0.1:11434"]);
+    await expect(it.gateway.stream("general", hi, never, { agents: ["groq"] })).rejects.toThrow();
+    await expect(it.gateway.stream("general", hi, never, { agents: [] })).rejects.toThrow();
+  });
+});

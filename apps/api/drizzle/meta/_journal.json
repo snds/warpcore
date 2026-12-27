@@ -330,6 +330,13 @@
       "when": 1798338994261,
       "tag": "0046_usage_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798339948685,
+      "tag": "0047_budgets",
+      "breakpoints": true
     }
   ]
 }
