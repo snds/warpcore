@@ -37,7 +37,10 @@ const SUMMARY_RULE = [
  * What a model reads of a message: its words, with the quote it answers ahead of them as Markdown. The quote is
  * stored as a link (Reply, pi-desktop's lesson), so it's put back together only here.
  */
-export function spoken(message: Pick<Message, "content" | "replyTo">): string {
+export function spoken(message: Pick<Message, "content" | "replyTo" | "about">): string {
+  const { about } = message;
+  // The line's own words are a file's, so they stay on one line, in code.
+  if (about) return `About ${about.path}, line ${about.line}${about.side === "old" ? " (a line the change takes out)" : ""}: \`${about.code.trim().replace(/[`\r\n]+/g, " ")}\`\n\n${message.content}`;
   const quote = message.replyTo?.excerpt.trim();
   if (!quote) return message.content;
   return `${quote
@@ -46,7 +49,7 @@ export function spoken(message: Pick<Message, "content" | "replyTo">): string {
     .join("\n")}\n\n${message.content}`;
 }
 
-const chars = (messages: readonly Pick<Message, "content" | "replyTo">[]) => messages.reduce((n, m) => n + spoken(m).length, 0);
+const chars = (messages: readonly Pick<Message, "content" | "replyTo" | "about">[]) => messages.reduce((n, m) => n + spoken(m).length, 0);
 const answerable = (m: Message) => m.status === "complete" && m.role !== "tool";
 
 /** How full the prompt would be, from 0, counting only what comes after the summary. */

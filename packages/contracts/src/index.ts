@@ -264,6 +264,17 @@ export const ToolCall = z.object({
 export type ToolCall = z.infer<typeof ToolCall>;
 
 /** One turn. The alias is what was asked for; the model is what answered. */
+/** A line of a change that a person's message is about: where it is, and what it said then. */
+export const LineNote = z.object({
+  taskId: z.string().uuid(),
+  path: storableText(1_000),
+  line: z.number().int().positive(),
+  /** `old`: a line the change takes out, by its number before. */
+  side: z.enum(["new", "old"]),
+  code: z.string().max(2_000).refine((v) => !v.includes("\u0000"), "must not contain NUL"),
+});
+export type LineNote = z.infer<typeof LineNote>;
+
 export const Message = z.object({
   id: z.string().uuid(),
   sessionId: z.string().uuid(),
@@ -292,6 +303,7 @@ export const Message = z.object({
    * the message answered and the words quoted from it. The quoted message may since have been taken back.
    */
   replyTo: z.object({ id: z.string().uuid().nullable(), excerpt: z.string() }).nullable().optional(),
+  about: LineNote.nullable().optional(),
   /** pi-desktop's suggested next steps: up to three short messages the person might send next. Fill, never send. */
   suggestions: z.array(z.string()).nullable().optional(),
   createdAt: z.string().datetime(),
@@ -324,6 +336,7 @@ export const SendMessageRequest = z.object({
   content: storableText(200_000),
   alias: storableText(100).optional(),
   replyTo: ReplyToRequest.optional(),
+  about: LineNote.optional(),
 });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 
@@ -537,8 +550,7 @@ export * from "./updates";
 export * from "./glossary";
 export * from "./brain";
 export * from "./brain-wire";
-export * from "./note-links";
-export * from "./note-rename";
+// note-links and note-rename have paths of their own: from here they would join the web app's first load.
 export { brainOpenApi } from "./brain-openapi";
 // The ask form is its own entry, "@warpcore/contracts/ask-form", so the app loads it only with a form.
 export * from "./projects";

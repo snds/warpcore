@@ -28,17 +28,10 @@ export function sheetChats(sessions: readonly Session[], openId: string | null, 
   return [...pinned, ...rest];
 }
 
-const ROWS: { tab: ContextTab; label: string }[] = [
-  { tab: "tasks", label: "Tasks" },
-  { tab: "artifacts", label: "Artifacts" },
-  { tab: "envs", label: "Envs" },
-  { tab: "files", label: "Files" },
-];
-
 /**
  * The Chat sheet (Warpcore U-07; decisions §8: a section's places open from its page head): what the
- * phone's chat head opens. "This chat": who answers, then the four context tabs with their counts,
- * each opening the context sheet on that tab. "Chats": pinned ones, then the five most recent, then
+ * phone's chat head opens. "This chat": who answers, then the panel's tabs,
+ * each opening the panel on that tab. "Chats": pinned ones, then the five most recent, then
  * All chats.
  */
 export function ChatSheet({ open, onOpenChange, onWhoAnswers }: { open: boolean; onOpenChange: (open: boolean) => void; onWhoAnswers: () => void }) {
@@ -65,10 +58,7 @@ export function ChatSheet({ open, onOpenChange, onWhoAnswers }: { open: boolean;
               <div role="list" aria-label="This chat" className="row-group">
                 <ListRow role="listitem" data-row="who-answers" title="Model" status={choiceLabel(aliasChoice, alias)} disabled={aliases.length === 0} disabledReason={aliases.length === 0 ? "No models connected." : undefined} onClick={onWhoAnswers} />
                 {session &&
-                  ROWS.map(({ tab, label }) => {
-                    const shown = tabs.find((t) => t.value === tab)?.count;
-                    return <ListRow key={tab} role="listitem" data-row={tab} title={label} status={shown === undefined ? undefined : count(shown)} onClick={() => toTab(tab)} />;
-                  })}
+                  tabs.map((tab) => <ListRow key={tab.value} role="listitem" data-row={tab.value} title={tab.label} status={tab.count === undefined ? undefined : count(tab.count)} onClick={() => toTab(tab.value as ContextTab)} />)}
               </div>
             </section>
             <section aria-label="Chats" className="flex flex-col gap-2">

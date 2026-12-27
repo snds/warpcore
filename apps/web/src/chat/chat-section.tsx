@@ -30,14 +30,7 @@ const ProjectThreads = lazy(() => import("../projects/project-threads").then((m)
 /** A conversation and what belongs to it. There's no panel without a conversation for it to belong to. */
 function ConversationArea() {
   const { session } = useConversation();
-  const { setTaskId } = useConversationPanel();
   const sessionId = session?.id ?? null;
-  // A task belongs to its conversation, so it doesn't stay open beside another one.
-  const [shownFor, setShownFor] = useState(sessionId);
-  if (shownFor !== sessionId) {
-    setShownFor(sessionId);
-    setTaskId(null);
-  }
   return (
     <ChatTasksProvider sessionId={sessionId}>
       <ChatWorkspace>

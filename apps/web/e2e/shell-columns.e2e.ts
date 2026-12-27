@@ -197,7 +197,7 @@ for (const [name, width, height] of [
       const room = rail.x + rail.width;
       expect(Math.abs(area.x + area.width / 2 - (room + (width - room) / 2))).toBeLessThanOrEqual(1);
       await expect(places(page).getByRole("button", { name: "Expand sidebar" })).toBeVisible();
-      await expect(page.getByRole("button", { name: /^Show context/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Show panel/ })).toBeVisible();
     });
   });
 }
@@ -210,7 +210,7 @@ test.describe("an iPad in landscape", () => {
   test("opening the panel keeps the sidebar and the conversation beside it", async ({ page }) => {
     await open(page, `/c/${ID}`);
     await expect(panel(page)).toHaveCount(0);
-    await page.getByRole("button", { name: /^Show context/ }).click();
+    await page.getByRole("button", { name: /^Show panel/ }).click();
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await expect(sideRow(page)).toBeVisible();
     await expect(page.getByText("Inside the conversation")).toBeVisible();

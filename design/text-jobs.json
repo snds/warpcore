@@ -23,5 +23,35 @@
     "text": "Want something different? Just say so here.",
     "job": "next-step",
     "without": "The buttons only send the changes or throw them away. Asking for a fix has none."
+  },
+  {
+    "text": "The other file hasn't changed since.",
+    "job": "state",
+    "without": "After a fix, the short list looks like the rest of the changes are gone."
+  },
+  {
+    "text": "The other {…} files haven't changed since.",
+    "job": "state",
+    "without": "After a fix, the short list looks like the rest of the changes are gone."
+  },
+  {
+    "text": "No file by that name",
+    "job": "state",
+    "without": "An empty list looks like one still loading."
+  },
+  {
+    "text": "This repo has more files than fit here.",
+    "job": "limit",
+    "without": "A file that isn't listed looks like it isn't in the repo."
+  },
+  {
+    "text": "Working on it",
+    "job": "state",
+    "without": "What was said about a line would look unheard until the answer comes."
+  },
+  {
+    "text": "Nothing yet",
+    "job": "state",
+    "without": "An empty part looks like one that failed to load."
   }
 ]

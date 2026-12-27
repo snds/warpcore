@@ -1,10 +1,11 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { aliasLabel } from "./auto-alias";
 import { Button, COPIED_FOR_MS, ChatMessage, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, IconButton, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
-import { isLocalModel, type Message } from "@warpcore/contracts";
+import { isLocalModel, type LineNote, type Message } from "@warpcore/contracts";
 import { clockTime, meta } from "../shell/format";
 import { useLongPress } from "../shell/long-press";
 import { handoffParts } from "./handoff";
+import { useContextControls } from "./panel-state";
 import { quoteLine, quotedParts } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
@@ -141,7 +142,18 @@ function selectedIn(from: Element): string | null {
 
 /** An ask form in a reply can be answered while it's the chat's last word: `onAnswer` is given then. */
 /** `onOpenAsDoc`: this reply can be opened as a doc (a chat that began with Write a doc). */
-type AskProps = { onOpenAsDoc?: (message: Message) => void; onAnswer?: (words: string) => Promise<void> | void; askFollowedBy?: string };
+type AskProps = { onOpenAsDoc?: (message: Message) => void; onAnswer?: (words: string) => Promise<unknown> | void; askFollowedBy?: string };
+
+/** The line of code a message is about, and the way to it. */
+function AboutLine({ about }: { about: LineNote }) {
+  const { showChanges } = useContextControls();
+  return (
+    <Button variant="ghost" size="sm" onClick={() => showChanges(about.taskId, about.path)}>
+      <Icon name="document" data-icon="inline-start" />
+      {`${about.path.split("/").at(-1)}, line ${about.line}`}
+    </Button>
+  );
+}
 
 export const MessageBubble = memo(function MessageBubble(props: { message: Message; onEdit?: () => void; onReply?: (message: Message, selected?: string) => void; onLongPress?: (message: Message) => void; error?: ReactNode; retry?: ReactNode } & AskProps) {
   // Decision 3: on a phone, a long press opens the message's menu as a sheet.
@@ -209,6 +221,7 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
       <ChatMessage
         data-message-id={message.id}
         role="user"
+        actionsAt="top"
         // No "You · 2:04 PM" over the person's own words (page review, Thread): the bubble says whose they are.
         meta={undefined}
         state={state}
@@ -235,6 +248,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
               {go && <IconButton icon="arrow--up" size="icon-sm" label="Go to the quoted message" onClick={go} />}
             </div>
             {replied.body}
+          </div>
+        ) : message.about ? (
+          <div className="flex flex-col items-start gap-1">
+            <AboutLine about={message.about} />
+            {message.content}
           </div>
         ) : (
           message.content

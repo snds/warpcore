@@ -1,4 +1,5 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRepo, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateDocRequest, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRepo, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateDocRequest, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy, type LineNote } from "@warpcore/contracts";
+import { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
 import { reportDown, reportUp } from "./connection";
@@ -139,8 +140,8 @@ export const api = {
   /** One message by its seq (a page beside the chat whose reply isn't loaded), or null when there's none. */
   messageAt: (sessionId: string, seq: number) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?after=${Math.max(0, seq - 1)}&limit=1`).then((r) => r.messages.find((m) => m.seq === seq) ?? null),
-  send: (sessionId: string, content: string, alias: string, replyTo?: { id: string; excerpt: string }) =>
-    request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, replyTo ? { content, alias, replyTo } : { content, alias }).then((r) => r.message),
+  send: (sessionId: string, content: string, alias: string, replyTo?: { id: string; excerpt: string }, about?: LineNote) =>
+    request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias, ...(replyTo && { replyTo }), ...(about && { about }) }).then((r) => r.message),
   /** pi-desktop's context meter. */
   chatContext: (sessionId: string) => request(z.object({ context: ChatContext }), `/sessions/${sessionId}/context`).then((r) => r.context),
   /** pi-desktop's suggested next steps for a reply: waits a few seconds for ones still being written. */
@@ -233,6 +234,13 @@ export const api = {
   taskDiff: (id: string) => api.taskDiffs(id).then((r) => r.diff),
   /** Its changes, and what they were before the person last asked for more. */
   taskDiffs: (id: string) => request(z.object({ diff: z.string(), earlier: z.string().nullable().default(null) }), `/tasks/${id}/diff`),
+  /** What changed since the changes before these. Null when that can't be known. */
+  latestFix: (id: string) => request(LatestFix, `/tasks/${id}/latest-fix`).then((r) => r.diff),
+  /** One of its files as it was when the work started. Null for one that can't be shown. */
+  taskFile: (id: string, path: string) => request(RepoFileText, `/tasks/${id}/files/text?path=${encodeURIComponent(path)}`).then((r) => r.text),
+  /** Every file in the chat's repo. */
+  chatFiles: (sessionId: string) => request(RepoFiles, `/sessions/${sessionId}/files`),
+  chatFile: (sessionId: string, path: string) => request(RepoFileText, `/sessions/${sessionId}/files/text?path=${encodeURIComponent(path)}`).then((r) => r.text),
   createTask: (sessionId: string, task: Omit<CreateTaskRequest, "alias" | "spendCapUsd"> & Partial<Pick<CreateTaskRequest, "alias" | "spendCapUsd">>) =>
     request(z.object({ task: TaskView }), `/sessions/${sessionId}/tasks`, task).then((r) => r.task),
   updateTaskPlan: (id: string, plan: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}`, { plan }, "PATCH").then((r) => r.task),

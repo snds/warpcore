@@ -2,12 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { AccessoryProps } from "@unicron/ui";
 import type { ProjectNotify, TaskView } from "@warpcore/contracts";
 import { useAppStatus } from "../chat/conversation-state";
-import { useConversationPanel } from "../chat/panel-state";
 import { taskPath, type Route } from "../chat/route";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { useProjectNotify } from "./projects";
 import { count, countdown, meta, counted } from "./format";
-import { navigate, useRoute } from "./navigation";
+import { navigate, openBeside, useRoute } from "./navigation";
 import { useToast } from "./toasts";
 
 /**
@@ -131,14 +130,12 @@ export function useTopNeedsYou({ skipThisChat = false }: { skipThisChat?: boolea
   return { ...picked, kind, left, open: () => open(picked.task) };
 }
 
-/** Opens a waiting task: in its own chat, its place in the conversation panel; anywhere else, `/tasks/<id>`. */
+/** Opens a waiting task: in its own chat, its changes or itself beside the words; anywhere else, `/tasks/<id>`. */
 function useOpenWaiting() {
   const route = useRoute();
-  const panel = useConversationPanel();
   return (task: TaskView) => {
     if (route.kind === "session" && route.id === task.sessionId) {
-      panel.setTaskId(task.id);
-      panel.setOpen(true);
+      openBeside(waitingKind(task) === "review" ? "diff" : "task", task.id);
       return;
     }
     navigate(taskPath(task.id));

@@ -6,33 +6,10 @@ import { taskPath } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { useClaimPrimary } from "../shell/primary";
 import { meta } from "../shell/format";
-import { goBack, navigate, openBeside } from "../shell/navigation";
+import { goBack, navigate } from "../shell/navigation";
 import { wordsFor } from "./task-block";
+import { approveWord, approveConsequence, CHANGE_WORD, changedFiles, lineCounts, savePatch, type ChangedFile } from "./changed-files";
 import { useNeedsYou, usePolling } from "./tasks-state";
-
-/** A file's state, in the words of decisions §11. */
-export const CHANGE_WORD: Record<DiffFileState, string> = { added: "Added", modified: "Modified", deleted: "Deleted", renamed: "Renamed" };
-
-/** One changed file, with its lines when the diff has come, and how many it adds and removes. */
-export type ChangedFile = { path: string; previousPath?: string; state: DiffFileState; lines: DiffFile["lines"] | null; additions: number | null; deletions: number | null };
-
-/** The files a diff changes, counted from its own lines. Before the diff comes, the proposal's own list, uncounted. */
-export function changedFiles(diff: string | null, listed: FileChange[] | null): ChangedFile[] {
-  if (diff) {
-    return parseUnifiedDiff(diff).map((file) => ({
-      path: file.path,
-      previousPath: file.previousPath,
-      state: file.state,
-      lines: file.lines,
-      additions: file.lines.filter((line) => line.kind === "added").length,
-      deletions: file.lines.filter((line) => line.kind === "removed").length,
-    }));
-  }
-  return (listed ?? []).map((file) => ({ path: file.path, state: file.change, lines: null, additions: null, deletions: null }));
-}
-
-/** `+212 −48`, with a true minus sign. */
-export const lineCounts = (additions: number, deletions: number) => `+${additions} −${deletions}`;
 
 /** `main moved 3 commits since Start.`, or null when it hasn't, or nobody knows. */
 export function behindLine(behind: number | null, baseRef: string): string | null {
@@ -61,31 +38,6 @@ export function changeSummary(files: ChangedFile[]): string {
   const add = files.reduce((sum, file) => sum + (file.additions ?? 0), 0);
   const del = files.reduce((sum, file) => sum + (file.deletions ?? 0), 0);
   return meta(`${formatListCount(files.length)} ${files.length === 1 ? "file" : "files"}`, counted && files.length ? lineCounts(add, del) : null);
-}
-
-/** What approving does, as the server says (decisions §12): push to the task's base branch, open a pull request, or just Approve. */
-/**
- * The line under the decision (Desktop 02): what approving does, and that nothing lands any other way.
- * Approving happens only here, by a press: never from a swipe or a notification (apps-contract §4).
- */
-export function approveConsequence(applyAs: "push" | "pull_request" | null, baseRef: string): string {
-  const what = applyAs === "push" ? `Approving pushes to ${baseRef}.` : applyAs === "pull_request" ? `Approving opens a pull request into ${baseRef}.` : "Approving applies the changes.";
-  return `${what} Nothing lands from a swipe or a notification.`;
-}
-
-export function approveWord(applyAs: "push" | "pull_request" | null, baseRef: string): string {
-  if (applyAs === "push") return `Push to ${baseRef}`;
-  if (applyAs === "pull_request") return "Open pull request";
-  return "Approve";
-}
-
-export function savePatch(diff: string, name: string) {
-  const url = URL.createObjectURL(new Blob([diff], { type: "text/x-diff" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${name.replace(/[^\w.-]+/g, "-").slice(0, 60) || "task"}.patch`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** The diff, fetched once a task has one. `""` when the server has none to give. */
@@ -181,14 +133,14 @@ export function Changes({ task, inset }: { task: TaskView; inset: boolean }) {
 
 /**
  * A task's changes to review, `/tasks/<id>/review` (Mobile 08, Desktop 02; Warpcore U-15's Review),
- * and `TaskReview` beside a chat. The summary, the files, the chosen file's diff, and the decision:
+ * which a task made outside a chat still has; in a chat the panel's Changes is the way. The summary, the files, the chosen file's diff, and the decision:
  * Reject, which asks first, and one primary named by what approving does. Approving is one press
  * here, because this screen is the review. After either, the task takes the screen's place, ended.
  *
  * From 840 px of window the files and the diff stand in two columns; narrower, one. On a phone the
  * decision is the bottom row's, with words, and Patch is the top bar's.
  */
-export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "page" | "beside"; file?: string }) {
+export function TaskReview({ taskId, file }: { taskId: string; file?: string }) {
   const [task, setTask] = useState<TaskView | null>(null);
   const [missing, setMissing] = useState(false);
   const [approving, setApproving] = useState(false);
@@ -202,8 +154,6 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   const { width } = useViewport();
   const reasonId = useId();
   const diffRef = useRef<HTMLDivElement>(null);
-  const page = layout === "page";
-  const phonePage = page && phone;
 
   const load = useCallback(() => {
     api.task(taskId).then(
@@ -219,14 +169,13 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   const files = useMemo(() => changedFiles(diff, proposal?.files ?? null), [diff, proposal?.files]);
   const shown = files.find((f) => f.path === chosen) ?? files[0] ?? null;
 
-  const toTask = () => (page ? goBack(taskPath(taskId)) : openBeside("task", taskId));
+  const toTask = () => goBack(taskPath(taskId));
   const decided = (next: TaskView) => {
     setTask(next);
     refreshNeedsYou();
     // Decided: there's nothing left to review, so the task itself takes the screen's place.
     if (!isTaskEnded(next.state)) return;
-    if (page) navigate(taskPath(taskId), { replace: true });
-    else openBeside("task", taskId);
+    navigate(taskPath(taskId), { replace: true });
   };
 
   const blocked = proposal?.applyBlocked ?? null;
@@ -273,7 +222,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
 
   // On a phone the reason sits under the summary, where it is seen on arrival, tied to the bottom row's primary.
   // (The detail bottom row has no slot for a line above it, and the status strip already stands there.)
-  const phoneReason = phonePage && proposal && blocked && (
+  const phoneReason = phone && proposal && blocked && (
     <p id={reasonId} data-part="blocked" className="type-caption text-support-foreground">
       {blocked}
     </p>
@@ -300,7 +249,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
     );
   };
   const head = task ? (
-    phonePage ? (
+    phone ? (
       <div data-part="summary" className="flex flex-col gap-1 px-4">
         {summary && <p className="type-overline text-muted-foreground">{summary}</p>}
         {proposal?.summary && <p className="type-body wrap-anywhere">{proposal.summary}</p>}
@@ -310,17 +259,14 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
       </div>
     ) : (
       <div data-part="summary" className="flex flex-col gap-2">
-        {/* Beside a chat the pane draws the head. */}
         {/* Beside the list the way back to the task sits in the head's trailing slot, not over the drawn head (Desktop 02). */}
-        {page && (
-          <AppFramePageHead
-            size="sm"
-            gap="none"
-            overline={meta("Review", summary)}
-            title={task.title}
-            actions={<FloatButton size="m" icon="close" label="Back to the task" onClick={toTask} />}
-          />
-        )}
+        <AppFramePageHead
+          size="sm"
+          gap="none"
+          overline={meta("Review", summary)}
+          title={task.title}
+          actions={<FloatButton size="m" icon="close" label="Back to the task" onClick={toTask} />}
+        />
         {proposal?.summary && <p className="type-body wrap-anywhere text-support-foreground">{proposal.summary}</p>}
       </div>
     )
@@ -332,9 +278,9 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
         title="Files"
         count={files.length}
         level={3}
-        inset={phonePage}
+        inset={phone}
         action={
-          phonePage ? undefined : (
+          phone ? undefined : (
             <Button variant="ghost" size="sm" disabled={!diff} onClick={patch}>
               <Icon name="download" data-icon="inline-start" />
               Patch
@@ -353,7 +299,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   );
 
   const decision =
-    proposal && !phonePage ? (
+    proposal && !phone ? (
       <div data-part="decision" className="flex flex-col gap-3">
         {/* What Accept does, or why it's off, is read before the buttons, never under them. */}
         <div className="flex flex-col gap-1">
@@ -379,17 +325,17 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
     ) : null;
 
   const problemLine = problem && (
-    <p role="alert" className={`type-caption text-critical-text ${phonePage ? "px-4" : ""}`}>
+    <p role="alert" className={`type-caption text-critical-text ${phone ? "px-4" : ""}`}>
       {problem}
     </p>
   );
   const diffPart = shown ? (
-    <div ref={diffRef} data-part="diff" className={`flex min-w-0 flex-col gap-4 ${phonePage ? "px-4" : ""}`}>
+    <div ref={diffRef} data-part="diff" className={`flex min-w-0 flex-col gap-4 ${phone ? "px-4" : ""}`}>
       {shown.lines ? <FileDiff file={shown} header /> : null}
     </div>
   ) : null;
 
-  const twoColumns = !phonePage && page && width >= 840;
+  const twoColumns = !phone && width >= 840;
   // In one column the diff is under the list: a chosen file brings it into view.
   const choose = (path: string) => {
     setChosen(path);
@@ -412,7 +358,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
       </div>
     </div>
   ) : (
-    <div data-detail-scroller className={phonePage ? "flex flex-col gap-6 pb-6" : `flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-6 pointer-fine:fade-y ${page ? "pt-(--page-top) pe-4" : "px-3"}`}>
+    <div data-detail-scroller className={phone ? "flex flex-col gap-6 pb-6" : "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-6 pointer-fine:fade-y pt-(--page-top) pe-4"}>
       {head}
       {list}
       {diffPart}
@@ -421,7 +367,7 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
     </div>
   );
 
-  const chrome = phonePage ? (
+  const chrome = phone ? (
     <DetailChrome
       title="Review"
       back={{ onBack: toTask, label: "Back to the task" }}
@@ -449,17 +395,8 @@ export function TaskReview({ taskId, layout, file }: { taskId: string; layout: "
   if (missing && !task) content = <EmptyState data-part="gone" title="That task isn't here any more" />;
 
   return (
-    <div data-review={taskId} data-layout={layout} className={phonePage ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
+    <div data-review={taskId} className={phone ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
       {chrome}
-      {/* Beside a chat the pane's head names the task, so the way to it says its word. (Beside the list it is in the head.) */}
-      {!page && (
-        <div className="flex items-center gap-2 px-3 pb-2">
-          <Button variant="ghost" size="sm" aria-label="Back to the task" onClick={toTask}>
-            <Icon name="arrow--left" data-icon="inline-start" />
-            Task
-          </Button>
-        </div>
-      )}
       {content}
       {confirm}
     </div>

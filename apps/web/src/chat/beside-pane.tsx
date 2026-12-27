@@ -12,14 +12,13 @@ import { repoPath, resolutionWords } from "../tasks/task-words";
 import { usePolling } from "../tasks/tasks-state";
 import { api, ApiFailure } from "./api";
 import { forgetBeside, openedHere, writingSeq } from "./beside";
-import { diffStats, pagesIn } from "./context-panel/state";
+import { pagesIn } from "./context-panel/state";
 import { useConversation } from "./conversation-state";
 import { clock } from "./message-bubble";
 import { taskPath, type Beside } from "./route";
 
 // The seams load with the kind that needs them: a page never pulls in the editor.
 const TaskDetail = lazy(() => import("../tasks/task-detail").then((m) => ({ default: m.TaskDetail })));
-const TaskReview = lazy(() => import("../tasks/task-review").then((m) => ({ default: m.TaskReview })));
 const DocReader = lazy(() => import("../docs/doc-reader").then((m) => ({ default: m.DocReader })));
 
 /**
@@ -170,7 +169,7 @@ function useDoc(sessionId: string, id: string): Shown {
   };
 }
 
-// ——— A task, or its diff ———
+// ——— A task ———
 
 function useTask(id: string): { task: TaskView | null; gone: boolean; failed: boolean; again: () => void } {
   const [task, setTask] = useState<TaskView | null>(null);
@@ -186,37 +185,6 @@ function useTask(id: string): { task: TaskView | null; gone: boolean; failed: bo
   }, [id]);
   usePolling(load, task && !isTaskActive(task.state) ? 15_000 : 2_500);
   return { task: task?.id === id ? task : null, gone: problem === "gone", failed: problem === "failed" && !task, again: load };
-}
-
-function useDiff(id: string): Shown {
-  const { task, gone, failed, again } = useTask(id);
-  const [diff, setDiff] = useState<string | null | undefined>(undefined);
-  const decided = task?.state;
-  useEffect(() => {
-    let current = true;
-    api.taskDiff(id).then(
-      (text) => current && setDiff(text),
-      () => current && setDiff(null),
-    );
-    return () => {
-      current = false;
-    };
-  }, [id, decided]);
-  if (gone) return { state: "gone", word: "Diff" };
-  if (failed) return { state: "failed", word: "Diff", again };
-  if (!task) return { state: "loading", word: "Diff" };
-  const stats = diff ? diffStats(diff) : null;
-  return {
-    state: "ready",
-    overline: stats ? meta("Diff", `${counted(stats.files, "file")}`, `+${stats.added} −${stats.removed}`) : meta("Diff", diff === undefined && "…"),
-    title: task.title,
-    // Patch is the review's own, on its Files header.
-    body: (
-      <Suspense fallback={<Loading label="Opening" />}>
-        <TaskReview taskId={id} layout="beside" />
-      </Suspense>
-    ),
-  };
 }
 
 /** `Task · Running`: a task's state in one word; thinking and working are both running. */
@@ -249,8 +217,9 @@ function useShown(sessionId: string, beside: Beside, form: BesideForm): Shown {
     case "canvas":
     case "note":
       return useDoc(sessionId, beside.id);
+    // Changes are the panel's: an address from before is sent there (./context-panel/workspace.tsx).
     case "diff":
-      return useDiff(beside.id);
+      return { state: "loading", word: "Changes" };
     case "task":
       return useTaskShown(beside.id);
   }
@@ -269,7 +238,7 @@ type PaneProps = {
 
 /**
  * One thing a chat made, open next to the chat (Warpcore U-10, chat workspace 06; phone M3): a page,
- * a canvas or note, a task's diff, a task. A `complementary` region named by its title. The head
+ * a canvas or note, a task. A `complementary` region named by its title. The head
  * stays and the body scrolls. Escape closes it while focus is inside, and focus starts on its title.
  */
 export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onClose }: PaneProps) {
@@ -297,7 +266,7 @@ export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onC
     onClose();
   };
 
-  // A doc, a diff, and a task scroll under a head or over a foot of their own, at the pane's full width.
+  // A doc and a task scroll under a head or over a foot of their own, at the pane's full width.
   const scrollsItself = shown.state === "ready" && (beside.kind !== "page");
 
   const close = <FloatButton icon="close" label="Close" tooltip={false} onClick={onClose} />;

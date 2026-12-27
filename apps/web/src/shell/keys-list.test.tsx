@@ -28,7 +28,7 @@ describe("the keys list", () => {
       ["Menu Shift F10", "A row's menu"],
     ]);
     expect(rows("Chat")).toEqual([
-      ["Ctrl .", "Show or hide context"],
+      ["Ctrl .", "Show or hide the panel"],
       ["Enter", "Send"],
       ["Shift Enter", "New line"],
     ]);

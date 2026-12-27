@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { searchWords, type Citation, type CreateSessionRequest, type Message, type QueuedMessage, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { searchWords, type Citation, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import type { Db } from "../db/client";
 import { docs, messages, messageSummaries, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
@@ -22,6 +22,7 @@ export type NewMessage = {
   sources?: Citation[] | null;
   replyToId?: string | null;
   replyExcerpt?: string | null;
+  about?: LineNote | null;
 };
 
 const toSession = (row: typeof sessions.$inferSelect): Session => ({
@@ -65,6 +66,7 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
   costUsd: row.costUsd,
   sources: row.sources ?? null,
   replyTo: row.replyExcerpt !== null ? { id: row.replyToId, excerpt: row.replyExcerpt } : null,
+  about: row.about ?? null,
   suggestions: row.suggestions ?? null,
   createdAt: row.createdAt.toISOString(),
 });

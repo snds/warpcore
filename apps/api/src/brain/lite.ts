@@ -2,7 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { blake3 } from "@noble/hashes/blake3";
-import { BrainError, lineDiff, noteLinks, renameNote, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
+import { BrainError, lineDiff, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
+import { noteLinks } from "@warpcore/contracts/note-links";
+import { renameNote } from "@warpcore/contracts/note-rename";
 
 /**
  * The lite brain (T2.3; D15, D18, D19): Warpcore's own workspace, in plain files, laid out as Synapse's blank

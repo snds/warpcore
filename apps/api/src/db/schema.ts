@@ -2,7 +2,7 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
-import type { Citation, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { Citation, LineNote, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -328,6 +328,8 @@ export const messages = pgTable(
     /** Reply as a link: the message this one answers (null once that's taken back) and the words quoted from it. */
     replyToId: uuid("reply_to_id").references((): AnyPgColumn => messages.id, { onDelete: "set null" }),
     replyExcerpt: text("reply_excerpt"),
+    /** The line of a change it's about. */
+    about: jsonb("about").$type<LineNote>(),
     /** Up to three short next messages the person might send, after a reply. */
     suggestions: jsonb("suggestions").$type<string[]>(),
     /** An imported message's source app: importing again counts these to bring only what's new. */

@@ -76,13 +76,10 @@ test.describe("on a laptop", () => {
   test("a project's chat opens with its panel on Threads, by attention, with no count on the tab (TH.5, page review issue 3)", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}`);
-    // A project's panel is Threads and Context; its threads have no column of their own.
-    const tabs = page.getByRole("tablist", { name: "Context" }).getByRole("tab");
-    await expect(tabs).toHaveCount(2);
-    await expect(tabs.first()).toHaveAccessibleName(/^Threads/);
+    // A project's own chat adds Threads to the panel; its threads have no column of their own.
+    const tabs = page.getByRole("tablist", { name: "Chat panel" }).getByRole("tab");
+    await expect(tabs).toHaveText(["Threads", "Files", "Artifacts", "About"]);
     await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-    await expect(tabs.first()).toHaveText("Threads");
-    await expect(tabs.nth(1)).toHaveAccessibleName(/^Context/);
     await expect(page.getByRole("complementary", { name: "Project threads" })).toHaveCount(0);
     // The chat that's open is the project's own, so neither its name nor its row repeats here.
     await expect(threads(page).getByRole("list", { name: "Project chat" })).toHaveCount(0);
@@ -115,29 +112,29 @@ test.describe("on a laptop", () => {
     await expect(threads(page)).toHaveCount(0);
   });
 
-  test("the panel's Context tab: its repo, a change to accept, and its pull requests", async ({ page }) => {
+  test("the panel's About tab: its repo, a change to add, and its pull requests", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}`);
-    const panel = page.getByRole("complementary", { name: "Context" });
-    await panel.getByRole("tab", { name: /^Context/ }).click();
-    const overview = page.locator('[data-slot="project-overview"]');
-    await expect(overview.getByRole("heading", { name: "Harbour" })).toBeVisible();
+    const panel = page.getByRole("complementary", { name: "Chat panel" });
+    await panel.getByRole("tab", { name: "About" }).click();
+    const about = page.locator('[data-slot="about-project"]');
+    await expect(about.getByRole("region", { name: "This project" })).toBeVisible();
     // No running counts or month figures (no extra numerics).
-    await expect(overview).not.toContainText("1 waiting");
-    await expect(overview).toContainText("snds/hello");
-    await expect(overview).not.toContainText("$0.40");
-    await expect(overview.getByRole("list", { name: "Pull requests" })).toContainText("snds/hello #12");
-    await overview.locator("[data-proposal]").getByRole("button", { name: "Accept" }).click();
-    await expect(overview.locator("[data-proposal]")).toHaveCount(0);
+    await expect(about).not.toContainText("1 waiting");
+    await expect(about).toContainText("snds/hello");
+    await expect(about).not.toContainText("$0.40");
+    await expect(about.getByRole("region", { name: "Pull requests" })).toContainText("hello 12");
+    await about.locator("[data-proposal]").getByRole("button", { name: "Add it" }).click();
+    await expect(about.locator("[data-proposal]")).toHaveCount(0);
   });
 
-  test("a chat in no project has neither Threads nor Context", async ({ page }) => {
+  test("a chat in no project has no Threads", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${ELSEWHERE.id}`);
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-    await page.getByRole("button", { name: /^Show context/ }).click();
-    await expect(page.getByRole("tab", { name: /^Tasks/ })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /^(Threads|Context)/ })).toHaveCount(0);
+    await page.getByRole("button", { name: /^Show panel/ }).click();
+    await expect(page.getByRole("tab", { name: "Files" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Threads" })).toHaveCount(0);
   });
 
   for (const theme of ["light", "dark"] as const) {

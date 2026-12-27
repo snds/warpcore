@@ -35,7 +35,7 @@ export function AskFormCall({
 }: {
   call: ToolCall;
   open: boolean;
-  onAnswer?: (text: string) => Promise<void> | void;
+  onAnswer?: (text: string) => Promise<unknown> | void;
   /** The person's next message, once there is one: the form's own answers, or something else (Skipped). */
   followedBy?: string;
 }) {
@@ -62,7 +62,7 @@ export function AskFormCard({
 }: {
   form: Form;
   open: boolean;
-  onAnswer?: (text: string) => Promise<void> | void;
+  onAnswer?: (text: string) => Promise<unknown> | void;
   followedBy?: string;
 }) {
   const [answers, setAnswers] = useState<Record<string, AskAnswer>>(() =>

@@ -70,9 +70,9 @@ test("TASK-SCR-project.3: see what the project knows", async ({ page }) => {
   await serve(page, { projects: PROJECTS });
   await page.goto(`/projects/${HARBOUR}`);
   const w = walk("SCR-project", "TASK-SCR-project.3");
-  await w.click(page.getByRole("tablist", { name: "Project" }).getByRole("tab", { name: "Context" }));
-  const knows = page.getByRole("region", { name: /^Knowledge/ });
+  await w.click(page.getByRole("tablist", { name: "Project" }).getByRole("tab", { name: "About" }));
+  const knows = page.getByRole("region", { name: "What it knows" });
   await expect(knows).toBeVisible();
-  await expect(knows).not.toContainText("aren't available");
+  await expect(knows).not.toContainText("Unavailable");
   w.done();
 });

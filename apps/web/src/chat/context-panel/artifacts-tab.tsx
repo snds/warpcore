@@ -1,21 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
-import { ArtifactCard, Button, EmptyState, SectionHeader, Skeleton } from "@unicron/ui";
-import type { Doc, DocKind, TaskView } from "@warpcore/contracts";
-import { count, meta, counted } from "../../shell/format";
+import { Button, EmptyState, Icon, ListRow, Skeleton, type IconName } from "@unicron/ui";
+import type { Doc, DocKind } from "@warpcore/contracts";
 import { openBeside } from "../../shell/navigation";
 import { metaLine, When } from "../../shell/when";
-import { api, ApiFailure } from "../api";
+import { api, wordsFor } from "../api";
 import { useConversation } from "../conversation-state";
-import { docPath, taskReviewPath } from "../route";
-import { useChatTasks, useTaskDiffs } from "./data";
-import { diffStats, hasDiff, pagesIn, type PageInView } from "./state";
+import { docPath } from "../route";
+import { pagesIn, type PageInView } from "./state";
 
-/** What a failed action says when the server said nothing (convention 4.0). */
-const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Check your connection and try again.");
-
-const KINDS: Record<DocKind, { section: string; add: string; untitled: string; icon: "document" | "notebook"; word: string }> = {
-  canvas: { section: "Canvases", add: "New canvas", untitled: "Untitled canvas", icon: "document", word: "Canvas" },
-  note: { section: "Notes", add: "New note", untitled: "Untitled note", icon: "notebook", word: "Note" },
+const KINDS: Record<DocKind, { add: string; untitled: string; icon: IconName; word: string }> = {
+  note: { add: "New note", untitled: "Untitled note", icon: "notebook", word: "Note" },
+  canvas: { add: "New canvas", untitled: "Untitled canvas", icon: "document", word: "Canvas" },
 };
 
 /** A plain press opens it beside the chat; a press with a modifier keeps the link's own way (a new tab). */
@@ -45,48 +40,30 @@ function useDocs(sessionId: string) {
   return { ...read, again };
 }
 
-/** `Diff · 06 files · +212 −48` once its diff is here; `Diff · …` until then. */
-function diffMeta(task: TaskView, diff: string | null | undefined) {
-  if (diff === undefined) return meta("Diff", "…");
-  if (diff === null) {
-    // Unread: what the proposal says, if anything.
-    const files = task.waiting?.kind === "proposal" ? task.waiting.files.length : null;
-    return meta("Diff", files !== null && `${counted(files, "file")}`);
-  }
-  const stats = diffStats(diff);
-  return meta("Diff", `${counted(stats.files, "file")}`, `+${stats.added} −${stats.removed}`);
-}
-
-/**
- * A page stays the block it is inside its reply until the pane beside the chat exists (B5): pressing
- * its card brings that reply into view.
- */
+/** Where a page can't open beside the chat, pressing it brings its reply into view. */
 function showPage(page: PageInView, messageIds: string[]) {
   if (openBeside("page", page.at)) return;
   const at = messageIds.indexOf(page.messageId);
-  const shown = document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Messages"] [data-slot="chat-message"]');
-  const target = shown[at];
+  const target = document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Messages"] [data-slot="chat-message"]')[at];
   if (!target) return;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   target.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
 }
 
-/**
- * The context panel's Artifacts tab (Warpcore U-09, chat workspace 02): what this chat made, as
- * Artifact Cards. Canvases and notes (with New canvas and New note, which make one in this chat at
- * once and open it), the diffs of its tasks, and the pages its loaded replies hold. No version text:
- * nothing stores versions. A card opens beside the chat (until that pane exists, at its own address).
- */
+/** What this chat made, newest first: its notes and canvases, and the pages its loaded replies hold. What its work changed is in Changes. */
 export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeave?: () => void }) {
   const { docs, failed, again } = useDocs(sessionId);
-  const { tasks } = useChatTasks();
   const { messages } = useConversation();
-  const withDiff = useMemo(() => (tasks ?? []).filter(hasDiff).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [tasks]);
-  const diffs = useTaskDiffs(withDiff, true);
-  const pages = useMemo(() => pagesIn(messages), [messages]);
-  const messageIds = useMemo(() => messages.map((m) => m.id), [messages]);
   const [making, setMaking] = useState<DocKind | null>(null);
-  const [problem, setProblem] = useState<{ kind: DocKind; words: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const messageIds = useMemo(() => messages.map((m) => m.id), [messages]);
+  const all = useMemo(
+    () =>
+      [...(docs ?? []).map((doc) => ({ at: doc.updatedAt, doc, page: null })), ...pagesIn(messages).map((page) => ({ at: page.createdAt, doc: null, page }))].sort((a, b) =>
+        b.at.localeCompare(a.at),
+      ),
+    [docs, messages],
+  );
 
   const make = async (kind: DocKind) => {
     if (making) return;
@@ -97,76 +74,23 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
       onLeave?.();
       openBeside(kind, doc.id);
     } catch (err) {
-      setProblem({ kind, words: wordsFor(err) });
+      setProblem(wordsFor(err));
     } finally {
       setMaking(null);
     }
   };
 
-  const newButton = (kind: DocKind, variant: "ghost" | "secondary" = "ghost") => (
-    <Button variant={variant} size={variant === "ghost" ? "sm" : "default"} loading={making === kind} onClick={() => void make(kind)}>
-      {KINDS[kind].add}
-    </Button>
-  );
-  const problemLine = (kind: DocKind) =>
-    problem?.kind === kind ? (
-      <p role="alert" className="type-caption text-critical-text">
-        {problem.words}
-      </p>
-    ) : null;
-
-  if (docs === null && !failed) {
+  if (docs === null && !failed)
     return (
-      <div role="group" aria-busy="true" aria-label="Loading artifacts" className="flex flex-col gap-5">
+      <div role="group" aria-busy="true" aria-label="Loading artifacts" className="flex flex-col gap-3">
         <Skeleton variant="row" />
         <Skeleton variant="row" />
       </div>
     );
-  }
-  if (docs === null) {
-    return <EmptyState tone="critical" title="Artifacts couldn't be loaded" body="Check your connection, then try again." actionLabel="Try again" onAction={again} />;
-  }
-
-  if (docs.length === 0 && withDiff.length === 0 && pages.length === 0) {
-    return (
-      <div data-tab="artifacts" className="flex flex-col gap-2">
-        <EmptyState icon="document" title="Nothing made yet" body="Canvases, notes, pages and diffs from this chat appear here." action={newButton("canvas", "secondary")} />
-        {problemLine("canvas")}
-      </div>
-    );
-  }
-
-  const docSection = (kind: DocKind) => {
-    const list = docs.filter((doc) => doc.kind === kind).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const words = KINDS[kind];
-    return (
-      <section aria-label={words.section} className="flex flex-col gap-2">
-        <SectionHeader title={words.section} level={3} action={newButton(kind)} />
-        {problemLine(kind)}
-        {list.length > 0 && (
-          <ul aria-label={words.section} className="flex flex-col gap-2">
-            {list.map((doc) => (
-              <li key={doc.id} data-doc={doc.id}>
-                <ArtifactCard
-                  icon={words.icon}
-                  title={doc.title}
-                  meta={metaLine(words.word, <When at={doc.updatedAt} prefix="edited" />)}
-                  href={docPath(doc.id)}
-                  onClick={plainPress(() => {
-                    onLeave?.();
-                    openBeside(kind, doc.id);
-                  })}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    );
-  };
+  if (docs === null) return <EmptyState tone="critical" size="sm" title="Artifacts couldn't be loaded" actionLabel="Try again" onAction={again} />;
 
   return (
-    <div data-tab="artifacts" className="flex flex-col gap-6">
+    <div data-tab="artifacts" className="flex flex-col gap-3 pt-1 pb-6">
       {failed && (
         <p role="alert" className="type-caption text-critical-text">
           These may be out of date.{" "}
@@ -175,49 +99,55 @@ export function ArtifactsTab({ sessionId, onLeave }: { sessionId: string; onLeav
           </Button>
         </p>
       )}
-      {docSection("canvas")}
-      {docSection("note")}
-      {withDiff.length > 0 && (
-        <section aria-label="Diffs" className="flex flex-col gap-2">
-          <SectionHeader title="Diffs" level={3} />
-          <ul aria-label="Diffs" className="flex flex-col gap-2">
-            {withDiff.map((task) => (
-              <li key={task.id} data-diff={task.id}>
-                <ArtifactCard
-                  icon="compare"
-                  title={task.title}
-                  meta={diffMeta(task, diffs[task.id])}
-                  href={taskReviewPath(task.id)}
-                  onClick={plainPress(() => {
-                    onLeave?.();
-                    openBeside("diff", task.id);
-                  })}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
+      {all.length === 0 && <EmptyState size="sm" icon="document" title="Nothing made yet" />}
+      {all.length > 0 && (
+        <div role="list" aria-label="Artifacts" className="flex flex-col overflow-hidden rounded-lg rule-box">
+          {all.map(({ doc, page }) =>
+            doc ? (
+              <ListRow
+                key={doc.id}
+                role="listitem"
+                data-doc={doc.id}
+                metaStyle="plain"
+                leading={<Icon name={KINDS[doc.kind].icon} />}
+                title={doc.title}
+                meta={metaLine(KINDS[doc.kind].word, <When at={doc.updatedAt} />)}
+                href={docPath(doc.id)}
+                onClick={plainPress(() => {
+                  onLeave?.();
+                  openBeside(doc.kind, doc.id);
+                })}
+              />
+            ) : (
+              <ListRow
+                key={page.at}
+                role="listitem"
+                data-page={page.at}
+                metaStyle="plain"
+                leading={<Icon name="code" />}
+                title={page.title}
+                meta={metaLine("Page", <When at={page.createdAt} />)}
+                onClick={() => {
+                  onLeave?.();
+                  showPage(page, messageIds);
+                }}
+              />
+            ),
+          )}
+        </div>
       )}
-      {pages.length > 0 && (
-        <section aria-label="Pages in view" className="flex flex-col gap-2">
-          {/* Only the loaded messages are known, so no count. */}
-          <SectionHeader title="Pages in view" level={3} />
-          <ul aria-label="Pages in view" className="flex flex-col gap-2">
-            {pages.map((page) => (
-              <li key={page.at} data-page={page.at}>
-                <ArtifactCard
-                  icon="code"
-                  title={page.title}
-                  meta={metaLine("HTML", `${counted(page.lines, "line")}`, <When at={page.createdAt} />)}
-                  onClick={() => {
-                    onLeave?.();
-                    showPage(page, messageIds);
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
+      <div className="flex flex-wrap gap-2">
+        {(["note", "canvas"] as const).map((kind) => (
+          <Button key={kind} variant="secondary" size="sm" loading={making === kind} onClick={() => void make(kind)}>
+            <Icon name="add" data-icon="inline-start" />
+            {KINDS[kind].add}
+          </Button>
+        ))}
+      </div>
+      {problem && (
+        <p role="alert" className="type-caption text-critical-text">
+          {problem}
+        </p>
       )}
     </div>
   );

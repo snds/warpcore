@@ -71,7 +71,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
 const entry = (seq: number, event: TaskTraceEntry["event"]): TaskTraceEntry => ({ seq, at: new Date(0).toISOString(), event });
 
 function withPanel(ui: React.ReactNode, over: Partial<ConversationPanelState> = {}) {
-  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, toggle: () => {}, taskId: null, setTaskId: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, pendingCreate: null, requestCreate: () => {}, clearPendingCreate: () => {}, viewer: null, ...over };
+  const panel: ConversationPanelState = { placement: "beside", open: true, setOpen: () => {}, toggle: () => {}, showTask: () => {}, pendingTask: null, clearPendingTask: () => {}, pendingCreate: null, requestCreate: () => {}, clearPendingCreate: () => {}, viewer: null, ...over };
   return <ConversationPanelProvider value={panel}>{ui}</ConversationPanelProvider>;
 }
 
@@ -262,7 +262,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
   it("sums the changes from the diff, lists the files with their state words, and shows the chosen file's diff", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(TWO_FILES);
-    render(<TaskReview taskId={TASK} layout="page" />);
+    render(<TaskReview taskId={TASK} />);
     expect(await screen.findByText("Review · 2 files · +3 \u22121")).toBeTruthy();
     expect(screen.getByText("Added hello")).toBeTruthy();
     const files = screen.getByRole("region", { name: "Changes" });
@@ -281,7 +281,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
   it("marks added and removed lines by more than colour: a + or \u2212 on every changed line", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(TWO_FILES);
-    render(<TaskReview taskId={TASK} layout="beside" file="README.md" />);
+    render(<TaskReview taskId={TASK} file="README.md" />);
     // The diff view loads lazily; under a full run on a laptop that can pass the 1 s default.
     const diff = await screen.findByRole("region", { name: /^Diff of / }, { timeout: 5_000 });
     await waitFor(() => expect(diff.querySelector("[data-kind=removed]")).toBeTruthy(), { timeout: 5_000 });
@@ -299,7 +299,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     ] as const) {
       vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL({ applyAs }), trace: [] });
       vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
-      render(<TaskReview taskId={TASK} layout="beside" />);
+      render(<TaskReview taskId={TASK} />);
       expect(await screen.findByRole("button", { name: word })).toHaveAttribute("data-variant", "default");
       expect(screen.getByRole("button", { name: "Reject" })).toHaveAttribute("data-variant", "secondary");
       expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
@@ -312,7 +312,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL({ applyBlocked: reason, applyAs: "pull_request" }), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const act = vi.spyOn(api, "approveTask");
-    render(<TaskReview taskId={TASK} layout="beside" />);
+    render(<TaskReview taskId={TASK} />);
     const primary = await screen.findByRole("button", { name: "Open pull request" });
     expect(primary).toHaveAttribute("aria-disabled", "true");
     expect(primary).not.toHaveAttribute("tabindex", "-1");
@@ -329,7 +329,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const reject = vi.spyOn(api, "taskAction").mockResolvedValue(task({ state: "done", resolution: "rejected", outcome: "Changes rejected." }));
-    render(<TaskReview taskId={TASK} layout="page" />);
+    render(<TaskReview taskId={TASK} />);
     fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Reject these changes?" }).catch(() => screen.getByRole("dialog", { name: "Reject these changes?" }));
     expect(dialog.textContent).toContain("The task ends and nothing lands. The patch can still be downloaded.");
@@ -344,7 +344,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     const approve = vi.spyOn(api, "approveTask").mockResolvedValue(task({ state: "done", resolution: "applied" }));
-    render(<TaskReview taskId={TASK} layout="beside" />);
+    render(<TaskReview taskId={TASK} />);
     fireEvent.click(await screen.findByRole("button", { name: "Push to main" }));
     await waitFor(() => expect(approve).toHaveBeenCalledWith(TASK, []));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -354,11 +354,11 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     vi.spyOn(api, "taskBehind").mockResolvedValue(3);
-    render(<TaskReview taskId={TASK} layout="beside" />);
+    render(<TaskReview taskId={TASK} />);
     expect(await screen.findByText(/^main moved 3 commits since Start\./)).toBeInTheDocument();
     cleanup();
     vi.spyOn(api, "taskBehind").mockResolvedValue(0);
-    const { container } = render(<TaskReview taskId={TASK} layout="beside" />);
+    const { container } = render(<TaskReview taskId={TASK} />);
     await screen.findByRole("button", { name: "Push to main" });
     expect(container.querySelector('[data-part="behind"]')).toBeNull();
   });
@@ -368,7 +368,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: PROPOSAL(), trace: [] });
     vi.spyOn(api, "taskDiff").mockResolvedValue(two);
     const approve = vi.spyOn(api, "approveTask").mockResolvedValue(task({ state: "done", resolution: "applied" }));
-    render(<TaskReview taskId={TASK} layout="beside" />);
+    render(<TaskReview taskId={TASK} />);
     fireEvent.click(await screen.findByRole("button", { name: "Leave out README" }));
     expect(await screen.findByText("Left out")).toBeInTheDocument();
     // The other is the last one in, so it can't be left out too.

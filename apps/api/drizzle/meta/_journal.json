@@ -344,6 +344,13 @@
       "when": 1798342732363,
       "tag": "0048_chat_repo",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798343325378,
+      "tag": "0049_line_notes",
+      "breakpoints": true
     }
   ]
 }

@@ -175,6 +175,7 @@ const Sha = z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/) });
 const RefBody = z.object({ object: Sha });
 const CommitBody = z.object({ sha: z.string(), tree: Sha });
 const ContentBody = z.object({ type: z.literal("file"), encoding: z.literal("base64"), content: z.string(), size: z.number() });
+const TreeBody = z.object({ truncated: z.boolean(), tree: z.array(z.object({ path: z.string(), type: z.string() })) });
 const PullBody = z.object({ html_url: z.string().url(), number: z.number() });
 
 const HELD_MS = 60_000;
@@ -244,6 +245,12 @@ export function createGitHub(config: { token: string | ((repo: string) => Promis
       const text = bytes.toString("utf8");
       if (!Buffer.from(text, "utf8").equals(bytes)) throw new PatchError(`${path} isn't UTF-8 text, so it can't be changed here.`);
       return text;
+    },
+    /** Every file's path at a branch, up to `most`. */
+    async paths(r: RepoRef, branch: string, most: number): Promise<{ files: string[]; more: boolean }> {
+      const it = TreeBody.parse(await ok("GET", `${repoPath(r)}/git/trees/${encodeURIComponent(branch)}?recursive=1`));
+      const files = it.tree.filter((entry) => entry.type === "blob").map((entry) => entry.path);
+      return { files: files.slice(0, most), more: it.truncated || files.length > most };
     },
     async blob(r: RepoRef, text: string) {
       return Sha.parse(await ok("POST", `${repoPath(r)}/git/blobs`, { content: Buffer.from(text, "utf8").toString("base64"), encoding: "base64" })).sha;

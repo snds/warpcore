@@ -1,74 +1,80 @@
-import { useId, type ReactNode } from "react";
-import { FilterChip, FilterChipGroup, Sheet, SheetBody, SheetContent, SheetHeader, SheetOverline, SheetTitle, useViewport, type ContextPanelTab } from "@unicron/ui";
-import { meta } from "../shell/format";
-import { useConversation } from "./conversation-state";
-import { useContextControls } from "./panel-state";
-import { UNTITLED_CHAT } from "./title";
+import type { ReactNode } from "react";
+import { IconButton, Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle, Tabs, TabsList, TabsTrigger, type ContextPanelTab } from "@unicron/ui";
+import { PANEL_LABEL, useContextControls } from "./panel-state";
+import type { PanelHead } from "./context-panel/slots";
 import type { ContextTab } from "./context-panel/state";
 
-/** The panel's name, everywhere it shows: beside the chat, as a sheet, on a fold. */
-export const CONTEXT_LABEL = "Context";
+export type PanelContent = {
+  tabs: ContextPanelTab[];
+  value: ContextTab;
+  body: ReactNode;
+  /** A quiet word after the tab's name: how many files, or which repo. */
+  detail?: string;
+  /** What the tab shows now, once it has gone into one thing of its own. */
+  head: PanelHead | null;
+  toolbar: ReactNode;
+  foot: ReactNode;
+};
 
-/** Each tab's title at the head of the sheet (chat workspace M2 and M4). */
-const SHEET_TITLE: Record<ContextTab, string> = { threads: "Threads", overview: "Context", tasks: "Tasks", artifacts: "Artifacts", envs: "Environment", files: "Files" };
-
-/**
- * Outside the beside panel (a sheet, a fold) the tabs are Filter Chips choosing one of four. The
- * chips beside the chat are Unicron's tab strip, which only `ContextPanel` draws.
- */
-function TabChips({ tabs }: { tabs: ContextPanelTab[] }) {
-  const panel = useContextControls();
+function PanelTabs({ tabs, value }: Pick<PanelContent, "tabs" | "value">) {
+  const { setTab } = useContextControls();
   return (
-    <FilterChipGroup label="Context tabs" value={panel.tab} onValueChange={(value) => panel.setTab(value as ContextTab)}>
-      {tabs.map((tab) => (
-        <FilterChip key={tab.value} value={tab.value} count={tab.count}>
-          {tab.label}
-        </FilterChip>
-      ))}
-    </FilterChipGroup>
+    <Tabs value={value} onValueChange={(next) => setTab(next as ContextTab)}>
+      <TabsList aria-label={PANEL_LABEL} size="fill">
+        {tabs.map((tab) => (
+          <TabsTrigger key={tab.value} value={tab.value}>
+            {tab.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }
 
-/** The chips, then the chosen tab's body: the same four bodies as the panel beside the chat. */
-export function ContextBody({ tabs, body }: { tabs: ContextPanelTab[]; body: ReactNode }) {
-  const { tab } = useContextControls();
-  const label = tabs.find((t) => t.value === tab)?.label ?? tab;
+/** The panel on a fold: its tabs, then the chosen one's body. */
+export function ContextBody({ tabs, value, body, head, toolbar, foot }: PanelContent) {
   return (
     <div className="flex flex-col gap-4">
-      <TabChips tabs={tabs} />
-      <div role="region" aria-label={label}>
+      {head ? <Back head={head} /> : <PanelTabs tabs={tabs} value={value} />}
+      {toolbar && <div className="flex flex-wrap items-center gap-2">{toolbar}</div>}
+      <div role="region" aria-label={tabs.find((it) => it.value === value)?.label}>
         {body}
       </div>
+      {foot && <div className="flex flex-wrap items-center gap-2 pt-3 rule-t">{foot}</div>}
     </div>
   );
 }
 
-/**
- * The context sheet (Warpcore U-09; chat workspace M2 and M4): the chat's context where there's no
- * room beside it. On a phone and a short screen it takes the whole screen (coverage canvas, decision 4); at
- * medium width it is a side sheet. Its head says whose context it is (`OPAQUE login · context`) and
- * which tab shows; the four chips switch the body. The Envs body stands where M4 draws its sheet,
- * with what the server knows and no machine list.
- */
-export function ContextSheet({ open, onOpenChange, covers, tabs, body }: { open: boolean; onOpenChange: (open: boolean) => void; covers: boolean; tabs: ContextPanelTab[]; body: ReactNode }) {
-  const { session } = useConversation();
-  const { tab } = useContextControls();
-  // Decision 4: on a phone a pane opens full screen; at medium width it stays a side sheet.
-  const { short, widthClass } = useViewport();
-  const full = covers && (short || widthClass === "compact");
-  // Named by its overline and title together: "OPAQUE login // context, Tasks".
-  const overlineId = useId();
-  const titleId = useId();
+const Back = ({ head }: { head: PanelHead }) => (
+  <div className="flex min-w-0 items-center gap-2">
+    <IconButton icon="arrow--left" label="Back" onClick={head.onBack} />
+    <h2 className="min-w-0 truncate type-ui-emphasis">{head.title}</h2>
+  </div>
+);
+
+/** The panel where there's no room for it beside the chat: the whole screen on a phone and a short screen, a sheet from the side at medium width. */
+export function ContextSheet({ open, onOpenChange, covers, tabs, value, body, detail, head, toolbar, foot }: { open: boolean; onOpenChange: (open: boolean) => void; covers: boolean } & PanelContent) {
+  const under = head ? head.detail : detail;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side={covers ? "bottom" : "right"} size="md" height={full ? "full" : undefined} aria-labelledby={`${overlineId} ${titleId}`} data-context-sheet="">
+      <SheetContent side={covers ? "bottom" : "right"} size="md" height={covers ? "full" : undefined} data-context-sheet="">
         <SheetHeader>
-          <SheetOverline id={overlineId}>{meta(session ? (session.title ?? UNTITLED_CHAT) : null, CONTEXT_LABEL.toLowerCase())}</SheetOverline>
-          <SheetTitle id={titleId}>{SHEET_TITLE[tab]}</SheetTitle>
+          <div className="flex min-w-0 items-center gap-2">
+            {head && <IconButton icon="arrow--left" label="Back" onClick={head.onBack} />}
+            <div className="min-w-0">
+              <SheetTitle>{head ? head.title : tabs.find((it) => it.value === value)?.label}</SheetTitle>
+              {under && <SheetDescription>{under}</SheetDescription>}
+            </div>
+          </div>
         </SheetHeader>
-        <SheetBody>
-          <ContextBody tabs={tabs} body={body} />
-        </SheetBody>
+        {!head && (
+          <div className="px-4">
+            <PanelTabs tabs={tabs} value={value} />
+          </div>
+        )}
+        {toolbar && <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-2 rule-b">{toolbar}</div>}
+        <SheetBody>{body}</SheetBody>
+        {foot && <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-3 rule-t">{foot}</div>}
       </SheetContent>
     </Sheet>
   );

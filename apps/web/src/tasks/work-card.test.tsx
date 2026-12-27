@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { tasksAmongMessages } from "../chat/context-panel/state";
+import { ContextControlsProvider, ConversationPanelProvider, type ContextControls, type ConversationPanelState } from "../chat/panel-state";
 import { ViewerProvider } from "../shell/status";
-import { mostFirst, WorkCard } from "./work-card";
+import { mostFirst } from "./changed-files";
+import { WorkCard } from "./work-card";
 
 const chat = vi.hoisted(() => ({ answer: vi.fn(), retry: vi.fn() }));
 vi.mock("../chat/conversation-state", async (actual) => ({ ...(await actual<object>()), useConversation: () => chat }));
-const openBeside = vi.hoisted(() => vi.fn());
-vi.mock("../shell/navigation", async (actual) => ({ ...(await actual<object>()), openBeside }));
+const showChanges = vi.fn();
+const controls = (tab: "changes" | "about" = "about"): ContextControls => ({ state: "open", ask: vi.fn(), tab, setTab: vi.fn(), changes: { taskId: null, path: null, n: 0 }, showChanges, full: false, setFull: vi.fn() });
+const beside = { placement: "beside", open: true } as ConversationPanelState;
 
 const TASK = "22222222-2222-4222-8222-222222222222";
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 26, 18, minute)).toISOString();
@@ -53,11 +56,15 @@ const DIFF = FILES.map(({ path }, i) => `diff --git a/${path} b/${path}\n--- a/$
 const ready = (over: Partial<Extract<NonNullable<TaskView["waiting"]>, { kind: "proposal" }>> = {}) =>
   task({ state: "needs_you", waiting: { kind: "proposal", summary: "", files: FILES as never, applyBlocked: null, applyAs: "pull_request", ...over } });
 
-const show = (it: TaskView, viewer = "you@this-computer.local") => {
+const show = (it: TaskView, viewer = "you@this-computer.local", tab?: "changes") => {
   const onChange = vi.fn();
   render(
     <ViewerProvider value={viewer}>
-      <WorkCard task={it} onChange={onChange} />
+      <ConversationPanelProvider value={beside}>
+        <ContextControlsProvider value={controls(tab)}>
+          <WorkCard task={it} onChange={onChange} />
+        </ContextControlsProvider>
+      </ConversationPanelProvider>
     </ViewerProvider>,
   );
   return { onChange, card: screen.getByRole("region", { name: it.title }) };
@@ -106,7 +113,16 @@ describe("work asked for in a chat", () => {
     expect(within(files).getAllByRole("listitem")[0]).toHaveTextContent("a.css");
     expect(within(files).getByText("2 more files")).toBeTruthy();
     fireEvent.click(within(card).getByRole("button", { name: "See the changes" }));
-    expect(openBeside).toHaveBeenCalledWith("diff", TASK);
+    expect(showChanges).toHaveBeenCalledWith(TASK);
+    fireEvent.click(within(files).getByRole("button", { name: /b\.tsx/ }));
+    expect(showChanges).toHaveBeenLastCalledWith(TASK, "b.tsx");
+  });
+
+  it("says only what it is and how far while its changes stand beside it", () => {
+    const { card } = show(ready(), undefined, "changes");
+    expect(within(card).getByRole("status")).toHaveTextContent("Ready for you · 5 files");
+    expect(within(card).queryByRole("list")).toBeNull();
+    expect(within(card).queryByRole("button", { name: /changes|pull request|Discard/ })).toBeNull();
   });
 
   it("opens the pull request in one press, and asks before Discard", async () => {

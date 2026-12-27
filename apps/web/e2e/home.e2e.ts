@@ -163,7 +163,7 @@ test.describe("on a phone", () => {
     expect(add.y + add.height).toBeGreaterThan(title.y);
   });
 
-  test("a project opens on its own page: Chat, Threads and Context in one control, the app's tabs below (decision 2)", async ({ page }) => {
+  test("a project opens on its own page: Chat, Threads and About in one control, the app's tabs below (decision 2)", async ({ page }) => {
     await serve(page);
     await page.goto("/projects");
     await page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /^Harbour/ }).tap();
@@ -180,9 +180,9 @@ test.describe("on a phone", () => {
     // The app's tabs stay, with Projects current.
     const tabs = page.getByRole("navigation", { name: "Sections" });
     await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
-    await views.getByRole("tab", { name: "Context" }).tap();
+    await views.getByRole("tab", { name: "About" }).tap();
     await expect(page).toHaveURL(`/projects/${HARBOUR}?view=context`);
-    await expect(page.locator('[data-slot="project-overview"]')).toBeVisible();
+    await expect(page.locator('[data-slot="about-project"]')).toBeVisible();
     // Back goes to every project.
     await page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back" }).tap();
     await expect(page).toHaveURL(/\/projects$/);
