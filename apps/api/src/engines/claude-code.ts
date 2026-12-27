@@ -134,8 +134,8 @@ export async function writeFile(sandbox: SandboxHandle, path: string, text: stri
 /** One command, and how to run it. */
 export type Launch = { command: string[]; options: NonNullable<Parameters<SandboxHandle["exec"]>[1]> };
 
-/** How Claude Code is started where a task runs: in a VM, or on the person's own computer (local/tasks/). */
-export type ClaudePlace = {
+/** How an engine is started where a task runs: in a VM, or on the person's own computer (local/tasks/). */
+export type EnginePlace = {
   work(sandbox: SandboxHandle, alias: string, prompt: string): Promise<Launch>;
   /** The second look at a finished reply: no tools, and no repo. */
   judge(sandbox: SandboxHandle, alias: string, prompt: string, system: string): Promise<Launch>;
@@ -143,7 +143,7 @@ export type ClaudePlace = {
   patch(sandbox: SandboxHandle, diff: string): Promise<{ path: string; remove: () => Promise<void> }>;
 };
 
-const IN_VM: ClaudePlace = {
+const IN_VM: EnginePlace = {
   async work(sandbox, alias, prompt) {
     await writeFile(sandbox, TASK_PATH, prompt);
     const command = [
@@ -195,7 +195,7 @@ export async function captureDiff(sandbox: SandboxHandle, base: string): Promise
   return { diff: diff.text, overLimit: diff.overLimit };
 }
 
-const patchInVm: ClaudePlace["patch"] = async (sandbox, diff) => {
+const patchInVm: EnginePlace["patch"] = async (sandbox, diff) => {
   await writeFile(sandbox, PATCH_PATH, diff);
   return { path: PATCH_PATH, remove: async () => void (await collect(sandbox, ["rm", "-f", PATCH_PATH])) };
 };
@@ -229,7 +229,7 @@ const MIGHT_ASK =
 const ASK_TAIL = 600;
 export const mightAsk = (reply: string) => MIGHT_ASK.test(reply.slice(-ASK_TAIL));
 
-export async function judgedQuestion(sandbox: SandboxHandle, alias: string, task: string, reply: string, run: { stop: () => Promise<void> }, place: Pick<ClaudePlace, "judge"> = IN_VM): Promise<string | null> {
+export async function judgedQuestion(sandbox: SandboxHandle, alias: string, task: string, reply: string, run: { stop: () => Promise<void> }, place: Pick<EnginePlace, "judge"> = IN_VM): Promise<string | null> {
   if (!mightAsk(reply)) return null;
   try {
     const { command, options } = await place.judge(sandbox, alias, judgePrompt(task, reply), JUDGE_SYSTEM);
@@ -277,7 +277,7 @@ export type AdapterOptions = {
   /** How many repeats of one call, and failed retries of one call, end a run. */
   guard?: { loop?: number; retry?: number };
   /** Where it runs. A VM, unless said. */
-  place?: ClaudePlace;
+  place?: EnginePlace;
   /** Told what each model used, once a run gives its result. */
   onUsed?: (used: ModelUse[]) => void;
 };

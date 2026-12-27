@@ -3,21 +3,26 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SandboxHandle } from "@warpcore/contracts";
-import { type ClaudePlace, ENGINE_TOOLS, OPTIONS_NOTE } from "../../engines/claude-code";
+import { type EnginePlace, ENGINE_TOOLS, OPTIONS_NOTE } from "../../engines/claude-code";
+import { codexOverrides } from "../../engines/codex";
 import { type SandboxClient, SandboxError } from "../../engines/sandbox-client";
 import { DATA_RULE } from "../../prompt/quote";
 import { claudeModelFor } from "../models/claude-code";
+import { EFFORT } from "../models/chatgpt";
 import { ask, environment, findProgram } from "../models/programs";
+import { NO_AGENT, type Worker } from "./agents";
+import { HELD, judgeArgs, profileFlags, readable, tryArgs, workArgs } from "./codex-limits";
 import { type Running, start } from "./run";
 
 /**
  * Tasks on the person's own computer, with no server and no VM. Each one gets a new copy of its repo in a folder of
- * its own, and the Claude Code that's already here works in it, signed in as the person. What it changed leaves as a
+ * its own, and the person's own agent works in it, signed in as the person: Claude Code, or OpenAI's Codex for a ChatGPT plan. What it changed leaves as a
  * diff, as from a VM, and the person's own copy of the repo is never touched.
  *
  * This holds less than a VM does, and Anthropic says so of its sandbox (code.claude.com/docs/en/sandboxing). What
- * there is: file tools stay in the task's folder, commands run in Claude Code's sandbox (no writes outside, no reads
- * from the home folder, no network but npm), and where that sandbox doesn't exist, a task gets no commands at all.
+ * there is: file tools stay in the task's folder, commands run in the agent's own sandbox (no writes outside, no reads
+ * from the home folder, no network but npm). Where that sandbox doesn't exist, Claude Code gets no commands at all,
+ * and Codex, which reads files only through commands, doesn't work in a repo.
  */
 
 /** The first with every setting below. An older one would skip those it doesn't know, and say nothing. */
@@ -26,6 +31,7 @@ const DEADLINE_SECONDS = 2 * 3600;
 const FETCH_MS = 10 * 60_000;
 
 export const TOO_OLD = "Tasks need a newer Claude Code. Update it on this computer, then start the task again.";
+export const noCodex = (name: string) => `${name} can't work in a repo on this computer yet. Claude Code can: sign in to it in Settings, under Providers.`;
 export const NO_GIT = "Tasks need git on this computer. Install it, then start the task again.";
 export const NO_REPO_HERE = "Warpcore couldn't get this task's repo and branch. Check the branch, and that git on this computer can open the repo.";
 
@@ -78,13 +84,17 @@ const QUIET = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ASKPASS:
 const SECRET = /^GIT_CONFIG_|TOKEN|SECRET|PASSW|CREDENTIAL|_KEY$|_KEY_|_PAT$|_AUTH$|^SSH_AUTH_SOCK$/i;
 const forTask = () => Object.fromEntries(Object.entries(environment()).filter(([name]) => !SECRET.test(name)));
 
-const claudeEnv = (scratch: string) => ({
+const taskEnv = (scratch: string) => ({
   ...forTask(),
   // Package managers keep their downloads in the home folder, which a task can't reach.
   npm_config_cache: join(scratch, "npm"),
   npm_config_store_dir: join(scratch, "pnpm"),
   YARN_CACHE_FOLDER: join(scratch, "yarn"),
   XDG_CACHE_HOME: join(scratch, "cache"),
+});
+
+const claudeEnv = (scratch: string) => ({
+  ...taskEnv(scratch),
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
   CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
   CLAUDE_CODE_DISABLE_CRON: "1",
@@ -106,6 +116,10 @@ const withToken = (token: string, env: Record<string, string | undefined>): Reco
 export type ComputerParts = {
   /** Claude Code's file, once it's known to be here and signed in. */
   claude: () => string | null;
+  /** Codex's file and the folder with its sign-in, once ChatGPT is signed in. */
+  chatGpt?: () => Promise<{ file: string; home: string } | null>;
+  /** The same Codex with OpenRouter's models. Its key isn't here: Warpcore's own door to the models has it (model-door.ts). */
+  openRouter?: { codex: () => Promise<string>; url: () => Promise<string>; blocked: () => string | null };
   /** The person's own copy of a repo, by `owner/name`, for when the network is away. */
   repoDir?: (repo: string) => Promise<string | null>;
   /** This computer's GitHub sign-in for a repo, by `owner/name`, for one git can't reach by itself. */
@@ -117,7 +131,10 @@ export type ComputerParts = {
   env?: Record<string, string>;
 };
 
-export function createComputer(root: string, { claude, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; place: ClaudePlace; stop: () => void } {
+type Codex = { file: string; home: string; /** Kept from commands, and there to try that with. */ secret: string; model: (alias: string) => string[]; env: Record<string, string> };
+export type OnComputer = { place: EnginePlace; blocked: Worker["blocked"] };
+
+export function createComputer(root: string, { claude, chatGpt = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; openRouter: OnComputer; stop: () => void } {
   const open = new Map<string, { stop: () => Promise<void>; kill: () => void }>();
   // Left by a run that ended with the app. One server holds this computer's folder, so nothing here is in use.
   const swept = rm(root, { recursive: true, force: true }).catch(() => undefined);
@@ -132,14 +149,14 @@ export function createComputer(root: string, { claude, repoDir = async () => nul
     return git;
   };
 
+  /** Each task's Codex, by its folder, from when it was last looked for: a command can't wait to be told. */
+  const codexOf = new Map<string, Codex>();
+
   const folderOf = (sandbox: Pick<SandboxHandle, "workdir">) => dirname(sandbox.workdir);
 
   const sandboxes: SandboxClient = {
-    async create({ repo, limits }) {
+    async create({ repo, limits, gatewayKey = "" }) {
       await swept;
-      const program = claude();
-      if (!program) throw new SandboxError("unavailable", "Claude Code isn't signed in on this computer.");
-      if (!isNewEnough(await said(program, ["--version"]))) throw new SandboxError("invalid", TOO_OLD);
       const git = await findGit();
       if (!git) throw new SandboxError("invalid", NO_GIT);
       await mkdir(root, { recursive: true, mode: 0o700 });
@@ -185,6 +202,7 @@ export function createComputer(root: string, { claude, repoDir = async () => nul
         clearTimeout(deadline);
         kill();
         open.delete(id);
+        codexOf.delete(workdir);
         // A program that's still closing can hold a file for a moment.
         await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
       };
@@ -239,26 +257,28 @@ export function createComputer(root: string, { claude, repoDir = async () => nul
       return {
         id,
         workdir,
-        // The person's own sign-in is Claude Code's to use. Nothing here passes a key.
-        gateway: { baseUrl: "", apiKey: "" },
+        // A plan's sign-in is its own program's to use. This is only a pass for Warpcore's own door.
+        gateway: { baseUrl: "", apiKey: gatewayKey },
         stop,
         exec(command, options = {}) {
           if (stopped) throw new Error("the task has stopped");
           const [name, ...args] = command;
-          // Only these two. Everything else a task runs, Claude Code runs in its sandbox.
-          if (name !== "git" && name !== "claude") throw new Error("not a command for this computer");
-          const it = track(
-            name === "git"
-              ? start(git, args, { cwd: workdir, env: gitEnv })
-              : start(program, args, { cwd: options.cwd ?? workdir, env: { ...claudeEnv(scratch), ...more, ...options.env }, ...(options.input === undefined ? {} : { input: options.input }) }),
-          );
-          return it;
+          const env = { ...more, ...options.env };
+          const cwd = options.cwd ?? workdir;
+          const input = options.input === undefined ? {} : { input: options.input };
+          if (name === "git") return track(start(git, args, { cwd: workdir, env: gitEnv }));
+          // Only these. Everything else a task runs, its agent runs in its sandbox.
+          const program = name === "claude" ? claude() : null;
+          if (program) return track(start(program, args, { cwd, env: { ...claudeEnv(scratch), ...env }, ...input }));
+          const codex = name === "codex" ? codexOf.get(workdir) : null;
+          if (codex) return track(start(codex.file, args, { cwd, env: { ...taskEnv(scratch), TMPDIR: scratch, CODEX_HOME: codex.home, NO_COLOR: "1", ...codex.env, ...env }, ...input }));
+          throw new Error("not a command for this computer");
         },
       };
     },
   };
 
-  const place: ClaudePlace = {
+  const claudePlace: EnginePlace = {
     async work(sandbox, alias, prompt) {
       const folder = folderOf(sandbox);
       const tools = await readFile(join(folder, "tools"), "utf8");
@@ -287,9 +307,67 @@ export function createComputer(root: string, { claude, repoDir = async () => nul
     },
   };
 
+  const withCodex = (name: string, find: (sandbox: SandboxHandle) => Promise<Codex | string>): OnComputer => {
+    const held = async (sandbox: Pick<SandboxHandle, "workdir">) => {
+      const codex = codexOf.get(sandbox.workdir);
+      if (!codex) throw new Error(noCodex(name));
+      const scratch = join(folderOf(sandbox), "scratch");
+      return { codex, scratch, limits: profileFlags({ read: await readable(codex.file, TOOLCHAINS), scratch }) };
+    };
+    return {
+      place: {
+        async work(sandbox, alias, prompt) {
+          const { codex, limits } = await held(sandbox);
+          return { command: ["codex", ...workArgs({ limits, note: noteFor(true), effort: EFFORT[alias] ?? "medium", model: codex.model(alias) })], options: { cwd: sandbox.workdir, input: prompt } };
+        },
+        async judge(sandbox, alias, prompt, system) {
+          const { codex, limits, scratch } = await held(sandbox);
+          return { command: ["codex", ...judgeArgs({ limits, system, model: codex.model(alias) })], options: { cwd: scratch, input: prompt } };
+        },
+        patch: claudePlace.patch,
+      },
+      async blocked(sandbox) {
+        if (platform === "win32") return noCodex(name);
+        let out = "";
+        try {
+          const codex = await find(sandbox);
+          if (typeof codex === "string") return codex;
+          codexOf.set(sandbox.workdir, codex);
+          const { scratch, limits } = await held(sandbox);
+          for await (const part of sandbox.exec(["codex", ...tryArgs({ limits, scratch, signIn: codex.secret, outside: join(folderOf(sandbox), "outside") })])) if (part.type === "stdout") out += part.text;
+        } catch {
+          return noCodex(name);
+        }
+        return out.trim() === HELD ? null : noCodex(name);
+      },
+    };
+  };
+
   return {
     sandboxes,
-    place,
+    claude: {
+      place: claudePlace,
+      async blocked() {
+        const program = claude();
+        if (!program) return NO_AGENT;
+        return isNewEnough(await said(program, ["--version"])) ? null : TOO_OLD;
+      },
+    },
+    chatGpt: withCodex("ChatGPT", async () => {
+      const it = await chatGpt();
+      return it ? { ...it, secret: join(it.home, "auth.json"), model: () => [], env: {} } : NO_AGENT;
+    }),
+    openRouter: withCodex("OpenRouter", async (sandbox) => {
+      const blocked = openRouter ? openRouter.blocked() : NO_AGENT;
+      if (blocked !== null || !openRouter) return blocked ?? NO_AGENT;
+      const [file, url] = await Promise.all([openRouter.codex(), openRouter.url()]);
+      // A home of its own, so ChatGPT's sign-in plays no part.
+      const home = join(folderOf(sandbox), "codex");
+      const secret = join(home, "secret");
+      await mkdir(home, { recursive: true, mode: 0o700 });
+      await writeFile(secret, "x", { mode: 0o600 });
+      return { file, home, secret, model: (alias) => codexOverrides(url, alias), env: { WARPCORE_GATEWAY_KEY: sandbox.gateway.apiKey } };
+    }),
     /** The app is closing: nothing it started stays behind. The folders go at the next start. */
     stop: () => {
       for (const it of open.values()) it.kill();
