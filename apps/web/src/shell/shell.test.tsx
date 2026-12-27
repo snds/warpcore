@@ -176,8 +176,8 @@ describe("the sidebar (T1.11)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     fireEvent.click(menu());
-    fireEvent.click(await screen.findByRole("menuitem", { name: /^Icon and colour/ }));
-    expect(await screen.findByRole("dialog", { name: "Icon and colour" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Icon and color/ }));
+    expect(await screen.findByRole("dialog", { name: "Icon and color" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     fireEvent.click(menu());
