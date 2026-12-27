@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, parseAsk, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
 import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
@@ -56,6 +56,7 @@ function baseView(row: TaskRow, session: { sessionTitle: string | null; projectT
     urgent: row.urgent,
     doneWhen: row.doneWhen ?? null,
     autonomy: row.autonomy,
+    asked: row.askedSeq !== null,
     gaming: row.gaming ?? null,
     spendCapUsd: Number(row.spendCapUsd),
     spentUsd: row.spentUsd === null ? null : Number(row.spentUsd),
@@ -110,7 +111,7 @@ export function createTaskStore(db: Db) {
 
   return {
     /** Null if the conversation isn't the viewer's. */
-    async create(ownerSub: string, sessionId: string, request: CreateTaskRequest, context: StoredContext | null = null): Promise<TaskRow | null> {
+    async create(ownerSub: string, sessionId: string, request: CreateTaskRequest, context: StoredContext | null = null, asked: { seq: number; title: string } | null = null): Promise<TaskRow | null> {
       const [session] = await db
         .select({ id: sessions.id, projectId: sessions.projectId })
         .from(sessions)
@@ -126,7 +127,8 @@ export function createTaskStore(db: Db) {
           ownerSub,
           projectId,
           sessionId,
-          title: taskTitle(request.instructions),
+          title: asked?.title ?? taskTitle(request.instructions),
+          askedSeq: asked?.seq ?? null,
           instructions: request.instructions,
           plan: request.plan ?? draftPlan(request.instructions),
           alias: request.alias,
@@ -143,6 +145,17 @@ export function createTaskStore(db: Db) {
 
     async get(ownerSub: string, id: string) {
       const [row] = await withSession().where(owned(ownerSub, id));
+      return row ?? null;
+    },
+
+    /** What was last asked for in a chat, or null. */
+    async lastAsked(sessionId: string): Promise<TaskRow | null> {
+      const [row] = await db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.sessionId, sessionId), isNotNull(tasks.askedSeq)))
+        .orderBy(desc(tasks.createdAt), desc(tasks.id))
+        .limit(1);
       return row ?? null;
     },
 
@@ -180,9 +193,9 @@ export function createTaskStore(db: Db) {
       return rows.length > 0;
     },
 
-    async diff(ownerSub: string, id: string): Promise<string | null> {
-      const [row] = await db.select({ diff: tasks.diff }).from(tasks).where(owned(ownerSub, id));
-      return row?.diff ?? null;
+    async diff(ownerSub: string, id: string): Promise<{ diff: string; earlier: string | null } | null> {
+      const [row] = await db.select({ diff: tasks.diff, earlier: tasks.earlierDiff }).from(tasks).where(owned(ownerSub, id));
+      return row?.diff ? { diff: row.diff, earlier: row.earlier } : null;
     },
 
     /** Only while it's still planned. */

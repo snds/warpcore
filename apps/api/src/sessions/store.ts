@@ -32,6 +32,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   kind: row.kind,
   namedBy: row.namedBy,
   movedToId: row.movedToId,
+  budgetId: row.budgetId,
   partition: row.partition,
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
@@ -44,6 +45,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   checklist: row.checklist ?? null,
   imported: row.importSource ? { source: row.importSource, url: row.importUrl } : null,
   hasBrief: Boolean(row.importBrief),
+  repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null,
 });
 
 const toMessage = (row: typeof messages.$inferSelect): Message => ({
@@ -116,15 +118,17 @@ export function createSessionStore(db: Db) {
           status: messages.status,
           toolCalls: messages.toolCalls,
           needsYou: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} = 'needs_you')`,
+          // Work asked for in it is its answer, on the way or shown by its card, so the turn isn't left unanswered.
+          answeredByWork: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.askedSeq} >= ${sessions.lastSeq})`,
         })
         .from(sessions)
         .leftJoin(messages, and(eq(messages.sessionId, sessions.id), eq(messages.seq, sessions.lastSeq)))
         .where(and(eq(sessions.ownerSub, ownerSub), opts.archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt)))
         .orderBy(desc(sessions.updatedAt), desc(sessions.id))
         .limit(SESSION_PAGE);
-      return rows.map(({ session, role, status, toolCalls, needsYou }) => ({
+      return rows.map(({ session, role, status, toolCalls, needsYou, answeredByWork }) => ({
         ...toSession(session),
-        replyState: role === "user" || status === "interrupted" ? "failed" : null,
+        replyState: (role === "user" && !answeredByWork) || status === "interrupted" ? "failed" : null,
         needsYou: Boolean(needsYou),
         // The newest word is the model's ask form: the chat waits on the person (audit G4).
         asking: role === "assistant" && (toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL),
@@ -183,6 +187,8 @@ export function createSessionStore(db: Db) {
           // A person's name always wins (E.1, rule 1): once they name it, Warpcore never renames it.
           ...(change.title !== undefined && { title: change.title, namedBy: "person" as const }),
           ...(moving && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
+          ...(change.repo !== undefined && { repoRemote: change.repo?.remote ?? null, repoBaseRef: change.repo?.baseRef ?? null }),
+          ...(change.budgetId !== undefined && { budgetId: change.budgetId }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
         })
@@ -286,7 +292,7 @@ export function createSessionStore(db: Db) {
       const project = input.projectTag ? await projectStore.ensure(ownerSub, input.projectTag, undefined, input.partition) : null;
       const [row] = await db
         .insert(sessions)
-        .values({ ownerSub, title: input.title ?? null, namedBy: input.title ? "person" : null, projectTag: project?.name ?? null, projectId: project?.id ?? null, partition: input.partition })
+        .values({ ownerSub, title: input.title ?? null, namedBy: input.title ? "person" : null, projectTag: project?.name ?? null, projectId: project?.id ?? null, partition: input.partition, repoRemote: input.repo?.remote ?? null, repoBaseRef: input.repo?.baseRef ?? null })
         .returning();
       return toSession(row!);
     },

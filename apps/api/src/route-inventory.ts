@@ -69,6 +69,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/this-computer/tools/github/sign-in": owner,
   "PUT /api/this-computer/tools/github": owner,
   "GET /api/this-computer/tools/repos": owner,
+  "GET /api/this-computer/tools/branches": owner,
   "POST /api/this-computer/tools/repos": owner,
   "GET /api/this-computer/server": owner,
   "POST /api/this-computer/server/sign-in": owner,
@@ -240,6 +241,10 @@ export const ROUTES: Record<string, RouteRule> = {
   // A non-owner is sent back to Settings with "failed", never to OpenRouter.
   "GET /api/providers/openrouter/callback": { who: "owner", nonOwner: 302 },
 
+  "GET /api/usage": viewer,
+  "GET /api/budgets": viewer,
+  "PUT /api/budgets": viewer,
+  "GET /api/sessions/:id/budget": viewer,
   "GET /api/spend": viewer,
   "GET /api/spend/caps": viewer,
   "PUT /api/spend/caps": owner,

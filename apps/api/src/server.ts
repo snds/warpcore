@@ -11,7 +11,7 @@ import type { ChatCopying } from "./sessions/copy-routes";
 import { dbProfiles } from "./profiles";
 import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
-import { createGateway, tracedGateway } from "./gateway";
+import { createGateway, tracedGateway, type Gateway } from "./gateway";
 import { tracer, tracerFromEnv, useTracer } from "./telemetry";
 import { LOCAL_IDENTITY } from "./local/door";
 import { APP_SIGNED_IN, createLocal, SIGNED_IN } from "./local/local";
@@ -71,6 +71,10 @@ import { createImports } from "./imports/service";
 import { createAutomationStore } from "./automations/store";
 import { type AutomationRuntime, createScheduler } from "./automations/scheduler";
 import { createBrains } from "./brain/service";
+import { CLAUDE_CODE } from "./local/models/claude-code";
+import { createBudgets } from "./budgets/service";
+import { countedGateway, createUsageCounts } from "./usage/counts";
+import { createUsage, serverAgents } from "./usage/service";
 import { createContinue } from "./projects/continue";
 
 const config = loadConfig();
@@ -123,7 +127,11 @@ const localModels = local?.folder
   : null;
 const tools = local?.folder ? createTools({ file: join(local.folder, "tools.json"), synapseOff: process.env.SY_SERVICE_SOCKET === "off" }) : null;
 void localModels?.start().catch((err: unknown) => console.error("looking for models on this computer failed:", err instanceof Error ? err.name : "unknown"));
-const chatGateway = localModels ? tracedGateway(localModels.gateway) : config.gateway ? tracedGateway(createGateway(config.gateway)) : null;
+const serverProviders = config.providerAdmin ? createProviders(config.providerAdmin) : null;
+// What every agent uses is counted here, and what's left is asked of the ones that say.
+const usage = createUsage({ counts: createUsageCounts(db), agents: localModels ? localModels.agents : serverAgents(serverProviders) });
+const counted = (gateway: Gateway) => tracedGateway(countedGateway(gateway, usage.add));
+const chatGateway = localModels ? counted(localModels.gateway) : config.gateway ? counted(createGateway(config.gateway)) : null;
 // On one computer there's no VM and no key service: the person's own Claude Code works in a copy of the repo.
 const computer =
   local?.folder && localModels && tools
@@ -132,7 +140,7 @@ const computer =
 const taskParts =
   computer && localModels
     ? {
-        adapter: createClaudeCodeAdapter({ place: computer.place }),
+        adapter: createClaudeCodeAdapter({ place: computer.place, onUsed: (used) => used.forEach((it) => usage.add({ provider: CLAUDE_CODE, ...it })) }),
         sandboxes: computer.sandboxes,
         // The person's plan pays, so there's no key to make and nothing to count.
         keys: { issue: async () => "", revoke: async () => null },
@@ -266,7 +274,7 @@ const app = createApp(
   auth,
   sessionStore,
   chatGateway,
-  localModels?.providers ?? (config.providerAdmin && createProviders(config.providerAdmin)),
+  localModels?.providers ?? serverProviders,
   docs,
   sync.close,
   sources,
@@ -294,6 +302,8 @@ const app = createApp(
   chatCopies,
   config.github !== null,
   connectedApps,
+  usage,
+  localModels ? createBudgets({ db, usage: usage.read, can: localModels.can }) : null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

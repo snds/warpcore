@@ -1,13 +1,15 @@
 import { createHash, randomBytes } from "node:crypto";
 import { tryOrder, type AliasInfo, type ProviderInfo, type ProviderPlan } from "@warpcore/contracts";
 import type { ThisComputer } from "@warpcore/contracts/this-computer";
-import { GatewayError, MAX_REPLY_TOKENS, readStream, toWire, type Gateway, type GatewayStream, type StreamOptions } from "../../gateway";
+import { GatewayError, MAX_REPLY_TOKENS, readStream, toWire, type Gateway, type GatewayChunk, type GatewayStream, type StreamOptions } from "../../gateway";
 import { ProviderError, type ProviderList, type Providers } from "../../providers";
 import type { Sealer } from "../../sources/seal";
 import { jobsFor, lookForApps, type ModelApp } from "./apps";
 import { CLOUD, JOBS, wireModel, type CloudProvider } from "./catalog";
 import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
 import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
+import { fromOpenRouter, type Reading } from "../../usage/limits";
+import type { Agent } from "../../usage/service";
 import type { Helper } from "./helper";
 import { createModelStore, type ModelState } from "./store";
 
@@ -32,6 +34,12 @@ type Route = {
 type View = { list: ProviderList; routes: Record<string, Route[]> };
 
 const HELPER_START_MS = 3_000;
+/** Each vendor's own page with the number. */
+const USAGE_PAGES: Record<string, string> = {
+  [CLAUDE_CODE]: "https://claude.ai/settings/usage",
+  [CHATGPT]: "https://chatgpt.com/codex/settings/usage",
+  openrouter: "https://openrouter.ai/settings/keys",
+};
 
 /**
  * The model gateway of a Warpcore that runs on one computer. A server has LiteLLM and a service that holds its keys;
@@ -186,14 +194,17 @@ export function createLocalModels({
       throw new GatewayError("gateway_error");
     }
     const { price } = http;
-    async function* chunks(body: ReadableStream<Uint8Array>) {
+    // Free, unless it's an address the person added: nobody knows what that costs.
+    const free = http.plan === "free" && !view.list.providers.find((it) => it.id === route.provider)?.custom;
+    async function* chunks(body: ReadableStream<Uint8Array>): AsyncGenerator<GatewayChunk> {
       for await (const chunk of readStream(body)) {
         if ("usage" in chunk && chunk.usage.costUsd === null && price) {
           yield { usage: { ...chunk.usage, costUsd: (chunk.usage.inputTokens ?? 0) * price.input + (chunk.usage.outputTokens ?? 0) * price.output } };
-        } else yield chunk;
+        } else if ("usage" in chunk && chunk.usage.costUsd === null && free) yield { usage: { ...chunk.usage, estimatedUsd: 0 } };
+        else yield chunk;
       }
     }
-    return { model: route.model, routing: "primary", chunks: chunks(response.body) };
+    return { model: route.model, provider: route.provider, routing: "primary", chunks: chunks(response.body) };
   };
 
   const gateway: Gateway = {
@@ -209,7 +220,8 @@ export function createLocalModels({
     },
 
     async stream(alias, messages, signal, options) {
-      const routes = (view.routes[alias] ?? []).filter((it) => !options?.localOnly || it.local);
+      const able = (view.routes[alias] ?? []).filter((it) => !options?.localOnly || it.local);
+      const routes = options?.agents?.flatMap((id) => able.filter((it) => it.provider === id)) ?? able;
       let failure = new GatewayError("gateway_error");
       const helps = helper.ready() ? options?.helper : undefined;
       if (helps === "first") {
@@ -396,6 +408,28 @@ export function createLocalModels({
     hostedByAlias: async () => Object.fromEntries(Object.entries(view.routes).map(([alias, routes]) => [alias, routes.slice(1).map((it) => it.model)])),
   };
 
+  const openRouterLeft = async (free: boolean): Promise<Reading> => {
+    const kept = (await store.read()).keys.openrouter;
+    const key = kept ? store.open("openrouter", kept.sealed) : null;
+    if (!key) throw new Error("no key");
+    const response = await fetchFn("https://openrouter.ai/api/v1/key", { redirect: "error", headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(VERIFY_MS) });
+    if (!response.ok) throw new Error("refused");
+    return fromOpenRouter(await response.json(), free);
+  };
+
+  /** Everyone who can answer here, and how to ask what's left. */
+  const agents = async (): Promise<Agent[]> => {
+    await refresh();
+    const signedOut = (id: string, name: string): Agent => ({ id, name, kind: "plan", cost: "estimate", usageUrl: USAGE_PAGES[id] ?? null, connected: false, read: null });
+    const listed = view.list.providers.map((it): Agent => {
+      const app = apps.some((a) => a.id === it.id);
+      const plan = it.id === CLAUDE_CODE || it.id === CHATGPT;
+      const read = it.id === CLAUDE_CODE ? claudeCode.left : it.id === CHATGPT ? chatGpt.left : it.id === "openrouter" ? () => openRouterLeft(it.plan === "free") : null;
+      return { id: it.id, name: it.label, kind: app ? "local" : plan ? "plan" : "key", cost: it.id === "openrouter" ? "charged" : "estimate", usageUrl: USAGE_PAGES[it.id] ?? (it.keysUrl || null), connected: it.connected, read };
+    });
+    return [...listed, ...[signedOut(CLAUDE_CODE, "Claude Code"), signedOut(CHATGPT, "ChatGPT")].filter((it) => !listed.some((l) => l.id === it.id))];
+  };
+
   /** Asking to sign in also takes back an earlier "not this one". */
   const wanted = (id: string) =>
     change((state) => {
@@ -422,6 +456,9 @@ export function createLocalModels({
   return {
     gateway,
     providers,
+    agents,
+    /** Whether an agent has a model for a job. */
+    can: (id: string, alias: string) => (view.routes[alias] ?? []).some((it) => it.provider === id),
     /** The Claude Code that tasks run on: its file while it's signed in and in use here, or null. */
     claudeProgram: () => (view.list.providers.some((it) => it.id === CLAUDE_CODE && it.connected) ? claudeCode.program() : null),
     thisComputer: {

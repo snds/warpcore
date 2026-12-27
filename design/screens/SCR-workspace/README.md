@@ -15,7 +15,7 @@
 | Task | Most steps it should take |
 |---|---|
 | See the state of my own workspace | 1 |
-| Open an item that needs attention | 2 |
+| Open an item that needs attention | 1 |
 | Open upkeep in Synapse | 1 |
 
 ## What's on it

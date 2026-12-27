@@ -1,6 +1,7 @@
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { Budgets } from "@warpcore/contracts/budgets";
 import type { Citation, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
@@ -120,6 +121,8 @@ export const sessions = pgTable(
     /** The "Brought in" message the move left in the project's chat, which Undo takes back. */
     movedMessageId: uuid("moved_message_id"),
     movedAt: timestamp("moved_at", { withTimezone: true }),
+    /** The budget picked for this chat. One that's gone since counts as none picked. */
+    budgetId: uuid("budget_id"),
     /**
      * Brought in by an import (import canvas, decision 2): the source app, its id for the chat there, and where it
      * opens. It's a chat like any other here and can be resumed; the source's copy is never changed.
@@ -129,6 +132,9 @@ export const sessions = pgTable(
     importUrl: text("import_url"),
     /** Its resume brief (decision 20): where it stands, decided, open, files. Replies here read it first, as quoted data. */
     importBrief: text("import_brief"),
+    /** The repo and branch its messages are about. Both or neither. */
+    repoRemote: text("repo_remote"),
+    repoBaseRef: text("repo_base_ref"),
   },
   (t) => [index("sessions_owner_updated").on(t.ownerSub, t.updatedAt.desc()), index("sessions_project").on(t.projectId)],
 );
@@ -381,6 +387,10 @@ export const tasks = pgTable(
     checkpoint: jsonb("checkpoint"),
     /** The proposal's diff, kept apart from `waiting` so lists don't carry it. */
     diff: text("diff"),
+    /** The one before it, when the person asked for something more: what tells the latest change from the rest. */
+    earlierDiff: text("earlier_diff"),
+    /** Asked for in its chat: the newest message there it was given. Null for one made any other way. */
+    askedSeq: integer("asked_seq"),
     outcome: text("outcome"),
     resolution: text("resolution"),
     /** Where accepted changes went: the commit pushed, or the pull request opened. */
@@ -663,6 +673,28 @@ export const importItems = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("import_items_source").on(t.ownerSub, t.source, t.kind, t.sourceId)],
+);
+
+/** Each person's budgets and their order (contracts/budgets.ts), read and written whole. */
+export const budgets = pgTable("budgets", {
+  ownerSub: text("owner_sub").primaryKey(),
+  value: jsonb("value").$type<Budgets>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Tokens used, by a quarter of an hour, provider and model. GET /api/usage adds them up. */
+export const usageCounts = pgTable(
+  "usage_counts",
+  {
+    slice: timestamp("slice", { withTimezone: true }).notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull(),
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull(),
+    /** Null: nobody gave a price for any of it. */
+    costUsd: numeric("cost_usd", { precision: 14, scale: 6 }),
+  },
+  (t) => [primaryKey({ columns: [t.slice, t.provider, t.model] })],
 );
 
 /**

@@ -92,6 +92,21 @@ export const ReposHere = z.object({
   accounts: z.array(z.object({ login: GitHubName, kind: AccountKind.nullable() })),
 });
 export type ReposHere = z.infer<typeof ReposHere>;
+/** Where a branch, or its pull request, stands: Unicron's branch marks. A pull request says more than its branch does, so it wins. */
+export const BranchStanding = z.enum(["main", "branch", "changed", "unpushed", "behind", "conflict", "failed", "ready", "checks", "open", "draft", "merged", "closed"]);
+export type BranchStanding = z.infer<typeof BranchStanding>;
+export const RepoBranch = z.object({
+  name: z.string(),
+  state: BranchStanding,
+  /** Commits on this computer that GitHub doesn't have, and the other way around. */
+  ahead: z.number().int().nonnegative(),
+  behind: z.number().int().nonnegative(),
+  pull: z.object({ number: z.number().int(), title: z.string(), url: z.string().url(), /** When it merged or closed. */ endedAt: z.string().nullable() }).nullable(),
+});
+export type RepoBranch = z.infer<typeof RepoBranch>;
+/** GET /api/this-computer/tools/branches?repo=ana/site: main first, then the ones changed last. `asked` is false when GitHub didn't answer. */
+export const RepoBranches = z.object({ repo: GitHubRepoName, main: z.string(), asked: z.boolean(), branches: z.array(RepoBranch) });
+export type RepoBranches = z.infer<typeof RepoBranches>;
 /** POST /api/this-computer/tools/repos: makes a repo on GitHub, with a README so there's a branch to start from. */
 export const NewRepoRequest = z.object({ login: GitHubName, name: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/), private: z.boolean() }).strict();
 export type NewRepoRequest = z.infer<typeof NewRepoRequest>;

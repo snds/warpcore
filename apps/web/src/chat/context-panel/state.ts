@@ -1,5 +1,5 @@
 import { htmlBlocksIn } from "../../artifacts/html-blocks";
-import { isTaskActive, isTaskEnded, type FileChange, type TaskView } from "@warpcore/contracts";
+import { isJustAnswered, isTaskActive, isTaskEnded, type FileChange, type TaskView } from "@warpcore/contracts";
 
 /**
  * The chat workspace's rules, as pure functions so they can be tested without a browser (Warpcore
@@ -209,15 +209,22 @@ export function tasksTabRows(sessionId: string, tasks: readonly TaskView[], othe
 /**
  * Where each task sits among the messages: after the last message sent at or before it was made.
  * Tasks made before the first loaded message come first (`-1`). The keys are message ids.
+ *
+ * Work asked for here carries on over several messages, so it sits where it last moved; the newest one stays at the
+ * foot until it's settled. One that was only a question has its answer in the chat, and shows no card.
  */
 export function tasksAmongMessages(messages: readonly { id: string; createdAt: string }[], tasks: readonly TaskView[]): { before: TaskView[]; after: Map<string, TaskView[]> } {
   const before: TaskView[] = [];
   const after = new Map<string, TaskView[]>();
-  const oldestFirst = [...tasks].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const shown = tasks.filter((task) => !isJustAnswered(task));
+  const newest = newestAsked(shown);
+  const settled = (task: TaskView) => task !== newest || task.resolution !== null || task.state === "stopped";
+  const at_ = (task: TaskView) => (!task.asked ? task.createdAt : settled(task) ? task.updatedAt : "~");
+  const oldestFirst = [...shown].sort((a, b) => at_(a).localeCompare(at_(b)) || a.id.localeCompare(b.id));
   for (const task of oldestFirst) {
     let at: string | null = null;
     for (const message of messages) {
-      if (message.createdAt <= task.createdAt) at = message.id;
+      if (message.createdAt <= at_(task)) at = message.id;
       else break;
     }
     if (at === null) before.push(task);
@@ -225,6 +232,10 @@ export function tasksAmongMessages(messages: readonly { id: string; createdAt: s
   }
   return { before, after };
 }
+
+/** The work asked for last in this chat. */
+export const newestAsked = (tasks: readonly TaskView[]): TaskView | null =>
+  tasks.filter((task) => task.asked).reduce<TaskView | null>((last, task) => (!last || task.createdAt > last.createdAt ? task : last), null);
 
 /** A diff's size, read from its lines: files, lines added, lines taken out. */
 export function diffStats(diff: string): { files: number; added: number; removed: number } {

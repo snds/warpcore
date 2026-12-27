@@ -7,11 +7,23 @@ export type ChatMessage =
   | { role: "system" | "user"; content: string }
   | { role: "assistant"; content: string; toolCalls?: ModelToolCall[] }
   | { role: "tool"; toolCallId: string; content: string };
-export type Usage = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
+export type Usage = {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  /** What a key would have paid for this, when a plan did, or 0 when it was free. */
+  estimatedUsd?: number;
+};
 export type GatewayChunk = { text: string } | { usage: Usage } | { toolCalls: ModelToolCall[] };
 /** A tool the model may call, in the OpenAI shape LiteLLM passes on. `parameters` is a JSON Schema. */
 export type ToolDefinition = { name: string; description: string; parameters: Record<string, unknown> };
-export type GatewayStream = { model: string; routing: "primary" | "fallback"; chunks: AsyncIterable<GatewayChunk> };
+export type GatewayStream = {
+  model: string;
+  routing: "primary" | "fallback";
+  chunks: AsyncIterable<GatewayChunk>;
+  /** The provider's id, when `model` doesn't start with it. */
+  provider?: string;
+};
 
 export type StreamOptions = {
   /** Turns off every fallback, for a conversation that mustn't reach a cloud account. */
@@ -27,6 +39,8 @@ export type StreamOptions = {
    * enough, `last` when the chat's own model should, and the helper only if none can. A server has no helper.
    */
   helper?: "first" | "last";
+  /** Only these providers, in this order: what a budget allows. The gateway of a server has caps instead, and leaves it. */
+  agents?: string[];
   /** Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. */
   tools?: ToolDefinition[];
 };
@@ -218,6 +232,10 @@ export function createGateway(
     },
   };
 }
+
+/** The gateway for work that only some agents may do. Null: any of them. */
+export const onlyAgents = (gateway: Gateway, agents: string[] | null): Gateway =>
+  agents ? { ...gateway, stream: (alias, messages, signal, options) => gateway.stream(alias, messages, signal, { ...options, agents }) } : gateway;
 
 /**
  * The gateway with a span for every model call: chat replies, summaries, titles and next steps alike (landscape

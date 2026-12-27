@@ -51,10 +51,14 @@ import type { Pauser } from "./monitor/pause";
 import type { Monitor } from "./monitor/service";
 import type { WeeklyStore } from "./monitor/weekly";
 import { startTaskTool } from "./tasks/chat-tool";
+import { createChatWork } from "./tasks/chat-work";
 import { taskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
 import type { WorkspaceContext } from "./workspace/context";
+import { budgetRoutes } from "./budgets/routes";
+import type { BudgetService } from "./budgets/service";
+import type { UsageService } from "./usage/service";
 import { updateRoutes } from "./updates/routes";
 import type { Updates } from "./updates/service";
 import type { Identity } from "@warpcore/contracts";
@@ -126,6 +130,10 @@ export function createApp(
   gitHub = false,
   /** Settings › Connectors: other apps each person's chats can use. */
   connectedApps: ConnectedApps | null = null,
+  /** What each agent has used, and what's left. */
+  usage: UsageService | null = null,
+  /** How far work may go on each agent. Not on a server, whose gateway has caps. */
+  budgets: BudgetService | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -168,7 +176,8 @@ export function createApp(
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
   ];
-  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)));
+  const work = tasks ? createChatWork({ sessions: store, tasks: tasks.store, runner: tasks.runner, gateway, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null }) : null;
+  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)), budgets, work);
   app.route("/sessions", sessionRoutes(store, replies));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
@@ -282,6 +291,12 @@ export function createApp(
       return back("failed");
     }
   });
+
+  app.route("/budgets", budgetRoutes(budgets));
+
+  app.get("/usage", async (c) =>
+    usage ? c.json(await usage.read()) : c.json<ApiError>({ error: { code: "not_found", message: "No agents are connected here." } }, 404),
+  );
 
   /** Not a fault, so not a 503: the page says it isn't counted instead of offering to try again. */
   const untracked = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "Spending isn't tracked on this computer." } }, 404);

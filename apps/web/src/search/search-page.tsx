@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AppFrameColumn, Banner, Button, EmptyState, FilterChip, FilterChipGroup, Highlight, Icon, IconTile, ListRow, SearchField, SectionHeader, Skeleton, useAppFrame, type IconName } from "@unicron/ui";
 import { searchWords, type Automation, type Project, type Session } from "@warpcore/contracts";
-import { useOpenCreate } from "../shell/create";
 import { UNTITLED_CHAT } from "../chat/title";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
@@ -26,7 +25,6 @@ import { holdsWords, scopeOf, SECTION_LIMIT, TASK_CAP, type Scope } from "./word
  */
 function SearchStart({ sessions }: { sessions: readonly Session[] }) {
   const { phone } = useAppFrame();
-  const openCreate = useOpenCreate();
   const recent = sessions.filter((s) => !s.archivedAt).slice(0, 3);
   return (
     <div className={`flex flex-col gap-4 ${phone ? "px-3" : ""}`}>
@@ -44,7 +42,6 @@ function SearchStart({ sessions }: { sessions: readonly Session[] }) {
         <SectionHeader title="Do" level={2} />
         <div role="list" aria-label="Do" className="row-group">
           <ListRow role="listitem" metaStyle="plain" href={NEW_PATH} leading={<Icon name="add" tone="muted" />} title="New chat" />
-          <ListRow role="listitem" metaStyle="plain" onClick={() => openCreate("task")} leading={<Icon name="task" tone="muted" />} title="New task" />
         </div>
       </section>
     </div>

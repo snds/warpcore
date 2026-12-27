@@ -85,7 +85,7 @@ export function taskRoutes(
     const id = Id.safeParse(c.req.param("id"));
     if (!id.success) return notFound(c);
     const diff = await store.diff(c.get("identity").sub, id.data);
-    return diff === null ? notFound(c) : c.json({ diff });
+    return diff === null ? notFound(c) : c.json(diff);
   });
 
   app.patch("/tasks/:id", async (c) => {

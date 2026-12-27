@@ -24,7 +24,6 @@ const PLACES: [string, Route][] = [
   [`/docs/${DOC}`, { kind: "doc", id: DOC, chat: null }],
   [`/docs/${DOC}?chat=${CHAT}`, { kind: "doc", id: DOC, chat: CHAT }],
   ["/tasks", { kind: "tasks" }],
-  ["/tasks/new", { kind: "task-new" }],
   [`/tasks/${TASK}`, { kind: "task", id: TASK }],
   [`/tasks/${TASK}/review`, { kind: "task-review", id: TASK }],
   ["/search", { kind: "search", q: "", in: null }],
@@ -75,7 +74,7 @@ describe("addresses", () => {
     const under = (address: string) => sectionOf(read(address));
     for (const address of ["/", "/new", `/c/${CHAT}`, "/chats"]) expect(under(address)).toBe("chat");
     for (const address of ["/docs", `/docs/${DOC}?chat=${CHAT}`]) expect(under(address)).toBe("docs");
-    for (const address of ["/tasks", "/tasks/new", `/tasks/${TASK}`, `/tasks/${TASK}/review`]) expect(under(address)).toBe("tasks");
+    for (const address of ["/tasks", `/tasks/${TASK}`, `/tasks/${TASK}/review`]) expect(under(address)).toBe("tasks");
     for (const address of ["/search?q=x", "/spend", "/settings", "/settings/about"]) expect(under(address)).toBeNull();
   });
 });
@@ -83,6 +82,7 @@ describe("addresses", () => {
 describe("old addresses", () => {
   it.each([
     ["/library", "", "/docs"],
+    ["/tasks/new", "", "/new"],
     ["/library/", "", "/docs"],
     ["/settings/updates", "", "/settings/about"],
     ["/settings/imports", "", "/settings/past-work"],

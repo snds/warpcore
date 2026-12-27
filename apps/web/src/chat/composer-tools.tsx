@@ -2,12 +2,11 @@ import { AdaptiveMenu, AdaptiveMenuItem, AdaptiveMenuSeparator, IconButton } fro
 import { useOpenCreate } from "../shell/create";
 import { useConversation } from "./conversation-state";
 import { ProjectChip } from "./project-picker";
+import { RepoChip } from "./repo-chip";
 import { useRewrite } from "./rewrite-button";
-import { onThisComputer } from "../shell/projects";
-import { useViewer } from "../shell/status";
 
 /**
- * The composer's tools row, as the canvas draws it (New chat, page review): `+` first, then the project chip. The
+ * The composer's tools row, as the canvas draws it (New chat, page review): `+` first, then the project and repo chips. The
  * row stays short: what used to be its own buttons (Rewrite) lives in the `+` menu (Sean, 2026-11-29).
  */
 export function ComposerTools({ compact = false }: { compact?: boolean }) {
@@ -19,19 +18,18 @@ export function ComposerTools({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <span className="contents short:hidden group-data-[keyboard=open]/frame:hidden">
           <ProjectChip />
+          <RepoChip />
         </span>
       )}
     </span>
   );
 }
 
-/** `+`: things to add to, or start from, the message. Rewrite works on the draft; a task opens its form, a doc opens empty in the editor. */
+/** `+`: things to add to, or start from, the message. Rewrite works on the draft; a doc opens empty in the editor. */
 function AddMenu() {
   const { session } = useConversation();
   const { can, rewrite } = useRewrite();
   const openCreate = useOpenCreate();
-  // Nothing runs a task on the desktop app's own server yet.
-  const here = onThisComputer(useViewer());
   return (
     <AdaptiveMenu title="Add" side="top" align="start" trigger={<IconButton icon="add" size="icon-sm" label="Add" />}>
       {session && (
@@ -42,9 +40,6 @@ function AddMenu() {
           <AdaptiveMenuSeparator />
         </>
       )}
-      <AdaptiveMenuItem icon="task" onSelect={() => openCreate("task")}>
-        {here ? "Plan a task" : "Start a task"}
-      </AdaptiveMenuItem>
       <AdaptiveMenuItem icon="document" onSelect={() => openCreate("doc")}>
         New doc
       </AdaptiveMenuItem>

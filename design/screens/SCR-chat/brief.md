@@ -39,6 +39,7 @@ entry:
 exit:
   - NAV-doc
   - NAV-task
+  - NAV-task/review
   - NAV-project
   - NAV-notes
 failures:

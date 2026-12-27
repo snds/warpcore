@@ -14,6 +14,7 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   sessionId: "11111111-1111-4111-8111-111111111111",
   projectId: "33333333-3333-4333-8333-333333333333",
   engine: "claude-code",
+  asked: false,
   sessionTitle: "Repo work",
   title: "Explain the build",
   instructions: "Explain the build",

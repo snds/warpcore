@@ -367,13 +367,12 @@ export function ShellStrip() {
   const toasts = useToastsPending();
   const { status } = useAppStatus();
   const route = useRoute();
-  // A screen whose bottom row holds its own primary (a plan's Start, New task from this one): the strip keeps no
+  // A screen whose bottom row holds its own primary (a plan's Start, Ask again): the strip keeps no
   // solid button next to it (rules §13); a tap on the strip still opens what waits.
   const pagePrimary = usePagePrimaryClaimed();
   // While the app loads, the page's head and skeleton rows are the screen (States 04): the strip comes after.
-  // A full-screen form (a phone's New task) ends in its own fields, as M09 draws it: no strip over them.
   // Search docks its field where the strip would stand, above the tab bar, as a chat's box does (visual QA, 2026-11-29).
-  if (!strip || !kind || section === "chat" || route.kind === "task-new" || route.kind === "search" || status !== "ready") return null;
+  if (!strip || !kind || section === "chat" || route.kind === "search" || status !== "ready") return null;
   const yields = toasts && strip.tone !== "needs-you" && strip.tone !== "critical";
   return (
     <AppFrameAccessory

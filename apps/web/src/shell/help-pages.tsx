@@ -8,7 +8,7 @@ const SOURCES = import.meta.glob<string>("../../../../docs/help/*.md", { query: 
 /** The pages, in the order someone new would read them. */
 export const HELP_PAGES: { id: string; label: string }[] = [
   { id: "chat-workspace", label: "Chats" },
-  { id: "tasks", label: "Tasks" },
+  { id: "tasks", label: "Work" },
   { id: "providers", label: "Providers" },
   { id: "download-sources", label: "Download sources" },
   { id: "about", label: "About" },

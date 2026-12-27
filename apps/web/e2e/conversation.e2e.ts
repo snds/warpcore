@@ -362,23 +362,6 @@ test.describe("laptop", () => {
     await expect(modelChip(page)).toHaveAttribute("aria-expanded", "false");
   });
 
-  test("the repository chip names the chat's newest task and opens the context panel on Envs", async ({ page }) => {
-    const task = {
-      id: "44444444-4444-4444-8444-444444444444",
-      sessionId: SESSION_ID,
-      title: "Run the tests",
-      state: "done",
-    };
-    await page.route(/\/api\/tasks\?sessionId=/, (r) => r.fulfill({ json: { tasks: [taskView(task)], available: true } }));
-    await open(page, { messages: EARLIER });
-    const repo = page.getByRole("button", { name: "snds/lockdown · main" });
-    await expect(repo).toBeVisible();
-    await expect(repo).not.toHaveAttribute("aria-pressed", /.*/);
-    await repo.click();
-    await expect(page.locator('[data-slot="context-panel"]')).toHaveAttribute("data-state", "open");
-    await expect(page.getByRole("tab", { name: /^Envs/ })).toHaveAttribute("aria-selected", "true");
-  });
-
   test("a reply carries no label; where its words went is in its details", async ({ page }) => {
     await open(page, { messages: [...EARLIER, message(5, { role: "user", content: "One more", alias: "strongest" }), message(6, { content: "From the cloud.", alias: "strongest", model: "anthropic/claude-opus-5-5", routing: "primary", inputTokens: 1204, outputTokens: 380, costUsd: "0.041000" })] });
     // Page review issue 5: no alias, time or `cloud` over a reply; only a fallback gets a quiet note.

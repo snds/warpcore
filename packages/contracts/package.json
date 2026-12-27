@@ -8,9 +8,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./ask-form": "./src/ask-form.ts",
+    "./budgets": "./src/budgets.ts",
     "./connected-apps": "./src/connected-apps.ts",
     "./html-blocks": "./src/html-blocks.ts",
     "./notifications": "./src/notifications.ts",
+    "./session-requests": "./src/session-requests.ts",
     "./push": "./src/push.ts",
     "./starters": "./src/starters.ts",
     "./sync": "./src/sync.ts",

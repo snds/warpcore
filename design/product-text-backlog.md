@@ -50,16 +50,12 @@ Supporting text that may only repeat what the screen already shows.
 | Not in this version yet. | Set up on this computer | None named |  | Look: 3 of 3 controls in Welcome are explained. Clearer labels may need less. |
 | One you or your team already run, like a home server. | Connect to a Warpcore server | None named |  | Look: 3 of 3 controls in Welcome are explained. Clearer labels may need less. |
 | You sign in there next. | Server address | None named |  | Look: 3 of 3 controls in Welcome are explained. Clearer labels may need less. |
-| Tasks never use a provider that may train on prompts. | Alias | None named |  | Look: 5 of 8 controls in TaskForm are explained. Clearer labels may need less. |
-| The plan, questions and changes stay with this chat. | ChatPicker.helper | None named |  | Look: 5 of 8 controls in TaskForm are explained. Clearer labels may need less. |
-| Stops at the cap. | Budget cap | None named |  | Look: 5 of 8 controls in TaskForm are explained. Clearer labels may need less. |
-| You check the plan before it starts, and review the changes before anything lands. | Review | None named |  | Look: 5 of 8 controls in TaskForm are explained. Clearer labels may need less. |
 | Tasks you start in this project show here. | Nothing here yet | None named |  | Look: 'show here' describes the screen. Would the reader miss it? |
 | Pick a task to see it here. | Nothing open | None named |  | Look: 'Pick a task to' says what the control already shows. Would the reader miss it?<br>Look: 'to see it here' describes the screen. Would the reader miss it? |
 
 ## Is it worded well?
 
-106 of 1632 sentences.
+101 of 1635 sentences.
 
 | Text | Where | What the check says |
 |---|---|---|
@@ -72,14 +68,13 @@ Supporting text that may only repeat what the screen already shows.
 | Its cost | apps/web/src/chat/chat-docks.tsx:202 | Look: 'Its' points at something this text never names. |
 | {…} tokens | apps/web/src/chat/context-panel/envs-tab.tsx:90 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
 | Stays on your desktop | apps/web/src/chat/context-panel/envs-tab.tsx:105 | **Fix:** 'Stays' has no subject. Say what does this. |
-| Coding work, on a copy of your repo. You check the plan, then review the changes. | apps/web/src/chat/context-panel/tasks-tab.tsx:130 | **Fix:** 'You check' tells the reader what they do. Name the control or the result instead. |
 | Open it | apps/web/src/chat/continue-chip.tsx:67 | Look: 'Open it' points at something this text never names. |
-| Sends when you're back online. | apps/web/src/chat/conversation.tsx:769 | **Fix:** 'Sends' has no subject. Say what does this. |
-| Your desktop's, or a provider's. Nothing answers until one is connected. | apps/web/src/chat/conversation.tsx:894 | **Fix:** 'Nothing answers' states the system's rule. Tell the reader what to do: 'Add at least one step.' |
-| It may have been deleted on another device. | apps/web/src/chat/conversation.tsx:961 | Look: 'It' points at something this text never names. |
+| Sends when you're back online. | apps/web/src/chat/conversation.tsx:799 | **Fix:** 'Sends' has no subject. Say what does this. |
+| Your desktop's, or a provider's. Nothing answers until one is connected. | apps/web/src/chat/conversation.tsx:925 | **Fix:** 'Nothing answers' states the system's rule. Tell the reader what to do: 'Add at least one step.' |
+| It may have been deleted on another device. | apps/web/src/chat/conversation.tsx:992 | Look: 'It' points at something this text never names. |
 | Tokens | apps/web/src/chat/message-bubble.tsx:61 | **Fix:** 'Tokens' is a word the makers use. Say what it means for the reader. |
 | It may have been deleted, on this device or another. | apps/web/src/docs/doc-reader.tsx:213 | Look: 'It' points at something this text never names. |
-| Opens empty, ready to type in. Kept in your Library. | apps/web/src/home/home-board.tsx:313 | **Fix:** 'Opens' has no subject. Say what does this. |
+| Opens empty, ready to type in. Kept in your Library. | apps/web/src/home/home-board.tsx:310 | **Fix:** 'Opens' has no subject. Say what does this. |
 | It opens like an app, without the browser bar, and can tell you when something needs you. | apps/web/src/home/on-this-phone.tsx:49 | Look: 'It' points at something this text never names. |
 | Got it | apps/web/src/home/on-this-phone.tsx:59 | Look: 'Got it' points at something this text never names. |
 | Opens like an app, with no browser bar. | apps/web/src/home/on-this-phone.tsx:174 | **Fix:** 'Opens' has no subject. Say what does this. |
@@ -99,9 +94,8 @@ Supporting text that may only repeat what the screen already shows.
 | Its chats, tasks, docs and automations will be gone for good. Make inactive keeps them instead. | apps/web/src/projects/project-mark.tsx:189 | Look: 'Its' points at something this text never names. |
 | Stop it | apps/web/src/projects/project-mark.tsx:215 | Look: 'Stop it' points at something this text never names. |
 | No repos yet. Tasks here start in an empty folder unless they name one. | apps/web/src/projects/project-settings-sections.tsx:116 | **Fix:** 'unless they name' states the system's rule. Tell the reader what to do: 'Add at least one step.' |
-| New tasks here start in the default repo unless they name another. | apps/web/src/projects/project-settings-sections.tsx:152 | **Fix:** 'unless they name' states the system's rule. Tell the reader what to do: 'Add at least one step.' |
-| When this server sends tasks there. Ones already filed keep following. | apps/web/src/projects/project-settings-sections.tsx:221 | **Fix:** 'Ones already' leaves out what it is about. Name the thing. |
-| Needs you and done | apps/web/src/projects/project-settings-sections.tsx:260 | **Fix:** 'Needs' has no subject. Say what does this. |
+| When this server sends tasks there. Ones already filed keep following. | apps/web/src/projects/project-settings-sections.tsx:220 | **Fix:** 'Ones already' leaves out what it is about. Name the thing. |
+| Needs you and done | apps/web/src/projects/project-settings-sections.tsx:259 | **Fix:** 'Needs' has no subject. Say what does this. |
 | Its name, its look and its kind. | apps/web/src/projects/project-settings.tsx:66 | Look: 'Its' points at something this text never names. |
 | Where its tasks work, and its folder. | apps/web/src/projects/project-settings.tsx:74 | Look: 'Where its' points at something this text never names. |
 | Where its memory, handoff and artifacts live. | apps/web/src/projects/project-settings.tsx:78 | Look: 'Where its' points at something this text never names. |
@@ -110,7 +104,7 @@ Supporting text that may only repeat what the screen already shows.
 | One made here runs in this project. | apps/web/src/projects/project-settings.tsx:214 | **Fix:** 'One made' leaves out what it is about. Name the thing. |
 | Archives its chats and hides it. Its artifacts stay in the Library. | apps/web/src/projects/project-settings.tsx:422 | Look: 'Archives its' points at something this text never names. |
 | Removes its chats, tasks, docs, artifacts and automations for good. | apps/web/src/projects/project-settings.tsx:433 | Look: 'Removes its' points at something this text never names. |
-| Starts a chat with these results | apps/web/src/search/search-page.tsx:325 | **Fix:** 'Starts' has no subject. Say what does this. |
+| Starts a chat with these results | apps/web/src/search/search-page.tsx:322 | **Fix:** 'Starts' has no subject. Say what does this. |
 | Add it only if you trust who runs it. | apps/web/src/settings/connected-apps.tsx:168 | Look: 'Add it' points at something this text never names. |
 | It gets | apps/web/src/settings/connected-apps.tsx:170 | Look: 'It' points at something this text never names. |
 | It wasn't added | apps/web/src/settings/connected-apps.tsx:173 | Look: 'It' points at something this text never names. |
@@ -143,12 +137,9 @@ Supporting text that may only repeat what the screen already shows.
 | Workspace context: {…} {…}, about {…} tokens. Show what's in it | apps/web/src/tasks/context-chip.tsx:27 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
 | \~{…} tokens | apps/web/src/tasks/context-chip.tsx:49 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
 | tokens | apps/web/src/tasks/context-chip.tsx:72 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
-| Tasks never use a provider that may train on prompts. | apps/web/src/tasks/new-task.tsx:323 | **Fix:** 'train on' is a word the makers use. Say what it means for the reader.<br>**Fix:** 'prompts' is a word the makers use. Say what it means for the reader. |
-| Stops at the cap. | apps/web/src/tasks/new-task.tsx:398 | **Fix:** 'Stops' has no subject. Say what does this.<br>**Fix:** 'the cap' is a word the makers use. Say what it means for the reader. |
-| You check the plan before it starts, and review the changes before anything lands. | apps/web/src/tasks/new-task.tsx:404 | **Fix:** 'You check' tells the reader what they do. Name the control or the result instead.<br>**Fix:** 'lands' is a word the makers use. Say what it means for the reader. |
-| It's already here. | apps/web/src/tasks/repo-picker.tsx:131 | Look: 'It' points at something this text never names. |
-| No match. Paste its address to use it. | apps/web/src/tasks/repo-picker.tsx:131 | **Fix:** 'No match.' doesn't say what is missing. |
-| Made on GitHub, with a README. | apps/web/src/tasks/repo-picker.tsx:158 | **Fix:** 'Made on' leaves out what it is about. Name the thing. |
+| It's already here. | apps/web/src/tasks/repo-picker.tsx:132 | Look: 'It' points at something this text never names. |
+| No match. Paste its address to use it. | apps/web/src/tasks/repo-picker.tsx:132 | **Fix:** 'No match.' doesn't say what is missing. |
+| Made on GitHub, with a README. | apps/web/src/tasks/repo-picker.tsx:159 | **Fix:** 'Made on' leaves out what it is about. Name the thing. |
 | It ends before it runs. This can't be undone. | apps/web/src/tasks/task-cancel.tsx:28 | Look: 'It' points at something this text never names. |
 | Its steps and changes go with it. This can't be undone. | apps/web/src/tasks/task-cancel.tsx:66 | Look: 'Its' points at something this text never names. |
 | A plan needs one step. | apps/web/src/tasks/task-plan.tsx:15 | **Fix:** 'A plan needs' states the system's rule. Tell the reader what to do: 'Add at least one step.' |
@@ -157,7 +148,7 @@ Supporting text that may only repeat what the screen already shows.
 | {…} Nothing lands from a swipe or a notification. | apps/web/src/tasks/task-review.tsx:73 | **Fix:** 'lands' is a word the makers use. Say what it means for the reader. |
 | The task ends and nothing lands. The patch can still be downloaded. | apps/web/src/tasks/task-review.tsx:261 | **Fix:** 'lands' is a word the makers use. Say what it means for the reader. |
 | One file has to stay in. Reject to land none. | apps/web/src/tasks/task-review.tsx:297 | **Fix:** 'One file has to' states the system's rule. Tell the reader what to do: 'Add at least one step.'<br>**Fix:** 'land' is a word the makers use. Say what it means for the reader. |
-| Give an agent coding work. You check the plan, then review the changes. | apps/web/src/tasks/tasks-place.tsx:140 | **Fix:** 'You check' tells the reader what they do. Name the control or the result instead. |
+| On it. I'm working in a copy of | apps/web/src/tasks/work-card.tsx:139 | Look: 'On it' points at something this text never names. |
 | Connect it in Settings, Connectors, to see your workspace here. | apps/web/src/workspace/glance.tsx:152 | Look: 'Connect it' points at something this text never names. |
 | Its drafts stay there. A chat here can draft its own. | apps/web/src/workspace/item-offer.tsx:23 | Look: 'Its' points at something this text never names. |
 | It needs your answer or OK. | packages/contracts/src/glossary.ts:25 | Look: 'It' points at something this text never names. |

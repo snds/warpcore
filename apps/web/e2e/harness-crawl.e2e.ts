@@ -216,7 +216,7 @@ async function describe(page: Page, kind: Kind, depth: number | null): Promise<P
     .map((l) => l.trim().replace(/^- /, ""))
     .filter((l) => l.includes('"'));
   const text = await page.locator("body").innerText();
-  // A way back: Back, or closing the layer the place opens as (New task's Close or Cancel).
+  // A way back: Back, or closing the layer the place opens as (its Close or Cancel).
   const layer = page.getByRole("dialog").getByRole("button", { name: /^(Close|Cancel)$/ });
   const back = (await page.getByRole("button", { name: /^(Back|Go back)\b/ }).or(page.getByRole("link", { name: /^(Back|Go back)\b/ })).count()) + (LAYERS[kind] ? await layer.count() : 0);
   return { kind, route: SHAPE[kind], url: here.pathname + here.search, depth, way_back: back > 0, names, text, to: new Set() };

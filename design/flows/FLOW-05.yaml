@@ -4,15 +4,15 @@ id: FLOW-05
 job: JOB-06
 steps:
   - id: STEP-05.01
-    screen: SCR-tasks
-    action: "Start a new task from the board"
+    screen: SCR-new
+    action: "Pick the repo and say what's wanted"
+    failure: "the work can't start"
   - id: STEP-05.02
-    screen: SCR-task-new
-    action: "Say what, where and the cap; get a plan"
-    failure: "the plan can't be made"
+    screen: SCR-chat
+    action: "Answer its question in the chat"
   - id: STEP-05.03
-    screen: SCR-task
-    action: "Start it and answer its questions"
+    screen: SCR-chat
+    action: "See the changes when they're ready"
   - id: STEP-05.04
     screen: SCR-task-review
     action: "Read the changes and approve"

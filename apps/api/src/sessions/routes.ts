@@ -3,7 +3,8 @@ import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { AnswerAskRequest } from "@warpcore/contracts/connected-apps";
-import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, RewriteRequest, SearchQuery, SendMessageRequest, SessionsQuery, StartReplyRequest, UpdateSessionRequest, type ApiError } from "@warpcore/contracts";
+import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, SendMessageRequest, type ApiError } from "@warpcore/contracts";
+import { RewriteRequest, SearchQuery, SessionsQuery, StartReplyRequest, UpdateSessionRequest } from "@warpcore/contracts/session-requests";
 import type { AccessVariables } from "../access";
 import type { Replies } from "./replies";
 import type { SessionStore } from "./store";
@@ -118,8 +119,9 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     }
     const body = StartReplyRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c, "A reply needs an alias.");
-    const result = await replies.start(c.get("identity").sub, id.data, body.data.alias, c.get("identity"), { resume: body.data.resume === true });
+    const result = await replies.start(c.get("identity").sub, id.data, body.data.alias, c.get("identity"), { resume: body.data.resume === true, budgetId: body.data.budgetId });
     if ("reply" in result) return c.json({ reply: result.reply }, 202);
+    if ("work" in result) return c.json({ reply: null, work: result.work }, 202);
     switch (result.refused) {
       case "not_found":
         return notFound(c);
@@ -129,6 +131,8 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
         return invalid(c, "The newest message in this session isn't from a person.");
       case "not_local":
         return invalid(c, "Work conversations can only use a local model.");
+      case "work_unavailable":
+        return c.json<ApiError>({ error: { code: "conflict", message: result.message } }, 409);
       case "conflict":
         return c.json<ApiError>({ error: { code: "conflict", message: "This session already has a reply in progress." } }, 409);
     }
@@ -179,6 +183,16 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     if (!queue) return notFound(c);
     const next = replies.available() ? await replies.drainIdle(identity.sub, id.data, identity) : null;
     return c.json({ queue: next ? ((await store.queue(identity.sub, id.data)) ?? []) : queue, next });
+  });
+
+  /** The budget the chat's next reply would use, or why it would stop. */
+  app.get("/:id/budget", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const alias = c.req.query("alias");
+    if (!alias) return invalid(c, "`alias` says which job.");
+    const budget = await replies.budget(c.get("identity").sub, id.data, alias);
+    return budget ? c.json(budget) : notFound(c);
   });
 
   /** How full the chat's memory is, as an estimate, and what its last reply used (pi-desktop's context meter). */
