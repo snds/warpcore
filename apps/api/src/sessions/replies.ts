@@ -2,13 +2,15 @@ import { randomUUID } from "node:crypto";
 import { starterOf } from "@warpcore/contracts/starters";
 import { starterRule } from "./starter-rule";
 import { staysHere, type Citation, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session } from "@warpcore/contracts";
+import type { BudgetUse, ChatBudget } from "@warpcore/contracts/budgets";
 import type { Brains } from "../brain/service";
-import { GatewayError, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
+import { GatewayError, onlyAgents, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
 import { DATA_RULE, QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { fullness, promptFor, spoken, SUMMARISE_AFTER, SUMMARISE_BEFORE, stretchToSummarise, writeSummary, type Summary } from "./compactor";
 import { nameFor } from "./naming";
 import { writeNextSteps } from "./next-steps";
 import { rewriteDraft } from "./rewrite";
+import type { BudgetService, Choice } from "../budgets/service";
 import type { SessionStore } from "./store";
 import { tracer } from "../telemetry";
 
@@ -25,6 +27,7 @@ const FAILURE_TEXT = {
   gateway_error: "The model stopped responding. Try again, and it will use its fallback if it's still down.",
   // T1.8: nothing can answer, fallbacks included, so it promises none.
   models_unavailable: "Models are unavailable: the model gateway can't be reached. Your message is kept, so try again once it's back.",
+  budget_paused: "Paused: this chat's budget has stopped. Your message is kept.",
   internal: "Something went wrong on the server.",
 } as const;
 
@@ -59,6 +62,8 @@ type Running = Reply & {
   sources: Citation[] | null;
   /** Work conversations never reach a hosted provider (dec-08). */
   localOnly: boolean;
+  /** Who may answer, by the chat's budget. Null: anyone, in the order in Settings. */
+  agents: string[] | null;
   /** What this reply's model may call. */
   tools: ChatTool[];
   /** Continue: the words a cut-off reply had written, which this one carries on from. */
@@ -123,7 +128,7 @@ export function sourcesBlock(sources: Citation[]): string {
   return sources.map((s, i) => `[${i + 1}] ${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
-export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null) {
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Suggested next steps still being written, by the reply's message id: asked for, they're waited on. */
@@ -181,6 +186,13 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     setTimeout(() => replies.delete(reply.id), KEEP_FINISHED_MS).unref();
   };
 
+  /** The gateway for a reply and the small jobs that come with it: all of them stay inside its budget. */
+  const within = (reply: Running) => onlyAgents(gateway!, reply.agents);
+
+  /** Work conversations stay on this computer, so no budget has a say in them. */
+  const budgetFor = async (ownerSub: string, session: Session, alias: string, use: BudgetUse, once?: string): Promise<Choice | null> =>
+    budgets && session.partition !== "work" ? budgets.choose(ownerSub, { alias, use, projectId: session.projectId, picked: once ?? session.budgetId ?? null }) : null;
+
   const pausedFor = async (alias: string) => {
     const spend = await gateway!.spend().catch(() => null);
     return spend !== null && (spend.state === "paused" || spend.aliases.some((a) => a.alias === alias && a.state === "paused"));
@@ -199,7 +211,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const firstAsk = turns.find((m) => m.role === "user" && starterOf(m.content)?.typed !== "");
       const firstAnswer = turns.find((m) => m.role === "assistant" && firstAsk && m.seq > firstAsk.seq);
       if (!firstAsk || !firstAnswer) return;
-      const title = await nameFor(gateway, { taskTitle: null, firstAsk: firstAsk.content, firstAnswer: firstAnswer.content, alias: reply.alias, localOnly: reply.localOnly });
+      const title = await nameFor(gateway && within(reply), { taskTitle: null, firstAsk: firstAsk.content, firstAnswer: firstAnswer.content, alias: reply.alias, localOnly: reply.localOnly });
       if (title) await store.autoName(reply.ownerSub, reply.sessionId, title);
     } catch (err) {
       console.error(`naming a conversation failed: ${err instanceof Error ? err.name : "unknown"}`);
@@ -240,12 +252,12 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const fill = fullness(messages, summary);
       if (gateway && fill >= SUMMARISE_BEFORE) {
         emit(reply, { type: "phase", phase: "compacting" });
-        const written = await writeSummary(gateway, stretchToSummarise(messages, summary), summary, reply.alias, reply.localOnly);
+        const written = await writeSummary(within(reply), stretchToSummarise(messages, summary), summary, reply.alias, reply.localOnly);
         if (written) summary = await store.saveSummary(reply.sessionId, written, reply.alias);
       } else if (gateway && fill >= SUMMARISE_AFTER) {
         const before = summary;
         void reply.settled.then(async () => {
-          const written = await writeSummary(gateway, stretchToSummarise(messages, before), before, reply.alias, reply.localOnly);
+          const written = await writeSummary(within(reply), stretchToSummarise(messages, before), before, reply.alias, reply.localOnly);
           if (written) await store.saveSummary(reply.sessionId, written, reply.alias);
         });
       }
@@ -326,13 +338,13 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         let stream;
         emit(reply, { type: "phase", phase: "model" });
         try {
-          stream = await gateway!.stream(reply.alias, history, reply.abort.signal, options);
+          stream = await within(reply).stream(reply.alias, history, reply.abort.signal, options);
         } catch (err) {
           // A model that can't take tools refuses the whole request. It still answers, without them.
           if (!(offered.length && err instanceof GatewayError && err.code === "gateway_error")) throw err;
           tools = [];
           emit(reply, { type: "phase", phase: "retrying", attempt: 2 });
-          stream = await gateway!.stream(reply.alias, history, reply.abort.signal, { localOnly: reply.localOnly });
+          stream = await within(reply).stream(reply.alias, history, reply.abort.signal, { localOnly: reply.localOnly });
         }
         route = { model: stream.model, routing: stream.routing };
         emit(reply, { type: "routing", alias: reply.alias, model: stream.model, routing: stream.routing });
@@ -426,7 +438,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const turns = (await store.messages(reply.ownerSub, reply.sessionId, { after: Math.max(0, message.seq - 20) })) ?? [];
       const ask = [...turns].reverse().find((m) => m.role === "user" && m.status === "complete");
       if (!ask) return [];
-      const steps = await writeNextSteps(gateway!, reply.alias, spoken(ask), message.content, reply.localOnly);
+      const steps = await writeNextSteps(within(reply), reply.alias, spoken(ask), message.content, reply.localOnly);
       if (steps.length) await store.setSuggestions(reply.sessionId, message.id, steps);
       return steps;
     })().catch(() => [] as string[]);
@@ -484,7 +496,19 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const known = gateway.aliases().find((a) => a.alias === alias);
       if (!known) return null;
       if (session.partition === "work" && !staysHere(known)) return "not_local";
-      return rewriteDraft(gateway, alias, draft, session.partition === "work");
+      const choice = await budgetFor(ownerSub, session, alias, "chats");
+      // Its budget has stopped, and a tidier draft isn't worth asking about.
+      if (choice && "paused" in choice) return null;
+      return rewriteDraft(onlyAgents(gateway, choice?.agents ?? null), alias, draft, session.partition === "work");
+    },
+
+    /** What the chat's next reply would use. Null: it isn't the owner's. */
+    async budget(ownerSub: string, sessionId: string, alias: string): Promise<ChatBudget | null> {
+      const session = await store.get(ownerSub, sessionId);
+      if (!session) return null;
+      const choice = await budgetFor(ownerSub, session, alias, "chats");
+      if (!choice) return { budget: null, paused: null };
+      return "paused" in choice ? { budget: null, paused: choice.paused } : { budget: choice.budget, paused: null };
     },
 
     /** pi-desktop's context meter: how full the prompt is (an estimate), and what the last reply used. */
@@ -503,7 +527,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       };
     },
 
-    async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null, opts: { resume?: boolean } = {}): Promise<StartResult> {
+    async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null, opts: { resume?: boolean; budgetId?: string; use?: BudgetUse } = {}): Promise<StartResult> {
       const known = gateway?.aliases().find((a) => a.alias === alias);
       if (!known) return { refused: "unknown_alias" };
       const session = await store.get(ownerSub, sessionId);
@@ -533,6 +557,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         projectId: session.projectId,
         sources: null,
         localOnly: session.partition === "work",
+        agents: null,
         tools: chatTools.filter((tool) => tool.allowed?.(session) ?? true),
         resumeFrom,
         events: [{ type: "phase", phase: "starting" }],
@@ -555,7 +580,17 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         "warpcore.continued": resumeFrom !== null,
       });
       void t
-        .within(span, () => prepare(reply, messages!).then((history) => run(reply, history)))
+        .within(span, async () => {
+          const choice = await budgetFor(ownerSub, session, alias, opts.use ?? "chats", opts.budgetId).catch((err: unknown) => {
+            console.error(`choosing a budget failed: ${err instanceof Error ? err.name : "unknown"}`);
+            // Going on without one could spend what the person meant to keep.
+            return "failed" as const;
+          });
+          if (choice === "failed") return finish(reply, "failed", { type: "error", code: "internal", message: FAILURE_TEXT.internal, partial: null });
+          if (choice && "paused" in choice) return finish(reply, "failed", { type: "error", code: "budget_paused", message: FAILURE_TEXT.budget_paused, partial: null });
+          reply.agents = choice?.agents ?? null;
+          await run(reply, await prepare(reply, messages!));
+        })
         // Whatever happened, the reply is a message now, or nothing: no draft stays to be recovered twice.
         .finally(() => dropDraft(reply))
         .finally(() => {

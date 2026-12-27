@@ -118,7 +118,7 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     }
     const body = StartReplyRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c, "A reply needs an alias.");
-    const result = await replies.start(c.get("identity").sub, id.data, body.data.alias, c.get("identity"), { resume: body.data.resume === true });
+    const result = await replies.start(c.get("identity").sub, id.data, body.data.alias, c.get("identity"), { resume: body.data.resume === true, budgetId: body.data.budgetId });
     if ("reply" in result) return c.json({ reply: result.reply }, 202);
     switch (result.refused) {
       case "not_found":
@@ -179,6 +179,16 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     if (!queue) return notFound(c);
     const next = replies.available() ? await replies.drainIdle(identity.sub, id.data, identity) : null;
     return c.json({ queue: next ? ((await store.queue(identity.sub, id.data)) ?? []) : queue, next });
+  });
+
+  /** The budget the chat's next reply would use, or why it would stop. */
+  app.get("/:id/budget", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const alias = c.req.query("alias");
+    if (!alias) return invalid(c, "`alias` says which job.");
+    const budget = await replies.budget(c.get("identity").sub, id.data, alias);
+    return budget ? c.json(budget) : notFound(c);
   });
 
   /** How full the chat's memory is, as an estimate, and what its last reply used (pi-desktop's context meter). */

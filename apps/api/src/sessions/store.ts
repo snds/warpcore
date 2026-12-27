@@ -32,6 +32,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   kind: row.kind,
   namedBy: row.namedBy,
   movedToId: row.movedToId,
+  budgetId: row.budgetId,
   partition: row.partition,
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
@@ -183,6 +184,7 @@ export function createSessionStore(db: Db) {
           // A person's name always wins (E.1, rule 1): once they name it, Warpcore never renames it.
           ...(change.title !== undefined && { title: change.title, namedBy: "person" as const }),
           ...(moving && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
+          ...(change.budgetId !== undefined && { budgetId: change.budgetId }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
         })

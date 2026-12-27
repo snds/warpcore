@@ -4,7 +4,7 @@ import type { AutomationRow } from "./store";
 
 /** What a check-in needs from the chat: starting a reply, and the aliases it may answer with. */
 export type CheckinReplies = {
-  start(ownerSub: string, sessionId: string, alias: string): Promise<{ reply: unknown } | { refused: string }>;
+  start(ownerSub: string, sessionId: string, alias: string, identity?: null, opts?: { use?: "automations" }): Promise<{ reply: unknown } | { refused: string }>;
 };
 
 /** Check-ins answer with the general alias when there is one, else the first the gateway offers. */
@@ -31,7 +31,7 @@ export function checkinRunner(parts: { sessions: SessionStore; replies: CheckinR
     if (row.projectId) await parts.sessions.update(row.ownerSub, session.id, { projectId: row.projectId }).catch(() => null);
     const message = await parts.sessions.append(row.ownerSub, session.id, { role: "user", content: question, alias });
     if (!message) return { outcome: "failed", message: REFUSED.not_found!, sessionId: session.id };
-    const started = await parts.replies.start(row.ownerSub, session.id, alias);
+    const started = await parts.replies.start(row.ownerSub, session.id, alias, null, { use: "automations" });
     if ("refused" in started) return { outcome: "failed", message: REFUSED[started.refused] ?? "It couldn't ask.", sessionId: session.id };
     return { outcome: "asked", message: question, sessionId: session.id };
   };

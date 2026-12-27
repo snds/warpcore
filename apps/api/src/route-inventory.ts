@@ -241,6 +241,9 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/providers/openrouter/callback": { who: "owner", nonOwner: 302 },
 
   "GET /api/usage": viewer,
+  "GET /api/budgets": viewer,
+  "PUT /api/budgets": viewer,
+  "GET /api/sessions/:id/budget": viewer,
   "GET /api/spend": viewer,
   "GET /api/spend/caps": viewer,
   "PUT /api/spend/caps": owner,

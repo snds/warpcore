@@ -83,6 +83,8 @@ export const Session = z.object({
   updatedAt: z.string().datetime(),
   pinnedAt: z.string().datetime().nullable().default(null),
   archivedAt: z.string().datetime().nullable().default(null),
+  /** The budget picked for this chat, or null for the first that covers it. */
+  budgetId: z.string().uuid().nullable().optional(),
   /** Only the list reports this: a reply under way, or a person's turn left with no answer. */
   replyState: z.enum(["running", "failed"]).nullable().default(null),
   /** One of its tasks waits on a person, with a question or changes to review. Server state, so it's the same on every device. */
@@ -115,6 +117,8 @@ export const UpdateSessionRequest = z
     projectId: z.string().uuid().nullable().optional(),
     pinned: z.boolean().optional(),
     archived: z.boolean().optional(),
+    /** The budget this chat uses. Null: the first that covers it. */
+    budgetId: z.string().uuid().nullable().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");
@@ -364,6 +368,8 @@ export const StartReplyRequest = z.object({
   alias: storableText(100),
   /** Continue: pick up a reply that was cut off, keeping what it had written, instead of answering again. */
   resume: z.boolean().optional(),
+  /** Go on with this budget, for this reply only: what the person picked when theirs stopped. */
+  budgetId: z.string().uuid().optional(),
 });
 export type StartReplyRequest = z.infer<typeof StartReplyRequest>;
 
@@ -543,8 +549,9 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   /** `partial` is what was stored of the text so far. */
   z.object({
     type: z.literal("error"),
-    /** `models_unavailable` (T1.8): the model gateway can't be reached at all, so no fallback can answer either. */
-    code: z.enum(["budget_exceeded", "gateway_error", "models_unavailable", "internal"]),
+    /** `budget_paused`: no model was asked. GET /api/sessions/:id/budget says why, and what to go on with.
+     * `models_unavailable` (T1.8): the model gateway can't be reached at all, so no fallback can answer either. */
+    code: z.enum(["budget_exceeded", "budget_paused", "gateway_error", "models_unavailable", "internal"]),
     message: z.string(),
     partial: Message.nullable(),
   }),

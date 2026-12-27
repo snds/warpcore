@@ -72,6 +72,7 @@ import { createAutomationStore } from "./automations/store";
 import { type AutomationRuntime, createScheduler } from "./automations/scheduler";
 import { createBrains } from "./brain/service";
 import { CLAUDE_CODE } from "./local/models/claude-code";
+import { createBudgets } from "./budgets/service";
 import { countedGateway, createUsageCounts } from "./usage/counts";
 import { createUsage, serverAgents } from "./usage/service";
 import { createContinue } from "./projects/continue";
@@ -302,6 +303,7 @@ const app = createApp(
   config.github !== null,
   connectedApps,
   usage,
+  localModels ? createBudgets({ db, usage: usage.read, can: localModels.can }) : null,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
