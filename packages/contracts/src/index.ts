@@ -55,7 +55,7 @@ export const ApiError = z.object({
 export type ApiError = z.infer<typeof ApiError>;
 
 /** Postgres can't store a NUL character in text, so it never gets that far. */
-const storableText = (max: number) =>
+export const storableText = (max: number) =>
   z
     .string()
     .min(1)
@@ -107,32 +107,6 @@ export const CreateSessionRequest = z.object({
   partition: Partition.default("personal"),
 });
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>;
-
-/** PATCH /api/sessions/:id. Partition isn't here, because it never changes. */
-export const UpdateSessionRequest = z
-  .object({
-    title: storableText(200).optional(),
-    projectTag: storableText(100).nullable().optional(),
-    /** Moves the conversation into a project, or out of every project with null (D17). Its tasks and docs follow. */
-    projectId: z.string().uuid().nullable().optional(),
-    pinned: z.boolean().optional(),
-    archived: z.boolean().optional(),
-    /** The budget this chat uses. Null: the first that covers it. */
-    budgetId: z.string().uuid().nullable().optional(),
-  })
-  .strict()
-  .refine((v) => Object.keys(v).length > 0, "nothing to change");
-export type UpdateSessionRequest = z.infer<typeof UpdateSessionRequest>;
-
-/** GET /api/sessions */
-export const SessionsQuery = z.object({
-  archived: z.enum(["true", "false"]).optional(),
-});
-
-/** GET /api/sessions/search */
-export const SearchQuery = z.object({
-  q: storableText(200),
-});
 
 /** A conversation that matched, and the message text that did, if it wasn't only the title. */
 export const SearchResult = z.object({
@@ -359,20 +333,6 @@ export const MessagesQuery = z.object({
 });
 export type MessagesQuery = z.infer<typeof MessagesQuery>;
 
-/** POST /api/sessions/:id/replies. Answers the session's newest message. */
-/** pi-desktop's rewrite-my-prompt. */
-export const RewriteRequest = z.object({ draft: z.string().trim().min(1).max(8_000), alias: z.string().min(1).max(100) }).strict();
-export type RewriteRequest = z.infer<typeof RewriteRequest>;
-
-export const StartReplyRequest = z.object({
-  alias: storableText(100),
-  /** Continue: pick up a reply that was cut off, keeping what it had written, instead of answering again. */
-  resume: z.boolean().optional(),
-  /** Go on with this budget, for this reply only: what the person picked when theirs stopped. */
-  budgetId: z.string().uuid().optional(),
-});
-export type StartReplyRequest = z.infer<typeof StartReplyRequest>;
-
 /** What can be asked for: a task, what normally answers it, and what answers when that can't. */
 export const AliasInfo = z.object({
   alias: z.string(),
@@ -558,6 +518,7 @@ export const ReplyEvent = z.discriminatedUnion("type", [
 ]);
 export type ReplyEvent = z.infer<typeof ReplyEvent>;
 
+export type * from "./session-requests";
 export * from "./engine";
 
 export * from "./sources";
