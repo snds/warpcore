@@ -22,4 +22,4 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: snds/workspace/.github/actions/review-harness@32ac85cbdddee756458177d001ba3bddc2bc4390
+      - uses: snds/workspace/.github/actions/review-harness@831eabd1792eec3af3dcfe222252e9d9566fd45d
