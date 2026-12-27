@@ -7,6 +7,7 @@ import { chatGptModels, createChatGpt, type ChatGptParts } from "./chatgpt";
 import { createClaudeCode } from "./claude-code";
 import { downloadCodex } from "./codex-program";
 import { createCopilot } from "./copilot";
+import { createGrok } from "./grok";
 import { noHelper } from "./helper";
 import { createLocalModels } from "./models";
 import { ask } from "./programs";
@@ -195,6 +196,7 @@ describe("a ChatGPT plan among the models here", () => {
       claudeCode: createClaudeCode({ folder: join(dir, "claude"), parts: { find: async () => null, ask, spawn: () => { throw new Error("no"); } } }),
       chatGpt: gpt,
       copilot: createCopilot({ folder: join(dir, "copilot"), parts: { own: async () => null, download: () => Promise.reject(new Error("no")) } }),
+      grok: createGrok({ folder: join(dir, "grok"), parts: { own: async () => null, download: () => Promise.reject(new Error("no")) } }),
       helper: noHelper(),
       signedInUrl: "http://127.0.0.1:47310/signed-in/openrouter",
       look: async () => [],

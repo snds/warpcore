@@ -9,6 +9,7 @@ import { CLOUD, JOBS, wireModel, type CloudProvider } from "./catalog";
 import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
 import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
 import { COPILOT, copilotModels, type CopilotPlan } from "./copilot";
+import { GROK, grokModels, type GrokPlan } from "./grok";
 import { fromOpenRouter, type Reading } from "../../usage/limits";
 import type { Agent } from "../../usage/service";
 import type { KeyRoute } from "../tasks/model-door";
@@ -21,7 +22,7 @@ const VERIFY_MS = 15_000;
 const APPS_STALE_MS = 30_000;
 const MAX_CUSTOM = 10;
 const SIGN_IN_MS = 10 * 60_000;
-/** What's on this computer goes first: Claude Code, ChatGPT and Copilot plans, then the models that run here. The person can change it in Settings. */
+/** What's on this computer goes first: Claude Code, ChatGPT, Copilot and Grok Build plans, then the models that run here. The person can change it in Settings. */
 const FIRST = [CLAUDE_CODE, CHATGPT, COPILOT, "ollama", "lmstudio"];
 
 /** One provider, one job: everything it takes to ask it. */
@@ -30,7 +31,7 @@ type Route = {
   alias: string;
   model: string;
   local: boolean;
-  /** An OpenAI-compatible address. Null: a program on this computer, Claude Code, Codex or Copilot. */
+  /** An OpenAI-compatible address. Null: a program on this computer, Claude Code, Codex, Copilot or Grok Build. */
   http: { baseUrl: string; key: string | null; wire: string; plan: ProviderPlan; price: { input: number; output: number } | null } | null;
 };
 type View = { list: ProviderList; routes: Record<string, Route[]> };
@@ -42,6 +43,7 @@ const USAGE_PAGES: Record<string, string> = {
   [CLAUDE_CODE]: "https://claude.ai/settings/usage",
   [CHATGPT]: "https://chatgpt.com/codex/settings/usage",
   [COPILOT]: "https://github.com/settings/copilot",
+  [GROK]: "https://grok.com/?_s=usage",
   openrouter: "https://openrouter.ai/settings/keys",
 };
 
@@ -55,6 +57,7 @@ export function createLocalModels({
   claudeCode,
   chatGpt,
   copilot,
+  grok,
   helper,
   signedInUrl,
   fetchFn = fetch,
@@ -65,6 +68,7 @@ export function createLocalModels({
   claudeCode: ClaudeCode;
   chatGpt: ChatGpt;
   copilot: CopilotPlan;
+  grok: GrokPlan;
   helper: Helper;
   /** Where a sign-in in the person's own browser comes back to. */
   signedInUrl: string;
@@ -73,9 +77,10 @@ export function createLocalModels({
 }) {
   const store = createModelStore(file, sealer);
   /** The plans signed in to from here. Letting go of one ends its sign-in. */
-  const plans: { id: string; label: string; plan: ChatGpt | CopilotPlan; aliases: { alias: string; model: string }[] }[] = [
+  const plans: { id: string; label: string; plan: ChatGpt | CopilotPlan | GrokPlan; aliases: { alias: string; model: string }[] }[] = [
     { id: CHATGPT, label: "ChatGPT", plan: chatGpt, aliases: chatGptModels },
     { id: COPILOT, label: "GitHub Copilot", plan: copilot, aliases: copilotModels },
+    { id: GROK, label: "Grok Build", plan: grok, aliases: grokModels },
   ];
   const planBy = (id: string) => plans.find((it) => it.id === id)?.plan;
   let apps: ModelApp[] = [];
@@ -456,13 +461,14 @@ export function createLocalModels({
     const state = await store.read();
     const claude = claudeCode.status();
     const off = claude.state === "ready" && (state.off.includes(CLAUDE_CODE) || state.hidden.includes(CLAUDE_CODE));
-    const planNow = (id: string, plan: ChatGpt | CopilotPlan) => {
+    const planNow = (id: string, plan: ChatGpt | CopilotPlan | GrokPlan) => {
       const it = plan.status();
       return { ...it, state: it.state === "ready" && (state.off.includes(id) || state.hidden.includes(id)) ? ("off" as const) : it.state };
     };
     return {
       chatGpt: planNow(CHATGPT, chatGpt),
       copilot: planNow(COPILOT, copilot),
+      grok: planNow(GROK, grok),
       claudeCode: { ...claude, state: off ? "off" : claude.state },
       apps: apps.map((it) => ({ id: it.id, state: it.state, models: it.models.length })),
       helper: helper.status(),
@@ -481,7 +487,8 @@ export function createLocalModels({
     claudeProgram: () => (view.list.providers.some((it) => it.id === CLAUDE_CODE && it.connected) ? claudeCode.program() : null),
     /** Codex, for work in a repo, while ChatGPT is signed in and in use here. */
     codexProgram: async () => (view.list.providers.some((it) => it.id === CHATGPT && it.connected) ? chatGpt.forWork() : null),
-    /** Copilot, for work in a repo, while it's signed in and in use here. */
+    /** Grok Build and Copilot, for work in a repo, while they're signed in and in use here. */
+    grokProgram: async () => (view.list.providers.some((it) => it.id === GROK && it.connected) ? grok.forWork() : null),
     copilotProgram: async () => (view.list.providers.some((it) => it.id === COPILOT && it.connected) ? copilot.forWork() : null),
     /** The same Codex, for OpenRouter's models. It needs no ChatGPT sign-in. */
     codex: chatGpt.worker,
@@ -517,6 +524,11 @@ export function createLocalModels({
       copilot: async () => {
         await wanted(COPILOT);
         copilot.signIn();
+        return status();
+      },
+      grok: async () => {
+        await wanted(GROK);
+        grok.signIn();
         return status();
       },
       install: async () => {

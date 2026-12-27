@@ -19,6 +19,10 @@ export type ChatGptState = z.infer<typeof ChatGptState>;
 export const CopilotState = ChatGptState;
 export type CopilotState = z.infer<typeof CopilotState>;
 
+/** The person's Grok Build plan (Cursor, until November 2026), through its maker's own program. */
+export const GrokState = ChatGptState;
+export type GrokState = z.infer<typeof GrokState>;
+
 /** GET /api/this-computer, and what each POST under it returns: what can answer chats from this computer. Desktop app only. */
 export const ThisComputer = z.object({
   claudeCode: z.object({
@@ -39,6 +43,14 @@ export const ThisComputer = z.object({
   copilot: z.object({
     state: CopilotState,
     /** GitHub's sign-in page, while it waits, for when the browser didn't open by itself. */
+    signInUrl: z.string().url().nullable(),
+    failed: z.enum(["sign-in", "install"]).nullable(),
+    /** How far the download is, 0 to 1, while installing. */
+    progress: z.number().nullable(),
+  }),
+  grok: z.object({
+    state: GrokState,
+    /** Its maker's sign-in page, while it waits, for when the browser didn't open by itself. */
     signInUrl: z.string().url().nullable(),
     failed: z.enum(["sign-in", "install"]).nullable(),
     /** How far the download is, 0 to 1, while installing. */

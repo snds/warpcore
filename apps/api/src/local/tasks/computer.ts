@@ -10,22 +10,25 @@ import { DATA_RULE } from "../../prompt/quote";
 import { claudeModelFor } from "../models/claude-code";
 import { EFFORT } from "../models/chatgpt";
 import { type CopilotHome, copilotEnv, homeOf, prepare, SERVE } from "../models/copilot-session";
+import { ALONE, GROK_EFFORT } from "../models/grok";
+import { type GrokHome, grokEnv, grokHome, prepareGrok } from "../models/grok-session";
 import { ask, environment, findProgram } from "../models/programs";
 import { NO_AGENT, type Worker } from "./agents";
 import { HELD, judgeArgs, profileFlags, readable, tryArgs, workArgs } from "./codex-limits";
 import { COPILOT_TOOLS, type CopilotJob, limitsHold, sandboxFor, through } from "./copilot-run";
+import { GROK_SANDBOX, type GrokJob, grokHolds, handOver, repoArgs, repoEnv, throughGrok } from "./grok-run";
 import { type Running, start } from "./run";
 
 /**
  * Tasks on the person's own computer, with no server and no VM. Each one gets a new copy of its repo in a folder of
  * its own, and the person's own agent works in it, signed in as the person: Claude Code, OpenAI's
- * Codex for a ChatGPT plan, or GitHub's Copilot. What it changed leaves as a diff, as from a VM, and the person's own
+ * Codex for a ChatGPT plan, GitHub's Copilot, or Grok Build. What it changed leaves as a diff, as from a VM, and the person's own
  * copy of the repo is never touched.
  *
  * This holds less than a VM does, and Anthropic says so of its sandbox (code.claude.com/docs/en/sandboxing). What
  * there is: file tools stay in the task's folder, commands run in the agent's own sandbox (no writes outside, no reads
  * from the home folder, no network but npm). Where that sandbox doesn't exist, Claude Code gets no commands at all,
- * and Codex and Copilot don't work in a repo.
+ * and the others don't work in a repo. Grok Build gets no commands anywhere (grok-run.ts).
  */
 
 /** The first with every setting below. An older one would skip those it doesn't know, and say nothing. */
@@ -123,6 +126,8 @@ export type ComputerParts = {
   chatGpt?: () => Promise<{ file: string; home: string } | null>;
   /** Copilot's file and its folder, once it's signed in. */
   copilot?: () => Promise<CopilotHome | null>;
+  /** Grok Build's file and its folder, once it's signed in. */
+  grok?: () => Promise<GrokHome | null>;
   /** The same Codex with OpenRouter's models. Its key isn't here: Warpcore's own door to the models has it (model-door.ts). */
   openRouter?: { codex: () => Promise<string>; url: () => Promise<string>; blocked: () => string | null };
   /** The person's own copy of a repo, by `owner/name`, for when the network is away. */
@@ -139,7 +144,7 @@ export type ComputerParts = {
 type Codex = { file: string; home: string; /** Kept from commands, and there to try that with. */ secret: string; model: (alias: string) => string[]; env: Record<string, string> };
 export type OnComputer = { place: EnginePlace; blocked: Worker["blocked"] };
 
-export function createComputer(root: string, { claude, chatGpt = async () => null, copilot = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; copilot: OnComputer; openRouter: OnComputer; stop: () => void } {
+export function createComputer(root: string, { claude, chatGpt = async () => null, copilot = async () => null, grok = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; copilot: OnComputer; grok: OnComputer; openRouter: OnComputer; stop: () => void } {
   const open = new Map<string, { stop: () => Promise<void>; kill: () => void }>();
   // Left by a run that ended with the app. One server holds this computer's folder, so nothing here is in use.
   const swept = rm(root, { recursive: true, force: true }).catch(() => undefined);
@@ -157,6 +162,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
   /** Each task's Codex, by its folder, from when it was last looked for: a command can't wait to be told. */
   const codexOf = new Map<string, Codex>();
   const copilotOf = new Map<string, CopilotHome>();
+  const grokOf = new Map<string, GrokHome>();
 
   const folderOf = (sandbox: Pick<SandboxHandle, "workdir">) => dirname(sandbox.workdir);
 
@@ -210,6 +216,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         open.delete(id);
         codexOf.delete(workdir);
         copilotOf.delete(workdir);
+        grokOf.delete(workdir);
         // A program that's still closing can hold a file for a moment.
         await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
       };
@@ -281,6 +288,8 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
           if (codex) return track(start(codex.file, args, { cwd, env: { ...taskEnv(scratch), TMPDIR: scratch, CODEX_HOME: codex.home, NO_COLOR: "1", ...codex.env, ...env }, ...input }));
           const pilot = name === "copilot" ? copilotOf.get(workdir) : null;
           if (pilot) return track(start(pilot.file, SERVE, { cwd, env: { ...copilotEnv(pilot.folder, { ...taskEnv(scratch), TMPDIR: scratch }), ...env }, ...input, through: through(pilot.folder) }));
+          const build = name === "grok" ? grokOf.get(workdir) : null;
+          if (build) return track(start(build.file, args, { cwd, env: { ...grokEnv(build.folder, taskEnv(scratch)), ...env }, ...input, through: throughGrok }));
           throw new Error("not a command for this computer");
         },
       };
@@ -385,9 +394,51 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
     },
   };
 
+  const grokHere = (sandbox: Pick<SandboxHandle, "workdir">) => {
+    const build = grokOf.get(sandbox.workdir);
+    if (!build) throw new Error(noCodex("Grok Build"));
+    return build;
+  };
+  const LINES = ["--verbatim", "--output-format", "streaming-messages-json"];
+  const withGrok: OnComputer = {
+    place: {
+      async work(sandbox, alias, prompt) {
+        const { folder } = grokHere(sandbox);
+        await prepareGrok(folder, GROK_SANDBOX);
+        const files = await handOver(folder, [prompt]);
+        const job: GrokJob = { folder, files };
+        return {
+          command: ["grok", "--prompt-file", files[0]!, "--rules", noteFor(false), "--reasoning-effort", GROK_EFFORT[alias] ?? "medium", ...LINES, ...(await repoArgs(grokHome(folder)))],
+          options: { cwd: sandbox.workdir, env: repoEnv(grokHome(folder)), input: JSON.stringify(job) },
+        };
+      },
+      async judge(sandbox, _alias, prompt, system) {
+        const { folder } = grokHere(sandbox);
+        const files = await handOver(folder, [prompt, system]);
+        const job: GrokJob = { folder, files, plain: true };
+        return { command: ["grok", "--prompt-file", files[0]!, "--system-prompt-file", files[1]!, "--reasoning-effort", "low", ...LINES, ...ALONE], options: { cwd: join(folderOf(sandbox), "scratch"), input: JSON.stringify(job) } };
+      },
+      patch: claudePlace.patch,
+    },
+    async blocked(sandbox) {
+      const cannot = noCodex("Grok Build");
+      if (platform === "win32") return cannot;
+      try {
+        const build = await grok();
+        if (!build) return NO_AGENT;
+        grokOf.set(sandbox.workdir, build);
+        const run = (home: string, args: string[]) => sandbox.exec(["grok", ...args], { cwd: sandbox.workdir, env: { GROK_HOME: home, ...repoEnv(home) }, input: JSON.stringify({ folder: dirname(home), files: [] } satisfies GrokJob) });
+        return (await grokHolds({ run, work: sandbox.workdir, home: grokHome(join(folderOf(sandbox), "try")) })) ? null : cannot;
+      } catch {
+        return cannot;
+      }
+    },
+  };
+
   return {
     sandboxes,
     copilot: withCopilot,
+    grok: withGrok,
     claude: {
       place: claudePlace,
       async blocked() {

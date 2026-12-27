@@ -11,6 +11,7 @@ import { CLOUD } from "./catalog";
 import { asPrompt, createClaudeCode, readLine, signInState } from "./claude-code";
 import { createChatGpt } from "./chatgpt";
 import { createCopilot } from "./copilot";
+import { createGrok } from "./grok";
 import { noHelper, type Helper } from "./helper";
 import { createLocalModels } from "./models";
 import { ask, command, environment } from "./programs";
@@ -84,6 +85,7 @@ const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatG
     claudeCode: over.claude ?? (await claude("ok", false)),
     chatGpt: over.chatGpt ?? createChatGpt({ folder: join(dir, "chatgpt"), parts: { find: async () => null, own: async () => null, download: () => Promise.reject(new Error("no")) } }),
     copilot: createCopilot({ folder: join(dir, "copilot"), parts: { own: async () => null, download: () => Promise.reject(new Error("no")) } }),
+    grok: createGrok({ folder: join(dir, "grok"), parts: { own: async () => null, download: () => Promise.reject(new Error("no")) } }),
     helper: over.helper ?? noHelper(),
     signedInUrl: "http://127.0.0.1:47310/signed-in/openrouter",
     fetchFn: over.fetchFn ?? (async () => words("hello")),

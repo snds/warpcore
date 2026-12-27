@@ -1,14 +1,14 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { access, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { CopilotState, ThisComputer } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
 import { fromCopilot, type Reading } from "../../usage/limits";
 import { asPrompt } from "./claude-code";
 import { downloadCopilot, ownCopilot } from "./copilot-program";
 import { askCopilot, type CopilotHome, copilotEnv, homeOf, prepare, startCopilot, talk } from "./copilot-session";
+import { createPlanProgram } from "./plan-program";
 import { command } from "./programs";
 
 /**
@@ -20,9 +20,6 @@ export const COPILOT = "copilot";
 /** GitHub picks the model for each question, so every job is the same here. */
 export const copilotModels = ["general", "coding", "strongest"].map((alias) => ({ alias, model: `${COPILOT}/auto` }));
 
-const LOOK_AGAIN_MS = 5 * 60_000;
-const SIGN_IN_MS = 10 * 60_000;
-const DOWNLOAD_MS = 30 * 60_000;
 const SIGN_IN_PAGE = /https:\/\/github\.com\/login\/\S+/;
 
 const Delta = z.object({ messageId: z.string(), deltaContent: z.string() });
@@ -34,14 +31,6 @@ export function createCopilot({ folder, fetchFn = fetch, parts = { own: ownCopil
   const programs = join(folder, "program");
   /** Written when a sign-in finishes, so an app without one never starts the program to ask. */
   const signedInOnce = join(folder, "signed-in");
-  let state: Exclude<CopilotState, "off"> = "signed-out";
-  let signInUrl: string | null = null;
-  let failed: ThisComputer["copilot"]["failed"] = null;
-  let progress: number | null = null;
-  let lookedAt = 0;
-  let looking: Promise<void> | null = null;
-  let busy: AbortController | null = null;
-
   const here = async (): Promise<CopilotHome | null> => {
     const file = await parts.own(programs);
     return file ? { file, folder } : null;
@@ -63,103 +52,42 @@ export function createCopilot({ folder, fetchFn = fetch, parts = { own: ownCopil
   const signedIn = async (): Promise<boolean> =>
     (await access(signedInOnce).then(() => true, () => false)) && about((copilot) => copilot.signedIn());
 
-  const look = (): Promise<void> =>
-    (looking ??= (async () => {
-      if (busy) return;
-      const is = await signedIn().catch(() => false);
-      if (busy) return;
-      state = is ? "ready" : "signed-out";
-      if (is) failed = null;
-      lookedAt = Date.now();
-    })().finally(() => (looking = null)));
-
-  const program = async (signal: AbortSignal): Promise<string> => {
-    const own = await parts.own(programs);
-    if (own) return own;
-    state = "installing";
-    progress = 0;
-    try {
+  const { doubt, ...plan } = createPlanProgram({
+    own: () => parts.own(programs),
+    download: async (getting) => {
       // What an older version unpacked, which no version reads again.
       await rm(join(folder, "cache"), { recursive: true, force: true });
-      return await parts.download(programs, { fetchFn, signal: AbortSignal.any([signal, AbortSignal.timeout(DOWNLOAD_MS)]), onProgress: (part) => (progress = part) });
-    } catch (err) {
-      failed = "install";
-      throw err;
-    } finally {
-      progress = null;
-    }
-  };
-
-  const signInNow = async (signal: AbortSignal) => {
-    const file = await program(signal);
-    state = "signing-in";
-    let child: ChildProcess | null = null;
-    try {
+      return parts.download(programs, { fetchFn, ...getting });
+    },
+    startSignIn: async (file, signal) => {
       await prepare(folder);
       const it = command(file, ["login", "--web-flow"]);
-      // It opens the browser by itself, and says the address for when that didn't work.
-      child = spawn(it.file, it.args, { ...it.options, env: copilotEnv(folder) as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], signal: AbortSignal.any([signal, AbortSignal.timeout(SIGN_IN_MS)]) });
-      let said = "";
-      const hear = (text: string) => {
-        said = (said + text).slice(-4000);
-        signInUrl ??= SIGN_IN_PAGE.exec(said)?.[0] ?? null;
-      };
-      child.stdout!.setEncoding("utf8").on("data", hear);
-      child.stderr!.setEncoding("utf8").on("data", hear);
-      const code = await new Promise<number | null>((resolve, reject) => child!.once("error", reject).once("close", resolve));
-      if (code !== 0) throw new Error("the sign-in ended");
-      await writeFile(signedInOnce, "");
-    } catch (err) {
-      failed = "sign-in";
-      throw err;
-    } finally {
-      signInUrl = null;
-      child?.kill();
-    }
-  };
+      return spawn(it.file, it.args, { ...it.options, env: copilotEnv(folder) as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], signal });
+    },
+    page: SIGN_IN_PAGE,
+    signedIn,
+    done: () => writeFile(signedInOnce, ""),
+  });
 
   /** Whether the person has a Copilot of their own signed in, which may share the kept sign-in with this one. */
   const theirs = async () => /"login"|lastLoggedInUser/.test(await readFile(join(personHome, ".copilot", "config.json"), "utf8").catch(() => ""));
 
   return {
-    look,
-    status: () => ({ state, signInUrl, failed, progress }),
-    ready: () => state === "ready",
-    refresh: async () => {
-      if (Date.now() - lookedAt > LOOK_AGAIN_MS) await look();
-    },
-
-    /** Gets Copilot first if it isn't here, then opens GitHub's sign-in. It goes on by itself; `status` says how far. */
-    signIn(): void {
-      if (busy) return;
-      const mine = new AbortController();
-      busy = mine;
-      failed = null;
-      state = "signing-in";
-      void signInNow(mine.signal)
-        .catch(() => undefined)
-        .finally(async () => {
-          busy = null;
-          await looking;
-          await look();
-        });
-    },
+    ...plan,
 
     /** Ends the sign-in, unless the person's own Copilot uses it too. Then this only lets go of it. */
     async signOut(): Promise<void> {
-      busy?.abort();
-      if (state === "ready" && !(await theirs())) await about((copilot) => copilot.call("account.logoutCurrent")).catch(() => undefined);
+      plan.stop();
+      if (plan.ready() && !(await theirs())) await about((copilot) => copilot.call("account.logoutCurrent")).catch(() => undefined);
       await Promise.all([rm(signedInOnce, { force: true }), rm(join(homeOf(folder), "config.json"), { force: true })]);
-      await look();
+      await plan.look();
     },
 
     /** What's left of the plan, as Copilot reads it from GitHub. It asks no model anything. */
     left: (): Promise<Reading> => about(async (copilot) => fromCopilot(await copilot.call("account.getQuota"))),
 
     /** For work in a repo. */
-    forWork: async (): Promise<CopilotHome | null> => (state === "ready" ? here() : null),
-
-    stop: () => busy?.abort(),
+    forWork: async (): Promise<CopilotHome | null> => (plan.ready() ? here() : null),
 
     async stream(_alias: string, messages: ChatMessage[], signal: AbortSignal): Promise<GatewayStream> {
       signal.throwIfAborted();
@@ -181,8 +109,7 @@ export function createCopilot({ folder, fetchFn = fetch, parts = { own: ownCopil
       const fail = (): never => {
         close();
         signal.throwIfAborted();
-        // Most often the sign-in or the plan's limit. The next look says which; the next provider answers meanwhile.
-        lookedAt = 0;
+        doubt();
         throw new GatewayError("gateway_error");
       };
 

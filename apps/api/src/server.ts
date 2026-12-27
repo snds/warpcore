@@ -18,6 +18,7 @@ import { APP_SIGNED_IN, createLocal, SIGNED_IN } from "./local/local";
 import { createProviders } from "./providers";
 import { CHATGPT, createChatGpt } from "./local/models/chatgpt";
 import { COPILOT, createCopilot } from "./local/models/copilot";
+import { createGrok, GROK } from "./local/models/grok";
 import { createClaudeCode } from "./local/models/claude-code";
 import { createHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
@@ -131,6 +132,7 @@ const localModels = local?.folder
       claudeCode: createClaudeCode({ folder: join(local.folder, "claude-code") }),
       chatGpt: createChatGpt({ folder: join(local.folder, "chatgpt") }),
       copilot: createCopilot({ folder: join(local.folder, "copilot") }),
+      grok: createGrok({ folder: join(local.folder, "grok") }),
       helper: createHelper({ folder: join(local.folder, "helper") }),
       signedInUrl: `http://127.0.0.1:${config.port}${SIGNED_IN}`,
     })
@@ -146,10 +148,10 @@ const door = localModels ? createModelDoor({ route: (alias) => localModels.keyRo
 // On one computer there's no VM and no key service: the person's own agents work in a copy of the repo.
 const computer =
   local?.folder && localModels && tools && door
-    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null, signIn: tools.signInFor })
+    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null, signIn: tools.signInFor })
     : null;
 const usedBy = (provider: string) => (used: ModelUse[]) => used.forEach((it) => usage.add({ provider, ...it, model: it.model === "auto" ? `${provider}/auto` : it.model }));
-const REPO_AGENTS = [CLAUDE_CODE, CHATGPT, COPILOT, OPENROUTER];
+const REPO_AGENTS = [CLAUDE_CODE, CHATGPT, COPILOT, GROK, OPENROUTER];
 const budgets = localModels ? createBudgets({ db, usage: usage.read, can: (id, alias, repo) => localModels.can(id, alias) && (!repo || REPO_AGENTS.includes(id)) }) : null;
 /** Whether anyone who can work in a repo is signed in here, for any job. */
 const worksInRepos = () => REPO_AGENTS.some((id) => JOBS.some(({ alias }) => localModels?.can(id, alias)));
@@ -161,6 +163,8 @@ const taskParts =
             [CLAUDE_CODE]: { adapter: createClaudeCodeAdapter({ place: computer.claude.place, onUsed: usedBy(CLAUDE_CODE), mayPay: (taskId) => budgets.mayPay(taskId, CLAUDE_CODE) }), blocked: computer.claude.blocked },
             [CHATGPT]: { adapter: createCodexAdapter({ place: computer.chatGpt.place, onUsed: usedBy(CHATGPT) }), blocked: computer.chatGpt.blocked },
             [COPILOT]: { adapter: createCodexAdapter({ place: computer.copilot.place, reader: copilotReader, onUsed: usedBy(COPILOT) }), blocked: computer.copilot.blocked },
+            // It writes Claude Code's lines.
+            [GROK]: { adapter: createClaudeCodeAdapter({ place: computer.grok.place, onUsed: usedBy(GROK) }), blocked: computer.grok.blocked },
             // The door counts what this one uses, with what it cost.
             [OPENROUTER]: { adapter: createCodexAdapter({ place: computer.openRouter.place }), blocked: computer.openRouter.blocked, pays: true },
           },
