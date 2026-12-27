@@ -3,37 +3,41 @@ import { isJustAnswered, isTaskActive, isTaskEnded, type FileChange, type TaskVi
 
 /**
  * The chat workspace's rules, as pure functions so they can be tested without a browser (Warpcore
- * U-09): which state the context panel is in, what each tab counts, and how the Tasks and Files tabs
- * sort what they show.
+ * U-09): which state the panel is in, which tabs it has, and what they show.
  */
 
 /**
- * The panel's tabs. A project's own chat has two (TH.5): `threads`, the project's board, and
- * `overview`, shown as Context. A thread in a project adds Context to the chat's four; a chat in no
- * project has the four alone.
+ * The panel's tabs (Sean, 2026-12-26). A chat has what its work changed, once something has, then its repo's files, what
+ * it made, and what it runs on. A project's own chat starts with the project's threads instead.
  */
-export const CONTEXT_TABS = ["threads", "overview", "tasks", "artifacts", "envs", "files"] as const;
+export const CONTEXT_TABS = ["changes", "threads", "files", "artifacts", "about"] as const;
 export type ContextTab = (typeof CONTEXT_TABS)[number];
 
 /** Where a chat is: a project's own chat, a thread in a project, or a chat in no project. */
 export type ChatPlace = "project" | "thread" | "chat";
 
-/** The tabs a chat's panel has, in order (TH.5). */
-export function tabsFor(place: ChatPlace): readonly ContextTab[] {
-  if (place === "project") return ["threads", "overview"];
-  if (place === "thread") return ["overview", "tasks", "artifacts", "envs", "files"];
-  return ["tasks", "artifacts", "envs", "files"];
+/** The tabs a chat's panel has, in order. */
+export function tabsFor(place: ChatPlace, changes: boolean): readonly ContextTab[] {
+  const tabs: ContextTab[] = [...(changes ? (["changes"] as const) : []), "files", "artifacts", "about"];
+  return place === "project" ? ["threads", ...tabs] : tabs;
 }
 
+/** The tab shown for the one kept: itself where this chat has it, else the first. The kept choice comes back in the next chat that has it. */
+export const shownTabFor = (tab: ContextTab, tabs: readonly ContextTab[]): ContextTab => (tabs.includes(tab) ? tab : tabs[0]!);
+
 /**
- * The tab shown for the one kept: itself where this chat has it, else the nearest it does. The kept
- * choice stays as it was, so it comes back in the next chat that has it.
+ * The work whose changes the panel shows: the one asked for, else the one that waits to be sent, else the newest that
+ * was. `kept` is the one shown until now: it stays while the agent works on it again.
  */
-export function shownTabFor(tab: ContextTab, place: ChatPlace): ContextTab {
-  const has = tabsFor(place);
-  if (has.includes(tab)) return tab;
-  if (place === "project") return tab === "tasks" ? "threads" : tab === "envs" || tab === "files" || tab === "artifacts" ? "overview" : "threads";
-  return tab === "threads" ? (place === "thread" ? "overview" : "tasks") : "tasks";
+export function changesOf(tasks: readonly TaskView[], asked: string | null, kept: string | null = null): TaskView | null {
+  const named = tasks.find((task) => task.id === asked);
+  if (named) return named;
+  const newest = (list: TaskView[]) => list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
+  return (
+    newest(tasks.filter((task) => task.waiting?.kind === "proposal")) ??
+    tasks.find((task) => task.id === kept && isTaskActive(task.state)) ??
+    newest(tasks.filter((task) => task.resolution === "applied"))
+  );
 }
 
 /** `open`: the tabs, 400 wide. `rail`: icons and counts, 48 wide (the default). `hidden`: the chat alone. */
@@ -55,9 +59,12 @@ export function storedState(kept: string | null, legacyOpen: string | null): Con
   return legacyOpen === "1" ? "open" : "hidden";
 }
 
-/** The tab kept on the device. None yet: Threads, which a thread shows as Context and a chat in no project as Tasks. */
+/** Tabs from before, by what took their place. */
+const FORMER: Record<string, ContextTab> = { overview: "about", envs: "about", tasks: "changes" };
+
+/** The tab kept on the device. None yet: Changes, which shows as the chat's first. */
 export function storedTab(kept: string | null): ContextTab {
-  return (CONTEXT_TABS as readonly string[]).includes(kept ?? "") ? (kept as ContextTab) : "threads";
+  return (CONTEXT_TABS as readonly string[]).includes(kept ?? "") ? (kept as ContextTab) : (FORMER[kept ?? ""] ?? "changes");
 }
 
 /**
@@ -88,31 +95,9 @@ export function nextState(state: ContextState, ask: ContextAsk): ContextState {
   }
 }
 
-/** A count shows only above 0 (U-09): nothing at all is said for none. */
-export const shownCount = (n: number | null): number | undefined => (n === null || n <= 0 ? undefined : n);
-
-/** Tasks: this chat's tasks that haven't ended, waiting and planned ones included. */
-export function tasksCount(tasks: readonly TaskView[]): number {
-  return tasks.filter((task) => !isTaskEnded(task.state)).length;
-}
-
-/** A task of this chat is running now, and the Tasks tab is drawn in the live ink. */
-export function tasksLive(tasks: readonly TaskView[]): boolean {
-  return tasks.some((task) => isTaskActive(task.state) && !task.stopping);
-}
-
 /** A task has a diff: one waits on its proposal, or its proposal was decided. Known without a fetch. */
 export function hasDiff(task: TaskView): boolean {
   return task.waiting?.kind === "proposal" || task.resolution !== null;
-}
-
-/**
- * Artifacts: canvases, notes and diffs. Pages are not counted: only the loaded messages are known,
- * so any number would be a guess about the rest.
- */
-export function artifactsCount(docs: readonly unknown[] | null, tasks: readonly TaskView[]): number | null {
-  if (docs === null) return null;
-  return docs.length + tasks.filter(hasDiff).length;
 }
 
 /** The files a task's diff touches, read from its headers, with what happened to each. */
@@ -134,76 +119,9 @@ export function filesInDiff(diff: string): FileChange[] {
   return files;
 }
 
-/** The tasks whose changed files take a fetch: decided ones, whose proposal is gone. */
-export function tasksNeedingDiff(tasks: readonly TaskView[]): TaskView[] {
-  return tasks.filter((task) => task.waiting?.kind !== "proposal" && task.resolution !== null);
-}
-
-/** What each task changed: from its proposal, or from its diff once fetched. Null while a diff is still to come. */
-export function changedByTask(task: TaskView, diffs: Readonly<Record<string, string | null>>): FileChange[] | null {
-  if (task.waiting?.kind === "proposal") return task.waiting.files;
-  if (task.resolution === null) return [];
-  if (!(task.id in diffs)) return null;
-  const diff = diffs[task.id];
-  return diff ? filesInDiff(diff) : [];
-}
-
 /** What each task read from the workspace: the files Synapse attached. */
 export function readByTask(task: TaskView): { path: string; tokens: number }[] {
   return task.context?.state === "attached" ? task.context.files : [];
-}
-
-/**
- * Files: every path read plus every path changed, each once. Null until every changed file is known,
- * which the tab shows as `…`.
- */
-export function filesCount(tasks: readonly TaskView[], diffs: Readonly<Record<string, string | null>>): number | null {
-  const paths = new Set<string>();
-  for (const task of tasks) {
-    for (const file of readByTask(task)) paths.add(file.path);
-    const changed = changedByTask(task, diffs);
-    if (changed === null) return null;
-    for (const file of changed) paths.add(file.path);
-  }
-  return paths.size;
-}
-
-/** Newest first, as the server lists them; the same order on every look. */
-const newestFirst = (a: TaskView, b: TaskView) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
-/** Longest waiting first: a task's last change is when it started to wait. */
-const oldestWaiting = (a: TaskView, b: TaskView) => a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id);
-
-/** `This chat`'s order: planned, then running (and held), then ended. */
-function stage(task: TaskView): number {
-  if (task.state === "planned") return 0;
-  if (isTaskEnded(task.state)) return 2;
-  return 1;
-}
-
-export type TasksTabRows = {
-  /** The one block at the top: this chat's task that has waited longest. */
-  block: TaskView | null;
-  /** The other tasks of this chat that wait, as rows. */
-  waiting: TaskView[];
-  /** The rest of this chat's tasks: planned, running, ended. */
-  here: TaskView[];
-  /** Other chats' tasks that run or wait. */
-  elsewhere: TaskView[];
-};
-
-/**
- * The Tasks tab's sections. `others` are tasks the shell knows run or wait anywhere (the needs-you
- * read and the running read); the ones that belong to this chat are already in `tasks`.
- */
-export function tasksTabRows(sessionId: string, tasks: readonly TaskView[], others: readonly TaskView[]): TasksTabRows {
-  const waiting = tasks.filter((task) => task.state === "needs_you").sort(oldestWaiting);
-  const here = tasks.filter((task) => task.state !== "needs_you").sort((a, b) => stage(a) - stage(b) || newestFirst(a, b));
-  const seen = new Set<string>();
-  const elsewhere = others
-    .filter((task) => task.sessionId !== sessionId && (task.state === "needs_you" || (isTaskActive(task.state) && !task.stopping)))
-    .filter((task) => !seen.has(task.id) && Boolean(seen.add(task.id)))
-    .sort(newestFirst);
-  return { block: waiting[0] ?? null, waiting: waiting.slice(1), here, elsewhere };
 }
 
 /**
@@ -237,18 +155,6 @@ export function tasksAmongMessages(messages: readonly { id: string; createdAt: s
 export const newestAsked = (tasks: readonly TaskView[]): TaskView | null =>
   tasks.filter((task) => task.asked).reduce<TaskView | null>((last, task) => (!last || task.createdAt > last.createdAt ? task : last), null);
 
-/** A diff's size, read from its lines: files, lines added, lines taken out. */
-export function diffStats(diff: string): { files: number; added: number; removed: number } {
-  let added = 0;
-  let removed = 0;
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("+++") || line.startsWith("---")) continue;
-    if (line.startsWith("+")) added++;
-    else if (line.startsWith("-")) removed++;
-  }
-  return { files: filesInDiff(diff).length, added, removed };
-}
-
 /** A page a reply made: a fenced ```html block in a loaded message. `at` is `<seq>.<n>`, the n-th page of that message, from 1. */
 export type PageInView = { at: string; messageId: string; title: string; lines: number; createdAt: string };
 
@@ -265,14 +171,6 @@ export function pagesIn(messages: readonly { id: string; seq: number; role: stri
     });
   }
   return pages;
-}
-
-/**
- * The download sources a chat's tasks may read from (Warpcore U-09): those for every project, and
- * those that name this chat's project.
- */
-export function sourcesForChat<T extends { projects: readonly string[] }>(sources: readonly T[], projectTag: string | null): T[] {
-  return sources.filter((source) => source.projects.length === 0 || (projectTag !== null && source.projects.includes(projectTag)));
 }
 
 /** What the chat context strip says (Warpcore U-04, chat workspace M1). Null when the chat has nothing to show. */

@@ -193,6 +193,12 @@ export function createTaskStore(db: Db) {
       return rows.length > 0;
     },
 
+    /** What it takes to read a file as it was when the work started. */
+    async startedFrom(ownerSub: string, id: string): Promise<{ remote: string; branch: string; commit: string | null } | null> {
+      const [row] = await db.select({ remote: tasks.repoRemote, branch: tasks.repoBaseRef, commit: tasks.baseSha }).from(tasks).where(owned(ownerSub, id));
+      return row?.remote && row.branch ? { remote: row.remote, branch: row.branch, commit: row.commit } : null;
+    },
+
     async diff(ownerSub: string, id: string): Promise<{ diff: string; earlier: string | null } | null> {
       const [row] = await db.select({ diff: tasks.diff, earlier: tasks.earlierDiff }).from(tasks).where(owned(ownerSub, id));
       return row?.diff ? { diff: row.diff, earlier: row.earlier } : null;

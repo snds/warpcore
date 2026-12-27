@@ -15,7 +15,9 @@ import {
   TextField,
   useAppFrame,
 } from "@unicron/ui";
-import { fixedName, headingKey, noteLinks, noteName, type BrainItemKind, type BrainLinksResponse, type BrainNote, type BrainNotesResponse, type BrainProposal } from "@warpcore/contracts";
+import type { BrainItemKind, BrainLinksResponse, BrainNote, BrainNotesResponse, BrainProposal } from "@warpcore/contracts";
+import { headingKey, noteLinks, noteName } from "@warpcore/contracts/note-links";
+import { fixedName } from "@warpcore/contracts/note-rename";
 import { ApiFailure, Offline } from "../chat/api";
 import { useOnline } from "../chat/connection";
 import { offlineNotes } from "./offline-notes";

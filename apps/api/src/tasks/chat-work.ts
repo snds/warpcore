@@ -2,6 +2,7 @@ import { CreateTaskRequest, type Message, type Session } from "@warpcore/contrac
 import type { BudgetService } from "../budgets/service";
 import type { Gateway } from "../gateway";
 import { quoteData } from "../prompt/quote";
+import { spoken } from "../sessions/compactor";
 import { modelTitle, titleFromText } from "../sessions/naming";
 import type { SessionStore } from "../sessions/store";
 import type { WorkspaceContext } from "../workspace/context";
@@ -31,15 +32,13 @@ type Parts = {
 };
 type Started = { work: string } | { refused: "work_unavailable"; message: string } | { refused: "budget_paused" };
 
-const said = (message: Message) => (message.replyTo?.excerpt ? `> ${message.replyTo.excerpt}\n\n${message.content}` : message.content);
-
 /** What was said before, newest kept first when it's long. Quoted: the answers in it are a model's. */
 function before(messages: Message[]): string | null {
   const lines: string[] = [];
   let chars = 0;
   for (const message of [...messages].reverse()) {
     if (message.role === "tool" || message.status !== "complete") continue;
-    const line = `${message.role === "user" ? "Person" : "You"}: ${said(message)}`;
+    const line = `${message.role === "user" ? "Person" : "You"}: ${spoken(message)}`;
     chars += line.length;
     if (chars > BEFORE_CHARS) break;
     lines.unshift(line);
@@ -70,7 +69,7 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
     const seq = mine.at(-1)!.seq;
     // Try again says the newest words once more, so there's always at least one.
     const fresh = mine.filter((it) => it.seq > Math.min(last?.askedSeq ?? seq - 1, seq - 1));
-    const words = (last ? fresh : mine.slice(-1)).map(said).join("\n\n");
+    const words = (last ? fresh : mine.slice(-1)).map(spoken).join("\n\n");
     if (last) note(last.id);
     if (last && (await runner.goOn(last.id, words, seq))) return { work: last.id };
 

@@ -217,7 +217,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
               // TH.5: no rail. The open chat's panel is shown or hidden from here (and ⌘.).
               route.kind === "session" && contextPanel.placement === "beside"
                 ? {
-                    label: contextPanel.open ? "Hide context" : "Show context",
+                    label: contextPanel.open ? "Hide panel" : "Show panel",
                     onClick: contextPanel.toggle,
                     pressed: contextPanel.open,
                     needsYou: !contextPanel.open && Boolean(waitingSessions?.has(route.id)),

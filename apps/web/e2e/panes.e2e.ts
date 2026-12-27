@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-/** The context panel's handle (Warpcore U-09) with a real pointer and real layout, which jsdom can't give. */
+/** The panel's handle (Warpcore U-09) with a real pointer and real layout, which jsdom can't give. */
 const ID = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date(0).toISOString();
 const session = { id: ID, title: "A conversation", projectTag: null, partition: "personal", lastSeq: 0, createdAt: NOW, updatedAt: NOW };
@@ -32,7 +32,7 @@ test.describe("laptop", () => {
 
   test("a drag resizes the panel, and the size survives a reload", async ({ page }) => {
     await open(page);
-    const handle = page.getByRole("separator", { name: "Resize context" });
+    const handle = page.getByRole("separator", { name: "Resize the panel" });
     const { x, y } = await lineX(handle);
 
     await page.mouse.move(x, y);
@@ -49,7 +49,7 @@ test.describe("laptop", () => {
   // The panel is 360 wide to start (the 2.0 Right Panel), and 320 to 560 (Warpcore U-09).
   test("the panel starts at 360 and keeps between 320 and 560, however far it's dragged", async ({ page }) => {
     await open(page);
-    const handle = page.getByRole("separator", { name: "Resize context" });
+    const handle = page.getByRole("separator", { name: "Resize the panel" });
     const width = async () => (await panel(page).boundingBox())!.width;
     await expect.poll(width).toBeCloseTo(360, 0);
     const conversation = async () => (await page.getByRole("region", { name: "Conversation" }).boundingBox())!.width;
@@ -76,7 +76,7 @@ test.describe("laptop", () => {
 
   test("the keyboard moves a handle", async ({ page }) => {
     await open(page);
-    const handle = page.getByRole("separator", { name: "Resize context" });
+    const handle = page.getByRole("separator", { name: "Resize the panel" });
     const before = Number(await handle.getAttribute("aria-valuenow"));
 
     await handle.focus();
@@ -94,7 +94,7 @@ test.describe("tablet in landscape, touch", () => {
   for (const [side, offset] of [["right", 12], ["left", -12]] as const) {
     test(`a finger just ${side} of the line still grabs it`, async ({ page, context }) => {
       await open(page);
-      const handle = page.getByRole("separator", { name: "Resize context" });
+      const handle = page.getByRole("separator", { name: "Resize the panel" });
       await expect(handle).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
       const { x, y } = await lineX(handle);

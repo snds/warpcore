@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { BrainError, lineDiff, noteLinks, renameNote, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
+import { BrainError, lineDiff, type BrainItemId, type BrainItemKind, type BrainNote, type BrainProposal, type BrainProvider, type Citation, type ContextRequest } from "@warpcore/contracts";
+import { noteLinks } from "@warpcore/contracts/note-links";
+import { renameNote } from "@warpcore/contracts/note-rename";
 
 /**
  * A brain held in memory (T2.2): the reference provider the contract suite runs against, and a stand-in for tests.

@@ -27,14 +27,14 @@ import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { ProjectThreads } from "./project-threads";
 import { useProjectThreadCount } from "./thread-count";
 
-const ProjectOverview = lazy(() =>
-  import("./project-overview").then((m) => ({ default: m.ProjectOverview })),
+const AboutProject = lazy(() =>
+  import("./about-project").then((m) => ({ default: m.AboutProject })),
 );
 
 /**
  * One project on a phone (coverage canvas, Project on a phone; decision 2): its name, what waits and
- * runs in it, then one segmented control, Chat · Threads · Context. Chat opens the project's own chat;
- * Threads is its threads by attention; Context is what it knows and holds. The app's tabs stay below.
+ * runs in it, then one segmented control, Chat · Threads · About. Chat opens the project's own chat;
+ * Threads is its threads by attention; About is what it knows and holds. The app's tabs stay below.
  * Wider, a project with a chat opens on that chat with the panel beside it; one without stays here.
  * Chat is always there: a project with no chat yet gets one when it is picked.
  */
@@ -119,12 +119,12 @@ export function ProjectPage({
                 <TabsTrigger value="threads" mark={threads ?? undefined}>
                   Threads
                 </TabsTrigger>
-                <TabsTrigger value="context">Context</TabsTrigger>
+                <TabsTrigger value="context">About</TabsTrigger>
               </TabsList>
             </Tabs>
             {view === "context" ? (
               <Suspense fallback={<Skeleton variant="row" />}>
-                <ProjectOverview projectId={id} />
+                <AboutProject projectId={id} />
               </Suspense>
             ) : (
               <ProjectThreads projectId={id} route={route} headless />

@@ -1,7 +1,10 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, type Identity, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, type Identity, type TaskRepo, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import type { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import type { AccessVariables } from "../access";
+import { latestFix } from "./latest-fix";
+import type { RepoReader } from "./repo-reader";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { WorkspaceContext } from "../workspace/context";
 import { toTaskView, type TaskStore } from "./store";
@@ -26,6 +29,8 @@ export function taskRoutes(
   workspace: WorkspaceContext | null = null,
   /** T0.8 (TS2): Accept pushes with the server's GitHub token, so only an owner may. */
   canAccept: (identity: Identity) => boolean = () => false,
+  /** Reads a repo's files, with the same sign-in Accept pushes with, so for the same people. */
+  files: { reader: RepoReader; repoOf: (ownerSub: string, sessionId: string) => Promise<TaskRepo | null> } | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.apply);
@@ -86,6 +91,36 @@ export function taskRoutes(
     if (!id.success) return notFound(c);
     const diff = await store.diff(c.get("identity").sub, id.data);
     return diff === null ? notFound(c) : c.json(diff);
+  });
+
+  const Path = z.string().min(1).max(4096).refine((it) => !it.startsWith("/") && !it.includes("\u0000") && !it.split("/").includes(".."));
+  const mayRead = (c: Context<{ Variables: AccessVariables }>) => files !== null && canAccept(c.get("identity"));
+
+  app.get("/tasks/:id/files/text", async (c) => {
+    const [id, path] = [Id.safeParse(c.req.param("id")), Path.safeParse(c.req.query("path"))];
+    if (!path.success) return invalid(c, "Say which file.");
+    const from = id.success && mayRead(c) ? await store.startedFrom(c.get("identity").sub, id.data) : null;
+    return from ? c.json<RepoFileText>({ text: await files!.reader.text(from.remote, from.branch, path.data, from.commit) }) : notFound(c);
+  });
+  app.get("/tasks/:id/latest-fix", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const sub = c.get("identity").sub;
+    const changes = id.success ? await store.diff(sub, id.data) : null;
+    if (!id.success || !changes) return notFound(c);
+    const from = changes.earlier && mayRead(c) ? await store.startedFrom(sub, id.data) : null;
+    return c.json<LatestFix>({ diff: from && changes.earlier ? await latestFix(changes.earlier, changes.diff, (path) => files!.reader.text(from.remote, from.branch, path, from.commit)) : null });
+  });
+  app.get("/sessions/:id/files", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const repo = id.success && mayRead(c) ? await files!.repoOf(c.get("identity").sub, id.data) : null;
+    const listed = repo && (await files!.reader.list(repo.remote, repo.baseRef));
+    return repo && listed ? c.json<RepoFiles>({ repo, ...listed }) : notFound(c);
+  });
+  app.get("/sessions/:id/files/text", async (c) => {
+    const [id, path] = [Id.safeParse(c.req.param("id")), Path.safeParse(c.req.query("path"))];
+    if (!path.success) return invalid(c, "Say which file.");
+    const repo = id.success && mayRead(c) ? await files!.repoOf(c.get("identity").sub, id.data) : null;
+    return repo ? c.json<RepoFileText>({ text: await files!.reader.text(repo.remote, repo.baseRef, path.data) }) : notFound(c);
   });
 
   app.patch("/tasks/:id", async (c) => {

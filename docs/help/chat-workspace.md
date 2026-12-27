@@ -5,7 +5,7 @@ A chat sits between two things: your chats on the left, and what this chat made 
 ## Chats
 
 - **Desktop:** the column on the left. **Hide chats** puts it away; **Show chats** (or Cmd or Ctrl + `\`)
-  brings it back. Under 1280 px wide, the list and an open context panel take turns.
+  brings it back. Under 1280 px wide, the list and an open panel take turns.
 - **Phone:** tap the chat's title at the top, then **All chats**. **Check again** fetches the list
   again; the bottom row has **Search** and **New chat**.
 - **Tablet:** the chat's head has a **Show chats** button; the list opens as its own screen.
@@ -42,29 +42,38 @@ Delete is never on a swipe.
 
 To find a chat by its words, use **Search** (the magnifier, or `/`) and its **Chats** chip.
 
-## The context panel
+## The panel
 
-What this chat made, in four tabs: **Tasks**, **Artifacts** (canvases, notes, diffs and pages),
-**Envs** (who answered, where it ran, the cost so far) and **Files** (what tasks read).
+What goes with this chat, on the right. **Show panel** at the end of the title bar opens it, and
+**Hide panel** puts it away. Drag its edge to make it wider, or use the arrow keys on that edge.
 
-- **Desktop:** open, as a thin **rail** of icons, or hidden. Drag its edge to make it wider, or use
-  the arrow keys on that edge. It remembers both.
-- **Tablet:** **Show context** opens it from the side.
-- **Phone:** tap the chat's title. The **Chat sheet** lists the four tabs with their counts, who
-  answers, and your recent chats. While a task runs, a strip at the top of the chat opens it too.
+| Tab | What's in it |
+|---|---|
+| **Threads** | The project's chats. Only in a project's own chat. |
+| **Changes** | What the work here changed. Only once something has. |
+| **Files** | Changed files first, then the rest of the repo. |
+| **Artifacts** | Canvases, notes and pages this chat made. |
+| **About** | The project, the repo, the work, its automations and what it read. |
 
-## Focus
+On a tablet it opens from the side. On a phone, tap the chat's title and pick a tab.
 
-Hide the list and the panel to read the chat alone in a centred column. Show chats and Show context
-bring them back.
+### Look over the changes
+
+**See the changes** on the work's card opens them, most changed first.
+
+- **Go to a file** with the button above them, or read a **Whole file** instead of only what changed.
+- **Reply** on a line (hold the line on a phone) says something about it in the chat. After a fix,
+  **Latest fix** shows only what the fix changed.
+- **Leave it out**, in a file's **⋯** menu, keeps that file out of the pull request.
+- **Full screen** shows before and after side by side. Escape goes back.
 
 ## Beside the chat
 
-A canvas, a note, a diff, a task or an HTML page opens in a pane beside the chat, so you can read both.
+A canvas, a note, a task or an HTML page opens in a pane beside the chat, so you can read both.
 **Maximize** gives it the full width; **Close** (or Escape) puts it away and returns you to where you
 opened it. The address keeps the pane, so a reload or a shared link reopens it.
 
-On a phone a page opens as its own screen; canvases, notes, diffs and tasks open in Docs or Tasks.
+On a phone a page opens as its own screen; canvases, notes and tasks open on their own.
 
 An HTML page in a reply shows as a card. It runs only once the reply is written and you open it, in a
 locked frame that can't reach your data. **Code** shows its source.

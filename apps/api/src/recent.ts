@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { noteName, type BrainNote, type RecentItem, type RecentResponse } from "@warpcore/contracts";
+import type { BrainNote, RecentItem, RecentResponse } from "@warpcore/contracts";
+import { noteName } from "@warpcore/contracts/note-links";
 import type { AccessVariables } from "./access";
 import type { Brains } from "./brain/service";
 import type { DocStore } from "./docs/store";

@@ -212,6 +212,15 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     /** The repos the last look found, from what it kept: asking again could wake a keychain. */
     repos: async (): Promise<SeenRepo[]> => (await read()).seen,
 
+    /** Where a repo is on this computer. */
+    folderOf: async (repo: string): Promise<string | null> => (await read()).seen.find((it) => same(it.repo, repo))?.dir ?? null,
+
+    /** Asks git to read something in a repo's folder. */
+    git: async (dir: string, args: string[]) => {
+      const git = await findGit();
+      return git ? ask(git, ["-C", dir, ...args], { env: { ...QUIET, GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1" }, most: 8 * 1024 * 1024 }) : null;
+    },
+
     /** The same repos, one row each, for a list to pick from. */
     reposHere: async (): Promise<ReposHere> => {
       const { accounts } = (await status()).github;

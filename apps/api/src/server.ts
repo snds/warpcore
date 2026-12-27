@@ -40,6 +40,7 @@ import { createClaudeCodeAdapter } from "./engines/claude-code";
 import { gatewaySpend } from "./engines/run-task";
 import { createSandboxClient } from "./engines/sandbox-client";
 import { createTaskKeys } from "./engines/task-keys";
+import { createRepoReader } from "./tasks/repo-reader";
 import { createApplier, createGitHub, heldBriefly } from "./tasks/apply";
 import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
 import { createTaskRunner } from "./tasks/runner";
@@ -148,7 +149,7 @@ const door = localModels ? createModelDoor({ route: (alias) => localModels.keyRo
 // On one computer there's no VM and no key service: the person's own agents work in a copy of the repo.
 const computer =
   local?.folder && localModels && tools && door
-    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: async (repo) => (await tools.repos()).find((it) => it.repo.toLowerCase() === repo.toLowerCase())?.dir ?? null, signIn: tools.signInFor })
+    ? createComputer(tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: tools.folderOf, signIn: tools.signInFor })
     : null;
 const usedBy = (provider: string) => (used: ModelUse[]) => used.forEach((it) => usage.add({ provider, ...it, model: it.model === "auto" ? `${provider}/auto` : it.model }));
 const REPO_AGENTS = [CLAUDE_CODE, CHATGPT, COPILOT, GROK, OPENROUTER];
@@ -179,8 +180,9 @@ const taskParts =
     : serverTasks;
 // Accept applies approved changes through GitHub: with a token only the server holds, never the VM, or with the
 // sign-in this computer has for the repo. From one computer it always opens a pull request, since no one said which owners are personal.
+const gitHub = tools ? createGitHub({ token: heldBriefly(tools.signInFor) }) : config.github ? createGitHub({ token: config.github.token }) : null;
 const applier = createApplier({
-  github: tools ? createGitHub({ token: heldBriefly(tools.signInFor) }) : config.github ? createGitHub({ token: config.github.token }) : null,
+  github: gitHub,
   personalOwners: tools ? [] : (config.github?.personalOwners ?? []),
 });
 // T1.8: queued tasks wait while the model gateway can't be reached.
@@ -307,7 +309,7 @@ const app = createApp(
   docs,
   sync.close,
   sources,
-  { store: taskStore, runner, workspace },
+  { store: taskStore, runner, workspace, files: createRepoReader({ github: gitHub, here: tools ? { git: tools.git, dirOf: tools.folderOf } : null }) },
   { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
   local ? null : { service: updates, isOwner: ownersFrom(config.updates.owners) },

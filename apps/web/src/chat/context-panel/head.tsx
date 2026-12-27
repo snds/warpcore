@@ -9,7 +9,7 @@ import { FOCUS } from "./workspace";
 
 /**
  * The chat's head beside the context panel (chat workspace 01 and 05; Warpcore U-07, U-09): the chat's
- * name for a screen reader (drawn once, in the title row), and `open-panel--right` (**Show context**)
+ * name for a screen reader (drawn once, in the title row), and `open-panel--right` (**Show panel**)
  * where the panel is a sheet (medium width). The chats are the sidebar's (T1.11), so the head has no way to them of its own.
  */
 export function ChatHead() {
@@ -41,7 +41,7 @@ export function ChatHead() {
           <FloatButton
             data-show-context=""
             icon="open-panel--right"
-            label="Show context"
+            label="Show panel"
             aria-expanded={panel.open}
             mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
             onClick={showContext}

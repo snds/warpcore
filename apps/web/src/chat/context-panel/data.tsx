@@ -1,8 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Doc, TaskView } from "@warpcore/contracts";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { isTaskActive, type Doc, type TaskView } from "@warpcore/contracts";
 import { useSessionTasks } from "../../tasks/tasks-state";
 import { api } from "../api";
-import { tasksNeedingDiff } from "./state";
 
 /** This chat's tasks, read once for the panel and the message stream together. */
 export type ChatTasks = {
@@ -71,36 +70,29 @@ export function useChatDocs(sessionId: string | null, version: unknown): Doc[] |
   return docs?.for === sessionId ? docs.docs : null;
 }
 
-/**
- * The diffs of these tasks, each fetched once while `enabled`. A task maps to its diff, or to null
- * when it couldn't be read; a task not in the map is still to come.
- */
-export function useTaskDiffs(tasks: readonly TaskView[], enabled: boolean): Record<string, string | null> {
-  const [diffs, setDiffs] = useState<Record<string, string | null>>({});
-  const asked = useRef(new Set<string>());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const key = enabled ? tasks.map((task) => task.id).join(",") : "";
-  useEffect(() => {
-    if (!key) return;
-    for (const id of key.split(",")) {
-      if (asked.current.has(id)) continue;
-      asked.current.add(id);
-      api.taskDiff(id).then(
-        (diff) => mounted.current && setDiffs((was) => ({ ...was, [id]: diff })),
-        () => mounted.current && setDiffs((was) => ({ ...was, [id]: null })),
-      );
-    }
-  }, [key]);
-  return diffs;
-}
+/** What a piece of work changed, and what its last round changed. `diff` is null until it's here, and `""` for none. */
+export type Changes = { task: TaskView; diff: string | null; latest: string | null };
 
-/** The diffs of this chat's decided tasks, fetched when the Files tab first shows (U-09). */
-export function useDecidedDiffs(tasks: readonly TaskView[], enabled: boolean): Record<string, string | null> {
-  return useTaskDiffs(tasksNeedingDiff(tasks), enabled);
+/** Read again each time the work stops with new changes. While it works, the last ones stand. */
+export function useChanges(task: TaskView | null, enabled: boolean): Changes | null {
+  const [read, setRead] = useState<{ id: string; at: string; diff: string; latest: string | null } | null>(null);
+  const id = task?.id ?? null;
+  const at = task && !isTaskActive(task.state) ? task.updatedAt : null;
+  const had = read?.id === id ? read : null;
+  const need = enabled && id !== null && (at === null ? had === null : had?.at !== at);
+  useEffect(() => {
+    if (!need || !id) return;
+    let current = true;
+    api.taskDiffs(id).then(
+      async ({ diff, earlier }) => {
+        const latest = earlier ? await api.latestFix(id).catch(() => null) : null;
+        if (current) setRead({ id, at: at ?? "", diff, latest });
+      },
+      () => current && setRead({ id, at: at ?? "", diff: "", latest: null }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [need, id, at]);
+  return useMemo(() => (task ? { task, diff: had?.diff ?? null, latest: had?.latest ?? null } : null), [had?.diff, had?.latest, task]);
 }

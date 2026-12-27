@@ -251,10 +251,10 @@ function ContextStrip() {
   const shows = phone && !!session && !keyboardOpen && !(shell.strip && shell.kind !== "running") && !!facts;
   usePinScrolledFrame(shows);
   if (!shows || !facts) return null;
-  const open = () => openOn(facts.live ? "tasks" : tab);
-  const line = facts.live ? meta("Context", `${count(facts.running)} running`) : meta("Context", facts.tasks > 0 && `${counted(facts.tasks, "task")}`, facts.artifacts > 0 && `${counted(facts.artifacts, "artifact")}`);
+  const open = () => openOn(facts.live ? "about" : tab);
+  const line = facts.live ? `${count(facts.running)} working` : meta(facts.tasks > 0 && `${counted(facts.tasks, "task")}`, facts.artifacts > 0 && `${counted(facts.artifacts, "artifact")}`);
   return (
-    <AppFrameAccessory role="status" data-context-strip="" tone={facts.live ? "live" : "neutral"} meta={line} title={facts.title} onOpen={open} openLabel="Open this chat's context" announce={`${line.replace(/ · /g, ", ")}.`} />
+    <AppFrameAccessory role="status" data-context-strip="" tone={facts.live ? "live" : "neutral"} meta={line} title={facts.title} onOpen={open} openLabel="Open this chat's panel" announce={`${line.replace(/ · /g, ", ")}.`} />
   );
 }
 

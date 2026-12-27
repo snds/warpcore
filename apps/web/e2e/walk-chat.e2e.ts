@@ -43,9 +43,9 @@ test("TASK-SCR-chat.2: reply or continue a stopped answer", async ({ page }) => 
 test("TASK-SCR-chat.3: open what the chat made beside it", async ({ page }) => {
   await open(page);
   const w = walk("SCR-chat", "TASK-SCR-chat.3");
-  // What the chat made is in its panel, open beside it on a laptop: its Tasks tab, then the task.
-  await w.click(page.getByRole("complementary", { name: "Context" }).getByRole("tab", { name: /^Tasks/ }));
-  await w.click(page.getByRole("tabpanel").getByRole("link", { name: /Chart the harbour/ }));
+  // What the chat made is in its panel, open beside it on a laptop: its About tab, then the work.
+  await w.click(page.getByRole("complementary", { name: "Chat panel" }).getByRole("tab", { name: "About" }));
+  await w.click(page.getByRole("tabpanel").getByRole("button", { name: /Chart the harbour/ }));
   await expect(page).toHaveURL(new RegExp(`/c/${PLANS.id}\\?beside=task:${RUNNING.id}$`));
   await expect(page.getByRole("complementary", { name: "Chart the harbour", exact: true })).toBeVisible();
   w.done();

@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState, type MouseEvent } from "react";
 import { AdaptiveDialog, AdaptiveMenu, AdaptiveMenuItem, Button, HoverCard, HoverCardContent, HoverCardTitle, HoverCardTrigger } from "@unicron/ui";
-import { noteName, notePreview, wikiLinks, type BrainLink, type BrainNote } from "@warpcore/contracts";
+import type { BrainLink, BrainNote } from "@warpcore/contracts";
+import { noteName, notePreview, wikiLinks } from "@warpcore/contracts/note-links";
 import type { Components } from "react-markdown";
 import { notesPath } from "../chat/route";
 import { StreamingText } from "../chat/streaming-text";

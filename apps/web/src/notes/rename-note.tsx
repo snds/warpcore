@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { AdaptiveDialog, Banner, Button, DiffBlock, TextField } from "@unicron/ui";
-import { BrainError, renameNote, type BrainNote, type BrainProposal } from "@warpcore/contracts";
+import { BrainError, type BrainNote, type BrainProposal } from "@warpcore/contracts";
+import { renameNote } from "@warpcore/contracts/note-rename";
 import { ApiFailure } from "../chat/api";
 import { notesApi } from "./notes-api";
 import { useFieldCheck } from "../layout/field-check";

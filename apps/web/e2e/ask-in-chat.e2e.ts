@@ -114,7 +114,7 @@ for (const [size, viewport] of [["laptop", { width: 1440, height: 900 }], ["phon
       // The server's reason, said on the card, and the changes kept.
       await expect(card(page).getByRole("alert")).toContainText("GitHub token");
       await card(page).getByRole("button", { name: "See the changes" }).click();
-      await expect(page).toHaveURL(new RegExp(`diff:${TASK}|/tasks/${TASK}/review`));
+      await expect(page.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
     });
   });
 }

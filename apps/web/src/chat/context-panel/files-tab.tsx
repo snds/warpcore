@@ -1,163 +1,210 @@
-import { useState, type ReactNode } from "react";
-import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, EmptyState, ListRow, SectionHeader, Skeleton, TruncatedText } from "@unicron/ui";
-import type { FileChange, TaskView } from "@warpcore/contracts";
-import { openBeside } from "../../shell/navigation";
-import { taskReviewPath } from "../route";
-import { changedByTask, readByTask } from "./state";
-import { WHY } from "../../tasks/context-chip";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CopyButton, DiffSection, EmptyState, Icon, IconButton, Skeleton } from "@unicron/ui";
+import type { RepoFiles } from "@warpcore/contracts/repo-files";
+import { changedFiles, mostFirst, type ChangedFile } from "../../tasks/changed-files";
+import { api } from "../api";
+import { useContextControls } from "../panel-state";
+import type { Changes } from "./data";
+import { FileCounts, FileName, StateLetter } from "./file-bits";
+import { plainLines } from "./same-lines";
+import { AboveBody, usePanelHead, usePanelSlots } from "./slots";
 
-/** `~2k` for 2,400 tokens; under a thousand, the number itself. */
-export function tokensWord(tokens: number): string {
-  if (tokens < 1000) return `~${tokens}`;
-  return `~${Math.round(tokens / 1000)}k`;
+/** Changed files named before the rest wait behind a count. */
+const CHANGED = 5;
+/** Files listed for a search. */
+const FOUND = 60;
+
+/** One folder's own files and folders, folders first, by name. */
+export function inFolder(files: readonly string[], folder: string): { folders: string[]; files: string[] } {
+  const start = folder ? `${folder}/` : "";
+  const folders = new Set<string>();
+  const own: string[] = [];
+  for (const path of files) {
+    if (!path.startsWith(start)) continue;
+    const rest = path.slice(start.length);
+    const cut = rest.indexOf("/");
+    if (cut === -1) own.push(path);
+    else folders.add(start + rest.slice(0, cut));
+  }
+  const byName = (a: string, b: string) => a.localeCompare(b);
+  return { folders: [...folders].sort(byName), files: own.sort(byName) };
 }
 
-const CHANGE_WORD: Record<FileChange["change"], string> = { added: "Added", modified: "Modified", deleted: "Deleted", renamed: "Renamed" };
+/** The files of the chat's repo. Null where there's none to look in, or this server can't. */
+function useRepoFiles(sessionId: string, repo: string | null) {
+  const [read, setRead] = useState<{ for: string; files: RepoFiles | null } | null>(null);
+  const key = `${sessionId} ${repo}`;
+  useEffect(() => {
+    if (!repo) return;
+    let current = true;
+    api.chatFiles(sessionId).then(
+      (files) => current && setRead({ for: key, files }),
+      () => current && setRead({ for: key, files: null }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [key, repo, sessionId]);
+  return { files: read?.for === key ? read.files : null, loading: repo !== null && read?.for !== key };
+}
 
-/** Why a task carries no workspace context, in one line (U-09): the chip's own words (T2.8). */
-const NO_CONTEXT: Record<string, string> = WHY;
+/** The chat's repo: what its work changed first, then everything else, by folder. A changed file opens in Changes, any other one here. */
+export function FilesTab({ sessionId, repo, changes }: { sessionId: string; repo: string | null; changes: Changes | null }) {
+  const { files: read, loading } = useRepoFiles(sessionId, repo);
+  const { showChanges } = useContextControls();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [every, setEvery] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const changed = useMemo(() => changedFiles(changes?.diff ?? null, changes?.task.waiting?.kind === "proposal" ? changes.task.waiting.files : null).sort(mostFirst), [changes]);
+  const rest = useMemo(() => {
+    const own = new Set(changed.map((it) => it.path));
+    return (read?.files ?? []).filter((path) => !own.has(path));
+  }, [changed, read]);
 
-/** A file as the Review screen draws one: its path, cut in the middle when long, and a status word. */
-function FileRow({ path, status, onOpen, href }: { path: string; status: string; onOpen?: () => void; href?: string }) {
-  return (
-    <ListRow
-      role="listitem"
-      data-path={path}
-      size="compact"
-      metaStyle="plain"
-      title={<TruncatedText cut="middle">{path}</TruncatedText>}
-      status={status}
-      href={href}
-      onClick={
-        onOpen
-          ? (event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              onOpen();
-            }
-          : undefined
-      }
-    />
+  if (viewing) return <FileView sessionId={sessionId} path={viewing} onBack={() => setViewing(null)} />;
+  if (changed.length === 0 && !read)
+    return loading ? (
+      <div role="status" aria-label="Loading files" className="flex flex-col gap-3">
+        <Skeleton variant="row" />
+        <Skeleton variant="row" />
+      </div>
+    ) : (
+      <EmptyState size="sm" icon="folder" title={repo ? "Files aren't available here" : "No repo in this chat"} />
+    );
+
+  const words = query.trim().toLowerCase();
+  const has = (path: string) => path.toLowerCase().includes(words);
+  const changedShown = words ? changed.filter((it) => has(it.path)) : every || changed.length === CHANGED + 1 ? changed : changed.slice(0, CHANGED);
+  const more = words ? 0 : changed.length - changedShown.length;
+  const found = words ? rest.filter(has).slice(0, FOUND) : [];
+
+  const changedRow = (file: ChangedFile) => (
+    <CommandItem key={file.path} value={`changed ${file.path}`} onSelect={() => showChanges(changes!.task.id, file.path)}>
+      <StateLetter state={file.state} />
+      <FileName path={file.path} />
+      <FileCounts file={file} />
+    </CommandItem>
   );
-}
+  const fileRow = (path: string, depth: number, folder: boolean) => (
+    <CommandItem key={path} value={`file ${path}`} onSelect={() => setViewing(path)}>
+      <Deep by={depth} leaf />
+      <Icon name="document" size="sm" />
+      {folder ? <FileName path={path} /> : <span className="min-w-0 flex-1 truncate">{path.split("/").at(-1)}</span>}
+    </CommandItem>
+  );
+  const folderRows = (folder: string, depth: number): React.ReactNode => {
+    const { folders, files } = inFolder(rest, folder);
+    return (
+      <>
+        {folders.map((it) => {
+          const shown = open.has(it);
+          const name = it.split("/").at(-1)!;
+          return [
+            <CommandItem
+              key={it}
+              value={`folder ${it}`}
+              aria-label={`${name}, folder, ${shown ? "open" : "closed"}`}
+              onSelect={() =>
+                setOpen((was) => {
+                  const next = new Set(was);
+                  if (!next.delete(it)) next.add(it);
+                  return next;
+                })
+              }
+            >
+              <Deep by={depth} />
+              <Icon name={shown ? "chevron--down" : "chevron--right"} size="sm" />
+              <Icon name={shown ? "folder--open" : "folder"} size="sm" />
+              <span className="min-w-0 flex-1 truncate">{name}</span>
+            </CommandItem>,
+            shown && <Inside key={`${it}/`}>{folderRows(it, depth + 1)}</Inside>,
+          ];
+        })}
+        {files.map((path) => fileRow(path, depth, false))}
+      </>
+    );
+  };
 
-/** One task's group: its title as an overline, then what follows. */
-function TaskGroup({ task, children }: { task: TaskView; children: ReactNode }) {
   return (
-    <div data-task={task.id} className="flex flex-col gap-2">
-      <p className="type-overline text-text-label">{task.title}</p>
-      {children}
+    <div data-tab="files" className="-mx-2">
+      <Command label="Find a file" shouldFilter={false}>
+        <CommandInput placeholder="Find a file" autoCapitalize="off" spellCheck={false} value={query} onValueChange={setQuery} />
+        <CommandList scrolls={false}>
+          {changedShown.length > 0 && (
+            <CommandGroup heading="Changed in this chat">
+              {changedShown.map(changedRow)}
+              {more > 0 && (
+                <CommandItem value="more" onSelect={() => setEvery(true)}>
+                  <Icon name="chevron--down" size="sm" />
+                  {`${more} more`}
+                </CommandItem>
+              )}
+            </CommandGroup>
+          )}
+          {rest.length > 0 && (!words || found.length > 0) && <CommandGroup heading={changedShown.length > 0 ? "Everything else" : undefined}>{words ? found.map((path) => fileRow(path, 0, true)) : folderRows("", 0)}</CommandGroup>}
+          {loading && <Skeleton variant="row" />}
+          {words && changedShown.length + found.length === 0 && (
+            <p role="status" className="px-3 py-2 type-caption text-muted-foreground">
+              No file by that name
+            </p>
+          )}
+        </CommandList>
+      </Command>
+      {read?.more && <p className="px-4 py-2 type-caption text-text-secondary">This repo has more files than fit here.</p>}
     </div>
   );
 }
 
-function ReadGroup({ task }: { task: TaskView }) {
-  const [open, setOpen] = useState(false);
-  const context = task.context;
-  if (!context) return null;
-  if (context.state !== "attached") {
-    return (
-      <TaskGroup task={task}>
-        <p className="type-caption text-text-secondary">{NO_CONTEXT[context.state]}</p>
-      </TaskGroup>
-    );
-  }
-  return (
-    <TaskGroup task={task}>
-      {context.skills.length > 0 && (
-        <ul aria-label="Skills" className="flex flex-wrap gap-1">
-          {context.skills.map((skill) => (
-            <li key={skill}>
-              <Badge>{skill}</Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div role="list" aria-label={`Read by ${task.title}`} className="row-group">
-        {context.files.map((file) => (
-          <FileRow key={file.path} path={file.path} status={tokensWord(file.tokens)} />
-        ))}
-      </div>
-      {context.left.length > 0 && (
-        <Collapsible open={open} onOpenChange={setOpen}>
-          <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>{`${context.left.length} more didn't fit`}</CollapsibleTrigger>
-          <CollapsibleContent>
-            <ul aria-label="Didn't fit" className="flex flex-col gap-1 pt-2">
-              {context.left.map((path) => (
-                <li key={path} className="type-code-inline text-text-secondary">
-                  <TruncatedText cut="middle">{path}</TruncatedText>
-                </li>
-              ))}
-            </ul>
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-    </TaskGroup>
-  );
+const Inside = ({ children }: { children: React.ReactNode }) => <>{children}</>;
+
+/** How far in a row stands. A file lines up with its folder's name, past the arrow. */
+function Deep({ by, leaf = false }: { by: number; leaf?: boolean }) {
+  const steps = by + (leaf ? 1 : 0);
+  return steps > 0 ? <span aria-hidden className="shrink-0" style={{ width: `calc(var(--spacing) * ${steps * 4})` }} /> : null;
 }
 
-function ChangedGroup({ task, files }: { task: TaskView; files: FileChange[] }) {
-  return (
-    <TaskGroup task={task}>
-      <div role="list" aria-label={`Changed by ${task.title}`} className="row-group">
-        {files.map((file) => (
-          // Its task's diff, beside the chat; until the pane exists, the task's review screen.
-          <FileRow key={file.path} path={file.path} status={CHANGE_WORD[file.change]} href={taskReviewPath(task.id)} onOpen={() => openBeside("diff", task.id)} />
-        ))}
-      </div>
-    </TaskGroup>
-  );
-}
-
-/**
- * The panel's Files tab (Warpcore U-09): the files this chat's tasks read from the workspace, and
- * the files they changed. Nothing here is the chat's own: the server keeps no files for a chat.
- */
-export function FilesTab({ tasks, diffs }: { tasks: TaskView[] | null; diffs: Readonly<Record<string, string | null>> }) {
-  if (tasks === null) {
-    return (
-      <div role="group" aria-busy="true" aria-label="Loading files" className="flex flex-col gap-5">
-        <Skeleton variant="row" />
-        <Skeleton variant="row" />
-      </div>
+function FileView({ sessionId, path, onBack }: { sessionId: string; path: string; onBack: () => void }) {
+  const { form } = usePanelSlots();
+  const [text, setText] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    setText(undefined);
+    api.chatFile(sessionId, path).then(
+      (read) => current && setText(read),
+      () => current && setText(null),
     );
-  }
-  // Oldest first, so a chat's story reads down the tab.
-  const ordered = [...tasks].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const read = ordered.filter((task) => task.context !== null);
-  const readCount = new Set(read.flatMap((task) => readByTask(task).map((f) => f.path))).size;
-  const changed = ordered.map((task) => ({ task, files: changedByTask(task, diffs) }));
-  const changing = changed.filter((c) => c.files === null || c.files.length > 0);
-  const changedCount = new Set(changing.flatMap((c) => (c.files ?? []).map((f) => f.path))).size;
-  const stillComing = changing.some((c) => c.files === null);
-
-  if (read.length === 0 && changing.length === 0) {
-    return <EmptyState icon="folder" title="No files yet" body="Files appear when a task reads your workspace or changes a repo." />;
-  }
-
+    return () => {
+      current = false;
+    };
+  }, [path, sessionId]);
+  const lines = useMemo(() => (text ? plainLines(text) : []), [text]);
+  const back = useCallback(onBack, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const named = form === "phone" || form === "sheet";
+  usePanelHead(useMemo(() => (named ? { title: path.split("/").at(-1)!, detail: path.split("/").slice(0, -1).join("/"), onBack: back } : null), [back, named, path]));
   return (
-    <div data-tab="files" className="flex flex-col gap-8">
-      {read.length > 0 && (
-        <section aria-label="Read by tasks" className="flex flex-col gap-4">
-          <SectionHeader title="Read by tasks" level={3} />
-          {read.map((task) => (
-            <ReadGroup key={task.id} task={task} />
-          ))}
-        </section>
-      )}
-      {changing.length > 0 && (
-        <section aria-label="Changed by tasks" aria-busy={stillComing || undefined} className="flex flex-col gap-4">
-          <SectionHeader title="Changed by tasks" level={3} />
-          {changing.map(({ task, files }) =>
-            files === null ? (
-              <TaskGroup key={task.id} task={task}>
-                <Skeleton variant="row" />
-              </TaskGroup>
-            ) : (
-              <ChangedGroup key={task.id} task={task} files={files} />
-            ),
-          )}
-        </section>
+    <div data-tab="file" className="-mx-4 flex flex-col">
+      <AboveBody>
+        {!named && <IconButton icon="arrow--left" size="icon-sm" label="Back to files" onClick={onBack} />}
+        {!named && (
+          <h3 className="flex min-w-0 flex-1 type-ui-emphasis">
+            <FileName path={path} />
+          </h3>
+        )}
+        {text && (
+          <span className="ms-auto">
+            <CopyButton text={text} label="Copy file" />
+          </span>
+        )}
+      </AboveBody>
+      {text === undefined ? (
+        <div role="status" aria-label="Loading the file" className="flex flex-col gap-3 px-4">
+          <Skeleton variant="row" />
+        </div>
+      ) : text === null ? (
+        <EmptyState size="sm" icon="document" title="This file can't be shown" />
+      ) : (
+        <DiffSection path={path} state="modified" lines={lines} headless wrap={form === "phone"} aria-label={path} />
       )}
     </div>
   );

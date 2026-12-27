@@ -59,7 +59,7 @@ async function chatMenu(page: Page) {
 }
 
 /** The context panel's state and tab, as the device keeps them, before the page loads (Warpcore U-09). */
-async function keepContext(page: Page, state: "open" | "rail" | "hidden", tab = "tasks", listHidden = false) {
+async function keepContext(page: Page, state: "open" | "rail" | "hidden", tab = "about", listHidden = false) {
   await page.addInitScript(
     ([s, t, hidden]) => {
       localStorage.setItem("warpcore.context", s as string);
@@ -71,8 +71,8 @@ async function keepContext(page: Page, state: "open" | "rail" | "hidden", tab = 
 }
 
 /**
- * Beside the chat on a desktop; at medium width, the side sheet the head's Show context opens; on a phone, the
- * context sheet the Chat sheet's row for that tab opens (chat workspace M2).
+ * Beside the chat on a desktop; at medium width, the side sheet the head's Show panel opens; on a phone, the
+ * sheet the Chat sheet's row for that tab opens (chat workspace M2).
  */
 async function contextOn(page: Page, at: At, sessionId: string, tab: string, shows: string) {
   await keepContext(page, "open", tab);
@@ -80,8 +80,8 @@ async function contextOn(page: Page, at: At, sessionId: string, tab: string, sho
   if (phoneLike(at)) {
     await chatMenu(page);
     await page.locator(`[data-chat-sheet] [data-row="${tab}"]`).getByRole("button").click();
-  } else if (at.narrow) await page.getByRole("button", { name: /^Show context/ }).click();
-  const panel = at.narrow ? page.locator("[data-context-sheet]") : page.getByRole("complementary", { name: "Context" });
+  } else if (at.narrow) await page.getByRole("button", { name: /^Show panel/ }).click();
+  const panel = at.narrow ? page.locator("[data-context-sheet]") : page.getByRole("complementary", { name: "Chat panel" });
   await expect(panel.getByText(shows).first()).toBeVisible();
 }
 
@@ -432,25 +432,25 @@ export const scenes: Scene[] = [
   {
     name: "conversation-panel",
     area: "chat",
-    screen: "panel-tasks",
+    screen: "panel-about",
     kind: "drawn",
     frames: ["45:2087", "47:3311"],
     sizes: ["phone", "desktop", "medium"],
     // It mounts lane A's TaskNeedsYouBlock, which lane A rebuilds.
     sean: "after-merge",
     world: RUNNING,
-    draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Run the full test suite"),
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "about", "Run the full test suite"),
   },
   {
     name: "chat--workspace",
     area: "chat",
     screen: "workspace",
     kind: "drawn",
-    // Desktop 07, built as the chat workspace: the list, the chat, and its panel open on Tasks.
+    // Desktop 07, built as the chat workspace: the list, the chat, and its panel open on About.
     frames: ["38:2857", "45:2087"],
     sizes: ["phone", "desktop", "medium"],
     sean: "after-merge",
-    draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Elsewhere"),
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "about", "This chat"),
   },
   {
     name: "chat--focus",
@@ -461,21 +461,21 @@ export const scenes: Scene[] = [
     sizes: ["desktop", "medium"],
     world: QUIET_RUNNING,
     draw: async (page) => {
-      await keepContext(page, "hidden", "tasks", true);
+      await keepContext(page, "hidden", "about", true);
       await conversation(page, SESSION.opaque);
-      await expect(page.getByRole("button", { name: /^Show context/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Show panel/ })).toBeVisible();
     },
   },
   {
-    name: "chat--panel-tasks-empty",
+    name: "chat--panel-about-empty",
     area: "chat",
-    screen: "panel-tasks-empty",
+    screen: "panel-about-empty",
     kind: "undrawn",
     brief: "U-09",
     frames: ["45:2087"],
     sizes: ["phone", "desktop", "medium"],
     world: QUIET,
-    draw: (page, at) => contextOn(page, at, SESSION.tides, "tasks", "No tasks in this chat"),
+    draw: (page, at) => contextOn(page, at, SESSION.tides, "about", "This chat"),
   },
   {
     name: "chat--panel-files",
@@ -487,8 +487,8 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     world: QUIET,
     draw: async (page, at) => {
-      await contextOn(page, at, SESSION.opaque, "files", "Read by tasks");
-      await expect(page.getByText("docs/rollback.md").first()).toBeVisible();
+      await contextOn(page, at, SESSION.opaque, "about", "What it read");
+      await expect(page.getByText("rollback.md").first()).toBeVisible();
     },
   },
   {
@@ -500,7 +500,7 @@ export const scenes: Scene[] = [
     frames: ["45:2087"],
     sizes: ["phone", "desktop", "medium"],
     world: QUIET,
-    draw: (page, at) => contextOn(page, at, SESSION.tides, "files", "No files yet"),
+    draw: (page, at) => contextOn(page, at, SESSION.tides, "files", "No repo in this chat"),
   },
   {
     // Today's scene name, kept so before and after pair up: the page a reply made, now opened from its card (U-10).
@@ -626,14 +626,12 @@ export const scenes: Scene[] = [
     brief: "U-10",
     frames: ["45:4070", "38:1252"],
     sizes: ["desktop", "medium"],
-    // Mounts lane A's TaskReview.
     sean: "after-merge",
     draw: async (page) => {
       await page.goto(`/c/${SESSION.opaque}?beside=diff:${TASK.opaque}`);
-      const pane = page.getByRole("complementary", { name: "Migrate vault login to OPAQUE" });
-      await expect(pane).toContainText(/Diff · \d+ files/);
+      const pane = page.getByRole("complementary", { name: "Chat panel" });
       // The files have arrived, not only the pane's head (under load the picture showed an empty box).
-      await expect(pane.getByRole("region", { name: "Changes" }).locator("[data-file]").first()).toBeVisible();
+      await expect(pane.locator("[data-file]").first()).toBeVisible();
       // The diff beside is this task's own block: no top block for the same task (U-04).
       await expect(page.locator(`[data-slot="needs-you"][data-task="${TASK.opaque}"]`)).toHaveCount(0);
     },
@@ -798,7 +796,7 @@ export const scenes: Scene[] = [
     world: QUIET_RUNNING,
     draw: async (page) => {
       await conversation(page, SESSION.opaque);
-      await expect(page.locator("[data-context-strip]")).toContainText("Context · 1 running");
+      await expect(page.locator("[data-context-strip]")).toContainText("1 working");
     },
   },
   {
@@ -808,10 +806,9 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["47:3311"],
     sizes: ["phone"],
-    // Its Tasks tab mounts lane A's TaskNeedsYouBlock and rows, which lane A rebuilds.
     sean: "after-merge",
     world: RUNNING,
-    draw: (page, at) => contextOn(page, at, SESSION.opaque, "tasks", "Run the full test suite"),
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "about", "Run the full test suite"),
   },
   {
     name: "chat--context-artifacts",
@@ -820,11 +817,9 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["47:3311", "45:2630"],
     sizes: ["phone"],
-    // Its Diffs section is a task waiting on a review, so the shell's needs-you block or strip shows (U-04): after-merge.
     sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
-      await expect(page.locator("[data-context-sheet]").getByText("Diff · 6 files")).toBeVisible();
     },
   },
   {
@@ -835,21 +830,7 @@ export const scenes: Scene[] = [
     frames: ["47:3311"],
     sizes: ["phone"],
     world: QUIET,
-    draw: (page, at) => contextOn(page, at, SESSION.opaque, "files", "Read by tasks"),
-  },
-  {
-    name: "chat--envs-sheet",
-    area: "chat",
-    screen: "envs-sheet",
-    kind: "drawn",
-    // Chat workspace M4, built as the Envs tab of the context sheet.
-    frames: ["47:3773"],
-    sizes: ["phone"],
-    world: QUIET,
-    draw: async (page, at) => {
-      await contextOn(page, at, SESSION.opaque, "envs", "Route");
-      await expect(page.locator("[data-context-sheet]").getByText("npm registry")).toBeVisible();
-    },
+    draw: (page, at) => contextOn(page, at, SESSION.opaque, "about", "What it read"),
   },
   {
     name: "chat--chat-sheet",
@@ -873,11 +854,9 @@ export const scenes: Scene[] = [
     kind: "drawn",
     frames: ["45:2630"],
     sizes: ["desktop", "medium"],
-    // Its Diffs section is a task waiting on a review, so the shell's needs-you block or strip shows (U-04): after-merge.
     sean: "after-merge",
     draw: async (page, at) => {
       await contextOn(page, at, SESSION.opaque, "artifacts", "OPAQUE login migration");
-      await expect(page.getByText("Diff · 6 files").first()).toBeVisible();
     },
   },
   {
@@ -889,7 +868,7 @@ export const scenes: Scene[] = [
     frames: ["45:2630"],
     sizes: ["phone", "desktop", "medium"],
     world: QUIET,
-    draw: (page, at) => contextOn(page, at, SESSION.page, "artifacts", "Pages in view"),
+    draw: (page, at) => contextOn(page, at, SESSION.page, "artifacts", "Page"),
   },
   {
     name: "chat--panel-artifacts-empty",
@@ -901,18 +880,5 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     world: QUIET,
     draw: (page, at) => contextOn(page, at, SESSION.vale, "artifacts", "Nothing made yet"),
-  },
-  {
-    name: "chat--panel-envs",
-    area: "chat",
-    screen: "panel-envs",
-    kind: "drawn",
-    frames: ["45:3003"],
-    sizes: ["desktop", "medium"],
-    world: QUIET,
-    draw: async (page, at) => {
-      await contextOn(page, at, SESSION.opaque, "envs", "Route");
-      await expect(page.getByText("From this chat's latest task.")).toBeVisible();
-    },
   },
 ];

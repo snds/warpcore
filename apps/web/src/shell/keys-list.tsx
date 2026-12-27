@@ -22,7 +22,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: "Chat",
     rows: [
-      { keys: [["mod", "."]], does: "Show or hide context" },
+      { keys: [["mod", "."]], does: "Show or hide the panel" },
       { keys: [["Enter"]], does: "Send" },
       { keys: [["Shift", "Enter"]], does: "New line" },
     ],

@@ -1,31 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { TaskView } from "@warpcore/contracts";
-import {
-  artifactsCount,
-  contextStrip,
-  diffStats,
-  pagesIn,
-  sourcesForChat,
-  changedByTask,
-  filesCount,
-  filesInDiff,
-  listGivesWay,
-  nextState,
-  shownCount,
-  stateAfterShowingList,
-  storedState,
-  shownTabFor,
-  storedTab,
-  tabsFor,
-  tasksAmongMessages,
-  tasksCount,
-  tasksLive,
-  tasksNeedingDiff,
-  tasksTabRows,
-} from "./state";
+import { changesOf, contextStrip, filesInDiff, listGivesWay, nextState, pagesIn, shownTabFor, stateAfterShowingList, storedState, storedTab, tabsFor, tasksAmongMessages } from "./state";
 
 const HERE = "11111111-1111-4111-8111-111111111111";
-const THERE = "22222222-2222-4222-8222-222222222222";
 let n = 0;
 const task = (over: Partial<TaskView> = {}) =>
   TaskView.parse({
@@ -72,26 +49,25 @@ describe("the panel's state", () => {
     expect(storedState(null, "0")).toBe("hidden");
   });
 
-  it("remembers the tab, and starts on Threads", () => {
+  it("remembers the tab, starts on Changes, and brings a former tab to what took its place", () => {
     expect(storedTab("files")).toBe("files");
-    expect(storedTab(null)).toBe("threads");
-    expect(storedTab("pages")).toBe("threads");
+    expect(storedTab(null)).toBe("changes");
+    expect(storedTab("pages")).toBe("changes");
+    expect(storedTab("tasks")).toBe("changes");
+    expect(storedTab("envs")).toBe("about");
+    expect(storedTab("overview")).toBe("about");
   });
 
-  it("gives a project's chat Threads and Context, a thread Context and the four, and a chat the four (TH.5)", () => {
-    expect(tabsFor("project")).toEqual(["threads", "overview"]);
-    expect(tabsFor("thread")).toEqual(["overview", "tasks", "artifacts", "envs", "files"]);
-    expect(tabsFor("chat")).toEqual(["tasks", "artifacts", "envs", "files"]);
+  it("has Changes only once something changed, and starts a project's own chat with its threads", () => {
+    expect(tabsFor("chat", false)).toEqual(["files", "artifacts", "about"]);
+    expect(tabsFor("thread", true)).toEqual(["changes", "files", "artifacts", "about"]);
+    expect(tabsFor("project", false)).toEqual(["threads", "files", "artifacts", "about"]);
   });
 
-  it("shows the kept tab where the chat has it, else the nearest one", () => {
-    expect(shownTabFor("threads", "project")).toBe("threads");
-    expect(shownTabFor("tasks", "project")).toBe("threads");
-    expect(shownTabFor("files", "project")).toBe("overview");
-    expect(shownTabFor("threads", "thread")).toBe("overview");
-    expect(shownTabFor("files", "thread")).toBe("files");
-    expect(shownTabFor("threads", "chat")).toBe("tasks");
-    expect(shownTabFor("overview", "chat")).toBe("tasks");
+  it("shows the kept tab where the chat has it, else its first", () => {
+    expect(shownTabFor("about", tabsFor("chat", true))).toBe("about");
+    expect(shownTabFor("changes", tabsFor("chat", false))).toBe("files");
+    expect(shownTabFor("threads", tabsFor("chat", true))).toBe("changes");
   });
 
   it("goes open to hidden and back to open, by the controls' own asks", () => {
@@ -113,44 +89,6 @@ describe("the panel's state", () => {
     expect(stateAfterShowingList({ crowded: true, state: "open" })).toBe("hidden");
     expect(stateAfterShowingList({ crowded: false, state: "open" })).toBe("open");
     expect(stateAfterShowingList({ crowded: true, state: "hidden" })).toBe("hidden");
-  });
-});
-
-describe("the tabs' counts", () => {
-  it("say nothing for none", () => {
-    expect(shownCount(0)).toBeUndefined();
-    expect(shownCount(null)).toBeUndefined();
-    expect(shownCount(3)).toBe(3);
-  });
-
-  it("Tasks counts what hasn't ended, waiting and planned included", () => {
-    const tasks = [task(), task({ state: "working" }), task({ state: "needs_you", waiting: question }), task({ state: "done" }), task({ state: "failed" })];
-    expect(tasksCount(tasks)).toBe(3);
-  });
-
-  it("Tasks is live while one of this chat's tasks runs, not while it stops", () => {
-    expect(tasksLive([task({ state: "working" })])).toBe(true);
-    expect(tasksLive([task({ state: "working", stopping: true })])).toBe(false);
-    expect(tasksLive([task({ state: "needs_you", waiting: question })])).toBe(false);
-  });
-
-  it("Artifacts counts canvases, notes and diffs, and never pages", () => {
-    const tasks = [task({ state: "needs_you", waiting: proposal([{ path: "a.ts", change: "added" }]) }), task({ state: "done", resolution: "applied" }), task({ state: "working" })];
-    expect(artifactsCount([{}, {}], tasks)).toBe(4);
-    expect(artifactsCount(null, tasks)).toBeNull();
-  });
-
-  it("Files counts each path once, read or changed, and waits for every diff", () => {
-    const read = task({ context: { state: "attached", skills: [], files: [{ path: "a.md", tokens: 900 }, { path: "b.ts", tokens: 10 }], tokens: 910, left: ["c.md"] } });
-    const changing = task({ state: "needs_you", waiting: proposal([{ path: "b.ts", change: "modified" }, { path: "d.ts", change: "added" }]) });
-    const decided = task({ state: "done", resolution: "rejected" });
-    expect(filesCount([read, changing], {})).toBe(3);
-    expect(filesCount([read, changing, decided], {})).toBeNull();
-    expect(filesCount([read, changing, decided], { [decided.id]: "diff --git a/e.ts b/e.ts\n" })).toBe(4);
-    // A diff that couldn't be read counts as none, so the count still arrives.
-    expect(filesCount([decided], { [decided.id]: null })).toBe(0);
-    expect(tasksNeedingDiff([read, changing, decided])).toEqual([decided]);
-    expect(changedByTask(read, {})).toEqual([]);
   });
 });
 
@@ -179,31 +117,26 @@ describe("a diff's files", () => {
   });
 });
 
-describe("the Tasks tab", () => {
-  it("gives the block to this chat's task that has waited longest, and lists the other waiting ones as rows", () => {
-    const later = task({ state: "needs_you", waiting: question, updatedAt: "2026-11-12T14:20:00.000Z" });
-    const first = task({ state: "needs_you", waiting: question, updatedAt: "2026-11-12T14:10:00.000Z" });
-    const rows = tasksTabRows(HERE, [later, first], []);
-    expect(rows.block?.id).toBe(first.id);
-    expect(rows.waiting.map((t) => t.id)).toEqual([later.id]);
-    expect(rows.here).toEqual([]);
+describe("whose changes show", () => {
+  const ready = (over: Partial<TaskView> = {}) => task({ state: "needs_you", waiting: proposal([{ path: "a.ts", change: "added" }]), ...over });
+  const sent = (over: Partial<TaskView> = {}) => task({ state: "done", resolution: "applied", ...over });
+
+  it("the work asked for, else what waits to be sent, else the newest that was", () => {
+    const waiting = ready();
+    const older = sent({ updatedAt: "2026-11-12T10:00:00.000Z" });
+    const newer = sent({ updatedAt: "2026-11-12T12:00:00.000Z" });
+    expect(changesOf([older, waiting, newer], older.id)?.id).toBe(older.id);
+    expect(changesOf([older, waiting, newer], null)?.id).toBe(waiting.id);
+    expect(changesOf([older, newer], null)?.id).toBe(newer.id);
   });
 
-  it("orders this chat's own: planned, then running, then ended", () => {
-    const ended = task({ state: "done", createdAt: "2026-11-12T14:30:00.000Z" });
-    const running = task({ state: "working" });
-    const planned = task({ state: "planned", createdAt: "2026-11-12T13:00:00.000Z" });
-    const held = task({ state: "paused" });
-    expect(tasksTabRows(HERE, [ended, running, planned, held], []).here.map((t) => t.state)).toEqual(["planned", "paused", "working", "done"]);
+  it("none for a question, for work under way, or for changes thrown away", () => {
+    expect(changesOf([task({ state: "working" }), task({ state: "needs_you", waiting: question }), task({ state: "done", resolution: "rejected" })], null)).toBeNull();
   });
 
-  it("lists other chats' running and waiting tasks once each under Elsewhere, and none of this chat's", () => {
-    const mine = task({ state: "working" });
-    const runningThere = task({ sessionId: THERE, state: "working" });
-    const waitingThere = task({ sessionId: THERE, state: "needs_you", waiting: question });
-    const stopping = task({ sessionId: THERE, state: "working", stopping: true });
-    const rows = tasksTabRows(HERE, [mine], [mine, runningThere, waitingThere, runningThere, stopping]);
-    expect(rows.elsewhere.map((t) => t.id).sort()).toEqual([runningThere.id, waitingThere.id].sort());
+  it("keeps showing the same work while the agent goes back to it", () => {
+    const again = task({ state: "working" });
+    expect(changesOf([again, sent()], null, again.id)?.id).toBe(again.id);
   });
 });
 
@@ -222,12 +155,7 @@ describe("tasks among the messages", () => {
   });
 });
 
-describe("the Artifacts and Envs tabs, and the context strip (B4)", () => {
-  it("reads a diff's size: files, lines added and taken out, headers not counted", () => {
-    const diff = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,2 @@\n-old\n+new\n+more\ndiff --git a/b.ts b/b.ts\nnew file mode 100644\n+++ b/b.ts\n+b\n";
-    expect(diffStats(diff)).toEqual({ files: 2, added: 3, removed: 1 });
-  });
-
+describe("the pages in a chat, and the context strip (B4)", () => {
   it("finds the pages in loaded replies, each with its title (or Page), its lines and its place", () => {
     const at = "2026-11-12T14:06:00.000Z";
     const pages = pagesIn([
@@ -238,14 +166,6 @@ describe("the Artifacts and Envs tabs, and the context strip (B4)", () => {
       { at: "2.1", messageId: "m2", title: "Login flow", lines: 3, createdAt: at },
       { at: "2.2", messageId: "m2", title: "Page", lines: 1, createdAt: at },
     ]);
-  });
-
-  it("lists the sources for every project and for this chat's project", () => {
-    const all = { name: "all", projects: [] };
-    const mine = { name: "mine", projects: ["lockdown"] };
-    const theirs = { name: "theirs", projects: ["vale"] };
-    expect(sourcesForChat([all, mine, theirs], "lockdown").map((s) => s.name)).toEqual(["all", "mine"]);
-    expect(sourcesForChat([all, mine, theirs], null).map((s) => s.name)).toEqual(["all"]);
   });
 
   it("the strip: running tasks first, else tasks and artifacts; nothing for a chat with neither", () => {

@@ -48,7 +48,7 @@ export function TasksSection({ route }: { route: Route }) {
       <AppFrameColumn bleed aria-label="Task">
         <div className={`flex h-full min-h-0 min-w-0 flex-col ${PAGE_TOP}`}>
           <ShellNotices />
-          <TaskReview key={id} taskId={id} layout="page" />
+          <TaskReview key={id} taskId={id} />
         </div>
       </AppFrameColumn>
     );
@@ -74,7 +74,7 @@ export function TasksSection({ route }: { route: Route }) {
         <AppFrameDetail bleed open size="narrow" onBack={back} aria-label="Task">
           <div className={`flex h-full min-h-0 min-w-0 flex-col ${phone ? "" : PAGE_TOP} ${barHasBack ? "ps-4" : ""} ${barHasBack ? "[&_button[aria-label^='Back_to']]:hidden" : ""}`}>
             {pushed && <ShellNotices />}
-            {review ? <TaskReview key={id} taskId={id} layout="page" /> : <TaskDetail key={id} taskId={id} layout="page" />}
+            {review ? <TaskReview key={id} taskId={id} /> : <TaskDetail key={id} taskId={id} layout="page" />}
           </div>
         </AppFrameDetail>
       )}

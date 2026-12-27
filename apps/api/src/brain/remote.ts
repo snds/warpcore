@@ -1,4 +1,5 @@
-import { BRAIN_WIRE, BrainAbout, BrainError, BrainWireError, noteLinks, type BrainNote, type BrainProvider, type BrainWireCall } from "@warpcore/contracts";
+import { BRAIN_WIRE, BrainAbout, BrainError, BrainWireError, type BrainNote, type BrainProvider, type BrainWireCall } from "@warpcore/contracts";
+import { noteLinks } from "@warpcore/contracts/note-links";
 import type { z } from "zod";
 import type { LiteProject } from "./lite";
 

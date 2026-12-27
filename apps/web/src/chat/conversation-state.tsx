@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { staysHere, type AliasInfo, type ChecklistItem, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
+import { staysHere, type AliasInfo, type ChecklistItem, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
 import { starterMessage, starterOf, type Starter } from "@warpcore/contracts/starters";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
@@ -139,8 +139,8 @@ export type ConversationState = {
   send: () => Promise<void>;
   /** A chip above the box: starts the chat with its words, and anything already typed. */
   start: (starter: Starter) => Promise<void>;
-  /** Sends these words as the person's message, whatever is in the box: an ask form's answers. */
-  answer: (words: string) => Promise<void>;
+  /** Sends these words as the person's message, whatever is in the box: an ask form's answers, or a word about a line of code. Whether it went. */
+  answer: (words: string, about?: LineNote) => Promise<boolean>;
   /** Opens a new chat and sends these words in it. Offline, or with no model to answer, they wait in its box. */
   askNew: (words: string) => void;
   /** pi-desktop's agent checklist: the plan this chat's model keeps, newest first from a reply in progress. */
@@ -800,14 +800,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     return autoAlias(draft, available);
   }, [draft, messages, offered, repo, shownChoice]);
 
-  const sendWords = useCallback(async (typed: string, fromBox: boolean) => {
+  const sendWords = useCallback(async (typed: string, fromBox: boolean, about?: LineNote): Promise<boolean> => {
     const { content, replyTo: link } = outgoing(fromBox ? replyTo : null, typed.trim());
-    if (!typed.trim() || !alias || live) return;
+    if (!typed.trim() || !alias || live) return false;
     // Nothing would arrive. The words stay in the box, where they can still be changed, until it would.
     if (!isOnline()) {
       if (fromBox) setWaitingToSend(true);
       else setNotice("You're offline. Send the form again once you're back.");
-      return;
+      return false;
     }
     setWaitingToSend(false);
     // The box empties now, but what's saved stays until the server has it: a reload mid-send loses nothing.
@@ -839,7 +839,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         }
         draftKey = current.id;
       }
-      const message = await api.send(current.id, content, alias, link);
+      const message = await api.send(current.id, content, alias, link, about);
       sent = true;
       if (fromBox) clearDraftIfUnchanged(draftKey, typed);
       setMessages((list) => [...list, message]);
@@ -852,8 +852,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (!sent && fromBox && err instanceof Offline) setWaitingToSend(true);
       else fail(err);
     }
+    return sent;
   }, [alias, fail, live, newProjectId, partition, remember, replyTo, repo, session, setNotice, startReply]);
-  const send = useCallback(() => sendWords(draft, true), [draft, sendWords]);
+  const send = useCallback(async () => void (await sendWords(draft, true)), [draft, sendWords]);
   const starting = useRef(false);
   const start = useCallback(
     async (starter: Starter) => {
@@ -871,7 +872,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     [draft, sendWords, setDraft],
   );
   // An ask form's answers: the box keeps whatever the person was typing.
-  const answer = useCallback((words: string) => sendWords(words, false), [sendWords]);
+  const answer = useCallback((words: string, about?: LineNote) => sendWords(words, false, about), [sendWords]);
 
   // Back online with a send waiting: send it, as it reads now.
   const sendNow = useRef(send);

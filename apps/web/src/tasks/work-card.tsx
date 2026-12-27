@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, Badge, Button, buttonVariants, ConfirmDialog, Icon, IconButton, ListRow, StatusOrb, TruncatedText, useAppFrame, type StatusOrbState } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, Button, buttonVariants, ConfirmDialog, Icon, IconButton, ListRow, StatusOrb, useAppFrame, type StatusOrbState } from "@unicron/ui";
 import { isTaskActive, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
@@ -9,7 +9,9 @@ import { onThisComputer } from "../shell/projects";
 import { RowChevron } from "../shell/row-group";
 import { useViewer } from "../shell/status";
 import { TaskBlockHostProvider, TaskNeedsYouBlock, wordsFor } from "./task-block";
-import { approveWord, changedFiles, lineCounts, type ChangedFile } from "./task-review";
+import { approveWord, changedFiles, lineCounts, mostFirst, shortName, type ChangedFile } from "./changed-files";
+import { FileLine } from "../chat/context-panel/file-bits";
+import { useContextControls, useConversationPanel } from "../chat/panel-state";
 import { repoPath } from "./task-words";
 
 /** How many files the card names before it says how many more. */
@@ -39,7 +41,10 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
       .then(onChange, (err: unknown) => setProblem(wordsFor(err)))
       .finally(() => setBusy(null));
   };
-  const seeChanges = () => openBeside("diff", task.id);
+  const { showChanges, tab, changes, full } = useContextControls();
+  const panel = useConversationPanel();
+  // Its changes stand beside it, with the same files and buttons: the card says only what it is and how far.
+  const shownBeside = proposal !== null && panel.placement === "beside" && panel.open && !full && tab === "changes" && (changes.taskId === null || changes.taskId === task.id);
   const again = <Again task={task} />;
 
   // A permission or a hold is the needs-you block's: its keys, its clock and its words.
@@ -93,19 +98,19 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
         )}
       </div>
     );
-  } else if (proposal) {
+  } else if (proposal && !shownBeside) {
     const word = approveWord(proposal.applyAs, task.repo?.baseRef ?? "");
     body = files.length > 0 && (
       <div role="list" aria-label="Changed files" className="flex flex-col overflow-hidden rounded-md rule-box">
         {files.slice(0, FILES).map((file) => (
-          <FileLine key={file.path} file={file} name={shortName(file.path, files)} onClick={seeChanges} />
+          <FileLine key={file.path} file={file} name={shortName(file.path, files)} onClick={() => showChanges(task.id, file.path)} after={<RowChevron />} />
         ))}
-        {files.length > FILES && <ListRow role="listitem" title={counted(files.length - FILES, "more file")} onClick={seeChanges} action={<RowChevron />} />}
+        {files.length > FILES && <ListRow role="listitem" size={phone ? "compact" : "default"} title={counted(files.length - FILES, "more file")} onClick={() => showChanges(task.id)} action={<RowChevron />} />}
       </div>
     );
     foot = (
       <>
-        <Button size="sm" onClick={seeChanges}>
+        <Button size="sm" onClick={() => showChanges(task.id)}>
           See the changes
         </Button>
         <Button variant="secondary" size="sm" loading={busy === "send"} disabled={proposal.applyBlocked !== null} disabledReason={proposal.applyBlocked ?? undefined} onClick={() => void act("send", () => api.approveTask(task.id, []))}>
@@ -188,31 +193,6 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
   );
 }
 
-const STATE_LETTER = { added: ["N", "New"], modified: ["E", "Edited"], deleted: ["D", "Deleted"], renamed: ["R", "Renamed"] } as const;
-
-function FileLine({ file, name, onClick }: { file: ChangedFile; name: string; onClick: () => void }) {
-  const [letter, word] = STATE_LETTER[file.state];
-  return (
-    <ListRow
-      role="listitem"
-      leading={<Badge title={word}>{letter}</Badge>}
-      title={
-        <TruncatedText cut="middle" tabIndex={-1}>
-          {name}
-        </TruncatedText>
-      }
-      onClick={onClick}
-      action={
-        <span className="pointer-events-none flex items-center gap-2 type-meta tabular-nums">
-          {!!file.additions && <span>{`+${file.additions}`}</span>}
-          {!!file.deletions && <span className="text-critical-text">{`−${file.deletions}`}</span>}
-          <RowChevron />
-        </span>
-      }
-    />
-  );
-}
-
 /** Says the newest words to an agent once more. */
 function Again({ task }: { task: TaskView }) {
   const { retry } = useConversation();
@@ -223,17 +203,7 @@ function Again({ task }: { task: TaskView }) {
   );
 }
 
-/** A file by its own name, with its folder when another one here has the same name. */
-const shortName = (path: string, files: readonly ChangedFile[]) => {
-  const own = path.split("/").at(-1)!;
-  return files.some((it) => it.path !== path && it.path.split("/").at(-1) === own) ? path.split("/").slice(-2).join("/") : own;
-};
-const size = (it: ChangedFile) => (it.additions ?? 0) + (it.deletions ?? 0);
-/** Most changed first; what a tool wrote, such as a lockfile, last. */
-export const mostFirst = (a: ChangedFile, b: ChangedFile) => Number(isGenerated(a.path)) - Number(isGenerated(b.path)) || size(b) - size(a) || a.path.localeCompare(b.path);
-export const isGenerated = (path: string) => /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|composer\.lock|Gemfile\.lock|go\.sum)$|(^|\/)(dist|build|generated|__generated__|__snapshots__)\/|\.(min\.(js|css)|snap|map|tsbuildinfo)$/.test(path);
-
-function orbOf(task: TaskView): StatusOrbState {
+export function orbOf(task: TaskView): StatusOrbState {
   if (task.state === "needs_you") return "needs-you";
   if (task.state === "queued" || task.state === "planned") return "queued";
   if (isTaskActive(task.state)) return "working";

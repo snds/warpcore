@@ -91,7 +91,7 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     const body = SendMessageRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c, "That message can't be sent. It needs text, within the size limit.");
     const replyTo = await linkFor(id.data, body.data.replyTo);
-    const message = await store.append(c.get("identity").sub, id.data, { role: "user", content: body.data.content, alias: body.data.alias ?? null, ...replyTo });
+    const message = await store.append(c.get("identity").sub, id.data, { role: "user", content: body.data.content, alias: body.data.alias ?? null, about: body.data.about ?? null, ...replyTo });
     return message ? c.json({ message }, 201) : notFound(c);
   });
 

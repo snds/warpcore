@@ -4,7 +4,7 @@ import { listFitsBesidePanel, listModeFor } from "../layout/layout";
 import { goBack, navigate, registerBesidePane, useRoute } from "../shell/navigation";
 import { besideFor, openBesideAt } from "./beside";
 import { useConversation } from "./conversation-state";
-import { CHATS_PATH, taskPath } from "./route";
+import { CHATS_PATH, routeFor, sessionPath, taskPath } from "./route";
 import {
   CONTEXT_KEY,
   CONTEXT_TAB_KEY,
@@ -13,13 +13,15 @@ import {
   nextState,
   stateAfterShowingList,
   storedState,
-  shownTabFor,
   storedTab,
   type ContextAsk,
   type ContextState,
   type ChatPlace,
   type ContextTab,
 } from "./context-panel/state";
+
+/** The panel's name for a screen reader, everywhere it shows: beside the chat, as a sheet, on a fold. */
+export const PANEL_LABEL = "Chat panel";
 
 /**
  * How the chat list is showing: a column beside the chat, a screen of its own (`/chats`) at medium
@@ -59,12 +61,6 @@ export type ConversationPanelState = {
   setOpen: (open: boolean) => void;
   /** Cmd or Ctrl + period: open it, or put it back (to the rail beside the chat). On a fold it's always open. */
   toggle: () => void;
-  /**
-   * A task of this chat that was asked to be shown in the panel (the shell's needs-you block in its
-   * own chat): the panel opens on its Tasks tab, where the chat's waiting task has its block.
-   */
-  taskId: string | null;
-  setTaskId: (taskId: string | null) => void;
   /** Goes to a task from outside its conversation: its address, `/tasks/<id>`. */
   showTask: (sessionId: string, taskId: string) => void;
   pendingTask: { sessionId: string; taskId: string } | null;
@@ -83,8 +79,6 @@ const ConversationPanelContext = createContext<ConversationPanelState>({
   open: false,
   setOpen: nothing,
   toggle: nothing,
-  taskId: null,
-  setTaskId: nothing,
   showTask: nothing,
   pendingTask: null,
   clearPendingTask: nothing,
@@ -103,10 +97,22 @@ export type ContextControls = {
   state: ContextState;
   /** What the panel's own controls, the rail's foot and the focus head ask for. */
   ask: (ask: ContextAsk) => void;
+  /** The tab the person last chose; a chat without it shows its first (`shownTabFor`). */
   tab: ContextTab;
   setTab: (tab: ContextTab) => void;
+  /** The changes asked for by name. */
+  changes: ChangesAsked;
+  /** Opens the panel on a piece of work's changes, at one file if it's named. */
+  showChanges: (taskId: string, path?: string) => void;
+  /** The panel has the conversation's room too. */
+  full: boolean;
+  setFull: (full: boolean) => void;
 };
-const ContextControlsContext = createContext<ContextControls>({ state: "hidden", ask: nothing, tab: "tasks", setTab: nothing });
+/** `n` counts the asks, so the same file can be asked for twice. */
+export type ChangesAsked = { taskId: string | null; path: string | null; n: number };
+const NO_CHANGES: ChangesAsked = { taskId: null, path: null, n: 0 };
+const ContextControlsContext = createContext<ContextControls>({ state: "hidden", ask: nothing, tab: "changes", setTab: nothing, changes: NO_CHANGES, showChanges: nothing, full: false, setFull: nothing });
+export const ContextControlsProvider = ContextControlsContext.Provider;
 export const useContextControls = () => useContext(ContextControlsContext);
 
 const LIST_KEY = "warpcore.listCollapsed";
@@ -157,7 +163,16 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const [tab, setTab] = useState<ContextTab>(() => storedTab(read(CONTEXT_TAB_KEY)));
   // Not remembered: a sheet covering everything is a poor thing to come back to.
   const [panelSheetOpen, setPanelSheetOpen] = useState(false);
-  const [taskId, setShownTask] = useState<string | null>(null);
+  const [changes, setChanges] = useState<ChangesAsked>(NO_CHANGES);
+  // Neither outlives its chat.
+  const [full, setFull] = useState(false);
+  const chatId = session?.id ?? null;
+  const [changesFor, setChangesFor] = useState(chatId);
+  if (changesFor !== chatId) {
+    setChangesFor(chatId);
+    setChanges(NO_CHANGES);
+    setFull(false);
+  }
   // A task from elsewhere opens at its own address now, so nothing waits for its conversation.
   const pendingTask: ConversationPanelState["pendingTask"] = null;
   const [pendingCreate, setPendingCreate] = useState<ConversationPanelState["pendingCreate"]>(null);
@@ -185,21 +200,37 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const mode = widthClass === "compact" && !short && detailPlacement !== "fold" ? "pushed" : listModeFor({ width, widthClass, short, detailPlacement });
 
   /*
-   * The pane beside the chat (Warpcore U-10) takes over `openBeside`, so a page, a canvas or note, a
-   * diff or a task opens next to its chat. On a phone a page is a pushed screen of this chat; the
+   * The pane beside the chat (Warpcore U-10) takes over `openBeside`, so a page, a canvas or note, or
+   * a task opens next to its chat, and a diff in the context panel's Changes. On a phone a page is a pushed screen of this chat; the
    * others open at their own addresses there (the fallbacks), as the brief has it.
    */
   const phone = widthClass === "compact" || short;
+  const showChanges = useCallback(
+    (taskId: string, path?: string) => {
+      setChanges((was) => ({ taskId, path: path ?? null, n: was.n + 1 }));
+      setTab("changes");
+      if (detailPlacement === "beside") setState("open");
+      else if (detailPlacement === "sheet") setPanelSheetOpen(true);
+      // What stood beside the chat gives the panel its place back.
+      const at = routeFor(window.location.pathname, window.location.search);
+      if (at.kind === "session" && at.beside) navigate(sessionPath(at.id), { replace: true });
+    },
+    [detailPlacement, setState],
+  );
   useEffect(
     () =>
       registerBesidePane((request) => {
         if (!request.chat) return false;
+        if (request.kind === "diff") {
+          showChanges(request.id);
+          return true;
+        }
         const beside = besideFor(request.kind, request.id);
         if (!beside || (phone && beside.kind !== "page")) return false;
         openBesideAt(request.chat, beside);
         return true;
       }),
-    [phone],
+    [phone, showChanges],
   );
   // Expanded, the list gives the pane its room while it shows (chat workspace 06).
   const besideShown = route.kind === "session" && route.beside !== null && mode === "pinned";
@@ -257,10 +288,6 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   const clearPendingCreate = useCallback(() => setPendingCreate(null), []);
   const showTask = useCallback((_sessionId: string, id: string) => navigate(taskPath(id)), []);
   const ask = useCallback((asked: ContextAsk) => setState((was) => nextState(was, asked)), [setState]);
-  const setTaskId = useCallback((id: string | null) => {
-    setShownTask(id);
-    if (id) setTab("tasks");
-  }, []);
   const setBesideOpen = useCallback((open: boolean) => setState(open ? "open" : "hidden"), [setState]);
   const toggle = useCallback(() => {
     if (detailPlacement === "beside") setState((was) => (was === "open" ? "hidden" : "open"));
@@ -268,17 +295,13 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
   }, [detailPlacement, setState]);
 
   const besideOpenFlag = state === "open";
-  // Each kind of chat has its own tabs (TH.5): the kept choice shows as the nearest one here, and comes back where it fits.
-  const shownTab: ContextTab = shownTabFor(tab, chatPlace(session));
-  const controls = useMemo<ContextControls>(() => ({ state, ask, tab: shownTab, setTab }), [ask, state, shownTab]);
+  const controls = useMemo<ContextControls>(() => ({ state, ask, tab, setTab, changes, showChanges, full, setFull }), [ask, changes, full, showChanges, state, tab]);
   const panel = useMemo<ConversationPanelState>(
     () => ({
       placement: detailPlacement,
       open: detailPlacement === "beside" ? besideOpenFlag : detailPlacement === "sheet" ? panelSheetOpen : true,
       setOpen: detailPlacement === "beside" ? setBesideOpen : setPanelSheetOpen,
       toggle,
-      taskId,
-      setTaskId,
       showTask,
       pendingTask,
       clearPendingTask,
@@ -287,13 +310,13 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
       clearPendingCreate,
       viewer,
     }),
-    [besideOpenFlag, clearPendingCreate, clearPendingTask, detailPlacement, panelSheetOpen, pendingCreate, pendingTask, setBesideOpen, setTaskId, showTask, taskId, toggle, viewer],
+    [besideOpenFlag, clearPendingCreate, clearPendingTask, detailPlacement, panelSheetOpen, pendingCreate, pendingTask, setBesideOpen, showTask, toggle, viewer],
   );
 
   return (
     <ListPanelProvider value={list}>
       <ConversationPanelProvider value={panel}>
-        <ContextControlsContext.Provider value={controls}>{children}</ContextControlsContext.Provider>
+        <ContextControlsProvider value={controls}>{children}</ContextControlsProvider>
       </ConversationPanelProvider>
     </ListPanelProvider>
   );

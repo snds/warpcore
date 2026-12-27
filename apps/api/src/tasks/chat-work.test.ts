@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Checkpoint, type EngineAdapter, type EngineEvent, isJustAnswered, type Message, type Session, type TaskSpec, type TaskView } from "@warpcore/contracts";
+import { type Checkpoint, type EngineAdapter, type EngineEvent, type Identity, isJustAnswered, type Message, type Session, type TaskSpec, type TaskView } from "@warpcore/contracts";
 import type { Budget } from "@warpcore/contracts/budgets";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
@@ -15,6 +15,7 @@ import { parseTaskFile } from "../engines/task-file";
 import type { Gateway } from "../gateway";
 import { createSessionStore } from "../sessions/store";
 import { createApplier } from "./apply";
+import type { RepoReader } from "./repo-reader";
 import { createTaskRunner } from "./runner";
 import { createTaskStore } from "./store";
 
@@ -66,14 +67,20 @@ const named: Gateway = {
 
 let engine: Engine;
 let blocked: string | null;
-function setup(budgets: BudgetService | null = null) {
+const read: string[] = [];
+const reader: RepoReader = {
+  list: async (remote, branch) => (read.push(`list ${remote} ${branch}`), { files: ["README.md", "src/a.ts"], more: false }),
+  text: async (remote, branch, path, at) => (read.push(`${path} at ${at ?? branch}`), path === "README.md" ? "Hello\n" : null),
+};
+/** `owner`: who runs this Warpcore, and so may read its repos. */
+function setup(budgets: BudgetService | null = null, { owner = "alice" }: { owner?: string } = {}) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
     parts: { adapter: engine, sandboxes: { create: async () => ({ id: "s", workdir: "/w", gateway: { baseUrl: "", apiKey: "" }, exec: async function* () {}, stop: async () => undefined }) }, keys: { issue: async () => "k", revoke: async () => null }, blocked: () => blocked },
     applier: createApplier({ github: null, personalOwners: [] }),
   });
-  const parts: unknown[] = [{ verify: async (sub: string) => ({ sub, email: `${sub}@example.com` }) }, createSessionStore(db), named, null, null, undefined, null, { store, runner }];
+  const parts: unknown[] = [{ verify: async (sub: string) => ({ sub, email: `${sub}@example.com` }) }, createSessionStore(db), named, null, null, undefined, null, { store, runner, files: reader }, null, null, { service: {}, isOwner: (it: Identity) => it.sub === owner }];
   // Every part in between is left out.
   parts[31] = budgets;
   const app = createApp(...(parts as Parameters<typeof createApp>));
@@ -275,5 +282,60 @@ describe("work asked for in a chat, inside a budget", () => {
     budgets.choose.mockResolvedValueOnce(null);
     expect(await who("coding", row.id)).toEqual(["claude-code"]);
     expect(budgets.choose.mock.lastCall?.[1]).toMatchObject({ use: "automations", repo: true });
+  });
+});
+
+describe("the changes beside the chat", () => {
+  it("lists and reads the files of the chat's repo, and nothing outside it", async () => {
+    const { call, chat } = setup();
+    const { id } = await chat();
+    expect((await call("GET", `/sessions/${id}/files`)).body).toEqual({ repo: REPO, files: ["README.md", "src/a.ts"], more: false });
+    expect((await call("GET", `/sessions/${id}/files/text?path=README.md`)).body).toEqual({ text: "Hello\n" });
+    expect((await call("GET", `/sessions/${id}/files/text?path=src/a.ts`)).body).toEqual({ text: null });
+    for (const path of ["", "/etc/passwd", "../secret", "src/../../secret"]) expect((await call("GET", `/sessions/${id}/files/text?path=${encodeURIComponent(path)}`)).status).toBe(400);
+    const bare = await chat({});
+    expect((await call("GET", `/sessions/${bare.id}/files`)).status).toBe(404);
+  });
+
+  it("reads a changed file as it was before the change, and says what only the latest fix changed", async () => {
+    const { runner, call, chat, say } = setup();
+    const { id } = await chat();
+    engine.scripts.push(changes("Added a greeting.", "hi"), changes("It's warmer now.", "hello!"));
+    const { body } = await say(id, "Add a greeting.");
+    await runner.settled();
+    expect((await call("GET", `/tasks/${body.work}/files/text?path=README.md`)).body).toEqual({ text: "Hello\n" });
+    expect((await call("GET", `/tasks/${body.work}/files/text?path=../x`)).status).toBe(400);
+    // One round so far: no fix to show apart.
+    expect((await call("GET", `/tasks/${body.work}/latest-fix`)).body).toEqual({ diff: null });
+    await say(id, "Make it warmer.");
+    await runner.settled();
+    const { diff: fix } = (await call<{ diff: string }>("GET", `/tasks/${body.work}/latest-fix`)).body;
+    expect(fix).toContain("-hi");
+    expect(fix).toContain("+hello!");
+  });
+
+  it("reads no repo for anyone but the owner", async () => {
+    const { runner, call, chat, say } = setup(null, { owner: "someone-else" });
+    const { id } = await chat();
+    engine.scripts.push(changes("Added a greeting."));
+    const { body } = await say(id, "Add a greeting.");
+    await runner.settled();
+    read.length = 0;
+    for (const path of [`/sessions/${id}/files`, `/sessions/${id}/files/text?path=README.md`, `/tasks/${body.work}/files/text?path=README.md`]) expect((await call("GET", path)).status).toBe(404);
+    expect(read).toEqual([]);
+  });
+
+  it("keeps the line a message is about, and tells the work which one", async () => {
+    const { runner, call, chat, say } = setup();
+    const { id } = await chat();
+    engine.scripts.push(changes("Added a greeting."), changes("Warmer."));
+    const { body } = await say(id, "Add a greeting.");
+    await runner.settled();
+    const about = { taskId: body.work!, path: "hello.txt", line: 1, side: "new", code: "hi" };
+    await call("POST", `/sessions/${id}/messages`, { content: "Too short.", about });
+    expect((await call<{ messages: Message[] }>("GET", `/sessions/${id}/messages`)).body.messages.at(-1)).toMatchObject({ content: "Too short.", about });
+    await call("POST", `/sessions/${id}/replies`, { alias: "coding" });
+    await runner.settled();
+    expect(engine.given[1]).toContain("About hello.txt, line 1: `hi`\n\nToo short.");
   });
 });

@@ -214,7 +214,7 @@ for (const size of [DESKTOP, MEDIUM]) {
         if (medium && place.panel) {
           // A sheet is on top, and the frame behind it is out of reach until it's closed.
           await page.keyboard.press("Escape");
-          await expect(page.getByRole("dialog", { name: "Context" })).toHaveCount(0);
+          await expect(page.locator("[data-context-sheet]")).toHaveCount(0);
         }
         if (place.layer) {
           // A form is on top, and the frame behind it is out of reach until it's closed.
@@ -377,8 +377,8 @@ for (const size of [DESKTOP, MEDIUM]) {
 
       if (medium) {
         // The chat's panel is a sheet here.
-        await page.getByRole("button", { name: /^Show context/ }).click();
-        const sheet = page.getByRole("dialog", { name: "Context" });
+        await page.getByRole("button", { name: /^Show panel/ }).click();
+        const sheet = page.locator("[data-context-sheet]");
         await expect(sheet).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(sheet).toHaveCount(0);
