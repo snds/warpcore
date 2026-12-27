@@ -48,16 +48,16 @@ starts it. **Cancel task** ends it before anything runs.
 ## Where it runs
 
 On a server, each task gets its own small virtual machine. With no server, the first in your order
-(Settings, Providers) of Claude Code, ChatGPT, GitHub Copilot and OpenRouter does it. OpenRouter costs
-money, up to the budget cap, so it never steps in for a plan.
+(Settings, Providers) of Claude Code, ChatGPT, GitHub Copilot, Grok Build and OpenRouter does it.
+OpenRouter costs money, up to the budget cap, so it never steps in for a plan.
 
 | On one computer | |
 |---|---|
-| You need | Git, and Claude Code 2.1.345 or later, ChatGPT, GitHub Copilot, or OpenRouter's paid plan. |
+| You need | Git, and Claude Code 2.1.345 or later, or one of the others (OpenRouter's paid plan). |
 | It works in | A new copy of the repo, from GitHub or your computer. Your own folder is never touched. Commits you haven't pushed may not be in it. |
-| It can't | Use your other files, or any site but npm's. The agent's own sandbox holds less firmly than a virtual machine. |
-| Commands | On a Mac, and on Linux with `bubblewrap` and `socat`. On Windows, only Claude Code works, and it can't run tests. |
-| Approve | Always opens a pull request, with the GitHub sign-in this computer already has. |
+| It can't | Use your other files, or any site but npm's. The agent's sandbox holds less firmly than a virtual machine. |
+| Commands | On a Mac, and on Linux with `bubblewrap` and `socat`. Grok Build runs none. Windows: only Claude Code works, with none. |
+| Approve | Always opens a pull request, with this computer's GitHub sign-in. |
 | Keep Warpcore open | Quitting ends a running task, and its work is lost. |
 
 ## Questions

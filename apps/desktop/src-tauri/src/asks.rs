@@ -39,6 +39,9 @@ pub enum Ask {
     /// GitHub's sign-in for a Copilot plan. Copilot is downloaded first, and opens the page itself.
     Copilot,
     OpenCopilot,
+    /// The sign-in for a Grok Build plan. Its program is downloaded first, and opens the page itself.
+    Grok,
+    OpenGrok,
     /// The helper model's download, tried again now.
     Helper,
     Providers,
@@ -82,6 +85,8 @@ fn answer(app: &AppHandle, ask: Ask) -> Answer {
         Ask::OpenChatGpt => open_waiting(app, "chatGpt"),
         Ask::Copilot => call(app, "POST", "this-computer/copilot/sign-in", None),
         Ask::OpenCopilot => open_waiting(app, "copilot"),
+        Ask::Grok => call(app, "POST", "this-computer/grok/sign-in", None),
+        Ask::OpenGrok => open_waiting(app, "grok"),
         Ask::Helper => call(app, "POST", "this-computer/helper", None),
         Ask::Providers => call(app, "GET", "providers", None),
         Ask::Connect { id, key } => call(app, "PUT", &format!("providers/{}", plain(&id)?), Some(json!({ "apiKey": key }))),
@@ -208,6 +213,7 @@ mod tests {
         assert!(matches!(read(r#"{"do":"connect","id":"groq","key":"k"}"#), Ok(Ask::Connect { .. })));
         assert!(matches!(read(r#"{"do":"open-chat-gpt"}"#), Ok(Ask::OpenChatGpt)));
         assert!(matches!(read(r#"{"do":"open-copilot"}"#), Ok(Ask::OpenCopilot)));
+        assert!(matches!(read(r#"{"do":"open-grok"}"#), Ok(Ask::OpenGrok)));
         assert!(matches!(read(r#"{"do":"helper"}"#), Ok(Ask::Helper)));
         assert!(matches!(read(r#"{"do":"kinds","kinds":{"ana":"work"}}"#), Ok(Ask::Kinds { .. })));
         assert!(matches!(read(r#"{"do":"github-sign-in"}"#), Ok(Ask::GithubSignIn)));

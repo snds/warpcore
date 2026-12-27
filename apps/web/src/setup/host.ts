@@ -66,6 +66,9 @@ export interface ModelsHost {
   /** Starts GitHub's sign-in for a Copilot plan. Copilot opens its page itself; `openCopilot` opens it again. */
   copilot(): Promise<ThisComputer>;
   openCopilot(): Promise<void>;
+  /** The same for a Grok Build plan. */
+  grok(): Promise<ThisComputer>;
+  openGrok(): Promise<void>;
   /** Tries the helper model's download again now. It also does by itself. */
   helper(): Promise<ThisComputer>;
   providers(): Promise<ProvidersResponse>;
@@ -145,6 +148,8 @@ export function desktopHost(): SetupHost | null {
       openChatGpt: () => ask("open-chat-gpt"),
       copilot: () => ask("copilot"),
       openCopilot: () => ask("open-copilot"),
+      grok: () => ask("grok"),
+      openGrok: () => ask("open-grok"),
       helper: () => ask("helper"),
       providers: () => ask("providers"),
       connect: (id, key) => ask("connect", { id, key }),

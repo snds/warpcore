@@ -159,3 +159,32 @@ export function fromCopilot(answer: unknown): Reading {
   const over = read.every((it) => typeof it.overage !== "number") ? null : read.reduce((sum, it) => sum + (it.overage ?? 0), 0) * COPILOT_CREDIT_USD;
   return limits.length ? { left: "known", limits: sorted(limits), extra: { on: read.some((it) => it.overageAllowedWithExhaustedQuota), spentUsd: over, limitUsd: null }, credits: null } : { left: "none" };
 }
+
+const Cents = z.object({ val: z.number() }).nullish();
+const GrokAnswer = z.object({
+  config: z.object({
+    creditUsagePercent: z.number().nullish(),
+    currentPeriod: z.object({ type: z.string().nullish(), end: z.string().nullish() }).nullish(),
+    onDemandCap: Cents,
+    onDemandUsed: Cents,
+    prepaidBalance: Cents,
+  }),
+});
+const GROK_PERIODS: Record<string, AgentLimit["period"]> = { DAILY: "day", WEEKLY: "week", MONTHLY: "month" };
+
+/** Grok Build's answer to `x.ai/billing`, the numbers its own /usage shows. Money is in cents. */
+export function fromGrok(answer: unknown): Reading {
+  const { config } = GrokAnswer.parse(answer);
+  if (config.creditUsagePercent == null) return { left: "unavailable" };
+  const leftPercent = left(config.creditUsagePercent);
+  const { type, end } = config.currentPeriod ?? {};
+  const cap = config.onDemandCap?.val ?? 0;
+  const bought = (config.prepaidBalance?.val ?? 0) > 0;
+  return {
+    left: "known",
+    limits: [{ id: "plan", period: GROK_PERIODS[type?.split("_").at(-1) ?? ""] ?? null, hours: null, model: null, leftPercent, dollars: null, resetsAt: when(end), level: limitLevel(leftPercent) }],
+    // Money put in ahead goes too, and how much of it went isn't said, so then nobody knows what was spent.
+    extra: { on: cap > 0 || bought, spentUsd: bought || !config.onDemandUsed ? null : Math.max(0, config.onDemandUsed.val) / 100, limitUsd: cap > 0 ? cap / 100 : null },
+    credits: null,
+  };
+}
