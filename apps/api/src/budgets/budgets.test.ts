@@ -11,7 +11,7 @@ import { createApp } from "../app";
 import type { Db } from "../db/client";
 import type { Gateway } from "../gateway";
 import { createSessionStore } from "../sessions/store";
-import { choose, createBudgets, stopOf, type Work } from "./service";
+import { choose, complete, createBudgets, ownId, stopOf, type Work } from "./service";
 
 const weekFrom = "2026-12-21T08:00:00.000Z";
 const monday = "2026-12-28T08:00:00.000Z";
@@ -125,14 +125,57 @@ describe("which budget does the work", () => {
   });
 });
 
+describe("several limits on one agent", () => {
+  const project = randomUUID();
+  const own = budget("claude-code", { keepPercent: 10 });
+  const nights = budget("claude-code", { keepPercent: 50, uses: ["automations"] });
+  const here = budget("claude-code", { keepPercent: 30, projectIds: [project] });
+  const gpt = budget("chatgpt");
+  const all = { budgets: [own, nights, here, gpt], order: { general: [gpt.id, own.id] } };
+  const at = (left: number, over: Partial<Work>) => choose({ ...all, order: { general: [own.id, gpt.id] } }, usage(agent("claude-code", left), agent("chatgpt", 40)), work(over), can);
+
+  it("goes by the closest one: the project's, then the kind of work's, then the agent's own", () => {
+    expect(at(40, { use: "chats" })).toMatchObject({ budget: own });
+    expect(at(40, { use: "automations" })).toMatchObject({ budget: gpt });
+    expect(at(40, { use: "automations", projectId: project })).toMatchObject({ budget: here });
+    expect(at(20, { use: "chats", projectId: project })).toMatchObject({ budget: gpt });
+  });
+  it("stands where its agent does in the order", () => {
+    expect(choose(all, usage(agent("claude-code", 90), agent("chatgpt", 40)), work({ use: "automations" }), can)).toMatchObject({ budget: gpt, agents: ["chatgpt", "claude-code"] });
+  });
+  it("isn't got around by picking the agent", () => {
+    expect(at(90, { picked: own.id, projectId: project })).toMatchObject({ budget: here });
+    expect(choose(all, usage(agent("claude-code", 20), agent("chatgpt", null, { left: "signed-out" })), work({ picked: own.id, projectId: project }), can)).toMatchObject({ paused: { budget: here, why: "kept" } });
+  });
+});
+
+describe("an agent nobody set a limit for", () => {
+  const agents = [{ id: "claude-code", name: "Claude Code" }, { id: "chatgpt", name: "ChatGPT" }, { id: "anthropic", name: "Claude" }];
+  const own = budget("chatgpt");
+  const past = budget("chatgpt", { pastPlan: true, capUsd: 5 });
+
+  it("has one all the same, before paid use past a plan", () => {
+    const full = complete({ budgets: [own, past], order: { general: [own.id, past.id] } }, agents, () => ["claude-code", "chatgpt", "anthropic"], ["general", "coding"]);
+    expect(full.order.general).toEqual([own.id, ownId("claude-code"), ownId("anthropic"), past.id]);
+    expect(full.order.coding).toEqual([ownId("claude-code"), own.id, ownId("anthropic"), past.id]);
+    expect(complete(full, agents, () => [], ["general", "coding"])).toEqual(full);
+    expect(Budget.safeParse(full.budgets.at(-1)).success).toBe(true);
+  });
+  it("still has its own when its only limit is for automations", () => {
+    expect(complete({ budgets: [budget("claude-code", { uses: ["automations"] })], order: {} }, agents, () => [], []).budgets.map((it) => it.agentId)).toEqual(["claude-code", "claude-code", "chatgpt", "anthropic"]);
+  });
+});
+
 describe("budgets in a chat", { timeout: 30_000 }, () => {
   const client = drizzle(new PGlite());
   const db = client as unknown as Db;
   const store = createSessionStore(db);
   let left = 60;
+  const reorder = vi.fn(async () => undefined);
+  const connected = [{ id: "claude-code", name: "Claude Code" }, { id: "anthropic", name: "Claude" }];
   const stream = vi.fn<Gateway["stream"]>(async () => ({ model: "claude-code/opus", routing: "primary", chunks: (async function* () { yield { text: "Hello" }; })() }));
   const gateway: Gateway = { aliases: () => [{ alias: "general", description: "", model: "claude-code/opus", fallback: "anthropic/haiku" }], spend: async () => null, stream };
-  const budgets = createBudgets({ db, usage: async () => usage(agent("claude-code", left), agent("anthropic", null)), can });
+  const budgets = createBudgets({ db, usage: async () => usage(agent("claude-code", left), agent("anthropic", null)), can, agents: () => connected, order: () => connected.map((it) => it.id), aliases: ["general"], reorder });
   const args = [{ verify: async (sub: string) => ({ email: `${sub}@example.com`, sub }) }, store, gateway] as unknown as Parameters<typeof createApp>;
   const app = (() => {
     const all = [...args] as unknown[];
@@ -157,7 +200,13 @@ describe("budgets in a chat", { timeout: 30_000 }, () => {
     const saved = await call("PUT", "/budgets", { budgets: [everyday, paid], order: { general: [everyday.id, randomUUID(), paid.id] } });
     expect(saved).toMatchObject({ status: 200, body: { order: { general: [everyday.id, paid.id] } } });
     expect((await call("GET", "/budgets")).body).toEqual(saved.body);
-    expect((await call("GET", "/budgets", undefined, "bob")).body).toEqual({ budgets: [], order: {} });
+    // Someone who set nothing gets one for each agent.
+    const bobs = (await call("GET", "/budgets", undefined, "bob")).body;
+    expect(bobs).toMatchObject({ budgets: [{ id: ownId("claude-code"), asksFirst: false }, { id: ownId("anthropic"), name: "Claude", asksFirst: false }], order: { general: [ownId("claude-code"), ownId("anthropic")] } });
+    expect((await call("PUT", "/budgets", bobs, "bob")).body).toEqual(bobs);
+    expect(reorder).not.toHaveBeenCalled();
+    await call("PUT", "/budgets", { ...bobs, order: { general: [...bobs.order.general].reverse() } }, "bob");
+    expect(reorder).toHaveBeenCalledWith("general", ["anthropic", "claude-code"]);
     expect((await call("PUT", "/budgets", { budgets: [everyday, everyday], order: {} })).status).toBe(400);
   });
 
@@ -178,6 +227,14 @@ describe("budgets in a chat", { timeout: 30_000 }, () => {
     await vi.waitFor(() => expect(stream.mock.calls.length).toBeGreaterThan(1));
     expect(stream.mock.calls.map(([, , , options]) => options?.agents)).toEqual(stream.mock.calls.map(() => ["anthropic"]));
     expect((await call("GET", `/sessions/${chat.id}/budget?alias=general`)).body.budget).toBeNull();
+  });
+
+  it("says who a chat that isn't there yet would use, and stops nothing for someone who set no limit", async () => {
+    left = 0;
+    expect((await call("GET", "/budgets/next?alias=general", undefined, "ana")).body).toMatchObject({ budget: { agentId: "anthropic" }, paused: null });
+    expect((await call("GET", "/budgets/next?alias=general")).body).toMatchObject({ budget: null, paused: { why: "used-up" } });
+    expect((await call("GET", `/budgets/next?alias=general&budgetId=${paid.id}`)).body).toMatchObject({ budget: { id: paid.id }, paused: null });
+    expect((await call("GET", "/budgets/next")).status).toBe(400);
   });
 
   it("uses the chat's own pick", async () => {

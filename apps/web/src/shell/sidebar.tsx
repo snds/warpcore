@@ -8,11 +8,12 @@ import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, SEARCH_PATH, sessionPath, sett
 import { UNTITLED_CHAT } from "../chat/title";
 import { Bell } from "../notifications/bell";
 import { ageWords } from "./format";
+import type { SidebarLeft } from "../limits/sidebar-left";
 import type { Place, Places } from "./place-status";
 import { useOpenCreate, CREATE_LABEL, type CreateKind } from "./create";
 import { navigate } from "./navigation";
 import { useProjectActions } from "../projects/project-actions";
-import { lastActive, projectHref, projectMark, projectsChanged, useInactiveProjects, useProjects } from "./projects";
+import { lastActive, onThisComputer, projectHref, projectMark, projectsChanged, useInactiveProjects, useProjects } from "./projects";
 import { displayName, initialsOf, useProfile } from "./profile";
 
 /** How many chats Recents lists before "All chats", and how many projects. */
@@ -24,6 +25,7 @@ const NewProjectDialog = lazy(() => import("./new-project").then((m) => ({ defau
 const InactiveProjectsDialog = lazy(() => import("../projects/project-mark").then((m) => ({ default: m.InactiveProjectsDialog })));
 // What each row is doing comes a moment after the rows do.
 const PlacesWatch = lazy(() => import("./places-watch").then((m) => ({ default: m.PlacesWatch })));
+const SidebarLeftWatch = lazy(() => import("../limits/sidebar-left").then((m) => ({ default: m.SidebarLeftWatch })));
 const FoldedStatus = lazy(() => import("./place-card").then((m) => ({ default: m.FoldedStatus })));
 const PlaceCard = lazy(() => import("./place-card").then((m) => ({ default: m.PlaceCard })));
 
@@ -112,6 +114,8 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const recent = useMemo(() => sessions.filter((s) => s.kind !== "project_chat" && !s.projectId && !s.archivedAt).slice(0, RECENT_CHATS), [sessions]);
   const [recentsOpen, setRecentsOpen] = useRecentsOpen();
   const [places, setPlaces] = useState<Places | null>(null);
+  const here = onThisComputer(viewer);
+  const [left, setLeft] = useState<SidebarLeft>({});
   const latest = useMemo(() => lastActive(sessions), [sessions]);
   const [making, setMaking] = useState(false);
   const [showingInactive, setShowingInactive] = useState(false);
@@ -148,13 +152,15 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
                 ? { icon: "warning--alt", text: "Paid models paused" }
                 : spend?.warning
                   ? { icon: "warning--alt", text: `Near today's cap of ${usd(spend.capUsd)}` }
-                  : undefined
+                  : left.status
           }
           account={{
             name,
             initials: initialsOf(name),
             src: profile?.image,
             meta: today,
+            meter: left.meter,
+            meterTip: left.meterTip,
             // The person's own row, so it opens Profile (Sean, 2026-12-22). Spending is in Settings and ⌘K.
             href: settingsPath("profile"),
             current: route.kind === "settings" && route.section === "profile",
@@ -262,6 +268,11 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
       <Suspense fallback={null}>
         <PlacesWatch onAutomations={route.kind === "automations"} tell={setPlaces} />
       </Suspense>
+      {here && (
+        <Suspense fallback={null}>
+          <SidebarLeftWatch tell={setLeft} />
+        </Suspense>
+      )}
       {actions.layers}
       {showingInactive && (
         <Suspense fallback={null}>

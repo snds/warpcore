@@ -73,6 +73,9 @@ export type ConversationState = {
   repo: TaskRepo | null;
   /** Picks it, from the composer's repo chip. */
   setRepo: (repo: TaskRepo | null) => Promise<void>;
+  /** The limit picked for this chat, or for the new one about to start: whose agent answers. Null: the first in order. */
+  budgetId: string | null;
+  setBudgetId: (budgetId: string | null) => Promise<void>;
   /** Opens a new chat with these words in its box and this repo picked. Nothing is sent. */
   draftNew: (words: string, repo: TaskRepo | null) => void;
   /** The repo a new chat starts with until the person picks: its project's own. */
@@ -154,7 +157,7 @@ export type ConversationState = {
   sendQueuedNow: (id: string) => Promise<void>;
   /** Answers the person's newest message again; with `resume`, continues the cut-off reply instead. */
   /** Again, or with another job group the person picked (`alias`), which the chat then keeps. */
-  retry: (how?: { resume?: boolean; alias?: string }) => Promise<void>;
+  retry: (how?: { resume?: boolean; alias?: string; /** Goes on with this agent, this once. */ budgetId?: string }) => Promise<void>;
   /**
    * Stops the reply. Stopped before a word or a step arrived, the message comes back into the box to
    * change, as if it had never been sent (pi-desktop's smart Stop).
@@ -226,6 +229,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [newProjectId, setNewProjectId] = useState<string | null>(null);
   // The repo a new chat works in: what the person picked, which may be none, or what its project offers.
   const [pickedRepo, setPickedRepo] = useState<TaskRepo | null | undefined>(undefined);
+  const [pickedBudget, setPickedBudget] = useState<string | null>(null);
   const [offeredRepo, setOfferedRepo] = useState<TaskRepo | null>(null);
   const [handedTo, setHandedTo] = useState<string | null>(null);
   const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
@@ -511,6 +515,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setWaitingToSend(false);
     setQueue([]);
     setPickedRepo(undefined);
+    setPickedBudget(null);
     setDraftState(readDraft(NEW_DRAFT));
   }, [setNotice, stopFollowing]);
 
@@ -747,9 +752,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   }, [catchUp, fail, refreshSpend]);
 
   const startReply = useCallback(
-    async (sessionId: string, chosen: string, resume = false) => {
+    async (sessionId: string, chosen: string, resume = false, budgetId?: string) => {
       setNotice(null);
-      const reply = await api.startReply(sessionId, chosen, resume);
+      const reply = await api.startReply(sessionId, chosen, resume, budgetId);
       if (reply) follow(reply);
       else tasksChanged(sessionId);
       setHandedTo(reply ? null : sessionId);
@@ -828,6 +833,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
           current = await api.updateSession(current.id, { projectId: newProjectId }).catch(() => current!);
           setNewProjectId(null);
         }
+        if (pickedBudget) {
+          // Before anything is sent: another agent mustn't answer in its place.
+          current = await api.updateSession(current.id, { budgetId: pickedBudget });
+          setPickedBudget(null);
+        }
         openedId.current = current.id;
         goTo(sessionPath(current.id), "replace");
         setSession(current);
@@ -853,7 +863,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       else fail(err);
     }
     return sent;
-  }, [alias, fail, live, newProjectId, partition, remember, replyTo, repo, session, setNotice, startReply]);
+  }, [alias, fail, live, newProjectId, partition, pickedBudget, remember, replyTo, repo, session, setNotice, startReply]);
   const send = useCallback(async () => void (await sendWords(draft, true)), [draft, sendWords]);
   const starting = useRef(false);
   const start = useCallback(
@@ -892,7 +902,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     if (!draft.trim()) setWaitingToSend(false);
   }, [draft]);
 
-  const retry = useCallback(async (how: { resume?: boolean; alias?: string } = {}) => {
+  const retry = useCallback(async (how: { resume?: boolean; alias?: string; budgetId?: string } = {}) => {
     const using = how.alias ?? alias;
     if (!session || !using || live) return;
     // Another job group, picked by the person (failover 1): the chat goes on with it from here.
@@ -901,7 +911,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       saveAlias(how.alias);
     }
     try {
-      await startReply(session.id, using, how.resume === true);
+      await startReply(session.id, using, how.resume === true, how.budgetId);
     } catch (err) {
       fail(err);
     }
@@ -1074,6 +1084,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     },
     [changeSession, session],
   );
+  const budgetId = session ? (session.budgetId ?? null) : pickedBudget;
+  const setBudgetId = useCallback(
+    async (next: string | null) => {
+      if (session) await changeSession(session.id, { budgetId: next });
+      else setPickedBudget(next);
+    },
+    [changeSession, session],
+  );
   const refreshMessages = useCallback(() => {
     const id = openedId.current;
     // Quiet when it fails: the regular look brings them.
@@ -1121,8 +1139,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, repo, setRepo, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

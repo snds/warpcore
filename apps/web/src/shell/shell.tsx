@@ -4,7 +4,7 @@ import { ChatSection } from "../chat/chat-section";
 import { ConversationProvider, useAppStatus, useConversation } from "../chat/conversation-state";
 import { useChatTitleMenu } from "../chat/chat-title-menu";
 import { ChatPanelsProvider, useConversationPanel, useListPanel } from "../chat/panel-state";
-import { SEARCH_PATH, SETTINGS_PATH_ROOT } from "../chat/route";
+import { SEARCH_PATH, SETTINGS_PATH_ROOT, settingsPath } from "../chat/route";
 import { scopeFor } from "../search/hits";
 import { MonitorProvider } from "../monitor/monitor-state";
 import { Bell } from "../notifications/bell";
@@ -29,7 +29,7 @@ import { ShellSidebar, useSidebarCollapsed } from "./sidebar";
 import { OPEN_HELP } from "./help";
 import { useOfferedItem } from "../workspace/open-item";
 import { placeTitle } from "./place-title";
-import { useProjectNames } from "./projects";
+import { onThisComputer, useProjectNames } from "./projects";
 import { ToastsProvider } from "./toasts";
 
 // Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to,
@@ -246,7 +246,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             ) : section === "tasks" ? (
               <TasksSection route={route} />
             ) : route.kind === "spend" ? (
-              <SpendPage />
+              onThisComputer(viewer) ? <ToProviders /> : <SpendPage />
             ) : route.kind === "workspace" ? (
               <WorkspacePage />
             ) : route.kind === "notifications" ? (
@@ -297,6 +297,12 @@ function useAppStatusAndSession() {
   // Chats waiting on an ask form's answers join the needs-you count (audit G4).
   const asking = sessions.filter((s) => s.asking && !s.archivedAt).length;
   return { ...status, session, asking };
+}
+
+/** An old link to Spend, on one computer: each agent holds its own limits there. */
+function ToProviders() {
+  useEffect(() => navigate(settingsPath("models"), { replace: true }), []);
+  return null;
 }
 
 /**

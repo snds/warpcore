@@ -1,6 +1,8 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { Chip, ChipAction, ChipRemove, Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, Icon, type IconName } from "@unicron/ui";
 import { searchWords, type Session } from "@warpcore/contracts";
+import { onThisComputer } from "./projects";
+import { useViewer } from "./status";
 import { useConversation } from "../chat/conversation-state";
 import { AUTOMATIONS_PATH, CHATS_PATH, DOCS_PATH, NOTES_PATH, pathFor, sessionPath, settingsPath, SETTINGS_PATH_ROOT, SPEND_PATH } from "../chat/route";
 import { UNTITLED } from "../chat/title";
@@ -41,7 +43,7 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "Your notes", icon: "notebook", path: NOTES_PATH, also: "workspace memory brain knows" },
   { label: "Settings", icon: "settings", path: SETTINGS_PATH_ROOT, keys: "mod ," },
   { label: "Profile", icon: "user--avatar", path: settingsPath("profile"), also: "settings name photo picture account" },
-  { label: "Providers", icon: "machine-learning-model", path: settingsPath("models"), also: "settings models api key sign in endpoint" },
+  { label: "Providers", icon: "machine-learning-model", path: settingsPath("models"), also: "settings models api key sign in endpoint limits usage left" },
   { label: "Tasks settings", icon: "settings--adjust", path: settingsPath("tasks"), also: "download sources" },
   { label: "General", icon: "settings", path: settingsPath("general"), also: "settings appearance theme text size send return" },
   { label: "Past work", icon: "download", path: settingsPath("past-work"), also: "settings import claude code codex export history" },
@@ -125,7 +127,9 @@ export function CommandMenu({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessions, typed]);
 
-  const goTo = GO_TO.filter((row) => has(row.label, row.also, "go to"));
+  // On one computer each agent's limits are in Providers.
+  const alone = onThisComputer(useViewer());
+  const goTo = GO_TO.filter((row) => (row.path !== SPEND_PATH || !alone) && has(row.label, row.also, "go to"));
   // Every active project by name, as in the sidebar; only once something is typed, so the places lead.
   const allProjects = useProjects(sessions);
   const projectRows = words.length === 0 ? [] : allProjects.filter((p) => has(p.name, "project"));

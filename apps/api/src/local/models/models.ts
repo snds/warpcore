@@ -481,6 +481,8 @@ export function createLocalModels({
     gateway,
     providers,
     agents,
+    /** Who can be asked now. */
+    asked: () => view.list.providers.filter((it) => it.connected).map((it) => ({ id: it.id, name: it.label })),
     /** Whether an agent has a model for a job. */
     can: (id: string, alias: string) => (view.routes[alias] ?? []).some((it) => it.provider === id),
     /** The Claude Code that tasks run on: its file while it's signed in and in use here, or null. */

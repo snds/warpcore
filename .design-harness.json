@@ -80,6 +80,28 @@
       ],
       "jobs": "design/text-jobs.json"
     },
+    "allow": [
+      {
+        "text": "{…} tokens used in Warpcore today. Plans count your use everywhere.",
+        "reason": "Sean asked for tokens used here, 2026-12-26: they say how much work was done."
+      },
+      {
+        "text": "No tokens used today.",
+        "reason": "Sean asked for tokens used here, 2026-12-26: they say how much work was done."
+      },
+      {
+        "text": "Stops at {…} a {…}",
+        "reason": "It follows the limit's own name or what's left, which say what stops."
+      },
+      {
+        "text": "Stops at {…} credits left",
+        "reason": "It follows the limit's own name or what's left, which say what stops."
+      },
+      {
+        "text": "Stops at {…}% left",
+        "reason": "It follows the limit's own name or what's left, which say what stops."
+      }
+    ],
     "reader_words": [
       "repo",
       "repos",

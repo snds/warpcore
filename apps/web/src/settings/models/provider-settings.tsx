@@ -17,6 +17,8 @@ import { AddEndpoint } from "./add-endpoint";
 import { AddProvider, type EndpointKind } from "./add-provider";
 import { LookForComputers } from "./look-for-computers";
 import { ProviderDetail } from "./provider-detail";
+import { AgentOrder } from "./agent-order";
+import { NotConnected } from "./not-connected";
 import { JobGroupOrder, movable } from "./job-group-order";
 import { RowChevron } from "../../shell/row-group";
 import { applyProviders, loadProviders, useProviders } from "./providers-store";
@@ -137,6 +139,8 @@ export function ProviderSettings() {
   const { data, failed } = useProviders();
   const { refreshAliases, aliases } = useConversation();
   const toast = useToast();
+  // On one computer the agents are used in one order, each within its own limits. A server's gateway has job groups and caps.
+  const here = onThisComputer(useViewer());
   const open = useProviderAddress();
   const [outcome] = useState(takeSignInOutcome);
   const [picking, setPicking] = useState(false);
@@ -237,8 +241,10 @@ export function ProviderSettings() {
       )}
       {data && (
         <>
+          {here && aliases && <AgentOrder providers={data.providers} aliases={aliases} />}
+          {here && <NotConnected providers={data.providers} canEdit={data.canEdit} />}
           <div className="flex flex-col gap-6">
-            {GROUP_ORDER.map((group) => {
+            {(here ? [] : GROUP_ORDER).map((group) => {
               const rows = data.providers.filter((p) => groupOf(p) === group);
               if (rows.length === 0) return null;
               return (
@@ -254,7 +260,7 @@ export function ProviderSettings() {
             })}
           </div>
           {aliases && <HelperRow general={aliases.find((a) => a.alias === "general")} />}
-          {(aliases ?? []).length > 0 && (
+          {!here && (aliases ?? []).length > 0 && (
             <div data-job-groups className="pt-6">
               <SectionHeader title="Job groups" level={3} />
               <ul role="list" className={list}>

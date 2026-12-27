@@ -53,5 +53,25 @@
     "text": "Nothing yet",
     "job": "state",
     "without": "An empty part looks like one that failed to load."
+  },
+  {
+    "text": "Paid use is off in {…}. Turn on paid use",
+    "job": "next-step",
+    "without": "A limit saved here does nothing while paid use is switched off at the agent."
+  },
+  {
+    "text": "Finish in your browser",
+    "job": "next-step",
+    "without": "The sign-in page opens in another window, and this one looks stuck."
+  },
+  {
+    "text": "That didn't finish",
+    "job": "state",
+    "without": "The row looks as if nobody had tried to sign in."
+  },
+  {
+    "text": "Your Claude plan pays",
+    "job": "limit",
+    "without": "People fear a second bill."
   }
 ]

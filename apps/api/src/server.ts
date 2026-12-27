@@ -154,7 +154,7 @@ const computer =
     : null;
 const usedBy = (provider: string) => (used: ModelUse[]) => used.forEach((it) => usage.add({ provider, ...it, model: it.model === "auto" ? `${provider}/auto` : it.model }));
 const REPO_AGENTS = [CLAUDE_CODE, CHATGPT, COPILOT, GROK, OPENROUTER];
-const budgets = localModels ? createBudgets({ db, usage: usage.read, can: (id, alias, repo) => localModels.can(id, alias) && (!repo || REPO_AGENTS.includes(id)) }) : null;
+const budgets = localModels ? createBudgets({ db, usage: usage.read, can: (id, alias, repo) => localModels.can(id, alias) && (!repo || REPO_AGENTS.includes(id)), agents: localModels.asked, order: localModels.order, aliases: JOBS.map((it) => it.alias), reorder: (alias, ids) => localModels.providers.reorder(alias, ids) }) : null;
 /** Whether anyone who can work in a repo is signed in here, for any job. */
 const worksInRepos = () => REPO_AGENTS.some((id) => JOBS.some(({ alias }) => localModels?.can(id, alias)));
 const taskParts =

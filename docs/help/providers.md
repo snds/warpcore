@@ -32,6 +32,25 @@ with a key typed in asks **Discard changes?** first.
 | Rate-limited | It refused a call for its limits in the last few minutes. Calls go to the next provider meanwhile. |
 | May train on prompts. Tasks never use it. | Its terms let it train on your prompts. Chat may use it. **Tasks never do**, since they carry your code. |
 
+## Order and limits
+
+On one computer, Settings → **Providers** lists your agents in the order work uses them, for General,
+Coding, and Strongest. Drag a row, or use **Move up** and **Move down** in its menu. When one stops, work
+goes on with the next.
+
+| On the row | Meaning |
+|---|---|
+| 61% left | What the plan says is left, wherever you used it. |
+| About $3.80/$5 | What's left of a limit in dollars. **About**: worked out from public prices, not from a bill. |
+| *Unavailable* | The agent doesn't share it. Open the row for a link to its own usage page. |
+
+Open an agent to set where it stops: for everything, or with **Add a limit** for automations, helpers,
+chats, or one project. The closest limit counts: a project's own, then one for a kind of work, then the
+agent's. **Past the plan** is what you pay once a plan is used up. It has its own limit and its own row.
+
+The chat box shows who answers and what they have left. Pick another there for that chat. When a limit
+stops a chat, your message is kept, and a card offers the agents that can go on.
+
 ## Change, remove, restore
 
 In a connected provider's detail:

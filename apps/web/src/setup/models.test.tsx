@@ -118,7 +118,7 @@ describe("setup's Models step", () => {
     const status = vi.spyOn(host.models, "status").mockResolvedValue(gpt({ state: "signing-in", signInUrl: "https://auth.openai.com/x" }));
     show(host);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    fireEvent.click(within(screen.getByText("ChatGPT").closest<HTMLElement>("[role=listitem]")!).getByRole("button", { name: "Sign in" }));
+    fireEvent.click(within(screen.getByText("ChatGPT").closest<HTMLElement>("[role=listitem]")!).getByRole("button", { name: "Sign in: ChatGPT" }));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getAllByText("42%").length).toBeGreaterThan(0);
     expect(open).not.toHaveBeenCalled();

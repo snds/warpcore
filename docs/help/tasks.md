@@ -84,6 +84,7 @@ shows as Failed; **Ask again** opens a new chat with the same words.
 
 ## Spend
 
+On one computer there's no Spend page: each agent has its own limits, in Settings, Providers. On a server,
 **Spend** shows today's spend against the daily cap, and each alias against its own. Open it from the
 top bar on a computer, or from Settings on a phone. Near the cap it says **Near cap**; at the cap paid
 models wait until 00:00 UTC, and free local models still answer. **Change** opens both caps: the

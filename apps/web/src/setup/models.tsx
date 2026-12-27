@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Banner, Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, IconTile, ListRow, Progress, Skeleton, Spinner, StatusLabel, TextField, type IconName } from "@unicron/ui";
+import { Banner, Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, IconTile, ListRow, Progress, Skeleton, TextField, type IconName } from "@unicron/ui";
 import type { ProviderInfo } from "@warpcore/contracts";
 import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import { RowGroup } from "../shell/row-group";
 import { helperComing, helperLine, helperShare } from "../settings/models/helper-words";
+import { Added, Busy, planRow, PLAN_KEYS, PLANS, Small, type PlanKey } from "../settings/models/plan-rows";
 import type { ModelsHost, Platform } from "./host";
 import { StepPage } from "./step-page";
 
@@ -34,12 +35,15 @@ const foundHere = ({ claudeCode, apps }: ThisComputer) => [
   ...apps.filter((it) => it.state === "ready" && it.models > 0).map((it) => APP_NAMES[it.id]),
 ];
 
+/** Named from what's on this computer, so not again from the list of providers. */
+const NAMED = ["claude-code", "ollama", "lmstudio", ...PLAN_KEYS.map((key) => PLANS[key].id as string)];
+
 /** Everything that answers chats now, by name. */
 export function answering(now: ThisComputer, cloud: readonly ProviderInfo[]): string[] {
   return [
     ...foundHere(now),
-    ...(now.chatGpt.state === "ready" ? ["ChatGPT"] : []),
-    ...cloud.filter((it) => it.connected && !["claude-code", "chatgpt", "ollama", "lmstudio"].includes(it.id)).map((it) => it.label),
+    ...PLAN_KEYS.filter((key) => now[key].state === "ready").map((key) => PLANS[key].title),
+    ...cloud.filter((it) => it.connected && !NAMED.includes(it.id)).map((it) => it.label),
   ];
 }
 
@@ -67,7 +71,7 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
   const [starting, setStarting] = useState<{ id: AppId; at: number } | null>(null);
   const [stuck, setStuck] = useState<AppId | null>(null);
   const [atOpenRouter, setAtOpenRouter] = useState(false);
-  /** Asked for here, and its page not opened yet. */
+  /** Asked for here, and its page not opened yet. The other plans' programs open theirs. */
   const wantsChatGpt = useRef(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const place = PLACE[platform];
@@ -108,8 +112,8 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
     void host.openChatGpt().catch(() => setTrouble(NO_BROWSER));
   }, [page, host]);
 
-  const gpt = now?.chatGpt.state;
-  const waiting = gpt === "signing-in" || gpt === "installing" || now?.claudeCode.state === "signing-in" || now?.claudeCode.state === "installing" || starting !== null || atOpenRouter || (now !== null && helperComing(now.helper));
+  const planUnderWay = now !== null && PLAN_KEYS.some((key) => now[key].state === "signing-in" || now[key].state === "installing");
+  const waiting = planUnderWay || now?.claudeCode.state === "signing-in" || now?.claudeCode.state === "installing" || starting !== null || atOpenRouter || (now !== null && helperComing(now.helper));
   useEffect(() => {
     if (!waiting || broken) return;
     const timer = setInterval(() => {
@@ -165,13 +169,17 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
     install: () => void act(async () => setNow(await host.install()), "The install didn't start. Try again."),
     fix: () => setAsking("claude"),
   });
-  const chatGpt = chatGptRow(now.chatGpt, {
-    signIn: () => {
-      wantsChatGpt.current = true;
-      void act(async () => setNow(await host.chatGpt()), "The sign-in didn't start. Try again.");
-    },
-    openAgain: () => void act(() => host.openChatGpt(), NO_BROWSER),
-  });
+  const openPlan: Record<PlanKey, () => Promise<void>> = { chatGpt: () => host.openChatGpt(), copilot: () => host.openCopilot(), grok: () => host.openGrok() };
+  const plans = PLAN_KEYS.map((key) => ({
+    key,
+    ...planRow(key, now[key], {
+      signIn: () => {
+        if (key === "chatGpt") wantsChatGpt.current = true;
+        void act(async () => setNow(await host[key]()), "The sign-in didn't start. Try again.");
+      },
+      openAgain: () => void act(openPlan[key], NO_BROWSER),
+    }),
+  }));
   const shown = apps.filter((it) => it.id === "ollama" || it.state !== "missing");
   const nothing = claudeCode.state === "missing" && apps.every((it) => it.state === "missing");
 
@@ -226,7 +234,9 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
         })}
       </RowGroup>
       <RowGroup label="Online" title="Online">
-        <Row icon="chat" title="ChatGPT" meta={chatGpt.meta} end={chatGpt.end} />
+        {plans.map(({ key, meta, detail, end }) => (
+          <Row key={key} icon="chat" title={PLANS[key].title} meta={meta} detail={detail} end={end} />
+        ))}
         <Row
           icon="cloud"
           title="Groq"
@@ -303,15 +313,6 @@ function claudeRow(
   if (state === "off") return { meta: "Turned off in Settings", end: undefined };
   if (failed === "sign-in") return { meta: "The sign-in didn't finish", end: <Small onClick={go.fix}>Fix</Small> };
   return { meta: state === "expired" ? "Its sign-in ended" : `On ${place}, not signed in`, end: <Small onClick={go.signIn}>Sign in</Small> };
-}
-
-function chatGptRow({ state, signInUrl, failed, progress }: ThisComputer["chatGpt"], go: { signIn: () => void; openAgain: () => void }): { meta: string; end: ReactNode } {
-  if (state === "ready") return { meta: "Signed in · your ChatGPT plan pays", end: <Added /> };
-  if (state === "installing") return { meta: "Getting OpenAI's Codex, which signs you in", end: <Busy>{progress ? `${Math.round(progress * 100)}%` : "Starting"}</Busy> };
-  if (state === "signing-in") return { meta: "Finish in your browser", end: signInUrl ? <Small onClick={go.openAgain}>Open the page again</Small> : <Busy>Starting</Busy> };
-  if (state === "off") return { meta: "Turned off in Settings", end: <Small onClick={go.signIn}>Turn on</Small> };
-  if (failed) return { meta: failed === "install" ? "OpenAI's Codex couldn't be downloaded. Check your connection." : "The sign-in didn't finish", end: <Small onClick={go.signIn}>Try again</Small> };
-  return { meta: "Your ChatGPT plan pays · opens your browser", end: <Small onClick={go.signIn}>Sign in</Small> };
 }
 
 export const HELPER_ICON: IconName = "machine-learning-model";
@@ -399,23 +400,11 @@ function KeyDialog({ host, kind, store, canKeepKeys, onSignIn, onClose, onConnec
   );
 }
 
-const Row = ({ icon, title, meta, end }: { icon: IconName; title: string; meta: string; end: ReactNode }) => (
-  <ListRow role="listitem" metaStyle="plain" leading={<IconTile icon={icon} size="m" />} title={title} meta={meta} action={end} />
-);
-const Small = ({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: ReactNode }) => (
-  <Button variant="secondary" size="sm" type="button" onClick={onClick} disabled={disabled}>
-    {children}
-  </Button>
+const Row = ({ icon, title, meta, detail, end }: { icon: IconName; title: string; meta: string; detail?: string; end: ReactNode }) => (
+  <ListRow role="listitem" metaStyle="plain" leading={<IconTile icon={icon} size="m" />} title={title} meta={meta} detail={detail} action={end} />
 );
 const Skip = ({ onClick }: { onClick: () => void }) => (
   <Button variant="ghost" onClick={onClick}>
     Skip for now
   </Button>
-);
-const Added = () => <StatusLabel state="done">Added</StatusLabel>;
-const Busy = ({ children }: { children: string }) => (
-  <span className="flex items-center gap-2 type-meta text-text-secondary">
-    <Spinner label={children} />
-    {children}
-  </span>
 );

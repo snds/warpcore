@@ -4,7 +4,7 @@ import type { SessionStore } from "../sessions/store";
 import type { TaskStore } from "../tasks/store";
 import type { BudgetService } from "./service";
 
-export const STOPPED = "Its budget has stopped. Send a message in the chat to go on with another one.";
+export const STOPPED = "A limit was reached. Send a message in the chat to go on with another agent.";
 
 /**
  * Who does a run in a repo, asked as it starts. A chat is stopped before its work begins; this holds for the rest: a

@@ -11,6 +11,7 @@ import { repoPath } from "../tasks/task-words";
 import { useAllTasks } from "../tasks/tasks-state";
 import { Fact, Line, Part } from "./about-parts";
 import { ContextAsk } from "./context-ask";
+import { ProjectLimits } from "./project-limits";
 
 /** `warpcore 36`, from a pull request's address, or null when it isn't one. */
 export function prName(url: string): string | null {
@@ -139,6 +140,7 @@ export function AboutProject({ projectId }: { projectId: string }) {
         )}
         {waiting.length + notes.length === 0 && <p className="type-ui text-text-secondary">{read ? "Nothing yet" : "Unavailable"}</p>}
       </Part>
+      <ProjectLimits projectId={projectId} />
       {facts.prs.length > 0 && (
         <Part title="Pull requests">
           <ul>
