@@ -5,7 +5,13 @@ const PROBE_MS = 5_000;
 
 type Listener = (online: boolean) => void;
 
-let online = typeof navigator === "undefined" ? true : navigator.onLine !== false;
+/** The desktop app's own server is on this computer: losing the Wi-Fi doesn't lose it, so only a request that fails says so. */
+const serverIsHere = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && location.hostname === "127.0.0.1";
+
+/** Whether this device's own word on the network stands in the way of the server. */
+export const networkUp = () => typeof navigator === "undefined" || navigator.onLine !== false || serverIsHere();
+
+let online = networkUp();
 let probe: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<Listener>();
 
@@ -59,7 +65,7 @@ export function onConnection(listener: Listener): () => void {
 }
 
 if (typeof window !== "undefined") {
-  window.addEventListener("offline", () => reportDown());
+  window.addEventListener("offline", () => (serverIsHere() ? check() : reportDown()));
   // The device has a network again. Whether it reaches the server is another matter, so look.
   window.addEventListener("online", () => {
     clearTimeout(probe);

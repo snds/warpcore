@@ -32,6 +32,7 @@ const FAILURE_TEXT = {
   gateway_error: "The model stopped responding. Try again, and it will use its fallback if it's still down.",
   // T1.8: nothing can answer, fallbacks included, so it promises none.
   models_unavailable: "Models are unavailable: the model gateway can't be reached. Your message is kept, so try again once it's back.",
+  offline: "You're offline, and no model on this computer can answer. Your message is kept, so try again once you're back.",
   budget_paused: "Paused: a limit was reached. Your message is kept.",
   internal: "Something went wrong on the server.",
 } as const;
@@ -523,7 +524,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         // failure doesn't say why. A paused cap does.
         if (code === "gateway_error" && (await pausedFor(reply.alias))) code = "budget_exceeded";
         console.error(`reply failed: ${err instanceof Error ? err.name : "unknown"}`);
-        finish(reply, "failed", { type: "error", code, message: FAILURE_TEXT[code], partial });
+        // Said in its own words, under a code every copy of the app already knows.
+        finish(reply, "failed", { type: "error", code: code === "offline" ? "models_unavailable" : code, message: FAILURE_TEXT[code], partial });
       } catch (saveErr) {
         console.error(`reply not saved: ${saveErr instanceof Error ? saveErr.name : "unknown"}`);
         finish(reply, "failed", { type: "error", code: "internal", message: FAILURE_TEXT.internal, partial: null });

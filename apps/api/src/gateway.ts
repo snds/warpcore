@@ -62,7 +62,7 @@ export type Gateway = {
 /** Failures carry a code and never the gateway's own text, which can quote a person's messages. */
 export class GatewayError extends Error {
   override name = "GatewayError";
-  constructor(readonly code: "budget_exceeded" | "gateway_error" | "unreachable") {
+  constructor(readonly code: "budget_exceeded" | "gateway_error" | "unreachable" | /** No internet, and nothing on this computer to ask instead. */ "offline") {
     super(code);
   }
 }
