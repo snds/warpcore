@@ -6,7 +6,7 @@ import type { ThisComputer } from "@warpcore/contracts/this-computer";
 export const PLANS = {
   chatGpt: { id: "chatgpt", title: "ChatGPT", plan: "ChatGPT", program: "OpenAI's Codex", needs: null },
   copilot: { id: "copilot", title: "GitHub Copilot", plan: "Copilot", program: "GitHub's Copilot program", needs: "Downloads about 600 MB. GitHub asks for wide access." },
-  grok: { id: "grok", title: "Grok Build", plan: "Grok Build", program: "Grok Build's program", needs: "Downloads about 210 MB. Edits code but can't run it." },
+  grok: { id: "grok", title: "Grok Build", plan: "Grok Build", program: "Grok Build's program", needs: "Downloads about 210 MB." },
 } as const;
 export type PlanKey = keyof typeof PLANS;
 export const PLAN_KEYS = Object.keys(PLANS) as PlanKey[];

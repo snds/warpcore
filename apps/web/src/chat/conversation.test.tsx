@@ -766,15 +766,17 @@ describe("connection", () => {
   });
 
   it("waits, rather than failing, when a send is lost on the way", async () => {
-    const { routes } = fakeApi();
+    const { calls } = fakeApi();
     show();
     await modelsReady();
+    // Home's last read loads late, and its answer would count as being back online.
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/recent"))).toBe(true));
+    await act(async () => {});
     const working = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, init) => {
       if (String(url) === "/api/sessions" && init?.method === "POST") throw new TypeError("Failed to fetch");
       return working(url as string, init);
     });
-    void routes;
     type("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
