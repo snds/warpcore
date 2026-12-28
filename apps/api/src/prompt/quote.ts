@@ -115,6 +115,8 @@ export function quote(source: string, content: string): Quoted {
  * - `linear`: an issue's or comment's text from Linear (T3), which anyone on the team can write.
  * - `linkedRequest`: a request or delivery from a linked project (T7), written by that project's workers.
  * - `connectedApp`: what an app added in Settings › Connectors answered a chat.
+ * - `integration`: a skill or file of a repo added in Settings › Integrations. Its skills alone are followed, for how to
+ *   do the work (`integrations/in-chat.ts`).
  * - `thread`: what a thread said as it stopped, for its project's own chat.
  * - `brainNote`: a note, rule or memory from the brain provider (T2): lite, Synapse or the person's own.
  */
@@ -126,6 +128,7 @@ export const QUOTED_SOURCES = {
   thread: "thread",
   resumeBrief: "resume brief",
   connectedApp: "connected app",
+  integration: "integration",
 } as const;
 export type QuotedSource = keyof typeof QUOTED_SOURCES;
 

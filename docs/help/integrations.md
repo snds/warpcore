@@ -30,6 +30,11 @@ Open an integration to pick which projects use it, and whether chats outside pro
 Reading starts at **Always**. Changing files, running code, and sending start at **Ask first**. A rule on the group
 sets every part in it. A part with its own rule makes the group **Custom**.
 
+## In a chat
+
+When you mention one of an integration's words, the reply follows its skill and can read its files. Your own
+instructions always win over a skill's. Chats only read: they don't run an integration's tools or packages.
+
 ## Accounts
 
 Some integrations connect to a service that needs an account. Press **Connect** on the integration's page and sign

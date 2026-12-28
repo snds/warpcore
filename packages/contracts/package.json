@@ -11,6 +11,7 @@
     "./budgets": "./src/budgets.ts",
     "./connected-apps": "./src/connected-apps.ts",
     "./html-blocks": "./src/html-blocks.ts",
+    "./integration-fit": "./src/integration-fit.ts",
     "./integrations": "./src/integrations.ts",
     "./note-links": "./src/note-links.ts",
     "./note-rename": "./src/note-rename.ts",

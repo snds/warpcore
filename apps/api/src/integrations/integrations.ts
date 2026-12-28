@@ -1,3 +1,4 @@
+import { IntegrationFit, PartFile } from "@warpcore/contracts/integration-fit";
 import { type AddIntegrationRequest, GalleryResponse, Integration, type IntegrationChanged, type IntegrationSettings, type IntegrationsResponse, Look, PartAsk } from "@warpcore/contracts/integrations";
 import { z } from "zod";
 import type { SourcesEngine } from "../skill-sources/engine";
@@ -9,6 +10,7 @@ import type { SourcesEngine } from "../skill-sources/engine";
 
 const Listed = z.object({ integrations: z.array(Integration) });
 const Looked = z.object({ look: Look, phrases: Look.shape.phrases });
+const Fitting = z.object({ fit: IntegrationFit.nullable() });
 const Answer = z.object({ proposal: z.object({ id: z.string() }).nullable().optional(), asks: z.array(PartAsk).default([]), kept: z.array(z.string()).default([]) });
 
 /** The engine leaves a file alone for 3 seconds after it changes, so two quick switches would be refused. */
@@ -39,6 +41,16 @@ export class IntegrationsPort {
       this.known = { at: Date.now(), integrations: read?.integrations ?? this.known?.integrations ?? [] };
     }
     return this.known.integrations;
+  }
+
+  /** Which integration a request fits, by the engine's fixed rules. Null when none is on there. */
+  async fit(ask: { request: string; project: string; chat: string; employer: boolean }): Promise<IntegrationFit | null> {
+    return Fitting.parse(await this.engine.call("integrations_fit", { ...ask, can_ask: "none" })).fit;
+  }
+
+  /** What a part holds, from this device's own copy, so it reads the same offline. */
+  async part(id: string, part: string, file?: string): Promise<PartFile> {
+    return PartFile.parse(await this.engine.call("integrations_part", { id, part, ...(file ? { file } : {}) }));
   }
 
   async check(id?: string): Promise<IntegrationsResponse> {

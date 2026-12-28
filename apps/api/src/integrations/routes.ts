@@ -8,6 +8,8 @@ import { checkDaily, type IntegrationsPort } from "./integrations";
 /** /api/integrations. They live in the server owner's workspace, so only owners reach them. */
 const ProposalId = z.string().regex(/^[A-Za-z0-9._-]{1,120}$/);
 const IntegrationId = z.string().regex(/^[a-z0-9-]{1,64}$/);
+const PartId = z.string().regex(/^[A-Za-z0-9._-]{1,120}$/);
+const PartPath = z.string().min(1).max(500);
 const Search = z.string().trim().min(1).max(200);
 const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "Not found." } }, 404);
 const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { code: "invalid_request", message } }, 400);
@@ -48,6 +50,10 @@ export function integrationRoutes(port: IntegrationsPort | null, isOwner: (ident
   app.post("/", async (c) => {
     const body = AddIntegrationRequest.safeParse(await readBody(c));
     return body.success ? answer(c, (p) => p.add(body.data)) : invalid(c, "Paste a link to a repository, starting with https.");
+  });
+  app.get("/:id/parts/:part", (c) => {
+    const [id, part, file] = [IntegrationId.safeParse(c.req.param("id")), PartId.safeParse(c.req.param("part")), PartPath.optional().safeParse(c.req.query("file"))];
+    return id.success && part.success && file.success ? answer(c, (p) => p.part(id.data, part.data, file.data)) : notFound(c);
   });
   app.patch("/:id", async (c) => {
     const body = IntegrationSettings.safeParse(await readBody(c));
