@@ -1,9 +1,9 @@
-import { type ReactNode, useEffect, useId, useState } from "react";
-import { AdaptiveDialog, Banner, Button, ConfirmDialog, DropdownMenuItem, EmptyState, FilterChip, FilterChipGroup, Icon, type IconName, IconTile, ListRow, SearchField, SecretField, Skeleton, StatusLabel, Switch, TextField, useAppFrame } from "@unicron/ui";
-import { ConnectorsResponse, type ConnectorView } from "@warpcore/contracts";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { AdaptiveDialog, Banner, Button, ConfirmDialog, DropdownMenuItem, EmptyState, FilterChip, FilterChipGroup, Icon, type IconName, IconTile, ListRow, RadioGroup, RadioRow, SearchField, SecretField, Skeleton, StatusLabel, Switch, TextField, useAppFrame } from "@unicron/ui";
+import { ConnectorsResponse, type ConnectorView, LinearSignInView } from "@warpcore/contracts";
 import { AddAppResponse, ConnectedAppsResponse, LISTED_APPS, listedApp, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
 import { z } from "zod";
-import { apiRequest } from "../chat/api";
+import { ApiFailure, apiRequest } from "../chat/api";
 import { AddApp, AddByAddress, changeApp, ManageApp, RemoveApp, WaitForSignIn } from "./connected-apps";
 import { wordsFor } from "./models/words";
 import { WORKSPACE_PATH } from "../chat/route";
@@ -44,8 +44,113 @@ function gitHubLine(it: GitHubHere): ReactNode {
   return it.failed ? <StatusLabel state="failed">That sign-in didn't finish</StatusLabel> : "Repos and pull requests";
 }
 
-/** Connect (or reconnect): a Linear OAuth app's client id and secret, and the team its tasks go to. */
-export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+const SignInPage = z.object({ signIn: z.string() });
+type LinearTeams = Extract<LinearSignInView, { state: "choose" }>["teams"];
+
+/**
+ * Connect Linear: its own sign-in page in the browser, then the team when there are several. The app's details by hand
+ * only where that page can't come back (a server Linear doesn't know), or when the person asks (`manual`).
+ * `pick`: this page has just come back from there, with a team still to choose.
+ */
+export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manual?: boolean; pick?: LinearTeams; onClose: () => void; onDone: () => void }) {
+  const [page, setPage] = useState<string | null>(null);
+  const [teams, setTeams] = useState<LinearTeams | null>(pick ?? null);
+  const [at, setAt] = useState<"starting" | "waiting" | "failed" | "manual">(manual ? "manual" : pick ? "waiting" : "starting");
+  const start = async () => {
+    setAt("starting");
+    try {
+      const { signIn } = await apiRequest(SignInPage, "/connectors/linear/sign-in", {});
+      setPage(signIn);
+      setAt("waiting");
+      window.location.assign(signIn);
+    } catch (err) {
+      setAt(err instanceof ApiFailure && err.status === 409 ? "manual" : "failed");
+    }
+  };
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || at !== "starting") return;
+    started.current = true;
+    void start();
+  }, []);
+
+  if (at === "manual") return <LinearByHand onClose={onClose} onDone={onDone} />;
+  if (teams) return <LinearTeam teams={teams} onClose={onClose} onDone={onDone} onOver={() => { setTeams(null); setAt("failed"); }} />;
+  if (at === "failed")
+    return (
+      <AdaptiveDialog
+        open
+        size="question"
+        title="Linear didn't connect"
+        description="A Linear workspace admin has to approve it."
+        onOpenChange={(open) => !open && onClose()}
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={() => void start()}>Try again</Button>
+          </>
+        }
+      />
+    );
+  return (
+    <WaitForSignIn
+      name="Linear"
+      done={async () => {
+        if (at !== "waiting") return false;
+        const now = await apiRequest(LinearSignInView, "/connectors/linear/sign-in");
+        if (now.state === "choose") setTeams(now.teams);
+        if (now.state === "failed" || now.state === "none") setAt("failed");
+        return now.state === "done";
+      }}
+      onClose={onClose}
+      onDone={onDone}
+      onAgain={() => page && window.location.assign(page)}
+    />
+  );
+}
+
+/** Which team tasks are filed in. */
+function LinearTeam({ teams, onClose, onDone, onOver }: { teams: LinearTeams; onClose: () => void; onDone: () => void; onOver: () => void }) {
+  const [team, setTeam] = useState(teams[0]!.key);
+  const [busy, setBusy] = useState(false);
+  const choose = () => {
+    setBusy(true);
+    apiRequest(Ok, "/connectors/linear/team", { teamKey: team }).then(onDone, onOver);
+  };
+  return (
+    <AdaptiveDialog
+      open
+      size="form"
+      title="Which team should get the issues?"
+      onOpenChange={(open) => !open && !busy && onClose()}
+      footer={
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button loading={busy} onClick={choose}>
+            Connect
+          </Button>
+        </>
+      }
+    >
+      <RadioGroup aria-label="Linear team" value={team} onValueChange={(next) => setTeam(String(next))}>
+        {teams.map(({ key, name }) => (
+          <RadioRow key={key} value={key} label={name} />
+        ))}
+      </RadioGroup>
+    </AdaptiveDialog>
+  );
+}
+
+/** Linear's page for a new app, filled in with what this needs. */
+const NEW_LINEAR_APP =
+  "https://linear.app/settings/api/applications/new?distribution=private&oauth.client_name=Warpcore&oauth.redirect_uris=http%3A%2F%2F127.0.0.1%3A47310%2Fsigned-in%2Fapp&oauth.grant_types=authorization_code&oauth.grant_types=client_credentials";
+
+/** The person's own Linear OAuth app: its client id and secret, and the team its tasks go to. */
+function LinearByHand({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const formId = useId();
   const [draft, setDraft] = useState({ clientId: "", clientSecret: "", teamKey: "" });
   const [busy, setBusy] = useState(false);
@@ -68,7 +173,6 @@ export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone
       open
       size="form"
       title="Connect Linear"
-      description="From an OAuth app in Linear's Settings › API. Its four scopes only: read, write, app:assignable, app:mentionable."
       onOpenChange={(open) => !open && !busy && onClose()}
       footer={
         <>
@@ -91,6 +195,12 @@ export function ConnectLinear({ onClose, onDone }: { onClose: () => void; onDone
           void connect();
         }}
       >
+        <p className="type-body text-text-secondary">
+          <a className="underline" href={NEW_LINEAR_APP} target="_blank" rel="noreferrer noopener">
+            Make an app in Linear
+          </a>
+          , then paste its details here.
+        </p>
         <TextField label="Client ID" autoFocus spellCheck={false} autoComplete="off" value={draft.clientId} onChange={(e) => setDraft({ ...draft, clientId: e.target.value })} disabled={busy} required error={asked && !draft.clientId.trim() ? "Enter the client ID." : undefined} />
         <SecretField mode="edit" label="Client secret" value={draft.clientSecret} onChange={(clientSecret) => setDraft({ ...draft, clientSecret })} disabled={busy} required error={asked && !draft.clientSecret.trim() ? "Enter the client secret." : undefined} />
         <TextField label="Team key" placeholder="The letters before each issue number, like ENG" spellCheck={false} autoComplete="off" maxLength={10} value={draft.teamKey} onChange={(e) => setDraft({ ...draft, teamKey: e.target.value.toUpperCase() })} disabled={busy} required error={asked && !draft.teamKey.trim() ? "Enter the team key." : undefined} />
@@ -133,7 +243,7 @@ export function ConnectorSettings() {
   const [data, setData] = useState<z.infer<typeof ConnectorsResponse> | null>(null);
   const [gitHub, setGitHub] = useState<GitHubHere | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState<null | "sign-in" | "manual" | LinearTeams>(null);
   const [confirming, setConfirming] = useState(false);
   const [apps, setApps] = useState<ConnectedAppView[] | null>(null);
   const [doing, setDoing] = useState<Doing | null>(null);
@@ -167,6 +277,11 @@ export function ConnectorSettings() {
   useEffect(() => {
     if (here) void readGitHub();
   }, [here]);
+  // A server's own page has just come back from Linear's, and there's a team to pick.
+  const canSignIn = !here && data?.connectors.some((c) => c.id === "linear" && c.canSignIn) === true;
+  useEffect(() => {
+    if (canSignIn) void apiRequest(LinearSignInView, "/connectors/linear/sign-in").then((now) => now.state === "choose" && setConnecting(now.teams), () => {});
+  }, [canSignIn]);
   const waiting = gitHub?.state === "waiting";
   useEffect(() => {
     if (!waiting) return;
@@ -197,14 +312,23 @@ export function ConnectorSettings() {
       icon: "task",
       line: linearLine(linear),
       installed,
-      act: linear.canConnect && !(installed && settled) ? { label: installed ? "Reconnect" : "Connect", urgent: installed, onClick: () => setConnecting(true) } : undefined,
+      act: linear.canConnect && !(installed && settled) ? { label: installed ? "Reconnect" : "Connect", urgent: installed, onClick: () => setConnecting("sign-in") } : undefined,
+      // Reconnect is here only while it isn't the row's own button.
       menu:
-        linear.canConnect && installed ? (
+        linear.canConnect && ((installed && settled) || linear.canSignIn || linear.source === "warpcore") ? (
           <>
-            <DropdownMenuItem onClick={() => setConnecting(true)}>
-              <Icon name="renew" />
-              Reconnect
-            </DropdownMenuItem>
+            {installed && settled && (
+              <DropdownMenuItem onClick={() => setConnecting("sign-in")}>
+                <Icon name="renew" />
+                Reconnect
+              </DropdownMenuItem>
+            )}
+            {linear.canSignIn && (
+              <DropdownMenuItem onClick={() => setConnecting("manual")}>
+                <Icon name="password" />
+                Use your own Linear app
+              </DropdownMenuItem>
+            )}
             {linear.source === "warpcore" && (
               <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
                 <Icon name="trash-can" />
@@ -264,10 +388,12 @@ export function ConnectorSettings() {
       // A phone's row opens its sheet, which has both.
       menu: phone ? undefined : (
         <>
-          <DropdownMenuItem onClick={() => void reconnect(app)}>
-            <Icon name="renew" />
-            Reconnect
-          </DropdownMenuItem>
+          {!out && (
+            <DropdownMenuItem onClick={() => void reconnect(app)}>
+              <Icon name="renew" />
+              Reconnect
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem variant="destructive" onClick={() => setDoing({ at: "remove", id: app.id })}>
             <Icon name="trash-can" />
             Remove
@@ -364,10 +490,12 @@ export function ConnectorSettings() {
       {doing?.at === "remove" && managed && <RemoveApp app={managed} onClose={() => setDoing(null)} onRemoved={added} />}
       {connecting && (
         <ConnectLinear
-          onClose={() => setConnecting(false)}
+          manual={connecting === "manual"}
+          pick={typeof connecting === "string" ? undefined : connecting}
+          onClose={() => setConnecting(null)}
           onDone={() => {
             connectorsChanged();
-            setConnecting(false);
+            setConnecting(null);
             void read();
           }}
         />

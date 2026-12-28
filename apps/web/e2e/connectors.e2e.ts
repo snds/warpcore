@@ -6,9 +6,10 @@ const linear = (more: object = {}) => ({ id: "linear", name: "Linear", usedBy: "
 const NEW = { state: "needs_signin", expiresAt: null, daysLeft: null, source: null };
 const gitHub = (more: object = {}) => ({ state: "ready", accounts: [{ login: "ana", kind: null, repos: 4, folder: "~/Projects" }], unmatched: [], code: null, canSignIn: true, failed: false, ...more });
 
-type World = { here: boolean; linear: object; synapse: string | null; gitHub: object; serverGitHub: boolean; asked: string[] };
+type World = { here: boolean; linear: object; synapse: string | null; gitHub: object; serverGitHub: boolean; asked: string[]; signIn: object };
 async function open(page: Page, more: Partial<World> = {}) {
-  const world: World = { here: true, linear: linear(), synapse: "this-computer", gitHub: gitHub(), serverGitHub: false, asked: [], ...more };
+  const world: World = { here: true, linear: linear(), synapse: "this-computer", gitHub: gitHub(), serverGitHub: false, asked: [], signIn: { state: "none" }, ...more };
+  await page.route("https://linear.app/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Linear</title>Allow Warpcore?" }));
   await page.route("**/api/**", (r) => {
     const path = new URL(r.request().url()).pathname.replace("/api", "");
     const method = r.request().method();
@@ -20,6 +21,15 @@ async function open(page: Page, more: Partial<World> = {}) {
     if (path === "/sessions") return json({ sessions: [] });
     if (path === "/projects") return json({ projects: [] });
     if (path === "/connectors") return json({ connectors: [world.linear], apps: [{ id: "synapse", name: "Synapse", where: world.synapse }], github: world.serverGitHub });
+    if (path === "/connectors/linear/sign-in") {
+      if (method === "GET") return json(world.signIn);
+      world.signIn = { state: "waiting" };
+      return "canSignIn" in world.linear ? json({ signIn: "https://linear.app/oauth/authorize?state=linear.x" }) : json({ error: { code: "unavailable", message: "No page." } }, 409);
+    }
+    if (path === "/connectors/linear/team") {
+      world.linear = linear({ canSignIn: true });
+      return json({ ok: true });
+    }
     if (path === "/connectors/linear") {
       world.linear = linear(method === "DELETE" ? NEW : {});
       return json({ ok: true });
@@ -62,10 +72,45 @@ test.describe("desktop", () => {
     await expect(group(page, "Installed").locator('[data-connector="linear"]')).toBeVisible();
   });
 
+  test("Linear connects on its own page, then asks which team, with nothing to type", async ({ page }) => {
+    // The desktop app hands Linear's page to the browser and stays here, so this page must too.
+    const world = await open(page, { linear: linear({ ...NEW, canSignIn: true }) });
+    await page.route("https://linear.app/**", (r) => r.abort("aborted"));
+    await page.getByRole("button", { name: "Connect Linear" }).click();
+    const wait = page.getByRole("dialog", { name: "Sign in to Linear" });
+    await expect(wait).toBeVisible();
+    await clean(page);
+    world.signIn = { state: "failed" };
+    const failed = page.getByRole("dialog", { name: "Linear didn't connect" });
+    await clean(page);
+    await failed.getByRole("button", { name: "Try again" }).click();
+    await expect(wait).toBeVisible();
+    world.signIn = { state: "choose", teams: [{ key: "ENG", name: "Engineering" }, { key: "OPS", name: "Operations" }] };
+    const team = page.getByRole("dialog", { name: "Which team should get the issues?" });
+    await team.getByRole("radio", { name: "Operations" }).click();
+    await clean(page);
+    await team.getByRole("button", { name: "Connect" }).click();
+    await expect(group(page, "Installed").locator('[data-connector="linear"]')).toBeVisible();
+    expect(world.asked).toEqual(["POST /connectors/linear/sign-in", "POST /connectors/linear/sign-in", "POST /connectors/linear/team"]);
+  });
+
+  test("a server's page comes back from Linear's to pick the team, and the person's own app is in the menu", async ({ page }) => {
+    await open(page, { here: false, linear: linear({ ...NEW, canSignIn: true }), signIn: { state: "choose", teams: [{ key: "ENG", name: "Engineering" }, { key: "OPS", name: "Operations" }] } });
+    await page.getByRole("dialog", { name: "Which team should get the issues?" }).getByRole("button", { name: "Cancel" }).click();
+    await row(page, "linear").hover();
+    await row(page, "linear").getByRole("button", { name: /More/ }).click();
+    await page.getByRole("menuitem", { name: "Use your own Linear app" }).click();
+    const dialog = page.getByRole("dialog", { name: "Connect Linear" });
+    await expect(dialog.getByRole("link", { name: "Make an app in Linear" })).toHaveAttribute("href", /^https:\/\/linear\.app\/settings\/api\/applications\/new\?/);
+    await clean(page);
+  });
+
   test("a sign-in that's ending asks for one thing, and GitHub's sign-in shows its code until it's done", async ({ page }) => {
     const world = await open(page, { linear: linear({ state: "expiring", expiresAt: "2026-12-25T12:00:00Z", daysLeft: 2, source: "synapse" }), gitHub: gitHub({ state: "signed-out", accounts: [] }) });
     await expect(row(page, "linear")).toContainText("Signs out Dec 25");
     await expect(page.getByRole("button", { name: "Reconnect Linear" })).toBeVisible();
+    // Never the same thing twice in one row, and there's nothing else to do with a shared sign-in.
+    await expect(row(page, "linear").getByRole("button", { name: /More/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Sign in to GitHub" }).click();
     await expect(row(page, "github")).toContainText("Type AB12-CD34 on GitHub's page");
     await clean(page);

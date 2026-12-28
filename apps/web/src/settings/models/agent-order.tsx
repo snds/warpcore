@@ -87,6 +87,7 @@ export function AgentOrder({ providers, aliases }: { providers: ProviderInfo[]; 
               }
               onClick={() => navigate(settingsPath("models", provider.id))}
               mainRender={<span id={budget.pastPlan ? undefined : `provider-row-${provider.id}`} />}
+              keepStatus
               menu={
                 <>
                   <DropdownMenuItem disabled={index === 0} onClick={() => move(moveItem(ids, index, index - 1))}>

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -8,6 +9,7 @@ import { linearConnection } from "../db/schema";
 import { createSealer } from "../sources/seal";
 import { checkGranted, mintAppToken } from "./app-token";
 import { createLinearHub } from "./connection";
+import { directLinear } from "./direct";
 import { fakeLinear } from "./fake";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
@@ -68,7 +70,7 @@ describe("G3: Warpcore's own Linear sign-in", () => {
     expect(hub.owners()).toEqual(["sean"]);
     // Nothing readable in the database.
     const [row] = await d.select().from(linearConnection);
-    expect(Buffer.from(row!.secretSealed).toString("utf8")).not.toContain("s3cret");
+    expect(Buffer.from(row!.secretSealed!).toString("utf8")).not.toContain("s3cret");
     expect(Buffer.from(row!.tokenSealed).toString("utf8")).not.toContain("lin_app_1");
     expect(row!.teamKey).toBe("ENG");
     expect(await hub.signin!()).toEqual({ signedIn: true, expiresAt: "2026-12-30T00:00:00.000Z" });
@@ -96,4 +98,110 @@ describe("G3: Warpcore's own Linear sign-in", () => {
     expect(hub.connect).toBeNull();
     await expect(hub.status({ issueId: "x", status: "done" })).rejects.toThrow(/isn't connected/);
   });
+});
+
+describe("Linear's own sign-in page", () => {
+  /** Linear, with the teams the person has: it takes each code and each refresh token once. */
+  function page(teams: { key: string; name: string }[]) {
+    const asked: URLSearchParams[] = [];
+    const revoked: (string | null)[] = [];
+    let good = "code-1";
+    let n = 0;
+    const fetchFn = (async (url: string, init: RequestInit) => {
+      if (url.endsWith("/oauth/revoke")) return revoked.push(new Headers(init.headers).get("authorization")), new Response(null, { status: 200 });
+      if (!url.endsWith("/oauth/token")) return Response.json({ data: { teams: { nodes: teams } } });
+      const ask = new URLSearchParams(String(init.body));
+      asked.push(ask);
+      if ((ask.get("code") ?? ask.get("refresh_token")) !== good) return Response.json({ error: "invalid_grant" }, { status: 400 });
+      n += 1;
+      good = `refresh-${n}`;
+      return Response.json({ access_token: `access-${n}`, refresh_token: good, expires_in: 86_400, scope: SCOPES.replaceAll(",", " ") });
+    }) as typeof fetch;
+    return { fetchFn, asked, revoked, end: () => (good = "none") };
+  }
+  const hubWith = async (api: ReturnType<typeof page>, clock = { now: Date.parse("2026-12-28T00:00:00Z") }) => {
+    const d = await db();
+    const hub = createLinearHub({ db: d, synapse: null, sealer: createSealer(KEY), owners: [], signIn: { clientId: "warpcore", redirectUrl: "http://127.0.0.1:47310/signed-in/app" }, fetchFn: api.fetchFn, now: () => clock.now });
+    const signIn = hub.signIn!;
+    const back = (at: string, more: Record<string, string> = { code: "code-1" }) => new URLSearchParams({ state: new URL(at).searchParams.get("state")!, ...more });
+    return { d, hub, signIn, back, clock };
+  };
+
+  it("asks for the mirror's scopes as the app, with a proof only this server has, and no secret", async () => {
+    const api = page([{ key: "ENG", name: "Engineering" }]);
+    const { d, hub, signIn, back } = await hubWith(api);
+    const at = signIn.start("ana");
+    const query = new URL(at).searchParams;
+    expect(at).toMatch(/^https:\/\/linear\.app\/oauth\/authorize\?/);
+    expect(Object.fromEntries(query)).toMatchObject({ client_id: "warpcore", actor: "app", scope: SCOPES, code_challenge_method: "S256" });
+    expect(signIn.how("ana")).toEqual({ state: "waiting" });
+    // Someone else's browser can't finish it, and another app's sign-in isn't Linear's.
+    await expect(signIn.finish(back(at), "ben")).rejects.toThrow();
+    expect(await signIn.finish(new URLSearchParams({ state: "x", code: "code-1" }), "ana")).toBe(false);
+
+    expect(await signIn.finish(back(at), "ana")).toBe(true);
+    expect(createHash("sha256").update(api.asked[0]!.get("code_verifier")!).digest("base64url")).toBe(query.get("code_challenge"));
+    expect(api.asked[0]!.has("client_secret")).toBe(false);
+    expect(signIn.how("ana")).toEqual({ state: "done" });
+    // It renews by itself, so there's no end to warn about.
+    expect(await hub.signin!()).toEqual({ signedIn: true, expiresAt: null });
+    const [row] = await d.select().from(linearConnection);
+    expect(row).toMatchObject({ teamKey: "ENG", ownerSub: "ana", secretSealed: null });
+    expect(Buffer.from(row!.refreshSealed!).toString("utf8")).not.toContain("refresh-1");
+    // Once.
+    await expect(signIn.finish(back(at), "ana")).rejects.toThrow();
+    await hub.disconnect();
+    expect(api.revoked).toEqual(["Bearer access-1"]);
+  }, 15_000);
+
+  it("asks which team when there are several, and keeps it when the person signs in again", async () => {
+    const api = page([{ key: "OPS", name: "Operations" }, { key: "ENG", name: "Engineering" }]);
+    const { hub, signIn, back } = await hubWith(api);
+    await signIn.finish(back(signIn.start("ana")), "ana");
+    expect(signIn.how("ana")).toEqual({ state: "choose", teams: [{ key: "ENG", name: "Engineering" }, { key: "OPS", name: "Operations" }] });
+    expect(await hub.source()).toBeNull();
+    expect(await signIn.choose("ana", "NOPE")).toBe(false);
+    expect(await signIn.choose("ana", "OPS")).toBe(true);
+    expect(await hub.source()).toBe("warpcore");
+    await signIn.finish(back(signIn.start("ana"), { code: "refresh-1" }), "ana");
+    expect(signIn.how("ana")).toEqual({ state: "done" });
+  }, 15_000);
+
+  it("renews once for calls made together, and says it's signed out when Linear won't", async () => {
+    const api = page([{ key: "ENG", name: "Engineering" }]);
+    const { hub, signIn, back, clock } = await hubWith(api);
+    await signIn.finish(back(signIn.start("ana")), "ana");
+    clock.now += DAY;
+    await Promise.allSettled([1, 2, 3].map((n) => hub.status({ issueId: `i${n}`, status: "done" })));
+    expect(api.asked.filter((it) => it.get("grant_type") === "refresh_token")).toHaveLength(1);
+    api.end();
+    clock.now += DAY;
+    await expect(hub.status({ issueId: "i", status: "done" })).rejects.toThrow(/Reconnect Linear/);
+    expect(await hub.signin!()).toEqual({ signedIn: true, expiresAt: new Date(clock.now).toISOString() });
+    const before = api.asked.length;
+    await expect(hub.status({ issueId: "i", status: "done" })).rejects.toThrow(/Reconnect Linear/);
+    expect(api.asked).toHaveLength(before);
+  }, 15_000);
+
+  it("says a refused sign-in didn't finish, and keeps nothing", async () => {
+    const { hub, signIn, back } = await hubWith(page([]));
+    await expect(signIn.finish(back(signIn.start("ana"), { error: "access_denied" }), "ana")).rejects.toThrow();
+    expect(signIn.how("ana")).toEqual({ state: "failed" });
+    expect(await hub.source()).toBeNull();
+  }, 15_000);
+});
+
+it("files in a team without Agent states by the kind of state it has", async () => {
+  const states = [["Backlog", "backlog", 0], ["Todo", "unstarted", 1], ["In Review", "started", 3], ["In Progress", "started", 2], ["Done", "completed", 4]].map(([name, type, position]) => ({ id: String(name), name, type, position }));
+  const set: string[] = [];
+  const fetchFn = (async (_url: string, init: RequestInit) => {
+    const { query, variables } = JSON.parse(String(init.body));
+    if (query.startsWith("query($id")) return Response.json({ data: { issue: { description: "Warpcore task: t", team: { key: "ENG" } } } });
+    if (query.startsWith("query")) return Response.json({ data: { teams: { nodes: [{ id: "t", states: { nodes: states } }] } } });
+    set.push(variables.i.stateId);
+    return Response.json({ data: {} });
+  }) as typeof fetch;
+  const linear = directLinear({ token: async () => "t", teamKey: "ENG", fetchFn });
+  for (const status of ["todo", "working", "needs_input", "review", "done"] as const) await linear.status({ issueId: "i", status });
+  expect(set).toEqual(["Todo", "In Progress", "In Progress", "In Review", "Done"]);
 });
