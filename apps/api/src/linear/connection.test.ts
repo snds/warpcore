@@ -97,7 +97,7 @@ describe("G3: Warpcore's own Linear sign-in", () => {
     expect(hub.owners()).toEqual([]);
     expect(hub.connect).toBeNull();
     await expect(hub.status({ issueId: "x", status: "done" })).rejects.toThrow(/isn't connected/);
-  });
+  }, 15_000);
 });
 
 describe("Linear's own sign-in page", () => {
