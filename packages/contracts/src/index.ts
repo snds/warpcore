@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ChatIntegration } from "./chat-integration";
 import { MessageSource } from "./citation";
 import { SessionKind } from "./projects";
 import { Spend } from "./spend";
@@ -104,6 +105,8 @@ export const Session = z.object({
   ask: z.enum(["working", "needs_you", "done", "failed", "stopped"]).nullable().optional(),
   /** pi-desktop's agent checklist: the plan this chat's model keeps (its `update_checklist` tool). Null when none. */
   checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).nullable().optional(),
+  /** The integrations its replies have used. */
+  integrations: z.array(ChatIntegration).nullable().optional(),
   /** Brought in from another app (import canvas, decision 2): where it came from and where it opens there. Resumable here. */
   imported: z.object({ source: z.enum(["claude", "claude-code", "codex"]), url: z.string().nullable() }).nullable().optional(),
   /** It carries a resume brief, which its replies read first (decision 20). */
@@ -546,6 +549,8 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("phase"), phase: z.enum(["starting", "model", "retrying", "compacting", "next_step"]), attempt: z.number().int().positive().optional() }),
   z.object({ type: z.literal("tool_call"), call: ToolCall }),
   z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),
+  /** What the chat has used so far, as a reply picks up an integration. */
+  z.object({ type: z.literal("integrations"), items: z.array(ChatIntegration) }),
   /** The reply waits for the person to allow this tool call: the app it goes to, and what it does there. */
   z.object({ type: z.literal("ask"), toolCallId: z.string(), app: z.string(), action: z.string() }),
   z.object({ type: z.literal("ask_answered"), toolCallId: z.string(), answer: z.enum(["allowed", "refused", "no_answer"]) }),
@@ -584,6 +589,7 @@ export * from "./monitor";
 
 export * from "./updates";
 export * from "./glossary";
+export { ChatIntegration } from "./chat-integration";
 export { MessageSource } from "./citation";
 export * from "./brain";
 export * from "./brain-wire";

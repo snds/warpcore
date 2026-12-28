@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { searchWords, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
@@ -47,6 +47,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   needsYou: false,
   asking: false,
   checklist: row.checklist ?? null,
+  integrations: row.integrations ?? null,
   imported: row.importSource ? { source: row.importSource, url: row.importUrl } : null,
   hasBrief: Boolean(row.importBrief),
   repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null,
@@ -185,7 +186,7 @@ export function createSessionStore(db: Db) {
 
     /** Leaves `updatedAt` alone: this isn't anything new being said. */
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
-      const [before] = await db.select({ projectId: sessions.projectId }).from(sessions).where(owned(ownerSub, id));
+      const [before] = await db.select({ projectId: sessions.projectId, integrations: sessions.integrations }).from(sessions).where(owned(ownerSub, id));
       if (!before) return null;
       // Where it moves (D17): by id, or by name through its tag (T1.1, A4). Null takes it out of every project.
       let moving = false;
@@ -207,6 +208,7 @@ export function createSessionStore(db: Db) {
         await db.update(tasks).set({ projectId: to }).where(and(eq(tasks.sessionId, id), eq(tasks.ownerSub, ownerSub), eq(tasks.projectId, from)));
         await db.update(docs).set({ projectId: to }).where(and(eq(docs.sessionId, id), eq(docs.ownerSub, ownerSub), eq(docs.projectId, from)));
       }
+      const { integration } = change;
       const [row] = await db
         .update(sessions)
         .set({
@@ -214,6 +216,7 @@ export function createSessionStore(db: Db) {
           ...(change.title !== undefined && { title: change.title, namedBy: "person" as const }),
           ...(moving && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
           ...(change.repo !== undefined && { repoRemote: change.repo?.remote ?? null, repoBaseRef: change.repo?.baseRef ?? null }),
+          ...(integration && { integrations: before.integrations?.map((it) => (it.id === integration.id ? { ...it, out: integration.out } : it)) ?? null }),
           ...(change.budgetId !== undefined && { budgetId: change.budgetId }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
@@ -451,6 +454,16 @@ export function createSessionStore(db: Db) {
     async setChecklist(ownerSub: string, sessionId: string, items: { text: string; done: boolean }[] | null): Promise<boolean> {
       const rows = await db.update(sessions).set({ checklist: items }).where(owned(ownerSub, sessionId)).returning({ id: sessions.id });
       return rows.length > 0;
+    },
+
+    /** An integration a reply just used joins the chat's list; naming one that was left out brings it back. */
+    async usedIntegrations(ownerSub: string, sessionId: string, used: ChatIntegration[]): Promise<ChatIntegration[] | null> {
+      const [row] = await db.select({ list: sessions.integrations }).from(sessions).where(owned(ownerSub, sessionId));
+      if (!row) return null;
+      const had = row.list ?? [];
+      const list = [...had.map((it) => used.find((u) => u.id === it.id) ?? it), ...used.filter((u) => !had.some((it) => it.id === u.id))];
+      await db.update(sessions).set({ integrations: list }).where(owned(ownerSub, sessionId));
+      return list;
     },
 
     /** Suggested next steps, kept on the reply they follow. */

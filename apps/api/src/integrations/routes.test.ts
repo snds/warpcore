@@ -37,6 +37,13 @@ describe("integrations", () => {
     expect(await (await app(null).request("/")).json()).toEqual({ available: false, integrations: [] });
   });
 
+  it("reads one part, and one file in it", async () => {
+    const engine = fake({ integrations_part: { hash: "h1", files: ["SKILL.md"], file: "SKILL.md", text: "Words" } });
+    expect(await (await app(engine).request("/acme-kit/parts/skill-kit?file=SKILL.md")).json()).toMatchObject({ hash: "h1", text: "Words" });
+    expect(engine.asked).toEqual([["integrations_part", { id: "acme-kit", part: "skill-kit", file: "SKILL.md" }]]);
+    expect((await app(engine).request("/acme-kit/parts/a%2Fb")).status).toBe(404);
+  });
+
   it("is the owners' only", async () => {
     expect((await app(fake({}), false).request("/")).status).toBe(404);
   });

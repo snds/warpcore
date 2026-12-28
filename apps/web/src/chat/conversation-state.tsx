@@ -484,6 +484,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
               }
               setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepStarted(current.steps, event.call, Date.now()), wait: null } : current));
               break;
+            case "integrations":
+              setSession((current) => (current?.id === reply.sessionId ? { ...current, integrations: event.items } : current));
+              break;
             case "ask": {
               const { toolCallId, app, action } = event;
               setLive((current) => (current?.reply.id === reply.id ? { ...current, ask: { toolCallId, app, action, sends: calls.get(toolCallId) ?? "" } } : current));

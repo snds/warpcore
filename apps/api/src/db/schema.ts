@@ -3,7 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
 import type { AskEachOther, ProjectAskState } from "@warpcore/contracts/project-asks";
-import type { Answered, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { Answered, ChatIntegration, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -116,6 +116,8 @@ export const sessions = pgTable(
     lastSeq: integer("last_seq").notNull().default(0),
     /** pi-desktop's agent checklist: the plan the chat's model keeps, through its `update_checklist` tool. */
     checklist: jsonb("checklist").$type<{ text: string; done: boolean }[]>(),
+    /** The integrations its replies have used, and any the person left out. */
+    integrations: jsonb("integrations").$type<ChatIntegration[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** When something new was said. Renaming, pinning and archiving leave it alone, so they don't reorder the list. */
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

@@ -1,0 +1,13 @@
+import { z } from "zod";
+import { PartKind } from "./integrations";
+
+/** Which integration fits a request, as the sources engine answers `integrations_fit`. Its names are its names. */
+export const IntegrationFit = z.object({
+  leads: z.array(z.object({ phrase: z.string(), lead: z.string(), backup: z.array(z.string()).default([]) })),
+  parts: z.array(z.object({ id: z.string(), name: z.string(), kind: PartKind, text: z.string().nullable().default(null) })),
+});
+export type IntegrationFit = z.infer<typeof IntegrationFit>;
+
+/** One part's files, and the text of one, as `integrations_part` answers. */
+export const PartFile = z.object({ hash: z.string(), files: z.array(z.string()), file: z.string().nullable(), text: z.string().nullable() });
+export type PartFile = z.infer<typeof PartFile>;

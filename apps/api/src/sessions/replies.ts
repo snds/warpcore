@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ChatWork } from "../tasks/chat-work";
 import { starterOf } from "@warpcore/contracts/starters";
 import { starterRule } from "./starter-rule";
-import { staysHere, type MessageSource, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
+import { staysHere, type ChatIntegration, type MessageSource, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
 import type { BudgetUse, ChatBudget } from "@warpcore/contracts/budgets";
 import type { Brains } from "../brain/service";
 import { GatewayError, onlyAgents, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
@@ -81,6 +81,8 @@ type Running = Reply & {
   only: { agents: string[]; pastPlan: string[] } | null;
   /** What this reply's model may call. */
   tools: ChatTool[];
+  /** How many times it may use them before it has to answer. */
+  rounds: number;
   session: Session;
   /** Set in a project's own chat, which works through threads. */
   chat: Session | null;
@@ -110,6 +112,9 @@ type Running = Reply & {
   settled: Promise<void>;
   settle: () => void;
 };
+
+/** What an integration gives one reply: the rule its skills come under, the skills, and a way to open their files. */
+export type FitForChat = { rule: string; skills: string; tools: ChatTool[]; used: ChatIntegration[] };
 
 export type StartResult = { reply: Reply } | { work: string } | { refused: "work_unavailable"; message: string } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
 
@@ -160,7 +165,7 @@ export function sourcesBlock(sources: MessageSource[]): string {
   return sources.map((s, i) => `[${i + 1}] ${s.project ? `${s.project}: ` : ""}${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
-export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null) {
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null, fits: ((identity: Identity, session: Session, request: string) => Promise<FitForChat | null>) | null = null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Suggested next steps still being written, by the reply's message id: asked for, they're waited on. */
@@ -333,6 +338,17 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const about = await threads!.about(reply.ownerSub, reply.chat).catch(() => null);
       if (about) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's repos and threads", about) });
     }
+    // An integration the person's newest words fit: its skills, and a tool for the files they point to.
+    const newest = reply.telling || reply.check ? undefined : [...messages].reverse().find((m) => m.role === "user" && m.status === "complete")?.content;
+    const fit = fits && newest && reply.identity ? await fits(reply.identity, reply.session, newest).catch(() => null) : null;
+    if (fit) {
+      head.push({ role: "system", content: fit.rule });
+      prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: fit.skills });
+      reply.tools = [...reply.tools, ...fit.tools];
+      reply.rounds = MAX_APP_ROUNDS;
+      const items = await store.usedIntegrations(reply.ownerSub, reply.sessionId, fit.used).catch(() => null);
+      if (items) emit(reply, { type: "integrations", items });
+    }
     const others = threads && reply.projectId ? await threads.between.about(reply.ownerSub, reply.session).catch(() => null) : null;
     if (others) {
       head.push({ role: "system", content: PROJECTS_RULE });
@@ -397,7 +413,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       usage = { inputTokens: sum(usage?.inputTokens, more.inputTokens), outputTokens: sum(usage?.outputTokens, more.outputTokens), costUsd: sum(usage?.costUsd, more.costUsd) };
     };
     let tools = reply.tools;
-    let rounds = MAX_TOOL_ROUNDS;
+    let rounds = reply.rounds;
 
     try {
       // Read now, not when the server started: the person may have just added one.
@@ -765,6 +781,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         localOnly: session.partition === "work",
         only: null,
         tools: chatTools.filter((tool) => tool.allowed?.(session) ?? true),
+        rounds: MAX_TOOL_ROUNDS,
         session,
         chat,
         forAsks,
