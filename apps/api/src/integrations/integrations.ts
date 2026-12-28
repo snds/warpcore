@@ -14,6 +14,7 @@ const Answer = z.object({ proposal: z.object({ id: z.string() }).nullable().opti
 /** The engine leaves a file alone for 3 seconds after it changes, so two quick switches would be refused. */
 const BUSY = /try again in a few seconds/;
 const TRIES = 5;
+const RECENT_MS = 5_000;
 
 export class IntegrationsPort {
   /** One change at a time: each is planned against the workspace as the last one left it. */
@@ -28,6 +29,16 @@ export class IntegrationsPort {
 
   async list(): Promise<IntegrationsResponse> {
     return { available: true, ...Listed.parse(await this.engine.call("integrations_list")) };
+  }
+
+  private known: { at: number; integrations: Integration[] } | null = null;
+  /** For each chat reply, so it isn't read more than once in a few seconds. One that can't be read keeps the last answer. */
+  async recent(): Promise<Integration[]> {
+    if (!this.known || Date.now() - this.known.at > RECENT_MS) {
+      const read = await this.list().catch(() => null);
+      this.known = { at: Date.now(), integrations: read?.integrations ?? this.known?.integrations ?? [] };
+    }
+    return this.known.integrations;
   }
 
   async check(id?: string): Promise<IntegrationsResponse> {
@@ -105,7 +116,8 @@ export class IntegrationsPort {
   }
 
   private queue<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.last.then(work, work);
+    this.known = null;
+    const next = this.last.then(work, work).finally(() => (this.known = null));
     this.last = next.catch(() => {});
     return next;
   }

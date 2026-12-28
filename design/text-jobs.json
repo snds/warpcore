@@ -253,5 +253,15 @@
     "text": "Also in cloud chats and on your phone",
     "job": "consequence",
     "without": "People may think Always only covers the computer they're on."
+  },
+  {
+    "text": "Signed out",
+    "job": "state",
+    "without": "People see Reconnect without knowing the integration stopped working."
+  },
+  {
+    "text": "Warpcore signs out and forgets the account.",
+    "job": "consequence",
+    "without": "People expect to add it again without signing in."
   }
 ]

@@ -40,7 +40,8 @@ export const AppAddress = z
   }, "must be an https address outside this server, with no login or query in it");
 
 export const LookAtAppRequest = z.object({ url: AppAddress }).strict();
-export const AddAppRequest = z.object({ url: AppAddress, rules: AbilityRules.optional() }).strict();
+/** `integration` is where the sign-in was started from, so a server's sign-in page goes back there. */
+export const AddAppRequest = z.object({ url: AppAddress, rules: AbilityRules.optional(), integration: z.string().regex(/^[a-z0-9-]{1,64}$/).optional() }).strict();
 export const ChangeAppRequest = z.object({ enabled: z.boolean().optional(), rules: AbilityRules.optional() }).strict();
 
 export const AppAbility = z.object({ name: z.string(), title: z.string(), kind: AbilityKind });

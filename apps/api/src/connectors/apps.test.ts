@@ -6,9 +6,11 @@ import { Hono } from "hono";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Session } from "@warpcore/contracts";
 import { AppAddress } from "@warpcore/contracts/connected-apps";
+import type { Integration } from "@warpcore/contracts/integrations";
 import type { AccessVariables } from "../access";
 import type { Db } from "../db/client";
 import { connectedApps } from "../db/schema";
+import { connectionRules } from "../integrations/connections";
 import { createSealer } from "../sources/seal";
 import { connectedAppRoutes } from "./app-routes";
 import { appTools, toolName } from "./app-tools";
@@ -19,7 +21,7 @@ import { isPublicAddress, MAX_ANSWER_BYTES, outsideFetch, publicLookup } from ".
 
 const sealer = createSealer(Buffer.alloc(32, 7).toString("base64"));
 const redirectUrl = "https://warpcore.example.com/api/connectors/apps/signed-in";
-const chat = { id: "s", partition: "personal" } as unknown as Session;
+const chat = { id: "s", partition: "personal", projectId: null } as unknown as Session;
 let db: Db;
 beforeAll(async () => {
   const d = drizzle(new PGlite());
@@ -146,6 +148,29 @@ describe("in a chat", () => {
     expect(await tools[0]!.run("[1]", { ownerSub: "ann", sessionId: "s", identity: null })).toContain("JSON object");
   });
 
+  it("holds a connection to its integration's rule, read again when it's used", async () => {
+    const { app, apps } = await signedIn();
+    const part = (allowed: string) => ({ id: "c", kind: "connection", name: "c", on: true, group: "sends", allowed, paused: false, licence: "MIT", url: app.url });
+    const one = (allowed: string, more: object = {}) => ({ on: true, projects: "all", chats: true, parts: [part(allowed)], ...more }) as unknown as Integration;
+    let list = [one("always")];
+    const offered = (session = chat) => appTools(apps, "ann", session, true, async (s) => connectionRules(list, s.projectId));
+    const go = { ownerSub: "ann", sessionId: "s", identity: null };
+    const [find] = await offered();
+    expect(find!.ask).toBeUndefined();
+    expect(await find!.run("{}", go)).toMatch(/^<quoted-data/);
+    // Stricter since the chat began: it doesn't go through.
+    list = [one("ask-first")];
+    expect(await find!.run("{}", go)).toContain("turned off");
+    expect((await offered())[0]!.ask).toMatchObject({ action: "Find pages" });
+    list = [one("always"), one("never")];
+    expect(await offered()).toEqual([]);
+    list = [one("always", { on: false })];
+    expect(await offered()).toEqual([]);
+    list = [one("always", { projects: ["p1"], chats: false })];
+    expect(await offered({ ...chat, projectId: null } as Session)).toEqual([]);
+    expect(await offered({ ...chat, projectId: "p1" } as Session)).toHaveLength(2);
+  });
+
   it("gives a work chat none, and an unattended one only what never asks", async () => {
     const { apps, added } = await signedIn();
     expect(await appTools(apps, "ann", { ...chat, partition: "work" } as Session, true)).toEqual([]);
@@ -213,6 +238,14 @@ describe("/api/connectors/apps", () => {
     expect((await call(`/${id}`, "DELETE")).status).toBe(200);
     expect((await call(`/${id}`, "DELETE")).status).toBe(404);
     expect((await call("/nope", "DELETE")).status).toBe(404);
+  });
+
+  it("goes back to the integration a sign-in was started from", async () => {
+    const app = fakeApp();
+    const call = routes(make(app));
+    const { signIn } = (await (await call("/", "POST", { url: app.url, integration: "motion-lab" })).json()) as { signIn: string };
+    expect((await call(`/signed-in?${app.approve(signIn)}`)).headers.get("location")).toBe("/settings/integrations/motion-lab");
+    expect((await call("/", "POST", { url: app.url, integration: "//evil.example" })).status).toBe(400);
   });
 
   it("refuses other viewers, addresses inside, a made-up sign-in, and a server that can't keep one", async () => {

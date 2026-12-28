@@ -24,7 +24,7 @@ const app = (engine: SourcesEngine | null, owner = true) =>
       c.set("identity" as never, { email: "a@b.co", sub: "s" } as never);
       await next();
     })
-    .route("/", integrationRoutes(engine, () => owner));
+    .route("/", integrationRoutes(engine && new IntegrationsPort(engine), () => owner));
 const send = (engine: SourcesEngine | null, method: string, path: string, body: unknown = {}) => app(engine).request(path, { method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 
 const part = { id: "skill-kit", kind: "skill", name: "kit", on: true, group: "reads", allowed: "never", paused: true, licence: "MIT", mode: "copy", source: "acme-kit", path: "skills/kit" };

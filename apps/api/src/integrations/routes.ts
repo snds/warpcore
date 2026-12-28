@@ -3,8 +3,7 @@ import { z } from "zod";
 import type { ApiError, Identity } from "@warpcore/contracts";
 import { AddIntegrationRequest, HoldPartsRequest, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, LookRequest, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
 import type { AccessVariables } from "../access";
-import type { SourcesEngine } from "../skill-sources/engine";
-import { checkDaily, IntegrationsPort } from "./integrations";
+import { checkDaily, type IntegrationsPort } from "./integrations";
 
 /** /api/integrations. They live in the server owner's workspace, so only owners reach them. */
 const ProposalId = z.string().regex(/^[A-Za-z0-9._-]{1,120}$/);
@@ -14,9 +13,8 @@ const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", 
 const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { code: "invalid_request", message } }, 400);
 const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
 
-export function integrationRoutes(engine: SourcesEngine | null, isOwner: (identity: Identity) => boolean) {
+export function integrationRoutes(port: IntegrationsPort | null, isOwner: (identity: Identity) => boolean) {
   const app = new Hono<{ Variables: AccessVariables }>();
-  const port = engine && new IntegrationsPort(engine);
   if (port) checkDaily(port);
   app.use("*", async (c, next) => (isOwner(c.get("identity")) ? next() : notFound(c)));
 

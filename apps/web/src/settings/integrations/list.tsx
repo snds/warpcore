@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Banner, Button, FloatButton, Icon, ListRow, StatusLabel, Switch, useAppFrame } from "@unicron/ui";
 import type { Integration } from "@warpcore/contracts/integrations";
 import { FIND_INTEGRATIONS, INTEGRATION_UPDATES, settingsPath } from "../../chat/route";
@@ -7,6 +7,7 @@ import { counted, meta } from "../../shell/format";
 import { goBack, navigate } from "../../shell/navigation";
 import { RowChevron, RowGroup } from "../../shell/row-group";
 import { FindLists } from "./find";
+import { accountOf, hosted, useAccounts, useSignIn } from "./accounts";
 import { notReady, Tile } from "./shared";
 import { changeIntegration, useIntegrations } from "./store";
 import { wordsFor } from "../models/words";
@@ -17,30 +18,47 @@ const FIND = settingsPath("integrations", FIND_INTEGRATIONS);
 function IntegrationRow({ i, onProblem }: { i: Integration; onProblem: (words: string | null) => void }) {
   const { phone } = useAppFrame();
   const paused = pausedParts(i).length;
+  const connections = hosted(i);
+  const accounts = useAccounts(connections.length > 0);
+  const out = i.on ? connections.find((p) => accountOf(p, accounts) === "out") : undefined;
+  const { start, busy, problem, waiting } = useSignIn(i);
+  useEffect(() => {
+    if (problem) onProblem(problem);
+  }, [problem, onProblem]);
   return (
+    <>
     <ListRow
       role="listitem"
       size="compact" metaStyle="plain"
       data-integration={i.id}
       leading={<Tile name={i.name} />}
       title={i.name}
-      meta={paused && i.on ? <StatusLabel state="needs-you">{`${paused} of ${counted(i.parts.filter((p) => p.on).length, "part")} paused`}</StatusLabel> : i.location ? shortLocation(i.location) : undefined}
+      meta={paused && i.on ? <StatusLabel state="needs-you">{`${paused} of ${counted(i.parts.filter((p) => p.on).length, "part")} paused`}</StatusLabel> : out ? <StatusLabel state="needs-you">Signed out</StatusLabel> : i.location ? shortLocation(i.location) : undefined}
       href={settingsPath("integrations", i.id)}
       action={
         phone ? (
           <RowChevron />
         ) : (
-          <Switch
-            aria-label={`Use ${i.name}`}
-            checked={i.on}
-            onCheckedChange={(on) => {
-              onProblem(null);
-              changeIntegration(i.id, { on }).catch((err: unknown) => onProblem(wordsFor(err)));
-            }}
-          />
+          <span className="flex items-center gap-3">
+            {out && (
+              <Button size="sm" aria-label={`Reconnect ${i.name}`} loading={busy !== null} onClick={() => void start(out)}>
+                Reconnect
+              </Button>
+            )}
+            <Switch
+              aria-label={`Use ${i.name}`}
+              checked={i.on}
+              onCheckedChange={(on) => {
+                onProblem(null);
+                changeIntegration(i.id, { on }).catch((err: unknown) => onProblem(wordsFor(err)));
+              }}
+            />
+          </span>
         )
       }
     />
+    {waiting}
+    </>
   );
 }
 

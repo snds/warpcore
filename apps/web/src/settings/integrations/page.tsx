@@ -7,6 +7,7 @@ import { useProjectNames } from "../../shell/projects";
 import { RowGroup } from "../../shell/row-group";
 import { useToast, useUndoToast } from "../../shell/toasts";
 import { wordsFor } from "../models/words";
+import { Account, accountOf, hosted, signOutOf, useAccounts } from "./accounts";
 import { Choice, INTEGRATIONS, notReady, OpenLink, Page, Tile } from "./shared";
 import { changeIntegration, removeIntegration, restorePart, undoChange, updateIntegration, useIntegrations } from "./store";
 import { DecideUpdates } from "./updates";
@@ -66,6 +67,7 @@ function Projects({ value, onChange }: { value: OnInProjects; onChange: (next: O
 
 /** One part: whether it's used, and its own rule when it isn't its group's. */
 function PartRow({ i, part, onChange }: { i: Integration; part: IntegrationPart; onChange: Change }) {
+  const account = accountOf(part, useAccounts(false));
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   if (part.held) {
@@ -108,6 +110,8 @@ function PartRow({ i, part, onChange }: { i: Integration; part: IntegrationPart;
       action={
         !part.on ? undefined : part.paused ? (
           <StatusLabel state="paused">Paused</StatusLabel>
+        ) : account === "none" || account === "out" ? (
+          <StatusLabel state="paused">Not connected</StatusLabel>
         ) : (
           <Choice label={`${part.name} may be used`} value={part.allowed} words={RULE_WORDS} onChange={(permission) => onChange({ parts: { [part.id]: { permission } } })} />
         )
@@ -220,6 +224,8 @@ export function IntegrationPage({ id }: { id: string }) {
   const [removeProblem, setRemoveProblem] = useState<string | null>(null);
   const waiting = notReady(state);
   const i = state.data?.integrations.find((x) => x.id === id);
+  const connections = i ? hosted(i).length : 0;
+  const accounts = useAccounts(connections > 0);
   if (waiting || !i)
     return (
       <Page title="Integration">
@@ -272,6 +278,7 @@ export function IntegrationPage({ id }: { id: string }) {
       ) : null}
       {/* Off keeps its settings, dimmed and out of reach. */}
       <div inert={!i.on} className={`flex flex-col gap-6 ${i.on ? "" : "opacity-50"}`}>
+        <Account i={i} all={accounts} />
         <RowGroup label="Where it's on" title="Where it's on">
           <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="folder" tone="muted" />} title="Projects" action={<Projects value={i.projects} onChange={(projects) => change({ projects })} />} />
           <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="chat" tone="muted" />} title="Chats outside projects" action={<Switch aria-label="Chats outside projects" checked={i.chats} onCheckedChange={(chats) => change({ chats })} />} />
@@ -311,7 +318,9 @@ export function IntegrationPage({ id }: { id: string }) {
           onConfirm={async () => {
             setRemoveProblem(null);
             try {
+              const rest = state.data!.integrations;
               const { undo } = await removeIntegration(i.id);
+              if (connections) await signOutOf(i, rest).catch((err: unknown) => toast(wordsFor(err)));
               const what = `Removed ${i.name}`;
               if (undo) undoToast({ what, undo: () => void undoChange(undo).catch((err: unknown) => toast(wordsFor(err))) });
               else toast(what);
@@ -323,6 +332,7 @@ export function IntegrationPage({ id }: { id: string }) {
           }}
         >
           <ConfirmDialogConsequences>
+            {hosted(i).some((p) => ["in", "out"].includes(accountOf(p, accounts) ?? "")) && <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>}
             <ConfirmDialogConsequence icon="checkmark">Files you edited stay in your workspace.</ConfirmDialogConsequence>
           </ConfirmDialogConsequences>
         </ConfirmDialog>
