@@ -14,6 +14,7 @@ import { createCopilot } from "./copilot";
 import { createGrok } from "./grok";
 import { noHelper, type Helper } from "./helper";
 import { createLocalModels } from "./models";
+import { createOnline } from "./online";
 import { ask, command, environment } from "./programs";
 
 const secret = Buffer.alloc(32, 7).toString("base64");
@@ -78,7 +79,7 @@ const read = async (stream: GatewayStream) => {
   }
   return { text, usage };
 };
-const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean } = {}) => {
+const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean; online?: () => Promise<boolean> } = {}) => {
   const it = createLocalModels({
     file: join(dir, "models.json"),
     sealer: over.keys === false ? null : createSealer(secret),
@@ -90,10 +91,59 @@ const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatG
     signedInUrl: "http://127.0.0.1:47310/signed-in/openrouter",
     fetchFn: over.fetchFn ?? (async () => words("hello")),
     look: async () => over.apps ?? [],
+    online: over.online ?? (async () => true),
   });
   await it.start();
   return it;
 };
+
+describe("with no internet", () => {
+  const down = async () => false;
+
+  it("asks the model that runs here at once, not Claude Code, which would keep trying", async () => {
+    await signIn();
+    const it = await models({ claude: await claude("slow"), apps: [ollama(["llama"])], online: down });
+    const stream = await it.gateway.stream("general", hi, never);
+    expect(stream).toMatchObject({ model: "ollama/llama", routing: "fallback" });
+    // "Strongest" has no model here of its own.
+    expect((await it.gateway.stream("strongest", hi, never)).model).toBe("ollama/llama");
+  });
+
+  it("leaves out a model here that a budget left out", async () => {
+    await signIn();
+    const it = await models({ claude: await claude(), apps: [ollama(["llama"])], online: down });
+    await expect(it.gateway.stream("general", hi, never, { agents: ["claude-code"] })).rejects.toMatchObject({ code: "offline" });
+  });
+
+  it("says it's offline when nothing here can answer", async () => {
+    await signIn();
+    const it = await models({ claude: await claude(), online: down });
+    await expect(it.gateway.stream("general", hi, never)).rejects.toMatchObject({ code: "offline" });
+  });
+
+  it("doesn't look at all when only what's here would be asked", async () => {
+    const online = vi.fn(down);
+    const it = await models({ apps: [ollama(["llama"])], online });
+    expect(await it.gateway.stream("general", hi, never)).toMatchObject({ model: "ollama/llama", routing: "primary" });
+    expect(online).not.toHaveBeenCalled();
+  });
+
+  it("one address that answers is enough, and a no is asked again soon", async () => {
+    let now = 0;
+    const up = new Set(["b"]);
+    const reach = vi.fn(async (host: string) => up.has(host));
+    const online = createOnline({ reach, env: {}, now: () => now });
+    expect(await online(["a", "b"])).toBe(true);
+    up.clear();
+    expect(await online(["a", "b"])).toBe(true);
+    now = 31_000;
+    expect(await online(["a", "b"])).toBe(false);
+    up.add("a");
+    now += 3_000;
+    expect(await online(["a", "b"])).toBe(true);
+    expect(await createOnline({ reach: down, env: { HTTPS_PROXY: "http://proxy" } })(["a"])).toBe(true);
+  });
+});
 
 describe("Claude Code on this computer", () => {
   it("reads whether there's a sign-in, and nothing else about it", () => {
