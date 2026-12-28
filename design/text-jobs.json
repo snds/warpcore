@@ -103,5 +103,80 @@
     "text": "Get a key from {…} , then paste it here. {…} bills you for what you use.",
     "job": "next-step",
     "without": "The field asks for a key, and nothing says where one comes from or that a paid one costs money."
+  },
+  {
+    "text": "Your message will be sent when you're back online.",
+    "job": "consequence",
+    "without": "The message looks lost, or gets typed again."
+  },
+  {
+    "text": "Use one on your desktop, or one from a provider.",
+    "job": "term",
+    "without": "\"Model\" doesn't say where one comes from, or that one on the desktop counts."
+  },
+  {
+    "text": "No repos yet. If you don't pick one, work here starts in an empty folder.",
+    "job": "consequence",
+    "without": "People expect work to start in the code they already have."
+  },
+  {
+    "text": "This needs a server connected to Linear. Issues already filed stay up to date.",
+    "job": "limit",
+    "without": "The switch looks broken without a connected server, and turning it off looks like it stops updates to filed issues."
+  },
+  {
+    "text": "Warpcore tries them in this order. Free plans that may learn from what you send always come after the others.",
+    "job": "limit",
+    "without": "The arrows stop working partway down the list, and nothing says why."
+  },
+  {
+    "text": "Your desktop's {…} writes briefs and suggests projects. Nothing is sent to the cloud.",
+    "job": "term",
+    "without": "\"Helper model\" doesn't say what it does, or that what it reads stays on the desktop."
+  },
+  {
+    "text": "To get briefs and project suggestions, add a model on your computer.",
+    "job": "next-step",
+    "without": "The row says Not set up, with no button that sets it up."
+  },
+  {
+    "text": "This server needs a one-time setup first What to do",
+    "job": "limit",
+    "without": "The update can't be installed from here, and nothing else says why."
+  },
+  {
+    "text": "This server needs a one-time setup first How to set up",
+    "job": "limit",
+    "without": "The update can't be installed from here, and nothing else says why."
+  },
+  {
+    "text": "GitHub opens with the report filled in. Nothing is sent until you post it there.",
+    "job": "consequence",
+    "without": "People think pressing the button sends the log straight away."
+  },
+  {
+    "text": "After these, {…} more {…} an account. Skip any you don't use.",
+    "job": "state",
+    "without": "The list looks complete when more repos are waiting."
+  },
+  {
+    "text": "No repo by that name. Paste its address to use it.",
+    "job": "next-step",
+    "without": "A repo that isn't listed looks like it can't be used."
+  },
+  {
+    "text": "Your new repo is created on GitHub with a README.",
+    "job": "consequence",
+    "without": "People may expect a folder on this computer only."
+  },
+  {
+    "text": "Keep at least one step.",
+    "job": "limit",
+    "without": "Remove is off on the last step, and nothing else says why."
+  },
+  {
+    "text": "The task ends and your repo stays as it is. You can still download the patch.",
+    "job": "consequence",
+    "without": "People can't tell whether rejecting undoes something or loses the work."
   }
 ]

@@ -129,7 +129,7 @@ export function RepoList({ project, without = NONE, none, value, chosen: first, 
         ))}
         {words && shown.length === 0 && (added || !address) && (
           <p role="status" className="px-3 py-2 type-caption text-muted-foreground">
-            {added ? "It's already here." : wrong ? REPO_ERROR : "No match. Paste its address to use it."}
+            {added ? "It's already here." : wrong ? REPO_ERROR : "No repo by that name. Paste its address to use it."}
           </p>
         )}
       </CommandList>
@@ -156,7 +156,7 @@ export function NewRepoDialog({ startName, accounts, work, onMade, onClose }: { 
   return (
     <OneFieldLayer
       title="New repo"
-      description="Made on GitHub, with a README."
+      description="Your new repo is created on GitHub with a README."
       changed={name !== asName(startName)}
       busy={busy}
       problem={problem}

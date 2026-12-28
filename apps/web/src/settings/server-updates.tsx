@@ -75,7 +75,7 @@ function ManualUpdate({ command, reason }: { command: string; reason: UpdateComm
   return (
     <div className="flex flex-col gap-2 pt-4">
       <p className="type-caption flex min-w-0 flex-wrap items-baseline gap-x-2 text-text-secondary">
-        <span>{byHand ? "This update needs a step on the server" : "Needs one-time server setup"}</span>
+        <span>{byHand ? "This update needs a step on the server" : "This server needs a one-time setup first"}</span>
         <a href={byHand ? BY_HAND_HELP : SETUP_HELP} target="_blank" rel="noreferrer noopener" className="text-primary-text underline-offset-4 hover:underline">
           {byHand ? "What to do" : "How to set up"}
         </a>

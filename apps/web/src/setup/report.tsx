@@ -30,7 +30,7 @@ export function ReportDialog({ host, versions, onClose }: { host: SetupHost; ver
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Report a problem</DialogTitle>
-          <DialogDescription>Opens a filled-in issue on GitHub. Nothing is sent until you post it there.</DialogDescription>
+          <DialogDescription>GitHub opens with the report filled in. Nothing is sent until you post it there.</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <div className="flex flex-col gap-4">

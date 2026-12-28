@@ -191,7 +191,7 @@ test.describe("an expired sign-in", () => {
     await box(page).fill("Worth keeping");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
-    await expect(page.getByText("Sends when you're back online.")).toBeVisible();
+    await expect(page.getByText("Your message will be sent when you're back online.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
     await expect(box(page)).toHaveValue("Worth keeping");
   });

@@ -109,7 +109,7 @@ export function projectPath(home: string, folder: string, separator: "/" | "\\" 
 const projectName = z
   .string()
   .trim()
-  .min(1, "A project needs a name.")
+  .min(1, "Enter a project name.")
   .max(120)
   .refine((v) => !/[\u0000-\u001f]/.test(v), "Use letters, numbers and spaces.");
 

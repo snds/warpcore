@@ -738,14 +738,14 @@ describe("connection", () => {
     act(() => reportDown());
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
-    expect(screen.getByText("Sends when you're back online.")).toBeVisible();
+    expect(screen.getByText("Your message will be sent when you're back online.")).toBeVisible();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
     // Still editable while it waits.
     type("hello again");
     act(() => reportUp());
     await waitFor(() => expect(FakeSource.opened).toHaveLength(1));
     expect(calls.find((c) => c.path.endsWith("/messages") && c.method === "POST")?.body).toEqual({ content: "hello again", alias: "draft" });
-    expect(screen.queryByText("Sends when you're back online.")).toBeNull();
+    expect(screen.queryByText("Your message will be sent when you're back online.")).toBeNull();
   });
 
   it("lets a waiting send be called off", async () => {

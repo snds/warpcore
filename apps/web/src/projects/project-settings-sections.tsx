@@ -113,7 +113,7 @@ export function ProjectRepos({ project }: { project: Project }) {
             })}
           </ul>
         ) : (
-          <p className="type-body text-muted-foreground">No repos yet. Tasks here start in an empty folder unless they name one.</p>
+          <p className="type-body text-muted-foreground">No repos yet. If you don't pick one, work here starts in an empty folder.</p>
         )}
         <form
           id={formId}
@@ -217,7 +217,7 @@ export function ProjectConnectors({ project, everyName }: { project: Project; ev
         <SectionHeader title="Linear" />
         <ToggleRow
           label="File work in Linear"
-          description="When this server sends tasks there. Ones already filed keep following."
+          description="This needs a server connected to Linear. Issues already filed stay up to date."
           checked={linear}
           disabled={busy}
           onCheckedChange={(on) => void change({ linear: on })}
@@ -255,8 +255,8 @@ export function ProjectConnectors({ project, everyName }: { project: Project; ev
 }
 
 const NOTIFY: { value: ProjectNotify; label: string; says: string }[] = [
-  { value: "needs_you", label: "Needs you", says: "A toast when a task here starts to wait on you." },
-  { value: "needs_you_and_done", label: "Needs you and done", says: "That, and a toast when a task here finishes." },
+  { value: "needs_you", label: "Work needs you", says: "A toast when a task here starts to wait on you." },
+  { value: "needs_you_and_done", label: "Work needs you or is done", says: "That, and a toast when a task here finishes." },
   { value: "nothing", label: "Nothing", says: "No toasts. Home and the needs-you mark still show what waits." },
 ];
 

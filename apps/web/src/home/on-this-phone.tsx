@@ -171,7 +171,7 @@ export function OnThisPhone() {
           </Button>
         }
       >
-        {!added && row("install", "mobile", "Add to Home Screen", "Opens like an app, with no browser bar.")}
+        {!added && row("install", "mobile", "Add to Home Screen", "Warpcore opens like an app, with no browser bar.")}
         {showNotify && row("notify", "notification", "Know when something needs you", "A notification, even with Warpcore closed.")}
       </RowGroup>
       {open === "install" && <InstallSheet onClose={() => setOpen(null)} />}

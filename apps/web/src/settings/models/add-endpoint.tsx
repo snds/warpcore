@@ -168,7 +168,7 @@ export function AddEndpoint({
             </datalist>
           )}
           <div>
-            <ToggleRow label="May train on prompts" description="Tasks won't use it while this is on." checked={draft.trains} onCheckedChange={(trains) => set({ trains })} disabled={busy} />
+            <ToggleRow label="May learn from what you send" description="Tasks won't use it while this is on." checked={draft.trains} onCheckedChange={(trains) => set({ trains })} disabled={busy} />
             <ToggleRow
               label="Allow local network"
               description="For a server on your LAN or Tailscale."

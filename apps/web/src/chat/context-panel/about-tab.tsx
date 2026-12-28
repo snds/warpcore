@@ -42,7 +42,7 @@ export function AboutTab({ session }: { session: Session }) {
         )}
         {session.partition === "work" && (
           <Fact label="Work">
-            <span className="type-ui">Stays on your desktop</span>
+            <span className="type-ui">This chat stays on your desktop</span>
           </Fact>
         )}
         </dl>

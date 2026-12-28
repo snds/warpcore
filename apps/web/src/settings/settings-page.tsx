@@ -179,7 +179,6 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   // A phone's landing (Unicron 2.10, Sean's option A): group cards, each row saying what it holds now.
   const detail: Partial<Record<string, string>> = {
     models: connected ? (connected.length ? `${count(connected.length)} connected` : "None connected") : undefined,
-    tasks: "You review changes",
     general: `${THEME_CHOICES.find((c) => c.value === theme)?.label} theme`,
     about: offered || newerBuild ? "Update ready" : undefined,
   };

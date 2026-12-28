@@ -255,7 +255,7 @@ export function Models({ host, platform, onDone, onBack, onFailed }: { host: Mod
         <Row
           icon="cloud"
           title="OpenRouter"
-          meta={atOpenRouter ? "Finish in your browser, then come back" : "Some free models, which may train on what you send"}
+          meta={atOpenRouter ? "Finish in your browser, then come back" : "Some free models, which may learn from what you send"}
           end={
             provider("openrouter")?.connected ? (
               <Added />

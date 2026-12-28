@@ -70,7 +70,7 @@ An open question takes a written **Reply**. A question nobody answers is denied 
 
 When it's done, **Review diff** opens its changes: the files, then each file's diff. The main button
 says what approving does: **Push to <branch>**, **Open pull request**, or **Approve**. **Reject** asks
-first; the task ends and nothing lands. **Patch** downloads the changes to apply yourself.
+first; the task ends and your repo stays as it is. **Patch** downloads the changes to apply yourself.
 
 ## Stop
 

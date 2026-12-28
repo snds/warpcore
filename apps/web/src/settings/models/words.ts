@@ -15,9 +15,8 @@ export const PLAN_WORDS: Record<ProviderPlan, string> = {
 };
 export const CAPTION = "Your messages go to the provider that answers.";
 export const READ_ONLY = "Only owners can change providers.";
-export const TRAINS = "May train on prompts. Tasks never use it.";
+export const TRAINS = "May learn from what you send. Tasks never use it.";
 export const KEY_SAVED = "Saved. Never shown again.";
-export const SIGN_IN_LINE = "You approve on OpenRouter's site and come straight back.";
 export const SIGN_IN_FAILED = "OpenRouter sign-in didn't finish.";
 export const SIGNED_IN = "Connected OpenRouter";
 

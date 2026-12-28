@@ -88,7 +88,7 @@ describe("server updates", () => {
     render(<ServerUpdates />);
     fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
     expect(await screen.findByText(`${NEWER} available`)).toBeTruthy();
-    expect(screen.getByText("Needs one-time server setup")).toBeTruthy();
+    expect(screen.getByText("This server needs a one-time setup first")).toBeTruthy();
     expect(screen.getByRole("link", { name: "How to set up" }).getAttribute("href")).toBe("https://github.com/snds/warpcore/blob/main/deploy/updates.md#turn-it-on-sean");
     // No one-click Update, no Reload server, and no raw command until asked.
     expect(screen.queryByRole("button", { name: /^Update/ })).toBeNull();
@@ -161,7 +161,7 @@ describe("server updates", () => {
     render(<ServerUpdates />);
     expect(await screen.findByText("This update needs a step on the server")).toBeTruthy();
     expect(screen.getByRole("link", { name: "What to do" }).getAttribute("href")).toMatch(/updates\.md#when-an-update-needs-a-step-on-the-server$/);
-    expect(screen.queryByText("Needs one-time server setup")).toBeNull();
+    expect(screen.queryByText("This server needs a one-time setup first")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Update/ })).toBeNull();
     expect(screen.queryByText(COMMAND)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show the command" }));

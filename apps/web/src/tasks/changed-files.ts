@@ -26,12 +26,11 @@ export function changedFiles(diff: string | null, listed: FileChange[] | null): 
 export const lineCounts = (additions: number, deletions: number) => `+${additions} −${deletions}`;
 
 /**
- * The line under the decision (Desktop 02): what approving does, and that nothing lands any other way.
+ * The line under the decision (Desktop 02): what approving does.
  * Approving happens only here, by a press: never from a swipe or a notification (apps-contract §4).
  */
 export function approveConsequence(applyAs: "push" | "pull_request" | null, baseRef: string): string {
-  const what = applyAs === "push" ? `Approving pushes to ${baseRef}.` : applyAs === "pull_request" ? `Approving opens a pull request into ${baseRef}.` : "Approving applies the changes.";
-  return `${what} Nothing lands from a swipe or a notification.`;
+  return applyAs === "push" ? `Approving pushes to ${baseRef}.` : applyAs === "pull_request" ? `Approving opens a pull request into ${baseRef}.` : "Approving applies the changes.";
 }
 
 /** What approving does, as the server says (decisions §12): push to the task's base branch, open a pull request, or just Approve. */
