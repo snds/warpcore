@@ -1,0 +1,116 @@
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import type { SourcesEngine } from "../skill-sources/engine";
+import { IntegrationsPort } from "./integrations";
+import { integrationRoutes } from "./routes";
+
+type Answers = Record<string, unknown | ((params: Record<string, unknown>) => unknown)>;
+
+/** An engine that answers from a table and records what it was asked. */
+function fake(answers: Answers) {
+  const asked: [string, unknown][] = [];
+  const call: SourcesEngine["call"] = async (method, params = {}) => {
+    asked.push([method, params]);
+    if (!(method in answers)) throw new Error(`no method ${method}`);
+    const answer = answers[method];
+    return typeof answer === "function" ? answer(params) : answer;
+  };
+  return { kind: "standalone" as const, asked, call };
+}
+
+const app = (engine: SourcesEngine | null, owner = true) =>
+  new Hono()
+    .use("*", async (c, next) => {
+      c.set("identity" as never, { email: "a@b.co", sub: "s" } as never);
+      await next();
+    })
+    .route("/", integrationRoutes(engine, () => owner));
+const send = (engine: SourcesEngine | null, method: string, path: string, body: unknown = {}) => app(engine).request(path, { method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+
+const part = { id: "skill-kit", kind: "skill", name: "kit", on: true, group: "reads", allowed: "never", paused: true, licence: "MIT", mode: "copy", source: "acme-kit", path: "skills/kit" };
+const kit = { id: "acme-kit", name: "Kit", added: "2026-12-28", on: true, projects: "all", chats: true, review: "once-per-project", permissions: { reads: "always", changes: "ask-first", runs: "ask-first", sends: "ask-first" }, parts: [part], location: "https://github.com/acme/kit" };
+
+describe("integrations", () => {
+  it("lists them, and says so when there's no engine", async () => {
+    const r = await (await app(fake({ integrations_list: { integrations: [kit] } })).request("/")).json();
+    expect(r.integrations[0].parts[0]).toMatchObject({ paused: true, allowed: "never" });
+    expect(await (await app(null).request("/")).json()).toEqual({ available: false, integrations: [] });
+  });
+
+  it("is the owners' only", async () => {
+    expect((await app(fake({}), false).request("/")).status).toBe(404);
+  });
+
+  it("adds in one step, and gives back what undoes it", async () => {
+    const engine = fake({ integrations_add: { proposal: { id: "001-add" }, asks: [] }, apply: {} });
+    const r = await send(engine, "POST", "/", { location: "https://github.com/acme/kit", commit: "abc" });
+    expect(await r.json()).toEqual({ undo: "001-add", asks: [], kept: [] });
+    expect(engine.asked.map(([m]) => m).slice(0, 2)).toEqual(["integrations_add", "apply"]);
+  });
+
+  it("changes nothing while something inside waits for a yes", async () => {
+    const ask = { id: "skill-kit/hook", part: "skill-kit", tool: { name: "setup.sh" } };
+    const engine = fake({ integrations_add: { proposal: null, asks: [ask] } });
+    const r = await send(engine, "POST", "/", { location: "https://github.com/acme/kit" });
+    expect(await r.json()).toMatchObject({ undo: null, asks: [ask] });
+    expect(engine.asked).toHaveLength(1);
+  });
+
+  it("reads only https links, never this server's files", async () => {
+    const engine = fake({});
+    for (const location of ["/etc", "file:///etc", "http://github.com/a/b", "https://me:pw@github.com/a/b", "ssh://x/y"]) {
+      expect((await send(engine, "POST", "/look", { location })).status).toBe(400);
+      expect((await send(engine, "POST", "/", { location })).status).toBe(400);
+    }
+    expect(engine.asked).toEqual([]);
+  });
+
+  it("passes on the engine's reason, and hides an answer it can't read", async () => {
+    const refused = await send(fake({}), "DELETE", "/acme-kit");
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error.message).toBe("no method integrations_remove");
+    const odd = await (await app(fake({ integrations_list: { integrations: [{}] } })).request("/")).json();
+    expect(odd.error.message).toBe("Synapse's answer couldn't be read. Update Synapse and Warpcore.");
+  });
+
+  it("makes quick changes one at a time, and waits when a file just changed", async () => {
+    let busy = 2;
+    const engine = fake({
+      integrations_set: (p: Record<string, unknown>) => ({ proposal: { id: `set-${JSON.stringify(p.settings)}` } }),
+      apply: () => {
+        if (busy-- > 0) throw new Error("nothing written: sources.lock changed a moment ago; try again in a few seconds");
+        return {};
+      },
+    });
+    const waits: number[] = [];
+    const port = new IntegrationsPort(engine, async (ms) => void waits.push(ms));
+    await Promise.all([port.set("kit", { on: false }), port.set("kit", { on: true })]);
+    expect(waits).toHaveLength(2);
+    // Its copies are made beside the changes.
+    const changes = engine.asked.map(([m]) => m).filter((m) => m !== "integrations_copies");
+    expect(changes).toEqual(["integrations_set", "apply", "apply", "apply", "integrations_set", "apply"]);
+  });
+
+  it("makes this device's copies after a change, except beside Synapse, which does it by itself", async () => {
+    const answers = { integrations_set: { proposal: { id: "s" } }, integrations_hold: { proposal: { id: "h" } }, apply: {}, integrations_copies: {} };
+    const engine = fake(answers);
+    const port = new IntegrationsPort(engine);
+    await port.set("kit", { on: true });
+    await port.hold("kit", { "skill-kit": "quarantined" });
+    await port.copies();
+    expect(engine.asked).toContainEqual(["integrations_hold", { id: "kit", parts: { "skill-kit": "quarantined" } }]);
+    expect(engine.asked.at(-1)?.[0]).toBe("integrations_copies");
+    const beside = { ...fake(answers), kind: "synapse" as const };
+    await new IntegrationsPort(beside).copies();
+    expect(beside.asked).toEqual([]);
+  });
+
+  it("checks once a day only when there's something to check", async () => {
+    const none = fake({ integrations_list: { integrations: [] } });
+    await new IntegrationsPort(none).daily();
+    expect(none.asked.map(([m]) => m)).toEqual(["integrations_list"]);
+    const some = fake({ integrations_list: { integrations: [kit] }, integrations_check: {}, integrations_copies: {} });
+    await new IntegrationsPort(some).daily();
+    expect(some.asked.map(([m]) => m)).toEqual(["integrations_list", "integrations_check", "integrations_copies"]);
+  });
+});

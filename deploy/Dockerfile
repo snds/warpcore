@@ -19,7 +19,7 @@ RUN pnpm install --frozen-lockfile --prefer-offline && pnpm build
 # pinned commit, the same way the service app is built below. No token: a public clone.
 FROM rust:1.99-alpine@sha256:44819b27be4c97b0e4d7203bd2e02c4820f97700211b6a37fb4c246a2de59383 AS sy-sources
 RUN apk add --no-cache musl-dev git build-base
-ARG SYNAPSE_REV=4f1f69d3aa51441244d9f8ad7d66ea2b2de196b7
+ARG SYNAPSE_REV=2c0fb06bde4fbc81fd7b65daa44812df814ce2d8
 RUN git clone --filter=blob:none https://github.com/snds/synapse /src \
     && cd /src && git checkout --detach "$SYNAPSE_REV" \
     && rm -f rust-toolchain.toml \

@@ -1,0 +1,184 @@
+import { z } from "zod";
+
+/**
+ * Integrations: repositories a person added so agents can use what's in them (integrations canvas, approved
+ * 2026-12-27). The sources engine keeps them in the workspace; these are its own answers, so the names are its names.
+ * Import it as `@warpcore/contracts/integrations`, so the first page doesn't carry it.
+ */
+
+export const PartKind = z.enum(["skill", "agent", "command", "rule", "docs", "examples", "tool", "package", "connection", "hook"]);
+export type PartKind = z.infer<typeof PartKind>;
+
+/** What using a part does, from least to most. */
+export const PartGroup = z.enum(["reads", "changes", "runs", "sends"]);
+export type PartGroup = z.infer<typeof PartGroup>;
+
+export const PartRule = z.enum(["always", "ask-first", "never"]);
+export type PartRule = z.infer<typeof PartRule>;
+
+export const ReviewWhen = z.enum(["off", "once-per-project", "once-per-chat"]);
+export type ReviewWhen = z.infer<typeof ReviewWhen>;
+
+/** Every project, none, or the ones picked by id. */
+export const OnInProjects = z.union([z.enum(["all", "none"]), z.array(z.string().min(1).max(200)).max(500)]);
+export type OnInProjects = z.infer<typeof OnInProjects>;
+
+const Point = z.object({ licence: z.string().optional(), version: z.string().optional(), commit: z.string().optional() });
+
+/**
+ * How a change is answered: take the new version, keep this one as a local fork, stop using it but keep its copy, or
+ * delete its copy (Sean, 2026-12-27). `off` leaves a new part off.
+ */
+export const PartChoice = z.enum(["take", "keep", "quarantine", "remove", "off"]);
+export type PartChoice = z.infer<typeof PartChoice>;
+
+export const PartChange = z.object({
+  part: z.string(),
+  name: z.string(),
+  kind: PartKind,
+  what: z.enum(["changed", "new", "gone"]),
+  now: Point.optional(),
+  to: Point.optional(),
+  /** Why it waits for the person; none when it updates without asking. */
+  decide: z.enum(["licence", "gone"]).optional(),
+  can: z.array(PartChoice),
+});
+export type PartChange = z.infer<typeof PartChange>;
+
+export const IntegrationPart = z.object({
+  id: z.string(),
+  kind: PartKind,
+  name: z.string(),
+  on: z.boolean(),
+  group: PartGroup,
+  /** Its own rule, when it isn't its group's. */
+  permission: PartRule.optional(),
+  /** What it may do now: never while it's paused. */
+  allowed: PartRule,
+  /** Its licence changed, and the person hasn't answered. */
+  paused: z.boolean(),
+  /** The person took it out of use, on every device. */
+  held: z.enum(["quarantined", "removed"]).nullish(),
+  /** The day the person kept this version: a local fork. */
+  kept: z.string().optional(),
+  licence: z.string(),
+  version: z.string().optional(),
+  /** Copied into the workspace, or read from its source; none for a part that's only pinned. */
+  mode: z.enum(["copy", "link"]).nullish(),
+});
+export type IntegrationPart = z.infer<typeof IntegrationPart>;
+
+export const Integration = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().optional(),
+  added: z.string(),
+  on: z.boolean(),
+  projects: OnInProjects,
+  chats: z.boolean(),
+  review: ReviewWhen,
+  permissions: z.object({ reads: PartRule, changes: PartRule, runs: PartRule, sends: PartRule }),
+  parts: z.array(IntegrationPart),
+  location: z.string().nullish(),
+  update: z.object({ checked: z.string().nullish(), commit: z.string().nullish(), changes: z.array(PartChange), failed: z.string().nullish() }).optional(),
+});
+export type Integration = z.infer<typeof Integration>;
+
+/** `available` is false when this server has no sources engine. */
+export const IntegrationsResponse = z.object({ available: z.boolean(), integrations: z.array(Integration) });
+export type IntegrationsResponse = z.infer<typeof IntegrationsResponse>;
+
+export const ListingKind = z.enum(["skill", "tool", "connection", "package"]);
+export type ListingKind = z.infer<typeof ListingKind>;
+
+export const ListingFrom = z.enum(["github", "npm", "mcp-registry", "marketplace"]);
+export type ListingFrom = z.infer<typeof ListingFrom>;
+
+const Failed = z.object({ why: z.enum(["busy", "unreached", "broken"]), again: z.string() });
+
+export const Listing = z.object({
+  id: z.string(),
+  name: z.string(),
+  location: z.string(),
+  description: z.string().optional(),
+  kinds: z.array(ListingKind),
+  from: z.array(ListingFrom),
+  topics: z.array(z.string()).default([]),
+  stars: z.number().optional(),
+  downloads: z.number().optional(),
+  created: z.string().optional(),
+  licence: z.string().optional(),
+  added: z.boolean(),
+  /** Why it isn't suggested; only a search returns one that isn't. */
+  out: z.union([z.enum(["unread", "nothing-usable", "left-alone"]), z.object({ "looks-like": z.string() })]).optional(),
+});
+export type Listing = z.infer<typeof Listing>;
+
+export const GalleryResponse = z.object({
+  listings: z.array(Listing),
+  sources: z.array(z.object({ id: ListingFrom, updated: z.string().nullable(), failed: Failed.nullish() })),
+  updated: z.string().nullable(),
+  /** A day old, or never asked: refresh it without being told to. */
+  stale: z.boolean(),
+  search_failed: Failed.nullish(),
+});
+export type GalleryResponse = z.infer<typeof GalleryResponse>;
+
+export const LookCheck = z.object({
+  id: z.enum(["usable", "maker", "alive", "licence", "complete", "works-here", "hidden", "security", "runs-by-itself", "account", "tracking"]),
+  state: z.enum(["ok", "warn", "stop", "unknown"]),
+  seen: z.array(z.string()).default([]),
+});
+export type LookCheck = z.infer<typeof LookCheck>;
+
+/** Words that bring an integration in, from its own files. A weak one is too common to be a clear sign. */
+export const Phrase = z.object({ text: z.string(), parts: z.array(z.string()).default([]), strength: z.enum(["strong", "weak"]) });
+export type Phrase = z.infer<typeof Phrase>;
+
+export const Look = z.object({
+  location: z.string(),
+  commit: z.string().optional(),
+  name: z.string(),
+  description: z.string().optional(),
+  licence: z.string(),
+  parts: z.array(z.object({ id: z.string(), kind: PartKind, group: PartGroup, name: z.string(), description: z.string().optional(), licence: z.string() })),
+  checks: z.array(LookCheck),
+  phrases: z.array(Phrase).default([]),
+});
+export type Look = z.infer<typeof Look>;
+
+/** A script, hook, or server inside a part, waiting for the person's yes. */
+export const PartAsk = z.object({ id: z.string(), part: z.string(), tool: z.object({ name: z.string().optional() }).loose() });
+export type PartAsk = z.infer<typeof PartAsk>;
+
+/** A change that was made, and what undoes it. `asks` says what needs a yes first: then nothing changed. */
+export const IntegrationChanged = z.object({ undo: z.string().nullable(), asks: z.array(PartAsk), kept: z.array(z.string()) });
+export type IntegrationChanged = z.infer<typeof IntegrationChanged>;
+
+/** An address on the internet over https. A server never reads its own files for whoever asks. */
+const Location = z
+  .string()
+  .trim()
+  .max(2048)
+  .regex(/^https:\/\/[^\s/@?#]+\/[^\s?#]+$/, "must be an https link to a repository");
+const Commit = z.string().max(100);
+const Id = z.string().min(1).max(200);
+
+export const LookRequest = z.object({ location: Location }).strict();
+export const AddIntegrationRequest = z.object({ location: Location, commit: Commit.optional(), parts: z.array(Id).max(500).optional(), consent: z.array(z.string().max(500)).max(200).optional(), phrases: z.array(z.object({ text: z.string().min(1).max(200), parts: z.array(Id).max(500) }).strict()).max(50).optional() }).strict();
+export type AddIntegrationRequest = z.infer<typeof AddIntegrationRequest>;
+export const IntegrationSettings = z
+  .object({
+    on: z.boolean(),
+    projects: OnInProjects,
+    chats: z.boolean(),
+    review: ReviewWhen,
+    permissions: z.object({ reads: PartRule, changes: PartRule, runs: PartRule, sends: PartRule }).partial().strict(),
+    parts: z.record(Id, z.object({ on: z.boolean(), permission: PartRule.nullable() }).partial().strict()),
+  })
+  .partial()
+  .strict();
+export type IntegrationSettings = z.infer<typeof IntegrationSettings>;
+export const UpdateIntegrationRequest = z.object({ commit: Commit.optional(), choices: z.record(Id, PartChoice).optional(), consent: z.array(z.string().max(500)).max(200).optional() }).strict();
+/** Take parts out of use, or bring them back with null. */
+export const HoldPartsRequest = z.object({ parts: z.record(Id, z.enum(["quarantined", "removed"]).nullable()) }).strict();

@@ -33,13 +33,16 @@ const PLACES: [string, Route][] = [
   [`/notes?project=${TASK}`, { kind: "notes", project: TASK, item: null, lines: null }],
   [`/notes?project=${TASK}&item=n-4444aaaa&lines=3-5`, { kind: "notes", project: TASK, item: "n-4444aaaa", lines: { from: 3, to: 5 } }],
   [`/notes?item=n-4444aaaa&at=Next+steps`, { kind: "notes", project: "me", item: "n-4444aaaa", lines: null, at: "Next steps" }],
-  ["/settings", { kind: "settings", section: null, provider: null }],
-  ["/settings/models", { kind: "settings", section: "models", provider: null }],
-  ["/settings/tasks", { kind: "settings", section: "tasks", provider: null }],
-  ["/settings/general", { kind: "settings", section: "general", provider: null }],
-  ["/settings/past-work", { kind: "settings", section: "past-work", provider: null }],
-  ["/settings/about", { kind: "settings", section: "about", provider: null }],
-  ["/settings/models/openrouter", { kind: "settings", section: "models", provider: "openrouter" }],
+  ["/settings", { kind: "settings", section: null, item: null }],
+  ["/settings/models", { kind: "settings", section: "models", item: null }],
+  ["/settings/tasks", { kind: "settings", section: "tasks", item: null }],
+  ["/settings/general", { kind: "settings", section: "general", item: null }],
+  ["/settings/past-work", { kind: "settings", section: "past-work", item: null }],
+  ["/settings/about", { kind: "settings", section: "about", item: null }],
+  ["/settings/integrations", { kind: "settings", section: "integrations", item: null }],
+  ["/settings/integrations/openui", { kind: "settings", section: "integrations", item: "openui" }],
+  ["/settings/integrations/~find", { kind: "settings", section: "integrations", item: "~find" }],
+  ["/settings/models/openrouter", { kind: "settings", section: "models", item: "openrouter" }],
 ];
 
 const read = (address: string) => {
@@ -56,7 +59,7 @@ describe("addresses", () => {
   it("reads an address with a slash at its end as the same place", () => {
     expect(read("/tasks/")).toEqual({ kind: "tasks" });
     expect(read(`/c/${CHAT}/`)).toEqual({ kind: "session", id: CHAT, beside: null });
-    expect(read("/settings/models/")).toEqual({ kind: "settings", section: "models", provider: null });
+    expect(read("/settings/models/")).toEqual({ kind: "settings", section: "models", item: null });
   });
 
   it("takes an address it doesn't know for the bare one, and a beside it can't read for none", () => {
@@ -65,9 +68,9 @@ describe("addresses", () => {
     expect(read("/tasks/not-an-id")).toEqual({ kind: "home" });
     expect(read(`/c/${CHAT}?beside=film:${DOC}`)).toEqual({ kind: "session", id: CHAT, beside: null });
     expect(read(`/c/${CHAT}?beside=page:first`)).toEqual({ kind: "session", id: CHAT, beside: null });
-    expect(read("/settings/nothing")).toEqual({ kind: "settings", section: null, provider: null });
+    expect(read("/settings/nothing")).toEqual({ kind: "settings", section: null, item: null });
     // Only a model provider has a page of its own under Settings.
-    expect(read("/settings/about/openrouter")).toEqual({ kind: "settings", section: "about", provider: null });
+    expect(read("/settings/about/openrouter")).toEqual({ kind: "settings", section: "about", item: null });
   });
 
   it("puts each place under its section, and Search, Spend and Settings under none", () => {

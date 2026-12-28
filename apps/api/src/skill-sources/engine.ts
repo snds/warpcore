@@ -25,11 +25,15 @@ export function synapseEngine(socketPath: string, call = syCall): SourcesEngine 
   return { kind: "synapse", call: (method, params = {}) => call(socketPath, method, params) };
 }
 
-type Run = (bin: string, args: string[], env?: Record<string, string | undefined>) => Promise<string>;
+type Run = (bin: string, args: string[], env?: Record<string, string | undefined>, timeout?: number) => Promise<string>;
 
-const runFile: Run = (bin, args, env) =>
+/** Downloading an integration's packages takes minutes; everything else is quick. */
+const TIMEOUT = 120_000;
+const SLOW: Record<string, number> = { integrations_copies: 20 * 60_000 };
+
+const runFile: Run = (bin, args, env, timeout = TIMEOUT) =>
   new Promise((resolve, reject) =>
-    execFile(bin, args, { maxBuffer: 16 * 1024 * 1024, timeout: 120_000, windowsHide: true, env: env ?? process.env }, (error, stdout, stderr) => {
+    execFile(bin, args, { maxBuffer: 16 * 1024 * 1024, timeout, windowsHide: true, env: env ?? process.env }, (error, stdout, stderr) => {
       // sy-sources says what went wrong on stderr, in a person's words.
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
@@ -44,7 +48,7 @@ export function standaloneEngine(bin: string, workspace: string, run: Run = runF
   const env = dataDir ? { ...process.env, XDG_DATA_HOME: join(dataDir, "data"), XDG_CACHE_HOME: join(dataDir, "cache") } : undefined;
   return {
     kind: "standalone",
-    call: async (method, params = {}) => JSON.parse(await run(bin, ["call", workspace, method, JSON.stringify(params), "--json"], env)) as unknown,
+    call: async (method, params = {}) => JSON.parse(await run(bin, ["call", workspace, method, JSON.stringify(params), "--json"], env, SLOW[method])) as unknown,
   };
 }
 

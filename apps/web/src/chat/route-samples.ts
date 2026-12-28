@@ -26,7 +26,7 @@ export const ROUTE_SAMPLES: { [K in Route["kind"]]: Extract<Route, { kind: K }> 
   notifications: { kind: "notifications" },
   automations: { kind: "automations" },
   notes: { kind: "notes", project: "me", item: null, lines: null },
-  settings: { kind: "settings", section: null, provider: null },
+  settings: { kind: "settings", section: null, item: null },
 };
 
 /** The address shape of a place: ids become `:id`, the query is dropped. */
