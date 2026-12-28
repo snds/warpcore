@@ -19,6 +19,7 @@ import { RowChevron, RowGroup } from "../shell/row-group";
 // The sheet and the Delete ask load when first wanted, so Home's first screen stays light.
 const TaskPeek = lazy(() => import("../tasks/task-peek").then((m) => ({ default: m.TaskPeek })));
 const DeleteTaskAsk = lazy(() => import("../tasks/task-cancel").then((m) => ({ default: m.DeleteTaskAsk })));
+const ChatQuestion = lazy(() => import("./chat-question").then((m) => ({ default: m.ChatQuestion })));
 const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
 
 /** Home's board groups (TH.4), in the order they show. */
@@ -249,7 +250,12 @@ export function HomeBoard({
           {reminders.map((run) => (
             <ReminderRow key={run.id} run={run} onDone={onReminderDone} />
           ))}
-          {asking.map((chat) => (
+          {asking.filter((it) => it.question).map((chat) => (
+            <Suspense key={`${chat.id}${chat.question!.callId}`} fallback={null}>
+              <ChatQuestion chat={chat} project={nameOf(chat.projectId)} />
+            </Suspense>
+          ))}
+          {asking.filter((it) => !it.question).map((chat) => (
             <ListRow
               key={chat.id}
               role="listitem"

@@ -3,6 +3,9 @@ import type { Message, ToolCall } from "@warpcore/contracts";
 /** The tool's name, as `ASK_FORM_TOOL` in the contracts, spelled here so the first download stays small. */
 const ASK_FORM = "ask_form";
 
+/** The call that asks the person one question, `ASK_PERSON_TOOL` in the contracts, picked out the same way. */
+export const questionCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "ask_person");
+
 /**
  * The ask forms a reply sent. Only the calls are picked out here: the card reads each one through the catalog
  * when it loads, and draws nothing for one it can't read. Kept apart from the card, so a chat without forms never

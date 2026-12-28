@@ -3,6 +3,7 @@ import { Citation } from "./citation";
 import { SessionKind } from "./projects";
 import { Spend } from "./spend";
 import { TaskRepo } from "./tasks";
+import { Question } from "./question-shape";
 
 /** GET /api/health — liveness only; says nothing about the caller. */
 export const HealthResponse = z.object({
@@ -92,6 +93,8 @@ export const Session = z.object({
   needsYou: z.boolean().default(false),
   /** Only the list reports this: its newest message is an ask form still waiting for the person's answers (audit G4). */
   asking: z.boolean().optional(),
+  /** Only the list reports this: the question its newest message asks, to answer from anywhere. */
+  question: Question.extend({ callId: z.string() }).nullable().optional(),
   /** Only the list reports these: an agent is at work on what was asked in it, and how what its project's chat asked of it last stands. */
   working: z.boolean().optional(),
   ask: z.enum(["working", "needs_you", "done", "failed", "stopped"]).nullable().optional(),
@@ -284,6 +287,10 @@ export const LineNote = z.object({
 });
 export type LineNote = z.infer<typeof LineNote>;
 
+/** The question a person's message answers: one of its choices, or their own words. */
+export const Answered = z.object({ callId: z.string().max(200), question: z.string().max(300), how: z.enum(["chose", "said"]) });
+export type Answered = z.infer<typeof Answered>;
+
 /**
  * A thread a message is tied to: one it `started` (or gave more to), or the chat its words came `from`. The title is
  * as it was then, for when the thread is gone.
@@ -321,6 +328,7 @@ export const Message = z.object({
   replyTo: z.object({ id: z.string().uuid().nullable(), excerpt: z.string() }).nullable().optional(),
   about: LineNote.nullable().optional(),
   threads: z.array(ThreadLink).nullable().optional(),
+  answered: Answered.nullable().optional(),
   /** pi-desktop's suggested next steps: up to three short messages the person might send next. Fill, never send. */
   suggestions: z.array(z.string()).nullable().optional(),
   createdAt: z.string().datetime(),

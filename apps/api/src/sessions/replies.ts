@@ -13,6 +13,7 @@ import { writeNextSteps } from "./next-steps";
 import { rewriteDraft } from "./rewrite";
 import type { BudgetService, Choice } from "../budgets/service";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
+import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Queued, SessionStore } from "./store";
 import { linksOf, plainReport, PROJECT_CHAT_RULE, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
 import { tracer } from "../telemetry";
@@ -47,6 +48,8 @@ export type ChatTool = ToolDefinition & {
   ask?: { app: string; action: string };
   /** An agent on its own plan, which can call nothing, may ask for it in writing. */
   written?: true;
+  /** A call that was kept is the reply's last word: the person speaks next. */
+  ends?: true;
   /** `reply`: the one that called it: what it uses, and how a thread is tied to the message it writes. */
   run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void } }): Promise<string>;
 };
@@ -424,6 +427,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });
         }
+        if (calls.some((call) => offered.some((it) => it.ends && it.name === call.name && it.keepCall?.(call.arguments)))) break;
         emit(reply, { type: "phase", phase: "next_step" });
         // Steered while the tool ran: the person's words go in now, before the next step, and into the chat.
         for (const item of await store.takeQueued(reply.sessionId, { steeredOnly: true }).catch(() => [])) {
@@ -461,7 +465,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       finish(reply, "done", { type: "done", message });
       void nameIfUnnamed(reply);
       // Nothing to suggest while the queue already says what's next.
-      if (message && content.trim() && !next && !reply.telling) suggestAfter(reply, message);
+      if (message && content.trim() && !next && !reply.telling && !questionIn(message.toolCalls)) suggestAfter(reply, message);
     } catch (err) {
       try {
         if (reply.steppedAside) return finish(reply, "cancelled", { type: "done", message: null });
@@ -501,7 +505,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
   async function afterReply(reply: Running) {
     if (reply.chat) return tell(reply.ownerSub, reply.sessionId);
     if (reply.goesOn) return;
-    const asking = reply.message?.toolCalls?.some((call) => call.name === ASK_FORM_TOOL);
+    const asking = reply.message?.toolCalls?.some((call) => call.name === ASK_FORM_TOOL) || Boolean(questionIn(reply.message?.toolCalls));
     const state = reply.state === "cancelled" ? "stopped" : reply.state === "failed" ? "failed" : asking ? "needs_you" : "done";
     const failure = [...reply.events].reverse().find((event) => event.type === "error");
     await over(reply.ownerSub, reply.sessionId, { state, words: reply.message?.content ?? (failure?.type === "error" ? failure.message : null) });
@@ -519,9 +523,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const untold = await threads.untold(chatId);
       if (untold.reports.length === 0) return;
       const known = gateway?.aliases().map((it) => it.alias) ?? [];
-      const last = await threads.lastAlias(chatId);
+      const last = await store.lastAlias(chatId);
       const alias = last && known.includes(last) ? last : known[0];
-      const started = alias ? await self.start(ownerSub, chatId, alias, null, { telling: untold }) : null;
+      // A question is passed on in the thread's own words, so there's nothing for a model to put better.
+      const onlyQuestions = untold.reports.every((it) => it.question);
+      const started = alias && !onlyQuestions ? await self.start(ownerSub, chatId, alias, null, { telling: untold }) : null;
       if (started && ("reply" in started || ("refused" in started && started.refused === "conflict"))) return;
       await store.append(ownerSub, chatId, { role: "assistant", content: plainReport(untold.reports), threads: linksOf(untold.reports) });
       await threads.told(untold.reports, untold.askIds);
@@ -751,6 +757,16 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     /** At start-up: what threads came to while nobody could be told. */
     async catchUp(): Promise<void> {
       for (const { ownerSub, chatId } of (await threads?.recover()) ?? []) await tell(ownerSub, chatId);
+    },
+
+    /** The person's answer to the question a chat waits on, from wherever they saw it, and the reply that goes on from it. */
+    async answer(ownerSub: string, sessionId: string, given: AnswerQuestionRequest, identity: Identity | null): Promise<{ message: Message; started: StartResult | null } | null | "gone"> {
+      const known = gateway?.aliases().map((it) => it.alias) ?? [];
+      const last = await store.lastAlias(sessionId);
+      const alias = last && known.includes(last) ? last : (known[0] ?? null);
+      const message = await store.answer(ownerSub, sessionId, given, alias);
+      if (message === null || message === "gone") return message;
+      return { message, started: alias ? await self.start(ownerSub, sessionId, alias, identity) : null };
     },
 
     /** Stops whatever's answering a conversation that's about to be deleted. */
