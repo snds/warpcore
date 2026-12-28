@@ -21,3 +21,7 @@ export const Citation = z.object({
   hash: z.string(),
 });
 export type Citation = z.infer<typeof Citation>;
+
+/** A citation as a message keeps it: with its project's name when that isn't the chat's own (T7). */
+export const MessageSource = Citation.extend({ project: z.string().optional() });
+export type MessageSource = z.infer<typeof MessageSource>;

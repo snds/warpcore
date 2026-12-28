@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { ApiError } from "@warpcore/contracts";
-import { AllowAskRequest, type ProjectAsk } from "@warpcore/contracts/project-asks";
+import { AllowAskRequest, ChangeLinkRequest, type ProjectAsk } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { AccessVariables } from "../access";
 import type { ProjectAsks } from "./project-asks";
@@ -22,6 +22,19 @@ export function projectAskRoutes(asks: ProjectAsks) {
     const id = Id.safeParse(c.req.param("id"));
     const list = id.success ? await asks.list(c.get("identity").sub, id.data) : null;
     return list ? c.json({ asks: list }) : notFound(c);
+  });
+  app.get("/projects/:id/links", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const links = id.success ? await asks.links(c.get("identity").sub, id.data) : null;
+    return links ? c.json({ links }) : c.json<ApiError>({ error: { code: "not_found", message: "No such project." } }, 404);
+  });
+  app.put("/projects/:id/links/:other", async (c) => {
+    const [id, other] = [Id.safeParse(c.req.param("id")), Id.safeParse(c.req.param("other"))];
+    const body = ChangeLinkRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "Say what that project may do." } }, 400);
+    const sub = c.get("identity").sub;
+    if (!id.success || !other.success || !(await asks.link(sub, id.data, other.data, body.data))) return c.json<ApiError>({ error: { code: "not_found", message: "No such project." } }, 404);
+    return c.json({ links: (await asks.links(sub, id.data))! });
   });
   app.post("/project-asks/:id/allow", async (c) => {
     const id = Id.safeParse(c.req.param("id"));

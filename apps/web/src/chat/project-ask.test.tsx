@@ -49,6 +49,7 @@ describe("something asked of another project", () => {
     expect(names({ state: "answered", answer: "Done." })).toEqual(["Open in Unicron"]);
     expect(names({ state: "cant", answer: "No room." })).toEqual(["Ask again", "Open in Unicron"]);
     expect(screen.getByText("No room.")).toBeInTheDocument();
+    expect(names({ state: "no_answer" })).toEqual(["Ask again", "Open in Unicron"]);
     expect(names({ state: "taken_back" })).toEqual(["Ask again", "Open in Unicron"]);
     expect(names({ state: "declined", chatId: null })).toEqual(["Ask Unicron"]);
   });

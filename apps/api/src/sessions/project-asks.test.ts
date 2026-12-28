@@ -274,6 +274,68 @@ describe("one project asking another", () => {
     expect(await again({ project: "Unicron", message: "New" })).toContain("doesn't want");
   });
 
+  it("keeps what two projects may do, one side of the privacy line only", async () => {
+    const { between, ids } = await setup(["Warpcore", "Unicron"], () => text("Ok"));
+    const { project: a } = ids.Warpcore!;
+    const { project: b } = ids.Unicron!;
+    const payroll = await projects.ensure(ALICE, "Payroll", undefined, "work");
+    expect(await between.links(ALICE, a)).toEqual([{ project: { id: b, name: "Unicron" }, asks: "ask", reads: false }]);
+    expect(await between.link(ALICE, a, b, { reads: true })).toBe(true);
+    // Reading is one direction, and says nothing about asking.
+    expect(await between.links(ALICE, a)).toMatchObject([{ asks: "ask", reads: true }]);
+    expect(await between.links(ALICE, b)).toMatchObject([{ asks: "ask", reads: false }]);
+    expect(await between.readsFrom(ALICE, b)).toEqual([{ id: a, name: "Warpcore" }]);
+    expect(await between.readsFrom(ALICE, a)).toEqual([]);
+    expect(await between.link(ALICE, b, a, { asks: "always" })).toBe(true);
+    expect(await between.links(ALICE, a)).toMatchObject([{ asks: "always", reads: true }]);
+    await between.link(ALICE, a, b, { reads: false });
+    expect(await between.readsFrom(ALICE, b)).toEqual([]);
+    expect(await between.link(ALICE, a, payroll.id, { reads: true })).toBe(false);
+    expect(await between.link("bob", a, b, { asks: "always" })).toBe(false);
+    expect(await between.links("bob", a)).toBeNull();
+  });
+
+  it("looks into an ask gone silent once, and then says nobody answered", async () => {
+    const lost = async (mute: boolean) => {
+      const { between, replies, ids, tell, said, asksOf, turns } = await setup(["Warpcore", "Unicron"], (turn) => {
+        if (turn.where === "Warpcore") return asks("Unicron")(turn);
+        return turn.last.includes("no answer went back") ? text("It was finished: 40 px.") : text("Hm.");
+      });
+      await tell(ids.Warpcore!.chat, "Menus");
+      await soon(async () => expect(await said(ids.Warpcore!.chat)).toHaveLength(2));
+      const { id } = (await asksOf(ids.Warpcore!.chat))[0]!;
+      const old = sql`now() - interval '1 hour'`;
+      await db.update(projectAsks).set({ state: "working", toSessionId: ids.Unicron!.chat, updatedAt: old, ...(mute && { checkedAt: old }) }).where(eq(projectAsks.id, id));
+      await replies.checkAsks();
+      return { ids, asksOf, said, turns, between, id };
+    };
+    const found = await lost(false);
+    await soon(async () => expect(await found.asksOf(found.ids.Warpcore!.chat)).toMatchObject([{ state: "answered", answer: "It was finished: 40 px." }]));
+    await soon(async () => expect((await found.said(found.ids.Warpcore!.chat)).at(-1)).toBe("assistant: Switched the menus to it."));
+
+    await db.execute(sql`truncate sessions, projects cascade`);
+    const silent = await lost(true);
+    expect(await silent.asksOf(silent.ids.Warpcore!.chat)).toMatchObject([{ state: "no_answer" }]);
+    await soon(async () => expect(silent.turns.find((it) => it.job === "answer")?.last).toContain("No answer came."));
+    await silent.between.again(ALICE, silent.id, null);
+    await soon(async () => expect(await silent.asksOf(silent.ids.Warpcore!.chat)).toMatchObject([{ state: "answered", answer: "Hm." }]));
+  });
+
+  it("leaves an ask alone while it's worked on", async () => {
+    const { between, replies, ids, tell, asksOf } = await setup(["Warpcore", "Unicron"], asks("Unicron"));
+    await tell(ids.Warpcore!.chat, "Menus");
+    await soon(async () => expect(await asksOf(ids.Warpcore!.chat)).toHaveLength(1));
+    const { id } = (await asksOf(ids.Warpcore!.chat))[0]!;
+    await db.update(projectAsks).set({ state: "working", toSessionId: ids.Unicron!.chat }).where(eq(projectAsks.id, id));
+    expect(await between.silent()).toEqual([]);
+    await db.update(projectAsks).set({ updatedAt: sql`now() - interval '1 hour'` }).where(eq(projectAsks.id, id));
+    expect(await between.silent()).toHaveLength(1);
+    await db.insert(projectAsks).values({ ownerSub: ALICE, fromProjectId: ids.Unicron!.project, fromSessionId: ids.Unicron!.chat, toProjectId: ids.Warpcore!.project, parentId: id, words: "Further", alias: "draft", state: "draft" });
+    expect(await between.silent()).toEqual([]);
+    await replies.checkAsks();
+    expect(await asksOf(ids.Warpcore!.chat)).toMatchObject([{ state: "working" }]);
+  });
+
   it("ends what a restart cut off, and tells the chat that asked", async () => {
     const { between, replies, ids, tell, said, asksOf } = await setup(["Warpcore", "Unicron"], (turn) => (turn.where === "Warpcore" ? asks("Unicron")(turn) : text("Yes.")));
     await tell(ids.Warpcore!.chat, "Menus");

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Citation } from "./citation";
+import { MessageSource } from "./citation";
 import { SessionKind } from "./projects";
 import { Spend } from "./spend";
 import { TaskRepo } from "./tasks";
@@ -331,7 +331,7 @@ export const Message = z.object({
     .regex(/^\d+(\.\d+)?$/)
     .nullable(),
   /** T2.6: the notes this reply was given, each a citation of the lines it used. Null when none. */
-  sources: z.array(Citation).nullable().default(null),
+  sources: z.array(MessageSource).nullable().default(null),
   /**
    * Reply (TH.8), as a link (pi-desktop's lesson: a pasted quote is a second copy every screen must decode):
    * the message answered and the words quoted from it. The quoted message may since have been taken back.
@@ -584,6 +584,7 @@ export * from "./monitor";
 
 export * from "./updates";
 export * from "./glossary";
+export { MessageSource } from "./citation";
 export * from "./brain";
 export * from "./brain-wire";
 // note-links and note-rename have paths of their own: from here they would join the web app's first load.
