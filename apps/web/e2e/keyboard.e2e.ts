@@ -147,7 +147,7 @@ test("offline and waiting to send pass axe", async ({ page, context }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
   // The reason is tied to the button, for a screen reader on it.
-  await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toHaveAccessibleDescription("Sends when you're back online.");
+  await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toHaveAccessibleDescription("Your message will be sent when you're back online.");
   await expectNoBlockingViolations(page);
   world.down = false;
   await context.setOffline(false);

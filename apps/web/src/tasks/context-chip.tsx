@@ -7,7 +7,7 @@ export const ICON = { attached: "document", none: "search", locked: "locked", un
  * Synapse, or the person's own system). Shown when the chip is opened.
  */
 export const WHY = {
-  none: "No match. Edit the task to pick again.",
+  none: "Nothing in the workspace fits. Edit the task to pick again.",
   locked: "Workspace locked. Unlock it, then edit the task to pick again.",
   unreachable: "Workspace unavailable. Edit the task to pick again once it's back.",
 } as const;

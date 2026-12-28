@@ -102,7 +102,7 @@ export function recapOf(task: TaskFacts): Recap {
     case "draft":
       return { state, headline: title, happened: `Planned in ${task.plan.length} step${task.plan.length === 1 ? "" : "s"}`, needsYou: "Start it when it looks right" };
     case "queued":
-      return { state, headline: title, happened: "Waiting for a free sandbox", needsYou: null };
+      return { state, headline: title, happened: "Waiting for a turn to start", needsYou: null };
     case "working": {
       const step = task.progress ? task.plan[task.progress.step - 1] : null;
       return {

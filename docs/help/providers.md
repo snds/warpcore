@@ -30,7 +30,7 @@ with a key typed in asks **Discard changes?** first.
 | Connected / Not connected | Whether it has a key. |
 | Free / Paid | Which plan it runs on. Free stays under the provider's free limits and costs nothing. Paid counts towards your spend caps. Where a provider has both, switch with the **Plan** chips in its detail; the change applies at once. |
 | Rate-limited | It refused a call for its limits in the last few minutes. Calls go to the next provider meanwhile. |
-| May train on prompts. Tasks never use it. | Its terms let it train on your prompts. Chat may use it. **Tasks never do**, since they carry your code. |
+| May learn from what you send. Tasks never use it. | Its terms let it train on your prompts. Chat may use it. **Tasks never do**, since they carry your code. |
 
 ## Order and limits
 
@@ -72,7 +72,7 @@ connections from the network, not only from its own computer.
 
 **Add endpoint**, under the list: any OpenAI-compatible server — a name, its base URL (ending in `/v1`
 usually), an optional key, and a model ID for each alias. Public `https` addresses only, unless you turn
-on **Allow local network** (for a server on your LAN or Tailscale). **May train on prompts** starts on, so
+on **Allow local network** (for a server on your LAN or Tailscale). **May learn from what you send** starts on, so
 tasks won't use it until you turn it off.
 
 Only owners (`WARPCORE_OWNERS`) can change providers. Everyone else can open each one to read it, and

@@ -100,6 +100,22 @@
       {
         "text": "Stops at {…}% left",
         "reason": "It follows the limit's own name or what's left, which say what stops."
+      },
+      {
+        "text": "Tokens",
+        "reason": "It labels a token count, the same word the sidebar uses. Picked by Claude, 2026-12-27, not yet by Sean."
+      },
+      {
+        "text": "tokens",
+        "reason": "It labels a token count, the same word the sidebar uses. Picked by Claude, 2026-12-27, not yet by Sean."
+      },
+      {
+        "text": "~{…} tokens",
+        "reason": "It labels a token count, the same word the sidebar uses. Picked by Claude, 2026-12-27, not yet by Sean."
+      },
+      {
+        "text": "Workspace context: {…} {…}, about {…} tokens. Show what's in it",
+        "reason": "It labels a token count, the same word the sidebar uses. Picked by Claude, 2026-12-27, not yet by Sean."
       }
     ],
     "reader_words": [

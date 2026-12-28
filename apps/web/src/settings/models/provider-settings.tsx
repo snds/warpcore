@@ -120,7 +120,7 @@ export function HelperRow({ general }: { general: AliasInfo | undefined }) {
           data-helper-model=""
           leading={<Icon name="locked" tone="muted" />}
           title="Helper model"
-          meta={local ? `Writes briefs and suggests projects on your desktop's ${local}. Never sent to the cloud.` : "Writes briefs and suggests projects. Needs a model on your computer."}
+          meta={local ? `Your desktop's ${local} writes briefs and suggests projects. Nothing is sent to the cloud.` : "To get briefs and project suggestions, add a model on your computer."}
           status={<StatusLabel state={local ? "done" : "idle"}>{local ? "On your desktop" : "Not set up"}</StatusLabel>}
         />
       </ul>

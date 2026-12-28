@@ -26,7 +26,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   { term: "Working", meaning: "It's running.", behind: "Queued or running" },
   { term: "Waiting", meaning: "It's waiting on something that isn't you.", behind: "Held by a claim, a linked project, a computer asleep, or paused" },
   { term: "To review", meaning: "There's a result or a pull request to look at.", behind: "A finished answer, a review, or an open pull request" },
-  { term: "Finishing", meaning: "Approved; it's being merged.", behind: "An approved pull request or the merge queue" },
+  { term: "Finishing", meaning: "It's approved, and its changes are being added.", behind: "An approved pull request or the merge queue" },
   { term: "Quiet", meaning: "Nothing happening, nothing needed.", behind: "Idle, a draft, or snoozed" },
   { term: "Done", meaning: "Finished and put away, still findable.", behind: "Resolved and archived" },
   { term: "Linked project", meaning: "Another project this one works with.", behind: "A typed project link, and requests and deliveries between the two" },

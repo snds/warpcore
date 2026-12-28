@@ -80,7 +80,7 @@ test("going offline shows one mark, keeps the box, and Send waits until it's bac
   await box.fill("Written in the tunnel");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
-  await expect(page.getByText("Sends when you're back online.")).toBeVisible();
+  await expect(page.getByText("Your message will be sent when you're back online.")).toBeVisible();
   // Still editable while it waits.
   await box.fill("Written in the tunnel, and then some");
   expect(world.sent).toEqual([]);

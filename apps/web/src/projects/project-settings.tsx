@@ -209,10 +209,7 @@ function ProjectAutomations({
         </ul>
       ) : (
         list && (
-          <EmptyState
-            title="No automations here yet"
-            body="One made here runs in this project."
-          />
+          <EmptyState title="No automations here yet" />
         )
       )}
       <div className="flex gap-2">

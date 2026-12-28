@@ -11,10 +11,10 @@ import { wordsFor } from "./task-block";
 import { approveWord, approveConsequence, CHANGE_WORD, changedFiles, lineCounts, savePatch, type ChangedFile } from "./changed-files";
 import { useNeedsYou, usePolling } from "./tasks-state";
 
-/** `main moved 3 commits since Start.`, or null when it hasn't, or nobody knows. */
+/** `main has 3 new commits since this started.`, or null when it hasn't, or nobody knows. */
 export function behindLine(behind: number | null, baseRef: string): string | null {
   if (!behind || !baseRef) return null;
-  return `${baseRef} moved ${behind === 1 ? "1 commit" : `${formatListCount(behind)} commits`} since Start. Accept lands on the newest, and stops if a file here changed there.`;
+  return `${baseRef} has ${behind === 1 ? "1 new commit" : `${formatListCount(behind)} new commits`} since this started. Your changes go on top, unless the same files changed there too.`;
 }
 
 /** How far the base branch has moved since the task started, asked once the review is open. */
@@ -207,7 +207,7 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
         if (!next) setRejectProblem(null);
       }}
       title="Reject these changes?"
-      description="The task ends and nothing lands. The patch can still be downloaded."
+      description="The task ends and your repo stays as it is. You can still download the patch."
       confirmLabel="Reject"
       tone="destructive"
       error={rejectProblem}
@@ -243,7 +243,7 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
     const out = leftOut.has(f.path);
     const last = !out && kept.length === 1;
     return (
-      <Button variant="ghost" size="sm" aria-label={`${out ? "Put back" : "Leave out"} ${f.path}`} disabled={last} disabledReason={last ? "One file has to stay in. Reject to land none." : undefined} onClick={() => toggle(f.path)}>
+      <Button variant="ghost" size="sm" aria-label={`${out ? "Put back" : "Leave out"} ${f.path}`} disabled={last} disabledReason={last ? "Keep at least one file, or reject them all." : undefined} onClick={() => toggle(f.path)}>
         {out ? "Put back" : "Leave out"}
       </Button>
     );

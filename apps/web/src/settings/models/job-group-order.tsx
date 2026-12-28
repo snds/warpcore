@@ -7,7 +7,7 @@ import { modelName } from "../../chat/provenance";
 import { applyProviders } from "./providers-store";
 import { wordsFor } from "./words";
 
-export const ORDER_CAPTION = "Tried top to bottom. Free plans that may train on your prompts always go after the rest.";
+export const ORDER_CAPTION = "Warpcore tries them in this order. Free plans that may learn from what you send always come after the others.";
 
 /**
  * The providers a person can move in a job group: each connected one that stands in for the group's

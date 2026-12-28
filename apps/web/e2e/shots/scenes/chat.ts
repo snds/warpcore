@@ -244,7 +244,7 @@ export const scenes: Scene[] = [
       await composer(page).fill("Rerun the drift check on the new baseline when you can.");
       await page.getByRole("button", { name: "Send" }).click();
       await expect(page.getByRole("button", { name: "Waiting to send. Cancel" })).toBeVisible();
-      await expect(page.getByText("Sends when you're back online.")).toBeVisible();
+      await expect(page.getByText("Your message will be sent when you're back online.")).toBeVisible();
     },
   },
   {

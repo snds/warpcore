@@ -140,7 +140,7 @@ export function FirstRun({ onDone, later }: { onDone: () => void; later: () => v
       <EmptyState
         icon="bot"
         title="Connect a model to start"
-        body={short ? undefined : "Your desktop's, or a provider's. Nothing answers until one is connected."}
+        body={short ? undefined : "Use one on your desktop, or one from a provider."}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button

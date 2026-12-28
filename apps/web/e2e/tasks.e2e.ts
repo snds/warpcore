@@ -68,7 +68,7 @@ test.describe("on a laptop", () => {
     // Reject asks first, with focus on Cancel; Cancel decides nothing.
     await detail(page).getByRole("button", { name: "Reject" }).click();
     const ask = page.getByRole("alertdialog", { name: "Reject these changes?" }).or(page.getByRole("dialog", { name: "Reject these changes?" }));
-    await expect(ask).toContainText("The task ends and nothing lands. The patch can still be downloaded.");
+    await expect(ask).toContainText("The task ends and your repo stays as it is. You can still download the patch.");
     await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
     await expectNoBlockingViolations(page);
     await ask.getByRole("button", { name: "Cancel" }).click();

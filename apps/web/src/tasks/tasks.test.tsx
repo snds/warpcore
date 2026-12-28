@@ -332,7 +332,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     render(<TaskReview taskId={TASK} />);
     fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Reject these changes?" }).catch(() => screen.getByRole("dialog", { name: "Reject these changes?" }));
-    expect(dialog.textContent).toContain("The task ends and nothing lands. The patch can still be downloaded.");
+    expect(dialog.textContent).toContain("The task ends and your repo stays as it is. You can still download the patch.");
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(reject).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
@@ -355,7 +355,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     vi.spyOn(api, "taskDiff").mockResolvedValue(DIFF);
     vi.spyOn(api, "taskBehind").mockResolvedValue(3);
     render(<TaskReview taskId={TASK} />);
-    expect(await screen.findByText(/^main moved 3 commits since Start\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^main has 3 new commits since this started\./)).toBeInTheDocument();
     cleanup();
     vi.spyOn(api, "taskBehind").mockResolvedValue(0);
     const { container } = render(<TaskReview taskId={TASK} />);

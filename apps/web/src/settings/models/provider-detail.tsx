@@ -25,7 +25,7 @@ import { modelName } from "../../chat/provenance";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
 import { applyProviders, useProviders } from "./providers-store";
-import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, SIGN_IN_LINE, TRAINS, wordsFor } from "./words";
+import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, TRAINS, wordsFor } from "./words";
 import { KeyLine } from "./key-line";
 import { AgentLimits } from "./agent-limits";
 import { onThisComputer } from "../../shell/projects";
@@ -267,7 +267,6 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     <>
       {provider.signIn && !pasting ? (
         <>
-          <p className="type-body text-text-secondary">{SIGN_IN_LINE}</p>
           {screen && signInButton(true)}
           <div className="flex">
             <Button type="button" variant="ghost" size="sm" onClick={() => setPasting(true)}>

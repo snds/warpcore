@@ -826,7 +826,7 @@ function WaitingLine({ id }: { id: string }) {
   return (
     <p id={id} className="flex items-center gap-1 type-caption text-text-secondary">
       <Icon name="cloud--offline" size="sm" />
-      Sends when you're back online.
+      Your message will be sent when you're back online.
     </p>
   );
 }
@@ -952,7 +952,7 @@ function NewChat({ canConnect }: { canConnect: boolean | null; headed?: boolean 
           <EmptyTitle>
             <h2>Connect a model</h2>
           </EmptyTitle>
-          {!short && <EmptyDescription>{owner ? "Your desktop's, or a provider's. Nothing answers until one is connected." : "Ask an owner to connect one."}</EmptyDescription>}
+          {!short && <EmptyDescription>{owner ? "Use one on your desktop, or one from a provider." : "Ask an owner to connect one."}</EmptyDescription>}
         </EmptyHeader>
         {owner && (
           <Button variant="secondary" onClick={() => openSettings("providers")}>

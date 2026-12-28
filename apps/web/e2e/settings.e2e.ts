@@ -335,7 +335,6 @@ test.describe("Settings", () => {
     // A deep link lands there too, focus and all.
     await page.goto("/settings/tasks");
     await expect(sectionHeading(page, "Tasks")).toBeFocused();
-    await expect(page.getByText("You review every task's changes.")).toBeVisible();
   });
 
   test("the theme pictures store light, dark and system, and the choice sticks", async ({ page }) => {
@@ -462,8 +461,7 @@ test.describe("Settings", () => {
     await open(page);
     await openSettings(page);
     await expect(page.getByRole("list", { name: "Account" })).toContainText("viewer@example.com");
-    // One kind of row: no drawn Budget or Review rows, and no provider rows ahead of Providers.
-    await expect(page.getByRole("group", { name: "Before anything lands" })).toHaveCount(0);
+    // One kind of row: no drawn Budget rows, and no provider rows ahead of Providers.
     await expect(page.getByRole("group", { name: "Daily cap" })).toHaveCount(0);
     await expect(sections(page).getByRole("button")).toHaveText([/^General/, /^Past work/, /^About/, /^Providers/, /^Connectors/, /^Tasks/, /^Spending/]);
     await expect(sections(page).getByRole("heading")).toHaveText(["App", "Agents"]);

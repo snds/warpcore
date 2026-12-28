@@ -117,7 +117,7 @@ export function Tools({ host, server, platform, onDone, onBack, onFailed }: { ho
           ))}
         </RowGroup>
       )}
-      {more > 0 && <p className="type-caption text-text-secondary">{`${more} more can wait. Nothing uses a repo until it has an account.`}</p>}
+      {more > 0 && <p className="type-caption text-text-secondary">{`After these, ${more} more ${more === 1 ? "repo needs" : "repos need"} an account. Skip any you don't use.`}</p>}
       <RowGroup label="Apps" title="Apps">
         <Row
           icon="chart--relationship"

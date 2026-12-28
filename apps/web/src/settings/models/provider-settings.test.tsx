@@ -90,9 +90,9 @@ describe("the Providers section", () => {
     expect(screen.getByText("Your messages go to the provider that answers.")).toBeTruthy();
     expect(row("groq").getByText("Not connected")).toBeTruthy();
     expect(row("groq").getByText("Free · general · openai/gpt-oss-120b · coding · qwen/qwen3.8-27b")).toBeTruthy();
-    expect(row("groq").queryByText("May train on prompts. Tasks never use it.")).toBeNull();
+    expect(row("groq").queryByText("May learn from what you send. Tasks never use it.")).toBeNull();
     expect(row("gemini").getByText("Connected")).toBeTruthy();
-    expect(row("gemini").getByText("May train on prompts. Tasks never use it.")).toBeTruthy();
+    expect(row("gemini").getByText("May learn from what you send. Tasks never use it.")).toBeTruthy();
     expect(providerMeta(LIST.providers[1]!)).toBe("Free · general · gemini-3.8-flash · Rate-limited");
     expect(screen.getByRole("heading", { name: /Removed/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add back DeepInfra" })).toBeTruthy();
@@ -181,7 +181,7 @@ describe("the Providers section", () => {
     const helper = within(document.querySelector("[data-helper-model]") as HTMLElement);
     expect(helper.getByText("Helper model")).toBeTruthy();
     expect(helper.getByText("On your desktop")).toBeTruthy();
-    expect(helper.getByText(/qwen3\.6:35b\. Never sent to the cloud\./)).toBeTruthy();
+    expect(helper.getByText(/qwen3\.6:35b writes briefs and suggests projects\. Nothing is sent to the cloud\./)).toBeTruthy();
     // Nothing to edit or disconnect.
     expect(helper.queryByRole("button")).toBeNull();
   });
@@ -285,7 +285,6 @@ describe("the Providers section", () => {
     vi.spyOn(api, "providers").mockResolvedValue(LIST);
     render(<ProviderSettings />);
     const dialog = await detail("Connect OpenRouter");
-    expect(dialog.getByText("You approve on OpenRouter's site and come straight back.")).toBeTruthy();
     expect(dialog.getByRole("button", { name: "Sign in with OpenRouter" })).toBeTruthy();
     expect(dialog.queryByRole("button", { name: "Connect" })).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "Paste a key" }));
@@ -413,7 +412,7 @@ describe("the Providers section", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a provider" })).getByRole("button", { name: /^A computer, by its address/ }));
     const form = within(await screen.findByRole("form", { name: "Add a computer" }));
     expect((form.getByLabelText("Base URL") as HTMLInputElement).value).toBe("http://");
-    expect(form.getByRole("switch", { name: "May train on prompts" }).getAttribute("aria-checked")).toBe("false");
+    expect(form.getByRole("switch", { name: "May learn from what you send" }).getAttribute("aria-checked")).toBe("false");
     expect(form.getByRole("switch", { name: "Allow local network" }).getAttribute("aria-checked")).toBe("true");
   });
 

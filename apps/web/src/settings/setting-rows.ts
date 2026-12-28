@@ -8,7 +8,6 @@ export const SETTING_ROWS: { label: string; section: SettingsSection; also?: str
   { label: "Appearance", section: "general", also: "theme dark light system" },
   { label: "Text size", section: "general", also: "font bigger smaller zoom" },
   { label: "Send with", section: "general", also: "return enter key message" },
-  { label: "Before anything lands", section: "tasks", also: "review approve" },
   { label: "Download sources", section: "tasks", also: "registry npm" },
   { label: "Version", section: "about", also: "reload" },
   { label: "Update automatically", section: "general", also: "app reload" },

@@ -37,7 +37,7 @@ describe("context chip (w6-01)", () => {
   });
 
   it.each([
-    ["none", "No match. Edit the task to pick again."],
+    ["none", "Nothing in the workspace fits. Edit the task to pick again."],
     ["locked", "Workspace locked. Unlock it, then edit the task to pick again."],
     ["unreachable", "Workspace unavailable. Edit the task to pick again once it's back."],
   ] as const)("says why there's none: %s", (state, why) => {

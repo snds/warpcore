@@ -7,7 +7,6 @@ import {
   ConfirmDialog,
   DropdownMenuItem,
   EmptyState,
-  FieldRow,
   ListRow,
   SecretField,
   SectionHeader,
@@ -160,7 +159,7 @@ function AddSource({ open, keysAllowed, onClose, onAdded }: { open: boolean; key
       {draft.withKey && (
         <>
           <TextField label="Key header" value={draft.header} onChange={(e) => set({ header: e.target.value })} disabled={busy} error={asked && !draft.header.trim() ? "Enter the header the key goes in." : undefined} />
-          <SecretField mode="edit" label="Key" value={draft.key} onChange={(key) => set({ key })} disabled={busy} required error={httpKey ? "A key needs an https address." : asked && !draft.key.trim() ? "Enter the key." : undefined} />
+          <SecretField mode="edit" label="Key" value={draft.key} onChange={(key) => set({ key })} disabled={busy} required error={httpKey ? "Use an https address to send a key." : asked && !draft.key.trim() ? "Enter the key." : undefined} />
         </>
       )}
       <div aria-live="polite">
@@ -364,21 +363,7 @@ export function SourceSettings() {
   );
 }
 
-/**
- * The Tasks section (Warpcore U-23): what a task may do without asking. Review is the fact it is (the
- * drawn "Ask before merge"): every change waits for the person. Then where a task may download from.
- */
+/** The Tasks section (Warpcore U-23): where a task may download from. */
 export function TaskSettings() {
-  const { phone } = useAppFrame();
-  return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <SectionHeader title="Review" level={3} />
-        <FieldRow size={phone ? "stacked" : "default"} label="Before anything lands">
-          You review every task's changes.
-        </FieldRow>
-      </div>
-      <SourceSettings />
-    </div>
-  );
+  return <SourceSettings />;
 }

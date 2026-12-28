@@ -127,10 +127,9 @@ test("Sign in with OpenRouter comes back to /settings/models, connected, with a 
   Object.assign(providers[0]!, { signIn: "openrouter", plan: "free", plans: ["free", "paid"], trains: true });
   await open(page, providers);
   await settings(page);
-  await expect(row(page, "openrouter").getByText("May train on prompts. Tasks never use it.")).toBeVisible();
+  await expect(row(page, "openrouter").getByText("May learn from what you send. Tasks never use it.")).toBeVisible();
   await page.getByRole("button", { name: "Connect OpenRouter" }).click();
   const layer = detail(page, "OpenRouter");
-  await expect(layer.getByText("You approve on OpenRouter's site and come straight back.")).toBeVisible();
   await expect(layer.getByLabel("OpenRouter API key", { exact: true })).toHaveCount(0);
   await layer.getByRole("button", { name: "Sign in with OpenRouter" }).click();
   await expect(toast(page, "Connected OpenRouter")).toBeVisible();
@@ -209,7 +208,7 @@ test("Add endpoint says what it needs, and starts as may-train and public-only",
   const layer = page.getByRole("dialog", { name: "Add endpoint" });
   await layer.getByRole("button", { name: "Add", exact: true }).click();
   for (const words of ["Enter a name.", "Enter an http or https address.", "Enter a model here or below."]) await expect(layer.getByText(words)).toBeVisible();
-  await expect(layer.getByRole("switch", { name: "May train on prompts" })).toBeChecked();
+  await expect(layer.getByRole("switch", { name: "May learn from what you send" })).toBeChecked();
   await expect(layer.getByRole("switch", { name: "Allow local network" })).not.toBeChecked();
   await expect(layer.getByLabel("Base URL")).toHaveValue("https://");
   await layer.getByLabel("API key (optional)", { exact: true }).fill(KEY);

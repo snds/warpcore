@@ -12,7 +12,7 @@ import { CancelTaskAsk } from "./task-cancel";
 export const MAX_STEPS = 30;
 export const STEP_LENGTH = 500;
 
-export const ONE_STEP = "A plan needs one step.";
+export const ONE_STEP = "Keep at least one step.";
 export const STEPS_AT_MOST = "30 steps at most.";
 export const EVERY_STEP_EMPTY = "Every step is empty.";
 

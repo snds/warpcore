@@ -88,12 +88,9 @@ export function WorkspaceOffer() {
 
   return (
     <section aria-labelledby={title} data-workspace-offer="" className="rule-box flex flex-col gap-4 rounded-lg p-4">
-      <div className="flex flex-col gap-1">
-        <h2 id={title} className="type-section-title">
-          Your workspace has {counted(found.length, "project")}
-        </h2>
-        <p className="type-caption text-text-secondary">Add them to the sidebar. Each keeps its repo and notes.</p>
-      </div>
+      <h2 id={title} className="type-section-title">
+        Your workspace has {counted(found.length, "project")}
+      </h2>
       {failed && <Banner tone="critical" title="They weren't all added" body="Try again. Nothing is added twice." />}
       <div className="flex items-center justify-between gap-3 px-3">
         <label className="type-label flex items-center gap-3">

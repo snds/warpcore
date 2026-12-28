@@ -62,7 +62,7 @@ describe("the repo list", () => {
       expect(screen.queryByRole("option")).toBeNull();
     }
     fireEvent.change(find, { target: { value: "nothing here" } });
-    expect(screen.getByRole("status").textContent).toBe("No match. Paste its address to use it.");
+    expect(screen.getByRole("status").textContent).toBe("No repo by that name. Paste its address to use it.");
     for (const typed of ["snds/x", "github.com/snds/x", "git@github.com:snds/x"]) expect(typedRepo(typed), typed).toBe("https://github.com/snds/x");
     expect(typedRepo("https://gitlab.com/a/b.git")).toBe("https://gitlab.com/a/b.git");
     expect(typedRepo("lockdown")).toBeNull();

@@ -319,7 +319,6 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
                   metaStyle="plain"
                   leading={<Icon name="chat" />}
                   title="Ask about this in a new chat"
-                  meta="Starts a chat with these results"
                   onClick={() => {
                     saveDraft(NEW_DRAFT, askDraft(text, hitsOf(search)));
                     navigate("/new");
