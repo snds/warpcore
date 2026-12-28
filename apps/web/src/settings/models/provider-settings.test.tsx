@@ -90,9 +90,9 @@ describe("the Providers section", () => {
     expect(screen.getByText("Your messages go to the provider that answers.")).toBeTruthy();
     expect(row("groq").getByText("Not connected")).toBeTruthy();
     expect(row("groq").getByText("Free · general · openai/gpt-oss-120b · coding · qwen/qwen3.8-27b")).toBeTruthy();
-    expect(row("groq").queryByText("May learn from what you send. Tasks never use it.")).toBeNull();
+    expect(row("groq").queryByText("May learn from what you send. Never used for work in your repos.")).toBeNull();
     expect(row("gemini").getByText("Connected")).toBeTruthy();
-    expect(row("gemini").getByText("May learn from what you send. Tasks never use it.")).toBeTruthy();
+    expect(row("gemini").getByText("May learn from what you send. Never used for work in your repos.")).toBeTruthy();
     expect(providerMeta(LIST.providers[1]!)).toBe("Free · general · gemini-3.8-flash · Rate-limited");
     expect(screen.getByRole("heading", { name: /Removed/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add back DeepInfra" })).toBeTruthy();

@@ -29,7 +29,7 @@ Only the server's owners see this group.
 - **Update to …** takes the new version in one click, through the restart helper. The page waits
   through the restart and loads the new build when the server is back.
 - **Reload server** restarts the server on the version it has.
-- While a task holds a VM, both wait. They say which tasks: "Waits for …".
+- While work is running, both wait. They say which work: "Waits for …".
 - Without the restart helper, or for a version that changes files outside the images, the page says so,
   links the setup notes, and keeps the command to run on the server behind **Show the command**, with
   **Copy command**.

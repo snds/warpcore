@@ -45,7 +45,6 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "Profile", icon: "user--avatar", path: settingsPath("profile"), also: "settings name photo picture account" },
   { label: "Providers", icon: "machine-learning-model", path: settingsPath("models"), also: "settings models api key sign in endpoint limits usage left" },
   { label: "Integrations", icon: "cube", path: settingsPath("integrations"), also: "settings skills tools repos github packages find gallery" },
-  { label: "Tasks settings", icon: "settings--adjust", path: settingsPath("tasks"), also: "download sources" },
   { label: "General", icon: "settings", path: settingsPath("general"), also: "settings appearance theme text size send return" },
   { label: "Past work", icon: "download", path: settingsPath("past-work"), also: "settings import claude code codex export history" },
   { label: "About", icon: "information", path: settingsPath("about"), also: "settings updates version" },
@@ -135,7 +134,7 @@ export function CommandMenu({
   const allProjects = useProjects(sessions);
   const projectRows = words.length === 0 ? [] : allProjects.filter((p) => has(p.name, "project"));
   // Settings rows only once something is typed: with nothing typed they'd crowd out the places.
-  const settingRows = words.length === 0 ? [] : SETTING_ROWS.filter((row) => has(row.label, row.also));
+  const settingRows = words.length === 0 ? [] : SETTING_ROWS.filter((row) => !(row.server && alone) && has(row.label, row.also));
   const make = NEW.filter((kind) => has(CREATE_LABEL[kind], "create"));
   const themes = THEMES.filter((row) => has(row.label, row.also));
   const help = has("Keyboard shortcuts", "help keys");

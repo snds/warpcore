@@ -199,7 +199,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       { address: "/spend", lands: "/spend", section: null, there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
       { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Providers", exact: true })) },
-      { address: "/settings/tasks", lands: "/settings/tasks", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Tasks", exact: true })) },
+      { address: "/settings/tasks", lands: "/settings/connectors", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Connectors", exact: true })) },
       { address: "/settings/appearance", lands: "/settings/general", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "General", exact: true })) },
       { address: "/settings/about", lands: "/settings/about", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "About", exact: true })) },
       { address: "/settings/models/openrouter", lands: "/settings/models/openrouter", section: null, also: "settings", layer: "OpenRouter", there: (page) => expect(page.getByRole("dialog", { name: "OpenRouter" })).toBeVisible() },

@@ -263,5 +263,50 @@
     "text": "Warpcore signs out and forgets the account.",
     "job": "consequence",
     "without": "People expect to add it again without signing in."
+  },
+  {
+    "text": "Its chats, work, docs and automations will be gone for good. Make inactive keeps them instead.",
+    "job": "consequence",
+    "without": "Deleting can't be undone, and the button doesn't say what goes with the project."
+  },
+  {
+    "text": "{…} things are still running.",
+    "job": "state",
+    "without": "The delete dialog doesn't otherwise show why it can't go ahead yet."
+  },
+  {
+    "text": "Removes its chats, work, docs, artifacts and automations for good.",
+    "job": "consequence",
+    "without": "Deleting can't be undone, and the button doesn't say what goes with the project."
+  },
+  {
+    "text": "Your work stops showing in Linear. Issues already filed stay there.",
+    "job": "consequence",
+    "without": "People can't tell from here whether disconnecting deletes the issues in Linear."
+  },
+  {
+    "text": "Not used for work in your repos while this is on.",
+    "job": "limit",
+    "without": "Turning it on quietly rules the provider out for repo work."
+  },
+  {
+    "text": "Between the times below, server time, when nothing is running.",
+    "job": "limit",
+    "without": "An update that waits for running work looks like one that failed to start."
+  },
+  {
+    "text": "As soon as it's downloaded and nothing is running.",
+    "job": "limit",
+    "without": "An update that waits for running work looks like one that failed to start."
+  },
+  {
+    "text": "Apps your chats can use.",
+    "job": "term",
+    "without": "Connectors sits beside Integrations, and the two names don't say which is which."
+  },
+  {
+    "text": "Work on your server can download only from these.",
+    "job": "limit",
+    "without": "A download from anywhere else fails, and nothing else here says so."
   }
 ]

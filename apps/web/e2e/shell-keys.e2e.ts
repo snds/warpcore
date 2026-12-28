@@ -83,7 +83,6 @@ test("Cmd or Ctrl + K opens the Search layer, and its last row opens the Search 
     "Profile",
     "Providers",
     "Integrations",
-    "Tasks settings",
     "General",
     "Past work",
     "About",

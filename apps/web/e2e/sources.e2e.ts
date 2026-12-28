@@ -33,7 +33,7 @@ async function open(page: Page, sources: Source[] = []) {
   // A phone's new chat is a pushed screen with no Settings button: Settings opens from Home there.
   if ((await page.getByRole("button", { name: /^Settings/ }).count()) === 0) await page.goto("/");
   await page.getByRole("button", { name: /^Settings/ }).first().click();
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Tasks" }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Connectors" }).click();
   await expect(page.getByRole("heading", { name: "Download sources" })).toBeVisible();
   return { sources, sent };
 }
