@@ -41,6 +41,7 @@ import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
+import { integrationRoutes } from "./integrations/routes";
 import type { SourcesEngine } from "./skill-sources/engine";
 import { skillSourceRoutes } from "./skill-sources/routes";
 import type { SourceStore } from "./sources/store";
@@ -215,6 +216,7 @@ export function createApp(
   if (docs) app.route("/recent", recentRoutes(docs, projects, brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   app.route("/skill-sources", skillSourceRoutes(skillSources, isOwner));
+  app.route("/integrations", integrationRoutes(skillSources, isOwner));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));
 
