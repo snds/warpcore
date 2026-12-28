@@ -8,7 +8,7 @@ import { UNTITLED_CHAT } from "./title";
 export function threadStanding(thread: Session | undefined): StatusDotKind | "finished" | null {
   if (!thread) return null;
   if (thread.needsYou || thread.asking) return "needs-you";
-  if (thread.replyState === "running" || thread.working) return "working";
+  if (thread.replyState === "running" || thread.working || thread.waitingFor?.length) return "working";
   if (thread.replyState === "failed" || thread.ask === "failed") return "failed";
   return thread.ask === "done" ? "finished" : null;
 }
@@ -36,7 +36,11 @@ export function ThreadLinks({ threads, way, theirs = false }: { threads: readonl
             <Icon name="chat" size="sm" />
             <span className="truncate">{thread?.title?.trim() || title || UNTITLED_CHAT}</span>
             {standing === "finished" ? <Icon name="checkmark" size="sm" /> : standing ? <StatusDot kind={standing} /> : null}
-            {standing && <span className="sr-only">{standing === "finished" ? "Finished" : statusDotCopy[standing]}</span>}
+            {standing === "working" && thread?.waitingFor?.length ? (
+              <span className="shrink-0 type-caption">{`Waiting for ${thread.waitingFor.join(", ")}`}</span>
+            ) : (
+              standing && <span className="sr-only">{standing === "finished" ? "Finished" : statusDotCopy[standing]}</span>
+            )}
           </>
         );
         const look = "flex max-w-full items-center gap-2 rounded-md px-2 type-ui text-text-secondary";

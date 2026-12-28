@@ -92,6 +92,7 @@ const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk }
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
+const ThreadAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ThreadAsks })));
 const ThreadQuestion = lazy(() => import("./question-card").then((m) => ({ default: m.ThreadQuestion })));
 const WorkCard = lazy(() => import("../tasks/work-card").then((m) => ({ default: m.WorkCard })));
 
@@ -759,6 +760,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
             {reported.get(message.id) && (
               <Suspense fallback={null}>
                 <ThreadQuestion message={message} threads={reported.get(message.id)!} />
+                <ThreadAsks threads={reported.get(message.id)!} />
               </Suspense>
             )}
             {message.id === unanswered && paused && (

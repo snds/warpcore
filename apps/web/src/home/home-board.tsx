@@ -19,6 +19,7 @@ import { RowChevron, RowGroup } from "../shell/row-group";
 // The sheet and the Delete ask load when first wanted, so Home's first screen stays light.
 const TaskPeek = lazy(() => import("../tasks/task-peek").then((m) => ({ default: m.TaskPeek })));
 const DeleteTaskAsk = lazy(() => import("../tasks/task-cancel").then((m) => ({ default: m.DeleteTaskAsk })));
+const ChatPermit = lazy(() => import("./chat-permit").then((m) => ({ default: m.ChatPermit })));
 const ChatQuestion = lazy(() => import("./chat-question").then((m) => ({ default: m.ChatQuestion })));
 const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
 
@@ -255,7 +256,12 @@ export function HomeBoard({
               <ChatQuestion chat={chat} project={nameOf(chat.projectId)} />
             </Suspense>
           ))}
-          {asking.filter((it) => !it.question).map((chat) => (
+          {asking.filter((it) => it.permit).map((chat) => (
+            <Suspense key={chat.permit!.askId} fallback={null}>
+              <ChatPermit chat={chat} project={nameOf(chat.projectId)} />
+            </Suspense>
+          ))}
+          {asking.filter((it) => !it.question && !it.permit).map((chat) => (
             <ListRow
               key={chat.id}
               role="listitem"

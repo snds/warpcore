@@ -77,7 +77,7 @@ export const AUTOMATIONS_CHANGED = "warpcore:automations-changed";
 /** For calls that live beside the page that makes them, so they load with it (T2.7's notes). */
 export const apiRequest = <T,>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE") => request(schema, path, body, verb);
 
-async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
+export async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
   // Reading changes nothing on the server, so only the rest counts.
   if (body === undefined && verb === undefined) return exchange(schema, path, body, verb);
   sending += 1;

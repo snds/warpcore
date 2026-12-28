@@ -95,6 +95,10 @@ export const Session = z.object({
   asking: z.boolean().optional(),
   /** Only the list reports this: the question its newest message asks, to answer from anywhere. */
   question: Question.extend({ callId: z.string() }).nullable().optional(),
+  /** Only the list reports this: what it would ask another project, waiting for the person's OK. */
+  permit: z.object({ askId: z.string().uuid(), project: z.string(), words: z.string() }).nullable().optional(),
+  /** Only the list reports this: the projects it waits on for an answer. */
+  waitingFor: z.array(z.string()).optional(),
   /** Only the list reports these: an agent is at work on what was asked in it, and how what its project's chat asked of it last stands. */
   working: z.boolean().optional(),
   ask: z.enum(["working", "needs_you", "done", "failed", "stopped"]).nullable().optional(),
@@ -295,7 +299,14 @@ export type Answered = z.infer<typeof Answered>;
  * A thread a message is tied to: one it `started` (or gave more to), or the chat its words came `from`. The title is
  * as it was then, for when the thread is gone.
  */
-export const ThreadLink = z.object({ id: z.string().uuid(), way: z.enum(["started", "from"]), title: z.string().max(200) });
+export const ThreadLink = z.object({
+  id: z.string().uuid(),
+  way: z.enum(["started", "from", "asked"]),
+  title: z.string().max(200),
+  /** On `from`: it came from another project, by its name, as the ask with this id. On `asked`, `id` is the ask. */
+  project: z.string().max(200).optional(),
+  ask: z.string().uuid().optional(),
+});
 export type ThreadLink = z.infer<typeof ThreadLink>;
 
 export const Message = z.object({

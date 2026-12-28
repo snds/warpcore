@@ -18,6 +18,8 @@ import { StreamingText } from "./streaming-text";
 const questionParts = () => import("./question-card");
 const QuestionCall = lazy(() => questionParts().then((m) => ({ default: m.QuestionCall })));
 const AnswerLine = lazy(() => questionParts().then((m) => ({ default: m.AnswerLine })));
+const ProjectAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ProjectAsks })));
+const IncomingAsk = lazy(() => import("./project-ask").then((m) => ({ default: m.IncomingAsk })));
 const AskFormCall = lazy(() => import("./ask-form").then((m) => ({ default: m.AskFormCall })));
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -163,11 +165,25 @@ export const MessageBubble = memo(function MessageBubble(props: { message: Messa
   // Decision 3: on a phone, a long press opens the message's menu as a sheet.
   const { message, onLongPress } = props;
   const press = useLongPress(onLongPress && message.content ? () => onLongPress(message) : undefined);
+  const incoming = message.role === "user" && message.threads?.find((it) => it.way === "from" && it.ask);
+  if (incoming)
+    return (
+      <Suspense fallback={null}>
+        <IncomingAsk message={message} link={incoming} />
+      </Suspense>
+    );
   const bubble = message.threads?.length ? (
     <div className="flex flex-col gap-1">
       <ThreadLinks threads={message.threads} way="from" theirs={message.role === "user"} />
       <Bubble {...props} />
       <ThreadLinks threads={message.threads} way="started" />
+      {message.threads.some((it) => it.way === "asked") && (
+        <Suspense fallback={null}>
+          <div className="flex flex-col gap-2 pt-1">
+            <ProjectAsks message={message} />
+          </div>
+        </Suspense>
+      )}
     </div>
   ) : (
     <Bubble {...props} />

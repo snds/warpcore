@@ -738,7 +738,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     void api.spend().then(setSpend, () => {});
   }, []);
 
-  const threadsAtWork = session?.kind === "project_chat" && sessions.some((it) => it.projectId === session.projectId && it.ask === "working");
+  // Threads, or other projects, will bring this chat something.
+  const threadsAtWork = sessions.some((it) => (it.id === session?.id ? Boolean(it.waitingFor?.length) : session?.kind === "project_chat" && it.projectId === session.projectId && it.ask === "working"));
   useEffect(() => {
     let last = 0;
     const onReturn = () => {
