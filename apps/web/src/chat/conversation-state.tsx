@@ -21,6 +21,8 @@ const TITLE_LENGTH = 60;
 const PAINT_MS = 50;
 /** How often an open window looks for what other devices have done. */
 const CHECK_MS = 15_000;
+/** With a thread of its own at work, a project's chat is about to be told something. */
+const CHECK_THREADS_MS = 4_000;
 /** Returning fires several events at once: visible, focus, pageshow. One look is enough. */
 const RETURN_THROTTLE_MS = 2_000;
 
@@ -713,6 +715,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     void api.spend().then(setSpend, () => {});
   }, []);
 
+  const threadsAtWork = session?.kind === "project_chat" && sessions.some((it) => it.projectId === session.projectId && it.ask === "working");
   useEffect(() => {
     let last = 0;
     const onReturn = () => {
@@ -740,7 +743,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     });
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void catchUp(false).catch(() => {});
-    }, CHECK_MS);
+    }, threadsAtWork ? CHECK_THREADS_MS : CHECK_MS);
     return () => {
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("pageshow", onReturn);
@@ -749,7 +752,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       offConnection();
       clearInterval(timer);
     };
-  }, [catchUp, fail, refreshSpend]);
+  }, [catchUp, fail, refreshSpend, threadsAtWork]);
 
   const startReply = useCallback(
     async (sessionId: string, chosen: string, resume = false, budgetId?: string) => {

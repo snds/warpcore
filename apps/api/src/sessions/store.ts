@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { searchWords, type Citation, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { searchWords, type Citation, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import type { Db } from "../db/client";
-import { docs, messages, messageSummaries, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
+import { asks, docs, messages, messageSummaries, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Summary } from "./compactor";
 import { createProjectStore } from "../projects/store";
 
@@ -23,6 +23,7 @@ export type NewMessage = {
   replyToId?: string | null;
   replyExcerpt?: string | null;
   about?: LineNote | null;
+  threads?: ThreadLink[] | null;
 };
 
 const toSession = (row: typeof sessions.$inferSelect): Session => ({
@@ -67,11 +68,15 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
   sources: row.sources ?? null,
   replyTo: row.replyExcerpt !== null ? { id: row.replyToId, excerpt: row.replyExcerpt } : null,
   about: row.about ?? null,
+  threads: row.threads ?? null,
   suggestions: row.suggestions ?? null,
   createdAt: row.createdAt.toISOString(),
 });
 
-const toQueued = (row: typeof queuedMessages.$inferSelect): QueuedMessage => ({
+/** As it's kept: `threads` when a project's chat sent it, which a device has no use for while it waits. */
+export type Queued = QueuedMessage & { threads?: ThreadLink[] | null };
+const toQueued = (row: typeof queuedMessages.$inferSelect): Queued => ({
+  ...(row.threads && { threads: row.threads }),
   id: row.id,
   content: row.content,
   alias: row.alias,
@@ -120,6 +125,8 @@ export function createSessionStore(db: Db) {
           status: messages.status,
           toolCalls: messages.toolCalls,
           needsYou: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} = 'needs_you')`,
+          working: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} in ('queued', 'running'))`,
+          ask: sql<Session["ask"]>`(select ${asks.state} from ${asks} where ${asks.toSessionId} = ${sessions.id} order by ${asks.createdAt} desc limit 1)`,
           // Work asked for in it is its answer, on the way or shown by its card, so the turn isn't left unanswered.
           answeredByWork: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.askedSeq} >= ${sessions.lastSeq})`,
         })
@@ -128,10 +135,12 @@ export function createSessionStore(db: Db) {
         .where(and(eq(sessions.ownerSub, ownerSub), opts.archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt)))
         .orderBy(desc(sessions.updatedAt), desc(sessions.id))
         .limit(SESSION_PAGE);
-      return rows.map(({ session, role, status, toolCalls, needsYou, answeredByWork }) => ({
+      return rows.map(({ session, role, status, toolCalls, needsYou, working, ask, answeredByWork }) => ({
         ...toSession(session),
         replyState: (role === "user" && !answeredByWork) || status === "interrupted" ? "failed" : null,
         needsYou: Boolean(needsYou),
+        working: Boolean(working),
+        ask,
         // The newest word is the model's ask form: the chat waits on the person (audit G4).
         asking: role === "assistant" && (toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL),
       }));
@@ -355,11 +364,11 @@ export function createSessionStore(db: Db) {
     },
 
     /** Adds to the queue. `"full"` past QUEUE_LIMIT. */
-    async enqueue(ownerSub: string, sessionId: string, item: { content: string; alias: string; steer?: boolean; replyTo?: { id: string | null; excerpt: string } }): Promise<QueuedMessage[] | null | "full"> {
+    async enqueue(ownerSub: string, sessionId: string, item: { content: string; alias: string; steer?: boolean; replyTo?: { id: string | null; excerpt: string }; threads?: ThreadLink[] }): Promise<QueuedMessage[] | null | "full"> {
       const now = await this.queue(ownerSub, sessionId);
       if (!now) return null;
       if (now.length >= QUEUE_LIMIT) return "full";
-      await db.insert(queuedMessages).values({ sessionId, content: item.content, alias: item.alias, steer: item.steer ?? false, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null });
+      await db.insert(queuedMessages).values({ sessionId, content: item.content, alias: item.alias, steer: item.steer ?? false, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null, threads: item.threads ?? null });
       return this.queue(ownerSub, sessionId);
     },
 
@@ -377,7 +386,7 @@ export function createSessionStore(db: Db) {
     },
 
     /** Takes queued messages out to send: the first one, or with `steeredOnly` every steered one. */
-    async takeQueued(sessionId: string, opts: { steeredOnly?: boolean } = {}): Promise<QueuedMessage[]> {
+    async takeQueued(sessionId: string, opts: { steeredOnly?: boolean } = {}): Promise<Queued[]> {
       return db.transaction(async (tx) => {
         const rows = await tx
           .select()

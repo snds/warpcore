@@ -38,7 +38,8 @@ export function startTaskTool(parts: { store: TaskStore; runner: TaskRunner; tas
       },
       required: ["instructions"],
     },
-    allowed: (session) => session.partition === "personal",
+    // A project's own chat opens a thread instead (../sessions/threads.ts).
+    allowed: (session) => session.partition === "personal" && session.kind !== "project_chat",
 
     async run(args, call) {
       const parsed = Args.safeParse(parseJson(args));
