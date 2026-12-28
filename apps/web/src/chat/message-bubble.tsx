@@ -9,7 +9,7 @@ import { useContextControls } from "./panel-state";
 import { quoteLine, quotedParts } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
-import { askFormsOf, questionCallOf } from "./ask-forms-of";
+import { askFormsOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
 import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
@@ -20,6 +20,7 @@ const QuestionCall = lazy(() => questionParts().then((m) => ({ default: m.Questi
 const AnswerLine = lazy(() => questionParts().then((m) => ({ default: m.AnswerLine })));
 const ProjectAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ProjectAsks })));
 const IncomingAsk = lazy(() => import("./project-ask").then((m) => ({ default: m.IncomingAsk })));
+const NearMissCard = lazy(() => import("./near-miss-card").then((m) => ({ default: m.NearMissCard })));
 const AskFormCall = lazy(() => import("./ask-form").then((m) => ({ default: m.AskFormCall })));
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -238,6 +239,7 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
       </div>
     );
   const asks = questionCallOf(message);
+  const near = nearMissCallOf(message);
   const handoff = message.role === "user" ? handoffParts(message.content) : null;
   if (handoff) {
     // A moved conversation: Warpcore brought it in, so it's not the person's own words and has no Edit.
@@ -335,6 +337,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
       {asks && (
         <Suspense fallback={null}>
           <QuestionCall call={asks} sessionId={message.sessionId} open={Boolean(onAnswer)} />
+        </Suspense>
+      )}
+      {near && (
+        <Suspense fallback={null}>
+          <NearMissCard call={near} sessionId={message.sessionId} />
         </Suspense>
       )}
       <SourceChips messageId={message.id} sources={message.sources} />

@@ -66,7 +66,7 @@ export async function signOutOf(gone: Integration, rest: readonly Integration[])
 }
 
 /** Starts a sign-in and waits for it. On a server it goes to the page itself, and comes back here. */
-export function useSignIn(i: Integration | undefined) {
+export function useSignIn(i: Integration | undefined, chat?: string) {
   const here = onThisComputer(useViewer());
   const [wait, setWait] = useState<{ part: IntegrationPart; at: string; before: string | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export function useSignIn(i: Integration | undefined) {
     setBusy(part.id);
     setProblem(null);
     try {
-      const answer = await apiRequest(AddAppResponse, "/connectors/apps", { url: part.url, integration: i?.id });
+      const answer = await apiRequest(AddAppResponse, "/connectors/apps", { url: part.url, integration: i?.id, chat });
       if ("signIn" in answer) {
         if (here) setWait({ part, at: answer.signIn, before: accounts?.apps.find((a) => a.url === part.url)?.changedAt ?? null });
         window.location.assign(answer.signIn);

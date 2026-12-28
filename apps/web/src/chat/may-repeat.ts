@@ -9,7 +9,8 @@ export function mayRepeat(messages: readonly Pick<Message, "role" | "status" | "
   const cut = [...messages].reverse().find((m) => m.role === "assistant");
   if (!cut || cut.status === "complete" || !cut.toolCalls?.length) return false;
   const answered = new Set(messages.filter((m) => m.role === "tool" && m.toolCallId).map((m) => m.toolCallId));
-  return cut.toolCalls.some((call) => !answered.has(call.id));
+  // The question about an integration is the app's own, not a step.
+  return cut.toolCalls.some((call) => call.name !== "integration_near_miss" && !answered.has(call.id));
 }
 
 export const MAY_REPEAT_WORDS = "The last step may run again.";

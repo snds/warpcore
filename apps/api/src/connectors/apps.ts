@@ -20,7 +20,7 @@ export class AppError extends Error {
   }
 }
 
-type Waiting = { ownerSub: string; url: string; rules: AbilityRules; integration: string | undefined; until: number; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
+type Waiting = { ownerSub: string; url: string; rules: AbilityRules; back: string | undefined; until: number; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
 
 const view = (row: Row): ConnectedAppView => ({
   id: row.id,
@@ -85,14 +85,14 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
   };
 
   /** Adds it, or says where to sign in. */
-  async function connect(ownerSub: string, url: string, rules: AbilityRules, client?: SignIn["client"], integration?: string): Promise<{ app: ConnectedAppView } | { signIn: string }> {
+  async function connect(ownerSub: string, url: string, rules: AbilityRules, client?: SignIn["client"], back?: string): Promise<{ app: ConnectedAppView } | { signIn: string }> {
     if (!sealer) throw new AppError("unavailable");
     for (const [state, one] of waiting) if (one.until < now()) waiting.delete(state);
     if (waiting.size >= MAX_WAITING) throw new AppError("too_many");
     const state = randomBytes(24).toString("base64url");
     const started = await answers(startSignIn({ url, fetchFn, redirectUrl, state, client }));
     if (!started) return { app: await keep(ownerSub, url, rules, await answers(look({ url, fetchFn })), null) };
-    waiting.set(state, { ownerSub, url, rules, integration, until: now() + SIGN_IN_MS, finish: started.finish });
+    waiting.set(state, { ownerSub, url, rules, back, until: now() + SIGN_IN_MS, finish: started.finish });
     return { signIn: started.at };
   }
 
@@ -112,10 +112,10 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       return { name: nameOf(url, seen), url, listed: listedApp(url) !== null, needsSignIn: seen === null, abilities: (seen?.tools ?? []).map(({ name, title, kind }) => ({ name, title, kind })) };
     },
 
-    async add(ownerSub: string, url: string, rules?: AbilityRules, integration?: string) {
+    async add(ownerSub: string, url: string, rules?: AbilityRules, back?: string) {
       const had = await at(ownerSub, url);
       if (!had && (await db.$count(connectedApps, eq(connectedApps.ownerSub, ownerSub))) >= MAX_APPS) throw new AppError("too_many");
-      return connect(ownerSub, url, rules ?? startingRules(listedApp(url) !== null), had ? open(had)?.client : undefined, integration);
+      return connect(ownerSub, url, rules ?? startingRules(listedApp(url) !== null), had ? open(had)?.client : undefined, back);
     },
 
     async signInAgain(ownerSub: string, id: string) {
@@ -125,8 +125,8 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       return connect(ownerSub, row.url, row.rules, open(row)?.client);
     },
 
-    /** The integration a sign-in was started from, while it waits. */
-    startedFrom: (back: URLSearchParams): string | undefined => waiting.get(back.get("state") ?? "")?.integration,
+    /** The page a sign-in was started from, while it waits. */
+    startedFrom: (back: URLSearchParams): string | undefined => waiting.get(back.get("state") ?? "")?.back,
 
     /** The person's browser is back. The state works once, and only for whoever started it. */
     async finish(back: URLSearchParams, ownerSub: string): Promise<ConnectedAppView> {

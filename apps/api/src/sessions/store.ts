@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
+import { NEAR_MISS_CALL, type NearMiss, type NearMissAnswer, readNearMiss } from "@warpcore/contracts/near-miss";
+import type { IntegrationTalk } from "../integrations/in-chat";
 import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
@@ -186,7 +188,7 @@ export function createSessionStore(db: Db) {
 
     /** Leaves `updatedAt` alone: this isn't anything new being said. */
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
-      const [before] = await db.select({ projectId: sessions.projectId, integrations: sessions.integrations }).from(sessions).where(owned(ownerSub, id));
+      const [before] = await db.select({ projectId: sessions.projectId, integrations: sessions.integrations, talk: sessions.integrationTalk }).from(sessions).where(owned(ownerSub, id));
       if (!before) return null;
       // Where it moves (D17): by id, or by name through its tag (T1.1, A4). Null takes it out of every project.
       let moving = false;
@@ -217,6 +219,8 @@ export function createSessionStore(db: Db) {
           ...(moving && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
           ...(change.repo !== undefined && { repoRemote: change.repo?.remote ?? null, repoBaseRef: change.repo?.baseRef ?? null }),
           ...(integration && { integrations: before.integrations?.map((it) => (it.id === integration.id ? { ...it, out: integration.out } : it)) ?? null }),
+          // Brought back by hand, it counts again for every phrase.
+          ...(integration && !integration.out && before.talk && { integrationTalk: { ...before.talk, setAside: before.talk.setAside.filter(([it]) => it !== integration.id) } }),
           ...(change.budgetId !== undefined && { budgetId: change.budgetId }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
@@ -464,6 +468,42 @@ export function createSessionStore(db: Db) {
       const list = [...had.map((it) => used.find((u) => u.id === it.id) ?? it), ...used.filter((u) => !had.some((it) => it.id === u.id))];
       await db.update(sessions).set({ integrations: list }).where(owned(ownerSub, sessionId));
       return list;
+    },
+
+    async integrationTalk(sessionId: string): Promise<IntegrationTalk | null> {
+      const [row] = await db.select({ talk: sessions.integrationTalk }).from(sessions).where(eq(sessions.id, sessionId));
+      return row?.talk ?? null;
+    },
+
+    async setIntegrationTalk(sessionId: string, integrationTalk: IntegrationTalk): Promise<void> {
+      await db.update(sessions).set({ integrationTalk }).where(eq(sessions.id, sessionId));
+    },
+
+    /** The question whether a term meant an integration, by its call, in a chat of theirs. */
+    async nearMissOf(ownerSub: string, sessionId: string, callId: string): Promise<{ messageId: string; near: NearMiss } | null> {
+      const [row] = await db
+        .select({ id: messages.id, toolCalls: messages.toolCalls })
+        .from(messages)
+        .innerJoin(sessions, eq(sessions.id, messages.sessionId))
+        .where(and(owned(ownerSub, sessionId), sql`${messages.toolCalls} @> ${JSON.stringify([{ id: callId, name: NEAR_MISS_CALL }])}::jsonb`));
+      const call = row?.toolCalls?.find((it) => it.id === callId);
+      const near = call && readNearMiss(call);
+      return near ? { messageId: row!.id, near } : null;
+    },
+
+    /** Keeps the answer with the question. `"gone"`: it was answered meanwhile. */
+    async answerNearMiss(sessionId: string, messageId: string, callId: string, answer: NearMissAnswer): Promise<Message | null | "gone"> {
+      return db.transaction(async (tx) => {
+        const here = and(eq(messages.sessionId, sessionId), eq(messages.id, messageId));
+        const [row] = await tx.select({ toolCalls: messages.toolCalls }).from(messages).where(here).for("update");
+        const call = row?.toolCalls?.find((it) => it.id === callId);
+        const near = call && readNearMiss(call);
+        if (!near) return null;
+        if (near.answer) return "gone";
+        const toolCalls = row!.toolCalls!.map((it) => (it === call ? { ...it, arguments: JSON.stringify({ ...near, answer }) } : it));
+        const [fresh] = await tx.update(messages).set({ toolCalls }).where(here).returning();
+        return fresh ? toMessage(fresh) : null;
+      });
     },
 
     /** Suggested next steps, kept on the reply they follow. */

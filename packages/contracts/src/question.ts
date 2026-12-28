@@ -10,6 +10,15 @@ export { Question, QuestionChoice } from "./question-shape";
  */
 export const ASK_PERSON_TOOL = "ask_person";
 
+/** The app's own question, when an integration a reply uses needs an account. Its call keeps a `SignInAsk`. */
+export const SIGN_IN_TOOL = "sign_in_to_integration";
+export const SignInAsk = z.object({ integration: z.string(), name: z.string(), why: z.string() });
+export type SignInAsk = z.infer<typeof SignInAsk>;
+/** What the chat is told once the browser is done. */
+export const SIGNED_IN = "Signed in";
+export const NOT_NOW = "Not now";
+const signInQuestion = ({ integration, name, why }: SignInAsk): Question => ({ question: `Sign in to ${name}?`, choices: [{ label: SIGNED_IN }, { label: NOT_NOW }], signIn: { integration, why } });
+
 const ELSE = /^(something else|other|none of (these|the above)|somewhere else)\.?$/i;
 
 /** A question as a model wrote it. Null when it has no two choices to press. */
@@ -24,16 +33,22 @@ export function readQuestion(raw: unknown): Question | null {
     .slice(0, 5);
   const read = Question.safeParse({ ...raw, choices: kept });
   if (!read.success) return null;
-  const { recommended, ...rest } = read.data;
+  // A model can't ask for a sign-in by writing one here.
+  const { recommended, signIn: _, ...rest } = read.data;
   return recommended && rest.choices.some((it) => it.label === recommended) ? { ...rest, recommended } : rest;
 }
 
 /** The question a message asks, by the calls kept on it. */
 export function questionIn(toolCalls: readonly { id: string; name: string; arguments: string }[] | null | undefined): (Question & { callId: string }) | null {
-  const call = toolCalls?.find((it) => it.name === ASK_PERSON_TOOL);
+  const call = toolCalls?.find((it) => it.name === ASK_PERSON_TOOL || it.name === SIGN_IN_TOOL);
   if (!call) return null;
   try {
-    const question = readQuestion(JSON.parse(call.arguments));
+    const args: unknown = JSON.parse(call.arguments);
+    if (call.name === SIGN_IN_TOOL) {
+      const ask = SignInAsk.safeParse(args).data;
+      return ask ? { ...signInQuestion(ask), callId: call.id } : null;
+    }
+    const question = readQuestion(args);
     return question && { ...question, callId: call.id };
   } catch {
     return null;

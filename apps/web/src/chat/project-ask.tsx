@@ -160,7 +160,7 @@ export function AskCard({ ask, onChanged }: { ask: ProjectAsk; onChanged: () => 
         )
       }
     >
-      {question && <QuestionCard question={question} onChoose={(choice) => once(() => answerQuestion(question.sessionId, { callId: question.callId, choice }))} onSay={(words) => once(() => answerQuestion(question.sessionId, { callId: question.callId, words }))} />}
+      {question && <QuestionCard sessionId={question.sessionId} question={question} onChoose={(choice) => once(() => answerQuestion(question.sessionId, { callId: question.callId, choice }))} onSay={(words) => once(() => answerQuestion(question.sessionId, { callId: question.callId, words }))} />}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {ask.state === "draft" && (
           <>

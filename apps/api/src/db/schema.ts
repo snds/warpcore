@@ -1,3 +1,4 @@
+import type { IntegrationTalk } from "../integrations/in-chat";
 import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
@@ -118,6 +119,8 @@ export const sessions = pgTable(
     checklist: jsonb("checklist").$type<{ text: string; done: boolean }[]>(),
     /** The integrations its replies have used, and any the person left out. */
     integrations: jsonb("integrations").$type<ChatIntegration[]>(),
+    /** What choosing them for its next request needs to know. Never sent to the app. */
+    integrationTalk: jsonb("integration_talk").$type<IntegrationTalk>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** When something new was said. Renaming, pinning and archiving leave it alone, so they don't reorder the list. */
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

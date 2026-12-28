@@ -9,7 +9,7 @@ const OPENUI = { id: "openui", name: "OpenUI", kinds: ["skill", "docs"], out: fa
 const FORMS = { id: "form-tools", name: "Form Tools", kinds: ["skill"], out: false };
 const asked = { id: "33333333-3333-4333-8333-000000000001", sessionId: ID, seq: 1, role: "user", content: "Build a dashboard for my server", status: "complete", toolCalls: null, toolCallId: null, alias: "draft", model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, createdAt: NOW };
 
-async function open(page: Page, integrations: object[] | null, running = false) {
+async function open(page: Page, integrations: object[] | null, running = false, reply: object | null = null) {
   let session: { integrations: (typeof OPENUI)[] | null } & Record<string, unknown> = { id: ID, title: "Server health", projectTag: null, partition: "personal", lastSeq: 1, createdAt: NOW, updatedAt: NOW, integrations: integrations as (typeof OPENUI)[] | null };
   const changes: unknown[] = [];
   await page.route("**/api/**", (r) => {
@@ -24,8 +24,12 @@ async function open(page: Page, integrations: object[] | null, running = false) 
       session = { ...session, integrations: session.integrations!.map((it) => (it.id === body.integration.id ? { ...it, out: body.integration.out } : it)) };
       return json({ session });
     }
+    if (path === `/sessions/${ID}/near-miss`) {
+      changes.push(r.request().postDataJSON());
+      return json({ message: reply });
+    }
     if (path === `/sessions/${ID}`) return json({ session });
-    if (path === `/sessions/${ID}/messages`) return json({ messages: [asked] });
+    if (path === `/sessions/${ID}/messages`) return json({ messages: reply ? [asked, reply] : [asked] });
     if (path === `/sessions/${ID}/replies/active`) return json({ reply: running ? { id: REPLY, sessionId: ID, alias: "draft", state: "running" } : null });
     if (path === `/sessions/${ID}/replies/${REPLY}/events`) return r.fulfill({ headers: { "content-type": "text/event-stream" }, body: `retry: 60000\n\nid: 1\ndata: ${JSON.stringify({ type: "integrations", items: [OPENUI] })}\n\n` });
     return json({ error: { code: "not_found", message: "No such route." } }, 404);
@@ -50,6 +54,19 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["pho
       await page.getByRole("button", { name: "Undo" }).click();
       await expect(page.getByRole("button", { name: "2 integrations: OpenUI, Form Tools" })).toBeVisible();
       expect(changes).toEqual([{ integration: { id: "form-tools", out: true } }, { integration: { id: "form-tools", out: false } }]);
+    });
+
+    test("asks whether a term meant an integration, and takes one answer", async ({ page }) => {
+      const near = { term: "generating UIs", phrase: "generative UI", integration: "openui", name: "OpenUI" };
+      const changes = await open(page, null, false, { ...asked, id: "33333333-3333-4333-8333-000000000002", seq: 2, role: "assistant", content: "Here's a page.", toolCalls: [{ id: "c1", name: "integration_near_miss", arguments: JSON.stringify(near) }] });
+      const card = page.getByRole("group", { name: "Use OpenUI for “generating UIs”?" });
+      await expect(card.getByRole("button")).toHaveText(["Yes, always", "Just this time", "No"]);
+      await clean(page);
+      if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/near-${name}.png` });
+      await card.getByRole("button", { name: "Yes, always" }).click();
+      await expect(card.getByText("Answered “Yes, always”")).toBeVisible();
+      await expect(card.getByRole("button")).toHaveCount(0);
+      expect(changes).toEqual([{ callId: "c1", answer: "always" }]);
     });
   });
 

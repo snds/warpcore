@@ -3,7 +3,8 @@ import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { AnswerAskRequest } from "@warpcore/contracts/connected-apps";
-import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, SendMessageRequest, type ApiError } from "@warpcore/contracts";
+import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, SendMessageRequest, type ApiError, type Identity, type Message } from "@warpcore/contracts";
+import { AnswerNearMissRequest, type NearMissAnswer } from "@warpcore/contracts/near-miss";
 import { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { RewriteRequest, SearchQuery, SessionsQuery, StartReplyRequest, UpdateSessionRequest } from "@warpcore/contracts/session-requests";
 import type { AccessVariables } from "../access";
@@ -22,7 +23,9 @@ const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { cod
 /** Never parses a body it can't read: bad JSON gets the same answer as a bad shape. */
 const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
 
-export function sessionRoutes(store: SessionStore, replies: Replies) {
+export type AnswerNearMiss = (identity: Identity, sessionId: string, callId: string, answer: NearMissAnswer) => Promise<Message | null | "gone">;
+
+export function sessionRoutes(store: SessionStore, replies: Replies, answerNearMiss: AnswerNearMiss | null = null) {
   const app = new Hono<{ Variables: AccessVariables }>();
 
   /** A quote's link, kept only to a message of this chat; the quoted words stay either way. */
@@ -108,6 +111,18 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     // Kept, but nothing could go on from it: the chat shows that, with Try again.
     const { message, started } = result;
     return c.json({ message, reply: started && "reply" in started ? started.reply : null, ...(started && "work" in started && { work: started.work }) }, 201);
+  });
+
+  /** Whether a term meant an integration. Nothing waits on it, so no reply starts. */
+  app.post("/:id/near-miss", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success || !answerNearMiss) return notFound(c);
+    const body = AnswerNearMissRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "An answer is always, once or no.");
+    const message = await answerNearMiss(c.get("identity"), id.data, body.data.callId, body.data.answer);
+    if (message === null) return notFound(c);
+    if (message === "gone") return c.json<ApiError>({ error: { code: "conflict", message: "That was already answered." } }, 409);
+    return c.json({ message });
   });
 
   /**

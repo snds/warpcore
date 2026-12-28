@@ -1,7 +1,12 @@
-import type { ChatIntegration, Identity, Session } from "@warpcore/contracts";
+import type { ChatIntegration, Identity, Message, Session } from "@warpcore/contracts";
+import type { NearMiss, NearMissAnswer } from "@warpcore/contracts/near-miss";
+import { SIGN_IN_TOOL, type SignInAsk } from "@warpcore/contracts/question";
 import type { IntegrationFit } from "@warpcore/contracts/integration-fit";
+import type { Integration } from "@warpcore/contracts/integrations";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
-import type { ChatTool, FitForChat } from "../sessions/replies";
+import type { ChatTool, FitForChat, Fits } from "../sessions/replies";
+import type { SessionStore } from "../sessions/store";
+import { connectionRules } from "./connections";
 import type { IntegrationsPort } from "./integrations";
 
 /** Room for one long skill, or a few short ones. What's cut can still be opened as a file. */
@@ -21,29 +26,78 @@ const SKILL_RULE = [
   "Name the integration once if it shaped the answer.",
 ].join(" ");
 
-/** What fits a chat's newest request. Null when nothing does, it isn't the owner's chat, or the engine can't say. */
-export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: Identity) => boolean) {
-  return async (identity: Identity, session: Session, request: string): Promise<FitForChat | null> => {
+/** What a chat remembers about choosing integrations, for its next request. */
+export type IntegrationTalk = {
+  /** The message integrations were last chosen for, and the pairs of integration and phrase that led. */
+  last: { messageId: string; led: [string, string][] } | null;
+  /** Pairs the person's words turned down. */
+  setAside: [string, string][];
+  /** One question per chat. */
+  asked: boolean;
+};
+const QUIET: IntegrationTalk = { last: null, setAside: [], asked: false };
+
+/** What fits a chat's newest request, and a question when a term nearly does. Null when it isn't the owner's chat, or the engine can't say. */
+export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: Identity) => boolean, store: Pick<SessionStore, "integrationTalk" | "setIntegrationTalk">, connectedTo: ((ownerSub: string) => Promise<Set<string>>) | null = null): Fits {
+  return async (identity, session, newest, earlier) => {
+    const request = newest.content;
     if (!isOwner(identity) || !request.trim()) return null;
     const known = await port.recent();
     if (known.length === 0) return null;
     const left = new Set(session.integrations?.filter((it) => it.out).map((it) => it.id));
-    const setAside = known.filter((i) => left.has(i.id)).flatMap((i) => i.phrases.map((p): [string, string] => [i.id, p.text]));
+    const talk = (await store.integrationTalk(session.id)) ?? QUIET;
+    const leftOut = known.filter((i) => left.has(i.id)).flatMap((i) => i.phrases.map((p): [string, string] => [i.id, p.text]));
     // Nothing here can tell whose a repo is, so a chat about one counts as an employer's: nothing is learned from it.
     const employer = session.partition === "work" || session.repo !== null;
     const late = new Promise<null>((done) => setTimeout(done, WAIT_MS, null).unref());
-    const fit = await Promise.race([port.fit({ request, project: session.projectId ?? "outside", chat: session.id, employer, set_aside: setAside }), late]);
-    return fit && forChat(fit, port, known);
+    // Only words right after a choice can correct it, and a reply asked for again corrects nothing.
+    const before = earlier && talk.last?.messageId === earlier.id ? { request: earlier.content, led: talk.last.led } : null;
+    const got = await Promise.race([port.fit({ request, project: session.projectId ?? "outside", chat: session.id, employer, can_ask: talk.asked ? "none" : "card", set_aside: [...leftOut, ...talk.setAside], before }), late]);
+    if (!got) return null;
+    const { fit } = got;
+    const now: IntegrationTalk = {
+      last: { messageId: newest.id, led: (fit?.leads ?? []).filter((it) => known.some((i) => i.id === it.lead)).map((it) => [it.lead, it.phrase]) },
+      setAside: got.set_aside.filter(([id, phrase]) => !leftOut.some(([i, p]) => i === id && p === phrase)),
+      asked: talk.asked,
+    };
+    await store.setIntegrationTalk(session.id, now);
+    const means = fit?.ask?.how === "card" && !talk.asked ? known.find((i) => i.id === fit.ask!.integrations[0]) : undefined;
+    const near: NearMiss | null = means ? { term: fit!.ask!.term, phrase: fit!.ask!.phrase, integration: means.id, name: means.name } : null;
+    const chosen = fit && forChat(fit, port, known);
+    const signIn = chosen && connectedTo ? signInTool(chosen.used, known, await connectedTo(identity.sub).catch(() => null), session.projectId) : null;
+    return {
+      fit: chosen && (signIn ? { ...chosen, tools: [...chosen.tools, signIn] } : chosen),
+      // Counted as asked only once the question is on a saved reply, so one that failed doesn't lose it.
+      ask: near && {
+        near,
+        shown: async () => {
+          await store.setIntegrationTalk(session.id, { ...now, asked: true });
+          await port.answer(near, session.id, "none");
+        },
+      },
+    };
+  };
+}
+
+/** Keeps the answer on this device first: a card that says "Answered" was heard. */
+export function nearMissAnswers(port: IntegrationsPort, isOwner: (identity: Identity) => boolean, store: Pick<SessionStore, "nearMissOf" | "answerNearMiss">) {
+  return async (identity: Identity, sessionId: string, callId: string, answer: NearMissAnswer): Promise<Message | null | "gone"> => {
+    const asked = isOwner(identity) ? await store.nearMissOf(identity.sub, sessionId, callId) : null;
+    if (!asked) return null;
+    if (asked.near.answer) return "gone";
+    await port.answer(asked.near, sessionId, answer);
+    return store.answerNearMiss(sessionId, asked.messageId, callId, answer);
   };
 }
 
 export function forChat(fit: IntegrationFit, port: Pick<IntegrationsPort, "part">, known: readonly { id: string; name: string }[]): FitForChat | null {
   const blocks: string[] = [];
-  let room = SKILL_CHARS;
-  for (const { id, kind, text } of fit.parts) {
-    if (kind !== "skill" || !text || room === 0) continue;
-    const shown = text.slice(0, room);
-    room -= shown.length;
+  // Several that don't all fit get an even share: enough to say what each is for, and the one that's needed can be opened.
+  const skills = fit.parts.flatMap(({ id, kind, text }) => (kind === "skill" && text ? [{ id, text }] : []));
+  const all = skills.reduce((sum, it) => sum + it.text.length, 0);
+  const share = all > SKILL_CHARS ? Math.floor(SKILL_CHARS / skills.length) : SKILL_CHARS;
+  for (const { id, text } of skills) {
+    const shown = text.slice(0, share);
     blocks.push(quoteData(`${QUOTED_SOURCES.integration} skill ${id}`, shown.length < text.length ? `${shown}\n[The rest is cut. Open the file to read it.]` : shown));
   }
   if (blocks.length === 0) return null;
@@ -54,6 +108,35 @@ export function forChat(fit: IntegrationFit, port: Pick<IntegrationsPort, "part"
     used.set(id, one.kinds.includes(kind) ? one : { ...one, kinds: [...one.kinds, kind] });
   }
   return { rule: SKILL_RULE, skills: blocks.join("\n\n"), tools: [readFileTool(port, fit.parts.map((p) => p.id))], used: [...used.values()] };
+}
+
+/** The ones that bring a connection chats may use here, but no account for it yet. Null: none, or nothing can say. */
+export function signInTool(used: readonly ChatIntegration[], known: readonly Integration[], connected: Set<string> | null, projectId: string | null): ChatTool | null {
+  if (!connected) return null;
+  const allowed = connectionRules(known, projectId);
+  const needs = known.filter((i) => used.some((it) => it.id === i.id) && i.parts.some((p) => p.kind === "connection" && p.url && !connected.has(p.url) && (allowed.get(p.url) ?? "never") !== "never"));
+  if (needs.length === 0) return null;
+  const ask = (args: string): SignInAsk | null => {
+    const { integration, why } = readAsked(args);
+    const one = needs.find((i) => i.id === integration);
+    return one && typeof why === "string" && why.trim() ? { integration: one.id, name: one.name, why: why.trim().slice(0, 120) } : null;
+  };
+  return {
+    name: SIGN_IN_TOOL,
+    description:
+      "Asks the person to sign in to an integration, when the next step needs its account. Do everything that works without it first. Say in a sentence what's ready and what comes next, then call it, then stop: you go on when they have. If they said \"Not now\" in this conversation, don't ask again unless they bring it up.",
+    parameters: {
+      type: "object",
+      properties: { integration: { type: "string", enum: needs.map((i) => i.id) }, why: { type: "string", description: "What needs the account, in under ten words, like \"Exporting a video needs an account\"." } },
+      required: ["integration", "why"],
+    },
+    ends: true,
+    keepCall: (args) => ask(args) !== null,
+    keepAs: (args) => JSON.stringify(ask(args)),
+    async run(args) {
+      return JSON.stringify(ask(args) ? { shown: true, next: "Stop here. You go on once they've answered." } : { shown: false, reason: "It needs one of the listed integrations, and why." });
+    },
+  };
 }
 
 function readFileTool(port: Pick<IntegrationsPort, "part">, parts: string[]): ChatTool {
@@ -81,9 +164,10 @@ function readFileTool(port: Pick<IntegrationsPort, "part">, parts: string[]): Ch
   };
 }
 
-function readAsked(args: string): { part?: unknown; file?: unknown } {
+type Asked = { part?: unknown; file?: unknown; integration?: unknown; why?: unknown };
+function readAsked(args: string): Asked {
   try {
-    return (JSON.parse(args) as { part?: unknown; file?: unknown } | null) ?? {};
+    return (JSON.parse(args) as Asked | null) ?? {};
   } catch {
     return {};
   }

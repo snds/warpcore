@@ -1,8 +1,10 @@
-import { questionIn, type Question } from "@warpcore/contracts/question";
+import { questionIn, SIGNED_IN, type Question } from "@warpcore/contracts/question";
 import type { Message, Session, ToolCall } from "@warpcore/contracts";
 import { AskRow, Badge, Button, Icon, IconButton, Input, ListRow, StatusOrb } from "@unicron/ui";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useConversation } from "./conversation-state";
+
+const SignInAsk = lazy(() => import("./sign-in-ask").then((m) => ({ default: m.SignInAsk })));
 
 /** Always the last choice, and always the app's: the model never writes it. */
 export const SOMETHING_ELSE = "Something else";
@@ -10,7 +12,9 @@ export const SOMETHING_ELSE = "Something else";
 const BUTTONS = 2;
 
 type CardProps = {
-  question: Pick<Question, "question" | "choices" | "recommended">;
+  /** The chat it's asked in. */
+  sessionId?: string;
+  question: Pick<Question, "question" | "choices" | "recommended" | "signIn">;
   onChoose: (label: string) => Promise<unknown> | void;
   /** Where the person's own words are typed: the chat's box. Without it, a field opens in the card and `onSay` gets them. */
   onElse?: () => void;
@@ -28,7 +32,7 @@ type CardProps = {
  * Unicron gap: Ask Row draws every choice as a button and has no room for what each one does. So is the field for
  * the person's own words, which Ask Row has no place for, and which Unicron's Input can't draw fully rounded.
  */
-export function QuestionCard({ question: { question, choices, recommended }, onChoose, onElse, onSay, answer = null, onUndo, source, openLabel, onOpen }: CardProps) {
+export function QuestionCard({ question: { question, choices, recommended, signIn }, sessionId, onChoose, onElse, onSay, answer = null, onUndo, source, openLabel, onOpen }: CardProps) {
   const [saying, setSaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const titleId = useId();
@@ -42,6 +46,12 @@ export function QuestionCard({ question: { question, choices, recommended }, onC
       setBusy(false);
     }
   };
+  if (signIn && answer === null)
+    return (
+      <Suspense fallback={null}>
+        <SignInAsk question={question} signIn={signIn} chat={sessionId} source={source} openLabel={openLabel} onOpen={onOpen} onAnswer={(label) => once(() => onChoose(label))} />
+      </Suspense>
+    );
   const other = () => (onElse ? onElse() : setSaying(true));
   const field = saying && answer === null && onSay && <SayField question={question} busy={busy} onSay={(words) => void once(() => onSay(words))} onClose={() => setSaying(false)} />;
 
@@ -51,7 +61,7 @@ export function QuestionCard({ question: { question, choices, recommended }, onC
         <AskRow
           question={question}
           source={source}
-          choices={[...choices.map(({ label }) => (label === recommended ? { label, recommended: true } : { label })), ...(saying ? [] : [{ label: SOMETHING_ELSE }])]}
+          choices={[...choices.map(({ label }) => (label === recommended ? { label, recommended: true } : { label })), ...(saying || signIn ? [] : [{ label: SOMETHING_ELSE }])]}
           onChoose={(label) => (label === SOMETHING_ELSE ? other() : void once(() => onChoose(label)))}
           answer={answer}
           onUndo={onUndo}
@@ -123,7 +133,7 @@ export function QuestionCall({ call, sessionId, open }: { call: ToolCall; sessio
   return (
     <div className="pt-2">
       <Boxed>
-        <QuestionCard question={question} onChoose={(choice) => answerQuestion(sessionId, { callId: question.callId, choice })} onElse={() => setAnswering({ sessionId, callId: question.callId, question: question.question })} />
+        <QuestionCard sessionId={sessionId} question={question} onChoose={(choice) => answerQuestion(sessionId, { callId: question.callId, choice })} onElse={() => setAnswering({ sessionId, callId: question.callId, question: question.question })} />
       </Boxed>
     </div>
   );
@@ -134,7 +144,7 @@ export function AnswerLine({ how, words, onChange, children }: { how: "chose" | 
   return (
     <div data-answer={how} className="flex min-w-0 flex-wrap items-center gap-2 type-ui text-text-secondary">
       <Icon name="checkmark" size="sm" />
-      <span className="min-w-0 wrap-anywhere">{how === "chose" ? `You chose ${words}` : `You said: ${words}`}</span>
+      <span className="min-w-0 wrap-anywhere">{how === "chose" ? (words === SIGNED_IN ? words : `You chose ${words}`) : `You said: ${words}`}</span>
       {onChange && (
         <Button variant="ghost" size="sm" onClick={onChange}>
           Change
@@ -160,7 +170,7 @@ export function ThreadQuestion({ message, threads }: { message: Message; threads
     return (
       question && (
         <Boxed key={`${message.id}${callId}`}>
-          <QuestionCard question={question} onChoose={(choice) => answerQuestion(threadId, { callId, choice })} onElse={() => setAnswering({ sessionId: threadId, callId, question: question.question })} />
+          <QuestionCard sessionId={threadId} question={question} onChoose={(choice) => answerQuestion(threadId, { callId, choice })} onElse={() => setAnswering({ sessionId: threadId, callId, question: question.question })} />
         </Boxed>
       )
     );

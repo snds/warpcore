@@ -37,11 +37,17 @@ instructions always win over a skill's. Chats only read: they don't run an integ
 
 The chat's integrations show by the message box. **Leave out** keeps one out of this chat until you name it.
 
+When your words are close to one of an integration's but don't match, the reply asks if you meant it. **Yes, always**
+makes those words count from now on, on this device. **Just this time** counts them in this chat. It asks once for each
+word, and never holds up the reply. Say you didn't want an integration, and it steps back for the rest of the chat.
+
 ## Accounts
 
 Some integrations connect to a service that needs an account. Press **Connect** on the integration's page and sign
 in with your browser, the way you usually do. **Sign out** keeps the integration. Its rules still hold: signing in
 doesn't make anything happen without asking.
+
+When a chat needs the account, it asks there. Sign in, and it goes on by itself. **Not now** goes on without it.
 
 When a sign-in runs out, **Reconnect** shows in the list and on its page. The account is also in **Connectors**.
 Deleting things through it is off until you allow it there.

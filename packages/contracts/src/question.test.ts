@@ -20,3 +20,14 @@ describe("one question for the person", () => {
     for (const bad of [{ callId: "c" }, { callId: "c", choice: "a", words: "b" }, { callId: "c", words: "  " }]) expect(AnswerQuestionRequest.safeParse(bad).success).toBe(false);
   });
 });
+
+describe("a sign-in", () => {
+  const ask = JSON.stringify({ integration: "motion", name: "Motion Lab", why: "Exporting a video needs an account" });
+  it("is the app's own question, with an answer for each way it ends", () => {
+    expect(questionIn([{ id: "1", name: "sign_in_to_integration", arguments: ask }])).toEqual({ callId: "1", question: "Sign in to Motion Lab?", choices: [{ label: "Signed in" }, { label: "Not now" }], signIn: { integration: "motion", why: "Exporting a video needs an account" } });
+    expect(questionIn([{ id: "1", name: "sign_in_to_integration", arguments: "null" }])).toBeNull();
+  });
+  it("can't be written by a model into a question of its own", () => {
+    expect(readQuestion({ question: "Sign in?", choices: ["Yes", "No"], signIn: { integration: "motion", why: "x" } })).not.toHaveProperty("signIn");
+  });
+});

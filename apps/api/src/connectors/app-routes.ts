@@ -47,7 +47,7 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     c.header("Referrer-Policy", "no-referrer");
     const back = new URL(c.req.url).searchParams;
     const from = apps?.startedFrom(back);
-    const page = from ? `/settings/integrations/${from}` : "/settings/connectors";
+    const page = from ?? "/settings/connectors";
     const done = await finish(back, c.get("identity").sub).catch(() => false);
     // On a server the sign-in took over Warpcore's own tab, so it goes straight back.
     return done ? c.redirect(page, 303) : c.html(signedInPage(false, page), 400);
@@ -58,7 +58,10 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
   }));
   app.post("/", with_(async (c, all, sub) => {
     const asked = AddAppRequest.safeParse(await body(c));
-    return asked.success ? c.json<AddAppResponse>(await all.add(sub, asked.data.url, asked.data.rules, asked.data.integration)) : says(c, 400, "invalid_request", BAD_ADDRESS);
+    if (!asked.success) return says(c, 400, "invalid_request", BAD_ADDRESS);
+    const { url, rules, chat, integration } = asked.data;
+    const back = chat ? `/c/${chat}` : integration && `/settings/integrations/${integration}`;
+    return c.json<AddAppResponse>(await all.add(sub, url, rules, back));
   }));
   app.post("/:id/sign-in", with_(async (c, all, sub) => c.json<AddAppResponse>(await all.signInAgain(sub, c.req.param("id")!))));
   app.patch("/:id", with_(async (c, all, sub) => {

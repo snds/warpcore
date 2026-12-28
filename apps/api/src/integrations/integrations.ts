@@ -1,3 +1,4 @@
+import type { NearMiss, NearMissAnswer } from "@warpcore/contracts/near-miss";
 import { IntegrationFit, PartFile } from "@warpcore/contracts/integration-fit";
 import { type AddIntegrationRequest, GalleryResponse, Integration, type IntegrationChanged, type IntegrationSettings, type IntegrationsResponse, Look, PartAsk } from "@warpcore/contracts/integrations";
 import { z } from "zod";
@@ -10,7 +11,19 @@ import type { SourcesEngine } from "../skill-sources/engine";
 
 const Listed = z.object({ integrations: z.array(Integration) });
 const Looked = z.object({ look: Look, phrases: Look.shape.phrases });
-const Fitting = z.object({ fit: IntegrationFit.nullable() });
+const Fitting = z.object({ fit: IntegrationFit.nullable(), set_aside: z.array(z.tuple([z.string(), z.string()])).default([]) });
+export type Fitting = z.infer<typeof Fitting>;
+type FitAsk = {
+  request: string;
+  project: string;
+  chat: string;
+  employer: boolean;
+  can_ask: "card" | "none";
+  /** Pairs of an integration and one of its phrases that this chat turned down. */
+  set_aside: [string, string][];
+  /** The request before this one and the pairs that led for it, so the engine can tell when this one corrects them. */
+  before: { request: string; led: [string, string][] } | null;
+};
 const Answer = z.object({ proposal: z.object({ id: z.string() }).nullable().optional(), asks: z.array(PartAsk).default([]), kept: z.array(z.string()).default([]) });
 
 /** The engine leaves a file alone for 3 seconds after it changes, so two quick switches would be refused. */
@@ -43,9 +56,14 @@ export class IntegrationsPort {
     return this.known.integrations;
   }
 
-  /** Which integration a request fits, by the engine's fixed rules. Null when none is on there. */
-  async fit(ask: { request: string; project: string; chat: string; employer: boolean; set_aside: [string, string][] }): Promise<IntegrationFit | null> {
-    return Fitting.parse(await this.engine.call("integrations_fit", { ...ask, can_ask: "none" })).fit;
+  /** Which integration a request fits, by the engine's fixed rules (null when none is on there), and what the chat has turned down by now. */
+  async fit(ask: FitAsk): Promise<Fitting> {
+    return Fitting.parse(await this.engine.call("integrations_fit", ask));
+  }
+
+  /** The person's answer to whether a term means an integration. `none`: they were asked, and haven't said. */
+  async answer(near: Pick<NearMiss, "term" | "phrase" | "integration">, chat: string, answer: NearMissAnswer | "none"): Promise<void> {
+    await this.engine.call("integrations_answer", { term: near.term, phrase: near.phrase, integration: near.integration, chat, answer });
   }
 
   /** What a part holds, from this device's own copy, so it reads the same offline. */

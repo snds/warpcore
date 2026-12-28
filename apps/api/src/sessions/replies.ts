@@ -13,6 +13,7 @@ import { writeNextSteps } from "./next-steps";
 import { rewriteDraft } from "./rewrite";
 import type { BudgetService, Choice } from "../budgets/service";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
+import { NEAR_MISS_CALL, type NearMiss } from "@warpcore/contracts/near-miss";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Queued, SessionStore } from "./store";
 import { ANSWER_RULE, answersText, askIn, ASKED_RULE, checkText, plainAnswers, PROJECTS_RULE, type Answer } from "./project-asks";
@@ -46,6 +47,8 @@ export type ChatTool = ToolDefinition & {
   allowed?: (session: Session) => boolean;
   /** Whether this call is kept on the saved message, for the app to draw from (the ask form). Default: not kept. */
   keepCall?: (args: string) => boolean;
+  /** What's kept in place of the call's own words, when the app fills in the rest. */
+  keepAs?: (args: string) => string;
   /** The person allows each call first: the app it goes to, and what it does there. */
   ask?: { app: string; action: string };
   /** An agent on its own plan, which can call nothing, may ask for it in writing. */
@@ -83,6 +86,8 @@ type Running = Reply & {
   tools: ChatTool[];
   /** How many times it may use them before it has to answer. */
   rounds: number;
+  /** A question this reply brings along: whether a term meant an integration. */
+  nearMiss: NearMissAsk | null;
   session: Session;
   /** Set in a project's own chat, which works through threads. */
   chat: Session | null;
@@ -115,6 +120,10 @@ type Running = Reply & {
 
 /** What an integration gives one reply: the rule its skills come under, the skills, and a way to open their files. */
 export type FitForChat = { rule: string; skills: string; tools: ChatTool[]; used: ChatIntegration[] };
+/** A question for the person, and what to do once a saved reply shows it. */
+export type NearMissAsk = { near: NearMiss; shown: () => Promise<void> };
+/** What fits the person's newest message. `earlier` is the one before it, which the newest may be correcting. */
+export type Fits = (identity: Identity, session: Session, newest: Pick<Message, "id" | "content">, earlier: Pick<Message, "id" | "content"> | null) => Promise<{ fit: FitForChat | null; ask: NearMissAsk | null } | null>;
 
 export type StartResult = { reply: Reply } | { work: string } | { refused: "work_unavailable"; message: string } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
 
@@ -165,7 +174,7 @@ export function sourcesBlock(sources: MessageSource[]): string {
   return sources.map((s, i) => `[${i + 1}] ${s.project ? `${s.project}: ` : ""}${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
-export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null, fits: ((identity: Identity, session: Session, request: string) => Promise<FitForChat | null>) | null = null) {
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null, fits: Fits | null = null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Suggested next steps still being written, by the reply's message id: asked for, they're waited on. */
@@ -338,9 +347,12 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const about = await threads!.about(reply.ownerSub, reply.chat).catch(() => null);
       if (about) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's repos and threads", about) });
     }
-    // An integration the person's newest words fit: its skills, and a tool for the files they point to.
-    const newest = reply.telling || reply.check ? undefined : [...messages].reverse().find((m) => m.role === "user" && m.status === "complete")?.content;
-    const fit = fits && newest && reply.identity ? await fits(reply.identity, reply.session, newest).catch(() => null) : null;
+    // An integration the person's newest words fit: its skills, and a tool for the files they point to. A choice they
+    // pressed isn't a new request, so the one it was about still counts.
+    const [newest, earlier] = reply.telling || reply.check ? [] : messages.filter((m) => m.role === "user" && m.status === "complete" && m.answered?.how !== "chose").slice(-2).reverse();
+    const found = fits && newest && reply.identity ? await fits(reply.identity, reply.session, newest, earlier ?? null).catch(() => null) : null;
+    reply.nearMiss = found?.ask ?? null;
+    const fit = found?.fit;
     if (fit) {
       head.push({ role: "system", content: fit.rule });
       prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: fit.skills });
@@ -387,18 +399,21 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
 
     const save = async (status: Message["status"]) => {
       const saved = await saveMessage(status);
+      if (saved && reply.nearMiss) await reply.nearMiss.shown().catch((err) => console.error(`noting an integration question failed: ${err instanceof Error ? err.name : "unknown"}`));
       await dropDraft(reply);
       return saved;
     };
-    const saveMessage = (status: Message["status"]) =>
-      store.append(reply.ownerSub, reply.sessionId, {
+    const saveMessage = (status: Message["status"]) => {
+      const near = reply.nearMiss && { id: randomUUID(), name: NEAR_MISS_CALL, arguments: JSON.stringify(reply.nearMiss.near) };
+      const toolCalls = near ? [...kept, near] : kept;
+      return store.append(reply.ownerSub, reply.sessionId, {
         role: "assistant",
         content,
         status,
         alias: reply.alias,
         model: route?.model ?? null,
         routing: route?.routing ?? null,
-        toolCalls: kept.length ? kept : null,
+        toolCalls: toolCalls.length ? toolCalls : null,
         threads: linked.length ? linked : null,
         inputTokens: usage?.inputTokens ?? null,
         outputTokens: usage?.outputTokens ?? null,
@@ -406,6 +421,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         costUsd: usage ? (usage.costUsd ?? 0).toFixed(6) : null,
         sources: reply.sources,
       });
+    };
 
     // Usage adds up over the rounds of one reply.
     const add = (more: Usage) => {
@@ -469,7 +485,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           const id = call.id || randomUUID();
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
           const tool = offered.find((t) => t.name === call.name);
-          if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: call.arguments });
+          if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: tool.keepAs?.(call.arguments) ?? call.arguments });
           const answer = tool?.ask ? await allowed(reply, id, tool.ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
@@ -782,6 +798,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         only: null,
         tools: chatTools.filter((tool) => tool.allowed?.(session) ?? true),
         rounds: MAX_TOOL_ROUNDS,
+        nearMiss: null,
         session,
         chat,
         forAsks,

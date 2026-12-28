@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ADD COLUMN "integration_talk" jsonb;
