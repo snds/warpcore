@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { Question } from "./question-shape";
 
-/** How something one project asked of another stands. The last four are ends. */
-export const ProjectAskState = z.enum(["draft", "sent", "working", "needs_you", "answered", "cant", "declined", "taken_back"]);
+/** How something one project asked of another stands. The last five are ends. */
+export const ProjectAskState = z.enum(["draft", "sent", "working", "needs_you", "answered", "cant", "no_answer", "declined", "taken_back"]);
 export type ProjectAskState = z.infer<typeof ProjectAskState>;
 export const OPEN_ASK_STATES = ["draft", "sent", "working", "needs_you"] as const satisfies readonly ProjectAskState[];
 export const isAskOpen = (state: ProjectAskState) => (OPEN_ASK_STATES as readonly string[]).includes(state);
@@ -37,3 +37,16 @@ export type AllowAskRequest = z.infer<typeof AllowAskRequest>;
 /** Whether two projects may ask each other. It holds for both directions. */
 export const AskEachOther = z.enum(["always", "ask", "never"]);
 export type AskEachOther = z.infer<typeof AskEachOther>;
+
+/** GET /api/projects/:id/links: every project this one can work with, and what each may do. */
+export const ProjectLink = z.object({
+  project: Named,
+  asks: AskEachOther,
+  /** Its chats may read this project's notes. */
+  reads: z.boolean(),
+});
+export type ProjectLink = z.infer<typeof ProjectLink>;
+export const ProjectLinksResponse = z.object({ links: z.array(ProjectLink) });
+/** PUT /api/projects/:id/links/:other. */
+export const ChangeLinkRequest = z.object({ asks: AskEachOther.optional(), reads: z.boolean().optional() }).strict();
+export type ChangeLinkRequest = z.infer<typeof ChangeLinkRequest>;

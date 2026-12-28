@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ChatWork } from "../tasks/chat-work";
 import { starterOf } from "@warpcore/contracts/starters";
 import { starterRule } from "./starter-rule";
-import { staysHere, type Citation, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
+import { staysHere, type MessageSource, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
 import type { BudgetUse, ChatBudget } from "@warpcore/contracts/budgets";
 import type { Brains } from "../brain/service";
 import { GatewayError, onlyAgents, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
@@ -15,7 +15,7 @@ import type { BudgetService, Choice } from "../budgets/service";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Queued, SessionStore } from "./store";
-import { ANSWER_RULE, answersText, askIn, ASKED_RULE, plainAnswers, PROJECTS_RULE, type Answer } from "./project-asks";
+import { ANSWER_RULE, answersText, askIn, ASKED_RULE, checkText, plainAnswers, PROJECTS_RULE, type Answer } from "./project-asks";
 import { linksOf, plainReport, PROJECT_CHAT_RULE, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
 import { tracer } from "../telemetry";
 
@@ -73,7 +73,7 @@ type Running = Reply & {
   /** The conversation's project: its notes are the ones read. Null reads the person's own workspace. */
   projectId: string | null;
   /** The notes this reply is given, kept on its message. */
-  sources: Citation[] | null;
+  sources: MessageSource[] | null;
   /** Work conversations never reach a hosted provider (dec-08). */
   localOnly: boolean;
   /** Who may answer, by the chat's budget. Null: anyone, in the order in Settings. */
@@ -85,6 +85,8 @@ type Running = Reply & {
   chat: Session | null;
   /** Threads that stopped, when that's what it tells the person about and nobody asked. */
   telling: Told | null;
+  /** Another project's ask that went silent: this turn finds out why. */
+  check: { id: string; words: string } | null;
   /** What other projects asked that this turn is about. */
   forAsks: string[];
   /** The person spoke first: this one goes without a word, and what it would have told is told after. */
@@ -148,11 +150,13 @@ export function contextFor(messages: Message[]): ChatMessage[] {
  */
 /** How many notes a reply is given at most, and how much of the question looks for them. */
 const SOURCES = 3;
+/** From each other project whose notes this one may read. */
+const LENT_SOURCES = 2;
 const QUESTION_CHARS = 2_000;
 
 /** The notes as one quoted block: each numbered, with where it is, so the model can say which it used. */
-export function sourcesBlock(sources: Citation[]): string {
-  return sources.map((s, i) => `[${i + 1}] ${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
+export function sourcesBlock(sources: MessageSource[]): string {
+  return sources.map((s, i) => `[${i + 1}] ${s.project ? `${s.project}: ` : ""}${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
 export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null) {
@@ -262,7 +266,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
    * T2.6: the notes that answer the person's newest message. A conversation in a project reads that project's notes
    * only; one in no project reads the person's own workspace only, never a project's. Never fails a reply.
    */
-  async function notesFor(reply: Running, messages: Message[]): Promise<Citation[] | null> {
+  async function notesFor(reply: Running, messages: Message[]): Promise<MessageSource[] | null> {
     if (!brains || !reply.identity) return null;
     const question = [...messages].reverse().find((m) => m.role === "user" && m.status === "complete")?.content.slice(0, QUESTION_CHARS);
     if (!question) return null;
@@ -271,7 +275,18 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const items = reply.projectId === null ? (await brain.notes(null)).map((n) => n.itemId) : undefined;
       if (items?.length === 0) return null;
       const { sources } = await brain.context({ question, projectId: reply.projectId, items, limit: SOURCES });
-      return sources.length > 0 ? sources : null;
+      // Projects that let this one read their notes add theirs after its own, each under its name (T7).
+      const lent = threads && reply.projectId ? await threads.between.readsFrom(reply.ownerSub, reply.projectId) : [];
+      const theirs = await Promise.all(
+        lent.map(({ id, name }) =>
+          brain.context({ question, projectId: id, limit: LENT_SOURCES }).then(
+            (r) => r.sources.map((it) => ({ ...it, project: name })),
+            () => [],
+          ),
+        ),
+      );
+      const all = [...sources, ...theirs.flat().slice(0, SOURCES)];
+      return all.length > 0 ? all : null;
     } catch (err) {
       console.error(`reading notes for a reply failed: ${err instanceof Error ? err.name : "unknown"}`);
       return null;
@@ -332,6 +347,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       head.push({ role: "system", content: ANSWER_RULE });
       prompt.push({ role: "user", content: answersText(reply.telling.answers) });
     }
+    if (reply.check) prompt.push({ role: "user", content: checkText(reply.check.words) });
     // A chip above the box began this chat: how to help the person begin.
     const starting = starterRule(messages);
     if (starting) head.push({ role: "system", content: starting });
@@ -681,8 +697,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       };
     },
 
-    async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null, opts: { resume?: boolean; budgetId?: string; use?: BudgetUse; telling?: Running["telling"] } = {}): Promise<StartResult> {
-      if (opts.telling || !threads) return self.begin(ownerSub, sessionId, alias, identity, opts);
+    async start(ownerSub: string, sessionId: string, alias: string, identity: Identity | null = null, opts: { resume?: boolean; budgetId?: string; use?: BudgetUse; telling?: Running["telling"]; check?: Running["check"] } = {}): Promise<StartResult> {
+      if (opts.telling || opts.check || !threads) return self.begin(ownerSub, sessionId, alias, identity, opts);
       answering.add(sessionId);
       try {
         // The person comes first: a chat telling them about its threads stops, and tells them after.
@@ -699,7 +715,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       }
     },
 
-    async begin(ownerSub: string, sessionId: string, alias: string, identity: Identity | null, opts: { resume?: boolean; budgetId?: string; use?: BudgetUse; telling?: Running["telling"] }): Promise<StartResult> {
+    async begin(ownerSub: string, sessionId: string, alias: string, identity: Identity | null, opts: { resume?: boolean; budgetId?: string; use?: BudgetUse; telling?: Running["telling"]; check?: Running["check"] }): Promise<StartResult> {
       const known = gateway?.aliases().find((a) => a.alias === alias);
       if (!known) return { refused: "unknown_alias" };
       const session = await store.get(ownerSub, sessionId);
@@ -708,14 +724,14 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       if (session.partition === "work" && !staysHere(known)) return { refused: "not_local" };
       const messages = await store.messages(ownerSub, sessionId, { after: Math.max(0, session.lastSeq - CONTEXT_TURNS) });
       // Partial replies don't count, so a reply that was cut off or stopped can simply be tried again.
-      if (!opts.telling && messages?.filter((m) => m.status === "complete").at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
+      if (!opts.telling && !opts.check && messages?.filter((m) => m.status === "complete").at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
       const chat = threads && session.kind === "project_chat" ? session : null;
       const told = opts.telling;
       const newest = messages?.at(-1);
-      const ask = chat && !told ? await threads!.between.forTurn(sessionId, newest) : null;
-      const forAsks = !chat ? [] : told ? [...new Set([...told.reports.flatMap((it) => it.forAsk ?? []), ...(await threads!.between.parentsOf(told.answers.map((it) => it.askId)))])] : ask ? [ask] : [];
+      const ask = chat && !told && !opts.check ? await threads!.between.forTurn(sessionId, newest) : null;
+      const forAsks = !chat ? [] : told ? [...new Set([...told.reports.flatMap((it) => it.forAsk ?? []), ...(await threads!.between.parentsOf(told.answers.map((it) => it.askId)))])] : opts.check ? [opts.check.id] : ask ? [ask] : [];
       // Work begun in a project's chat before it had threads is finished there.
-      const inWork = session.repo !== null && !opts.telling && work?.takes(session) === true && (!chat || (await work.under(sessionId)));
+      const inWork = session.repo !== null && !opts.telling && !opts.check && work?.takes(session) === true && (!chat || (await work.under(sessionId)));
       // Nothing awaits between this check and registering the reply, so two devices can't both start.
       if (activeBySession.has(sessionId)) return { refused: "conflict" };
       // A chat about a repo: an agent does what's asked, in a copy of it, and answers here when it stops.
@@ -751,6 +767,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         chat,
         forAsks,
         telling: opts.telling ?? null,
+        check: opts.check ?? null,
         steppedAside: false,
         message: null,
         goesOn: false,
@@ -812,6 +829,26 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     },
 
     /** At start-up: what threads came to while nobody could be told. */
+    /**
+     * Asks another project went silent on (coordination canvas, "No answer"): what may be stuck is let go once, and
+     * failing that its chat is asked how it stands. Still silent after that, the chat that asked hears so.
+     */
+    async checkAsks(): Promise<void> {
+      for (const ask of (await threads?.between.silent()) ?? []) {
+        if (activeBySession.has(ask.chatId) || answering.has(ask.chatId) || telling.has(ask.chatId)) continue;
+        if (ask.checked) {
+          await threads!.between.giveUp(ask.ownerSub, ask.id);
+          continue;
+        }
+        await threads!.between.checked(ask.id);
+        if ((await tell(ask.ownerSub, ask.chatId)) || (await drainIdle(ask.ownerSub, ask.chatId, null))) continue;
+        const known = gateway?.aliases().map((it) => it.alias) ?? [];
+        const last = await store.lastAlias(ask.chatId);
+        const alias = last && known.includes(last) ? last : known[0];
+        if (alias) await self.start(ask.ownerSub, ask.chatId, alias, null, { check: { id: ask.id, words: ask.words } });
+      }
+    },
+
     async catchUp(): Promise<void> {
       if (!threads) return;
       const chats = await threads.recover();

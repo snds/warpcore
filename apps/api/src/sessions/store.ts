@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { searchWords, type Citation, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { searchWords, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
@@ -21,7 +21,7 @@ export type NewMessage = {
   inputTokens?: number | null;
   outputTokens?: number | null;
   costUsd?: string | null;
-  sources?: Citation[] | null;
+  sources?: MessageSource[] | null;
   replyToId?: string | null;
   replyExcerpt?: string | null;
   about?: LineNote | null;

@@ -49,6 +49,9 @@ import { wordsFor } from "../tasks/task-block";
 const ProjectMarkDialog = lazy(() =>
   import("./project-mark").then((m) => ({ default: m.ProjectMarkDialog })),
 );
+const ProjectLinks = lazy(() =>
+  import("./project-links").then((m) => ({ default: m.ProjectLinks })),
+);
 const RenameProjectDialog = lazy(() =>
   import("./project-mark").then((m) => ({ default: m.RenameProjectDialog })),
 );
@@ -76,6 +79,10 @@ const ABOUT: Record<
   context: {
     icon: "folder--open",
     description: "Where its memory, handoff and artifacts live.",
+  },
+  links: {
+    icon: "link",
+    description: "What this project and your others may do together.",
   },
   connectors: {
     icon: "plug",
@@ -397,6 +404,11 @@ export function ProjectSettingsPage({
           {open === "instructions" && <ProjectInstructions project={project} />}
           {open === "repos" && <ProjectRepos project={project} />}
           {open === "context" && <ProjectContextSection project={project} />}
+          {open === "links" && (
+            <Suspense fallback={<Skeleton variant="row" />}>
+              <ProjectLinks project={project} />
+            </Suspense>
+          )}
           {open === "connectors" && (
             <ProjectConnectors
               project={project}

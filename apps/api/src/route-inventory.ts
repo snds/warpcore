@@ -189,6 +189,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/projects/:id/context/move": viewer,
   "GET /api/projects/:id": viewer,
   "PATCH /api/projects/:id": viewer,
+  "GET /api/projects/:id/links": viewer,
+  "PUT /api/projects/:id/links/:other": viewer,
   "POST /api/projects/:id/chat": viewer,
   "DELETE /api/projects/:id": viewer,
 

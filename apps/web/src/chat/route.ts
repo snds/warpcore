@@ -13,13 +13,14 @@ export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "m
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** A project's settings sections, in order. */
-export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "connectors", "notifications", "automations", "danger"] as const;
+export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "links", "connectors", "notifications", "automations", "danger"] as const;
 export type ProjectSettingsSection = (typeof PROJECT_SETTINGS_SECTIONS)[number];
 export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   general: "General",
   instructions: "Instructions",
   repos: "Repos and folders",
   context: "Context",
+  links: "Linked projects",
   connectors: "Connectors",
   notifications: "Notifications",
   automations: "Automations",

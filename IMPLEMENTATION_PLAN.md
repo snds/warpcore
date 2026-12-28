@@ -464,7 +464,7 @@ Deliverable: projects linked by type, with requests and deliveries, and workers 
 | # | Item | Depends on | Days |
 |---|---|---|---|
 | T7.1 | Phase start | T1.2, T0.6 | 0.5 |
-| T7.2 | Typed links (uses, feeds, shares repo, related) and what crosses by default (K25) | T7.1, T2.2; Synapse L8.9 | 2 |
+| T7.2 | Typed links (uses, feeds, shares repo, related) and what crosses by default (K25). Project Settings, Linked projects says whether two projects ask each other and whether one reads the other's notes; the types, and reading files, are left | T7.1, T2.2; Synapse L8.9 | 2 |
 | T7.3 | Requests and deliveries, at most 5 waiting per link. Asking and answering between project chats is built (`apps/api/src/sessions/project-asks.ts`): the draft, Allow once or Always, the states, questions passed on, taking back. Agents at work in a repo can't ask yet | T7.2, T5.2 | 3 |
 | T7.4 | Workers in the linked project run under its own rules and claims | T7.3, T5.3 | 2 |
 | T7.5 | A log of every crossing; linked answers name their source project. Answers name it ("First from Synapse"); the log is left | T7.2 | 1 |
