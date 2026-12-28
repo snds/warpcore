@@ -20,7 +20,7 @@ workspace admin has to approve it. To use an app you made in Linear instead, ope
 ## Keep your server's workspace up to date
 
 If your workspace is a repo on GitHub, your server can keep its own copy. It looks for changes every five minutes.
-It only reads: what you change on the server stays there.
+What you change on the server stays there, unless you turn on saving.
 
 - **In the Mac or Windows app:** press **Connect** beside **Workspace repo**. The app has to be signed in to your
   server and to GitHub.
@@ -29,6 +29,12 @@ It only reads: what you change on the server stays there.
 
 **This computer's integrations aren't on GitHub yet** means its list was never saved to the repo. Save it there,
 then press **Try again**.
+
+### Save changes to GitHub
+
+Open **…** beside **Workspace repo** and pick **Save changes to GitHub**. Get a key on GitHub's page, pick only your
+workspace repo there, and paste the key. Turning something off is saved by itself. Anything new or updated waits: press
+**Review**, then merge it on GitHub to say yes, or close it to say no. If you say no, your server takes it out too.
 
 **Disconnect** stops the updates. Your server keeps the copy it has.
 

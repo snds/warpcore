@@ -116,3 +116,13 @@ export function mergeLock(base: string, ours: string, theirs: string): MergedLoc
   const text = `${JSON.stringify({ version, ...(rest.sources ? { sources: rest.sources } : {}), ...(stack ? { stack } : {}), ...rest }, null, 2)}\n`;
   return { text, settled };
 }
+
+/** Whether two lists say the same, however they're written. No file and an empty list are the same. */
+export function sameLock(a: string, b: string): boolean {
+  const read = (text: string): Json => {
+    const { version: _, ...it } = (text.trim() ? JSON.parse(text) : {}) as Fields;
+    const sorted = (v: Json | undefined) => (Array.isArray(v) ? [...v].sort((x, y) => ((idOf(x) ?? "") < (idOf(y) ?? "") ? -1 : 1)) : []);
+    return { ...it, stack: it.stack ?? [["workspace"]], ...Object.fromEntries(["sources", "entries", "integrations"].map((key) => [key, sorted(it[key])])) };
+  };
+  return same(read(a), read(b));
+}

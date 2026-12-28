@@ -70,7 +70,7 @@ const HOSTED = "https://mcp.example.com/mcp";
 const account = (more: object = {}) => ({ id: "00000000-0000-4000-8000-000000000001", name: "Motion Lab", url: HOSTED, listed: false, enabled: true, state: "connected", rules: { read: "ask", change: "ask", delete: "never" }, abilities: [], addedAt: days(1), changedAt: days(1), ...more });
 const SIGNS_IN = integration("motion-lab", "Motion Lab", { parts: [part("Motion guide", "skill", "reads"), part("Motion server", "connection", "sends", { url: HOSTED })] });
 
-type World = { integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; asked: { call: string; body: unknown }[] };
+type World = { integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; repo?: object; asked: { call: string; body: unknown }[] };
 async function open(page: Page, at = "/settings/integrations", more: Partial<World> = {}) {
   const world: World = {
     integrations: [integration("openui", "OpenUI", { description: "Builds apps, chats, and dashboards" }), FORMS, MOTION, integration("page-kit", "Page Kit", { on: false })],
@@ -89,6 +89,7 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     if (path.startsWith("/integrations") && method !== "GET") world.asked.push({ call: `${method} ${path}`, body: r.request().postDataJSON() });
     if (path === "/health") return json({ ok: true });
     if (path === "/me") return json({ identity: { email: "owner@example.com", sub: "owner" } });
+    if (path === "/workspace-repo" && world.repo) return json(world.repo);
     if (path === "/aliases") return json({ aliases: [] });
     if (path === "/sessions") return json({ sessions: [] });
     if (path === "/projects") return json({ projects: [] });
@@ -159,6 +160,18 @@ test.describe("desktop", () => {
     expect(world.asked).toEqual([{ call: "POST /connectors/apps", body: { url: HOSTED, integration: "motion-lab" } }]);
     await at.getByRole("button", { name: "Sign out" }).click();
     await expect(at).toContainText("Not connected");
+  });
+
+  test("on a server, a change that waits for an OK says so at the top, and opens on GitHub", async ({ page }) => {
+    const waiting = [4, 5].map((n) => ({ link: `https://github.com/ana/notes/pull/${n}` }));
+    await open(page, undefined, { repo: { state: "on", busy: false, repo: "ana/notes", offer: null, publicKey: null, key: null, syncedAt: days(0), trouble: null, saves: { busy: false, waiting, trouble: null, why: [] } } });
+    await expect(page.getByText("2 changes need your OK")).toBeVisible();
+    await clean(page);
+    await shot(page, "waiting");
+    await page.context().route("https://github.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Pull</title>" }));
+    const opened = page.context().waitForEvent("page");
+    await page.getByRole("button", { name: "Review on GitHub" }).click();
+    expect((await opened).url()).toBe("https://github.com/ana/notes/pull/4");
   });
 
   test("a sign-in that ran out says so in the list", async ({ page }) => {

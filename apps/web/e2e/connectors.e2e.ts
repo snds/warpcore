@@ -36,7 +36,7 @@ async function open(page: Page, more: Partial<World> = {}) {
     }
     if (path === "/this-computer/tools/github/sign-in") world.gitHub = gitHub({ state: "waiting", accounts: [], code: "AB12-CD34" });
     if (path.startsWith("/this-computer/tools")) return json({ github: world.gitHub, synapse: "on" });
-    const repoPath = /^(?:\/this-computer)?\/workspace-repo(\/sync)?$/.exec(path);
+    const repoPath = /^(?:\/this-computer)?\/workspace-repo(\/sync|\/saves)?$/.exec(path);
     if (repoPath && world.repo) {
       world.repo = world.onRepo?.(method, repoPath[1] ?? "") ?? world.repo;
       return json(world.repo);
@@ -168,6 +168,42 @@ test.describe("desktop", () => {
       await expect(row(page, "workspace-repo")).toContainText(words);
       await expect(page.getByRole("button", { name: /Workspace repo$/ }).filter({ hasText: /Reconnect|Try again/ })).toHaveCount(button ? 1 : 0);
     }
+  });
+
+  test("changes on the server are saved with a key from GitHub, and what needs an OK opens on GitHub", async ({ page }) => {
+    const saves = (more: object = {}) => copied({ saves: { busy: false, waiting: [], trouble: null, why: [], ...more } });
+    const world = await open(page, { here: false, repo: copied(), onRepo: (method, path) => (path === "/saves" ? (method === "DELETE" ? copied() : saves({ waiting: [{ link: "https://github.com/ana/notes/pull/4" }] })) : undefined) });
+    const menu = async (name: string) => {
+      await row(page, "workspace-repo").hover();
+      await row(page, "workspace-repo").getByRole("button", { name: /More/ }).click();
+      await page.getByRole("menuitem", { name }).click();
+    };
+    await menu("Save changes to GitHub");
+    const dialog = page.getByRole("dialog", { name: "Save changes to GitHub" });
+    await expect(dialog.getByRole("link", { name: "Get a key on GitHub" })).toHaveAttribute("href", /personal-access-tokens\/new\?name=Warpcore\+server&target_name=ana&expires_in=365&actions=write&pull_requests=read$/);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toContainText("Paste the key.");
+    await clean(page);
+    await dialog.getByLabel("Key from GitHub", { exact: true }).fill("github_pat_example0000000000");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(row(page, "workspace-repo")).toContainText("1 change needs your OK");
+    await clean(page);
+    await page.context().route("https://github.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Pull</title>" }));
+    const opened = page.context().waitForEvent("page");
+    await page.getByRole("button", { name: "Review Workspace repo" }).click();
+    expect((await opened).url()).toBe("https://github.com/ana/notes/pull/4");
+
+    for (const [more, words, button] of [[{ trouble: "token" }, "GitHub needs a new key to save", "New key"], [{ trouble: "failed" }, "a change wasn't saved", "Try again"], [{ trouble: "refused", why: ["It's too big to save from here."] }, "a change wasn't saved", "See why"]] as const) {
+      world.repo = saves(more);
+      await page.reload();
+      await expect(row(page, "workspace-repo")).toContainText(words);
+      await expect(page.getByRole("button", { name: `${button} Workspace repo` })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "See why Workspace repo" }).click();
+    await expect(page.getByRole("dialog", { name: "A change wasn't saved" })).toContainText("It's too big to save from here.");
+    await page.getByRole("button", { name: "Done" }).click();
+    await menu("Stop saving to GitHub");
+    await expect(row(page, "workspace-repo")).toContainText("ana/notes · updated Dec 1");
   });
 
   test("a sign-in that's ending asks for one thing, and GitHub's sign-in shows its code until it's done", async ({ page }) => {

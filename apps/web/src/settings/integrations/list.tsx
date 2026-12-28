@@ -10,6 +10,9 @@ import { FindLists } from "./find";
 import { accountOf, hosted, useAccounts, useSignIn } from "./accounts";
 import { notReady, Tile } from "./shared";
 import { changeIntegration, useIntegrations } from "./store";
+import { WaitingForOk } from "../workspace-repo";
+import { onThisComputer } from "../../shell/projects";
+import { useViewer } from "../../shell/status";
 import { wordsFor } from "../models/words";
 import { pausedParts, shortLocation, updatesOf } from "./words";
 
@@ -65,6 +68,7 @@ function IntegrationRow({ i, onProblem }: { i: Integration; onProblem: (words: s
 /** Settings › Integrations (canvas approved 2026-12-27): what's been added, in the order it was. With nothing added, it opens on the lists to add from. */
 export function IntegrationsList() {
   const { phone } = useAppFrame();
+  const here = onThisComputer(useViewer());
   const state = useIntegrations();
   const [problem, setProblem] = useState<string | null>(null);
   const waiting = notReady(state);
@@ -86,6 +90,7 @@ export function IntegrationsList() {
     <div className="flex flex-col gap-6">
       {phone && <DetailChrome title="Integrations" back={{ onBack: () => goBack(settingsPath()), label: "Back to Settings" }} actions={<FloatButton size="l" icon="add" label="Add an integration" onClick={() => navigate(FIND)} />} />}
       {problem && <Banner tone="critical" size="compact" title="That didn't change" body={problem} />}
+      {!here && <WaitingForOk />}
       {updates.waiting.length > 0 && (
         <Banner
           tone={updates.decide.length ? "warning" : "info"}

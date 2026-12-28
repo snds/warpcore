@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { AdaptiveDialog, Button, CodeBlock, ConfirmDialog, DropdownMenuItem, Icon, StatusLabel, TextField } from "@unicron/ui";
+import { AdaptiveDialog, Banner, Button, CodeBlock, ConfirmDialog, DropdownMenuItem, Icon, SecretField, StatusLabel, TextField } from "@unicron/ui";
 import { WorkspaceRepo, WorkspaceRepoName } from "@warpcore/contracts/workspace-repo";
 import { apiRequest } from "../chat/api";
 import { useFieldCheck } from "../layout/field-check";
-import { meta, rowTime } from "../shell/format";
+import { counted, meta, rowTime } from "../shell/format";
 import type { ConnectorRow } from "./connector-settings";
 import { wordsFor } from "./models/words";
 
@@ -22,20 +22,49 @@ function lineFor(it: WorkspaceRepo): ReactNode {
   if (it.trouble === "no-access") return <StatusLabel state="needs-you">{it.state === "on" ? `${it.repo} · GitHub no longer has the key` : `${it.repo} · GitHub needs the key`}</StatusLabel>;
   if (it.trouble === "failed") return <StatusLabel state="failed">{`${it.repo} · couldn't update`}</StatusLabel>;
   if (it.trouble === "unreachable") return <StatusLabel state="paused">{`${it.repo} · can't reach GitHub`}</StatusLabel>;
+  const saves = it.saves;
+  if (saves?.waiting.length) return <StatusLabel state="needs-you">{needsOk(saves.waiting.length)}</StatusLabel>;
+  if (saves?.trouble === "token") return <StatusLabel state="needs-you">{`${it.repo} · GitHub needs a new key to save`}</StatusLabel>;
+  if (saves?.trouble) return <StatusLabel state="failed">{`${it.repo} · a change wasn't saved`}</StatusLabel>;
+  if (saves?.busy) return <StatusLabel state="working">{`Saving to ${it.repo}`}</StatusLabel>;
   return meta(it.repo, it.syncedAt && `updated ${rowTime(it.syncedAt)}`);
+}
+
+const needsOk = (n: number) => `${counted(n, "change")} ${n === 1 ? "needs" : "need"} your OK`;
+/** A link the way the page's own links open: in the browser, from the desktop app too. */
+const openPage = (href: string) => Object.assign(document.createElement("a"), { href, target: "_blank", rel: "noreferrer noopener" }).click();
+
+/** On Settings › Integrations: what was added or updated on this server and waits on GitHub. */
+export function WaitingForOk() {
+  const [links, setLinks] = useState<string[]>([]);
+  useEffect(() => {
+    apiRequest(WorkspaceRepo, "/workspace-repo").then((it) => setLinks(it.saves?.waiting.map((one) => one.link) ?? []), () => {});
+  }, []);
+  if (!links.length) return null;
+  return (
+    <Banner
+      tone="warning"
+      title={needsOk(links.length)}
+      action={
+        <Button size="sm" variant="secondary" onClick={() => openPage(links[0]!)}>
+          Review on GitHub
+        </Button>
+      }
+    />
+  );
 }
 
 /** Its row, and whatever dialog is open. No row where the server can't keep one, or for someone who isn't an owner. */
 export function useWorkspaceRepo(here: boolean): { row: ConnectorRow | null; dialogs: ReactNode } {
   const path = here ? "/this-computer/workspace-repo" : "/workspace-repo";
   const [it, setIt] = useState<WorkspaceRepo | null>(null);
-  const [open, setOpen] = useState<null | "repo" | "key" | "disconnect">(null);
+  const [open, setOpen] = useState<null | "repo" | "key" | "disconnect" | "saves" | "why">(null);
   const [pressed, setPressed] = useState(false);
   const read = () => apiRequest(WorkspaceRepo, path).then(setIt, () => {});
   useEffect(() => {
     void read();
   }, [path]);
-  const busy = it?.busy === true;
+  const busy = it?.busy === true || it?.saves?.busy === true;
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(() => void read(), LOOK_MS);
@@ -62,6 +91,11 @@ export function useWorkspaceRepo(here: boolean): { row: ConnectorRow | null; dia
     if ((it.state === "off" || it.key) && one) return { label: urgent ? "Reconnect" : "Connect", urgent, busy: working, onClick: () => connect(one) };
     if (it.state === "off" && !here) return { label: "Connect", urgent: false, onClick: () => setOpen("repo") };
     if (it.trouble === "failed" || (it.trouble === "unreachable" && it.state === "waiting")) return { label: "Try again", urgent: true, busy: working, onClick: sync };
+    const saves = it.trouble ? null : it.saves;
+    if (saves?.waiting.length) return { label: "Review", urgent: true, onClick: () => openPage(saves.waiting[0]!.link) };
+    if (saves?.trouble === "token") return { label: "New key", urgent: true, onClick: () => setOpen("saves") };
+    if (saves?.trouble === "refused" && saves.why.length) return { label: "See why", urgent: true, onClick: () => setOpen("why") };
+    if (saves?.trouble) return { label: "Try again", urgent: true, busy: working, onClick: sync };
     return undefined;
   };
   // A computer with no workspace of its own has nothing to connect.
@@ -81,6 +115,12 @@ export function useWorkspaceRepo(here: boolean): { row: ConnectorRow | null; dia
             <DropdownMenuItem onClick={sync}>
               <Icon name="renew" />
               Update now
+            </DropdownMenuItem>
+          )}
+          {it.state === "on" && (
+            <DropdownMenuItem onClick={() => (it.saves ? void act(apiRequest(WorkspaceRepo, `${path}/saves`, undefined, "DELETE")) : setOpen("saves"))}>
+              <Icon name={it.saves ? "cloud--offline" : "cloud--upload"} />
+              {it.saves ? "Stop saving to GitHub" : "Save changes to GitHub"}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem variant="destructive" onClick={() => setOpen("disconnect")}>
@@ -114,6 +154,19 @@ export function useWorkspaceRepo(here: boolean): { row: ConnectorRow | null; dia
           }}
           onClose={() => setOpen(null)}
         />
+      )}
+      {open === "saves" && it.repo && (
+        <SaveChanges
+          repo={it.repo}
+          onClose={() => setOpen(null)}
+          onToken={async (token) => {
+            setIt(await apiRequest(WorkspaceRepo, `${path}/saves`, { token }));
+            setOpen(null);
+          }}
+        />
+      )}
+      {open === "why" && it.saves && (
+        <AdaptiveDialog open size="question" title="A change wasn't saved" description={it.saves.why.join(" ")} onOpenChange={(next) => !next && setOpen(null)} footer={<Button onClick={() => setOpen(null)}>Done</Button>} />
       )}
       <ConfirmDialog
         open={open === "disconnect"}
@@ -179,6 +232,66 @@ function PickRepo({ onClose, onPicked }: { onClose: () => void; onPicked: (repo:
         }}
       >
         <TextField label="Repo on GitHub" autoFocus spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="owner/name" value={repo} error={error ?? (asked && !fits ? "Use owner/name, like ana/notes." : undefined)} onChange={(e) => { setRepo(e.target.value); setError(null); }} readOnly={busy} />
+      </form>
+    </AdaptiveDialog>
+  );
+}
+
+/** GitHub's page for a new token, filled in as far as it lets a link do. The repo is the person's to pick there. */
+const newToken = (repo: string) => `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: "Warpcore server", target_name: repo.split("/")[0]!, expires_in: "365", actions: "write", pull_requests: "read" })}`;
+
+function SaveChanges({ repo, onClose, onToken }: { repo: string; onClose: () => void; onToken: (token: string) => Promise<void> }) {
+  const formId = useId();
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { asked, pass } = useFieldCheck(formId);
+  const save = async () => {
+    if (busy || !pass(token.trim() !== "")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onToken(token.trim());
+    } catch (err) {
+      setError(wordsFor(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <AdaptiveDialog
+      open
+      size="form"
+      title="Save changes to GitHub"
+      description="Anything new or updated waits for your OK on GitHub."
+      onOpenChange={(open) => !open && onClose()}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} loading={busy}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        aria-label="Save changes to GitHub"
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <p className="type-body text-text-secondary">
+          <a className="underline" href={newToken(repo)} target="_blank" rel="noreferrer noopener">
+            Get a key on GitHub
+          </a>{" "}
+          for {repo} only, then paste it here.
+        </p>
+        <SecretField mode="edit" label="Key from GitHub" value={token} onChange={(next) => { setToken(next); setError(null); }} disabled={busy} required error={error ?? (asked && !token.trim() ? "Paste the key." : undefined)} />
       </form>
     </AdaptiveDialog>
   );

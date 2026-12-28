@@ -7,10 +7,11 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import type { WorkspaceRepo } from "@warpcore/contracts/workspace-repo";
 import type { AccessVariables } from "../access";
 import { createWorkspaceForServer } from "./from-computer";
+import { JobFailed } from "./job";
 import { workspaceRepoRoutes, type WorkspaceRepoPort } from "./routes";
 
 const KEY = "ssh-ed25519 AAAAexample warpcore";
-const view = (more: Partial<WorkspaceRepo> = {}): WorkspaceRepo => ({ state: "off", busy: false, repo: null, offer: null, publicKey: null, key: null, syncedAt: null, trouble: null, ...more });
+const view = (more: Partial<WorkspaceRepo> = {}): WorkspaceRepo => ({ state: "off", busy: false, repo: null, offer: null, publicKey: null, key: null, syncedAt: null, trouble: null, saves: null, ...more });
 const waiting = view({ state: "waiting", repo: "ana/notes", publicKey: KEY, key: KEY, trouble: "no-access" });
 const on = view({ state: "on", repo: "ana/notes", publicKey: KEY, syncedAt: "2026-12-01T12:00:00.000Z" });
 
@@ -94,11 +95,15 @@ it("takes its own key off GitHub when disconnected, and no other", async () => {
 });
 
 it("answers owners alone, takes only owner/name, and doesn't hold the page open for a long copy", async () => {
-  const slow: WorkspaceRepoPort = { view: () => view({ state: "waiting", busy: true, repo: "ana/notes" }), connect: () => new Promise(() => {}), sync: async () => on, disconnect: async () => view() };
+  const slow: WorkspaceRepoPort = { view: () => view({ state: "waiting", busy: true, repo: "ana/notes" }), connect: () => new Promise(() => {}), sync: async () => on, disconnect: async () => view(), stopSaving: async () => on, saveChanges: async (token) => { if (token.endsWith("0")) throw new JobFailed("token", ""); return on; } };
   const app = (owner: boolean, port: WorkspaceRepoPort | null = slow) => new Hono<{ Variables: AccessVariables }>().route("/", workspaceRepoRoutes(port, () => owner, 20));
   const post = (repo: string) => ({ method: "POST", body: JSON.stringify({ repo }) });
   expect((await app(false).request("/")).status).toBe(404);
   expect((await app(true, null).request("/")).status).toBe(404);
   for (const bad of ["notes", "../x/y", "ana/..", "-oProxyCommand=x"]) expect((await app(true).request("/", post(bad))).status).toBe(400);
+  const token = (it: string) => app(true).request("/saves", { method: "POST", body: JSON.stringify({ token: it }) });
+  expect((await token("two words that aren't one")).status).toBe(400);
+  expect(await (await token("github_pat_aaaaaaaaaaaa0")).json()).toMatchObject({ error: { message: expect.stringContaining("GitHub doesn't take this key") } });
+  expect((await token("github_pat_aaaaaaaaaaaa1")).status).toBe(200);
   expect(await (await app(true).request("/", post("ana/notes"))).json()).toMatchObject({ busy: true, state: "waiting" });
 });

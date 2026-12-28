@@ -4,6 +4,7 @@ import { WorkspaceRepo, type WorkspaceRepoTrouble } from "@warpcore/contracts/wo
 import { readRemote } from "../local/tools/github";
 import type { Tools } from "../local/tools/tools";
 import type { YourServerLink } from "../local/your-server";
+import { JobFailed } from "./job";
 import type { WorkspaceRepoPort } from "./routes";
 
 /**
@@ -61,6 +62,13 @@ export function createWorkspaceForServer({ dir, tools, server, fetchFn = fetch }
   return {
     view,
     sync: () => ask("/sync", {}, "POST"),
+    // The token goes from the person's page straight through to their server, and isn't kept here.
+    saveChanges: async (token) => {
+      const now = await ask("/saves", { token }, "POST");
+      if (!now) throw new JobFailed("token", "the server turned it down");
+      return now;
+    },
+    stopSaving: () => ask("/saves", undefined, "DELETE"),
     connect: async (repo) => {
       // Only this computer's own workspace: nothing on the page can have a key added anywhere else.
       if ((await offer())?.toLowerCase() !== repo.toLowerCase()) return view();

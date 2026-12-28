@@ -348,5 +348,15 @@
     "text": "Daily $0–{…}, each piece of work $0–{…}.",
     "job": "format",
     "without": "The fields take any number, and one out of range can't be saved."
+  },
+  {
+    "text": "Anything new or updated waits for your OK on GitHub.",
+    "job": "consequence",
+    "without": "People would expect a new integration to reach their other devices at once, and it doesn't until they approve it."
+  },
+  {
+    "text": "Get a key on GitHub for {…} only, then paste it here.",
+    "job": "next-step",
+    "without": "The key comes from GitHub's page, and one made for every repo would reach more than it needs."
   }
 ]
