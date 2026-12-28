@@ -361,6 +361,7 @@ export function HelperRow({ helper, place, onRetry, leading = <IconTile icon={HE
 /** A pasted key: the only way in to some clouds, the last way in for Claude, whose own sign-in gets another go first. */
 function KeyDialog({ host, provider, signInFailed, canKeepKeys, onSignIn, onClose, onConnected }: { host: ModelsHost; provider: ProviderInfo; signInFailed: boolean; canKeepKeys: boolean; onSignIn: () => void; onClose: () => void; onConnected: () => void }) {
   const [account, setAccount] = useState("");
+  const form = useRef<HTMLFormElement>(null);
   const accountOk = !provider.needsAccountId || ACCOUNT_ID.test(account.trim());
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -378,13 +379,14 @@ function KeyDialog({ host, provider, signInFailed, canKeepKeys, onSignIn, onClos
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} closeOnOutsideClick={false}>
-      <DialogContent>
+      <DialogContent initialFocus={() => form.current?.querySelector<HTMLElement>("input") ?? true}>
         <DialogHeader>
           <DialogTitle>Connect {provider.label}</DialogTitle>
         </DialogHeader>
         <DialogBody>
           <form
             id="setup-key"
+            ref={form}
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();

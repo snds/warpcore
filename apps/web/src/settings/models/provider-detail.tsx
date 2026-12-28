@@ -463,7 +463,14 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         overline={overline}
         title={provider.label}
         closeOnOutsideClick={!dirty}
-        initialFocus={limits ? top : mode === "edit" && canEdit ? nameField : undefined}
+        initialFocus={
+          limits
+            ? top
+            : mode === "edit" && canEdit
+              ? nameField
+              : // The first box, not the link above it. True is the dialog's own choice, when there's no box.
+                () => top.current?.querySelector<HTMLElement>("input") ?? true
+        }
         footer={
           canEdit ? (
             <>

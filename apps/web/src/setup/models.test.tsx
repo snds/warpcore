@@ -97,6 +97,7 @@ describe("setup's Models step", () => {
     expect(screen.queryByRole("button", { name: "See more" })).toBeNull();
     fireEvent.click((await row("Cloudflare Workers AI")).getByRole("button", { name: "Connect" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Connect Cloudflare Workers AI" }));
+    await waitFor(() => expect(dialog.getByLabelText("Account ID")).toHaveFocus());
     fireEvent.click(dialog.getByRole("link", { name: "Get a free key from Cloudflare Workers AI" }));
     expect(keys).toHaveBeenCalledWith("cloudflare");
     fireEvent.change(dialog.getByLabelText("Cloudflare Workers AI API key"), { target: { value: "cf" } });
