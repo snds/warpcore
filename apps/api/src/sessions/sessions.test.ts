@@ -41,6 +41,32 @@ beforeEach(async () => {
 
 afterAll(() => client.close());
 
+describe("a question's answer", () => {
+  const asked = { role: "assistant" as const, content: "", toolCalls: [{ id: "q1", name: "ask_person", arguments: JSON.stringify({ question: "Where to?", choices: ["Settings", "Help"] }) }] };
+  const answer = (viewer: string | null, id: string, body: unknown) => call(viewer, `/${id}/answers`, { body });
+
+  it("is the person's message, once, with nothing to answer it here", async () => {
+    const { id } = await newSession();
+    await store.append(ALICE, id, asked);
+    expect((await answer(BOB, id, { callId: "q1", choice: "Help" })).status).toBe(404);
+    expect((await answer(ALICE, id, { callId: "q1" })).status).toBe(400);
+    expect((await answer(ALICE, id, { callId: "q1", choice: "Nowhere" })).status).toBe(409);
+    const res = await answer(ALICE, id, { callId: "q1", words: "The new page" });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ reply: null, message: { seq: 2, role: "user", content: "The new page", answered: { how: "said", question: "Where to?" } } });
+    expect((await answer(ALICE, id, { callId: "q1", choice: "Help" })).status).toBe(409);
+  });
+
+  it("opens the question again when it's taken back", async () => {
+    const { id } = await newSession();
+    await store.append(ALICE, id, asked);
+    await answer(ALICE, id, { callId: "q1", choice: "Help" });
+    expect((await store.list(ALICE))[0]).toMatchObject({ asking: false, question: null });
+    expect((await call(ALICE, `/${id}/turns/last`, { method: "DELETE" })).status).toBe(200);
+    expect((await store.list(ALICE))[0]).toMatchObject({ asking: true, question: { callId: "q1" } });
+  });
+});
+
 describe("sessions", () => {
   it("creates a personal session by default", async () => {
     const session = await newSession();

@@ -25,7 +25,10 @@ import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { checklistTool } from "./sessions/checklist-tool";
 import { askFormTool } from "./sessions/ask-form-tool";
+import { askPersonTool } from "./sessions/ask-person-tool";
 import { sessionRoutes } from "./sessions/routes";
+import { projectAskRoutes } from "./sessions/project-ask-routes";
+import type { Threads } from "./sessions/threads";
 import { chatCopyRoutes, type ChatCopying } from "./sessions/copy-routes";
 import { projectRoutes } from "./projects/routes";
 import type { ContextFolders } from "./projects/context-folder";
@@ -137,6 +140,8 @@ export function createApp(
   usage: UsageService | null = null,
   /** How far work may go on each agent. Not on a server, whose gateway has caps. */
   budgets: BudgetService | null = null,
+  /** A project's chat works through threads. Null: it answers and works in its own chat. */
+  threads: Threads | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -176,12 +181,28 @@ export function createApp(
     ...(automations ? [setReminderTool({ store: automations })] : []),
     // pi-desktop's agent checklist: the model keeps its plan above the composer.
     checklistTool(store),
+    askPersonTool(),
+    ...(threads?.tools ?? []),
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
   ];
   const work = tasks ? createChatWork({ sessions: store, tasks: tasks.store, runner: tasks.runner, gateway, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null, budgets }) : null;
-  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)), budgets, work);
+  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)), budgets, work, threads);
+  // Listening first: work goes on by itself after a restart, and may stop at once.
+  void replies.catchUp().catch((error: unknown) => console.error(`telling chats about their threads failed: ${error instanceof Error ? error.name : "unknown"}`));
+  if (threads) {
+    let looking = false;
+    setInterval(() => {
+      if (looking) return;
+      looking = true;
+      void replies
+        .checkAsks()
+        .catch((error: unknown) => console.error(`checking on asks between projects failed: ${error instanceof Error ? error.name : "unknown"}`))
+        .finally(() => (looking = false));
+    }, 60_000).unref();
+  }
   app.route("/sessions", sessionRoutes(store, replies));
+  if (threads) app.route("/", projectAskRoutes(threads.between));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
     // The desktop app's own server asks, and is never asked.

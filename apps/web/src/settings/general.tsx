@@ -3,6 +3,7 @@ import { FieldRow, RadioGroup, RadioGroupItem, SectionHeader, SegmentedToggle, S
 import { onTouch, readSendKey, saveSendKey, sendKeys, type SendKey } from "../chat/send-key";
 import { apiRequest } from "../chat/api";
 import { modKey } from "../shell/keys";
+import { setKeepsOffline, useKeepsOffline, useKept, type Kept } from "../offline/setting";
 import { readAutoUpdate, saveAutoUpdate } from "../shell/new-version";
 import { onThisComputer } from "../shell/projects";
 import { useViewer } from "../shell/status";
@@ -99,6 +100,23 @@ function OpenAtLoginRow() {
   return <ToggleRow label="Open at login" description="Warpcore starts when you log in to this computer." checked={on} onCheckedChange={change} />;
 }
 
+const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.ceil(bytes / 1e6)} MB`);
+
+/** What it keeps, then how far it's got. */
+function keptWords(on: boolean, kept: Kept): string {
+  if (!on || kept.state === "idle") return "Chats and notes";
+  if (kept.state === "saving") return `Saving chat ${Math.min(kept.done + 1, kept.total)} of ${kept.total}`;
+  if (kept.state === "full") return "This device is out of space. Some chats and notes aren't saved.";
+  return kept.bytes === null ? "Chats and notes saved" : `Chats and notes saved, ${size(kept.bytes)}`;
+}
+
+/** Not in the desktop app on its own server: everything is on that computer already. */
+function KeepOfflineRow() {
+  const on = useKeepsOffline();
+  const kept = useKept();
+  return <ToggleRow label="Keep offline" description={keptWords(on, kept)} checked={on} onCheckedChange={setKeepsOffline} />;
+}
+
 /**
  * General (Settings canvas, option A, Sean 2026-12-22): what belongs to no one part of Warpcore. How it looks, how
  * a message is sent, and updating by itself. A pick applies at once and silently (decisions §5: a saved setting
@@ -153,6 +171,7 @@ export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (th
       </div>
       <div>
         <SectionHeader title={phone ? "This phone" : "This device"} level={3} />
+        {!here && <KeepOfflineRow />}
         <ToggleRow
           label="Update automatically"
           description="Loads a new version when you come back, unless you're typing."

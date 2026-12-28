@@ -2,7 +2,8 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
-import type { Citation, LineNote, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { AskEachOther, ProjectAskState } from "@warpcore/contracts/project-asks";
+import type { Answered, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -81,6 +82,10 @@ export const projectLinks = pgTable(
     fromProjectId: uuid("from_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
     toProjectId: uuid("to_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
     kind: projectLinkKind("kind").notNull(),
+    /** Whether the two may ask each other. Kept the same on both directions. */
+    asks: text("asks").$type<AskEachOther>().notNull().default("ask"),
+    /** Chats in the first project may read the second one's notes. One direction only. */
+    reads: boolean("reads").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("project_links_pair").on(t.fromProjectId, t.toProjectId, t.kind)],
@@ -276,6 +281,8 @@ export const queuedMessages = pgTable(
     steer: boolean("steer").notNull().default(false),
     replyToId: uuid("reply_to_id"),
     replyExcerpt: text("reply_excerpt"),
+    /** Sent by a project's own chat, not typed by the person. */
+    threads: jsonb("threads").$type<ThreadLink[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("queued_messages_session").on(t.sessionId, t.createdAt)],
@@ -324,12 +331,16 @@ export const messages = pgTable(
     outputTokens: integer("output_tokens"),
     costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
     /** T2.6: the notes the reply was given, as citations, so its chips open the lines it used. */
-    sources: jsonb("sources").$type<Citation[]>(),
+    sources: jsonb("sources").$type<MessageSource[]>(),
     /** Reply as a link: the message this one answers (null once that's taken back) and the words quoted from it. */
     replyToId: uuid("reply_to_id").references((): AnyPgColumn => messages.id, { onDelete: "set null" }),
     replyExcerpt: text("reply_excerpt"),
     /** The line of a change it's about. */
     about: jsonb("about").$type<LineNote>(),
+    /** The question it answers. */
+    answered: jsonb("answered").$type<Answered>(),
+    /** The threads it started, or the chat it came from. */
+    threads: jsonb("threads").$type<ThreadLink[]>(),
     /** Up to three short next messages the person might send, after a reply. */
     suggestions: jsonb("suggestions").$type<string[]>(),
     /** An imported message's source app: importing again counts these to bring only what's new. */
@@ -337,6 +348,62 @@ export const messages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],
+);
+
+/** How an ask stands. `needs_you` isn't its end: it goes on once the person has answered. */
+export type AskState = NonNullable<Session["ask"]>;
+
+/**
+ * Something one chat asked of another: a project's own chat, of a thread in that project. Kept apart from the messages
+ * so what came of it is told once, even when the asking chat was busy or Warpcore restarted in between.
+ */
+export const asks = pgTable(
+  "asks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    fromSessionId: uuid("from_session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    toSessionId: uuid("to_session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    state: text("state").$type<AskState>().notNull().default("working"),
+    /** What another project asked that this is part of answering. */
+    forAskId: uuid("for_ask_id"),
+    /** What the thread said as it stopped, in its own words. */
+    words: text("words"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the asking chat was told how it stands now. Null: not yet. */
+    toldAt: timestamp("told_at", { withTimezone: true }),
+  },
+  (t) => [index("asks_from").on(t.fromSessionId, t.createdAt), index("asks_to").on(t.toSessionId)],
+);
+
+/** Something a chat asked of another project: written by a model, let through by the person, answered by that project's chat. */
+export const projectAsks = pgTable(
+  "project_asks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    fromProjectId: uuid("from_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    fromSessionId: uuid("from_session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    toProjectId: uuid("to_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    /** The other project's chat. Null until it's sent. */
+    toSessionId: uuid("to_session_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** The ask this one helps answer. */
+    parentId: uuid("parent_id"),
+    words: text("words").notNull(),
+    alias: text("alias").notNull(),
+    state: text("state").$type<ProjectAskState>().notNull().default("draft"),
+    answer: text("answer"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the person let it through themselves. Null: a standing yes did. */
+    pressedAt: timestamp("pressed_at", { withTimezone: true }),
+    /** When the asking chat was told how it ended. */
+    toldAt: timestamp("told_at", { withTimezone: true }),
+    /** When Warpcore looked into its silence, which it does once. */
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+  },
+  (t) => [index("project_asks_from").on(t.fromSessionId, t.createdAt), index("project_asks_to").on(t.toSessionId)],
 );
 
 /**

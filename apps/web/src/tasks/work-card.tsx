@@ -3,6 +3,7 @@ import { AdaptiveMenu, AdaptiveMenuItem, Button, buttonVariants, ConfirmDialog, 
 import { isTaskActive, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
+import { QuestionCard } from "../chat/question-card";
 import { counted, meta, runMinutes } from "../shell/format";
 import { openBeside } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
@@ -22,7 +23,7 @@ const FILES = 3;
  * they're ready. The words around it are the chat's own messages, so the card repeats none of them.
  */
 export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: TaskView) => void }) {
-  const { answer } = useConversation();
+  const { answer, setAnswering } = useConversation();
   const here = onThisComputer(useViewer());
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -82,22 +83,20 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
     );
   } else if (waiting?.kind === "question") {
     const choices = waiting.choices ?? [];
-    const first = Math.max(0, choices.findIndex((it) => it.recommended));
-    body = (
-      <div className="flex flex-col gap-3">
+    body =
+      choices.length > 1 ? (
+        // Lines up with the card's title, as the rest of its body does.
+        <div className="-mx-3 -my-3">
+          <QuestionCard
+            question={{ question: waiting.question, choices, recommended: choices.find((it) => it.recommended)?.label }}
+            onChoose={(label) => answer(label)}
+            // What's typed is a message like any other here, and goes to the agent.
+            onElse={() => setAnswering({ sessionId: null, callId: `${task.id}:${task.updatedAt}`, question: waiting.question })}
+          />
+        </div>
+      ) : (
         <p className="type-ui-emphasis whitespace-pre-wrap wrap-anywhere">{waiting.question}</p>
-        {choices.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            {choices.map((it, at) => (
-              <Button key={it.label} size="sm" variant={at === first ? "default" : "secondary"} disabled={busy !== null} onClick={() => (setBusy("answer"), void Promise.resolve(answer(it.label)).finally(() => setBusy(null)))}>
-                {it.label}
-              </Button>
-            ))}
-            <span className="type-caption text-text-secondary">Or reply below</span>
-          </div>
-        )}
-      </div>
-    );
+      );
   } else if (proposal && !shownBeside) {
     const word = approveWord(proposal.applyAs, task.repo?.baseRef ?? "");
     body = files.length > 0 && (

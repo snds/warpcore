@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { isTaskEnded, type Message, type TaskView } from "@warpcore/contracts";
+import { isTaskEnded, type Message, type Session, type TaskView } from "@warpcore/contracts";
 import { starterOf } from "@warpcore/contracts/starters";
 import type { BudgetPaused } from "@warpcore/contracts/budgets";
 import { onThisComputer } from "../shell/projects";
@@ -92,6 +92,8 @@ const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk }
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
+const ThreadAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ThreadAsks })));
+const ThreadQuestion = lazy(() => import("./question-card").then((m) => ({ default: m.ThreadQuestion })));
 const WorkCard = lazy(() => import("../tasks/work-card").then((m) => ({ default: m.WorkCard })));
 
 /** Where focus goes back to once the Chat sheet or the picker it led to has closed. */
@@ -526,7 +528,7 @@ function usePaused(unanswered: string | null): BudgetPaused | null {
 }
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, repo, handedOver, refreshMessages, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer, alias, aliases } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, repo, handedOver, refreshMessages, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer, alias, aliases, sessions } = useConversation();
   // The minimap is a desktop aid: a phone has the whole width for the words and a thumb for scrolling.
   const phoneFrame = useAppFrame().phone;
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
@@ -589,6 +591,14 @@ function MessageList({ stopping }: { stopping: boolean }) {
   // A cut-off reply that Continue carried on is inside the one that continued it, so it isn't shown twice.
   const superseded = useMemo(() => supersededPartials(messages), [messages]);
   // This chat's tasks, each where it was made among the messages (chat workspace 01).
+  // Each thread's question goes under the newest word of it here.
+  const reported = useMemo(() => {
+    const at = new Map<string, string>();
+    for (const m of messages) if (m.role === "assistant") for (const link of m.threads ?? []) if (link.way === "from") at.set(link.id, m.id);
+    const by = new Map<string, Session[]>();
+    for (const it of sessions) if (at.has(it.id)) by.set(at.get(it.id)!, [...(by.get(at.get(it.id)!) ?? []), it]);
+    return by;
+  }, [messages, sessions]);
   const placed = useMemo(() => tasksAmongMessages(messages, tasks ?? []), [messages, tasks]);
   // An agent may already have acted on what was said, so in a chat with a repo nothing is taken back.
   const canEdit = repo === null;
@@ -747,6 +757,12 @@ function MessageList({ stopping }: { stopping: boolean }) {
                 askFollowedBy={message.role === "assistant" ? messages.slice(at + 1).find((m) => m.role === "user")?.content : undefined}
               />
             )}
+            {reported.get(message.id) && (
+              <Suspense fallback={null}>
+                <ThreadQuestion message={message} threads={reported.get(message.id)!} />
+                <ThreadAsks threads={reported.get(message.id)!} />
+              </Suspense>
+            )}
             {message.id === unanswered && paused && (
               <Suspense fallback={null}>
                 <PausedCard paused={paused} />
@@ -837,7 +853,7 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean; chips?: ReactNode }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist } = useConversation();
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -872,7 +888,18 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
     if (waitingToSend) button?.setAttribute("aria-describedby", waitingId);
   }, [waitingToSend, waitingId]);
   // TH.8: the quote a reply carries, one line inside the box over the field, with × to take it back.
-  const quote = replyTo ? (
+  const quote = answering ? (
+    <ComposerQuote
+      data-answering=""
+      label="Answering"
+      onDismiss={() => {
+        setAnswering(null);
+        box.current?.focus();
+      }}
+    >
+      {`Answering: ${answering.question}`}
+    </ComposerQuote>
+  ) : replyTo ? (
     <ComposerQuote
       data-reply-quote=""
       label={`Replying to ${replyTo.who}`}

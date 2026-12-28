@@ -30,6 +30,7 @@ import { createShell } from "./local/shell";
 import { createComputer, tasksFolder } from "./local/tasks/computer";
 import { createYourServer } from "./local/your-server";
 import { createSessionStore } from "./sessions/store";
+import { createThreads } from "./sessions/threads";
 import { createSpendCaps } from "./spend-caps";
 import { createPush } from "./push/push";
 import { automationSource, importSource, modelsSource, monitorSource, signinSource, spendingSource, taskSource, updateSource, synapseSource, yourServerSource } from "./notifications/sources";
@@ -340,6 +341,10 @@ const app = createApp(
   connectedApps,
   usage,
   budgets,
+  createThreads(db, sessionStore, async (ownerSub, projectId) => {
+    const project = await projectStore.get(ownerSub, projectId);
+    return project && createContinue(db).projectChat(ownerSub, project);
+  }),
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

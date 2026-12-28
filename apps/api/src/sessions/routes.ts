@@ -4,6 +4,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { AnswerAskRequest } from "@warpcore/contracts/connected-apps";
 import { CreateSessionRequest, MessagesQuery, QueueMessageRequest, SendMessageRequest, type ApiError } from "@warpcore/contracts";
+import { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { RewriteRequest, SearchQuery, SessionsQuery, StartReplyRequest, UpdateSessionRequest } from "@warpcore/contracts/session-requests";
 import type { AccessVariables } from "../access";
 import type { Replies } from "./replies";
@@ -93,6 +94,20 @@ export function sessionRoutes(store: SessionStore, replies: Replies) {
     const replyTo = await linkFor(id.data, body.data.replyTo);
     const message = await store.append(c.get("identity").sub, id.data, { role: "user", content: body.data.content, alias: body.data.alias ?? null, about: body.data.about ?? null, ...replyTo });
     return message ? c.json({ message }, 201) : notFound(c);
+  });
+
+  /** The answer to the question the chat waits on, from any screen that shows it. Its reply starts at once. */
+  app.post("/:id/answers", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const body = AnswerQuestionRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "An answer is one of the choices, or your own words.");
+    const result = await replies.answer(c.get("identity").sub, id.data, body.data, c.get("identity"));
+    if (result === null) return notFound(c);
+    if (result === "gone") return c.json<ApiError>({ error: { code: "conflict", message: "That was already answered." } }, 409);
+    // Kept, but nothing could go on from it: the chat shows that, with Try again.
+    const { message, started } = result;
+    return c.json({ message, reply: started && "reply" in started ? started.reply : null, ...(started && "work" in started && { work: started.work }) }, 201);
   });
 
   /**

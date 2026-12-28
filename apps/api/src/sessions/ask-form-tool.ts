@@ -4,7 +4,7 @@ import type { ChatTool } from "./replies";
 
 const DESCRIPTION = [
   "Ask the person for a few details at once, as a small form drawn in your message, instead of a paragraph of questions.",
-  "Use it when you need two or more specific details to go on (a task's repo and branch, a reminder's time and wording), or one choice between a few options.",
+  "Use it when you need two or more specific details to go on (a task's repo and branch, a reminder's time and wording), never for a single question: ask_person does that.",
   "Don't use it for one open question you can just ask, or for anything you can work out yourself.",
   "Fields: text (one line, or several with multiline), select (one of many), radio (one of a few), checkbox, toggle (a yes or no), choice (2 to 4 one-click options, one recommended).",
   "After calling it, write at most one short sentence and stop. The person's answers arrive as their next message.",

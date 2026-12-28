@@ -5,6 +5,7 @@ import { quoteData } from "../prompt/quote";
 import { spoken } from "../sessions/compactor";
 import { modelTitle, titleFromText } from "../sessions/naming";
 import type { SessionStore } from "../sessions/store";
+import type { Over } from "../sessions/threads";
 import type { WorkspaceContext } from "../workspace/context";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { TaskStore } from "./store";
@@ -49,6 +50,7 @@ function before(messages: Message[]): string | null {
 export function createChatWork({ sessions, tasks, runner, gateway, taskCap, workspace = null, budgets = null }: Parts) {
   /** Chats being answered now, so a message and the end of a run can't both start the same work. */
   const starting = new Map<string, Promise<Started>>();
+  let over: ((ownerSub: string, sessionId: string, how: Over) => Promise<void>) | null = null;
 
   /** A short name for the work, and for its chat unless a person named that. Never holds the work up. */
   async function name(ownerSub: string, session: Session, taskId: string, words: string, alias: string) {
@@ -100,6 +102,17 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
     /** Whether an agent answers this chat. A work chat's words may not reach a hosted model, so it never does there. */
     takes: (session: Session) => session.repo !== null && session.partition === "personal" && runner.available,
 
+    /** Work already begun in this chat that its next message belongs to. */
+    async under(sessionId: string): Promise<boolean> {
+      const last = await tasks.lastAsked(sessionId);
+      return last !== null && (GOING.has(last.state) || last.state === "needs_you");
+    },
+
+    /** Told each time a chat's work stops, with nothing more said for it to go on with. */
+    whenOver(tell: NonNullable<typeof over>) {
+      over = tell;
+    },
+
     async start(ownerSub: string, session: Session, messages: Message[], alias: string, budgetId: string | null = null): Promise<Started> {
       const under = starting.get(session.id);
       if (under) return under;
@@ -116,11 +129,15 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
     /** Anything said while it worked goes to it now. */
     async ended(id) {
       const row = await tasks.load(id);
-      if (!row?.sessionId || row.askedSeq === null || GOING.has(row.state) || row.state === "stopped") return;
+      if (!row?.sessionId || row.askedSeq === null || GOING.has(row.state)) return;
+      if (row.state === "stopped") return over?.(row.ownerSub, row.sessionId, { state: "stopped", words: null });
       const session = await sessions.get(row.ownerSub, row.sessionId);
       if (!session || !work.takes(session)) return;
       const messages = (await sessions.messages(row.ownerSub, session.id, { after: Math.max(0, session.lastSeq - TURNS) })) ?? [];
-      if (messages.some((it) => it.role === "user" && it.seq > row.askedSeq!)) await work.start(row.ownerSub, session, messages, row.alias);
+      if (messages.some((it) => it.role === "user" && it.seq > row.askedSeq!)) return void (await work.start(row.ownerSub, session, messages, row.alias));
+      const state = row.state === "done" || row.state === "needs_you" ? row.state : "failed";
+      const said = [...messages].reverse().find((it) => it.role === "assistant" && it.status === "complete" && it.seq > row.askedSeq!)?.content;
+      await over?.(row.ownerSub, session.id, { state, words: said ?? row.outcome });
     },
   });
 

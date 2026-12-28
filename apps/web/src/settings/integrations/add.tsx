@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AdaptiveDialog, Banner, Button, Checkbox, FilterChip, FilterChipGroup, Icon, ListRow, StatusLabel } from "@unicron/ui";
+import { AdaptiveDialog, Banner, Button, Checkbox, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, StatusLabel } from "@unicron/ui";
 import type { Look, PartAsk, ReviewWhen } from "@warpcore/contracts/integrations";
 import { settingsPath } from "../../chat/route";
 import { meta } from "../../shell/format";
@@ -181,7 +181,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
         </RowGroup>
         {offered.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h3 className="type-ui text-text-secondary">Use it when I mention</h3>
+            <SectionHeader title="Use it when I mention" level={2} />
             <FilterChipGroup type="multiple" label="Use it when I mention" value={words} onValueChange={setWords}>
               {offered.map((p) => (
                 <FilterChip key={p.text} value={p.text} keepCase disabled={busy}>

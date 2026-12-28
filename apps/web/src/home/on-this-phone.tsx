@@ -1,15 +1,11 @@
 import { useEffect, useState } from "react";
 import { AdaptiveDialog, Banner, Button, IconTile, ListRow, type IconName } from "@unicron/ui";
+import { installed } from "../offline/setting";
 import { RowChevron, RowGroup } from "../shell/row-group";
 import { install } from "./install-offer";
 import { readNotify, turnOnNotify, type NotifyState } from "./notifications";
 import { PHONE_KEY } from "./setup-answered";
 
-/** Opened from the Home Screen: no browser bar around it. */
-export function installed(): boolean {
-  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone;
-  return standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true;
-}
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 function answered() {

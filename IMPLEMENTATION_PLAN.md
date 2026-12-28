@@ -415,7 +415,7 @@ Deliverable: Home is one board of everything that needs you, a project's right p
 | TH.7 | Chat picks the lightest fit: answer, connector, task, or automation; a reminder becomes a Reminder | TH.6 | 1 |
 | TH.8 | Messages: hover bar, reactions (display only), reply with quote, selection reply, right-click menu, Copy as Markdown | Unicron emoji picker | 3 |
 | TH.9 | Living replies: the "New" divider, the step line with a timer, folded steps; step events in the chat stream | — | 2 |
-| TH.10 | Coordinator chat: thread links above and below messages, the "N threads" menu, the working dots | T5 | 2 |
+| TH.10 | Coordinator chat: thread links above and below messages, the "N threads" menu, the working dots. The links, their status, threads started from a project's chat, and hearing back are built (`apps/api/src/sessions/threads.ts`), and so is a question answered from its thread, its project's chat, or Home (`ask_person`); the menu is left | T5 | 2 |
 | TH.11 | The artifact dialog: the artifact large with its thread beside it; the compact review card opens it | w5-01 | 2 |
 | TH.12 | Notices never move the page: tag, Needs you, toast, blocking | — | 1 |
 | TH.13 | Connector icons: one asset per connector and a fallback | Connectors | 1 |
@@ -464,10 +464,10 @@ Deliverable: projects linked by type, with requests and deliveries, and workers 
 | # | Item | Depends on | Days |
 |---|---|---|---|
 | T7.1 | Phase start | T1.2, T0.6 | 0.5 |
-| T7.2 | Typed links (uses, feeds, shares repo, related) and what crosses by default (K25) | T7.1, T2.2; Synapse L8.9 | 2 |
-| T7.3 | Requests and deliveries, at most 5 waiting per link | T7.2, T5.2 | 3 |
+| T7.2 | Typed links (uses, feeds, shares repo, related) and what crosses by default (K25). Project Settings, Linked projects says whether two projects ask each other and whether one reads the other's notes; the types, and reading files, are left | T7.1, T2.2; Synapse L8.9 | 2 |
+| T7.3 | Requests and deliveries, at most 5 waiting per link. Asking and answering between project chats is built (`apps/api/src/sessions/project-asks.ts`): the draft, Allow once or Always, the states, questions passed on, taking back. Agents at work in a repo can't ask yet | T7.2, T5.2 | 3 |
 | T7.4 | Workers in the linked project run under its own rules and claims | T7.3, T5.3 | 2 |
-| T7.5 | A log of every crossing; linked answers name their source project | T7.2 | 1 |
+| T7.5 | A log of every crossing; linked answers name their source project. Answers name it ("First from Synapse"); the log is left | T7.2 | 1 |
 
 ## Out of scope
 

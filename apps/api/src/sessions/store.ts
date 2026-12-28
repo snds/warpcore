@@ -1,8 +1,10 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { searchWords, type Citation, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { searchWords, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
+import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
+import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
-import { docs, messages, messageSummaries, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
+import { asks, docs, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Summary } from "./compactor";
 import { createProjectStore } from "../projects/store";
 
@@ -19,10 +21,11 @@ export type NewMessage = {
   inputTokens?: number | null;
   outputTokens?: number | null;
   costUsd?: string | null;
-  sources?: Citation[] | null;
+  sources?: MessageSource[] | null;
   replyToId?: string | null;
   replyExcerpt?: string | null;
   about?: LineNote | null;
+  threads?: ThreadLink[] | null;
 };
 
 const toSession = (row: typeof sessions.$inferSelect): Session => ({
@@ -67,11 +70,16 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
   sources: row.sources ?? null,
   replyTo: row.replyExcerpt !== null ? { id: row.replyToId, excerpt: row.replyExcerpt } : null,
   about: row.about ?? null,
+  threads: row.threads ?? null,
+  answered: row.answered ?? null,
   suggestions: row.suggestions ?? null,
   createdAt: row.createdAt.toISOString(),
 });
 
-const toQueued = (row: typeof queuedMessages.$inferSelect): QueuedMessage => ({
+/** As it's kept: `threads` when a project's chat sent it, which a device has no use for while it waits. */
+export type Queued = QueuedMessage & { threads?: ThreadLink[] | null };
+const toQueued = (row: typeof queuedMessages.$inferSelect): Queued => ({
+  ...(row.threads && { threads: row.threads }),
   id: row.id,
   content: row.content,
   alias: row.alias,
@@ -120,20 +128,36 @@ export function createSessionStore(db: Db) {
           status: messages.status,
           toolCalls: messages.toolCalls,
           needsYou: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} = 'needs_you')`,
+          working: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} in ('queued', 'running'))`,
+          ask: sql<Session["ask"]>`(select ${asks.state} from ${asks} where ${asks.toSessionId} = ${sessions.id} order by ${asks.createdAt} desc limit 1)`,
           // Work asked for in it is its answer, on the way or shown by its card, so the turn isn't left unanswered.
           answeredByWork: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.askedSeq} >= ${sessions.lastSeq})`,
         })
         .from(sessions)
-        .leftJoin(messages, and(eq(messages.sessionId, sessions.id), eq(messages.seq, sessions.lastSeq)))
+        // Its newest message, not `lastSeq`: a number a turn taken back leaves behind is never used again.
+        .leftJoin(messages, and(eq(messages.sessionId, sessions.id), eq(messages.seq, sql`(select max(newest.seq) from ${messages} newest where newest.session_id = ${sessions.id})`)))
         .where(and(eq(sessions.ownerSub, ownerSub), opts.archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt)))
         .orderBy(desc(sessions.updatedAt), desc(sessions.id))
         .limit(SESSION_PAGE);
-      return rows.map(({ session, role, status, toolCalls, needsYou, answeredByWork }) => ({
+      // What each chat asked other projects and hasn't heard back about.
+      const out = await db
+        .select({ id: projectAsks.id, chat: projectAsks.fromSessionId, project: projects.name, state: projectAsks.state, words: projectAsks.words })
+        .from(projectAsks)
+        .innerJoin(projects, eq(projects.id, projectAsks.toProjectId))
+        .where(and(eq(projectAsks.ownerSub, ownerSub), inArray(projectAsks.state, [...OPEN_ASK_STATES])))
+        .orderBy(asc(projectAsks.createdAt));
+      const permits = new Map(out.filter((it) => it.state === "draft").reverse().map((it) => [it.chat, { askId: it.id, project: it.project, words: it.words }]));
+      return rows.map(({ session, role, status, toolCalls, needsYou, working, ask, answeredByWork }) => ({
         ...toSession(session),
         replyState: (role === "user" && !answeredByWork) || status === "interrupted" ? "failed" : null,
         needsYou: Boolean(needsYou),
-        // The newest word is the model's ask form: the chat waits on the person (audit G4).
-        asking: role === "assistant" && (toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL),
+        working: Boolean(working),
+        ask,
+        // The newest word is the model's ask form or question: the chat waits on the person (audit G4).
+        asking: role === "assistant" && ((toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL) || questionIn(toolCalls) !== null) || permits.has(session.id),
+        permit: permits.get(session.id) ?? null,
+        waitingFor: [...new Set(out.filter((it) => it.chat === session.id && it.state !== "draft").map((it) => it.project))],
+        question: role === "assistant" ? questionIn(toolCalls) : null,
       }));
     },
 
@@ -347,6 +371,38 @@ export function createSessionStore(db: Db) {
       });
     },
 
+    /**
+     * The person's answer to the question the chat waits on, as their message. Null: it isn't theirs. `"gone"`: it was
+     * answered already, here or on another device, or the talk has moved on, so nothing is written.
+     */
+    async answer(ownerSub: string, sessionId: string, given: AnswerQuestionRequest, alias: string | null): Promise<Message | null | "gone"> {
+      return db.transaction(async (tx) => {
+        const [session] = await tx.select({ seq: sessions.lastSeq }).from(sessions).where(owned(ownerSub, sessionId)).for("update");
+        if (!session) return null;
+        const [newest] = await tx.select().from(messages).where(eq(messages.sessionId, sessionId)).orderBy(desc(messages.seq)).limit(1);
+        const asked = newest?.role === "assistant" ? questionIn(newest.toolCalls) : null;
+        if (!asked || asked.callId !== given.callId || ("choice" in given && !asked.choices.some((it) => it.label === given.choice))) return "gone";
+        const [row] = await tx
+          .insert(messages)
+          .values({ sessionId, seq: session.seq + 1, role: "user", content: "choice" in given ? given.choice : given.words, alias, answered: { callId: asked.callId, question: asked.question, how: "choice" in given ? "chose" : "said" } })
+          .returning();
+        await tx.update(sessions).set({ lastSeq: session.seq + 1, updatedAt: sql`now()`, archivedAt: null }).where(eq(sessions.id, sessionId));
+        return toMessage(row!);
+      });
+    },
+
+    /** The question a chat waits on, if that's its newest word. */
+    async questionOf(sessionId: string) {
+      const [newest] = await db.select({ role: messages.role, toolCalls: messages.toolCalls }).from(messages).where(eq(messages.sessionId, sessionId)).orderBy(desc(messages.seq)).limit(1);
+      return newest?.role === "assistant" ? questionIn(newest.toolCalls) : null;
+    },
+
+    /** The alias a chat last used. */
+    async lastAlias(sessionId: string): Promise<string | null> {
+      const [row] = await db.select({ alias: messages.alias }).from(messages).where(and(eq(messages.sessionId, sessionId), isNotNull(messages.alias))).orderBy(desc(messages.seq)).limit(1);
+      return row?.alias ?? null;
+    },
+
     /** The chat's queue, in the order it runs: steered first, then oldest first. `null` if it isn't the owner's. */
     async queue(ownerSub: string, sessionId: string): Promise<QueuedMessage[] | null> {
       if (!(await this.get(ownerSub, sessionId))) return null;
@@ -355,11 +411,11 @@ export function createSessionStore(db: Db) {
     },
 
     /** Adds to the queue. `"full"` past QUEUE_LIMIT. */
-    async enqueue(ownerSub: string, sessionId: string, item: { content: string; alias: string; steer?: boolean; replyTo?: { id: string | null; excerpt: string } }): Promise<QueuedMessage[] | null | "full"> {
+    async enqueue(ownerSub: string, sessionId: string, item: { content: string; alias: string; steer?: boolean; replyTo?: { id: string | null; excerpt: string }; threads?: ThreadLink[] }): Promise<QueuedMessage[] | null | "full"> {
       const now = await this.queue(ownerSub, sessionId);
       if (!now) return null;
       if (now.length >= QUEUE_LIMIT) return "full";
-      await db.insert(queuedMessages).values({ sessionId, content: item.content, alias: item.alias, steer: item.steer ?? false, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null });
+      await db.insert(queuedMessages).values({ sessionId, content: item.content, alias: item.alias, steer: item.steer ?? false, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null, threads: item.threads ?? null });
       return this.queue(ownerSub, sessionId);
     },
 
@@ -377,7 +433,7 @@ export function createSessionStore(db: Db) {
     },
 
     /** Takes queued messages out to send: the first one, or with `steeredOnly` every steered one. */
-    async takeQueued(sessionId: string, opts: { steeredOnly?: boolean } = {}): Promise<QueuedMessage[]> {
+    async takeQueued(sessionId: string, opts: { steeredOnly?: boolean } = {}): Promise<Queued[]> {
       return db.transaction(async (tx) => {
         const rows = await tx
           .select()

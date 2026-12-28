@@ -180,6 +180,11 @@
     "without": "People can't tell whether rejecting undoes something or loses the work."
   },
   {
+    "text": "Saved for all your devices",
+    "job": "consequence",
+    "without": "People remove a part to clear it off this computer, and it stops working on their others too."
+  },
+  {
     "text": "They can run code on your computer.",
     "job": "consequence",
     "without": "The names of the files don't say what allowing them means."

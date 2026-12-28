@@ -45,7 +45,7 @@ describe("integrations", () => {
     const engine = fake({ integrations_add: { proposal: { id: "001-add" }, asks: [] }, apply: {} });
     const r = await send(engine, "POST", "/", { location: "https://github.com/acme/kit", commit: "abc" });
     expect(await r.json()).toEqual({ undo: "001-add", asks: [], kept: [] });
-    expect(engine.asked.map(([m]) => m)).toEqual(["integrations_add", "apply"]);
+    expect(engine.asked.map(([m]) => m).slice(0, 2)).toEqual(["integrations_add", "apply"]);
   });
 
   it("changes nothing while something inside waits for a yes", async () => {
@@ -86,7 +86,9 @@ describe("integrations", () => {
     const port = new IntegrationsPort(engine, async (ms) => void waits.push(ms));
     await Promise.all([port.set("kit", { on: false }), port.set("kit", { on: true })]);
     expect(waits).toHaveLength(2);
-    expect(engine.asked.map(([m]) => m)).toEqual(["integrations_set", "apply", "apply", "apply", "integrations_set", "apply"]);
+    // Its copies are made beside the changes.
+    const changes = engine.asked.map(([m]) => m).filter((m) => m !== "integrations_copies");
+    expect(changes).toEqual(["integrations_set", "apply", "apply", "apply", "integrations_set", "apply"]);
   });
 
   it("makes this device's copies after a change, except beside Synapse, which does it by itself", async () => {

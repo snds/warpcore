@@ -9,11 +9,17 @@ import { useContextControls } from "./panel-state";
 import { quoteLine, quotedParts } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
-import { askFormsOf } from "./ask-forms-of";
+import { askFormsOf, questionCallOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
+import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
 
 // The ask form's parts load the first time a reply has one.
+const questionParts = () => import("./question-card");
+const QuestionCall = lazy(() => questionParts().then((m) => ({ default: m.QuestionCall })));
+const AnswerLine = lazy(() => questionParts().then((m) => ({ default: m.AnswerLine })));
+const ProjectAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ProjectAsks })));
+const IncomingAsk = lazy(() => import("./project-ask").then((m) => ({ default: m.IncomingAsk })));
 const AskFormCall = lazy(() => import("./ask-form").then((m) => ({ default: m.AskFormCall })));
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -159,7 +165,29 @@ export const MessageBubble = memo(function MessageBubble(props: { message: Messa
   // Decision 3: on a phone, a long press opens the message's menu as a sheet.
   const { message, onLongPress } = props;
   const press = useLongPress(onLongPress && message.content ? () => onLongPress(message) : undefined);
-  const bubble = <Bubble {...props} />;
+  const incoming = message.role === "user" && message.threads?.find((it) => it.way === "from" && it.ask);
+  if (incoming)
+    return (
+      <Suspense fallback={null}>
+        <IncomingAsk message={message} link={incoming} />
+      </Suspense>
+    );
+  const bubble = message.threads?.length ? (
+    <div className="flex flex-col gap-1">
+      <ThreadLinks threads={message.threads} way="from" theirs={message.role === "user"} />
+      <Bubble {...props} />
+      <ThreadLinks threads={message.threads} way="started" />
+      {message.threads.some((it) => it.way === "asked") && (
+        <Suspense fallback={null}>
+          <div className="flex flex-col gap-2 pt-1">
+            <ProjectAsks message={message} />
+          </div>
+        </Suspense>
+      )}
+    </div>
+  ) : (
+    <Bubble {...props} />
+  );
   return onLongPress ? (
     <div className="contents" {...press}>
       {bubble}
@@ -195,6 +223,21 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
     </>
   ) : null;
   const state: ChatMessageState = error || retry ? "error" : "done";
+  if (message.answered)
+    return (
+      <div data-message-id={message.id} className="flex flex-col gap-2">
+        <Suspense fallback={null}>
+          <AnswerLine how={message.answered.how} words={message.content} onChange={onEdit} />
+        </Suspense>
+        {(error || retry) && (
+          <div className="flex flex-col items-start gap-2 type-caption text-critical-text">
+            {error}
+            {retry}
+          </div>
+        )}
+      </div>
+    );
+  const asks = questionCallOf(message);
   const handoff = message.role === "user" ? handoffParts(message.content) : null;
   if (handoff) {
     // A moved conversation: Warpcore brought it in, so it's not the person's own words and has no Edit.
@@ -289,6 +332,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
           <AskFormCall call={call} open={Boolean(onAnswer)} onAnswer={onAnswer} followedBy={askFollowedBy} />
         </Suspense>
       ))}
+      {asks && (
+        <Suspense fallback={null}>
+          <QuestionCall call={asks} sessionId={message.sessionId} open={Boolean(onAnswer)} />
+        </Suspense>
+      )}
       <SourceChips messageId={message.id} sources={message.sources} />
     </ChatMessage>
   );
