@@ -26,6 +26,9 @@ function buildStamp(): Plugin {
       const build = createHash("sha256").update(names.join("\n")).update("\n").update(html).digest("hex").slice(0, 16);
       page.source = html.replace("</head>", `  <meta name="warpcore-build" content="${build}">\n  </head>`);
       this.emitFile({ type: "asset", fileName: "build.json", source: `${JSON.stringify({ build })}\n` });
+      // Every file of this build, for a device that keeps the whole app (src/offline/catch-up.ts). Named by the
+      // build, so a page only ever finds its own list.
+      this.emitFile({ type: "asset", fileName: `assets/files-${build}.json`, source: JSON.stringify(names.filter((name) => name.startsWith("assets/")).map((name) => `/${name}`)) });
     },
   };
 }
