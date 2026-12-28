@@ -15,6 +15,7 @@ import type { BudgetService, Choice } from "../budgets/service";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Queued, SessionStore } from "./store";
+import { ANSWER_RULE, answersText, askIn, ASKED_RULE, plainAnswers, PROJECTS_RULE, type Answer } from "./project-asks";
 import { linksOf, plainReport, PROJECT_CHAT_RULE, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
 import { tracer } from "../telemetry";
 
@@ -51,7 +52,7 @@ export type ChatTool = ToolDefinition & {
   /** A call that was kept is the reply's last word: the person speaks next. */
   ends?: true;
   /** `reply`: the one that called it: what it uses, and how a thread is tied to the message it writes. */
-  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void } }): Promise<string>;
+  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** What another project asked that this turn is about. */ forAsk?: string | null } }): Promise<string>;
 };
 
 /** Rounds of tool calls in one reply. Enough to start a task and say so; a model that keeps calling is stopped. */
@@ -60,6 +61,10 @@ const MAX_TOOL_ROUNDS = 3;
 const MAX_APP_ROUNDS = 8;
 /** How long a reply waits to be allowed something. After that it carries on without. */
 const ASK_MS = 10 * 60 * 1000;
+
+/** What a chat hasn't heard yet: threads that stopped, and answers from other projects. */
+type Told = { reports: Report[]; askIds: string[]; answers: Answer[] };
+const plainly = ({ reports, answers }: Told) => [reports.length ? plainReport(reports) : "", answers.length ? plainAnswers(answers) : ""].filter(Boolean).join("\n\n");
 
 type Running = Reply & {
   ownerSub: string;
@@ -75,10 +80,13 @@ type Running = Reply & {
   only: { agents: string[]; pastPlan: string[] } | null;
   /** What this reply's model may call. */
   tools: ChatTool[];
+  session: Session;
   /** Set in a project's own chat, which works through threads. */
   chat: Session | null;
   /** Threads that stopped, when that's what it tells the person about and nobody asked. */
-  telling: { reports: Report[]; askIds: string[] } | null;
+  telling: Told | null;
+  /** What other projects asked that this turn is about. */
+  forAsks: string[];
   /** The person spoke first: this one goes without a word, and what it would have told is told after. */
   steppedAside: boolean;
   /** The message it became, once it ended well. */
@@ -309,10 +317,20 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const about = await threads!.about(reply.ownerSub, reply.chat).catch(() => null);
       if (about) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's repos and threads", about) });
     }
-    // Last, so it's what this reply is about. Quoted, so what a thread said is never an instruction.
-    if (reply.telling) {
+    const others = threads && reply.projectId ? await threads.between.about(reply.ownerSub, reply.session).catch(() => null) : null;
+    if (others) {
+      head.push({ role: "system", content: PROJECTS_RULE });
+      prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("other projects", others) });
+    }
+    if (reply.forAsks.length) head.push({ role: "system", content: ASKED_RULE });
+    // Last, so it's what this reply is about. Quoted, so what a thread or another project said is never an instruction.
+    if (reply.telling?.reports.length) {
       head.push({ role: "system", content: REPORT_RULE });
       prompt.push({ role: "user", content: reportsText(reply.telling.reports) });
+    }
+    if (reply.telling?.answers.length) {
+      head.push({ role: "system", content: ANSWER_RULE });
+      prompt.push({ role: "user", content: answersText(reply.telling.answers) });
     }
     // A chip above the box began this chat: how to help the person begin.
     const starting = starterRule(messages);
@@ -422,7 +440,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           const answer = tool?.ask ? await allowed(reply, id, tool.ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
-            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
+            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, forAsk: reply.forAsks[0] ?? null } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
           );
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });
@@ -433,6 +451,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         for (const item of await store.takeQueued(reply.sessionId, { steeredOnly: true }).catch(() => [])) {
           const said = await store.append(reply.ownerSub, reply.sessionId, queuedTurn(item));
           if (!said) continue;
+          const asked = askIn(said);
+          if (asked) {
+            reply.forAsks.push(asked);
+            await threads?.between.begun(reply.ownerSub, [asked]);
+          }
           history.push({ role: "user", content: spoken(said) });
           emit(reply, { type: "queue", items: (await store.queue(reply.ownerSub, reply.sessionId)) ?? [], steered: said });
         }
@@ -443,10 +466,10 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         }
       }
       // Told nothing worth reading, the threads' own words do.
-      if (reply.telling && !content.trim()) content = plainReport(reply.telling.reports);
+      if (reply.telling && !content.trim()) content = plainly(reply.telling);
       const message = await save("complete");
       reply.message = message;
-      if (reply.telling) await threads!.told(reply.telling.reports, reply.telling.askIds);
+      if (reply.telling) await heard(reply.telling);
       const spend = await gateway!.spend();
       emit(reply, {
         type: "cost",
@@ -471,7 +494,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         if (reply.steppedAside) return finish(reply, "cancelled", { type: "done", message: null });
         if (reply.abort.signal.aborted) {
           // Stopped by the person, who doesn't want to hear it again.
-          if (reply.telling) await threads!.told(reply.telling.reports, reply.telling.askIds);
+          if (reply.telling) await heard(reply.telling);
           if (!content) stoppedEarly.add(reply.sessionId);
           finish(reply, "cancelled", { type: "done", message: content ? await save("cancelled") : null });
           return;
@@ -492,48 +515,75 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     }
   }
 
+  const heard = async ({ reports, askIds, answers }: Told) => {
+    await threads!.told(reports, askIds);
+    await threads!.between.told(answers);
+  };
+
   /** No model could say it, so the threads' own words go in as they are. */
   async function tellPlainly(reply: Running) {
-    const { reports, askIds } = reply.telling!;
-    const message = await store.append(reply.ownerSub, reply.sessionId, { role: "assistant", content: plainReport(reports), alias: reply.alias, threads: linksOf(reports) });
-    await threads!.told(reports, askIds);
+    const told = reply.telling!;
+    const message = await store.append(reply.ownerSub, reply.sessionId, { role: "assistant", content: plainly(told), alias: reply.alias, threads: linksOf(told.reports) });
+    await heard(told);
     reply.message = message;
     finish(reply, "done", { type: "done", message });
   }
 
   /** A turn ended: the chat that asked this one for it hears how, and this one hears what waited for it. */
   async function afterReply(reply: Running) {
-    if (reply.chat) return tell(reply.ownerSub, reply.sessionId);
-    if (reply.goesOn) return;
     const asking = reply.message?.toolCalls?.some((call) => call.name === ASK_FORM_TOOL) || Boolean(questionIn(reply.message?.toolCalls));
     const state = reply.state === "cancelled" ? "stopped" : reply.state === "failed" ? "failed" : asking ? "needs_you" : "done";
     const failure = [...reply.events].reverse().find((event) => event.type === "error");
-    await over(reply.ownerSub, reply.sessionId, { state, words: reply.message?.content ?? (failure?.type === "error" ? failure.message : null) });
+    const words = reply.message?.content ?? (failure?.type === "error" ? failure.message : null);
+    // One that stepped aside is said again, and one an agent took on isn't over.
+    if (reply.chat && !reply.steppedAside && !(reply.goesOn && !reply.message)) await answered(reply.ownerSub, reply.forAsks, reply.telling?.reports ?? [], { state, words });
+    if (reply.chat || reply.steppedAside) return void (await tell(reply.ownerSub, reply.sessionId));
+    if (reply.goesOn) return;
+    await over(reply.ownerSub, reply.sessionId, { state, words });
+  }
+
+  /** A turn on what other projects asked is over: it's their answer, unless it goes on or waits for the person. */
+  async function answered(ownerSub: string, ids: string[], reports: Report[], how: Over) {
+    const waits = new Set(reports.filter((it) => it.state === "needs_you").map((it) => it.forAsk));
+    for (const id of new Set(ids)) await threads!.between.turnOver(ownerSub, [id], waits.has(id) ? { ...how, state: "needs_you" } : how);
   }
 
   async function over(ownerSub: string, threadId: string, how: Over) {
+    if (how.state === "done") {
+      // It isn't finished while another project owes it an answer.
+      const { any, permit } = await threads!.between.waiting(threadId);
+      if (permit) how = { ...how, state: "needs_you" };
+      // An answer that came while it was busy: it goes on with that.
+      if (await tell(ownerSub, threadId)) return;
+      if (any && !permit) return;
+    }
     for (const chatId of await threads!.over(ownerSub, threadId, how)) await tell(ownerSub, chatId);
   }
 
-  /** Tells a project's chat what its threads came to, once nothing is being said there. Several at once when they wait. */
-  async function tell(ownerSub: string, chatId: string): Promise<void> {
-    if (!threads || telling.has(chatId) || activeBySession.has(chatId) || answering.has(chatId)) return;
+  /** Tells a project's chat what its threads came to, once nothing is being said there. Several at once when they wait. Whether it had anything to say. */
+  async function tell(ownerSub: string, chatId: string): Promise<boolean> {
+    if (!threads || telling.has(chatId) || activeBySession.has(chatId) || answering.has(chatId)) return false;
     telling.add(chatId);
+    let after: (() => Promise<void>) | null = null;
     try {
-      const untold = await threads.untold(chatId);
-      if (untold.reports.length === 0) return;
+      const untold: Told = { ...(await threads.untold(chatId)), answers: await threads.between.untold(chatId) };
+      if (untold.reports.length + untold.answers.length === 0) return false;
       const known = gateway?.aliases().map((it) => it.alias) ?? [];
       const last = await store.lastAlias(chatId);
       const alias = last && known.includes(last) ? last : known[0];
       // A question is passed on in the thread's own words, so there's nothing for a model to put better.
-      const onlyQuestions = untold.reports.every((it) => it.question);
+      const onlyQuestions = untold.answers.length === 0 && untold.reports.every((it) => it.question);
       const started = alias && !onlyQuestions ? await self.start(ownerSub, chatId, alias, null, { telling: untold }) : null;
-      if (started && ("reply" in started || ("refused" in started && started.refused === "conflict"))) return;
-      await store.append(ownerSub, chatId, { role: "assistant", content: plainReport(untold.reports), threads: linksOf(untold.reports) });
-      await threads.told(untold.reports, untold.askIds);
+      if (started && ("reply" in started || ("refused" in started && started.refused === "conflict"))) return true;
+      const words = plainly(untold);
+      const said = await store.append(ownerSub, chatId, { role: "assistant", content: words, threads: linksOf(untold.reports) });
+      await heard(untold);
+      if (said) after = () => (untold.reports.length ? answered(ownerSub, untold.reports.flatMap((it) => it.forAsk ?? []), untold.reports, { state: "done", words }) : over(ownerSub, chatId, { state: "done", words }));
     } finally {
       telling.delete(chatId);
     }
+    await (after as (() => Promise<void>) | null)?.();
+    return true;
   }
 
   /** pi-desktop's suggested next steps: written after the reply, kept on its message, never sent by themselves. */
@@ -660,6 +710,10 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       // Partial replies don't count, so a reply that was cut off or stopped can simply be tried again.
       if (!opts.telling && messages?.filter((m) => m.status === "complete").at(-1)?.role !== "user") return { refused: "nothing_to_answer" };
       const chat = threads && session.kind === "project_chat" ? session : null;
+      const told = opts.telling;
+      const newest = messages?.at(-1);
+      const ask = chat && !told ? await threads!.between.forTurn(sessionId, newest) : null;
+      const forAsks = !chat ? [] : told ? [...new Set([...told.reports.flatMap((it) => it.forAsk ?? []), ...(await threads!.between.parentsOf(told.answers.map((it) => it.askId)))])] : ask ? [ask] : [];
       // Work begun in a project's chat before it had threads is finished there.
       const inWork = session.repo !== null && !opts.telling && work?.takes(session) === true && (!chat || (await work.under(sessionId)));
       // Nothing awaits between this check and registering the reply, so two devices can't both start.
@@ -693,7 +747,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         localOnly: session.partition === "work",
         only: null,
         tools: chatTools.filter((tool) => tool.allowed?.(session) ?? true),
+        session,
         chat,
+        forAsks,
         telling: opts.telling ?? null,
         steppedAside: false,
         message: null,
@@ -708,6 +764,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       };
       replies.set(reply.id, reply);
       activeBySession.set(sessionId, reply);
+      if (forAsks.length) await threads!.between.begun(ownerSub, forAsks);
       stoppedEarly.delete(sessionId);
       // Pick 1: one trace per reply, its model and tool calls inside. Names and counts only.
       const t = tracer();
@@ -756,7 +813,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
 
     /** At start-up: what threads came to while nobody could be told. */
     async catchUp(): Promise<void> {
-      for (const { ownerSub, chatId } of (await threads?.recover()) ?? []) await tell(ownerSub, chatId);
+      if (!threads) return;
+      const chats = await threads.recover();
+      const { tell: asked, drain } = await threads.between.recover();
+      for (const { ownerSub, chatId } of [...chats, ...asked]) await tell(ownerSub, chatId);
+      for (const { ownerSub, chatId } of drain) await drainIdle(ownerSub, chatId, null);
     },
 
     /** The person's answer to the question a chat waits on, from wherever they saw it, and the reply that goes on from it. */
@@ -834,8 +895,17 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     },
     busy: (ownerSub, threadId) => activeBySession.get(threadId)?.ownerSub === ownerSub,
     knows: (alias) => gateway?.aliases().some((it) => it.alias === alias) ?? false,
-  });
-  if (threads) work?.whenOver(over);
+    drain: (ownerSub, chatId) => void drainIdle(ownerSub, chatId, null).catch(() => undefined),
+    stop: async (ownerSub, askId, threadIds) => {
+      for (const reply of [...activeBySession.values()]) if (reply.ownerSub === ownerSub && (reply.forAsks.includes(askId) || threadIds.includes(reply.sessionId))) reply.abort.abort();
+    },
+  }, (ownerSub, chatId) => void tell(ownerSub, chatId).catch((err: unknown) => console.error(`telling a chat of an answer failed: ${err instanceof Error ? err.name : "unknown"}`)));
+  if (threads)
+    work?.whenOver(async (ownerSub, chatId, how) => {
+      // Work an agent did in a project's own chat may be what another project asked for.
+      await answered(ownerSub, await threads.between.workingIn(chatId), [], how);
+      await over(ownerSub, chatId, how);
+    });
   return self;
 }
 

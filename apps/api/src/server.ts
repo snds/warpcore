@@ -341,7 +341,10 @@ const app = createApp(
   connectedApps,
   usage,
   budgets,
-  createThreads(db, sessionStore),
+  createThreads(db, sessionStore, async (ownerSub, projectId) => {
+    const project = await projectStore.get(ownerSub, projectId);
+    return project && createContinue(db).projectChat(ownerSub, project);
+  }),
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
