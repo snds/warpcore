@@ -92,7 +92,7 @@ services:
       # Traces (landscape pick 1): http://traces:6006 with the traces profile on. Empty: no traces, no cost.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     # The backups, read-only, so Settings can name the one taken before each update.
-    volumes: ["${WARPCORE_GATEWAY_ALIASES:-./gateway/aliases.json}:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro", "brain:/var/lib/warpcore-brain"]
+    volumes: ["${WARPCORE_GATEWAY_ALIASES:-./gateway/aliases.json}:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro", "brain:/var/lib/warpcore-brain", "device:/home/node/.config/snds-workspace"]
     depends_on:
       db: { condition: service_healthy }
     networks: [default, sandboxes]
@@ -217,6 +217,9 @@ volumes:
   # Each person's notes (T2.3), as warpcore_brain. A named volume so it starts owned by the API's user.
   # The service app reads it, read-only, into each backup as brain.tar.gz.
   brain:
+  # What sy-sources keeps on this server, outside the workspace: its copies of integrations' parts, and what it learned
+  # from corrections. Not in the backups: copies are downloaded again, and what was learned never leaves the device.
+  device:
 
 networks:
   # Its own, so a process that escaped a VM still can't reach the database. The gateway joins it from

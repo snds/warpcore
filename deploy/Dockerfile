@@ -39,8 +39,8 @@ RUN apk add --no-cache git
 COPY --from=sy-sources /sy-sources /usr/local/bin/sy-sources
 # Contracts are bundled in, so drop the workspace link before installing.
 RUN sed -i '/@warpcore\//d' package.json && npm install --omit=dev --no-package-lock
-# T2.3: the notes volume's mount point, so a new volume starts owned by node.
-RUN install -d -o node -g node /var/lib/warpcore-brain
+# The mount points of the notes volume (T2.3) and of sy-sources' device files, so new volumes start owned by node.
+RUN install -d -o node -g node /var/lib/warpcore-brain /home/node/.config /home/node/.config/snds-workspace
 USER node
 EXPOSE 8787
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:8787/api/health || exit 1

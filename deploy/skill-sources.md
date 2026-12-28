@@ -9,6 +9,7 @@ Warpcore lists the skills a workspace adopted from its sources, and adds or remo
 
 - **The server image** builds `sy-sources` from snds/synapse at a pinned commit (`SYNAPSE_REV` in `deploy/Dockerfile`, a public clone with no token) and puts it on the API's PATH, with git.
 - **Its data** (proposals, cache) goes in `WARPCORE_BRAIN_DIR/.sy-sources` on Linux, so proposals outlive a new container.
+- **Its device files** (copies of integrations' parts, near-miss answers, corrections) go in the `device` volume, for the same reason. The backups leave it out.
 - **`SY_SOURCES_BIN`** names another `sy-sources`; `off` turns the standalone engine off.
 - **No new tokens.** Git uses the machine's own git and credential helper. Public sources need nothing.
 
