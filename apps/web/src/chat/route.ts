@@ -9,7 +9,7 @@ export type Beside =
   | { kind: "canvas" | "note"; id: string }
   | { kind: "diff" | "task"; id: string };
 
-export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "models", "integrations", "connectors", "tasks"] as const;
+export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "models", "integrations", "connectors"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 /** Sections whose items have an address of their own. */
 const HAS_ITEMS: ReadonlySet<SettingsSection> = new Set(["models", "integrations"]);
@@ -262,6 +262,8 @@ export function redirectFor(pathname: string, search = ""): string | null {
   // New task went away (2026-12-26): work is asked for in a chat.
   if (path === "/tasks/new") return NEW_PATH;
   if (path === "/settings/appearance") return settingsPath("general");
+  // Tasks went away (Sean, 2026-12-28); what it held, download sources, is in Connectors.
+  if (path === "/settings/tasks") return settingsPath("connectors");
   if (path === "/settings/imports") return settingsPath("past-work");
   if (path === "/settings/updates") return settingsPath("about");
   if (path === "/settings/providers") return settingsPath("models");

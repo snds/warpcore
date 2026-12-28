@@ -323,7 +323,7 @@ test.describe("Settings", () => {
     await expect(account).toHaveAttribute("aria-current", "page");
     await expect(sections(page).getByRole("button", { name: "Profile" })).toHaveCount(0);
     for (const [name, address] of [
-      ["Tasks", "/settings/tasks"],
+      ["Connectors", "/settings/connectors"],
       ["General", "/settings/general"],
       ["About", "/settings/about"],
     ] as const) {
@@ -333,8 +333,8 @@ test.describe("Settings", () => {
       await expect(sections(page).getByRole("button", { name })).toHaveAttribute("aria-current", /.+/);
     }
     // A deep link lands there too, focus and all.
-    await page.goto("/settings/tasks");
-    await expect(sectionHeading(page, "Tasks")).toBeFocused();
+    await page.goto("/settings/connectors");
+    await expect(sectionHeading(page, "Connectors")).toBeFocused();
   });
 
   test("the theme pictures store light, dark and system, and the choice sticks", async ({ page }) => {
@@ -463,7 +463,7 @@ test.describe("Settings", () => {
     await expect(page.getByRole("list", { name: "Account" })).toContainText("viewer@example.com");
     // One kind of row: no drawn Budget rows, and no provider rows ahead of Providers.
     await expect(page.getByRole("group", { name: "Daily cap" })).toHaveCount(0);
-    await expect(sections(page).getByRole("button")).toHaveText([/^General/, /^Past work/, /^About/, /^Providers/, /^Integrations/, /^Connectors/, /^Tasks/, /^Spending/]);
+    await expect(sections(page).getByRole("button")).toHaveText([/^General/, /^Past work/, /^About/, /^Providers/, /^Integrations/, /^Connectors/, /^Spending/]);
     await expect(sections(page).getByRole("heading")).toHaveText(["App", "Agents"]);
     await sections(page).getByRole("button", { name: /^General/ }).click();
     await expect(page).toHaveURL("/settings/general");
@@ -513,7 +513,7 @@ test.describe("Settings", () => {
       for (const [address, control] of [
         ["/settings/general", page.getByRole("radio", { name: "System" })],
         ["/settings/about", page.getByRole("button", { name: "Reload app" })],
-        ["/settings/tasks", page.getByRole("button", { name: "Add source" })],
+        ["/settings/connectors", page.getByRole("button", { name: "Add source" })],
       ] as const) {
         await page.goto(address);
         await control.scrollIntoViewIfNeeded();

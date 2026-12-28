@@ -3,12 +3,13 @@ import type { SettingsSection } from "../chat/route";
 /**
  * Settings rows the command menu can find by name (pi-desktop: ⌘K finds individual settings). Picking one opens
  * its page and briefly marks the row. `label` is the row's own words, which is how the page finds it.
+ * `server`: only a server has it.
  */
-export const SETTING_ROWS: { label: string; section: SettingsSection; also?: string }[] = [
+export const SETTING_ROWS: { label: string; section: SettingsSection; also?: string; server?: true }[] = [
   { label: "Appearance", section: "general", also: "theme dark light system" },
   { label: "Text size", section: "general", also: "font bigger smaller zoom" },
   { label: "Send with", section: "general", also: "return enter key message" },
-  { label: "Download sources", section: "tasks", also: "registry npm" },
+  { label: "Download sources", section: "connectors", also: "registry npm", server: true },
   { label: "Version", section: "about", also: "reload" },
   { label: "Keep offline", section: "general", also: "no connection download save storage" },
   { label: "Update automatically", section: "general", also: "app reload" },

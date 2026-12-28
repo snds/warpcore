@@ -159,7 +159,7 @@ export function RenameProjectDialog({ project, onClose }: { project: Project; on
 
 /**
  * Delete (TH.3, Sean 2026-11-26): for good, so it asks for the project's name before Delete turns on.
- * Its chats, tasks, docs and automations go with it. Make inactive is the safe choice, and says so.
+ * Its chats, work, docs and automations go with it. Make inactive is the safe choice, and says so.
  */
 export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project: Project; onClose: () => void; onDeleted: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
@@ -186,7 +186,7 @@ export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project
       open
       onOpenChange={(open) => !open && onClose()}
       title={`Delete ${project.name}?`}
-      description="Its chats, tasks, docs and automations will be gone for good. Make inactive keeps them instead."
+      description="Its chats, work, docs and automations will be gone for good. Make inactive keeps them instead."
       confirmLabel="Delete"
       confirmIcon="trash-can"
       tone="destructive"
@@ -209,7 +209,7 @@ export function DeleteProjectQuestion({ project, onClose, onDeleted }: { project
           tone="warning"
           size="compact"
           data-delete-running=""
-          body={running.length === 1 ? `${running[0]!.title} is still running.` : `${running.length} tasks are still running.`}
+          body={running.length === 1 ? `${running[0]!.title} is still running.` : `${running.length} things are still running.`}
           action={
             <Button size="sm" variant="secondary" loading={stopping || running.every((t) => t.stopping)} onClick={() => void stopAll()}>
               {running.length === 1 ? "Stop it" : "Stop all"}

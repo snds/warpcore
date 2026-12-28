@@ -245,7 +245,7 @@ function useRemovals() {
 const ADD_SOURCE_ID = "add-source";
 
 /**
- * Where tasks may download from (Warpcore U-23). npm is always first and can't be removed. Remove takes
+ * Where work on a server may download from (Warpcore U-23), in Connectors. npm is always first and can't be removed. Remove takes
  * a row away at once, with Undo; the source is deleted when the toast leaves. Keys go in once and
  * never come back.
  */
@@ -341,7 +341,7 @@ export function SourceSettings() {
           )
         }
       />
-      <p className="type-caption pb-2 text-text-secondary">Where tasks can download from. Nothing else is reachable.</p>
+      <p className="type-caption pb-2 text-text-secondary">Work on your server can download only from these.</p>
       {problem && state && <Banner tone="critical" title={problem} action={<Button variant="secondary" size="sm" onClick={() => void load()}>Try again</Button>} />}
       {!state && failed && <EmptyState tone="critical" title="Couldn't load the sources" body={failed} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />}
       {!state && !failed && (
@@ -361,9 +361,4 @@ export function SourceSettings() {
       {addSource}
     </section>
   );
-}
-
-/** The Tasks section (Warpcore U-23): where a task may download from. */
-export function TaskSettings() {
-  return <SourceSettings />;
 }

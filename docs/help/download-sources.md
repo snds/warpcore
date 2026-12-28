@@ -1,7 +1,8 @@
 # Download sources
 
-A task runs in a sealed VM. It can download only from the places listed here. Nothing else is
-reachable. Find them in **Settings → Tasks → Download sources**.
+On a server, work runs in a sealed VM. It can download only from the places listed here. Nothing else
+is reachable. Find them in **Settings → Connectors → Download sources**. Warpcore on one computer
+doesn't have this list: work there can download from the npm registry only.
 
 ## What's listed
 
@@ -12,8 +13,8 @@ Each source shows:
 | Part | Meaning |
 |---|---|
 | Name | As you wrote it. |
-| Meta line | `Read only` always: a task can fetch, never upload. `Your key` when it sends a key. `Whole host` when the address has no path, so anything on that host is reachable. `Built in` for npm. Then the projects it's for, or `All projects`. |
-| Address | The address a task may fetch under. A long one is cut in the middle; hover or focus it to read it whole. |
+| Meta line | `Read only` always: work can fetch, never upload. `Your key` when it sends a key. `Whole host` when the address has no path, so anything on that host is reachable. `Built in` for npm. Then the projects it's for, or `All projects`. |
+| Address | The address work may fetch under. A long one is cut in the middle; hover or focus it to read it whole. |
 | Risk | **Low risk**, **Medium risk** or **Higher risk**. A key adds one step, and so does a whole host. |
 
 ## Add a source

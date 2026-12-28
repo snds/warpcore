@@ -30,7 +30,7 @@ with a key typed in asks **Discard changes?** first.
 | Connected / Not connected | Whether it has a key. |
 | Free / Paid | Which plan it runs on. Free stays under the provider's free limits and costs nothing. Paid counts towards your spend caps. Where a provider has both, switch with the **Plan** chips in its detail; the change applies at once. |
 | Rate-limited | It refused a call for its limits in the last few minutes. Calls go to the next provider meanwhile. |
-| May learn from what you send. Tasks never use it. | Its terms let it train on your prompts. Chat may use it. **Tasks never do**, since they carry your code. |
+| May learn from what you send. Never used for work in your repos. | Its terms let it train on your prompts. Chat may use it. **Work in your repos never does**, since it carries your code. |
 
 ## Order and limits
 

@@ -127,7 +127,7 @@ test("Sign in with OpenRouter comes back to /settings/models, connected, with a 
   Object.assign(providers[0]!, { signIn: "openrouter", plan: "free", plans: ["free", "paid"], trains: true });
   await open(page, providers);
   await settings(page);
-  await expect(row(page, "openrouter").getByText("May learn from what you send. Tasks never use it.")).toBeVisible();
+  await expect(row(page, "openrouter").getByText("May learn from what you send. Never used for work in your repos.")).toBeVisible();
   await page.getByRole("button", { name: "Connect OpenRouter" }).click();
   const layer = detail(page, "OpenRouter");
   await expect(layer.getByLabel("OpenRouter API key", { exact: true })).toHaveCount(0);

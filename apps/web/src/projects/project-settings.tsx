@@ -74,7 +74,7 @@ const ABOUT: Record<
   },
   repos: {
     icon: "git--repo",
-    description: "Where its tasks work, and its folder.",
+    description: "Where its work happens, and its folder.",
   },
   context: {
     icon: "folder--open",
@@ -86,7 +86,7 @@ const ABOUT: Record<
   },
   connectors: {
     icon: "plug",
-    description: "Linear and the sources its tasks may download from.",
+    description: "The apps its work uses.",
   },
   notifications: {
     icon: "notification",
@@ -439,7 +439,7 @@ export function ProjectSettingsPage({
               </FieldRow>
               <FieldRow
                 label="Delete project"
-                description="Removes its chats, tasks, docs, artifacts and automations for good."
+                description="Removes its chats, work, docs, artifacts and automations for good."
                 action={
                   <FieldRowAction onClick={() => setActing("delete")}>
                     Delete
