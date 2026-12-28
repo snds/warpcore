@@ -510,10 +510,13 @@ test.describe("accessibility", () => {
     await open(page, [make(1, "Plain", { projectTag: "warpcore" }), make(2, "Other", { projectTag: "legion" })]);
     await row(page, "Plain").hover();
     await row(page, "Plain").getByRole("button", { name: "Conversation actions" }).click();
+    // Open first: a check that starts before the menu does reads it half faded in.
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
     await check(page);
     await page.keyboard.press("Escape");
 
     await viewMenu(page).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: "Archived only" })).toBeVisible();
     await check(page);
     await page.keyboard.press("Escape");
 
