@@ -20,7 +20,7 @@ export async function openSettings(page: Page, address = "/settings") {
 /** A section is in once its head is: the frame draws the title and its one line. */
 const sectionHead = (page: Page, title: string) => page.locator('[data-slot="settings-frame-head"]').getByRole("heading", { name: title, exact: true });
 
-async function openSection(page: Page, section: "models" | "tasks" | "general" | "about", title: string) {
+async function openSection(page: Page, section: "models" | "connectors" | "general" | "about", title: string) {
   await openSettings(page, `/settings/${section}`);
   await expect(sectionHead(page, title)).toBeVisible();
 }
@@ -198,7 +198,7 @@ export const scenes: Scene[] = [
   {
     name: "settings-sources",
     area: "settings",
-    screen: "tasks",
+    screen: "connectors",
     kind: "undrawn",
     world: CALM,
     brief: "U-23",
@@ -206,7 +206,7 @@ export const scenes: Scene[] = [
     frames: ["37:2154", "38:4041"],
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
-      await openSection(page, "tasks", "Tasks");
+      await openSection(page, "connectors", "Connectors");
       await expect(page.getByText("Work GitLab")).toBeVisible();
     },
   },
@@ -219,7 +219,7 @@ export const scenes: Scene[] = [
     brief: "U-23",
     frames: [],
     draw: async (page) => {
-      await openSection(page, "tasks", "Tasks");
+      await openSection(page, "connectors", "Connectors");
       await page.getByRole("button", { name: "Add source" }).click();
       const form = page.getByRole("form", { name: "Add source" });
       await form.getByLabel("Name").fill("Company registry");

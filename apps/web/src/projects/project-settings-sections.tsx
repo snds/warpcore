@@ -16,7 +16,8 @@ import {
 import { api } from "../chat/api";
 import { settingsPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
-import { projectsChanged } from "../shell/projects";
+import { onThisComputer, projectsChanged } from "../shell/projects";
+import { useViewer } from "../shell/status";
 import { useToast, useUndoToast } from "../shell/toasts";
 import { BRANCH_ERROR, RepoPicker } from "../tasks/repo-picker";
 import { wordsFor } from "../tasks/task-block";
@@ -179,15 +180,19 @@ export function sourceProjects(source: Pick<DownloadSourceView, "projects">, nam
 }
 
 /**
- * Connectors (coverage canvas, Project Settings): what its tasks reach outside Warpcore. Linear files its new
- * tasks when the server mirrors there; each download source is on or off for this project.
+ * Connectors (coverage canvas, Project Settings): what its work reaches outside Warpcore. Linear files its new
+ * work when the server mirrors there; on a server, each download source is on or off for this project.
  */
 export function ProjectConnectors({ project, everyName }: { project: Project; everyName: readonly string[] }) {
   const { busy, problem, change } = useProjectChange(project);
   const [sources, setSources] = useState<DownloadSourceView[] | null>(null);
   const [sourceProblem, setSourceProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
+  // On one computer, agents reach npm and nothing else: there are no sources to choose.
+  const viewer = useViewer();
+  const onServer = Boolean(viewer) && !onThisComputer(viewer);
   useEffect(() => {
+    if (!onServer) return;
     let live = true;
     api.sources().then(
       (r) => live && setSources(r.sources),
@@ -196,7 +201,7 @@ export function ProjectConnectors({ project, everyName }: { project: Project; ev
     return () => {
       live = false;
     };
-  }, []);
+  }, [onServer]);
   const flip = async (source: DownloadSourceView, on: boolean) => {
     setSaving(source.id);
     setSourceProblem(null);
@@ -223,40 +228,42 @@ export function ProjectConnectors({ project, everyName }: { project: Project; ev
           onCheckedChange={(on) => void change({ linear: on })}
         />
       </div>
-      <div className="flex flex-col gap-3">
-        <SectionHeader title="Download sources" />
-        {sources === null && !sourceProblem ? (
-          <Skeleton variant="row" />
-        ) : sources?.length ? (
-          sources.map((source) => {
-            const on = sourceOn(source, project.name);
-            return (
-              <ToggleRow
-                key={source.id}
-                label={source.name}
-                description={`${source.projects.length === 0 ? "Every project" : on ? "This project and others you picked" : "Off for this project"} · ${repoWords(source.url)}`}
-                checked={on}
-                disabled={saving === source.id}
-                onCheckedChange={(next) => void flip(source, next)}
-              />
-            );
-          })
-        ) : (
-          sources && <p className="type-body text-muted-foreground">No download sources yet.</p>
-        )}
-        <div>
-          <Button variant="ghost" size="sm" onClick={() => navigate(settingsPath("tasks"))}>
-            Manage sources
-          </Button>
+      {onServer && (
+        <div className="flex flex-col gap-3">
+          <SectionHeader title="Download sources" />
+          {sources === null && !sourceProblem ? (
+            <Skeleton variant="row" />
+          ) : sources?.length ? (
+            sources.map((source) => {
+              const on = sourceOn(source, project.name);
+              return (
+                <ToggleRow
+                  key={source.id}
+                  label={source.name}
+                  description={`${source.projects.length === 0 ? "Every project" : on ? "This project and others you picked" : "Off for this project"} · ${repoWords(source.url)}`}
+                  checked={on}
+                  disabled={saving === source.id}
+                  onCheckedChange={(next) => void flip(source, next)}
+                />
+              );
+            })
+          ) : (
+            sources && <p className="type-body text-muted-foreground">No download sources yet.</p>
+          )}
+          <div>
+            <Button variant="ghost" size="sm" onClick={() => navigate(settingsPath("connectors"))}>
+              Manage sources
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
 const NOTIFY: { value: ProjectNotify; label: string; says: string }[] = [
-  { value: "needs_you", label: "Work needs you", says: "A toast when a task here starts to wait on you." },
-  { value: "needs_you_and_done", label: "Work needs you or is done", says: "That, and a toast when a task here finishes." },
+  { value: "needs_you", label: "Work needs you", says: "A toast when work here starts to wait on you." },
+  { value: "needs_you_and_done", label: "Work needs you or is done", says: "That, and a toast when work here finishes." },
   { value: "nothing", label: "Nothing", says: "No toasts. Home and the needs-you mark still show what waits." },
 ];
 

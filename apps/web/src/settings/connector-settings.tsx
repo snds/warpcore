@@ -504,7 +504,7 @@ export function ConnectorSettings() {
         open={confirming}
         onOpenChange={setConfirming}
         title="Disconnect Linear?"
-        description="Tasks stop showing in Linear. Issues already filed stay there."
+        description="Your work stops showing in Linear. Issues already filed stay there."
         confirmLabel="Disconnect"
         tone="destructive"
         onConfirm={async () => {

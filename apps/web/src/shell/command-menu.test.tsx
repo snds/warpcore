@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@warpcore/contracts";
 import { CommandMenu } from "./command-menu";
+import { ViewerProvider } from "./status";
 
 const state = vi.hoisted(() => ({ sessions: [] as Session[], openCreate: vi.fn(), found: [] as { session: Session; snippet: string | null }[] }));
 vi.mock("../chat/conversation-state", () => ({ useConversation: () => ({ sessions: state.sessions }) }));
@@ -71,7 +72,6 @@ describe("the command menu", () => {
       "Profile",
       "Providers",
       "Integrations",
-      "Tasks settings",
       "General",
       "Past work",
       "About",
@@ -96,11 +96,27 @@ describe("the command menu", () => {
   it("narrows as words are typed, and always keeps the search as its last row", () => {
     render(<CommandMenu {...props()} />);
     fireEvent.change(typing(), { target: { value: "set" } });
-    expect(rows()).toEqual(["SettingsCtrl ,", "Profile", "Providers", "Integrations", "Tasks settings", "General", "Past work", "About", 'Search everything for "set"', "Ask about this in a new chatCtrl ↵"]);
+    expect(rows()).toEqual(["SettingsCtrl ,", "Profile", "Providers", "Integrations", "General", "Past work", "About", 'Search everything for "set"', "Ask about this in a new chatCtrl ↵"]);
     fireEvent.change(typing(), { target: { value: "theme" } });
     expect(rows()).toEqual(["General", "Appearance", "SystemCurrent", "Light", "Dark", 'Search everything for "theme"', "Ask about this in a new chatCtrl ↵"]);
     fireEvent.change(typing(), { target: { value: "tides at night" } });
     expect(rows()).toEqual(['Search everything for "tides at night"', "Ask about this in a new chatCtrl ↵"]);
+  });
+
+  it("finds download sources on a server, and not on one computer, where nothing reads them", () => {
+    const menuFor = (viewer: string) =>
+      render(
+        <ViewerProvider value={viewer}>
+          <CommandMenu {...props()} />
+        </ViewerProvider>,
+      );
+    const { unmount } = menuFor("ana@example.com");
+    fireEvent.change(typing(), { target: { value: "registry" } });
+    expect(rows()).toContain("Download sources");
+    unmount();
+    menuFor("ana@this-computer.local");
+    fireEvent.change(typing(), { target: { value: "registry" } });
+    expect(rows()).not.toContain("Download sources");
   });
 
   it("finds a single setting by its words, and opens its page asking for the row to be marked (pi-desktop)", async () => {
@@ -139,7 +155,6 @@ describe("the command menu", () => {
     ["Spend", "/spend"],
     ["Your notes", "/notes"],
     ["Providers", "/settings/models"],
-    ["Tasks settings", "/settings/tasks"],
     ["About", "/settings/about"],
     ["Recipes", "/c/11111111-1111-4111-8111-000000000002"],
   ])("%s goes to %s", (row, path) => {

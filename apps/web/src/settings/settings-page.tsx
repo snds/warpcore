@@ -28,7 +28,7 @@ import { AboutSettings } from "./about";
 import { GeneralSettings, THEME_CHOICES } from "./general";
 import { ProviderScreen, ProviderSettings, useProviderAddress } from "./models/provider-settings";
 import { loadProviders, useProviders } from "./models/providers-store";
-import { TaskSettings } from "./source-settings";
+import { SourceSettings } from "./source-settings";
 import { PastWorkSettings } from "./past-work";
 import { ConnectorSettings } from "./connector-settings";
 import { ProfileSettings } from "./profile-settings";
@@ -44,8 +44,7 @@ const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["ico
   { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
   { value: "models", label: "Providers", icon: "machine-learning-model", description: "Where answers come from." },
   { value: "integrations", label: "Integrations", icon: "cube", description: "Tools and skills you've added." },
-  { value: "connectors", label: "Connectors", icon: "plug", description: "Apps your chats and tasks can use." },
-  { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
+  { value: "connectors", label: "Connectors", icon: "plug", description: "Apps your chats can use." },
 ];
 
 /**
@@ -188,7 +187,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     general: `${THEME_CHOICES.find((c) => c.value === theme)?.label} theme`,
     about: offered || newerBuild ? "Update ready" : undefined,
   };
-  const group: Record<string, string> = { general: "App", "past-work": "App", about: "App", models: "Agents", integrations: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents" };
+  const group: Record<string, string> = { general: "App", "past-work": "App", about: "App", models: "Agents", integrations: "Agents", connectors: "Agents", spending: "Agents" };
   // Grouped the same on a phone and a desktop. Profile has no row: the account row above the list opens it.
   // No counts on rows (page review issue 3): only About's update mark, which needs the person.
   const sections: FrameSection[] = [...SECTIONS, ...(onThisComputer(viewer) ? [] : [SPENDING])].map((s) => ({
@@ -255,8 +254,13 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
               <Integrations item={null} />
             </Suspense>
           )}
-          {open === "connectors" && <ConnectorSettings />}
-          {open === "tasks" && <TaskSettings />}
+          {open === "connectors" && (
+            <div className="flex flex-col gap-10">
+              <ConnectorSettings />
+              {/* Only a server's work reads these: on one computer, agents reach npm and nothing else. */}
+              {viewer && !onThisComputer(viewer) && <SourceSettings />}
+            </div>
+          )}
           {open === "past-work" && <PastWorkSettings />}
           {open === "general" && <GeneralSettings theme={theme} onTheme={onTheme} />}
           {open === "about" && <AboutSettings newerBuild={newerBuild} />}

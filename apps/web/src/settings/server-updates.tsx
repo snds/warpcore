@@ -46,7 +46,7 @@ const BUSY = new Set<UpdateStatus["state"]>(["updating", "reloading", "waiting",
 export function statusLine(status: UpdateStatus): string {
   if (status.state === "updating") return meta("Updating", STEPS[status.step ?? ""] ?? status.step ?? "Restarting");
   if (status.state === "reloading") return "Restarting";
-  if (status.state === "waiting") return `Waiting for ${status.blockers.map((b) => b.title).join(", ") || "running tasks"}`;
+  if (status.state === "waiting") return `Waiting for ${status.blockers.map((b) => b.title).join(", ") || "running work"}`;
   if (status.state === "rolling_back") return "Rolling back";
   if (status.state === "rolled_back") return status.error ?? "Rolled back";
   if (!status.enabled) return status.off ?? "Updates are off.";
@@ -158,8 +158,8 @@ function WhenToInstall({ mode, disabled, onChange }: { mode: UpdateMode; disable
           {mode.mode === "manual"
             ? "Each update downloads ahead of time; it goes in when you press Restart to update."
             : mode.mode === "window"
-              ? "Between the times below, server time, when no task holds a VM."
-              : "As soon as it's downloaded and no task holds a VM."}
+              ? "Between the times below, server time, when nothing is running."
+              : "As soon as it's downloaded and nothing is running."}
         </p>
       </div>
       {mode.mode === "window" && (

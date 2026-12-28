@@ -143,6 +143,7 @@ export const settings: Area<SettingsWorld> = {
     "GET /sources": ({ world }) => world.sources,
     // The chat asks whether a connector it uses has stopped (shell/lapsed-connector.ts). None has.
     "GET /connectors": () => ({ connectors: [], apps: [] }),
+    "GET /connectors/apps": () => ({ available: true, apps: [] }),
     // What Home asks beside its board: nothing new since last time, and no import made.
     "GET /recent": () => ({ items: [] }),
     "GET /imports": () => ({ imports: [] }),

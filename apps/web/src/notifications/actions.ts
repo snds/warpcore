@@ -59,7 +59,7 @@ async function followUpdate(tell: (busy: string) => void): Promise<string | null
     const status = await api.updates().catch(() => null);
     if (!status) continue;
     if (UPDATING.has(status.state)) {
-      tell(status.state === "waiting" ? "Waiting for running tasks" : "Restarting");
+      tell(status.state === "waiting" ? "Waiting for running work" : "Restarting");
       continue;
     }
     if (status.state === "available" || status.error) return status.error ?? "The update didn't install.";
