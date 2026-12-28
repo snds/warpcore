@@ -332,7 +332,7 @@ describe("task review, /tasks/<id>/review (Warpcore U-15)", () => {
     render(<TaskReview taskId={TASK} />);
     fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Reject these changes?" }).catch(() => screen.getByRole("dialog", { name: "Reject these changes?" }));
-    expect(dialog.textContent).toContain("The task ends and your repo stays as it is. You can still download the patch.");
+    expect(dialog.textContent).toContain("The work ends and your repo stays as it is. You can still download the patch.");
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(reject).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
@@ -434,11 +434,11 @@ describe("task detail, ended (Warpcore U-15)", () => {
   });
 
   it("shows a failed task's outcome in a critical Banner titled Failed, with no Raise cap", async () => {
-    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "failed", outcome: "The task reached its spend cap." }), trace: [] });
+    vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "failed", outcome: "It reached its spend cap." }), trace: [] });
     render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
     const banner = await screen.findByRole("alert");
     expect(banner.textContent).toContain("Failed");
-    expect(banner.textContent).toContain("The task reached its spend cap.");
+    expect(banner.textContent).toContain("It reached its spend cap.");
     expect(screen.queryByRole("button", { name: /Raise cap|Retry/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Ask again" })).toHaveAttribute("data-variant", "default");
     expect(screen.getByRole("button", { name: "Open chat" })).toHaveAttribute("data-variant", "secondary");
@@ -524,7 +524,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
     expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
   });
 
-  it("puts a waiting proposal's card at the foot: Review changes primary, Stop task secondary, Open chat above it", async () => {
+  it("puts a waiting proposal's card at the foot: Review changes primary, Stop work secondary, Open chat above it", async () => {
     vi.spyOn(api, "task").mockResolvedValue({
       task: task({ state: "needs_you", plan: ["Write it", "Test it"], spentUsd: 1.6, waiting: { kind: "proposal", summary: "Added hello.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } }),
       trace: [entry(1, { type: "step_started", step: 0, title: "Write it" }), entry(2, { type: "step_done", step: 0, summary: "Wrote it." })],
@@ -533,7 +533,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
     const block = await screen.findByRole("region", { name: "Waiting for your review" });
     expect(within(block).getByRole("button", { name: "Review changes" })).toHaveAttribute("data-variant", "default");
     expect(block).toHaveAttribute("data-look", "card");
-    expect(within(block).getByRole("button", { name: "Stop task" })).toHaveAttribute("data-variant", "secondary");
+    expect(within(block).getByRole("button", { name: "Stop work" })).toHaveAttribute("data-variant", "secondary");
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
     expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
@@ -550,7 +550,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
   it("asks a question with Deny solid, Stop and Open chat above it", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: task({ state: "needs_you", waiting: { kind: "question", question: "Can I install vitest?", permission: true, expiresInMs: 28 * 60_000 } }), trace: [] });
     render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
-    const prompt = await screen.findByRole("group", { name: "Question from the task" });
+    const prompt = await screen.findByRole("group", { name: "Question" });
     expect(prompt.textContent).toContain("Question · denies in 28:00");
     expect(within(prompt).getByRole("button", { name: "Deny" })).toHaveAttribute("data-safe");
     expect(within(prompt).getByRole("button", { name: "Allow once" })).toBeTruthy();
@@ -570,7 +570,7 @@ describe("task detail, live and waiting (Warpcore U-15)", () => {
   it("says when a task is gone", async () => {
     vi.spyOn(api, "task").mockRejectedValue(new Error("404"));
     render(withPanel(<TaskDetail taskId={TASK} layout="beside" />));
-    expect(await screen.findByText("That task isn't here any more")).toBeTruthy();
+    expect(await screen.findByText("That work isn't here any more")).toBeTruthy();
   });
 });
 
@@ -696,13 +696,13 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
 
   it("keeps the last list under a critical Banner when a read fails, and says so plainly when there's nothing", () => {
     const read = place(MIX, { failed: true });
-    expect(screen.getByRole("alert")).toHaveTextContent("Tasks couldn't be loaded");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the work");
     expect(screen.getAllByRole("listitem")).toHaveLength(8);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(read.load).toHaveBeenCalled();
     cleanup();
     place(null, { failed: true });
-    expect(screen.getByText("Tasks couldn't be loaded")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the work")).toBeTruthy();
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
   });
 
@@ -721,28 +721,28 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
     expect(leadingFor(planned!)).toMatchObject({ label: "Plan", tone: "neutral" });
   });
 
-  it("asks before Cancel task, with focus on Cancel; the yes ends the plan and says so in a toast", async () => {
+  it("asks before Cancel work, with focus on Cancel; the yes ends the plan and says so in a toast", async () => {
     const plan = task({ title: "Rotate the token" });
     const stop = vi.spyOn(api, "taskAction").mockResolvedValue({ ...plan, state: "stopped" });
     const done = vi.fn();
     render(<CancelTaskAsk task={plan} onOpenChange={() => {}} onCancelled={done} />);
-    const ask = await screen.findByRole("alertdialog", { name: "Cancel this task?" }).catch(() => screen.getByRole("dialog", { name: "Cancel this task?" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Cancel this work?" }).catch(() => screen.getByRole("dialog", { name: "Cancel this work?" }));
     await waitFor(() => expect(within(ask).getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(stop).not.toHaveBeenCalled();
-    fireEvent.click(within(ask).getByRole("button", { name: "Cancel task" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel work" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(stop).toHaveBeenCalledWith(plan.id, "stop");
   });
 
-  it("asks before Delete task, with focus on Cancel; the yes deletes it", async () => {
+  it("asks before Delete work, with focus on Cancel; the yes deletes it", async () => {
     const ended = task({ title: "Check the chili", state: "stopped" });
     const remove = vi.spyOn(api, "deleteTask").mockResolvedValue(undefined);
     const done = vi.fn();
     render(<DeleteTaskAsk task={ended} onOpenChange={() => {}} onDeleted={done} />);
-    const ask = await screen.findByRole("alertdialog", { name: "Delete this task?" }).catch(() => screen.getByRole("dialog", { name: "Delete this task?" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Delete this work?" }).catch(() => screen.getByRole("dialog", { name: "Delete this work?" }));
     await waitFor(() => expect(within(ask).getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(remove).not.toHaveBeenCalled();
-    fireEvent.click(within(ask).getByRole("button", { name: "Delete task" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Delete work" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(remove).toHaveBeenCalledWith(ended.id);
   });
@@ -776,7 +776,7 @@ describe("plan review (Warpcore U-12)", () => {
     expect(screen.getByRole("button", { name: /Runs with/ })).toHaveAttribute("aria-expanded", "true");
     const start = screen.getByRole("button", { name: "Start" });
     expect(start).toHaveAttribute("data-variant", "default");
-    expect(screen.getByRole("button", { name: "Cancel task" })).toHaveAttribute("data-variant", "secondary");
+    expect(screen.getByRole("button", { name: "Cancel work" })).toHaveAttribute("data-variant", "secondary");
     expect(screen.getByRole("button", { name: "Open chat" })).toHaveAttribute("data-variant", "secondary");
   });
 
@@ -875,11 +875,11 @@ describe("plan review (Warpcore U-12)", () => {
     expect(step(1)).toHaveValue("Find it");
   });
 
-  it("asks before Cancel task, with focus on Cancel; Cancel decides nothing", async () => {
+  it("asks before Cancel work, with focus on Cancel; Cancel decides nothing", async () => {
     const stop = vi.spyOn(api, "taskAction");
     renderPlan();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel task" }));
-    const ask = await screen.findByRole("alertdialog", { name: "Cancel this task?" }).catch(() => screen.getByRole("dialog", { name: "Cancel this task?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel work" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Cancel this work?" }).catch(() => screen.getByRole("dialog", { name: "Cancel this work?" }));
     await waitFor(() => expect(within(ask).getByRole("button", { name: "Cancel" })).toHaveFocus());
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(stop).not.toHaveBeenCalled();

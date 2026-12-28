@@ -99,7 +99,7 @@ export function createPauser(options: PauserOptions) {
           await setState(pause.id, "released");
           continue;
         }
-        const holding = holdFor(issue, task.sessionId, task.id, "Stopped the task at a step boundary. Its changes so far are kept.");
+        const holding = holdFor(issue, task.sessionId, task.id, "Stopped between steps. Its changes so far are kept.");
         if (pause.state === "waiting_step") {
           if (task.state === "running" && task.openStep !== null) continue;
           if (task.state === "running" || task.state === "queued") {

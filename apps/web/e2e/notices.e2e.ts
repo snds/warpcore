@@ -103,7 +103,7 @@ async function serve(page: Page, world: World) {
     const one = /^\/tasks\/([0-9a-f-]{36})(\/diff)?$/.exec(path);
     if (one) {
       const found = world.tasks.find((t) => t.id === one[1]);
-      if (!found) return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such task." } } });
+      if (!found) return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That work isn't here." } } });
       return one[2] ? json({ diff: DIFF }) : json({ task: found, trace: [] });
     }
     const conversation = /^\/sessions\/([0-9a-f-]{36})(\/.*)?$/.exec(path);

@@ -8,7 +8,7 @@ import { wordsFor } from "../tasks/task-block";
 const DAILY_MAX = SPEND_CAP_LIMITS.dailyUsd.max;
 const TASK_MAX = SPEND_CAP_LIMITS.taskUsd.max;
 /** Both limits in one line: under the fields, and Save's reason while it's off. */
-export const CAPS_RANGE = `Daily $0–${DAILY_MAX}, per task $0–${TASK_MAX}.`;
+export const CAPS_RANGE = `Daily $0–${DAILY_MAX}, each piece of work $0–${TASK_MAX}.`;
 export const CAPS_UNAVAILABLE = "Caps can't be changed right now.";
 
 /** Dollars typed into a cap field, or null when they aren't $0 to `max` in whole cents. */
@@ -37,7 +37,7 @@ export type CapsLayerProps = {
 
 /**
  * Change caps (Warpcore U-20): one layer for both, a form-size dialog, a sheet on a phone. Daily cap
- * and Per task, each in whole cents within its limit; out of range, one line says both limits and
+ * and Each piece of work, each in whole cents within its limit; out of range, one line says both limits and
  * Save stays off, focusable, with that line as its reason. A save is silent: the layer closes and
  * whatever shows spend reads it again. Closed any way but Cancel with a change typed, it asks
  * "Discard changes?" first. Also mounted by Settings on a phone (lane C).
@@ -170,7 +170,7 @@ export function CapsLayer({ open, onOpenChange, caps, focus, onSaved }: CapsLaye
           />
           <TextField
             ref={taskField}
-            label="Per task"
+            label="Each piece of work"
             inputMode="decimal"
             autoComplete="off"
             leading="$"

@@ -12,7 +12,7 @@ afterEach(() => {
   refreshSpend.mockClear();
 });
 
-const RANGE = "Daily $0–50, per task $0–10.";
+const RANGE = "Daily $0–50, each piece of work $0–10.";
 
 describe("a typed cap", () => {
   it("is whole cents from $0 to its limit", () => {
@@ -43,7 +43,7 @@ describe("the caps layer (Warpcore U-20)", () => {
     const layer = await screen.findByRole("dialog", { name: "Caps" });
     const daily = await within(layer).findByRole("textbox", { name: "Daily cap" });
     expect(daily).toHaveValue("10.00");
-    expect(within(layer).getByRole("textbox", { name: "Per task" })).toHaveValue("2.00");
+    expect(within(layer).getByRole("textbox", { name: "Each piece of work" })).toHaveValue("2.00");
     fireEvent.change(daily, { target: { value: "12" } });
     fireEvent.click(within(layer).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ dailyUsd: 12, taskUsd: 2 }));
@@ -56,7 +56,7 @@ describe("the caps layer (Warpcore U-20)", () => {
   it("starts from the caps it's given, and focuses the field whose Change opened it", async () => {
     const read = vi.spyOn(api, "spendCaps");
     render(<CapsLayer open onOpenChange={() => {}} caps={{ dailyUsd: 10, taskUsd: 2 }} focus="task" />);
-    const task = await screen.findByRole("textbox", { name: "Per task" });
+    const task = await screen.findByRole("textbox", { name: "Each piece of work" });
     await waitFor(() => expect(task).toHaveFocus());
     expect(read).not.toHaveBeenCalled();
   });
@@ -66,7 +66,7 @@ describe("the caps layer (Warpcore U-20)", () => {
     const save = vi.spyOn(api, "setSpendCaps");
     render(<CapsLayer open onOpenChange={() => {}} />);
     const layer = await screen.findByRole("dialog", { name: "Caps" });
-    fireEvent.change(await within(layer).findByRole("textbox", { name: "Per task" }), { target: { value: "10.50" } });
+    fireEvent.change(await within(layer).findByRole("textbox", { name: "Each piece of work" }), { target: { value: "10.50" } });
     expect(within(layer).getByRole("alert")).toHaveTextContent(RANGE);
     const button = within(layer).getByRole("button", { name: "Save" });
     expect(button).toHaveAttribute("aria-disabled", "true");
@@ -82,7 +82,7 @@ describe("the caps layer (Warpcore U-20)", () => {
     const onOpenChange = vi.fn();
     render(<CapsLayer open onOpenChange={onOpenChange} />);
     const layer = await screen.findByRole("dialog", { name: "Caps" });
-    fireEvent.change(await within(layer).findByRole("textbox", { name: "Per task" }), { target: { value: "3" } });
+    fireEvent.change(await within(layer).findByRole("textbox", { name: "Each piece of work" }), { target: { value: "3" } });
     fireEvent.click(within(layer).getByRole("button", { name: "Save" }));
     expect(await within(layer).findByText("Only an owner can change the caps.")).toBeInTheDocument();
     expect(save).toHaveBeenCalledTimes(1);

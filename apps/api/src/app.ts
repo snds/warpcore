@@ -364,12 +364,12 @@ export function createApp(
     if (!isOwner(c.get("identity"))) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can change spend caps." } }, 403);
     if (!caps) return capsUnavailable(c);
     const body = SpendCaps.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "Daily $0–$50, per task $0–$10, in cents." } }, 400);
+    if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "Daily $0–$50, each piece of work $0–$10, in cents." } }, 400);
     try {
       return c.json({ caps: await caps.set(body.data) });
     } catch (err) {
       if (!(err instanceof SpendCapsError)) throw err;
-      if (err.code === "invalid") return c.json<ApiError>({ error: { code: "invalid_request", message: "Daily $0–$50, per task $0–$10, in cents." } }, 400);
+      if (err.code === "invalid") return c.json<ApiError>({ error: { code: "invalid_request", message: "Daily $0–$50, each piece of work $0–$10, in cents." } }, 400);
       return capsUnavailable(c);
     }
   });

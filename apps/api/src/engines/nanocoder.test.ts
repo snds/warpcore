@@ -154,7 +154,7 @@ describe("nanocoder adapter", () => {
 
   it("says when the spend cap is reached, and doesn't retry it", async () => {
     const events = await drain(createNanocoderAdapter().start(TASK, new Fake({ stdout: report({ kind: "error", message: "Budget has been exceeded!" }) })));
-    expect(events.at(-1)).toMatchObject({ type: "failed", retryable: false, message: "The task reached its spend cap." });
+    expect(events.at(-1)).toMatchObject({ type: "failed", retryable: false, message: "It reached its spend cap." });
   });
 
   it("fails plainly without a report", async () => {

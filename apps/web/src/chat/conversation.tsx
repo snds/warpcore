@@ -203,7 +203,7 @@ function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
               size="l"
               icon="information"
               label="Chat details"
-              mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+              mark={waitingHere ? { square: true, tone: "needs-you", label: "work here needs you" } : undefined}
               onClick={() => {
                 setDetailsUsed(true);
                 setDetails(true);
@@ -258,7 +258,7 @@ function ContextStrip() {
   usePinScrolledFrame(shows);
   if (!shows || !facts) return null;
   const open = () => openOn(facts.live ? "about" : tab);
-  const line = facts.live ? `${count(facts.running)} working` : meta(facts.tasks > 0 && `${counted(facts.tasks, "task")}`, facts.artifacts > 0 && `${counted(facts.artifacts, "artifact")}`);
+  const line = facts.live ? `${count(facts.running)} working` : meta(facts.tasks > 0 && `${counted(facts.tasks, "piece of work", "pieces of work")}`, facts.artifacts > 0 && `${counted(facts.artifacts, "artifact")}`);
   return (
     <AppFrameAccessory role="status" data-context-strip="" tone={facts.live ? "live" : "neutral"} meta={line} title={facts.title} onOpen={open} openLabel="Open this chat's panel" announce={`${line.replace(/ · /g, ", ")}.`} />
   );
@@ -293,9 +293,9 @@ function useFinishedHere(): AccessoryProps | null {
     tone: "live",
     meta: meta(`${word} ${clock(ended.updatedAt)}`, ended.spentUsd !== null && usd(ended.spentUsd)),
     title: ended.title,
-    action: { label: "Open task", onClick: open, icon: "arrow--right" },
+    action: { label: "Open work", onClick: open, icon: "arrow--right" },
     onOpen: open,
-    openLabel: "Open task",
+    openLabel: "Open work",
     onDismiss: () => setEnded(null),
     announce: `${ended.title}: ${word.toLowerCase()}.`,
   };
@@ -365,7 +365,7 @@ function InlineTasks({ tasks }: { tasks: TaskView[] }) {
       ),
     );
   return (
-    <div role="list" aria-label="Tasks in this chat" className="flex flex-col" onClick={openTaskBeside}>
+    <div role="list" aria-label="Work in this chat" className="flex flex-col" onClick={openTaskBeside}>
       {tasks.map((task) => (
         <TaskRow key={task.id} task={task} href={taskPath(task.id)} />
       ))}

@@ -70,7 +70,7 @@ test.describe("on a laptop", () => {
     await page.clock.runFor(6_000);
     await expect.poll(() => calls.answers.length).toBe(1);
     f.reached("STEP-01.02");
-    await expect(page.getByRole("region", { name: "All tasks" }).getByRole("list", { name: "Working" })).toContainText("Chart the harbour");
+    await expect(page.getByRole("region", { name: "All work" }).getByRole("list", { name: "Working" })).toContainText("Chart the harbour");
     f.reached("STEP-01.03");
     // Search in the sidebar opens the search layer; its last suggestion searches everything.
     await f.click(go(page, /^Search/));
@@ -88,7 +88,7 @@ test.describe("on a laptop", () => {
     await page.route(/\/api\/tasks(\?.*)?$/, (r) => (failing ? r.fulfill({ status: 503, json: { error: { code: "unavailable", message: "The server is starting." } } }) : r.fallback()));
     await page.goto("/");
     // Told plainly, with a way to try again, not a blank page.
-    await expect(page.getByText("Tasks couldn't be loaded")).toBeVisible();
+    await expect(page.getByText("Couldn't load the work")).toBeVisible();
     failing = false;
     await f.click(page.getByRole("button", { name: "Try again" }));
     await expect(page.getByRole("list", { name: "Needs you" })).toContainText("Can I add @axe-core/playwright?");

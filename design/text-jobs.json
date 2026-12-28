@@ -175,7 +175,7 @@
     "without": "Remove is off on the last step, and nothing else says why."
   },
   {
-    "text": "The task ends and your repo stays as it is. You can still download the patch.",
+    "text": "The work ends and your repo stays as it is. You can still download the patch.",
     "job": "consequence",
     "without": "People can't tell whether rejecting undoes something or loses the work."
   },
@@ -318,5 +318,35 @@
     "text": "Work on your server can download only from these.",
     "job": "limit",
     "without": "A download from anywhere else fails, and nothing else here says so."
+  },
+  {
+    "text": "{…}, Warpcore works on: {…} It runs in {…}. The first run waits for your OK, since it spends money and may change a repo.",
+    "job": "limit",
+    "without": "People expect it to start on schedule, and the first time it waits for them instead."
+  },
+  {
+    "text": "Only for questions, failed work, and changes to review. Each project's settings can make it quieter.",
+    "job": "consequence",
+    "without": "People turn notifications down when they can't tell how many will come."
+  },
+  {
+    "text": "Your work shows in Linear again.",
+    "job": "state",
+    "without": "While it was signed out, updates to Linear stopped. Nothing else says they're back."
+  },
+  {
+    "text": "Searches the newest {…}.",
+    "job": "limit",
+    "without": "Something older that isn't found looks like it doesn't exist."
+  },
+  {
+    "text": "Chats and projects for your coding agents.",
+    "job": "term",
+    "without": "On the first screen, nothing else says what Warpcore is."
+  },
+  {
+    "text": "Daily $0–{…}, each piece of work $0–{…}.",
+    "job": "format",
+    "without": "The fields take any number, and one out of range can't be saved."
   }
 ]

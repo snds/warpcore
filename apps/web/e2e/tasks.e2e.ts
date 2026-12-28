@@ -68,7 +68,7 @@ test.describe("on a laptop", () => {
     // Reject asks first, with focus on Cancel; Cancel decides nothing.
     await detail(page).getByRole("button", { name: "Reject" }).click();
     const ask = page.getByRole("alertdialog", { name: "Reject these changes?" }).or(page.getByRole("dialog", { name: "Reject these changes?" }));
-    await expect(ask).toContainText("The task ends and your repo stays as it is. You can still download the patch.");
+    await expect(ask).toContainText("The work ends and your repo stays as it is. You can still download the patch.");
     await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
     await expectNoBlockingViolations(page);
     await ask.getByRole("button", { name: "Cancel" }).click();
@@ -114,7 +114,7 @@ test.describe("on a laptop", () => {
     askQuestion(fake);
     await open(page, "/tasks", fake);
     await row(page).first().getByRole("link", { name: "Say hello" }).click();
-    const prompt = detail(page).getByRole("group", { name: "Question from the task" });
+    const prompt = detail(page).getByRole("group", { name: "Question" });
     await expect(prompt).toContainText("Can I install vitest?");
     await expect(prompt).toContainText(/Question · denies in 2\d:\d\d/);
     // Deny is first and solid, but the keys don't follow places: Y is Allow once, the second button.
@@ -148,7 +148,7 @@ test.describe("on a laptop", () => {
     askQuestion(fake);
     fake.task = { ...fake.task!, waiting: { kind: "question", question: "Which colour?", permission: false, expiresInMs: 29 * 60_000 } };
     await open(page, `/tasks/${TASK}`, fake);
-    const prompt = detail(page).getByRole("group", { name: "Question from the task" });
+    const prompt = detail(page).getByRole("group", { name: "Question" });
     const box = prompt.getByRole("textbox", { name: "Your answer" });
     await box.fill("y n 3");
     await page.waitForTimeout(700);
@@ -302,7 +302,7 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
         // A phone (Mobile 7, decisions §1.3): no yellow block; the bottom row's one primary opens the review, and one Stop.
         await expect(page.getByRole("button", { name: "Review changes" })).toHaveCount(1);
         await expect(page.getByRole("button", { name: "Review changes" })).toHaveAttribute("data-kind", "primary");
-        await expect(page.getByRole("button", { name: "Stop task" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Stop work" })).toHaveCount(0);
         await expect(page.locator("[data-slot=needs-you]")).toHaveCount(0);
         return;
       }
@@ -359,10 +359,10 @@ const ENDED_STATES: [string, Record<string, unknown>, (page: Page, fake: Fake) =
   ],
   [
     "failed",
-    { state: "failed", outcome: "The task reached its spend cap.", spentUsd: 2 },
+    { state: "failed", outcome: "It reached its spend cap.", spentUsd: 2 },
     async (page) => {
       const banner = detail(page).getByRole("alert").filter({ hasText: "Failed" });
-      await expect(banner).toContainText("The task reached its spend cap.");
+      await expect(banner).toContainText("It reached its spend cap.");
       await expect(detail(page).getByRole("button", { name: /Raise cap|Retry/ })).toHaveCount(0);
       await expect(detail(page).getByRole("region", { name: "Steps" }).getByRole("listitem").last()).toContainText("Not run");
     },
@@ -419,7 +419,7 @@ for (const theme of ["light", "dark"] as const) {
 test.describe("a task that stopped or failed", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test("Ask again opens a new chat with its words and its repo, and sends nothing", async ({ page }) => {
-    const fake = newFake(baseTask({ state: "failed", outcome: "The task reached its spend cap.", instructions: "Say hello\n- add hello.txt\n- tidy the README" }));
+    const fake = newFake(baseTask({ state: "failed", outcome: "It reached its spend cap.", instructions: "Say hello\n- add hello.txt\n- tidy the README" }));
     await open(page, `/tasks/${TASK}`, fake);
     await detail(page).getByRole("button", { name: "Ask again" }).click();
     await expect(page).toHaveURL(/\/new$/);
@@ -468,16 +468,16 @@ test.describe("the plan, on a laptop", () => {
     expect(fake.sent[0]!.body).toEqual({ plan: ["tidy the README", "run the tests"] });
   });
 
-  test("Cancel task asks first, with focus on Cancel, then ends the plan with a toast", async ({ page }) => {
+  test("Cancel work asks first, with focus on Cancel, then ends the plan with a toast", async ({ page }) => {
     const fake = newFake(baseTask());
     await open(page, `/tasks/${TASK}`, fake);
-    await detail(page).getByRole("button", { name: "Cancel task" }).click();
-    const ask = page.getByRole("alertdialog", { name: "Cancel this task?" }).or(page.getByRole("dialog", { name: "Cancel this task?" }));
+    await detail(page).getByRole("button", { name: "Cancel work" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Cancel this work?" }).or(page.getByRole("dialog", { name: "Cancel this work?" }));
     await expect(ask.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
     await ask.getByRole("button", { name: "Cancel", exact: true }).click();
     expect(fake.sent).toEqual([]);
-    await detail(page).getByRole("button", { name: "Cancel task" }).click();
-    await ask.getByRole("button", { name: "Cancel task" }).click();
+    await detail(page).getByRole("button", { name: "Cancel work" }).click();
+    await ask.getByRole("button", { name: "Cancel work" }).click();
     await expect(page.getByText("Cancelled Say hello")).toBeVisible();
     expect(fake.sent.map((s) => s.path)).toEqual(["stop"]);
   });
@@ -524,7 +524,7 @@ test.describe("one primary per screen, on a laptop", () => {
     await expect(create).toBeVisible();
     await expect(create).not.toHaveAttribute("data-variant", "default");
 
-    fake.task = baseTask({ state: "failed", outcome: "The task reached its spend cap." });
+    fake.task = baseTask({ state: "failed", outcome: "It reached its spend cap." });
     await page.goto(`/tasks/${TASK}`);
     await expect(page.getByRole("button", { name: "Ask again" })).toBeVisible();
     await expect(primaries(page)).toHaveCount(1);
@@ -549,7 +549,7 @@ test.describe("one solid action with another task waiting, on a laptop", () => {
     await expect(solids(page)).toHaveCount(1);
 
     // An ended task's Ask again, the same.
-    fake.task = baseTask({ state: "failed", outcome: "The task reached its spend cap." });
+    fake.task = baseTask({ state: "failed", outcome: "It reached its spend cap." });
     await page.goto(`/tasks/${TASK}`);
     await expect(page.getByRole("button", { name: "Ask again" })).toBeVisible();
     await expect(solids(page)).toHaveCount(1);
@@ -574,23 +574,23 @@ test.describe("the review on a phone, by keyboard", () => {
     for (let i = 0; i < 40 && !(await reject.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(reject).toBeFocused();
     expect((await bottom.boundingBox())!.y).toBe(before);
-    await expect(page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back to the task" })).toBeInViewport();
+    await expect(page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back to the work" })).toBeInViewport();
     // Scrolling the review moves the diff, never the rows.
     await page.mouse.move(195, 400);
     await page.mouse.wheel(0, 400);
     await expect.poll(async () => (await bottom.boundingBox())!.y).toBe(before);
-    await expect(page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back to the task" })).toBeInViewport();
+    await expect(page.locator('[data-slot="app-frame-top-row"]').getByRole("button", { name: "Back to the work" })).toBeInViewport();
   });
 });
 
 test.describe("the plan, on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("the plan's bottom row: an extended Cancel task and an extended primary Start", async ({ page }) => {
+  test("the plan's bottom row: an extended Cancel work and an extended primary Start", async ({ page }) => {
     const fake = newFake(baseTask());
     await open(page, `/tasks/${TASK}`, fake);
     const bottom = page.locator('[data-slot="app-frame-bottom-row"]');
-    await expect(bottom.getByRole("button", { name: "Cancel task" })).toHaveAttribute("data-kind", "neutral");
+    await expect(bottom.getByRole("button", { name: "Cancel work" })).toHaveAttribute("data-kind", "neutral");
     await expect(bottom.getByRole("button", { name: "Start" })).toHaveAttribute("data-kind", "primary");
     await expect(page.locator("[data-kind=primary]:visible")).toHaveCount(1);
     await page.evaluate(() => document.fonts.ready);
@@ -619,8 +619,8 @@ test.describe("a task that's gone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("says so, with the way back", async ({ page }) => {
     await open(page, `/tasks/${TASK}`, newFake(null));
-    await expect(page.getByText("That task isn't here any more")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Back to Tasks" })).toBeVisible();
+    await expect(page.getByText("That work isn't here any more")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to Board" })).toBeVisible();
     await expectNoBlockingViolations(page);
   });
 });
@@ -698,13 +698,13 @@ test.describe("the list, on a laptop", () => {
     await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Open chat", "Stop"]);
     await menu.getByRole("menuitem", { name: "Stop" }).press("Enter");
     await expect.poll(() => fake.sent).toEqual([`stop ${listId(2)}`]);
-    // A plan's menu ends with Cancel task, which asks first, focus on Cancel.
+    // A plan's menu ends with Cancel work, which asks first, focus on Cancel.
     await row(page).filter({ hasText: "Planned thing" }).getByRole("link").click({ button: "right" });
-    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open", "Open chat", "Cancel task"]);
-    await page.getByRole("menuitem", { name: "Cancel task" }).click();
-    const ask = page.getByRole("alertdialog", { name: "Cancel this task?" }).or(page.getByRole("dialog", { name: "Cancel this task?" }));
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open", "Open chat", "Cancel work"]);
+    await page.getByRole("menuitem", { name: "Cancel work" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Cancel this work?" }).or(page.getByRole("dialog", { name: "Cancel this work?" }));
     await expect(ask.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-    await ask.getByRole("button", { name: "Cancel task" }).click();
+    await ask.getByRole("button", { name: "Cancel work" }).click();
     await expect.poll(() => fake.sent).toEqual([`stop ${listId(2)}`, `stop ${listId(3)}`]);
     await expect(page.getByText("Cancelled Planned thing")).toBeVisible();
   });
@@ -721,7 +721,7 @@ test.describe("the list, on a laptop", () => {
     await expect(row(page)).toHaveCount(6);
     fake.failing = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(place(page).getByRole("alert").filter({ hasText: "Tasks couldn't be loaded" })).toBeVisible();
+    await expect(place(page).getByRole("alert").filter({ hasText: "Couldn't load the work" })).toBeVisible();
     await expect(row(page)).toHaveCount(6);
     fake.failing = false;
     await place(page).getByRole("button", { name: "Try again" }).click();
@@ -742,13 +742,13 @@ test.describe("the list, on a phone", () => {
     await expect.poll(() => fake.sent).toEqual([`stop ${listId(2)}`]);
   });
 
-  test("Cancel task never runs on a full swipe either, and its tile asks first", async ({ page }) => {
+  test("Cancel work never runs on a full swipe either, and its tile asks first", async ({ page }) => {
     const fake = await openList(page, "/tasks", LIST);
     const swiped = await swipeRow(page, "Planned thing", -330);
     await expect(swiped).toHaveAttribute("data-open", "trailing");
     expect(fake.sent).toEqual([]);
-    await swiped.locator("[data-slot=swipe-action]", { hasText: "Cancel task" }).click();
-    const ask = page.getByRole("alertdialog", { name: "Cancel this task?" }).or(page.getByRole("dialog", { name: "Cancel this task?" }));
+    await swiped.locator("[data-slot=swipe-action]", { hasText: "Cancel work" }).click();
+    const ask = page.getByRole("alertdialog", { name: "Cancel this work?" }).or(page.getByRole("dialog", { name: "Cancel this work?" }));
     await expect(ask.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
     expect(fake.sent).toEqual([]);
   });
@@ -771,7 +771,7 @@ test.describe("the list, on a phone", () => {
     await page.keyboard.press("Escape");
     await row(page).filter({ hasText: "Planned thing" }).getByRole("link").focus();
     await page.keyboard.press("ContextMenu");
-    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Plan", "Cancel task", "Open", "Open chat"]);
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Plan", "Cancel work", "Open", "Open chat"]);
     await page.keyboard.press("Escape");
     // An ended task's swipe is Delete, which asks first.
     await row(page).filter({ hasText: "Done thing" }).getByRole("link").focus();

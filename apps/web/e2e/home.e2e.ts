@@ -26,7 +26,7 @@ test("the bare address opens Home, with what needs you first", async ({ page }) 
   await expect(ask.getByRole("button", { name: "Allow once" })).toBeVisible();
 
   // One board across projects (TH.4): each group with its rows, and each row's one action.
-  const board = page.getByRole("region", { name: "All tasks" });
+  const board = page.getByRole("region", { name: "All work" });
   const working = board.getByRole("list", { name: "Working" });
   await expect(working).toContainText("Chart the harbour");
   await expect(working).toContainText("Harbour");
@@ -232,7 +232,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
     await serve(page);
     await page.goto("/");
-    const board = page.getByRole("region", { name: "All tasks" });
+    const board = page.getByRole("region", { name: "All work" });
     await expect(board.getByRole("list", { name: "Working" })).toBeVisible();
     // Done open too, so its rows are checked.
     await board.getByRole("button", { name: /^Done/ }).click();

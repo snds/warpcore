@@ -131,8 +131,8 @@ const chatList = (page: Page) => page.getByRole("navigation", { name: "Chats" })
 const docsList = (page: Page) => page.getByRole("region", { name: "Library" });
 const tasksList = (page: Page) => page.getByRole("region", { name: "Board" });
 /** Home's board (TH.4): every task, by state. */
-const homeBoard = (page: Page) => page.getByRole("region", { name: "All tasks" });
-const openTask = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
+const homeBoard = (page: Page) => page.getByRole("region", { name: "All work" });
+const openTask = (page: Page) => page.getByRole("region", { name: "Work", exact: true });
 
 type Section = "Chat" | "Library" | "Home" | null;
 /** Where the sidebar says the person is. Docs and Home (which holds the board) mark their row; Search, Profile and Settings mark their own way in. */
@@ -194,8 +194,8 @@ for (const size of [DESKTOP, MEDIUM]) {
         },
       },
       // Search is a place under no section: its own button is the one marked.
-      { address: "/search?q=plan&in=docs", lands: "/search?q=plan&in=docs", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveValue("plan") },
-      { address: "/search", lands: "/search", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search tasks, docs, chats" })).toBeFocused() },
+      { address: "/search?q=plan&in=docs", lands: "/search?q=plan&in=docs", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search work, docs, chats" })).toHaveValue("plan") },
+      { address: "/search", lands: "/search", section: null, also: "search", there: (page) => expect(page.getByRole("searchbox", { name: "Search work, docs, chats" })).toBeFocused() },
       { address: "/spend", lands: "/spend", section: null, there: (page) => expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00") },
       { address: "/settings", lands: "/settings", section: null, also: "settings", there: (page) => expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible() },
       { address: "/settings/models", lands: "/settings/models", section: null, also: "settings", there: (page) => focused(page.getByRole("heading", { name: "Providers", exact: true })) },
@@ -335,7 +335,7 @@ for (const size of [DESKTOP, MEDIUM]) {
         await page.goto(`/tasks/${TASK}/review`);
         await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeVisible();
         await expect(page.getByRole("button", { name: /^Back/ })).toHaveCount(1);
-        await page.getByRole("button", { name: "Back to the task" }).click();
+        await page.getByRole("button", { name: "Back to the work" }).click();
         await expect(page).toHaveURL(`/tasks/${TASK}`);
         await expect(openTask(page).getByRole("region", { name: "Steps" })).toBeVisible();
         await expect(tasksList(page).getByRole("listitem")).toHaveCount(1);
@@ -354,7 +354,7 @@ for (const size of [DESKTOP, MEDIUM]) {
       // The review's way back is the task; the task's is the list.
       await page.goto(`/tasks/${TASK}/review`);
       await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeVisible();
-      await expect(back).toHaveText("Task");
+      await expect(back).toHaveText("Work");
       await back.click();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       await expect(openTask(page).getByRole("region", { name: "Steps" })).toBeVisible();

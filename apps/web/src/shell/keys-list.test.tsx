@@ -17,7 +17,7 @@ describe("the keys list", () => {
     vi.stubGlobal("navigator", { platform: "Linux x86_64" });
     render(<KeysList open onOpenChange={() => {}} />);
     expect(list()).toHaveTextContent("Keys");
-    expect(within(list()).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Everywhere", "Chat", "Tasks", "Library"]);
+    expect(within(list()).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Everywhere", "Chat", "Work", "Library"]);
     expect(rows("Everywhere")).toEqual([
       ["/", "Search"],
       ["Ctrl K", "Commands and search"],
@@ -32,7 +32,7 @@ describe("the keys list", () => {
       ["Enter", "Send"],
       ["Shift Enter", "New line"],
     ]);
-    expect(rows("Tasks")).toEqual([
+    expect(rows("Work")).toEqual([
       ["Y", "Allow once"],
       ["N", "Deny"],
       ["3", "Always allow"],
@@ -52,7 +52,7 @@ describe("the keys list", () => {
     render(<KeysList open onOpenChange={() => {}} />);
     // What shows is ⌘; a screen reader hears "Command".
     expect(rows("Everywhere")[1]).toEqual(["⌘Command K", "Commands and search"]);
-    expect(rows("Tasks")[3]).toEqual(["⌘Command Enter", "Plan"]);
+    expect(rows("Work")[3]).toEqual(["⌘Command Enter", "Plan"]);
     const key = within(group("Everywhere")).getAllByRole("group")[1]!.querySelector("kbd[data-slot=kbd]")!;
     expect(key.querySelector('[aria-hidden="true"]')).toHaveTextContent("⌘");
     expect(key.querySelector(".sr-only")).toHaveTextContent("Command");

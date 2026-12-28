@@ -11,7 +11,7 @@ import { holdsWords, type HitKind, type Intent } from "./words";
 export type SearchScope = { kind: "project"; id: string; name: string } | { kind: "docs" } | { kind: "chats" } | { kind: "tasks" };
 
 export const scopeLabel = (scope: SearchScope) =>
-  scope.kind === "project" ? scope.name : scope.kind === "docs" ? "Library" : scope.kind === "chats" ? "Chats" : "Tasks";
+  scope.kind === "project" ? scope.name : scope.kind === "docs" ? "Library" : scope.kind === "chats" ? "Chats" : "Work";
 
 /** The place a route is in, for Search to start there. A chat in a project is in that project. */
 export function scopeFor(route: Route, session: Session | null | undefined, projectName: (id: string) => string | undefined): SearchScope | null {
@@ -42,7 +42,7 @@ export function scopeFor(route: Route, session: Session | null | undefined, proj
 /** One result, whatever kind it is, so the layer can rank and group them together. */
 export type Hit = { key: string; kind: HitKind; title: string; href: string; projectId: string | null; at: string; snippet: string | null };
 
-export const KIND_WORD: Record<HitKind, string> = { chat: "Chat", task: "Task", canvas: "Canvas", note: "Note" };
+export const KIND_WORD: Record<HitKind, string> = { chat: "Chat", task: "Work", canvas: "Canvas", note: "Note" };
 
 /** Every result the search holds so far, in one list. */
 export function hitsOf(search: Search): Hit[] {

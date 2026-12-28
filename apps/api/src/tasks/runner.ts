@@ -93,9 +93,9 @@ export const answeredQuestion = (question: string, answer: string) => `You asked
 const failureMessage = (error: unknown) =>
   error instanceof SandboxError
     ? error.said ?? (error.code === "invalid"
-      ? "The sandbox refused this task's repo or settings."
+      ? "The sandbox refused the repo or settings."
       : "The sandbox manager couldn't be reached.")
-    : "The task couldn't run. The server's log has the detail.";
+    : "This couldn't run. The server's log has the detail.";
 
 /**
  * Runs tasks and owns their lifecycle. Every state it writes is one the run has really reached: Stop
@@ -108,7 +108,7 @@ export function createTaskRunner(options: RunnerOptions) {
   const questionWaitMs = options.questionWaitMs ?? QUESTION_WAIT_MS;
   const busyRetryMs = options.busyRetryMs ?? 30_000;
   const cancelRetryMs = options.cancelRetryMs ?? 5_000;
-  const cutOff = options.cutOff ?? "The server restarted while this task ran.";
+  const cutOff = options.cutOff ?? "The server restarted while this ran.";
 
   const queue: string[] = [];
   const running = new Map<string, RunHandle>();
@@ -185,7 +185,7 @@ export function createTaskRunner(options: RunnerOptions) {
     let row = await store.load(id);
     if (!row || row.state !== "queued") return;
     if (!parts) {
-      await end(id, ["queued"], "failed", "Tasks aren't set up on this server.");
+      await end(id, ["queued"], "failed", "Work in repos isn't set up on this server.");
       return;
     }
     if (row.stopAskedAt) {
@@ -324,7 +324,7 @@ export function createTaskRunner(options: RunnerOptions) {
     }
     if (outcome === "failed") {
       const failed = events.at(-1);
-      await end(id, ["running"], "failed", failed?.type === "failed" ? failed.message : "The task failed.", { ...after, diff });
+      await end(id, ["running"], "failed", failed?.type === "failed" ? failed.message : "This failed.", { ...after, diff });
       return;
     }
     if (outcome === "finished") {
@@ -369,7 +369,7 @@ export function createTaskRunner(options: RunnerOptions) {
     try {
       checkpoint = await parts.adapter.pause(id);
     } catch {
-      await end(id, ["running"], "failed", "The task asked a question, and lost its place in the work.", after);
+      await end(id, ["running"], "failed", "It asked a question, and lost its place in the work.", after);
       return;
     }
     const answered = isPermissionQuestion(question) && (row.autonomy === "auto" || allowed.some((allowance) => sameQuestion(allowance, question)));
@@ -430,7 +430,7 @@ export function createTaskRunner(options: RunnerOptions) {
 
   async function loadOrConflict(id: string) {
     const row = await store.load(id);
-    if (!row) throw new TaskConflict("No such task.");
+    if (!row) throw new TaskConflict("That work isn't here.");
     return row;
   }
 
@@ -489,7 +489,7 @@ export function createTaskRunner(options: RunnerOptions) {
     },
 
     async start(id: string, autonomy: TaskAutonomy = "ask") {
-      if (!parts) throw new TaskConflict("Tasks aren't set up on this server.");
+      if (!parts) throw new TaskConflict("Work in repos isn't set up on this server.");
       const blocked = parts.blocked?.();
       if (blocked) throw new TaskConflict(blocked);
       if (held) throw new TaskConflict("Warpcore is updating. Start it once it's back.");

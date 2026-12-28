@@ -272,7 +272,7 @@ export function useNeedsYouStrip(): AccessoryProps | null {
     title: task.title,
     action: { label: ACTION_WORD[kind], onClick: open },
     onOpen: open,
-    openLabel: "Open the task",
+    openLabel: "Open work",
     announce: more > 0 ? `${task.title} ${what}, and ${more} more ${more === 1 ? "waits" : "wait"}.` : `${task.title} ${what}.`,
   };
 }

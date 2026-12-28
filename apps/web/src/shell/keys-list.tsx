@@ -28,7 +28,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     ],
   },
   {
-    title: "Tasks",
+    title: "Work",
     rows: [
       { keys: [["Y"]], does: "Allow once" },
       { keys: [["N"]], does: "Deny" },

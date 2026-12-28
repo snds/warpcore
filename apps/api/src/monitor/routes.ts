@@ -170,9 +170,9 @@ export function monitorRoutes(monitor: Monitor, ledger: Ledger, pauser: Pauser |
   /** Go on: the held question or changes come back. */
   app.post("/holds/:taskId/release", async (c) => {
     const id = Id.safeParse(c.req.param("taskId"));
-    if (!id.success || !pauser) return notFound(c, "No such task.");
+    if (!id.success || !pauser) return notFound(c, "That work isn't here.");
     try {
-      return (await pauser.release(c.get("identity").sub, id.data)) ? c.json({ released: true }) : notFound(c, "No such task.");
+      return (await pauser.release(c.get("identity").sub, id.data)) ? c.json({ released: true }) : notFound(c, "That work isn't here.");
     } catch (error) {
       if (error instanceof TaskConflict) return c.json<ApiError>({ error: { code: "conflict", message: error.message } }, 409);
       throw error;

@@ -7,7 +7,7 @@ import { TASK } from "../world";
  * search, whose scenes were `conversation-search` and `library-search`). And the two layers the keyboard
  * opens from anywhere, the command menu and the list of keys, which have no phone form.
  */
-const field = (page: Page) => page.getByRole("searchbox", { name: "Search tasks, docs, chats" });
+const field = (page: Page) => page.getByRole("searchbox", { name: "Search work, docs, chats" });
 const section = (page: Page, name: string) => page.getByRole("region", { name: "Search" }).getByRole("region", { name });
 
 export const scenes: Scene[] = [
@@ -82,7 +82,7 @@ export const scenes: Scene[] = [
     sizes: ["desktop", "medium"],
     draw: async (page) => {
       await page.goto(`/tasks/${TASK.opaque}`);
-      await expect(page.getByRole("region", { name: "Task" }).getByRole("heading").first()).toBeVisible();
+      await expect(page.getByRole("region", { name: "Work" }).getByRole("heading").first()).toBeVisible();
       await page.keyboard.press("ControlOrMeta+k");
       await expect(page.getByRole("dialog", { name: "Search" }).getByRole("option", { name: /^Search everything for/ })).toBeAttached();
     },
@@ -97,7 +97,7 @@ export const scenes: Scene[] = [
     sizes: ["desktop", "medium"],
     draw: async (page) => {
       await page.goto(`/tasks/${TASK.opaque}`);
-      await expect(page.getByRole("region", { name: "Task" }).getByRole("heading").first()).toBeVisible();
+      await expect(page.getByRole("region", { name: "Work" }).getByRole("heading").first()).toBeVisible();
       await page.keyboard.press("?");
       await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" }).getByRole("heading", { name: "Everywhere" })).toBeVisible();
     },

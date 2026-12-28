@@ -66,7 +66,7 @@ describe("Spend (Warpcore U-20)", () => {
     expect(aliases.querySelector('[data-alias="general"]')!.textContent).toContain("$1.00");
     const caps = screen.getByRole("region", { name: "Caps" });
     await waitFor(() => expect(within(caps).getByRole("group", { name: "Daily cap" })).toHaveTextContent("$10.00"));
-    expect(within(caps).getByRole("group", { name: "Per task" })).toHaveTextContent("$2.00");
+    expect(within(caps).getByRole("group", { name: "Each piece of work" })).toHaveTextContent("$2.00");
     expect(within(caps).getAllByRole("button", { name: "Change" })).toHaveLength(2);
     expect(screen.queryByText("Near cap")).toBeNull();
     expect(screen.queryByText("Paused")).toBeNull();
@@ -113,13 +113,13 @@ describe("Spend (Warpcore U-20)", () => {
     const changes = await within(caps).findAllByRole("button", { name: "Change" });
     fireEvent.click(changes[1]!);
     const layer = await screen.findByRole("dialog", { name: "Caps" });
-    const task = within(layer).getByRole("textbox", { name: "Per task" });
+    const task = within(layer).getByRole("textbox", { name: "Each piece of work" });
     await waitFor(() => expect(task).toHaveFocus());
     fireEvent.change(task, { target: { value: "3" } });
     fireEvent.click(within(layer).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ dailyUsd: 10, taskUsd: 3 }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Caps" })).toBeNull());
-    await waitFor(() => expect(within(caps).getByRole("group", { name: "Per task" })).toHaveTextContent("$3.00"));
+    await waitFor(() => expect(within(caps).getByRole("group", { name: "Each piece of work" })).toHaveTextContent("$3.00"));
     expect(read).toHaveBeenCalledTimes(2);
     expect(refreshSpend).toHaveBeenCalled();
   });

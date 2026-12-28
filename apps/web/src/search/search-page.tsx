@@ -53,7 +53,7 @@ export const SEARCH_FIELD_ID = "search-words";
 
 const CHIPS: { scope: Scope; label: string }[] = [
   { scope: "all", label: "All" },
-  { scope: "tasks", label: "Tasks" },
+  { scope: "tasks", label: "Work" },
   { scope: "docs", label: "Library" },
   { scope: "chats", label: "Chats" },
 ];
@@ -221,7 +221,7 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
   // The chat box's shape and its dock (Home's composer: 12 from the edges and the tab bar), so the field reads as
   // the same control (Sean, visual QA 2026-11-29). Its name is said, not drawn, as the box's placeholder is.
   <div className={phone ? "sticky bottom-0 flex flex-col-reverse gap-3 bg-surface-ground px-3 pt-3 pb-3" : "flex flex-col gap-4"}>
-    <SearchField id={SEARCH_FIELD_ID} ref={field} shape="composer" aria-label="Search tasks, docs, chats" placeholder="Search tasks, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
+    <SearchField id={SEARCH_FIELD_ID} ref={field} shape="composer" aria-label="Search work, docs, chats" placeholder="Search work, docs, chats" autoFocus enterKeyHint="search" maxLength={200} value={text} onValueChange={type} />
     <FilterChipGroup label="Show" overflow value={scope} onValueChange={(next) => write(text, scopeOf(next))}>
       {CHIPS.map((chip) => (
         <FilterChip key={chip.scope} value={chip.scope}>
@@ -283,10 +283,10 @@ export function SearchPage({ route }: { route: Extract<Route, { kind: "search" }
               )}
               {(scope === "all" || scope === "tasks") && (
                 <ResultSection
-                  title="Tasks"
+                  title="Work"
                   found={tasks}
                   onRetry={search.retry.tasks}
-                  foot={search.tasksCapped ? <p className="type-meta text-muted-foreground pt-3">Searches the newest {TASK_CAP} tasks.</p> : undefined}
+                  foot={search.tasksCapped ? <p className="type-meta text-muted-foreground pt-3">Searches the newest {TASK_CAP}.</p> : undefined}
                 >
                   {(task) => <TaskRow key={task.id} task={task} href={taskPath(task.id)} />}
                 </ResultSection>

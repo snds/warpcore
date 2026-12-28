@@ -33,7 +33,7 @@ test.describe("in the background", () => {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await pushUntilShown(page, { title: "Warpcore has a question", body: "Fix the door", path: "/tasks/1", tag: "task:1" }, { title: "Warpcore has a question", body: "Fix the door", tag: "task:1", path: "/tasks/1" });
   // The same task again takes the place of its last one.
-  await pushUntilShown(page, { title: "Task failed", body: "Fix the door", path: "//evil.example/x", tag: "task:1" }, { title: "Task failed", body: "Fix the door", tag: "task:1", path: "/" });
+  await pushUntilShown(page, { title: "Work failed", body: "Fix the door", path: "//evil.example/x", tag: "task:1" }, { title: "Work failed", body: "Fix the door", tag: "task:1", path: "/" });
 });
 });
 

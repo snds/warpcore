@@ -43,7 +43,7 @@ export function startTaskTool(parts: { store: TaskStore; runner: TaskRunner; tas
 
     async run(args, call) {
       const parsed = Args.safeParse(parseJson(args));
-      if (!parsed.success) return JSON.stringify({ started: false, reason: "The task needs instructions." });
+      if (!parsed.success) return JSON.stringify({ started: false, reason: "This needs instructions." });
       const { instructions, repo, branch } = parsed.data;
       const request = CreateTaskRequest.safeParse({ instructions, repo: repo ? { remote: repo, ...(branch ? { baseRef: branch } : {}) } : null });
       if (!request.success) return JSON.stringify({ started: false, reason: "That repo can't be used: it must be an https address outside this server, with no login in it." });

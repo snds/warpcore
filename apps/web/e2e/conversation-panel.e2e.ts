@@ -299,7 +299,7 @@ for (const theme of ["light", "dark"] as const) {
 test.describe("this chat's tasks and canvases", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   const editor = (page: Page) => page.locator(".bn-editor");
-  const inline = (page: Page) => page.getByRole("group", { name: "Messages" }).getByRole("list", { name: "Tasks in this chat" });
+  const inline = (page: Page) => page.getByRole("group", { name: "Messages" }).getByRole("list", { name: "Work in this chat" });
 
   test("each task sits among the messages where it was made, live while it runs", async ({ page }) => {
     await open(page, { has: { tasks: [taskOf(2, { state: "working", progress: { step: 1, of: 2 }, elapsedMs: 12_000, createdAt: new Date(30_000).toISOString() })] } });
@@ -322,7 +322,7 @@ test.describe("this chat's tasks and canvases", () => {
     await row.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}\\?beside=task:aaaaaaaa-aaaa-4aaa-8aaa-000000000001$`));
     const pane = besidePane(page, "Task 1");
-    await expect(pane).toContainText("Task · Done");
+    await expect(pane).toContainText("Work · Done");
     await expect(pane.getByRole("heading", { name: "Task 1" }).first()).toBeFocused();
     await expect(panel(page)).toHaveCount(0);
     // Folding the sidebar never loses what's open (Warpcore 12).
@@ -340,7 +340,7 @@ test.describe("this chat's tasks and canvases", () => {
     await page.goBack();
     await besidePaneGone(page);
     await inline(page).getByRole("link", { name: "Task 1" }).click();
-    await pane.getByRole("button", { name: "Open in Tasks" }).click();
+    await pane.getByRole("button", { name: "Open in Board" }).click();
     await expect(page).toHaveURL(/\/tasks\/aaaaaaaa-aaaa-4aaa-8aaa-000000000001$/);
   });
 
@@ -405,7 +405,7 @@ test.describe("this chat's tasks and canvases", () => {
 
   test("axe: a task and a doc beside the chat", async ({ page }) => {
     await open(page, { path: `/c/${FIRST}?beside=task:aaaaaaaa-aaaa-4aaa-8aaa-000000000004`, has: { docs: [plan], tasks: [taskOf(4, { state: "done", resolution: "applied" })] } });
-    await expect(besidePane(page, "Task 4")).toContainText("Task · Done");
+    await expect(besidePane(page, "Task 4")).toContainText("Work · Done");
     await expectNoBlockingViolations(page);
     await page.goto(`/c/${FIRST}?beside=canvas:${DOC}`);
     await expect(editor(page)).toBeVisible();

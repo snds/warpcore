@@ -253,7 +253,7 @@ export function createNanocoderAdapter(options: NanocoderOptions = {}): EngineAd
       } else if (report.kind !== "success") {
         const text = scrub(report.message ?? report.finalText ?? "") || "The engine reported an error.";
         const capped = /budget has been exceeded/i.test(text);
-        yield { type: "failed", step: null, message: clip(capped ? "The task reached its spend cap." : text, 10_000), retryable: !capped && report.kind !== "tool-approval-required" };
+        yield { type: "failed", step: null, message: clip(capped ? "It reached its spend cap." : text, 10_000), retryable: !capped && report.kind !== "tool-approval-required" };
         return;
       } else said = (report.finalText ?? "").replace(STRAY_TOOL_TAG, "");
 

@@ -154,7 +154,7 @@ export const attention = (page: Page) => tasksNav(page).locator("[data-slot=nav-
 /** The list of every task. */
 export const place = (page: Page) => page.getByRole("region", { name: "Board" });
 /** The task that's open: beside the list on a laptop, a screen over it when narrower. */
-export const detail = (page: Page) => page.getByRole("region", { name: "Task", exact: true });
+export const detail = (page: Page) => page.getByRole("region", { name: "Work", exact: true });
 export const row = (page: Page) => place(page).getByRole("listitem");
 
 export const MADE = "11111111-1111-4111-8111-000000000077";
@@ -172,7 +172,7 @@ export async function makingChats(page: Page, fake: Fake, refuseFirst = false) {
     if (refused) return r.fallback();
     refused = true;
     fake.sent.push({ path: "refused", body: r.request().postDataJSON() });
-    return r.fulfill({ status: 400, json: { error: { code: "invalid", message: "Check the task: what to do, and an https repo with a branch." } } });
+    return r.fulfill({ status: 400, json: { error: { code: "invalid", message: "Check what to do, and an https repo with a branch." } } });
   });
 }
 
@@ -221,7 +221,7 @@ export async function openList(page: Page, path: string, tasks: Record<string, u
   await page.route(/\/api\/tasks\/[0-9a-f-]{36}(\/[a-z]+)?$/, (r) => {
     const [, taskId, action] = /\/tasks\/([0-9a-f-]{36})(?:\/([a-z]+))?$/.exec(new URL(r.request().url()).pathname)!;
     const found = fake.tasks.find((t) => t.id === taskId);
-    if (!found) return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such task." } } });
+    if (!found) return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That work isn't here." } } });
     if (r.request().method() === "GET") return r.fulfill({ json: action === "diff" ? { diff: DIFF } : { task: found, trace: [] } });
     fake.sent.push(`${action} ${taskId}`);
     if (action === "stop") Object.assign(found, found.state === "planned" ? { state: "stopped" } : { stopping: true });

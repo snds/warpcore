@@ -207,7 +207,7 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
         if (!next) setRejectProblem(null);
       }}
       title="Reject these changes?"
-      description="The task ends and your repo stays as it is. You can still download the patch."
+      description="The work ends and your repo stays as it is. You can still download the patch."
       confirmLabel="Reject"
       tone="destructive"
       error={rejectProblem}
@@ -265,7 +265,7 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
           gap="none"
           overline={meta("Review", summary)}
           title={task.title}
-          actions={<FloatButton size="m" icon="close" label="Back to the task" onClick={toTask} />}
+          actions={<FloatButton size="m" icon="close" label="Back to the work" onClick={toTask} />}
         />
         {proposal?.summary && <p className="type-body wrap-anywhere text-support-foreground">{proposal.summary}</p>}
       </div>
@@ -343,7 +343,7 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
   };
   const nothing = task && diff === "" && files.length === 0;
   const body = !task ? null : nothing ? (
-    <EmptyState title="Nothing to review" body="This task has no changes to review." />
+    <EmptyState title="Nothing to review" />
   ) : twoColumns ? (
     <div className="flex min-h-0 flex-1">
       <div data-part="review-list" className="flex min-h-0 w-(--c-app-frame-list) box-content shrink-0 flex-col gap-6 overflow-y-auto ps-4 pe-(--c-app-frame-split-gap) pt-(--page-top) pb-6 pointer-fine:fade-y">
@@ -370,7 +370,7 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
   const chrome = phone ? (
     <DetailChrome
       title="Review"
-      back={{ onBack: toTask, label: "Back to the task" }}
+      back={{ onBack: toTask, label: "Back to the work" }}
       actions={diff ? <FloatButton size="l" icon="download" label="Patch" onClick={patch} /> : undefined}
       start={proposal ? <FloatButton size="l" extended icon="close" label="Reject" onClick={() => setAsking(true)} /> : undefined}
       end={
@@ -392,7 +392,7 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
   ) : null;
 
   let content: ReactNode = body;
-  if (missing && !task) content = <EmptyState data-part="gone" title="That task isn't here any more" />;
+  if (missing && !task) content = <EmptyState data-part="gone" title="That work isn't here any more" />;
 
   return (
     <div data-review={taskId} className={phone ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>

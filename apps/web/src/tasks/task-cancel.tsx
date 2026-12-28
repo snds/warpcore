@@ -6,7 +6,7 @@ import { useToast } from "../shell/toasts";
 import { wordsFor } from "./task-block";
 
 /**
- * Cancel task: a planned task ends before it runs (Warpcore U-15, U-12). It can't be undone, so it
+ * Cancel work: a planned task ends before it runs (Warpcore U-15, U-12). It can't be undone, so it
  * asks first (decisions §10): a question-size `ConfirmDialog`, a sheet on a phone, with focus on
  * Cancel and a yes that repeats the verb. The yes stops the planned task, the one call the server
  * has for it, and a toast names what ended: "Cancelled <title>". A failed yes keeps the question open
@@ -24,9 +24,9 @@ export function CancelTaskAsk({ task, onOpenChange, onCancelled }: { task: TaskV
         if (!open) setProblem(null);
         onOpenChange(open);
       }}
-      title="Cancel this task?"
+      title="Cancel this work?"
       description="It ends before it runs. This can't be undone."
-      confirmLabel="Cancel task"
+      confirmLabel="Cancel work"
       tone="destructive"
       error={problem}
       onConfirm={() => {
@@ -48,8 +48,8 @@ export function CancelTaskAsk({ task, onOpenChange, onCancelled }: { task: TaskV
 }
 
 /**
- * Delete task: an ended task (Done, Stopped, Failed) goes for good, its steps and changes with it.
- * The same question-size `ConfirmDialog` as Cancel task, with a yes that repeats the verb, and a
+ * Delete work: an ended task (Done, Stopped, Failed) goes for good, its steps and changes with it.
+ * The same question-size `ConfirmDialog` as Cancel work, with a yes that repeats the verb, and a
  * toast that names what went: "Deleted <title>". A task still going can't be deleted: Stop it first.
  */
 export function DeleteTaskAsk({ task, onOpenChange, onDeleted }: { task: TaskView | null; onOpenChange: (open: boolean) => void; onDeleted?: (task: TaskView) => void }) {
@@ -62,9 +62,9 @@ export function DeleteTaskAsk({ task, onOpenChange, onDeleted }: { task: TaskVie
         if (!open) setProblem(null);
         onOpenChange(open);
       }}
-      title="Delete this task?"
+      title="Delete this work?"
       description="Its steps and changes go with it. This can't be undone."
-      confirmLabel="Delete task"
+      confirmLabel="Delete work"
       tone="destructive"
       error={problem}
       onConfirm={() => {

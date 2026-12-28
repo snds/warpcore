@@ -35,7 +35,7 @@ function triageButton(code: string, opened: boolean, onPress: () => void) {
 /**
  * The monitor's review (Warpcore U-05): what the session monitor paused and what it flagged, each
  * with its triage session. A review-size dialog; a full-height sheet on a phone, where Triage and
- * Open task are in each row's menu. A paused row opens its task. No primary: Triage leaves the app.
+ * Open work are in each row's menu. A paused row opens its task. No primary: Triage leaves the app.
  * The Monitor banner's Review and the Tasks page head's `Monitor · 03` open it.
  */
 export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAttention; open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -73,7 +73,7 @@ export function MonitorReview({ seen, open, onOpenChange }: { seen: MonitorAtten
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => openTask(paused)}>
                 <Icon name="arrow--right" />
-                Open task
+                Open work
               </DropdownMenuItem>
             </>
           ) : undefined

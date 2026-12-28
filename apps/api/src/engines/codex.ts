@@ -357,7 +357,7 @@ export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
         yield {
           type: "failed",
           step: failedStep,
-          message: clip(capped ? "The task reached its spend cap." : `The engine stopped without finishing (exit ${exitCode ?? "unknown"}).${detail ? ` ${detail}` : ""}`, 10_000),
+          message: clip(capped ? "It reached its spend cap." : `The engine stopped without finishing (exit ${exitCode ?? "unknown"}).${detail ? ` ${detail}` : ""}`, 10_000),
           retryable: !capped,
         };
         return;

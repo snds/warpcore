@@ -140,6 +140,6 @@ describe("Home with only Done work (Sean, 2026-11-29)", () => {
     expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Open chat" })).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
-    expect(await screen.findByRole("alertdialog", { name: "Delete this task?" }).catch(() => screen.findByRole("dialog", { name: "Delete this task?" }))).toBeTruthy();
+    expect(await screen.findByRole("alertdialog", { name: "Delete this work?" }).catch(() => screen.findByRole("dialog", { name: "Delete this work?" }))).toBeTruthy();
   });
 });

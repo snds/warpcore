@@ -6,7 +6,7 @@ export type ReplyStep = { id: string; label: string; startedAt: number; endedAt:
 
 /** A tool's plain words while it runs. One the app doesn't know yet says its own name. */
 const TOOL_WORDS: Record<string, string> = {
-  start_task: "Starting a task",
+  start_task: "Starting work",
   set_reminder: "Setting a reminder",
   update_checklist: "Updating the plan",
   web_search: "Searching the web",

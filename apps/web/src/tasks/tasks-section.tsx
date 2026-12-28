@@ -45,7 +45,7 @@ export function TasksSection({ route }: { route: Route }) {
   // Side by side, the review takes the whole content (Desktop 02): its files and its diff are the two columns.
   if (review && id && split) {
     return (
-      <AppFrameColumn bleed aria-label="Task">
+      <AppFrameColumn bleed aria-label="Work">
         <div className={`flex h-full min-h-0 min-w-0 flex-col ${PAGE_TOP}`}>
           <ShellNotices />
           <TaskReview key={id} taskId={id} />
@@ -60,18 +60,18 @@ export function TasksSection({ route }: { route: Route }) {
         <TasksPlace read={read} project={project} onProject={setProject} selectedId={selectedId} />
       </AppFrameList>
       {!id && split && ordered !== null && ordered.length > 0 && (
-        <AppFrameDetail bleed={first !== null} open={first !== null} size="narrow" aria-label="Task">
+        <AppFrameDetail bleed={first !== null} open={first !== null} size="narrow" aria-label="Work">
           {first ? (
             <div className={`flex h-full min-h-0 min-w-0 flex-col ${PAGE_TOP}`}>
               <TaskDetail key={first} taskId={first} layout="page" auto />
             </div>
           ) : (
-            <EmptyState icon="task" title="Nothing open" body="Pick a task to see it here." />
+            <EmptyState icon="task" title="Nothing open" />
           )}
         </AppFrameDetail>
       )}
       {id && (
-        <AppFrameDetail bleed open size="narrow" onBack={back} aria-label="Task">
+        <AppFrameDetail bleed open size="narrow" onBack={back} aria-label="Work">
           <div className={`flex h-full min-h-0 min-w-0 flex-col ${phone ? "" : PAGE_TOP} ${barHasBack ? "ps-4" : ""} ${barHasBack ? "[&_button[aria-label^='Back_to']]:hidden" : ""}`}>
             {pushed && <ShellNotices />}
             {review ? <TaskReview key={id} taskId={id} /> : <TaskDetail key={id} taskId={id} layout="page" />}

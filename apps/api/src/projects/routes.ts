@@ -88,8 +88,8 @@ export function projectRoutes(store: ProjectStore, onDocDeleted: (docId: string)
   app.delete("/:id", async (c) => {
     const id = Id.safeParse(c.req.param("id"));
     const result = id.success ? await store.remove(c.get("identity").sub, id.data) : null;
-    if (result === "unsorted") return c.json<ApiError>({ error: { code: "conflict", message: "Unsorted holds tasks from chats in no project, so it stays." } }, 409);
-    if (result === "working") return c.json<ApiError>({ error: { code: "conflict", message: "A task in this project is still running. Stop it first." } }, 409);
+    if (result === "unsorted") return c.json<ApiError>({ error: { code: "conflict", message: "Unsorted holds work from chats in no project, so it stays." } }, 409);
+    if (result === "working") return c.json<ApiError>({ error: { code: "conflict", message: "Work in this project is still running. Stop it first." } }, 409);
     if (!result) return c.json(notFound(), 404);
     // An open doc's live room closes, as when one doc is deleted.
     result.deletedDocs.forEach(onDocDeleted);

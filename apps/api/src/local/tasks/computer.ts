@@ -38,10 +38,10 @@ const OLDEST = [2, 1, 345] as const;
 const DEADLINE_SECONDS = 2 * 3600;
 const FETCH_MS = 10 * 60_000;
 
-export const TOO_OLD = "Tasks need a newer Claude Code. Update it on this computer, then start the task again.";
+export const TOO_OLD = "This needs a newer Claude Code. Update it on this computer, then start again.";
 export const noCodex = (name: string) => `${name} can't work in a repo on this computer yet. Claude Code can: sign in to it in Settings, under Providers.`;
-export const NO_GIT = "Tasks need git on this computer. Install it, then start the task again.";
-export const NO_REPO_HERE = "Warpcore couldn't get this task's repo and branch. Check the branch, and that git on this computer can open the repo.";
+export const NO_GIT = "This needs git on this computer. Install it, then start again.";
+export const NO_REPO_HERE = "Warpcore couldn't get the repo and branch. Check the branch, and that git on this computer can open the repo.";
 
 export const isNewEnough = (said: string | null): boolean => {
   const at = /(\d+)\.(\d+)\.(\d+)/.exec(said ?? "")?.slice(1).map(Number);
@@ -179,7 +179,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       await mkdir(root, { recursive: true, mode: 0o700 });
       const folder = await mkdtemp(join(root, "task-"));
       // Claude Code's block on reads doesn't reach commands from a folder with one of these in its name.
-      if (/[*?[\]{}]/.test(folder)) throw new SandboxError("invalid", "Tasks can't run from a home folder with brackets or stars in its name.");
+      if (/[*?[\]{}]/.test(folder)) throw new SandboxError("invalid", "Work can't run from a home folder with brackets or stars in its name.");
       const workdir = join(folder, "work");
       const scratch = join(folder, "scratch");
       const gitDir = join(folder, "review.git");

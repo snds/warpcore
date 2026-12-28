@@ -25,6 +25,6 @@ export function fixWords(item: WorkspaceItem, workspace?: string): string {
     first,
     known ? `${said} ${LOOK_FOR}` : said,
     list(RULES),
-    `${workspace ? `The workspace's folder is called "${workspace}". ` : ""}If you can't open its files from here, ask me for its repo's address and start a task on it.`,
+    `${workspace ? `The workspace's folder is called "${workspace}". ` : ""}If you can't open its files from here, ask me for its repo's address and start on it.`,
   ].join("\n\n");
 }

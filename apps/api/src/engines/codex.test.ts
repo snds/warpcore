@@ -128,7 +128,7 @@ describe("codex adapter", () => {
     const failed = await drain(createCodexAdapter().start(TASK, new Fake({ stdout: j({ type: "turn.failed", error: { message: "stream error sk-abc" } }), exit: 1 })));
     expect(failed.at(-1)).toMatchObject({ type: "failed", retryable: true, message: expect.stringContaining("stream error [key]") });
     const capped = await drain(createCodexAdapter().start(TASK, new Fake({ stdout: j({ type: "turn.failed", error: { message: "Budget has been exceeded" } }), exit: 1 })));
-    expect(capped.at(-1)).toMatchObject({ type: "failed", retryable: false, message: "The task reached its spend cap." });
+    expect(capped.at(-1)).toMatchObject({ type: "failed", retryable: false, message: "It reached its spend cap." });
   });
 
   it("fails when it stops without finishing its turn", async () => {

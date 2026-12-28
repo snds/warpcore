@@ -40,7 +40,7 @@ async function open(page: Page, path: string, world: World = { tasks: [RUNNING, 
   });
   await page.route(/\/api\/tasks\/[0-9a-f-]{36}$/, (r) => {
     const found = world.tasks.find((t) => r.request().url().endsWith(t.id));
-    return found ? r.fulfill({ json: { task: found, trace: [] } }) : r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such task." } } });
+    return found ? r.fulfill({ json: { task: found, trace: [] } }) : r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That work isn't here." } } });
   });
   await page.route(/\/api\/tasks\/[0-9a-f-]{36}\/diff$/, (r) => r.fulfill({ json: { diff: "" } }));
   await page.goto(path);
@@ -211,7 +211,7 @@ test.describe("on a phone", () => {
     await expect(frame).toHaveAttribute("data-minimized", "");
     await expect(page.locator('[data-slot="tab-bar"]')).toHaveAttribute("data-minimized", "");
     await expect(page.locator('[data-slot="app-frame-bottom-row-strip"] [data-slot="accessory"]')).toHaveAttribute("data-compact", "");
-    await expect(strip(page)).toContainText("Tasks · 1 running");
+    await expect(strip(page)).toContainText("Work · 1 running");
     await expect(topRow(page)).toHaveAttribute("data-minimized", "");
     expect(await barsAtTheBottom(page)).toBe(1);
   });

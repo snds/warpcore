@@ -190,7 +190,7 @@ const applier = createApplier({
   personalOwners: tools ? [] : (config.github?.personalOwners ?? []),
 });
 // T1.8: queued tasks wait while the model gateway can't be reached.
-const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: computer ? async () => worksInRepos() : (chatGateway?.reachable ?? null), ...(local && { cutOff: "Warpcore closed while this task ran. Start it again to try once more." }) });
+const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: computer ? async () => worksInRepos() : (chatGateway?.reachable ?? null), ...(local && { cutOff: "Warpcore closed while this ran. Start it again to try once more." }) });
 await runner.recover();
 const stopFollowingGaming = runner.followGaming();
 const stopGamingPoll = gamingSignal?.start() ?? (() => undefined);

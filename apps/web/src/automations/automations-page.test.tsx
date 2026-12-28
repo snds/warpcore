@@ -117,7 +117,7 @@ describe("New automation: a task's repo", () => {
     const create = vi.spyOn(api, "createAutomation").mockResolvedValue(reminder({ kind: "task" }));
     vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [], available: true });
     render(<NewAutomation open onOpenChange={() => {}} onMade={() => {}} />);
-    fireEvent.click(await screen.findByRole("radio", { name: "Scheduled task" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Scheduled work" }));
     fireEvent.change(screen.getByLabelText("What to do"), { target: { value: "Update minor versions" } });
     fireEvent.click(screen.getByRole("button", { name: "Repo No repo" }));
     const list = await screen.findByRole("dialog", { name: "Repo" });

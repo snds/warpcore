@@ -310,7 +310,7 @@ export function TrayPanel({ onLeave = () => {}, page = false, head }: { onLeave?
           <ConnectLinear
             onClose={() => setReconnecting(null)}
             onDone={() => {
-              setState(reconnecting.id, { done: { title: "Linear is connected", body: "Task status shows in Linear again." }, item: reconnecting, index: all.findIndex((it) => it.id === reconnecting.id) });
+              setState(reconnecting.id, { done: { title: "Linear is connected", body: "Your work shows in Linear again." }, item: reconnecting, index: all.findIndex((it) => it.id === reconnecting.id) });
               setReconnecting(null);
               void look(true);
             }}

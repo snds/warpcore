@@ -35,9 +35,9 @@ export function placeTitle(route: Route, session: Session | null | undefined, pr
     case "tasks":
       return { current: "Board" };
     case "task":
-      return { parent: { label: "Board", href: TASKS_PATH }, current: "Task" };
+      return { parent: { label: "Board", href: TASKS_PATH }, current: "Work" };
     case "task-review":
-      return { parent: { label: "Task", href: taskPath(route.id) }, current: "Changes" };
+      return { parent: { label: "Work", href: taskPath(route.id) }, current: "Changes" };
     case "search":
       return { current: "Search" };
     case "spend":

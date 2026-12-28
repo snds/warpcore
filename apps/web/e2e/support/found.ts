@@ -145,7 +145,7 @@ export async function serve(page: Page, world: World = WORLD) {
   });
   await page.route(/\/api\/tasks\/[0-9a-f-]{36}$/, (r) => {
     const found = world.tasks.find((t) => r.request().url().endsWith(t.id));
-    return found ? r.fulfill({ json: { task: found, trace: [] } }) : r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such task." } } });
+    return found ? r.fulfill({ json: { task: found, trace: [] } }) : r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That work isn't here." } } });
   });
   await page.clock.setFixedTime(NOW);
   return state;

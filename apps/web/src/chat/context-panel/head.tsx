@@ -43,7 +43,7 @@ export function ChatHead() {
             icon="open-panel--right"
             label="Show panel"
             aria-expanded={panel.open}
-            mark={waitingHere ? { square: true, tone: "needs-you", label: "a task needs you" } : undefined}
+            mark={waitingHere ? { square: true, tone: "needs-you", label: "work here needs you" } : undefined}
             onClick={showContext}
           />
         ) : null

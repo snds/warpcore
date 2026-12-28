@@ -9,7 +9,7 @@ import { AppFrameBottomRow, AppFrameTopRow, TopBar } from "@unicron/ui";
  * - The top row is a `TopBar`: back, a small centred title, up to two actions.
  * - The bottom row is the frame's detail form, and only when there's something for it: up to two
  *   neutral float buttons at the start, one primary at the end. A button that approves, allows or
- *   spends shows its word (`FloatButton extended`), and so do Stop and Cancel task, which can't be
+ *   spends shows its word (`FloatButton extended`), and so do Stop and Cancel work, which can't be
  *   undone (cross-app decisions §10; Warpcore 4.0).
  * - On a short screen the frame stands the bottom row's buttons in its trailing column, where the
  *   tab bar was. The top bar stays at the top of the content.
@@ -26,7 +26,7 @@ export type DetailChromeProps = {
   title?: ReactNode;
   /** The title's element: `p` while a page head below is the `h1`, `h1` for a screen with no head of its own (a chat thread). */
   titleAs?: "p" | "h1";
-  /** The way back. A function, or one with its name ("Back to Tasks"). The default name is "Back". */
+  /** The way back. A function, or one with its name ("Back to Board"). The default name is "Back". */
   back?: (() => void) | { onBack: () => void; label?: string };
   /** Something else in the back button's place: a close button on a full-screen form. */
   leading?: ReactNode;

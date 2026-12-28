@@ -87,7 +87,7 @@ export function whenOf(automation: Pick<Automation, "schedule" | "nextRunAt">, n
 const RUN_WORDS: Record<RunOutcome, { words: string; icon: "checkmark" | "warning--alt" | "time" | "subtract" }> = {
   reminded: { words: "Reminded you", icon: "checkmark" },
   asked: { words: "Asked in a chat", icon: "checkmark" },
-  started: { words: "Started a task", icon: "checkmark" },
+  started: { words: "Started work", icon: "checkmark" },
   needs_approval: { words: "Waited for your OK", icon: "time" },
   failed: { words: "Failed", icon: "warning--alt" },
   skipped: { words: "Skipped", icon: "subtract" },
@@ -170,7 +170,7 @@ export function NewAutomation({
     : asking
       ? `${scheduleWords(schedule)}, Warpcore asks "${text}" and answers in a new chat.`
       : working
-        ? `${scheduleWords(schedule)}, Warpcore starts a task: ${text}`
+        ? `${scheduleWords(schedule)}, Warpcore works on: ${text}`
         : `${scheduleWords(schedule)}, Warpcore reminds you: ${text}`;
 
   const create = async () => {

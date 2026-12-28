@@ -51,7 +51,7 @@ export function Welcome({
   return (
     <StepPage
       title="Welcome to Warpcore"
-      line="Chats, projects and tasks for your coding agents."
+      line="Chats and projects for your coding agents."
       next={{ label: checking ? "Checking" : "Continue", onClick: () => void go(), busy: checking, disabled: home === "server" && address.trim() === "" }}
     >
       <RadioGroup

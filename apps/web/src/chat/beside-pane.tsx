@@ -192,15 +192,15 @@ const taskWord = (task: TaskView) => (task.stopping ? "Stopping" : task.state ==
 
 function useTaskShown(id: string): Shown {
   const { task, gone, failed, again } = useTask(id);
-  if (gone) return { state: "gone", word: "Task" };
-  if (failed) return { state: "failed", word: "Task", again };
-  if (!task) return { state: "loading", word: "Task" };
+  if (gone) return { state: "gone", word: "Work" };
+  if (failed) return { state: "failed", word: "Work", again };
+  if (!task) return { state: "loading", word: "Work" };
   return {
     state: "ready",
     // The detail beside a chat has no head of its own, so the pane's says where the task works too.
-    overline: meta("Task", taskWord(task), resolutionWords(task), task.repo && repoPath(task.repo.remote), task.repo?.baseRef),
+    overline: meta("Work", taskWord(task), resolutionWords(task), task.repo && repoPath(task.repo.remote), task.repo?.baseRef),
     title: task.title,
-    actions: <FloatButton icon="launch" label="Open in Tasks" onClick={() => navigate(taskPath(id))} />,
+    actions: <FloatButton icon="launch" label="Open in Board" onClick={() => navigate(taskPath(id))} />,
     body: (
       <Suspense fallback={<Loading label="Opening" />}>
         <TaskDetail taskId={id} layout="beside" />

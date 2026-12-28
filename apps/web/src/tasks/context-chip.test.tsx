@@ -37,9 +37,9 @@ describe("context chip (w6-01)", () => {
   });
 
   it.each([
-    ["none", "Nothing in the workspace fits. Edit the task to pick again."],
-    ["locked", "Workspace locked. Unlock it, then edit the task to pick again."],
-    ["unreachable", "Workspace unavailable. Edit the task to pick again once it's back."],
+    ["none", "Nothing in the workspace fits. Edit this to pick again."],
+    ["locked", "Workspace locked. Unlock it, then edit this to pick again."],
+    ["unreachable", "Workspace unavailable. Edit this to pick again once it's back."],
   ] as const)("says why there's none: %s", (state, why) => {
     render(<ContextChip context={{ state, skills: [], files: [], tokens: 0, left: [] }} />);
     fireEvent.click(screen.getByRole("button", { name: `No workspace context. ${why}` }));

@@ -206,7 +206,7 @@ function TerminalPart({ trace, inset }: { trace: TaskTraceEntry[]; inset: boolea
         </CollapsibleTrigger>
         <CollapsibleContent>
           {cut > 0 && <p className="type-caption text-text-secondary">{`The newest ${TERMINAL_LINES} lines; ${cut.toLocaleString("en-US")} earlier ones are left out.`}</p>}
-          <CodeBlock code={text} label="Terminal" codeLabel="What the task's commands printed" />
+          <CodeBlock code={text} label="Terminal" codeLabel="What the commands printed" />
         </CollapsibleContent>
       </Collapsible>
     </section>
@@ -488,14 +488,14 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
     );
   }
 
-  // A plan holds its own phone chrome: its Start and Cancel task live with its steps.
+  // A plan holds its own phone chrome: its Start and Cancel work live with its steps.
   const chrome =
     page && task && planned ? null : page && task ? (
       <DetailChrome
-        back={{ onBack: back, label: "Back to Tasks" }}
+        back={{ onBack: back, label: "Back to Board" }}
         actions={
           ended ? (
-            <AdaptiveMenu title="Task actions" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="Task actions" />}>
+            <AdaptiveMenu title="More" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="More" />}>
               {hasDiff && (
                 <AdaptiveMenuItem icon="download" onSelect={() => void patch()}>
                   Patch
@@ -506,7 +506,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
               </AdaptiveMenuItem>
             </AdaptiveMenu>
           ) : (
-            <AdaptiveMenu title="Task actions" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="Task actions" />}>
+            <AdaptiveMenu title="More" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="More" />}>
               <AdaptiveMenuItem icon="chat" onSelect={openChat}>
                 Open chat
               </AdaptiveMenuItem>
@@ -534,12 +534,12 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         }
       />
     ) : page && missing ? (
-      <DetailChrome back={{ onBack: back, label: "Back to Tasks" }} />
+      <DetailChrome back={{ onBack: back, label: "Back to Board" }} />
     ) : null;
 
   const content =
     missing && !task ? (
-      <EmptyState data-part="gone" title="That task isn't here any more" />
+      <EmptyState data-part="gone" title="That work isn't here any more" />
     ) : task ? (
       <TaskBlockHostProvider value={host}>
         <div className="flex flex-col gap-8">

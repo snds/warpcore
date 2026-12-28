@@ -57,7 +57,7 @@ export function signinSource(linear: LinearPort | LinearHub, clock = Date.now): 
           kind: "signin",
           tone: soon ? "soon" : "stopped",
           title: soon ? `${view.name} signs out` : `${view.name} signed out`,
-          body: soon ? `Then task status stops showing in ${view.name}.` : "Task status has stopped.",
+          body: soon ? `Then your work stops showing in ${view.name}.` : "Your work has stopped showing there.",
           dueAt: soon ? new Date(view.expiresAt!) : null,
           canSnooze: soon,
           action: { kind: "reconnect", connector: view.id },
@@ -92,7 +92,7 @@ export function modelsSource(reachable: () => Promise<boolean>, clock = Date.now
       }
       downSince ??= clock();
       if (clock() - downSince < DOWN_MS) return null;
-      return [{ id: "gateway", stamp: "down", kind: "models", tone: "stopped", title: "Models can't be reached", body: "Chats and tasks wait until they answer.", canSnooze: true, action: { kind: "retry" } }];
+      return [{ id: "gateway", stamp: "down", kind: "models", tone: "stopped", title: "Models can't be reached", body: "Chats and work wait until they answer.", canSnooze: true, action: { kind: "retry" } }];
     },
   };
 }
