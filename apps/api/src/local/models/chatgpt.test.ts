@@ -200,6 +200,7 @@ describe("a ChatGPT plan among the models here", () => {
       helper: noHelper(),
       signedInUrl: "http://127.0.0.1:47310/signed-in/openrouter",
       look: async () => [],
+      online: async () => true,
     });
     await it.start();
     return it;

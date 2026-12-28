@@ -1,4 +1,4 @@
-import { isOnline, onConnection } from "../chat/connection";
+import { isOnline, networkUp, onConnection } from "../chat/connection";
 
 /** How many times a piece of the app is fetched again before its failure stands. */
 const TRIES = 3;
@@ -7,7 +7,7 @@ const PAUSE_MS = 1_000;
 
 /** Settles once the device has a network and the server answers again; at once if it already does. */
 function whenOnline(): Promise<void> {
-  const up = () => navigator.onLine !== false && isOnline();
+  const up = () => networkUp() && isOnline();
   if (up()) return new Promise((done) => setTimeout(done, PAUSE_MS));
   return new Promise((done) => {
     const settle = () => {

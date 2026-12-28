@@ -15,6 +15,7 @@ import { fromOpenRouter, type Reading } from "../../usage/limits";
 import type { Agent } from "../../usage/service";
 import type { KeyRoute } from "../tasks/model-door";
 import type { Helper } from "./helper";
+import { createOnline, type Online } from "./online";
 import { createModelStore, type ModelState } from "./store";
 
 /** Printable, with no spaces or line breaks, so a key can't add a header. */
@@ -39,6 +40,8 @@ type View = { list: ProviderList; routes: Record<string, Route[]> };
 
 export const OPENROUTER = "openrouter";
 const HELPER_START_MS = 3_000;
+/** Where each plan's own program goes for an answer. */
+const PLAN_HOSTS: Record<string, string> = { [CLAUDE_CODE]: "api.anthropic.com", [CHATGPT]: "chatgpt.com", [COPILOT]: "api.githubcopilot.com", [GROK]: "grok.com" };
 /** Each vendor's own page with the number. */
 const USAGE_PAGES: Record<string, string> = {
   [CLAUDE_CODE]: "https://claude.ai/settings/usage",
@@ -63,6 +66,7 @@ export function createLocalModels({
   signedInUrl,
   fetchFn = fetch,
   look = lookForApps,
+  online = createOnline(),
 }: {
   file: string;
   sealer: Sealer | null;
@@ -75,6 +79,7 @@ export function createLocalModels({
   signedInUrl: string;
   fetchFn?: typeof fetch;
   look?: (fetchFn: typeof fetch) => Promise<ModelApp[]>;
+  online?: Online;
 }) {
   const store = createModelStore(file, sealer);
   /** The plans signed in to from here. Letting go of one ends its sign-in. */
@@ -226,6 +231,23 @@ export function createLocalModels({
     return { model: route.model, provider: route.provider, routing: "primary", chunks: chunks(response.body) };
   };
 
+  /** An address the person added may be on their own network, so it's worth asking with no internet. */
+  const isCustom = (route: Route) => view.list.providers.some((it) => it.id === route.provider && it.custom);
+  const needsInternet = (route: Route) => !route.local && !isCustom(route);
+
+  /** Who can answer right now. With no internet, that's what runs here: for the job asked for, or failing that, any job. */
+  const inReach = async (routes: Route[], leftOut: Set<string>, options?: StreamOptions): Promise<Route[]> => {
+    const away = routes.filter(needsInternet);
+    if (away.length === 0) return routes;
+    const hosts = away.flatMap((it) => (it.http ? new URL(it.http.baseUrl).hostname : (PLAN_HOSTS[it.provider] ?? [])));
+    if (await online([...new Set(hosts)])) return routes;
+    const near = routes.filter((it) => !needsInternet(it));
+    // A model here may never have been offered for "strongest", but it beats no answer. One the budgets left out of this job stays out.
+    const here = near.length > 0 || options?.localOnly ? near : (view.routes.general ?? []).filter((it) => it.local && !leftOut.has(it.provider));
+    // What's on this computer first: an address on a network that's gone takes its time to fail.
+    return here.sort((a, b) => Number(b.local) - Number(a.local));
+  };
+
   const gateway: Gateway = {
     aliases(): AliasInfo[] {
       // Asked on every page: a model server started since shows within the minute.
@@ -240,8 +262,9 @@ export function createLocalModels({
 
     async stream(alias, messages, signal, options) {
       const able = (view.routes[alias] ?? []).filter((it) => !options?.localOnly || it.local);
-      const routes = options?.agents?.flatMap((id) => able.filter((it) => it.provider === id)) ?? able;
-      let failure = new GatewayError("gateway_error");
+      const asked = options?.agents?.flatMap((id) => able.filter((it) => it.provider === id)) ?? able;
+      const routes = await inReach(asked, new Set(able.filter((it) => !asked.includes(it)).map((it) => it.provider)), options);
+      let failure = new GatewayError(asked.length > 0 && routes.length === 0 ? "offline" : "gateway_error");
       const helps = helper.ready() ? options?.helper : undefined;
       if (helps === "first") {
         try {
@@ -251,10 +274,10 @@ export function createLocalModels({
           if (signal.aborted) throw err;
         }
       }
-      for (const [at, route] of routes.entries()) {
+      for (const route of routes) {
         try {
           const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await withWrittenTools(messages, options?.written, (words) => (planBy(route.provider) ?? claudeCode).stream(alias, words, signal, { quick: options?.thinking === false, mayPay: options?.pastPlan?.includes(route.provider) ?? false }));
-          return at === 0 ? opened : { ...opened, routing: "fallback" };
+          return route === asked[0] ? opened : { ...opened, routing: "fallback" };
         } catch (err) {
           if (signal.aborted || !(err instanceof GatewayError)) throw err;
           failure = err;
