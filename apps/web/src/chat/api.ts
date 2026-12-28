@@ -123,7 +123,7 @@ async function exchange<T>(schema: { parse: (value: unknown) => T }, path: strin
 }
 
 /** The newest messages a session opens with. */
-const OPEN_PAGE = 200;
+export const OPEN_PAGE = 200;
 /** How many older messages come at a time, reading back. */
 export const EARLIER_PAGE = 100;
 

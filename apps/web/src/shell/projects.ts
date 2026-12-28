@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { IconName } from "@unicron/ui";
 import { ProjectsResponse, type Project, type ProjectNotify, type Session } from "@warpcore/contracts";
+import { offline } from "../chat/offline-store";
 import { projectPath, sessionPath } from "../chat/route";
 
 export const PROJECTS_CHANGED = "warpcore:projects-changed";
@@ -95,17 +96,23 @@ function useProjectRowsLoad(which: boolean | "all"): { projects: Project[]; fail
   }, []);
   useEffect(() => {
     let live = true;
+    const shown = (list: Project[]) => list.filter((p) => (which === "all" || p.archived === inactive) && !p.unsorted);
     fetch(inactive ? "/api/projects?archived=true" : "/api/projects", { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         const parsed = ProjectsResponse.safeParse(body);
+        if (parsed.success) void offline.keepProjects(inactive, parsed.data.projects);
         if (!live) return;
         // A failed read keeps the last list shown and says so; a good one clears the failure.
         setFailed(!parsed.success);
-        if (parsed.success) setProjects(parsed.data.projects.filter((p) => (which === "all" || p.archived === inactive) && !p.unsorted));
+        if (parsed.success) setProjects(shown(parsed.data.projects));
       })
-      .catch(() => {
-        if (live) setFailed(true);
+      .catch(async () => {
+        // Nothing arrived: the list as this device last saw it.
+        const kept = await offline.projects(inactive);
+        if (!live) return;
+        setFailed(!kept);
+        if (kept) setProjects((now) => (now.length ? now : shown(kept)));
       });
     return () => {
       live = false;
